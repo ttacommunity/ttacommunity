@@ -1,5 +1,6 @@
-/** Pure helpers for the Win Chance page: URL state, API URLs, seat reordering, and probability/uncertainty formatting. */
+/** Pure helpers for the Win Chance page: URL state, the model, seat reordering, and probability/uncertainty formatting. */
 import type { components } from '@ttac/shared/api';
+import type { Model } from '@ttac/shared/ratings';
 
 export type WinChanceResponse = components['schemas']['WinChance'];
 export type WinChancePlayer = components['schemas']['WinChancePlayer'];
@@ -42,12 +43,9 @@ export function winChanceHref(players: readonly string[], recentForm = false): s
   return qs === '' ? '/ratings/winchance/' : `/ratings/winchance/?${qs}`;
 }
 
-/** winChanceApiUrl builds the API endpoint URL for a published run's win-chance calculation. */
-export function winChanceApiUrl(apiUrl: string, runId: number, players: readonly string[], recentForm: boolean): string {
-  const params = new URLSearchParams();
-  for (const p of players) params.append('player', p);
-  params.set('model', recentForm ? 'glicko2_daneo_softer' : 'glicko2_daneo');
-  return `${apiUrl}/v1/runs/${runId}/winchance?${params.toString()}`;
+/** winChanceModel is the ratings model the page asks for: Season Reset when recent form is weighted, else Glicko-D. */
+export function winChanceModel(recentForm: boolean): Model {
+  return recentForm ? 'glicko2_daneo_softer' : 'glicko2_daneo';
 }
 
 /** addPlayer appends name if under 4 players and not already present (case-insensitive). */

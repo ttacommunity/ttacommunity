@@ -9,6 +9,7 @@ import AdminCard from './AdminCard';
 import PeoplePick from './PeoplePick';
 import { playerChoices } from '../lib/person-form';
 import FieldGroup from './FieldGroup';
+import MoveButtons from '@ttac/shared/MoveButtons';
 
 type Story = AdminTournament['stories'][number];
 
@@ -53,18 +54,7 @@ export default function StoriesSettings({ t, onReload }: { t: AdminTournament; o
             </label>
           </div>
           <div className="note-actions">
-            <button type="button" className="btn-antique" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move story ${i + 1} up`}>
-              ↑
-            </button>
-            <button
-              type="button"
-              className="btn-antique"
-              onClick={() => move(i, 1)}
-              disabled={i === list.length - 1}
-              aria-label={`Move story ${i + 1} down`}
-            >
-              ↓
-            </button>
+            <MoveButtons index={i} count={list.length} what={`story ${i + 1}`} onMove={(step) => move(i, step)} />
             <button type="button" className="btn-antique" onClick={() => setList(removedStory(list, i))}>
               Remove
             </button>

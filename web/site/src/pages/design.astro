@@ -20,6 +20,9 @@ import SignInNote from '../components/SignInNote';
 import SignUpSamples from '../components/SignUpSamples';
 import PlayerSearchSamples from '../components/PlayerSearchSamples';
 import ScrollTable from '../components/ScrollTable';
+import SeatOrder from '../components/SeatOrder';
+import HelpButton from '../components/HelpButton';
+import MoveButtons from '@ttac/shared/MoveButtons';
 import ShowAllSample from '../components/ShowAllSample';
 import TileSamples, { FigureSamples, HighlightSamples } from '../components/TileSamples';
 import Message from '../components/Message';
@@ -185,6 +188,28 @@ const rows = [
           </Fragment>
         </ViewBar>
         <p>With <code>chosen</code>: the filters chosen, as chips, on a line of their own inside the bar.</p>
+      </DesignSection>
+
+      <DesignSection title="Help beside a control">
+        <span>
+          <button type="button" class="btn-antique" aria-pressed="false">A setting</button>{' '}
+          <HelpButton client:visible label="What the setting does" title="A setting" id="design-help">
+            <p>What the setting does, in a sentence or two.</p>
+          </HelpButton>
+        </span>
+        <p><code>HelpButton</code>: an ⓘ beside a control opens a sheet saying what it does, which a phone can open too. Title search's help and Win Chance's recent form.</p>
+      </DesignSection>
+
+      <DesignSection title="Move buttons">
+        <Inset form="row"><span>First of three</span><MoveButtons index={0} count={3} what="the first" onMove={() => {}} /></Inset>
+        <Inset form="row"><span>Second of three</span><MoveButtons index={1} count={3} what="the second" onMove={() => {}} /></Inset>
+        <Inset form="row"><span>Last of three</span><MoveButtons index={2} count={3} what="the last" onMove={() => {}} /></Inset>
+        <p><code>MoveButtons</code> move an item of a list a place up or down: no arrow at the ends, and the arrows keep their places. Admin's stories and Win Chance's seats.</p>
+      </DesignSection>
+
+      <DesignSection title="Seats in turn order">
+        <SeatOrder players={['Invented Player', 'Another Player', 'Third Player']} onMove={() => {}} onRemove={() => {}} />
+        <p>A table's players from seat 1 down, each moved a seat earlier or later, or removed: Win Chance's players.</p>
       </DesignSection>
 
       <DesignSection title="Headline figures">

@@ -8,8 +8,8 @@ import {
   parseRecentFormParam,
   placeLabel,
   playerNote,
-  winChanceApiUrl,
   winChanceHref,
+  winChanceModel,
 } from './winchance';
 
 describe('winchance helpers', () => {
@@ -22,17 +22,13 @@ describe('winchance helpers', () => {
     ]);
   });
 
-  it('builds shareable and API URLs for both models', () => {
+  it('builds shareable URLs and picks the model for both settings', () => {
     expect(winChanceHref(['Alice', 'Bob'], false)).toBe('/ratings/winchance/?player=Alice&player=Bob');
     expect(winChanceHref(['Alice', 'Bob'], true)).toBe('/ratings/winchance/?player=Alice&player=Bob&model=glicko2_daneo_softer');
     expect(parseRecentFormParam('?model=glicko2_daneo_softer')).toBe(true);
     expect(parseRecentFormParam('?player=Alice')).toBe(false);
-    expect(winChanceApiUrl('https://api.example', 12, ['Alice', 'Bob'], false)).toBe(
-      'https://api.example/v1/runs/12/winchance?player=Alice&player=Bob&model=glicko2_daneo',
-    );
-    expect(winChanceApiUrl('https://api.example', 12, ['Alice', 'Bob'], true)).toBe(
-      'https://api.example/v1/runs/12/winchance?player=Alice&player=Bob&model=glicko2_daneo_softer',
-    );
+    expect(winChanceModel(false)).toBe('glicko2_daneo');
+    expect(winChanceModel(true)).toBe('glicko2_daneo_softer');
   });
 
   it('adds and reorders players without duplicates or exceeding 4', () => {

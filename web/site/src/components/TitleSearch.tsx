@@ -2,8 +2,8 @@
  * TitleSearch is a search box answered by the API: it searches when submitted, never per keystroke, and emptying it, or the ✕ beside it,
  * clears the search. With help, an ⓘ before it opens a sheet saying what it finds.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Sheet from '@ttac/shared/Sheet';
+import { useEffect, useState, type ReactNode } from 'react';
+import HelpButton from './HelpButton';
 import './TitleSearch.css';
 
 interface Props {
@@ -18,7 +18,6 @@ interface Props {
 
 export default function TitleSearch({ label, value, onSearch, help }: Props) {
   const [typed, setTyped] = useState(value);
-  const [opener, setOpener] = useState<HTMLElement | null>(null);
   useEffect(() => setTyped(value), [value]);
   return (
     <form
@@ -30,11 +29,10 @@ export default function TitleSearch({ label, value, onSearch, help }: Props) {
       }}
     >
       {help !== undefined && (
-        <button type="button" className="btn-icon" title="What the search finds" aria-label="What the search finds" onClick={(e) => setOpener(e.currentTarget)}>
-          ⓘ
-        </button>
+        <HelpButton label="What the search finds" title="Searching" id="search-help">
+          {help}
+        </HelpButton>
       )}
-      {help !== undefined && opener !== null && <SearchHelp opener={opener} onClose={() => setOpener(null)}>{help}</SearchHelp>}
       <input
         type="text"
         className="input-antique"
@@ -65,15 +63,5 @@ export default function TitleSearch({ label, value, onSearch, help }: Props) {
         Search
       </button>
     </form>
-  );
-}
-
-/** SearchHelp is the sheet the ⓘ opens. */
-function SearchHelp({ opener, onClose, children }: { opener: HTMLElement; onClose: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  return (
-    <Sheet dialog={dialog} id="search-help" title="Searching" opener={opener} onClose={onClose}>
-      <div className="sheet-body">{children}</div>
-    </Sheet>
   );
 }

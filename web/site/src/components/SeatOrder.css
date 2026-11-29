@@ -1,0 +1,16 @@
+/* SeatOrder's layout: one row a seat, stacked, no wider than a name and its buttons need. */
+.seat-order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 28rem;
+}
+
+.seat-order-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}

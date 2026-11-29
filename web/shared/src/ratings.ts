@@ -31,6 +31,7 @@ export type CalibrationRow = components['schemas']['CalibrationRow'];
 export type Distribution = components['schemas']['Distribution'];
 export type Agreement = components['schemas']['Agreement'];
 export type ModelPair = components['schemas']['ModelPair'];
+export type WinChance = components['schemas']['WinChance'];
 export type ComparedPlayers = components['schemas']['ComparedPlayers'];
 export type ComparedPlayer = components['schemas']['ComparedPlayer'];
 export type Activity = components['schemas']['Activity'];
@@ -543,6 +544,13 @@ export async function challengePlayer(
 /** Returns a blitz edition's format and the entrants still in. */
 export async function blitzEdition(base: string, slug: string, edition: string, fetchFn: typeof fetch = fetch): Promise<BlitzEdition> {
   return get<BlitzEdition>(fetchFn, base, `/v1/blitz/${encodeURIComponent(slug)}/${encodeURIComponent(edition)}`);
+}
+
+/** Returns each player's chance of each place at a table of players, named in turn order, by model's ratings. */
+export async function winChance(base: string, run: number, players: readonly string[], model: Model, fetchFn: typeof fetch = fetch): Promise<WinChance> {
+  const query = new URLSearchParams(players.map((p) => ['player', p]));
+  query.set('model', model);
+  return get<WinChance>(fetchFn, base, `/v1/runs/${run}/winchance?${query}`);
 }
 
 async function get<T>(fetchFn: typeof fetch, base: string, path: string): Promise<T> {

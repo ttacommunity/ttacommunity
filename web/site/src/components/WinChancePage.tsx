@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
-import type { Load } from '@ttac/shared/load';
-import { currentRun } from '@ttac/shared/ratings';
+import { settled, shownLoad, type Load } from '@ttac/shared/load';
+import { currentRun, winChance, type WinChance } from '@ttac/shared/ratings';
+import { rating, rd } from '../lib/leaderboard-display';
 import {
   addPlayer,
   formatBand,
@@ -13,14 +14,20 @@ import {
   parseRecentFormParam,
   placeLabel,
   playerNote,
-  winChanceApiUrl,
   winChanceHref,
-  type WinChanceResponse,
+  winChanceModel,
 } from '../lib/winchance';
+import HelpButton from './HelpButton';
+import Message from './Message';
 import Panel from './Panel';
+import PlayerLink from './PlayerLink';
 import { Flag } from './PlayerMarks';
 import PlayerSearch from './PlayerSearch';
+import ScrollTable from './ScrollTable';
+import SeatOrder from './SeatOrder';
 import usePlayerSearch from './usePlayerSearch';
+import ViewBar from './ViewBar';
+import Waiting from './Waiting';
 import './WinChancePage.css';
 
 type SeatMode = 'unknown' | 'ordered';
@@ -35,7 +42,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
   const [recentForm, setRecentForm] = useState<boolean>(() => parseRecentFormParam(window.location.search));
   const [seatMode, setSeatMode] = useState<SeatMode>('unknown');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [result, setResult] = useState<Load<WinChanceResponse> | null>(null);
+  const [result, setResult] = useState<Load<WinChance> | null>(null);
   const knownPlayers = usePlayerSearch(apiUrl, searchOpen || players.length > 0);
 
   useEffect(() => {
@@ -51,46 +58,16 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
       return;
     }
     let cancelled = false;
-    setResult({ kind: 'loading' });
-    currentRun(apiUrl)
-      .then((run) => fetch(winChanceApiUrl(apiUrl, run.run_id, players, recentForm)))
-      .then(async (r) => {
-        if (!r.ok) {
-          let msg = `Could not calculate odds (${r.status})`;
-          try {
-            const body = (await r.json()) as { error?: string };
-            if (body.error) msg = body.error;
-          } catch {
-            // keep default error message
-          }
-          throw new Error(msg);
-        }
-        return (await r.json()) as WinChanceResponse;
-      })
-      .then((data) => {
-        if (!cancelled) setResult({ kind: 'ready', data });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setResult({ kind: 'error', message: err instanceof Error ? err.message : 'Could not calculate odds' });
-        }
-      });
+    setResult((last) => shownLoad(last, { kind: 'loading' }));
+    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, winChanceModel(recentForm)))).then((load) => {
+      if (!cancelled) setResult(load);
+    });
     return () => {
       cancelled = true;
     };
   }, [apiUrl, players, recentForm]);
 
-  const handleAdd = (term: string) => {
-    setPlayers((prev) => addPlayer(prev, term));
-  };
-
-  const handleRemove = (index: number) => {
-    setPlayers((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleMove = (from: number, to: number) => {
-    setPlayers((prev) => movePlayer(prev, from, to));
-  };
+  const move = (from: number, to: number) => setPlayers((prev) => movePlayer(prev, from, to));
 
   return (
     <div className="winchance-page">
@@ -99,132 +76,69 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
         subtitle="Predicted finishing-place odds for a 2- to 4-player table, from the Glicko-D ratings."
       />
 
-      <Panel
-        title="Table setup"
-        subtitle="Pick 2 to 4 players. Reorder seats below to check turn-order advantage."
-        size="reading"
-      >
-        <div className="winchance-picker">
-          <div className="winchance-search-row">
-            <PlayerSearch
-              players={knownPlayers}
-              value=""
-              clearOnSearch
-              onFocus={() => setSearchOpen(true)}
-              onSearch={handleAdd}
-            />
+      <ViewBar
+        actions={
+          <>
+            <button type="button" className="btn-antique" aria-pressed={recentForm} onClick={() => setRecentForm(!recentForm)}>
+              Weight recent form
+            </button>
+            <HelpButton label="What weighting recent form does" title="Weight recent form" id="recent-form-help">
+              <p>
+                Off, the odds come from the Glicko-D ratings. On, they come from its Season Reset ratings: once a year every
+                player&apos;s rating deviation widens and each rating moves a little towards its tier, so recent results count
+                for more against a long career.
+              </p>
+              <p>
+                Each set of ratings has its own fitted place chances, so the table changes with them. More in the{' '}
+                <a href="/ratings/faq/#gold-standard">GlickoD FAQ</a>.
+              </p>
+            </HelpButton>
             {players.length > 0 && (
-              <button type="button" className="btn-antique winchance-clear" onClick={() => setPlayers([])}>
+              <button type="button" className="btn-quiet btn-compact" onClick={() => setPlayers([])}>
                 Clear
               </button>
             )}
-          </div>
-
-          {players.length > 0 && (
-            <ol className="winchance-seats" aria-label="Selected players">
-              {players.map((name, i) => (
-                <li key={name} className="winchance-seat-chip">
-                  <span className="winchance-seat-num">Seat {i + 1}</span>
-                  <span className="winchance-seat-name">{name}</span>
-                  <span className="winchance-seat-actions">
-                    <button
-                      type="button"
-                      className="winchance-chip-btn"
-                      disabled={i === 0}
-                      onClick={() => handleMove(i, i - 1)}
-                      aria-label={`Move ${name} up`}
-                      title="Move earlier in turn order"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="winchance-chip-btn"
-                      disabled={i === players.length - 1}
-                      onClick={() => handleMove(i, i + 1)}
-                      aria-label={`Move ${name} down`}
-                      title="Move later in turn order"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className="winchance-chip-btn"
-                      onClick={() => handleRemove(i)}
-                      aria-label={`Remove ${name}`}
-                      title="Remove player"
-                    >
-                      ×
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-
-          <div className="winchance-controls">
-            <Segmented
-              label="Seating mode"
-              options={SEAT_OPTIONS}
-              value={seatMode}
-              onChange={setSeatMode}
-            />
-            <label
-              className="winchance-toggle"
-              title="Uses the Season Reset ratings model to put more weight on recent performance."
-            >
-              <input
-                type="checkbox"
-                checked={recentForm}
-                onChange={(e) => setRecentForm(e.target.checked)}
-              />
-              <span>Weight recent form</span>
-            </label>
-          </div>
-        </div>
-      </Panel>
+          </>
+        }
+        chosen={
+          players.length === 0 ? undefined : (
+            <SeatOrder players={players} onMove={move} onRemove={(index) => setPlayers((prev) => prev.filter((_, i) => i !== index))} />
+          )
+        }
+      >
+        <PlayerSearch
+          players={knownPlayers}
+          value=""
+          clearOnSearch
+          onFocus={() => setSearchOpen(true)}
+          onSearch={(term) => setPlayers((prev) => addPlayer(prev, term))}
+        />
+        <Segmented label="Seating" options={SEAT_OPTIONS} value={seatMode} onChange={setSeatMode} />
+      </ViewBar>
 
       {players.length < 2 && (
-        <Panel label="Instructions" size="reading">
-          <p className="winchance-empty">
-            {players.length === 0
-              ? 'Search and add at least 2 players above to see their predicted finishing odds.'
-              : `Added ${players[0]}. Add 1 to 3 more players to calculate table odds.`}
-          </p>
-        </Panel>
+        <Message>
+          {players.length === 0
+            ? 'Search and add 2 to 4 players to see their predicted finishing odds.'
+            : `Added ${players[0]}. Add 1 to 3 more players to calculate table odds.`}
+        </Message>
       )}
 
-      {result?.kind === 'loading' && (
-        <Panel label="Loading odds">
-          <p className="winchance-empty">Calculating odds…</p>
-        </Panel>
-      )}
-
-      {result?.kind === 'error' && (
-        <Panel label="Calculation error" size="reading">
-          <p className="winchance-error">{result.message}</p>
-        </Panel>
-      )}
+      {result !== null && <Waiting load={result} what="the odds" />}
 
       {result?.kind === 'ready' && (
         <Panel
           title={`${result.data.format}-player predicted odds`}
           subtitle={
             seatMode === 'ordered'
-              ? 'Includes empirical turn-order advantage for Seats 1–' + result.data.format + '.'
+              ? "In the turn order set above, with each seat's advantage."
               : 'Averaged equally across all possible seat orders.'
           }
-          aside={
-            <span className="winchance-model-tag">
-              {result.data.model === 'glicko2_daneo_softer' ? 'Season Reset' : 'Glicko-D'}
-            </span>
-          }
+          aside={<span className="tag">{result.data.model === 'glicko2_daneo_softer' ? 'Season Reset' : 'Glicko-D'}</span>}
         >
-          <div className="table-responsive">
-            <table className="leaderboard-table winchance-table">
-              <caption>
-                Predicted finishing-place probabilities and ±1 SD uncertainty bands
-              </caption>
+          <ScrollTable label="Predicted odds">
+            <table className="leaderboard-table">
+              <caption>Predicted finishing-place probabilities and ±1 SD uncertainty bands</caption>
               <thead>
                 <tr>
                   {seatMode === 'ordered' && <th scope="col">Seat</th>}
@@ -243,31 +157,20 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                   const note = playerNote(p, result.data.format);
                   return (
                     <tr key={p.name}>
-                      {seatMode === 'ordered' && <td className="winchance-seat-col">Seat {i + 1}</td>}
+                      {seatMode === 'ordered' && <td>{i + 1}</td>}
                       <td>
-                        <div className="winchance-player-cell">
-                          <span className="winchance-player-main">
-                            <Flag country={p.country ?? null} />
-                            <a href={`/ratings/player/?name=${encodeURIComponent(p.name)}`} className="player-link">
-                              {p.name}
-                            </a>
-                          </span>
-                          {note !== null && <span className="winchance-note-pill">{note}</span>}
-                        </div>
+                        <Flag country={p.country ?? null} /> <PlayerLink name={p.name} /> {note !== null && <span className="tag">{note}</span>}
                       </td>
-                      <td className="num winchance-rating-col">
-                        {Math.round(p.rating)} <span className="winchance-rd">± {Math.round(p.rd)}</span>
+                      <td className="num">
+                        <span className="rating-primary">{rating(p.rating)}</span> <span className="rating-rd">{rd(p.rd)}</span>
                       </td>
                       {places.map((pl) => {
                         const band = formatBand(pl.chance, pl.sd);
                         return (
-                          <td key={pl.place} className="num winchance-prob-cell">
-                            <span className="winchance-prob-main">{formatChance(pl.chance)}</span>
+                          <td key={pl.place} className="num">
+                            {formatChance(pl.chance)}
                             {band !== null && (
-                              <span
-                                className="winchance-prob-band"
-                                title={`±1 SD uncertainty band from players' RDs (±${(pl.sd * 100).toFixed(1)}%)`}
-                              >
+                              <span className="winchance-band muted" title={`±1 SD uncertainty band from players' RDs (±${(pl.sd * 100).toFixed(1)}%)`}>
                                 {band}
                               </span>
                             )}
@@ -279,19 +182,17 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollTable>
 
-          <p className="winchance-footnote">
+          <p className="muted">
             Main percentages are expected finishing probabilities with each player’s rating uncertainty (RD) folded in.
             The smaller range below each number shows the ±1 SD band from rating uncertainty.
             {seatMode === 'ordered' && result.data.seat_offsets.length === result.data.format && (
               <>
                 {' '}
-                Empirical seat offsets applied:{' '}
-                {result.data.seat_offsets
-                  .map((o, idx) => `Seat ${idx + 1} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`)
-                  .join(', ')}{' '}
-                rating pts.
+                Seat offsets applied:{' '}
+                {result.data.seat_offsets.map((o, idx) => `Seat ${idx + 1} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`).join(', ')} rating
+                points.
               </>
             )}
           </p>
