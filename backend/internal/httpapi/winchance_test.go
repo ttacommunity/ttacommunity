@@ -1,0 +1,149 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/store"
+)
+
+type winChanceRatingsStub struct {
+	readsOnly
+	players map[string]store.Player
+	seats   []store.SeatStatsGroup
+}
+
+func (s *winChanceRatingsStub) Player(_ context.Context, run int64, name string) (store.Player, error) {
+	if run != 7 {
+		return store.Player{}, store.ErrRunNotFound
+	}
+	p, ok := s.players[strings.ToLower(name)]
+	if !ok {
+		return store.Player{}, store.ErrPlayerNotFound
+	}
+	return p, nil
+}
+
+func (s *winChanceRatingsStub) SeatAnalysis(_ context.Context, run int64, _ int, _ string) ([]store.SeatStatsGroup, error) {
+	if run != 7 {
+		return nil, store.ErrRunNotFound
+	}
+	return s.seats, nil
+}
+
+func TestGetWinChance(t *testing.T) {
+	de := "DE"
+	stub := &winChanceRatingsStub{
+		players: map[string]store.Player{
+			"alice": {
+				Name:    "Alice",
+				Country: &de,
+				Games:   map[int]int{0: 40, 2: 25, 3: 15},
+				Ratings: []store.PlayerRating{
+					{Model: "glicko2_daneo", Format: 2, Rating: 1750, RD: 50},
+					{Model: "glicko2_daneo_softer", Format: 2, Rating: 1820, RD: 60},
+					{Model: "glicko2_daneo", Format: 0, Rating: 1700, RD: 45},
+				},
+			},
+			"bob": {
+				Name:  "Bob",
+				Games: map[int]int{0: 12, 2: 4},
+				Ratings: []store.PlayerRating{
+					{Model: "glicko2_daneo", Format: 0, Rating: 1550, RD: 90},
+				},
+			},
+			"carol": {
+				Name:  "Carol",
+				Games: map[int]int{},
+			},
+		},
+		seats: []store.SeatStatsGroup{
+			{
+				PlayerCount: 2,
+				TotalGames:  1000,
+				Seats: []store.SeatWinrateRow{
+					{Seat: 1, WinRate: 54.0},
+					{Seat: 2, WinRate: 46.0},
+				},
+			},
+		},
+	}
+
+	mux := NewMux(stub, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond))
+
+	t.Run("2p default model with all_formats fallback and seat advantage", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Bob", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got WinChance
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if got.Format != 2 || got.Model != Glicko2Daneo || len(got.Players) != 2 {
+			t.Fatalf("unexpected header: %+v", got)
+		}
+		if got.Players[0].Source != WinChanceRatingSourceFormat || got.Players[0].FewGames {
+			t.Fatalf("alice source/few_games = (%q, %v)", got.Players[0].Source, got.Players[0].FewGames)
+		}
+		if got.Players[1].Source != WinChanceRatingSourceAllFormats || !got.Players[1].FewGames {
+			t.Fatalf("bob source/few_games = (%q, %v)", got.Players[1].Source, got.Players[1].FewGames)
+		}
+		if got.Players[0].SeatsOrdered[0].Chance <= got.Players[0].SeatsUnknown[0].Chance {
+			t.Fatalf("expected seat 1 advantage for Alice: ordered=%.4f unknown=%.4f", got.Players[0].SeatsOrdered[0].Chance, got.Players[0].SeatsUnknown[0].Chance)
+		}
+		if got.Players[0].SeatsUnknown[0].Sd <= 0 {
+			t.Fatalf("expected positive SD, got %v", got.Players[0].SeatsUnknown[0].Sd)
+		}
+	})
+
+	t.Run("softer model and default rating fallback", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Carol&model=glicko2_daneo_softer", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got WinChance
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if got.Model != Glicko2DaneoSofter {
+			t.Fatalf("model = %q, want glicko2_daneo_softer", got.Model)
+		}
+		if got.Players[0].Rating != 1820 {
+			t.Fatalf("alice softer rating = %v, want 1820", got.Players[0].Rating)
+		}
+		if got.Players[1].Source != WinChanceRatingSourceDefault || got.Players[1].Rating != 1500 || got.Players[1].Rd != 350 || !got.Players[1].FewGames {
+			t.Fatalf("carol default fallback = %+v", got.Players[1])
+		}
+	})
+
+	refusals := []struct {
+		name string
+		url  string
+		code int
+	}{
+		{name: "too few players", url: "/v1/runs/7/winchance?player=Alice", code: http.StatusBadRequest},
+		{name: "too many players", url: "/v1/runs/7/winchance?player=Alice&player=Bob&player=Carol&player=Dave&player=Eve", code: http.StatusBadRequest},
+		{name: "duplicate player", url: "/v1/runs/7/winchance?player=Alice&player=alice", code: http.StatusBadRequest},
+		{name: "bad model", url: "/v1/runs/7/winchance?player=Alice&player=Bob&model=nope", code: http.StatusBadRequest},
+		{name: "unknown player", url: "/v1/runs/7/winchance?player=Alice&player=Nobody", code: http.StatusNotFound},
+		{name: "unknown run", url: "/v1/runs/99/winchance?player=Alice&player=Bob", code: http.StatusNotFound},
+	}
+	for _, tc := range refusals {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.url, nil))
+			if rec.Code != tc.code {
+				t.Fatalf("GET %s = %d, want %d (body: %s)", tc.url, rec.Code, tc.code, rec.Body.String())
+			}
+		})
+	}
+}

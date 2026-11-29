@@ -529,6 +529,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run}/winchance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Predicted finishing-place probabilities for a 2- to 4-player table
+         * @description Computes finishing-place probabilities and RD-driven standard deviations
+         *     for 2 to 4 players in the table's format, using Glicko-D ratings (or the
+         *     Season Reset model when requested) and empirical seat offsets from the run.
+         *     Returns results both with seats unknown (averaged over all seatings) and
+         *     with seats in the order given. Cached like other run routes.
+         */
+        get: operations["getWinChance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/analysis/seats": {
         parameters: {
             query?: never;
@@ -6879,6 +6903,45 @@ export interface components {
             /** Format: double */
             all: number;
         };
+        /** @enum {string} */
+        WinChanceRatingSource: "format" | "all_formats" | "default";
+        WinChancePlace: {
+            place: number;
+            /**
+             * Format: double
+             * @description Expected probability (0 to 1) of finishing in this place
+             */
+            chance: number;
+            /**
+             * Format: double
+             * @description Standard deviation (0 to 1) of this probability across the players' RD distributions
+             */
+            sd: number;
+        };
+        WinChancePlayer: {
+            name: string;
+            country?: string | null;
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            source: components["schemas"]["WinChanceRatingSource"];
+            /** @description Rated games played in this format */
+            games: number;
+            /** @description True when the player has fewer than 10 rated games in this format */
+            few_games: boolean;
+            seats_unknown: components["schemas"]["WinChancePlace"][];
+            seats_ordered: components["schemas"]["WinChancePlace"][];
+        };
+        WinChance: {
+            /** Format: int64 */
+            run_id: number;
+            format: number;
+            model: components["schemas"]["Model"];
+            /** @description Empirical seat advantage in Glicko rating points, ordered Seat 1..N */
+            seat_offsets: number[];
+            players: components["schemas"]["WinChancePlayer"][];
+        };
         SeatAnalysis: {
             /** Format: int64 */
             run_id: number;
@@ -9144,6 +9207,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getWinChance: {
+        parameters: {
+            query: {
+                /** @description Between 2 and 4 distinct player names, in turn order for the seated view */
+                player: string[];
+                /** @description Ratings model to use (glicko2_daneo by default, or glicko2_daneo_softer for Season Reset) */
+                model?: components["schemas"]["Model"];
+            };
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Predicted place chances for each player */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WinChance"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -14667,6 +14761,7 @@ export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["s
 export const calibrationRowModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CalibrationRow"]["mode"]> = ["standard", "walk_forward"];
 export const percentileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PercentileStatus"]> = ["active", "all", "inactive"];
 export const ratingBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingBasis"]> = ["c_rating", "rating"];
+export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WinChanceRatingSource"]> = ["format", "all_formats", "default"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];

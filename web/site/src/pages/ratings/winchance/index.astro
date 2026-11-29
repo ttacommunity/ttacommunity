@@ -1,0 +1,12 @@
+---
+/** Win Chance tool: predicted finishing-place probabilities and RD uncertainty bands for 2- to 4-player tables. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import WinChancePage from '../../../components/WinChancePage';
+---
+<SiteLayout
+  title="Win Chance | Through the Ages"
+  description="Predict finishing-place odds and uncertainty for any 2- to 4-player Through the Ages table from Glicko-D ratings."
+>
+  <WinChancePage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

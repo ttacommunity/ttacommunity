@@ -743,6 +743,53 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/winchance:
+    get:
+      operationId: getWinChance
+      tags: [ratings]
+      summary: Predicted finishing-place probabilities for a 2- to 4-player table
+      description: |
+        Computes finishing-place probabilities and RD-driven standard deviations
+        for 2 to 4 players in the table's format, using Glicko-D ratings (or the
+        Season Reset model when requested) and empirical seat offsets from the run.
+        Returns results both with seats unknown (averaged over all seatings) and
+        with seats in the order given. Cached like other run routes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - name: player
+          in: query
+          required: true
+          description: Between 2 and 4 distinct player names, in turn order for the seated view
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 2
+            maxItems: 4
+            items:
+              type: string
+        - name: model
+          in: query
+          required: false
+          description: Ratings model to use (glicko2_daneo by default, or glicko2_daneo_softer for Season Reset)
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Model"
+            default: glicko2_daneo
+      responses:
+        "200":
+          description: Predicted place chances for each player
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WinChance"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/analysis/seats:
     get:
       operationId: getSeatAnalysis
@@ -11280,6 +11327,79 @@ components:
         all:
           type: number
           format: double
+    WinChanceRatingSource:
+      type: string
+      enum: [format, all_formats, default]
+    WinChancePlace:
+      type: object
+      required: [place, chance, sd]
+      properties:
+        place:
+          type: integer
+          minimum: 1
+          maximum: 4
+        chance:
+          description: Expected probability (0 to 1) of finishing in this place
+          type: number
+          format: double
+        sd:
+          description: Standard deviation (0 to 1) of this probability across the players' RD distributions
+          type: number
+          format: double
+    WinChancePlayer:
+      type: object
+      required: [name, rating, rd, source, games, few_games, seats_unknown, seats_ordered]
+      properties:
+        name:
+          type: string
+        country:
+          type: string
+          nullable: true
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        source:
+          $ref: "#/components/schemas/WinChanceRatingSource"
+        games:
+          description: Rated games played in this format
+          type: integer
+        few_games:
+          description: True when the player has fewer than 10 rated games in this format
+          type: boolean
+        seats_unknown:
+          type: array
+          items:
+            $ref: "#/components/schemas/WinChancePlace"
+        seats_ordered:
+          type: array
+          items:
+            $ref: "#/components/schemas/WinChancePlace"
+    WinChance:
+      type: object
+      required: [run_id, format, model, seat_offsets, players]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        format:
+          type: integer
+          minimum: 2
+          maximum: 4
+        model:
+          $ref: "#/components/schemas/Model"
+        seat_offsets:
+          description: Empirical seat advantage in Glicko rating points, ordered Seat 1..N
+          type: array
+          items:
+            type: number
+            format: double
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/WinChancePlayer"
     SeatAnalysis:
       type: object
       required: [run_id, tier, groups]

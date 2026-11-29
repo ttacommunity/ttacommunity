@@ -1,0 +1,192 @@
+/* Win Chance calculator layout: player chips, controls bar, and probability cells using shared theme tokens. */
+.winchance-page {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.winchance-picker {
+  display: grid;
+  gap: 1rem;
+}
+
+.winchance-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.winchance-search-row > :first-child {
+  flex: 1 1 16rem;
+}
+
+.winchance-clear {
+  height: var(--control-height);
+}
+
+.winchance-seats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.winchance-seat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-well);
+  color: var(--text-main);
+}
+
+.winchance-seat-num {
+  font-family: var(--font-stats);
+  font-size: 0.78rem;
+  color: var(--accent-gold);
+}
+
+.winchance-seat-name {
+  font-weight: 600;
+}
+
+.winchance-seat-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.winchance-chip-btn {
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-soft);
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.winchance-chip-btn:hover:not(:disabled) {
+  border-color: var(--accent-gold);
+  color: var(--text-main);
+}
+
+.winchance-chip-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.winchance-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.winchance-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.winchance-toggle input[type='checkbox'] {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.winchance-model-tag {
+  font-family: var(--font-stats);
+  font-size: 0.82rem;
+  color: var(--accent-gold);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-well);
+}
+
+.winchance-empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.winchance-error {
+  margin: 0;
+  color: var(--loss);
+}
+
+.winchance-table .num {
+  text-align: right;
+}
+
+.winchance-seat-col {
+  font-family: var(--font-stats);
+  color: var(--accent-gold);
+  white-space: nowrap;
+}
+
+.winchance-player-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.winchance-player-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.winchance-note-pill {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  background: var(--surface-well);
+}
+
+.winchance-rating-col {
+  white-space: nowrap;
+  font-family: var(--font-stats);
+}
+
+.winchance-rd {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.winchance-prob-cell {
+  white-space: nowrap;
+}
+
+.winchance-prob-main {
+  display: block;
+  font-family: var(--font-stats);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.winchance-prob-band {
+  display: block;
+  font-family: var(--font-stats);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.winchance-footnote {
+  margin: 0.85rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}

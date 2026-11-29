@@ -1345,6 +1345,27 @@ func (e TrophyRowTitle) Valid() bool {
 	}
 }
 
+// Defines values for WinChanceRatingSource.
+const (
+	WinChanceRatingSourceAllFormats WinChanceRatingSource = "all_formats"
+	WinChanceRatingSourceDefault    WinChanceRatingSource = "default"
+	WinChanceRatingSourceFormat     WinChanceRatingSource = "format"
+)
+
+// Valid indicates whether the value is a known member of the WinChanceRatingSource enum.
+func (e WinChanceRatingSource) Valid() bool {
+	switch e {
+	case WinChanceRatingSourceAllFormats:
+		return true
+	case WinChanceRatingSourceDefault:
+		return true
+	case WinChanceRatingSourceFormat:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetRatingPercentilesParamsBinWidth.
 const (
 	N100 GetRatingPercentilesParamsBinWidth = 100
@@ -6217,6 +6238,52 @@ type VideoPatch struct {
 	Override *bool `json:"override"`
 }
 
+// WinChance defines model for WinChance.
+type WinChance struct {
+	Format int `json:"format"`
+
+	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
+	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
+	// (`glicko2_std`), the benchmark. The other models of upstream's site
+	// were retired in 2026-10 and are refused.
+	Model   Model             `json:"model"`
+	Players []WinChancePlayer `json:"players"`
+	RunId   int64             `json:"run_id"`
+
+	// SeatOffsets Empirical seat advantage in Glicko rating points, ordered Seat 1..N
+	SeatOffsets []float64 `json:"seat_offsets"`
+}
+
+// WinChancePlace defines model for WinChancePlace.
+type WinChancePlace struct {
+	// Chance Expected probability (0 to 1) of finishing in this place
+	Chance float64 `json:"chance"`
+	Place  int     `json:"place"`
+
+	// Sd Standard deviation (0 to 1) of this probability across the players' RD distributions
+	Sd float64 `json:"sd"`
+}
+
+// WinChancePlayer defines model for WinChancePlayer.
+type WinChancePlayer struct {
+	Country *string `json:"country,omitempty"`
+
+	// FewGames True when the player has fewer than 10 rated games in this format
+	FewGames bool `json:"few_games"`
+
+	// Games Rated games played in this format
+	Games        int                   `json:"games"`
+	Name         string                `json:"name"`
+	Rating       float64               `json:"rating"`
+	Rd           float64               `json:"rd"`
+	SeatsOrdered []WinChancePlace      `json:"seats_ordered"`
+	SeatsUnknown []WinChancePlace      `json:"seats_unknown"`
+	Source       WinChanceRatingSource `json:"source"`
+}
+
+// WinChanceRatingSource defines model for WinChanceRatingSource.
+type WinChanceRatingSource string
+
 // YearEntry defines model for YearEntry.
 type YearEntry struct {
 	// Champion True if the run derived a World Champion for the year
@@ -6751,6 +6818,15 @@ type GetPlayerVersusParams struct {
 
 	// Rated The games the run rated (true by default; set false with unrated=true for unrated only)
 	Rated *Rated `form:"rated,omitempty" json:"rated,omitempty"`
+}
+
+// GetWinChanceParams defines parameters for GetWinChance.
+type GetWinChanceParams struct {
+	// Player Between 2 and 4 distinct player names, in turn order for the seated view
+	Player []string `form:"player" json:"player"`
+
+	// Model Ratings model to use (glicko2_daneo by default, or glicko2_daneo_softer for Season Reset)
+	Model *Model `form:"model,omitempty" json:"model,omitempty"`
 }
 
 // GetYearLeaderboardParams defines parameters for GetYearLeaderboard.
@@ -7646,6 +7722,9 @@ type ServerInterface interface {
 	// GetTournamentSeries A tournament series' Hall of Fame page
 	// (GET /v1/runs/{run}/tournaments/{series})
 	GetTournamentSeries(w http.ResponseWriter, r *http.Request, run RunId, series Series)
+	// GetWinChance Predicted finishing-place probabilities for a 2- to 4-player table
+	// (GET /v1/runs/{run}/winchance)
+	GetWinChance(w http.ResponseWriter, r *http.Request, run RunId, params GetWinChanceParams)
 	// GetYears The years a run's ratings cover, newest first, for the season archive
 	// (GET /v1/runs/{run}/years)
 	GetYears(w http.ResponseWriter, r *http.Request, run RunId)
@@ -14734,6 +14813,61 @@ func (siw *ServerInterfaceWrapper) GetTournamentSeries(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWinChance operation middleware
+func (siw *ServerInterfaceWrapper) GetWinChance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWinChanceParams
+
+	// ------------- Required query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "model" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "model", r.URL.Query(), &params.Model, runtime.BindQueryParameterOptions{Type: "", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "model"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWinChance(w, r, run, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetYears operation middleware
 func (siw *ServerInterfaceWrapper) GetYears(w http.ResponseWriter, r *http.Request) {
 
@@ -15041,6 +15175,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/agreement", wrapper.GetAgreement)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/players", wrapper.GetComparedPlayers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/activity", wrapper.GetActivity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/winchance", wrapper.GetWinChance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/seats", wrapper.GetSeatAnalysis)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/percentiles", wrapper.GetRatingPercentiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/tournaments", wrapper.GetHallOfFame)
@@ -30710,6 +30845,67 @@ func (response GetTournamentSeries404JSONResponse) VisitGetTournamentSeriesRespo
 	return err
 }
 
+type GetWinChanceRequestObject struct {
+	Run    RunId `json:"run"`
+	Params GetWinChanceParams
+}
+
+type GetWinChanceResponseObject interface {
+	VisitGetWinChanceResponse(w http.ResponseWriter) error
+}
+
+type GetWinChance200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetWinChance200JSONResponse struct {
+	Body    WinChance
+	Headers GetWinChance200ResponseHeaders
+}
+
+func (response GetWinChance200JSONResponse) VisitGetWinChanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWinChance400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetWinChance400JSONResponse) VisitGetWinChanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWinChance404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetWinChance404JSONResponse) VisitGetWinChanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetYearsRequestObject struct {
 	Run RunId `json:"run"`
 }
@@ -31639,6 +31835,9 @@ type StrictServerInterface interface {
 	// GetTournamentSeries A tournament series' Hall of Fame page
 	// (GET /v1/runs/{run}/tournaments/{series})
 	GetTournamentSeries(ctx context.Context, request GetTournamentSeriesRequestObject) (GetTournamentSeriesResponseObject, error)
+	// GetWinChance Predicted finishing-place probabilities for a 2- to 4-player table
+	// (GET /v1/runs/{run}/winchance)
+	GetWinChance(ctx context.Context, request GetWinChanceRequestObject) (GetWinChanceResponseObject, error)
 	// GetYears The years a run's ratings cover, newest first, for the season archive
 	// (GET /v1/runs/{run}/years)
 	GetYears(ctx context.Context, request GetYearsRequestObject) (GetYearsResponseObject, error)
@@ -37861,6 +38060,33 @@ func (sh *strictHandler) GetTournamentSeries(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetTournamentSeriesResponseObject); ok {
 		if err := validResponse.VisitGetTournamentSeriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWinChance operation middleware
+func (sh *strictHandler) GetWinChance(w http.ResponseWriter, r *http.Request, run RunId, params GetWinChanceParams) {
+	var request GetWinChanceRequestObject
+
+	request.Run = run
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWinChance(ctx, request.(GetWinChanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWinChance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWinChanceResponseObject); ok {
+		if err := validResponse.VisitGetWinChanceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
