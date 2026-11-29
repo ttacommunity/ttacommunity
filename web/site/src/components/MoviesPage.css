@@ -60,10 +60,6 @@
   margin: 0;
 }
 
-.movies-game {
-  margin: 0 0 1rem;
-}
-
 .movie-creator a {
   color: var(--text-accent);
   text-decoration: none;

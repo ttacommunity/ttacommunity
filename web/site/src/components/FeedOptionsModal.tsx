@@ -1,4 +1,5 @@
 /** Modal dialog allowing users to customize their community pulse feed tournaments, divisions, and players. */
+import Chip from '@ttac/shared/Chip';
 import { useEffect, useRef, useState } from 'react';
 import type { Load } from '@ttac/shared/load';
 import type { FeedSettings, TournamentFeedFilter } from '../lib/feed-settings';
@@ -261,12 +262,9 @@ export default function FeedOptionsModal({
                 <Inset form="line">No specific players tracked.</Inset>
               ) : (
                 staged.players.map((name) => (
-                  <span key={name} className="chip">
-                    <span className="player-tag-name">{name}</span>
-                    <button type="button" className="chip-remove" onClick={() => removePlayer(name)} title={`Remove ${name}`} aria-label={`Remove ${name}`}>
-                      ✕
-                    </button>
-                  </span>
+                  <Chip key={name} removeLabel={`Remove ${name}`} onRemove={() => removePlayer(name)}>
+                    {name}
+                  </Chip>
                 ))
               )}
             </div>

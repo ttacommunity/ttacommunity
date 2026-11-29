@@ -144,6 +144,37 @@ export function filtersChosen(view: MoviesView): number {
     .length;
 }
 
+/** A chosen filter as a chip: what it says, what removing it says, and the view without it. */
+export interface ChosenFilter {
+  key: string;
+  label: string;
+  removeLabel: string;
+  next: MoviesView;
+}
+
+/** Each chosen filter of a view, in the drawer's order, the game last; the search and sort are not filters. */
+export function chosenFilters(view: MoviesView, creators: readonly MovieCreator[], tournaments: readonly MovieTournament[], game: MovieGame | null): ChosenFilter[] {
+  const out: ChosenFilter[] = [];
+  const add = (key: string, label: string, name: string, next: MoviesView) => out.push({ key, label, removeLabel: `Remove ${name}`, next });
+  for (const t of view.tags) add(`tag:${t}`, `🏷️ ${t}`, t, { ...view, tags: view.tags.filter((x) => x !== t), page: 1 });
+  if (view.tournament !== '') {
+    const name = tournaments.find((t) => t.tournament === view.tournament)?.name ?? view.tournament;
+    add('tournament', `🏆 ${name}`, name, withPlace(view, { tournament: '' }));
+  }
+  if (view.season !== '') add('season', `📅 ${view.season}`, `season ${view.season}`, withPlace(view, { season: '' }));
+  if (view.stage !== '') add('stage', `🎯 ${view.stage}`, view.stage, withPlace(view, { stage: '' }));
+  for (const p of view.players) add(`player:${p}`, `👤 ${p}`, p, withoutPlayer(view, p));
+  const chosen = chosenCreators(view, creators);
+  for (const c of creators.filter((c) => chosen.has(c.channel_id))) {
+    add(`creator:${c.channel_id}`, `🎬 ${c.name}`, c.name, withCreators(view, new Set([...chosen].filter((id) => id !== c.channel_id))));
+  }
+  if (view.game !== null) {
+    const name = game === null ? `game ${view.game}` : gameLine(game);
+    add('game', `🎲 ${name}`, name, withoutGame(view));
+  }
+  return out;
+}
+
 /** A choice in a tournament, season or stage field, with how many videos it holds. */
 export interface PlaceChoice {
   value: string;

@@ -13,7 +13,7 @@ import {
   moviesView,
   nothingFound,
   withoutFilters,
-  withoutGame,
+  chosenFilters,
   withSearch,
   youtubeEmbedUrl,
   youtubeWatchUrl,
@@ -27,9 +27,9 @@ import {
 import './MoviesPage.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
-import Sheet from '@ttac/shared/Sheet';
+import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import CopyCode from '@ttac/shared/CopyCode';
-import Chip from './Chip';
+import Chip from '@ttac/shared/Chip';
 import Message from './Message';
 import MoviesOptionsDrawer from './MoviesOptionsDrawer';
 import { OptionsToggle } from './SideDrawer';
@@ -141,6 +141,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
 
   const { creators, videos } = list;
   const shownGame = view.game === null ? null : (videos.find((v) => v.game?.match_id === view.game)?.game ?? null);
+  const chosen = chosenFilters(view, creators, list.tournaments, shownGame);
 
   return (
     <div className="movies-page">
@@ -150,8 +151,22 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
         actions={
           <OptionsToggle title="Filter the videos" active={filtersChosen(view) > 0} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
         }
+        chosen={
+          chosen.length === 0 ? undefined : (
+            <>
+              {chosen.map((c) => (
+                <Chip key={c.key} removeLabel={c.removeLabel} onRemove={() => show(c.next)}>
+                  {c.label}
+                </Chip>
+              ))}
+              <button type="button" className="btn-quiet btn-compact" onClick={() => show(withoutFilters(view))}>
+                Clear filters
+              </button>
+            </>
+          )
+        }
       >
-        <TitleSearch label="Search video titles" value={view.search} onSearch={(text) => show(withSearch(view, text))} />
+        <TitleSearch label="Search video titles and game codes" value={view.search} onSearch={(text) => show(withSearch(view, text))} help={<MoviesSearchHelp />} />
         <Segmented label="Sort videos" prefix={<span className="view-bar-label">Sort:</span>} options={[...movieSorts]} value={view.sort} onChange={(sort) => show({ ...view, sort, page: 1 })} />
       </ViewBar>
       {optionsOpen && (
@@ -167,13 +182,6 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
         />
       )}
 
-      {view.game !== null && (
-        <p className="movies-game">
-          <Chip removeLabel="Show every game's videos" onRemove={() => show(withoutGame(view))}>
-            🎲 Videos of {shownGame === null ? `game ${view.game}` : gameLine(shownGame)}
-          </Chip>
-        </p>
-      )}
 
       {list.first > 1 && (
         <p className="movies-earlier">
@@ -281,5 +289,28 @@ function MoviePlayer({ video, opener, onClose }: { video: MovieVideo; opener: HT
         </p>
       </div>
     </Sheet>
+  );
+}
+
+/** MoviesSearchHelp says what the Movies search finds, with examples. */
+function MoviesSearchHelp() {
+  return (
+    <>
+      <p className="sheet-intro">
+        The search finds videos whose title holds every word you type, in any order and any case. A word can also be a game&apos;s share code, which
+        finds the video of that game. Options narrow it further, by tag, tournament, player or creator.
+      </p>
+      <SheetSection title="Examples">
+        <p>
+          <code>us open round 6</code>: titles holding all four words
+        </p>
+        <p>
+          <code>BAKODEMIRA</code>: the video of the game with that code
+        </p>
+        <p>
+          <code>final cast</code>: titles holding both words
+        </p>
+      </SheetSection>
+    </>
   );
 }

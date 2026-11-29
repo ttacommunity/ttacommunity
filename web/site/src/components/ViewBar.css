@@ -20,6 +20,17 @@
   gap: 0.75rem;
 }
 
+/* The chosen filters: a line of chips under the bar's choices, ruled off from them. */
+.view-bar-chosen {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--bar-edge);
+}
+
 .view-bar-label {
   margin-right: 0.35rem;
   font-family: var(--font-heading);

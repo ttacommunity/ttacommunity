@@ -16,7 +16,7 @@ import {
   type MovieTournament,
   type MoviesView,
 } from '../lib/movies';
-import Chip from './Chip';
+import Chip from '@ttac/shared/Chip';
 import PlayerSearch from './PlayerSearch';
 import { OptionsPanel, OptionsSection } from './SideDrawer';
 import usePlayerSearch from './usePlayerSearch';
@@ -61,45 +61,40 @@ export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournament
           />
         ))}
       </OptionsSection>
-      <OptionsSection icon="🏆" title="Tournament">
-        <label>
-          <span>Tournament</span>
-          <select className="input-antique" id="movies-tournament" value={view.tournament} onChange={(e) => show(withPlace(view, { tournament: e.target.value }))}>
-            <option value="">All tournaments</option>
-            {places.tournaments.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label} ({count(t.videos)})
+      <OptionsSection icon="🏆" title="Tournament" htmlFor="movies-tournament">
+        <select className="input-antique" id="movies-tournament" value={view.tournament} onChange={(e) => show(withPlace(view, { tournament: e.target.value }))}>
+          <option value="">All tournaments</option>
+          {places.tournaments.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label} ({count(t.videos)})
+            </option>
+          ))}
+        </select>
+      </OptionsSection>
+      {places.seasons.length > 0 && (
+        <OptionsSection icon="📅" title="Season" htmlFor="movies-season">
+          <select className="input-antique" id="movies-season" value={view.season} onChange={(e) => show(withPlace(view, { season: e.target.value }))}>
+            <option value="">All seasons</option>
+            {places.seasons.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label} ({count(s.videos)})
               </option>
             ))}
           </select>
-        </label>
-        {places.seasons.length > 0 && (
-          <label>
-            <span>Season</span>
-            <select className="input-antique" id="movies-season" value={view.season} onChange={(e) => show(withPlace(view, { season: e.target.value }))}>
-              <option value="">All seasons</option>
-              {places.seasons.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label} ({count(s.videos)})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {places.stages.length > 0 && (
-          <label>
-            <span>Stage</span>
-            <select className="input-antique" id="movies-stage" value={view.stage} onChange={(e) => show(withPlace(view, { stage: e.target.value }))}>
-              <option value="">All stages</option>
-              {places.stages.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label} ({count(s.videos)})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </OptionsSection>
+        </OptionsSection>
+      )}
+      {places.stages.length > 0 && (
+        <OptionsSection icon="🎯" title="Stage" htmlFor="movies-stage">
+          <select className="input-antique" id="movies-stage" value={view.stage} onChange={(e) => show(withPlace(view, { stage: e.target.value }))}>
+            <option value="">All stages</option>
+            {places.stages.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label} ({count(s.videos)})
+              </option>
+            ))}
+          </select>
+        </OptionsSection>
+      )}
       <OptionsSection icon="👤" title={`Players (up to ${maxPlayers}, all in the game)`}>
         {view.players.length < maxPlayers && (
           <PlayerSearch players={players} value="" onSearch={(name) => show(withPlayer(view, name))} clearOnSearch id="movies-players" />

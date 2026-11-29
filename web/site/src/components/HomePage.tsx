@@ -1,4 +1,5 @@
 /** The front page's community feed: recent matches of the chosen tournaments and players, and recent podiums, behind spoiler covers. */
+import Chip from '@ttac/shared/Chip';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@ttac/shared/ratings';
 import { formatDay } from '@ttac/shared/time';
@@ -147,34 +148,19 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                   <div className="filter-active-tags-row">
                     <div className="filter-tags-scroll" aria-label="Active feed filters">
                       {feedSettings.tournaments.map((t, idx) => (
-                        <span key={`${t.slug}-${t.division || 'all'}-${idx}`} className="chip">
-                          <span className="player-tag-name">
-                            🏛️ {t.name}{t.division ? ` · ${t.division}` : ''}
-                          </span>
-                          <button
-                            type="button"
-                            className="chip-remove"
-                            onClick={() => changeSettings(withoutTournament(feedSettings, t.slug, t.division))}
-                            title={`Remove ${t.name}${t.division ? ` (${t.division})` : ''} from feed`}
-                            aria-label={`Remove ${t.name}${t.division ? ` (${t.division})` : ''}`}
-                          >
-                            ✕
-                          </button>
-                        </span>
+                        <Chip
+                          key={`${t.slug}-${t.division || 'all'}-${idx}`}
+                          removeLabel={`Remove ${t.name}${t.division ? ` (${t.division})` : ''} from feed`}
+                          onRemove={() => changeSettings(withoutTournament(feedSettings, t.slug, t.division))}
+                        >
+                          🏛️ {t.name}
+                          {t.division ? ` · ${t.division}` : ''}
+                        </Chip>
                       ))}
                       {feedSettings.players.map((name) => (
-                        <span key={name} className="chip">
-                          <span className="player-tag-name">👤 {name}</span>
-                          <button
-                            type="button"
-                            className="chip-remove"
-                            onClick={() => changeSettings(withoutPlayer(feedSettings, name))}
-                            title={`Remove ${name} from feed`}
-                            aria-label={`Remove ${name}`}
-                          >
-                            ✕
-                          </button>
-                        </span>
+                        <Chip key={name} removeLabel={`Remove ${name} from feed`} onRemove={() => changeSettings(withoutPlayer(feedSettings, name))}>
+                          👤 {name}
+                        </Chip>
                       ))}
                     </div>
 

@@ -7,12 +7,20 @@ import { FORMATS } from '../lib/leaderboard-view';
 import type { Link } from '../lib/navigate';
 import './ViewBar.css';
 
-/** ViewBar holds a page's view choices in one full-width bar; actions (a search, the Options button) keep together at its right, or on the next line when the bar is narrow. */
-export default function ViewBar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+/**
+ * ViewBar holds a page's view choices in one full-width bar; actions (a search, the Options button) keep together at its right,
+ * or on the next line when the bar is narrow; chosen (the filters chosen, as chips) is a line of its own at the bottom.
+ */
+export default function ViewBar({ children, actions, chosen }: { children: ReactNode; actions?: ReactNode; chosen?: ReactNode }) {
   return (
     <div className="view-bar">
       {children}
       {actions !== undefined && <div className="view-bar-actions">{actions}</div>}
+      {chosen !== undefined && (
+        <div className="view-bar-chosen" aria-label="Chosen filters">
+          {chosen}
+        </div>
+      )}
     </div>
   );
 }

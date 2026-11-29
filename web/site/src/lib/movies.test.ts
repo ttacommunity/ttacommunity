@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addPage,
   chosenCreators,
+  chosenFilters,
   everyVideo,
   formatMovieDate,
   moviesHref,
@@ -288,5 +289,45 @@ describe('waitingLine', () => {
     ['nothing known', [], ''],
   ])("names the players of a game we don't hold yet: %s", (_name, players, want) => {
     expect(waitingLine(players)).toBe(want);
+  });
+});
+
+describe('chosenFilters', () => {
+  const game: MovieGame = { match_id: 41, tournament: 'worlds', tournament_name: 'World Championship', season: '2024', stage: 'Stage 4', group: 'Lower 12', game: 3, players: ['Ann', 'Bob'] };
+  const all: MoviesView = { ...start, search: 'final', creators: ['UC3'], tags: ['cast', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann'], game: 41 };
+
+  it("names each choice, in the drawer's order", () => {
+    expect(chosenFilters(all, creators, tournaments, game).map((c) => c.label)).toEqual([
+      '🏷️ cast',
+      '🏷️ 3p',
+      '🏆 World Championship',
+      '📅 2024',
+      '🎯 Stage 4',
+      '👤 Ann',
+      '🎬 Bob Plays',
+      '🎲 World Championship 2024 · Stage 4 · Lower 12 · game 3',
+    ]);
+  });
+
+  it.each<[string, Partial<MoviesView>]>([
+    ['🏷️ cast', { tags: ['3p'] }],
+    ['🏆 World Championship', { tournament: '', season: '', stage: '' }],
+    ['📅 2024', { season: '', stage: '' }],
+    ['🎯 Stage 4', { stage: '' }],
+    ['👤 Ann', { players: [] }],
+    ['🎬 Bob Plays', { creators: [], player: '' }],
+    ['🎲 World Championship 2024 · Stage 4 · Lower 12 · game 3', { game: null }],
+  ])('removing %s drops only it, back on the first page', (label, change) => {
+    const chip = chosenFilters({ ...all, page: 3 }, creators, tournaments, game).find((c) => c.label === label);
+    expect(chip?.next).toEqual({ ...all, ...change, page: 1 });
+  });
+
+  it("names a player's channels, and a tournament or game not among those shown by its id", () => {
+    const got = chosenFilters({ ...start, player: 'Ann', tournament: 'gone', game: 7 }, creators, tournaments, null).map((c) => c.label);
+    expect(got).toEqual(['🏆 gone', '🎬 Ann Casts', '🎬 Ann Again', '🎲 game 7']);
+  });
+
+  it('has no chip when nothing is chosen, the search and sort included', () => {
+    expect(chosenFilters({ ...start, search: 'final', sort: 'title' }, creators, tournaments, null)).toEqual([]);
   });
 });
