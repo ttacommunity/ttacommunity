@@ -58,6 +58,7 @@ func (s *server) GetAdminMovieChannels(ctx context.Context, _ GetAdminMovieChann
 			TtaReason:    v.TTAReason,
 			TtaOverride:  v.TTAOverride,
 			Shown:        v.Shown,
+			Tagging:      apiTagging(v.Tagging),
 		}
 	}
 	running, err := s.admins.MovieJobGoing(ctx)
@@ -253,6 +254,8 @@ func (s *server) PutAdminMovieVideoTagging(ctx context.Context, req PutAdminMovi
 		return PutAdminMovieVideoTagging404JSONResponse{notFound404("no such video")}, nil
 	case errors.Is(err, store.ErrNoGame):
 		return PutAdminMovieVideoTagging400JSONResponse{badRequest400("no such game")}, nil
+	case errors.Is(err, store.ErrBadCode):
+		return PutAdminMovieVideoTagging400JSONResponse{badRequest400(store.ErrBadCode.Error())}, nil
 	case errors.Is(err, store.ErrAdminTagged):
 		return PutAdminMovieVideoTagging409JSONResponse{conflict409(store.ErrAdminTagged.Error())}, nil
 	case err != nil:
@@ -288,7 +291,54 @@ func videoTagging(b *VideoTagging) (store.VideoTagging, string) {
 		}
 		vt.Note = strings.TrimSpace(*b.Note)
 	}
+	if b.Players != nil {
+		names, ok := playerNames(*b.Players)
+		if !ok {
+			return store.VideoTagging{}, "up to four players, none blank"
+		}
+		vt.Players = names
+	}
+	if b.ShareCode != nil {
+		vt.Code = strings.TrimSpace(*b.ShareCode)
+	}
 	return vt, ""
+}
+
+// apiTagging is the API's form of a video's tagging, or nil when it is not tagged.
+func apiTagging(vt *store.VideoTagging) *VideoTagging {
+	if vt == nil {
+		return nil
+	}
+	out := VideoTagging{Tags: make([]VideoTag, len(vt.Tags)), MatchId: vt.GameID, By: VideoTaggingBy(vt.By), Note: &vt.Note, Players: &vt.Players}
+	for i, t := range vt.Tags {
+		out.Tags[i] = VideoTag(t)
+	}
+	if vt.Code != "" {
+		out.ShareCode = &vt.Code
+	}
+	return &out
+}
+
+func (s *server) PostAdminMoviesRecheck(ctx context.Context, _ PostAdminMoviesRecheckRequestObject) (PostAdminMoviesRecheckResponseObject, error) {
+	me, ok, err := adminOnly(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return PostAdminMoviesRecheck403JSONResponse{forbidden(onlyAdminsMovies)}, nil
+	}
+	var checked, linked int
+	err = s.admins.Change(ctx, func(tx Admins) error {
+		var err error
+		if checked, linked, err = tx.LinkWaitingVideos(ctx); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "movie.recheck", "", map[string]any{"checked": checked, "linked": linked})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return PostAdminMoviesRecheck200JSONResponse{Checked: checked, Linked: linked}, nil
 }
 
 func (s *server) GetAdminMovieGameCandidates(ctx context.Context, req GetAdminMovieGameCandidatesRequestObject) (GetAdminMovieGameCandidatesResponseObject, error) {

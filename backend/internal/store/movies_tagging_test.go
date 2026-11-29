@@ -19,8 +19,13 @@ import (
 // ann, then bob), worlds 2024 Stage 5 (ann, dan) and Intermezzo 24 (bob, cat).
 func taggedGames(t *testing.T, pool *pgxpool.Pool) (s4, s5, im int64) {
 	t.Helper()
+	return taggedGamesFrom(t, pool, time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC))
+}
+
+// taggedGamesFrom is taggedGames with the first game played on day, the second 10 days later, the third 20.
+func taggedGamesFrom(t *testing.T, pool *pgxpool.Pool, day time.Time) (s4, s5, im int64) {
+	t.Helper()
 	ctx := context.Background()
-	day := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
 	games := []matchcsv.Match{
 		{File: "m.csv", Line: 2, Tournament: "Worlds 2024 Stage 4 - Lower 12 game 3", Date: day,
 			Players: []matchcsv.Player{{Name: "ann", Score: 3}, {Name: "bob", Score: 2}, {Name: "cat", Score: 1}}},
@@ -351,5 +356,148 @@ func TestVideoTaggingMigratesDownAndBackUp(t *testing.T) {
 	}
 	if got := rowsOf(t, owner, "SELECT count(*)::text FROM video_tagging"); len(got) != 1 || got[0] != "0" {
 		t.Errorf("video_tagging after the Up = %q, want an empty table", got)
+	}
+}
+
+func TestAWaitingVideoIsLinkedOnceItsGameArrives(t *testing.T) {
+	pub, owner := moviesFixtureAndOwner(t)
+	a := NewAdminStore(asAdminLogin(t, owner))
+	ctx := context.Background()
+	now := time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)
+	set := func(video string, vt VideoTagging) {
+		t.Helper()
+		if err := a.SetVideoTagging(ctx, video, vt, now); err != nil {
+			t.Fatalf("SetVideoTagging %s: %v", video, err)
+		}
+	}
+	set("alice000030", VideoTagging{Tags: []string{"own game"}, Players: []string{"Cat", "ann", "bob"}, By: "tagger"})
+	set("alice000029", VideoTagging{Tags: []string{"cast"}, Code: "ABCDEFGHIJ", By: "tagger"})
+	set("alice000028", VideoTagging{Tags: []string{"cast"}, Players: []string{"bob", "cat"}, By: "tagger"})
+
+	feed, err := pub.Movies(ctx, MoviesQuery{Search: "Game 30"})
+	if err != nil || len(feed.Videos) != 1 {
+		t.Fatalf("Movies: %d videos, %v", len(feed.Videos), err)
+	}
+	if v := feed.Videos[0]; v.Game != nil || !slices.Equal(v.Players, []string{"Cat", "ann", "bob"}) {
+		t.Errorf("before its game arrives, got game %v and players %q, want none and the players read", v.Game, v.Players)
+	}
+
+	s4, s5, _ := taggedGamesFrom(t, owner, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC))
+	if _, err := owner.Exec(ctx, "UPDATE games SET share_code = 'ABCDEFGHIJ' WHERE game_id = $1", s5); err != nil {
+		t.Fatalf("giving game %d a code: %v", s5, err)
+	}
+	checked, linked, err := a.LinkWaitingVideos(ctx)
+	if err != nil {
+		t.Fatalf("LinkWaitingVideos: %v", err)
+	}
+	if checked != 3 || linked != 2 {
+		t.Errorf("got %d checked and %d linked, want 3 and 2 (bob and cat's game has no starting order)", checked, linked)
+	}
+	for _, tt := range []struct {
+		search string
+		want   int64
+	}{{"Game 30", s4}, {"Game 29", s5}, {"Game 28", 0}} {
+		feed, err := pub.Movies(ctx, MoviesQuery{Search: tt.search})
+		if err != nil || len(feed.Videos) != 1 {
+			t.Fatalf("Movies(%s): %d videos, %v", tt.search, len(feed.Videos), err)
+		}
+		var got int64
+		if g := feed.Videos[0].Game; g != nil {
+			got = g.GameID
+		}
+		if got != tt.want {
+			t.Errorf("%s: got game %d, want %d", tt.search, got, tt.want)
+		}
+	}
+}
+
+func TestAWaitingVideoIsNotLinkedToAGameLongBeforeIt(t *testing.T) {
+	_, owner := moviesFixtureAndOwner(t)
+	a := NewAdminStore(asAdminLogin(t, owner))
+	ctx := context.Background()
+	taggedGames(t, owner)
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Players: []string{"cat", "ann", "bob"}, By: "tagger"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	if _, linked, err := a.LinkWaitingVideos(ctx); err != nil || linked != 0 {
+		t.Errorf("LinkWaitingVideos = %d linked, %v; want none for a game over 400 days before the video", linked, err)
+	}
+}
+
+func TestSettingAKnownGamesCodeLinksTheVideoAtOnce(t *testing.T) {
+	pub, owner := moviesFixtureAndOwner(t)
+	a := NewAdminStore(asAdminLogin(t, owner))
+	ctx := context.Background()
+	s4, _, _ := taggedGames(t, owner)
+	if _, err := owner.Exec(ctx, "UPDATE games SET share_code = 'KLMNOPQRST' WHERE game_id = $1", s4); err != nil {
+		t.Fatalf("giving game %d a code: %v", s4, err)
+	}
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Code: "KLMNOPQRST", By: "admin"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	feed, err := pub.Movies(ctx, MoviesQuery{Game: s4})
+	if err != nil || len(feed.Videos) != 1 || feed.Videos[0].Code != "KLMNOPQRST" {
+		t.Errorf("Movies(game %d): %d videos, %v; want the video, with its code", s4, len(feed.Videos), err)
+	}
+}
+
+func TestSetVideoTaggingRefusesACodeThatIsNotOne(t *testing.T) {
+	_, owner := moviesFixtureAndOwner(t)
+	a := NewAdminStore(asAdminLogin(t, owner))
+	for _, code := range []string{"SHORT", "TOOLONGCODEX", "ABCD1234"} {
+		err := a.SetVideoTagging(context.Background(), "alice000001", VideoTagging{Code: code, By: "admin"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC))
+		if !errors.Is(err, ErrBadCode) {
+			t.Errorf("SetVideoTagging with code %q: error = %v, want ErrBadCode", code, err)
+		}
+	}
+}
+
+func TestMoviesMasksAHiddenPlayerAWaitingVideoNames(t *testing.T) {
+	pub, owner := moviesFixtureAndOwner(t)
+	a := NewAdminStore(asAdminLogin(t, owner))
+	ctx := context.Background()
+	addPlayers(t, owner, "eve")
+	if _, err := owner.Exec(ctx, `INSERT INTO player_accounts (cge_user, player_id, name, banned)
+		SELECT 900002, player_id, name, true FROM players WHERE name = 'eve'`); err != nil {
+		t.Fatalf("banning eve: %v", err)
+	}
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Players: []string{"ann", "EVE"}, By: "tagger"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	feed, err := pub.Movies(ctx, MoviesQuery{Search: "Game 30"})
+	if err != nil || len(feed.Videos) != 1 {
+		t.Fatalf("Movies: %v", err)
+	}
+	if want := []string{"ann", DeletedPlayer}; !slices.Equal(feed.Videos[0].Players, want) {
+		t.Errorf("got players %q, want %q", feed.Videos[0].Players, want)
+	}
+}
+
+func TestAdminMoviesShowsEachVideosTagging(t *testing.T) {
+	_, owner := moviesFixtureAndOwner(t)
+	a := NewAdminStore(asAdminLogin(t, owner))
+	ctx := context.Background()
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"cast", "3p"}, Players: []string{"cat", "ann", "bob"}, Code: "abcdefghij", By: "admin", Note: "frame at 10:00"},
+		time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	state, err := a.AdminMovies(ctx)
+	if err != nil {
+		t.Fatalf("AdminMovies: %v", err)
+	}
+	byID := map[string]AdminVideo{}
+	for _, v := range state.Videos {
+		byID[v.VideoID] = v
+	}
+	if byID["alice000029"].Tagging != nil {
+		t.Errorf("an untagged video: got tagging %+v, want none", byID["alice000029"].Tagging)
+	}
+	got := byID["alice000030"].Tagging
+	if got == nil {
+		t.Fatal("a tagged video: got no tagging")
+	}
+	if !slices.Equal(got.Tags, []string{"cast", "3p"}) || got.GameID != nil || !slices.Equal(got.Players, []string{"cat", "ann", "bob"}) ||
+		got.Code != "ABCDEFGHIJ" || got.By != "admin" || got.Note != "frame at 10:00" {
+		t.Errorf("got tagging %+v, want cast and 3p, no game, cat ann bob, ABCDEFGHIJ, by admin, its note", *got)
 	}
 }

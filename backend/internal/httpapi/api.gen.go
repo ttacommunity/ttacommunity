@@ -2504,9 +2504,12 @@ type AdminVideo struct {
 	PublishedAt time.Time `json:"published_at"`
 
 	// Shown Whether the Movies page shows the video, the override if any, else the verdict
-	Shown        bool   `json:"shown"`
-	ThumbnailUrl string `json:"thumbnail_url"`
-	Title        string `json:"title"`
+	Shown bool `json:"shown"`
+
+	// Tagging The video's tags, game and what it shows of its game, or null when it is not tagged
+	Tagging      *VideoTagging `json:"tagging"`
+	ThumbnailUrl string        `json:"thumbnail_url"`
+	Title        string        `json:"title"`
 
 	// TtaOverride An admin's say, shown (true) or not (false) whatever the verdict; null leaves it to the verdict
 	TtaOverride *bool `json:"tta_override"`
@@ -4615,7 +4618,13 @@ type MovieVideo struct {
 	CreatorName   string     `json:"creator_name"`
 	CreatorPlayer *string    `json:"creator_player,omitempty"`
 	Game          *MovieGame `json:"game"`
-	PublishedAt   time.Time  `json:"published_at"`
+
+	// Players The game's players as the video shows them, in starting order; deleted or banned players masked
+	Players     []string  `json:"players"`
+	PublishedAt time.Time `json:"published_at"`
+
+	// ShareCode The game's share code where known
+	ShareCode *string `json:"share_code"`
 
 	// Tags In VideoTag's order
 	Tags         []VideoTag `json:"tags"`
@@ -4636,6 +4645,12 @@ type MoviesFeed struct {
 	// Tournaments Each tournament, season and stage shown videos' games are from, by tournament name and season
 	Tournaments []MovieTournament `json:"tournaments"`
 	Videos      []MovieVideo      `json:"videos"`
+}
+
+// MoviesRecheck defines model for MoviesRecheck.
+type MoviesRecheck struct {
+	Checked int `json:"checked"`
+	Linked  int `json:"linked"`
 }
 
 // MyBlitz defines model for MyBlitz.
@@ -6423,12 +6438,18 @@ type VideoTagging struct {
 	// By Who decided
 	By VideoTaggingBy `json:"by"`
 
-	// MatchId The game the video shows, or null for none
+	// MatchId The game the video shows, or null for none or not yet in our data
 	MatchId *int64 `json:"match_id"`
 
 	// Note How the game was found
-	Note *string    `json:"note,omitempty"`
-	Tags []VideoTag `json:"tags"`
+	Note *string `json:"note,omitempty"`
+
+	// Players The game's players as the video shows them, in starting order, kept while the game is not in our data
+	Players *[]string `json:"players,omitempty"`
+
+	// ShareCode The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old)
+	ShareCode *string    `json:"share_code,omitempty"`
+	Tags      []VideoTag `json:"tags"`
 }
 
 // VideoTaggingBy Who decided
@@ -7552,6 +7573,9 @@ type ServerInterface interface {
 	// GetAdminMovieGameCandidates The played games of exactly these players, to tie a video to its game (admins only)
 	// (GET /v1/admin/movies/game-candidates)
 	GetAdminMovieGameCandidates(w http.ResponseWriter, r *http.Request, params GetAdminMovieGameCandidatesParams)
+	// PostAdminMoviesRecheck Link every video waiting for its game, by share code or by its players in starting order (admins only)
+	// (POST /v1/admin/movies/recheck)
+	PostAdminMoviesRecheck(w http.ResponseWriter, r *http.Request)
 	// PostAdminMoviesRun Start the Movies job now, for every creator or one (admins only)
 	// (POST /v1/admin/movies/run)
 	PostAdminMoviesRun(w http.ResponseWriter, r *http.Request)
@@ -10441,6 +10465,20 @@ func (siw *ServerInterfaceWrapper) GetAdminMovieGameCandidates(w http.ResponseWr
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminMovieGameCandidates(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminMoviesRecheck operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminMoviesRecheck(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminMoviesRecheck(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15774,6 +15812,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/movies/run", wrapper.PostAdminMoviesRun)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/movies/videos/{videoId}", wrapper.PatchAdminMovieVideo)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/movies/videos/{videoId}/tagging", wrapper.PutAdminMovieVideoTagging)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/movies/recheck", wrapper.PostAdminMoviesRecheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/movies/game-candidates", wrapper.GetAdminMovieGameCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/badges", wrapper.GetAdminBadges)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/badges", wrapper.PostAdminBadge)
@@ -22055,6 +22094,57 @@ func (response GetAdminMovieGameCandidates401JSONResponse) VisitGetAdminMovieGam
 type GetAdminMovieGameCandidates403JSONResponse struct{ ForbiddenJSONResponse }
 
 func (response GetAdminMovieGameCandidates403JSONResponse) VisitGetAdminMovieGameCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminMoviesRecheckRequestObject struct {
+}
+
+type PostAdminMoviesRecheckResponseObject interface {
+	VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error
+}
+
+type PostAdminMoviesRecheck200JSONResponse MoviesRecheck
+
+func (response PostAdminMoviesRecheck200JSONResponse) VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminMoviesRecheck401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminMoviesRecheck401JSONResponse) VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminMoviesRecheck403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminMoviesRecheck403JSONResponse) VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32105,6 +32195,9 @@ type StrictServerInterface interface {
 	// GetAdminMovieGameCandidates The played games of exactly these players, to tie a video to its game (admins only)
 	// (GET /v1/admin/movies/game-candidates)
 	GetAdminMovieGameCandidates(ctx context.Context, request GetAdminMovieGameCandidatesRequestObject) (GetAdminMovieGameCandidatesResponseObject, error)
+	// PostAdminMoviesRecheck Link every video waiting for its game, by share code or by its players in starting order (admins only)
+	// (POST /v1/admin/movies/recheck)
+	PostAdminMoviesRecheck(ctx context.Context, request PostAdminMoviesRecheckRequestObject) (PostAdminMoviesRecheckResponseObject, error)
 	// PostAdminMoviesRun Start the Movies job now, for every creator or one (admins only)
 	// (POST /v1/admin/movies/run)
 	PostAdminMoviesRun(ctx context.Context, request PostAdminMoviesRunRequestObject) (PostAdminMoviesRunResponseObject, error)
@@ -34864,6 +34957,30 @@ func (sh *strictHandler) GetAdminMovieGameCandidates(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminMovieGameCandidatesResponseObject); ok {
 		if err := validResponse.VisitGetAdminMovieGameCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminMoviesRecheck operation middleware
+func (sh *strictHandler) PostAdminMoviesRecheck(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminMoviesRecheckRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminMoviesRecheck(ctx, request.(PostAdminMoviesRecheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminMoviesRecheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminMoviesRecheckResponseObject); ok {
+		if err := validResponse.VisitPostAdminMoviesRecheckResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

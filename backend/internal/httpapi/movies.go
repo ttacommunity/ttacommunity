@@ -156,6 +156,13 @@ func (s *server) GetMovies(ctx context.Context, req GetMoviesRequestObject) (Get
 			ThumbnailUrl:  v.ThumbnailURL,
 			Tags:          make([]VideoTag, len(v.Tags)),
 			Game:          movieGame(v.Game),
+			Players:       v.Players,
+		}
+		if videos[i].Players == nil {
+			videos[i].Players = []string{}
+		}
+		if v.Code != "" {
+			videos[i].ShareCode = &v.Code
 		}
 		for j, t := range v.Tags {
 			videos[i].Tags[j] = VideoTag(t)

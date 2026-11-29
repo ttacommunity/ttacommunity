@@ -26,7 +26,9 @@ type MovieCreator struct {
 	Videos    int
 }
 
-// MovieVideo is one visible video in the public Movies feed, with its tags and the game it shows (nil for none).
+// MovieVideo is one visible video in the public Movies feed, with its tags, the game it shows (nil for none or
+// not yet in our data), and what the video shows of its game: its players in starting order (hidden ones masked)
+// and its share code, "" when not known.
 type MovieVideo struct {
 	VideoID       string
 	ChannelID     string
@@ -37,6 +39,8 @@ type MovieVideo struct {
 	ThumbnailURL  string
 	Tags          []string
 	Game          *MovieGame
+	Players       []string
+	Code          string
 }
 
 // MovieGame is the game a video shows: where it sits, and its players in starting order (seat order where the
@@ -280,6 +284,27 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 		slices.SortFunc(videos[i].Tags, func(a, b string) int { return slices.Index(every, a) - slices.Index(every, b) })
 	}
 
+	kRows, err := s.pool.Query(ctx, "SELECT video_id, players, coalesce(share_code, '') FROM video_tagging WHERE video_id = ANY($1)", ids)
+	if err != nil {
+		return fmt.Errorf("reading movie players and codes: %w", err)
+	}
+	known, err := pgx.CollectRows(kRows, pgx.RowToStructByPos[struct {
+		Video   string
+		Players []string
+		Code    string
+	}])
+	if err != nil {
+		return fmt.Errorf("reading movie players and codes: %w", err)
+	}
+	var names []*string
+	for _, k := range known {
+		v := &videos[at[k.Video]]
+		v.Players, v.Code = k.Players, k.Code
+		for j := range v.Players {
+			names = append(names, &v.Players[j])
+		}
+	}
+
 	gRows, err := s.pool.Query(ctx, `
 		SELECT vt.video_id, g.game_id, se.slug, se.name, s.label, st.label, gr.name, coalesce(g.game_number, 0),
 		       ARRAY(SELECT p.name FROM seats x JOIN players p USING (player_id)
@@ -290,7 +315,6 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 		return fmt.Errorf("reading movie games: %w", err)
 	}
 	defer gRows.Close()
-	var names []*string
 	for gRows.Next() {
 		var id string
 		var g MovieGame

@@ -10,6 +10,7 @@ import {
   nothingFound,
   filtersChosen,
   gameLine,
+  waitingLine,
   moviesGameHref,
   placeChoices,
   videoTagGroups,
@@ -29,7 +30,6 @@ import {
   type MoviesView,
   type MovieVideo,
 } from './movies';
-import { videoTagValues } from '@ttac/shared/api';
 
 describe('youtube URLs', () => {
   it('builds watch and nocookie embed URLs', () => {
@@ -169,12 +169,6 @@ describe('addPage', () => {
   });
 });
 
-describe('videoTagGroups', () => {
-  it('holds every tag the API knows, each once', () => {
-    expect(videoTagGroups.flatMap((g) => g.tags).sort()).toEqual([...videoTagValues].sort());
-  });
-});
-
 describe('withKindTags', () => {
   it.each<[string, MoviesView, number, string[], string[]]>([
     ['chooses tags of one kind', start, 0, ['cast'], ['cast']],
@@ -285,5 +279,14 @@ describe('withoutFilters', () => {
   it('clears every filter, keeping the search and sort, from the first page', () => {
     const view: MoviesView = { ...start, creators: ['UC1'], player: 'Ann', search: 'final', sort: 'title', page: 3, tags: ['cast'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Bob'], game: 41 };
     expect(withoutFilters(view)).toEqual({ ...start, search: 'final', sort: 'title' });
+  });
+});
+
+describe('waitingLine', () => {
+  it.each<[string, string[], string]>([
+    ['its players', ['Ann', 'Bob'], 'Players: Ann, Bob'],
+    ['nothing known', [], ''],
+  ])("names the players of a game we don't hold yet: %s", (_name, players, want) => {
+    expect(waitingLine(players)).toBe(want);
   });
 });

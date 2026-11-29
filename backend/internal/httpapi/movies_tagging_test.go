@@ -33,8 +33,17 @@ func (f *fakeAdmins) SetVideoTagging(_ context.Context, videoID string, vt store
 	if vt.GameID != nil {
 		game = fmt.Sprint(*vt.GameID)
 	}
-	f.notes = append(f.notes, fmt.Sprintf("tagging %s: %s, game %s, by %s, %q", videoID, strings.Join(vt.Tags, "+"), game, vt.By, vt.Note))
+	f.notes = append(f.notes, fmt.Sprintf("tagging %s: %s, game %s, players %s, code %q, by %s, %q", videoID, strings.Join(vt.Tags, "+"), game,
+		strings.Join(vt.Players, "+"), vt.Code, vt.By, vt.Note))
 	return nil
+}
+
+func (f *fakeAdmins) LinkWaitingVideos(_ context.Context) (int, int, error) {
+	if f.moviesErr != nil {
+		return 0, 0, f.moviesErr
+	}
+	f.notes = append(f.notes, "recheck")
+	return 5, 2, nil
 }
 
 func TestMoviesPassesTheFiltersToTheStore(t *testing.T) {
@@ -123,9 +132,14 @@ func TestAnAdminSetsAVideosTagging(t *testing.T) {
 		wantNote string
 	}{
 		{"tags and a game", owner, `{"tags": ["cast", "3p"], "match_id": 41, "by": "tagger", "note": "frame at 10:00"}`, nil,
-			http.StatusNoContent, `tagging vid00000001: cast+3p, game 41, by tagger, "frame at 10:00"`},
+			http.StatusNoContent, `tagging vid00000001: cast+3p, game 41, players , code "", by tagger, "frame at 10:00"`},
 		{"no game", owner, `{"tags": ["guide"], "match_id": null, "by": "admin"}`, nil,
-			http.StatusNoContent, `tagging vid00000001: guide, game none, by admin, ""`},
+			http.StatusNoContent, `tagging vid00000001: guide, game none, players , code "", by admin, ""`},
+		{"players and a code, trimmed", owner, `{"tags": [], "match_id": null, "players": [" cat ", "ann"], "share_code": " abcdefghij ", "by": "tagger"}`, nil,
+			http.StatusNoContent, `tagging vid00000001: , game none, players cat+ann, code "abcdefghij", by tagger, ""`},
+		{"five players", owner, `{"tags": [], "match_id": null, "players": ["a", "b", "c", "d", "e"], "by": "admin"}`, nil, http.StatusBadRequest, ""},
+		{"a blank player", owner, `{"tags": [], "match_id": null, "players": ["a", " "], "by": "admin"}`, nil, http.StatusBadRequest, ""},
+		{"a code that is not one", owner, `{"tags": [], "match_id": null, "share_code": "x", "by": "admin"}`, store.ErrBadCode, http.StatusBadRequest, ""},
 		{"not an admin", org, `{"tags": [], "match_id": null, "by": "admin"}`, nil, http.StatusForbidden, ""},
 		{"a tag not on the list", owner, `{"tags": ["invented"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
 		{"nobody decided", owner, `{"tags": [], "match_id": null, "by": "someone"}`, nil, http.StatusBadRequest, ""},
@@ -185,4 +199,35 @@ func TestAnAdminAsksForAGamesCandidates(t *testing.T) {
 			t.Errorf("%s: reached the store", tt.name)
 		}
 	}
+}
+
+func TestAnAdminRechecksTheVideosWaitingForTheirGames(t *testing.T) {
+	const site, owner, org = "https://ttac-admin.example", "111111111111111111", "222222222222222222"
+	f := &fakeAdmins{}
+	rec := adminDoAs(t, f, owner, http.MethodPost, "/v1/admin/movies/recheck", site, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST recheck = %d %s", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "", `{"checked": 5, "linked": 2}`)
+	if len(f.audits) != 1 {
+		t.Errorf("got %d audit rows, want 1", len(f.audits))
+	}
+	for _, tt := range []struct{ name, who, origin string }{{"not an admin", org, site}, {"another site", owner, "https://evil.example"}} {
+		f := &fakeAdmins{}
+		if rec := adminDoAs(t, f, tt.who, http.MethodPost, "/v1/admin/movies/recheck", tt.origin, ""); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: POST recheck = %d, want 403", tt.name, rec.Code)
+		}
+		if len(f.notes) != 0 {
+			t.Errorf("%s: reached the store", tt.name)
+		}
+	}
+}
+
+func TestTheFeedAndAdminShowWhatAVideoKnowsOfItsGame(t *testing.T) {
+	rec, _ := serve(t, &fakeRatings{}, "/v1/movies")
+	wantJSON(t, rec.Body.Bytes(), "videos.1", `{"players": ["dan", "eve"], "share_code": "ABCDEFGHIJ"}`)
+	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"players": [], "share_code": null}`)
+
+	a := adminDoAs(t, &fakeAdmins{}, "111111111111111111", http.MethodGet, "/v1/admin/movies/channels", "", "")
+	wantJSON(t, a.Body.Bytes(), "videos.0.tagging", `{"tags": ["cast"], "match_id": null, "players": ["dan"], "share_code": "ABCDEFGHIJ", "by": "admin", "note": "read"}`)
 }

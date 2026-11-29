@@ -18,6 +18,8 @@ import {
   UPLOADS,
   overrideChoice,
   overrideOf,
+  recheckDone,
+  taggingSummary,
   videoPage,
   videosMatching,
   videoStatus,
@@ -39,6 +41,7 @@ import MultiPick from './MultiPick';
 import RowSelect from './RowSelect';
 import PeoplePick from './PeoplePick';
 import Inset from '@ttac/shared/Inset';
+import VideoTaggingSheet from './VideoTaggingSheet';
 
 const POLL_MS = 5000;
 
@@ -53,6 +56,8 @@ export default function MoviesPanel() {
   const [starting, setStarting] = useState(false);
   const [filters, setFilters] = useState<VideoFilters>(NO_VIDEO_FILTERS);
   const [page, setPage] = useState(1);
+  const [tagging, setTagging] = useState<{ video: AdminVideo; opener: HTMLElement } | null>(null);
+  const [rechecking, setRechecking] = useState(false);
   const filter = (f: Partial<VideoFilters>) => {
     setFilters({ ...filters, ...f });
     setPage(1);
@@ -153,6 +158,19 @@ export default function MoviesPanel() {
     }
     const done = { verdict: 'left to its verdict', show: 'shown whatever its verdict', hide: 'kept off whatever its verdict' }[choice];
     setOutcome(succeeded(`“${v.title}” is ${done}.`, `video-${v.video_id}`));
+    await reload();
+  };
+
+  const recheck = async () => {
+    setOutcome(null);
+    setRechecking(true);
+    const r = await req.send<{ checked: number; linked: number }>(req.recheckMovies());
+    setRechecking(false);
+    if (!r.ok) {
+      setOutcome(outcomeOf(r, '', 'movies-recheck'));
+      return;
+    }
+    setOutcome(succeeded(recheckDone(r.data), 'movies-recheck'));
     await reload();
   };
 
@@ -304,6 +322,12 @@ export default function MoviesPanel() {
             <h3 className="movies-subheading">
               Videos ({shownVideos.length === state.data.videos.length ? state.data.videos.length : `${shownVideos.length} of ${state.data.videos.length}`})
             </h3>
+            <p>
+              <button type="button" id="movies-recheck" className="btn-antique" disabled={rechecking} onClick={() => void recheck()}>
+                {rechecking ? 'Rechecking…' : 'Recheck unknown games'}
+              </button>{' '}
+              <span className="muted">Ties each video waiting for its game, by share code or by its players in starting order, to a game now in our data.</span>
+            </p>
             {state.data.videos.length > 0 && (
               <div className="movies-filter-bar">
                 <label>
@@ -352,12 +376,13 @@ export default function MoviesPanel() {
                     <th>Published</th>
                     <th>Status</th>
                     <th>Shown by</th>
+                    <th>Game</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shownVideos.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="muted">
+                      <td colSpan={6} className="muted">
                         No video matches these filters.
                       </td>
                     </tr>
@@ -401,6 +426,18 @@ export default function MoviesPanel() {
                           onChange={(choice) => void overrideVideo(v, choice)}
                         />
                       </td>
+                      <td>
+                        <span className="movies-why">{taggingSummary(v)}</span>{' '}
+                        <button
+                          type="button"
+                          className="btn-antique btn-compact"
+                          id={`video-${v.video_id}`}
+                          aria-label={`Edit “${v.title}”'s tags and game`}
+                          onClick={(e) => setTagging({ video: v, opener: e.currentTarget })}
+                        >
+                          Edit
+                        </button>
+                      </td>
                     </tr>
                     );
                   })}
@@ -408,6 +445,17 @@ export default function MoviesPanel() {
               </AdminTable>
             )}
             {shownVideos.length > 0 && <NewerOlder page={shownPage.page} pages={shownPage.pages} onPage={setPage} />}
+            {tagging !== null && (
+              <VideoTaggingSheet
+                video={tagging.video}
+                opener={tagging.opener}
+                onSaved={(message) => {
+                  setOutcome(succeeded(message, `video-${tagging.video.video_id}`));
+                  void reload();
+                }}
+                onClose={() => setTagging(null)}
+              />
+            )}
           </div>
         </div>
       )}

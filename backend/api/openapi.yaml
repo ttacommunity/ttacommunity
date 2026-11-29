@@ -4222,7 +4222,9 @@ paths:
       description: |
         Audited. The Origin must be the admin site. `by` says whether the
         tagger or an admin decided: the tagger never changes what an admin
-        set, which is a 409.
+        set, which is a 409. With no `match_id`, a game whose share code is
+        `share_code`, or whose players are `players` in that starting order,
+        is linked at once; otherwise the video waits for a recheck.
       parameters:
         - name: videoId
           in: path
@@ -4248,6 +4250,28 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/movies/recheck:
+    post:
+      operationId: postAdminMoviesRecheck
+      tags: [admin]
+      summary: Link every video waiting for its game, by share code or by its players in starting order (admins only)
+      description: |
+        Audited. The Origin must be the admin site. A video waits when it
+        has no game but a share code or players. It is linked to the game
+        with its share code, else to the one played game of exactly its
+        players in their starting order, from 400 days before the video to
+        the day after.
+      responses:
+        "200":
+          description: How many videos were waiting, and how many were linked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoviesRecheck"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/movies/game-candidates:
     get:
       operationId: getAdminMovieGameCandidates
@@ -13470,8 +13494,17 @@ components:
           type: integer
     MovieVideo:
       type: object
-      required: [video_id, channel_id, creator_name, title, published_at, thumbnail_url, tags, game]
+      required: [video_id, channel_id, creator_name, title, published_at, thumbnail_url, tags, game, players, share_code]
       properties:
+        players:
+          description: The game's players as the video shows them, in starting order; deleted or banned players masked
+          type: array
+          items:
+            type: string
+        share_code:
+          description: The game's share code where known
+          type: string
+          nullable: true
         tags:
           description: In VideoTag's order
           type: array
@@ -13532,9 +13565,20 @@ components:
           items:
             $ref: "#/components/schemas/VideoTag"
         match_id:
-          description: The game the video shows, or null for none
+          description: The game the video shows, or null for none or not yet in our data
           type: integer
           format: int64
+          nullable: true
+        players:
+          description: The game's players as the video shows them, in starting order, kept while the game is not in our data
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            maxLength: 200
+        share_code:
+          description: The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old)
+          type: string
           nullable: true
         by:
           description: Who decided
@@ -13544,6 +13588,14 @@ components:
           description: How the game was found
           type: string
           maxLength: 500
+    MoviesRecheck:
+      type: object
+      required: [checked, linked]
+      properties:
+        checked:
+          type: integer
+        linked:
+          type: integer
     GameCandidate:
       type: object
       required: [match_id, date, replay_code, tournament, tournament_name, season, stage, group, game, order_matches, seats]
@@ -13655,7 +13707,7 @@ components:
           description: How many of its videos are stored, shown or not
     AdminVideo:
       type: object
-      required: [video_id, channel_id, creator_name, title, published_at, thumbnail_url, is_tta, tta_reason, tta_override, shown]
+      required: [video_id, channel_id, creator_name, title, published_at, thumbnail_url, is_tta, tta_reason, tta_override, shown, tagging]
       properties:
         video_id:
           type: string
@@ -13683,6 +13735,11 @@ components:
         shown:
           type: boolean
           description: Whether the Movies page shows the video, the override if any, else the verdict
+        tagging:
+          description: The video's tags, game and what it shows of its game, or null when it is not tagged
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VideoTagging"
     AdminMoviesState:
       type: object
       required: [channels, videos, job_running]

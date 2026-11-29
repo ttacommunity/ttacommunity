@@ -2868,10 +2868,36 @@ export interface paths {
          * Set a video's tags and the game it shows (admins only)
          * @description Audited. The Origin must be the admin site. `by` says whether the
          *     tagger or an admin decided: the tagger never changes what an admin
-         *     set, which is a 409.
+         *     set, which is a 409. With no `match_id`, a game whose share code is
+         *     `share_code`, or whose players are `players` in that starting order,
+         *     is linked at once; otherwise the video waits for a recheck.
          */
         put: operations["putAdminMovieVideoTagging"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/movies/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link every video waiting for its game, by share code or by its players in starting order (admins only)
+         * @description Audited. The Origin must be the admin site. A video waits when it
+         *     has no game but a share code or players. It is linked to the game
+         *     with its share code, else to the one played game of exactly its
+         *     players in their starting order, from 400 days before the video to
+         *     the day after.
+         */
+        post: operations["postAdminMoviesRecheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8063,6 +8089,10 @@ export interface components {
             videos: number;
         };
         MovieVideo: {
+            /** @description The game's players as the video shows them, in starting order; deleted or banned players masked */
+            players: string[];
+            /** @description The game's share code where known */
+            share_code: string | null;
             /** @description In VideoTag's order */
             tags: components["schemas"]["VideoTag"][];
             game: components["schemas"]["MovieGame"] | null;
@@ -8089,9 +8119,13 @@ export interface components {
             tags: components["schemas"]["VideoTag"][];
             /**
              * Format: int64
-             * @description The game the video shows, or null for none
+             * @description The game the video shows, or null for none or not yet in our data
              */
             match_id: number | null;
+            /** @description The game's players as the video shows them, in starting order, kept while the game is not in our data */
+            players?: string[];
+            /** @description The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old) */
+            share_code?: string | null;
             /**
              * @description Who decided
              * @enum {string}
@@ -8099,6 +8133,10 @@ export interface components {
             by: "tagger" | "admin";
             /** @description How the game was found */
             note?: string;
+        };
+        MoviesRecheck: {
+            checked: number;
+            linked: number;
         };
         GameCandidate: {
             /** Format: int64 */
@@ -8182,6 +8220,8 @@ export interface components {
             tta_override: boolean | null;
             /** @description Whether the Movies page shows the video, the override if any, else the verdict */
             shown: boolean;
+            /** @description The video's tags, game and what it shows of its game, or null when it is not tagged */
+            tagging: components["schemas"]["VideoTagging"] | null;
         };
         AdminMoviesState: {
             /** @description Whether a Movies Job, scheduled or started from admin, has not finished; false where none can be started */
@@ -12490,6 +12530,28 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    postAdminMoviesRecheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many videos were waiting, and how many were linked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoviesRecheck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getAdminMovieGameCandidates: {

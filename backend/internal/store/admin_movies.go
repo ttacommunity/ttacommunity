@@ -42,6 +42,7 @@ type AdminVideo struct {
 	TTAReason    string
 	TTAOverride  *bool
 	Shown        bool
+	Tagging      *VideoTagging
 }
 
 // AdminMoviesState is the admin Movies tab payload.
@@ -89,9 +90,17 @@ func (a *AdminStore) AdminMovies(ctx context.Context) (AdminMoviesState, error) 
 	if err != nil {
 		return AdminMoviesState{}, fmt.Errorf("reading admin videos: %w", err)
 	}
-	videos, err := pgx.CollectRows(vRows, pgx.RowToStructByPos[AdminVideo])
+	videos, err := pgx.CollectRows(vRows, func(row pgx.CollectableRow) (AdminVideo, error) {
+		var v AdminVideo
+		err := row.Scan(&v.VideoID, &v.ChannelID, &v.CreatorName, &v.Title, &v.PublishedAt, &v.ThumbnailURL, &v.IsTTA, &v.TTAReason,
+			&v.TTAOverride, &v.Shown)
+		return v, err
+	})
 	if err != nil {
 		return AdminMoviesState{}, fmt.Errorf("reading admin videos: %w", err)
+	}
+	if err := a.addVideoTagging(ctx, videos); err != nil {
+		return AdminMoviesState{}, err
 	}
 	return AdminMoviesState{Channels: channels, Videos: videos}, nil
 }

@@ -31,6 +31,7 @@
     "./tabs": "./src/tabs.ts",
     "./sort": "./src/sort.ts",
     "./toggle": "./src/toggle.ts",
+    "./video-tags": "./src/video-tags.ts",
     "./storage": "./src/storage.ts",
     "./outcome": "./src/outcome.ts",
     "./status": "./src/status.ts",

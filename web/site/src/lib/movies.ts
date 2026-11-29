@@ -1,4 +1,7 @@
 import { videoTagValues, type components } from '@ttac/shared/api';
+import { videoTagGroups } from '@ttac/shared/video-tags';
+
+export { videoTagGroups };
 
 export type MovieCreator = components['schemas']['MovieCreator'];
 export type MovieVideo = components['schemas']['MovieVideo'];
@@ -27,14 +30,6 @@ export interface MoviesView {
   players: string[];
   game: number | null;
 }
-
-/** The tags a video can carry, by kind, in the order the filters show them; a filter keeps any chosen tag of each kind. */
-export const videoTagGroups: readonly { kind: string; tags: readonly VideoTag[] }[] = [
-  { kind: 'Video', tags: ['own game', 'cast', 'review', 'guide', 'tier list', 'history', 'news'] },
-  { kind: 'Game', tags: ['tournament game', 'casual game'] },
-  { kind: 'Players', tags: ['2p', '3p', '4p'] },
-  { kind: 'Extras', tags: ['live', 'series'] },
-];
 
 /** The most players a view filters by. */
 export const maxPlayers = 4;
@@ -181,6 +176,11 @@ export function placeChoices(tournaments: readonly MovieTournament[], view: Movi
 /** Names the game a video shows: its tournament and season, stage, group and number, leaving out what is not known. */
 export function gameLine(game: MovieGame): string {
   return [`${game.tournament_name} ${game.season}`.trim(), game.stage, game.group, game.game === null ? '' : `game ${game.game}`].filter((p) => p !== '').join(' · ');
+}
+
+/** Names the players, in starting order, of a video's game we do not hold yet; "" when none are known. */
+export function waitingLine(players: readonly string[]): string {
+  return players.length === 0 ? '' : `Players: ${players.join(', ')}`;
 }
 
 /** What the page says when a view finds no video. */

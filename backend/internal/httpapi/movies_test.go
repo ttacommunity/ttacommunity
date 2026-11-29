@@ -42,7 +42,7 @@ func (f *fakeRatings) Movies(_ context.Context, q store.MoviesQuery) (store.Movi
 					Stage: "Stage 4", Group: "Lower 12", Number: 3, Players: []string{"cat", "ann", "bob"}},
 			},
 			{VideoID: "vid00000002", ChannelID: "UC0000000000000000000001", CreatorName: "Alice Casts", Title: "A guide",
-				PublishedAt: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), ThumbnailURL: "x"},
+				PublishedAt: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), ThumbnailURL: "x", Players: []string{"dan", "eve"}, Code: "ABCDEFGHIJ"},
 		},
 		Tournaments: []store.MovieTournament{{Tournament: "worlds", Name: "World Championship", Season: "2024", Stage: "Stage 4", Videos: 1}},
 	}, nil
@@ -79,6 +79,7 @@ func (f *fakeAdmins) AdminMovies(_ context.Context) (store.AdminMoviesState, err
 				TTAReason:    "no mention of TTA",
 				TTAOverride:  &shownByAdmin,
 				Shown:        true,
+				Tagging:      &store.VideoTagging{Tags: []string{"cast"}, Players: []string{"dan"}, Code: "ABCDEFGHIJ", By: "admin", Note: "read"},
 			},
 		},
 	}, nil
