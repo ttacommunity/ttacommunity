@@ -76,6 +76,8 @@ def test_a_run_writes_every_result_and_completes(conn, add_match):
     assert {r["model_type"] for r in types} == KEPT
     assert count(conn, "standard_calibration", run_id) == 3 * 2
     assert count(conn, "walk_forward_calibration", run_id) > 0
+    assert count(conn, "winchance_seats", run_id) == 3
+    assert count(conn, "winchance_exponents", run_id) == 2 * 2
     assert count(conn, "player_titles", run_id) == 2
     assert count(conn, "pairwise_matches", run_id) == 10
 

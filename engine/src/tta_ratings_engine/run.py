@@ -28,6 +28,10 @@ from tta_ratings_engine.data.db import connect
 from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.tournaments import derive_tournaments
+from tta_ratings_engine.data.winchance import (
+    derive_winchance_seats,
+    fit_winchance_exponents,
+)
 from tta_ratings_engine.data.year_records import derive_year_records
 from tta_ratings_engine.models.evaluation.standard_eval import (
     run_standard_calibration_all,
@@ -73,13 +77,14 @@ COPIED_TABLES = [
     "rating_windows",
     "standard_calibration",
     "walk_forward_calibration",
+    "winchance_exponents",
 ]
 RECOMPUTED_TABLES = [
     "pairwise_matches", "player_titles", "player_peak_titles", "player_yearly_titles",
     "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
     "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
     "community_event_points", "community_edition_points", "community_rankings", "catalogue_spans",
-    "player_year_records", "player_seat_stats", "seat_tier_stats", "run_format_counts",
+    "player_year_records", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
 ]  # fmt: skip
 # The tables a run reads, besides the games, and rating_runs.
 INPUT_TABLES = [
@@ -382,6 +387,8 @@ def _compute(conn, run_id, formats, log, workers, url):
             _run_in_workers(progress, months, run_id, tasks, workers, url)
         # After the other steps: it reads their ratings.
         derive_analysis_counts(conn=conn, run_id=run_id)
+        derive_winchance_seats(conn=conn, run_id=run_id)
+        fit_winchance_exponents(conn=conn, run_id=run_id)
     progress.summary()
 
 
@@ -545,6 +552,7 @@ def _recompute_tournaments(conn, run_id, source, log):
     derive_catalogue(**on_run)
     derive_year_records(**on_run)
     derive_analysis_counts(**on_run)
+    derive_winchance_seats(**on_run)
     progress.advance("tournaments", 1, "tournaments")
     progress.working_on("titles")
     derive_tournament_badges(**on_run)
