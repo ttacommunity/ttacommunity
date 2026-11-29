@@ -47,7 +47,7 @@
 .winchance-seat-num {
   font-family: var(--font-stats);
   font-size: 0.78rem;
-  color: var(--accent-gold);
+  color: var(--text-accent);
 }
 
 .winchance-seat-name {
@@ -73,7 +73,7 @@
 }
 
 .winchance-chip-btn:hover:not(:disabled) {
-  border-color: var(--accent-gold);
+  border-color: var(--edge-accent);
   color: var(--text-main);
 }
 
@@ -107,7 +107,7 @@
 .winchance-model-tag {
   font-family: var(--font-stats);
   font-size: 0.82rem;
-  color: var(--accent-gold);
+  color: var(--text-accent);
   padding: 0.2rem 0.55rem;
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
@@ -130,7 +130,7 @@
 
 .winchance-seat-col {
   font-family: var(--font-stats);
-  color: var(--accent-gold);
+  color: var(--text-accent);
   white-space: nowrap;
 }
 

@@ -247,7 +247,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                       <td>
                         <div className="winchance-player-cell">
                           <span className="winchance-player-main">
-                            <Flag country={p.country} />
+                            <Flag country={p.country ?? null} />
                             <a href={`/ratings/player/?name=${encodeURIComponent(p.name)}`} className="player-link">
                               {p.name}
                             </a>
