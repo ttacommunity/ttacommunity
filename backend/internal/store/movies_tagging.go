@@ -16,7 +16,7 @@ import (
 // VideoTagGroups lists every tag a Movies video can carry, by kind: what the video is, the game's kind, its
 // player count, and extras. A filter keeps a video with any chosen tag of each kind it names.
 var VideoTagGroups = [][]string{
-	{"own game", "cast", "review", "guide", "tier list", "history", "news"},
+	{"commentary", "review", "guide", "tier list", "history", "news"},
 	{"tournament game", "casual game"},
 	{"2p", "3p", "4p"},
 	{"live", "series"},

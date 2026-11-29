@@ -273,7 +273,7 @@ func videoTagging(b *VideoTagging) (store.VideoTagging, string) {
 		return store.VideoTagging{}, "by must be tagger or admin"
 	}
 	vt := store.VideoTagging{GameID: b.MatchId, By: string(b.By)}
-	if len(b.Tags) > 14 {
+	if len(b.Tags) > 13 {
 		return store.VideoTagging{}, "too many tags"
 	}
 	for _, t := range b.Tags {

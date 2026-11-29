@@ -69,9 +69,9 @@ func tagMovies(t *testing.T, pool *pgxpool.Pool) (s4, s5, im int64) {
 		game int64
 		tags []string
 	}{
-		{"alice000030", s4, []string{"own game", "tournament game", "3p"}},
-		{"alice000029", s5, []string{"cast", "tournament game", "2p"}},
-		{"bob00000001", im, []string{"own game", "tournament game", "2p", "live"}},
+		{"alice000030", s4, []string{"review", "tournament game", "3p"}},
+		{"alice000029", s5, []string{"commentary", "tournament game", "2p"}},
+		{"bob00000001", im, []string{"review", "tournament game", "2p", "live"}},
 		{"bob00000002", 0, []string{"guide"}},
 	} {
 		var game *int64
@@ -95,8 +95,8 @@ func TestMoviesFiltersByTagsTournamentPlayersAndGame(t *testing.T) {
 		wantFirst string
 	}{
 		{"one tag", MoviesQuery{Tags: []string{"guide"}}, 1, "bob00000002"},
-		{"tags of one kind, any of them", MoviesQuery{Tags: []string{"own game", "cast"}}, 3, "bob00000001"},
-		{"tags of two kinds, both", MoviesQuery{Tags: []string{"cast", "3p"}}, 0, ""},
+		{"tags of one kind, any of them", MoviesQuery{Tags: []string{"review", "commentary"}}, 3, "bob00000001"},
+		{"tags of two kinds, both", MoviesQuery{Tags: []string{"commentary", "3p"}}, 0, ""},
 		{"a tournament", MoviesQuery{Tournament: "worlds"}, 2, "alice000030"},
 		{"a tournament's season and stage", MoviesQuery{Tournament: "worlds", Season: "2024", Stage: "Stage 5"}, 1, "alice000029"},
 		{"a player, in any case", MoviesQuery{Players: []string{"ANN"}}, 2, "alice000030"},
@@ -145,7 +145,7 @@ func TestMoviesVideoCarriesItsTagsAndGame(t *testing.T) {
 		t.Fatalf("Movies(game %d) = %d videos, %v; want 1", s4, len(feed.Videos), err)
 	}
 	v := feed.Videos[0]
-	if want := []string{"own game", "tournament game", "3p"}; !slices.Equal(v.Tags, want) {
+	if want := []string{"review", "tournament game", "3p"}; !slices.Equal(v.Tags, want) {
 		t.Errorf("got tags %q, want %q", v.Tags, want)
 	}
 	if v.Game == nil {
@@ -235,20 +235,20 @@ func TestSetVideoTaggingKeepsAnAdminsCorrection(t *testing.T) {
 		return feed.Videos[0].Tags
 	}
 
-	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"cast"}, GameID: &s5, By: "tagger"}, now); err != nil {
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"commentary"}, GameID: &s5, By: "tagger"}, now); err != nil {
 		t.Fatalf("tagger retagging: %v", err)
 	}
-	if got := tags(); !slices.Equal(got, []string{"cast"}) {
-		t.Errorf("after the tagger retags, got %q, want [cast]", got)
+	if got := tags(); !slices.Equal(got, []string{"commentary"}) {
+		t.Errorf("after the tagger retags, got %q, want [commentary]", got)
 	}
-	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"own game", "3p"}, GameID: &s4, By: "admin"}, now); err != nil {
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"review", "3p"}, GameID: &s4, By: "admin"}, now); err != nil {
 		t.Fatalf("admin correcting: %v", err)
 	}
 	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"news"}, By: "tagger"}, now); !errors.Is(err, ErrAdminTagged) {
 		t.Errorf("tagger after admin: error = %v, want ErrAdminTagged", err)
 	}
-	if got := tags(); !slices.Equal(got, []string{"own game", "3p"}) {
-		t.Errorf("after the tagger is refused, got %q, want the admin's [own game 3p]", got)
+	if got := tags(); !slices.Equal(got, []string{"review", "3p"}) {
+		t.Errorf("after the tagger is refused, got %q, want the admin's [review 3p]", got)
 	}
 	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"review"}, By: "admin"}, now); err != nil {
 		t.Errorf("admin correcting again: %v", err)
@@ -265,8 +265,8 @@ func TestSetVideoTaggingRefusesWhatIsNotThere(t *testing.T) {
 		vt    VideoTagging
 		want  error
 	}{
-		{"an unknown video", "nobody00001", VideoTagging{Tags: []string{"cast"}, By: "tagger"}, ErrNoVideo},
-		{"an unknown game", "alice000001", VideoTagging{Tags: []string{"cast"}, GameID: &missing, By: "tagger"}, ErrNoGame},
+		{"an unknown video", "nobody00001", VideoTagging{Tags: []string{"commentary"}, By: "tagger"}, ErrNoVideo},
+		{"an unknown game", "alice000001", VideoTagging{Tags: []string{"commentary"}, GameID: &missing, By: "tagger"}, ErrNoGame},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -370,9 +370,9 @@ func TestAWaitingVideoIsLinkedOnceItsGameArrives(t *testing.T) {
 			t.Fatalf("SetVideoTagging %s: %v", video, err)
 		}
 	}
-	set("alice000030", VideoTagging{Tags: []string{"own game"}, Players: []string{"Cat", "ann", "bob"}, By: "tagger"})
-	set("alice000029", VideoTagging{Tags: []string{"cast"}, Code: "ABCDEFGHIJ", By: "tagger"})
-	set("alice000028", VideoTagging{Tags: []string{"cast"}, Players: []string{"bob", "cat"}, By: "tagger"})
+	set("alice000030", VideoTagging{Tags: []string{"review"}, Players: []string{"Cat", "ann", "bob"}, By: "tagger"})
+	set("alice000029", VideoTagging{Tags: []string{"commentary"}, Code: "ABCDEFGHIJ", By: "tagger"})
+	set("alice000028", VideoTagging{Tags: []string{"commentary"}, Players: []string{"bob", "cat"}, By: "tagger"})
 
 	feed, err := pub.Movies(ctx, MoviesQuery{Search: "Game 30"})
 	if err != nil || len(feed.Videos) != 1 {
@@ -477,7 +477,7 @@ func TestAdminMoviesShowsEachVideosTagging(t *testing.T) {
 	_, owner := moviesFixtureAndOwner(t)
 	a := NewAdminStore(asAdminLogin(t, owner))
 	ctx := context.Background()
-	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"cast", "3p"}, Players: []string{"cat", "ann", "bob"}, Code: "abcdefghij", By: "admin", Note: "frame at 10:00"},
+	if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Tags: []string{"commentary", "3p"}, Players: []string{"cat", "ann", "bob"}, Code: "abcdefghij", By: "admin", Note: "frame at 10:00"},
 		time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("SetVideoTagging: %v", err)
 	}
@@ -496,9 +496,9 @@ func TestAdminMoviesShowsEachVideosTagging(t *testing.T) {
 	if got == nil {
 		t.Fatal("a tagged video: got no tagging")
 	}
-	if !slices.Equal(got.Tags, []string{"cast", "3p"}) || got.GameID != nil || !slices.Equal(got.Players, []string{"cat", "ann", "bob"}) ||
+	if !slices.Equal(got.Tags, []string{"commentary", "3p"}) || got.GameID != nil || !slices.Equal(got.Players, []string{"cat", "ann", "bob"}) ||
 		got.Code != "ABCDEFGHIJ" || got.By != "admin" || got.Note != "frame at 10:00" {
-		t.Errorf("got tagging %+v, want cast and 3p, no game, cat ann bob, ABCDEFGHIJ, by admin, its note", *got)
+		t.Errorf("got tagging %+v, want commentary and 3p, no game, cat ann bob, ABCDEFGHIJ, by admin, its note", *got)
 	}
 }
 

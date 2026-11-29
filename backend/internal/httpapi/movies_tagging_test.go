@@ -52,7 +52,7 @@ func TestMoviesPassesTheFiltersToTheStore(t *testing.T) {
 		path string
 		want store.MoviesQuery
 	}{
-		{"tags", "/v1/movies?tag=cast&tag=3p", store.MoviesQuery{Page: 1, Tags: []string{"cast", "3p"}}},
+		{"tags", "/v1/movies?tag=commentary&tag=3p", store.MoviesQuery{Page: 1, Tags: []string{"commentary", "3p"}}},
 		{"a tournament's season and stage", "/v1/movies?tournament=worlds&season=2024&stage=Stage%204",
 			store.MoviesQuery{Page: 1, Tournament: "worlds", Season: "2024", Stage: "Stage 4"}},
 		{"players, trimmed", "/v1/movies?players=%20ann%20&players=bob", store.MoviesQuery{Page: 1, Players: []string{"ann", "bob"}}},
@@ -78,6 +78,8 @@ func TestMoviesRefusesBadFilters(t *testing.T) {
 		path string
 	}{
 		{"a tag not on the list", "/v1/movies?tag=invented"},
+		{"a tag no longer offered", "/v1/movies?tag=own%20game"},
+		{"cast, now commentary", "/v1/movies?tag=cast"},
 		{"a season without a tournament", "/v1/movies?season=2024"},
 		{"a stage without a season", "/v1/movies?tournament=worlds&stage=Stage%204"},
 		{"a blank tournament", "/v1/movies?tournament=%20"},
@@ -115,7 +117,7 @@ func TestMoviesFeedCarriesTagsGamesAndTournaments(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/movies = %d %s", rec.Code, rec.Body)
 	}
-	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"tags": ["own game", "3p"]}`)
+	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"tags": ["review", "3p"]}`)
 	wantJSON(t, rec.Body.Bytes(), "videos.0.game", `{"match_id": 41, "tournament": "worlds", "season": "2024", "game": 3, "players": ["cat", "ann", "bob"]}`)
 	wantJSON(t, rec.Body.Bytes(), "videos.1", `{"tags": [], "game": null}`)
 	wantJSON(t, rec.Body.Bytes(), "tournaments.0", `{"tournament": "worlds", "name": "World Championship", "season": "2024", "stage": "Stage 4", "videos": 1}`)
@@ -131,8 +133,8 @@ func TestAnAdminSetsAVideosTagging(t *testing.T) {
 		want     int
 		wantNote string
 	}{
-		{"tags and a game", owner, `{"tags": ["cast", "3p"], "match_id": 41, "by": "tagger", "note": "frame at 10:00"}`, nil,
-			http.StatusNoContent, `tagging vid00000001: cast+3p, game 41, players , code "", by tagger, "frame at 10:00"`},
+		{"tags and a game", owner, `{"tags": ["commentary", "3p"], "match_id": 41, "by": "tagger", "note": "frame at 10:00"}`, nil,
+			http.StatusNoContent, `tagging vid00000001: commentary+3p, game 41, players , code "", by tagger, "frame at 10:00"`},
 		{"no game", owner, `{"tags": ["guide"], "match_id": null, "by": "admin"}`, nil,
 			http.StatusNoContent, `tagging vid00000001: guide, game none, players , code "", by admin, ""`},
 		{"players and a code, trimmed", owner, `{"tags": [], "match_id": null, "players": [" cat ", "ann"], "share_code": " abcdefghij ", "by": "tagger"}`, nil,
@@ -142,8 +144,10 @@ func TestAnAdminSetsAVideosTagging(t *testing.T) {
 		{"a code that is not one", owner, `{"tags": [], "match_id": null, "share_code": "x", "by": "admin"}`, store.ErrBadCode, http.StatusBadRequest, ""},
 		{"not an admin", org, `{"tags": [], "match_id": null, "by": "admin"}`, nil, http.StatusForbidden, ""},
 		{"a tag not on the list", owner, `{"tags": ["invented"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
+		{"a tag no longer offered", owner, `{"tags": ["own game"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
+		{"cast, now commentary", owner, `{"tags": ["cast"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
 		{"nobody decided", owner, `{"tags": [], "match_id": null, "by": "someone"}`, nil, http.StatusBadRequest, ""},
-		{"a tag twice", owner, `{"tags": ["cast", "cast"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
+		{"a tag twice", owner, `{"tags": ["commentary", "commentary"], "match_id": null, "by": "admin"}`, nil, http.StatusBadRequest, ""},
 		{"a note too long", owner, `{"tags": [], "match_id": null, "by": "admin", "note": "` + strings.Repeat("a", 501) + `"}`, nil, http.StatusBadRequest, ""},
 		{"an unknown video", owner, `{"tags": [], "match_id": null, "by": "admin"}`, store.ErrNoVideo, http.StatusNotFound, ""},
 		{"an unknown game", owner, `{"tags": [], "match_id": 9, "by": "admin"}`, store.ErrNoGame, http.StatusBadRequest, ""},
@@ -229,5 +233,5 @@ func TestTheFeedAndAdminShowWhatAVideoKnowsOfItsGame(t *testing.T) {
 	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"players": [], "share_code": null}`)
 
 	a := adminDoAs(t, &fakeAdmins{}, "111111111111111111", http.MethodGet, "/v1/admin/movies/channels", "", "")
-	wantJSON(t, a.Body.Bytes(), "videos.0.tagging", `{"tags": ["cast"], "match_id": null, "players": ["dan"], "share_code": "ABCDEFGHIJ", "by": "admin", "note": "read"}`)
+	wantJSON(t, a.Body.Bytes(), "videos.0.tagging", `{"tags": ["commentary"], "match_id": null, "players": ["dan"], "share_code": "ABCDEFGHIJ", "by": "admin", "note": "read"}`)
 }

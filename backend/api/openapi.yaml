@@ -2020,7 +2020,7 @@ paths:
           description: A tag; repeat it for several. A video passes with any chosen tag of each kind (what it is, the game's kind, its player count, extras)
           schema:
             type: array
-            maxItems: 14
+            maxItems: 13
             items:
               $ref: "#/components/schemas/VideoTag"
         - name: tournament
@@ -13445,7 +13445,7 @@ components:
           description: All of the creator's videos the Movies page shows, under the search when there is one
     VideoTag:
       type: string
-      enum: [own game, cast, review, guide, tier list, history, news, tournament game, casual game, 2p, 3p, 4p, live, series]
+      enum: [commentary, review, guide, tier list, history, news, tournament game, casual game, 2p, 3p, 4p, live, series]
       description: What a video is, the kind and player count of the game it shows, and extras
     MovieGame:
       type: object
@@ -13561,7 +13561,7 @@ components:
         tags:
           type: array
           uniqueItems: true
-          maxItems: 14
+          maxItems: 13
           items:
             $ref: "#/components/schemas/VideoTag"
         match_id:

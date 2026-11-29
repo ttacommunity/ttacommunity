@@ -209,7 +209,7 @@ describe('the tagging form', () => {
   };
   const tagged = (t: Partial<NonNullable<AdminVideo['tagging']>>): AdminVideo => ({
     ...plain,
-    tagging: { tags: ['cast'], match_id: null, players: [], share_code: null, by: 'tagger', note: '', ...t },
+    tagging: { tags: ['commentary'], match_id: null, players: [], share_code: null, by: 'tagger', note: '', ...t },
   });
 
   it.each<[string, AdminVideo, string]>([
@@ -224,14 +224,14 @@ describe('the tagging form', () => {
 
   it('starts from what the video holds, with four player fields', () => {
     expect(taggingForm(tagged({ match_id: 41, players: ['Ann'], share_code: 'ABCDEFGHIJ', note: 'read' }))).toEqual({
-      tags: ['cast'], game: '41', code: 'ABCDEFGHIJ', players: ['Ann', '', '', ''], note: 'read',
+      tags: ['commentary'], game: '41', code: 'ABCDEFGHIJ', players: ['Ann', '', '', ''], note: 'read',
     });
     expect(taggingForm(plain)).toEqual({ tags: [], game: '', code: '', players: ['', '', '', ''], note: '' });
   });
 
   it.each<[string, Partial<TaggingForm>, ReturnType<typeof taggingBody>]>([
-    ['an admin sets it, blanks left out', { tags: ['cast'], game: ' 41 ', code: ' abcdefghij ', players: ['Ann', ' ', 'Bob', ''], note: ' read ' },
-      { ok: true, body: { tags: ['cast'], match_id: 41, players: ['Ann', 'Bob'], share_code: 'ABCDEFGHIJ', by: 'admin', note: 'read' } }],
+    ['an admin sets it, blanks left out', { tags: ['commentary'], game: ' 41 ', code: ' abcdefghij ', players: ['Ann', ' ', 'Bob', ''], note: ' read ' },
+      { ok: true, body: { tags: ['commentary'], match_id: 41, players: ['Ann', 'Bob'], share_code: 'ABCDEFGHIJ', by: 'admin', note: 'read' } }],
     ['nothing known of the game', {}, { ok: true, body: { tags: [], match_id: null, players: [], share_code: null, by: 'admin', note: '' } }],
     ['a game that is not a number', { game: 'x' }, { ok: false, message: 'The game is a number, such as 134785.' }],
   ])('builds the request: %s', (_name, change, want) => {

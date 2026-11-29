@@ -1371,8 +1371,8 @@ func (e TrophyRowTitle) Valid() bool {
 
 // Defines values for VideoTag.
 const (
-	VideoTagCast           VideoTag = "cast"
 	VideoTagCasualGame     VideoTag = "casual game"
+	VideoTagCommentary     VideoTag = "commentary"
 	VideoTagGuide          VideoTag = "guide"
 	VideoTagHistory        VideoTag = "history"
 	VideoTagLive           VideoTag = "live"
@@ -1380,7 +1380,6 @@ const (
 	VideoTagN3p            VideoTag = "3p"
 	VideoTagN4p            VideoTag = "4p"
 	VideoTagNews           VideoTag = "news"
-	VideoTagOwnGame        VideoTag = "own game"
 	VideoTagReview         VideoTag = "review"
 	VideoTagSeries         VideoTag = "series"
 	VideoTagTierList       VideoTag = "tier list"
@@ -1390,9 +1389,9 @@ const (
 // Valid indicates whether the value is a known member of the VideoTag enum.
 func (e VideoTag) Valid() bool {
 	switch e {
-	case VideoTagCast:
-		return true
 	case VideoTagCasualGame:
+		return true
+	case VideoTagCommentary:
 		return true
 	case VideoTagGuide:
 		return true
@@ -1407,8 +1406,6 @@ func (e VideoTag) Valid() bool {
 	case VideoTagN4p:
 		return true
 	case VideoTagNews:
-		return true
-	case VideoTagOwnGame:
 		return true
 	case VideoTagReview:
 		return true

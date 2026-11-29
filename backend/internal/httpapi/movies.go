@@ -59,7 +59,7 @@ func moviesQuery(p GetMoviesParams) (store.MoviesQuery, string) {
 // movieFilters reads GetMovies' tag, place, players and game filters into q, or says which one is refused.
 func movieFilters(p GetMoviesParams, q *store.MoviesQuery) string {
 	if p.Tag != nil {
-		if len(*p.Tag) > 14 {
+		if len(*p.Tag) > 13 {
 			return "bad parameter: tag"
 		}
 		for _, t := range *p.Tag {

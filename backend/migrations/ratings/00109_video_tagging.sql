@@ -12,7 +12,7 @@ CREATE INDEX video_tagging_game ON video_tagging (game_id) WHERE game_id IS NOT 
 
 CREATE TABLE video_tags (
     video_id text NOT NULL REFERENCES video_tagging(video_id) ON DELETE CASCADE,
-    tag text NOT NULL CHECK (tag IN ('own game', 'cast', 'review', 'guide', 'tier list', 'history', 'news',
+    tag text NOT NULL CHECK (tag IN ('commentary', 'review', 'guide', 'tier list', 'history', 'news',
                                      'tournament game', 'casual game', '2p', '3p', '4p', 'live', 'series')),
     PRIMARY KEY (video_id, tag)
 );

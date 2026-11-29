@@ -75,7 +75,7 @@ describe('moviesView', () => {
     ['a page that is not a number', '?page=two', start],
     ['page zero', '?page=0', start],
     ['a fractional page', '?page=1.5', start],
-    ['tags, each once', '?tag=cast&tag=3p&tag=cast', { ...start, tags: ['cast', '3p'] }],
+    ['tags, each once', '?tag=commentary&tag=3p&tag=commentary', { ...start, tags: ['commentary', '3p'] }],
     ['a tag not on the list', '?tag=invented', start],
     ['a tournament, season and stage', '?tournament=worlds&season=2024&stage=Stage+4', { ...start, tournament: 'worlds', season: '2024', stage: 'Stage 4' }],
     ['a season without a tournament', '?season=2024', start],
@@ -96,14 +96,14 @@ describe('moviesParams', () => {
     ['each creator', { ...start, creators: ['UC1', 'UC3'] }, 'creator=UC1&creator=UC3'],
     ['a sort and a page', { ...start, sort: 'oldest', page: 2 }, 'sort=oldest&page=2'],
     ['a search', { ...start, search: 'us open' }, 'q=us+open'],
-    ['tags, a place, players and a game', { ...start, tags: ['cast'], tournament: 'worlds', season: '2024', players: ['Ann'], game: 41 },
-      'tag=cast&tournament=worlds&season=2024&players=Ann&game=41'],
+    ['tags, a place, players and a game', { ...start, tags: ['commentary'], tournament: 'worlds', season: '2024', players: ['Ann'], game: 41 },
+      'tag=commentary&tournament=worlds&season=2024&players=Ann&game=41'],
   ])('writes %s', (_name, view, want) => {
     expect(moviesParams(view).toString()).toBe(want);
   });
 
   it('reads back what it writes', () => {
-    const view: MoviesView = { ...start, creators: ['UC2'], search: 'final', sort: 'creator', page: 4, tags: ['cast', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann', 'Bob'], game: 41 };
+    const view: MoviesView = { ...start, creators: ['UC2'], search: 'final', sort: 'creator', page: 4, tags: ['commentary', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann', 'Bob'], game: 41 };
     expect(moviesView(`?${moviesParams(view)}`)).toEqual(view);
   });
 });
@@ -147,7 +147,7 @@ describe('nothingFound', () => {
     ['chosen creators', { ...start, creators: ['UC1'] }, 'No videos from the chosen creators yet.'],
     ['a search', { ...start, search: 'final' }, 'No video titles hold “final”.'],
     ['a search among chosen creators', { ...start, search: 'final', creators: ['UC1'] }, 'No video titles from the chosen creators hold “final”.'],
-    ['filters', { ...start, tags: ['cast'] }, 'No videos match the chosen filters.'],
+    ['filters', { ...start, tags: ['commentary'] }, 'No videos match the chosen filters.'],
     ['a search with filters', { ...start, search: 'final', players: ['Ann'] }, 'No video titles that match the chosen filters hold “final”.'],
   ])('says so for %s', (_name, view, want) => {
     expect(nothingFound(view)).toBe(want);
@@ -172,9 +172,9 @@ describe('addPage', () => {
 
 describe('withKindTags', () => {
   it.each<[string, MoviesView, number, string[], string[]]>([
-    ['chooses tags of one kind', start, 0, ['cast'], ['cast']],
-    ['keeps the other kinds', { ...start, tags: ['cast', '3p'] }, 2, ['4p'], ['cast', '4p']],
-    ['none of a kind for all of it', { ...start, tags: ['cast', '3p'] }, 0, [], ['3p']],
+    ['chooses tags of one kind', start, 0, ['commentary'], ['commentary']],
+    ['keeps the other kinds', { ...start, tags: ['commentary', '3p'] }, 2, ['4p'], ['commentary', '4p']],
+    ['none of a kind for all of it', { ...start, tags: ['commentary', '3p'] }, 0, [], ['3p']],
   ])('%s', (_name, view, kind, chosen, want) => {
     const next = withKindTags({ ...view, page: 3 }, videoTagGroups[kind].tags, new Set(chosen));
     expect(next.tags).toEqual(want);
@@ -221,7 +221,7 @@ describe('filtersChosen', () => {
   it.each<[string, MoviesView, number]>([
     ['none', { ...start, search: 'final', sort: 'title' }, 0],
     ['creators', { ...start, creators: ['UC1'] }, 1],
-    ['each kind of filter once', { ...start, player: 'Ann', tags: ['cast', '3p'], tournament: 'worlds', season: '2024', players: ['a', 'b'], game: 41 }, 5],
+    ['each kind of filter once', { ...start, player: 'Ann', tags: ['commentary', '3p'], tournament: 'worlds', season: '2024', players: ['a', 'b'], game: 41 }, 5],
   ])('counts %s', (_name, view, want) => {
     expect(filtersChosen(view)).toBe(want);
   });
@@ -278,7 +278,7 @@ describe('moviesGameHref', () => {
 
 describe('withoutFilters', () => {
   it('clears every filter, keeping the search and sort, from the first page', () => {
-    const view: MoviesView = { ...start, creators: ['UC1'], player: 'Ann', search: 'final', sort: 'title', page: 3, tags: ['cast'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Bob'], game: 41 };
+    const view: MoviesView = { ...start, creators: ['UC1'], player: 'Ann', search: 'final', sort: 'title', page: 3, tags: ['commentary'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Bob'], game: 41 };
     expect(withoutFilters(view)).toEqual({ ...start, search: 'final', sort: 'title' });
   });
 });
@@ -294,11 +294,11 @@ describe('waitingLine', () => {
 
 describe('chosenFilters', () => {
   const game: MovieGame = { match_id: 41, tournament: 'worlds', tournament_name: 'World Championship', season: '2024', stage: 'Stage 4', group: 'Lower 12', game: 3, players: ['Ann', 'Bob'] };
-  const all: MoviesView = { ...start, search: 'final', creators: ['UC3'], tags: ['cast', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann'], game: 41 };
+  const all: MoviesView = { ...start, search: 'final', creators: ['UC3'], tags: ['commentary', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann'], game: 41 };
 
   it("names each choice, in the drawer's order", () => {
     expect(chosenFilters(all, creators, tournaments, game).map((c) => c.label)).toEqual([
-      '🏷️ cast',
+      '🏷️ commentary',
       '🏷️ 3p',
       '🏆 World Championship',
       '📅 2024',
@@ -310,7 +310,7 @@ describe('chosenFilters', () => {
   });
 
   it.each<[string, Partial<MoviesView>]>([
-    ['🏷️ cast', { tags: ['3p'] }],
+    ['🏷️ commentary', { tags: ['3p'] }],
     ['🏆 World Championship', { tournament: '', season: '', stage: '' }],
     ['📅 2024', { season: '', stage: '' }],
     ['🎯 Stage 4', { stage: '' }],
