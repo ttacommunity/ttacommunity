@@ -1,0 +1,290 @@
+// Package winchance computes deterministic 2- to 4-player finishing-place probabilities
+// and RD-driven uncertainty bands from Glicko-2 ratings and seat offsets using
+// Gauss-Hermite quadrature over a Plackett-Luce model.
+package winchance
+
+import (
+	"errors"
+	"math"
+)
+
+const (
+	// GlickoScale converts between display ratings and Glicko-2 mu/phi units.
+	GlickoScale = 173.7178
+	// DefaultRating is the Glicko-2 unrated starting rating.
+	DefaultRating = 1500.0
+	// DefaultRD is the Glicko-2 unrated starting rating deviation.
+	DefaultRD = 350.0
+)
+
+// Player is one seat's Glicko-2 rating and rating deviation.
+type Player struct {
+	Rating float64
+	RD     float64
+}
+
+// PlaceProb is one player's probability and uncertainty (standard deviation across
+// the players' rating distributions) for finishing in Place (1-indexed).
+type PlaceProb struct {
+	Place  int
+	Chance float64
+	SD     float64
+}
+
+// PlayerResult holds one player's finishing-place distribution.
+type PlayerResult struct {
+	Places []PlaceProb
+}
+
+// TableResult holds the table's place distributions both with random/unknown seating
+// and with players seated in the order provided.
+type TableResult struct {
+	SeatsUnknown []PlayerResult
+	SeatsOrdered []PlayerResult
+}
+
+// 5-point Gauss-Hermite quadrature nodes (scaled by sqrt(2)) and weights (divided by sqrt(pi))
+// for integrating against the standard normal N(0, 1).
+var (
+	ghNodes = [5]float64{
+		-2.0201828704560856 * math.Sqrt2,
+		-0.9585724646138185 * math.Sqrt2,
+		0.0,
+		0.9585724646138185 * math.Sqrt2,
+		2.0201828704560856 * math.Sqrt2,
+	}
+	ghWeights = [5]float64{
+		0.019953242059045913 / math.SqrtPi,
+		0.39361932315224116 / math.SqrtPi,
+		0.9453087204829419 / math.SqrtPi,
+		0.39361932315224116 / math.SqrtPi,
+		0.019953242059045913 / math.SqrtPi,
+	}
+)
+
+// SeatOffsetsFromWinRates converts empirical per-seat win rates (in any positive scale,
+// such as percentages or fractions) into zero-mean Glicko-2 mu-scale log-strength offsets.
+// If any rate is non-positive, it returns a slice of zeros.
+func SeatOffsetsFromWinRates(winRates []float64) []float64 {
+	n := len(winRates)
+	out := make([]float64, n)
+	if n < 2 {
+		return out
+	}
+	var sum float64
+	for i, r := range winRates {
+		if r <= 0 || math.IsNaN(r) || math.IsInf(r, 0) {
+			return make([]float64, n)
+		}
+		l := math.Log(r)
+		out[i] = l
+		sum += l
+	}
+	mean := sum / float64(n)
+	for i := range out {
+		out[i] -= mean
+	}
+	return out
+}
+
+// Compute returns place probabilities and RD-driven standard deviations for 2 to 4 players.
+// seatOffsets (in Glicko-2 mu units) may be nil/empty for equal seats, or have len(players).
+func Compute(players []Player, seatOffsets []float64) (TableResult, error) {
+	n := len(players)
+	if n < 2 || n > 4 {
+		return TableResult{}, errors.New("winchance requires between 2 and 4 players")
+	}
+	offsets := make([]float64, n)
+	if len(seatOffsets) != 0 {
+		if len(seatOffsets) != n {
+			return TableResult{}, errors.New("seat offsets length must match player count")
+		}
+		copy(offsets, seatOffsets)
+	}
+
+	mu := make([]float64, n)
+	phi := make([]float64, n)
+	for i, p := range players {
+		mu[i] = (p.Rating - DefaultRating) / GlickoScale
+		rd := p.RD
+		if rd < 0 {
+			rd = 0
+		}
+		phi[i] = rd / GlickoScale
+	}
+
+	hasOffsets := false
+	for _, o := range offsets {
+		if math.Abs(o) > 1e-12 {
+			hasOffsets = true
+			break
+		}
+	}
+
+	perms := permutations(n)
+	orderedMean := make([][]float64, n)
+	orderedM2 := make([][]float64, n)
+	unknownMean := make([][]float64, n)
+	unknownM2 := make([][]float64, n)
+	for i := range n {
+		orderedMean[i] = make([]float64, n)
+		orderedM2[i] = make([]float64, n)
+		unknownMean[i] = make([]float64, n)
+		unknownM2[i] = make([]float64, n)
+	}
+
+	baseStrength := make([]float64, n)
+	seatedStrength := make([]float64, n)
+	pOrd := make([][]float64, n)
+	pUnk := make([][]float64, n)
+	pTmp := make([][]float64, n)
+	for i := range n {
+		pOrd[i] = make([]float64, n)
+		pUnk[i] = make([]float64, n)
+		pTmp[i] = make([]float64, n)
+	}
+
+	var walk func(idx int, weight float64)
+	walk = func(idx int, weight float64) {
+		if idx == n {
+			for i := range n {
+				seatedStrength[i] = baseStrength[i] + offsets[i]
+			}
+			plackettLuce(seatedStrength, perms, pOrd)
+			accumulate(orderedMean, orderedM2, pOrd, weight)
+
+			if !hasOffsets {
+				accumulate(unknownMean, unknownM2, pOrd, weight)
+				return
+			}
+			clearMatrix(pUnk)
+			inv := 1.0 / float64(len(perms))
+			for _, perm := range perms {
+				for i := range n {
+					seatedStrength[i] = baseStrength[i] + offsets[perm[i]]
+				}
+				plackettLuce(seatedStrength, perms, pTmp)
+				for i := range n {
+					for r := range n {
+						pUnk[i][r] += pTmp[i][r] * inv
+					}
+				}
+			}
+			accumulate(unknownMean, unknownM2, pUnk, weight)
+			return
+		}
+		for k := range ghNodes {
+			baseStrength[idx] = mu[idx] + phi[idx]*ghNodes[k]
+			walk(idx+1, weight*ghWeights[k])
+		}
+	}
+	walk(0, 1.0)
+
+	return TableResult{
+		SeatsUnknown: buildResults(unknownMean, unknownM2),
+		SeatsOrdered: buildResults(orderedMean, orderedM2),
+	}, nil
+}
+
+func accumulate(mean, m2, p [][]float64, w float64) {
+	for i := range p {
+		for r, v := range p[i] {
+			mean[i][r] += w * v
+			m2[i][r] += w * v * v
+		}
+	}
+}
+
+func clearMatrix(m [][]float64) {
+	for i := range m {
+		clear(m[i])
+	}
+}
+
+func buildResults(mean, m2 [][]float64) []PlayerResult {
+	n := len(mean)
+	out := make([]PlayerResult, n)
+	for i := range n {
+		places := make([]PlaceProb, n)
+		for r := range n {
+			c := clamp01(mean[i][r])
+			variance := m2[i][r] - c*c
+			if variance < 0 {
+				variance = 0
+			}
+			places[r] = PlaceProb{
+				Place:  r + 1,
+				Chance: c,
+				SD:     math.Sqrt(variance),
+			}
+		}
+		out[i] = PlayerResult{Places: places}
+	}
+	return out
+}
+
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+// plackettLuce fills out[player][place] with exact finishing-place probabilities
+// for the given log-strength vector s.
+func plackettLuce(s []float64, perms [][]int, out [][]float64) {
+	clearMatrix(out)
+	n := len(s)
+	maxS := s[0]
+	for _, v := range s[1:] {
+		if v > maxS {
+			maxS = v
+		}
+	}
+	var w [4]float64
+	for i := range n {
+		w[i] = math.Exp(s[i] - maxS)
+	}
+	for _, perm := range perms {
+		rem := 0.0
+		for i := range n {
+			rem += w[i]
+		}
+		prob := 1.0
+		for r := range n {
+			p := perm[r]
+			prob *= w[p] / rem
+			rem -= w[p]
+		}
+		for r, p := range perm {
+			out[p][r] += prob
+		}
+	}
+}
+
+func permutations(n int) [][]int {
+	var res [][]int
+	cur := make([]int, n)
+	for i := range n {
+		cur[i] = i
+	}
+	var gen func(k int)
+	gen = func(k int) {
+		if k == n {
+			cp := make([]int, n)
+			copy(cp, cur)
+			res = append(res, cp)
+			return
+		}
+		for i := k; i < n; i++ {
+			cur[k], cur[i] = cur[i], cur[k]
+			gen(k + 1)
+			cur[k], cur[i] = cur[i], cur[k]
+		}
+	}
+	gen(0)
+	return res
+}

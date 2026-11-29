@@ -69,6 +69,9 @@ export default function PlayerHeader({ player, back, page, hrefs, nameExtra, sub
               <span aria-hidden="true">{PAGE_LINKS[p].icon}</span> {PAGE_LINKS[p].label} »
             </a>
           ))}
+          <a href={`/ratings/winchance/?player=${encodeURIComponent(player.name)}`} className="btn-antique">
+            <span aria-hidden="true">🎲</span> Win Chance »
+          </a>
           <VideosButton name={player.name} hasVideos={player.has_videos} />
         </div>
       </div>
