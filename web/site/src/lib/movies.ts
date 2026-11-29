@@ -1,5 +1,6 @@
 import { videoTagValues, type components } from '@ttac/shared/api';
 import { videoTagGroups } from '@ttac/shared/video-tags';
+import { count } from '@ttac/shared/numbers';
 
 export { videoTagGroups };
 
@@ -255,6 +256,11 @@ export function formatMovieDate(iso: string): string {
 /** The Movies page filtered to a player's channels. */
 export function moviesHref(player: string): string {
   return `/movies/?${new URLSearchParams({ player })}`;
+}
+
+/** Names a game's videos, by count, for its link to Movies: "Video", or "3 videos". */
+export function gameVideosLabel(n: number): string {
+  return n === 1 ? 'Video' : `${count(n)} videos`;
 }
 
 /** The Movies page showing the videos of one game. */

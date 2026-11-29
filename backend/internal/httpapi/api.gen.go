@@ -3297,6 +3297,9 @@ type CatalogueGame struct {
 
 	// State A never-played game had no player; an unconfirmed one has a result in doubt. Neither is rated
 	State GameState `json:"state"`
+
+	// Videos How many Movies videos show the game
+	Videos int `json:"videos"`
 }
 
 // CatalogueGames defines model for CatalogueGames.
@@ -6972,6 +6975,9 @@ type GetCatalogueGamesParams struct {
 	// State Only games in this state
 	State *GameState `form:"state,omitempty" json:"state,omitempty"`
 	Page  *int       `form:"page,omitempty" json:"page,omitempty"`
+
+	// Game Open on the page holding this game (its match_id), when the filters keep it
+	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
 }
 
 // GetHistoryParams defines parameters for GetHistory.
@@ -14360,6 +14366,19 @@ func (siw *ServerInterfaceWrapper) GetCatalogueGames(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "game" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "game", r.URL.Query(), &params.Game, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "game"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
 		}
 		return
 	}

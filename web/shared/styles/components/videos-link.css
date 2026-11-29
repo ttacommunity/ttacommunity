@@ -12,6 +12,15 @@
   color: var(--text-accent-bright);
 }
 
+/* A game's link: the icon, then how many videos, on a line of its own. */
+.videos-link-game {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-left: 0;
+  font-size: 0.85rem;
+}
+
 .videos-link .videos-icon {
   display: block;
   width: 1em;

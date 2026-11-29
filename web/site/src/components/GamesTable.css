@@ -62,6 +62,11 @@
   font-size: 0.85rem;
 }
 
+.game-video {
+  display: block;
+  margin-top: 0.25rem;
+}
+
 .game-state {
   display: inline-block;
   margin-left: 0.5rem;

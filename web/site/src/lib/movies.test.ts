@@ -13,6 +13,7 @@ import {
   gameLine,
   waitingLine,
   moviesGameHref,
+  gameVideosLabel,
   placeChoices,
   videoTagGroups,
   withCreators,
@@ -267,6 +268,16 @@ describe('gameLine', () => {
     ['no stage or number', { ...game, stage: '', game: null }, 'World Championship 2024 · Lower 12'],
   ])('names %s', (_name, g, want) => {
     expect(gameLine(g)).toBe(want);
+  });
+});
+
+describe('gameVideosLabel', () => {
+  it.each([
+    [1, 'Video'],
+    [3, '3 videos'],
+    [1200, '1,200 videos'],
+  ])('names %i videos of a game', (n, want) => {
+    expect(gameVideosLabel(n)).toBe(want);
   });
 });
 

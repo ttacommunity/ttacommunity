@@ -1,12 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { CatalogueGame } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
     expect(catalogueHref()).toBe('/ratings/tournaments/');
     expect(catalogueHref('french_open')).toBe('/ratings/tournaments/?t=french_open');
+  });
+});
+
+describe('tournamentGameHref and linkedGames', () => {
+  it.each([
+    ['a game in a stage and group', { tournament: 'worlds', season: '2022 (Age A)', stage: 'Stage 4', group: 'Lower 12', match_id: 9 }, { season: '2022 (Age A)', stage: 'Stage 4', group: 'Lower 12', page: 1, game: 9 }],
+    ['a season with one stage and no group', { tournament: 'intermezzo', season: '24', stage: '', group: '', match_id: 3 }, { season: '24', stage: '', group: '', page: 1, game: 3 }],
+  ])('open the tournament on %s, its games narrowed to where it sits', (_, game, wantFilter) => {
+    const href = tournamentGameHref(game);
+    const url = new URL(href, 'https://site.example');
+    expect(url.pathname).toBe('/ratings/tournaments/');
+    expect(url.searchParams.get('t')).toBe(game.tournament);
+    expect(linkedGames(url.searchParams)).toEqual({ filter: wantFilter, game: game.match_id });
+  });
+  it.each([
+    ['no game', '?t=worlds'],
+    ['a game that is not a number', '?t=worlds&game=abc&season=2024'],
+    ['a game below 1', '?t=worlds&game=0'],
+  ])('give every game, first page, for %s', (_, search) => {
+    expect(linkedGames(new URLSearchParams(search))).toEqual({ filter: { page: 1 }, game: null });
   });
 });
 
@@ -213,6 +233,7 @@ describe('catalogueGameRow', () => {
       { name: 'Ann', score: 235, outcome: 'finished' },
       { name: 'Cy', score: 0, outcome: 'resigned' },
     ],
+    videos: 0,
   };
   it('turns a played game into a row: its season, where it was, each seat linked with its score and how it ended, the code', () => {
     expect(catalogueGameRow(game, 'Season')).toEqual({
@@ -228,6 +249,20 @@ describe('catalogueGameRow', () => {
       ],
       code: 'COJOSAPOMA',
     });
+  });
+  it.each([
+    ['no video', 0, undefined],
+    ['one video', 1, { game: 7, count: 1 }],
+    ['several videos', 3, { game: 7, count: 3 }],
+  ])('gives a game with %s its videos', (_, videos, want) => {
+    expect(catalogueGameRow({ ...game, videos }, 'Season').video).toEqual(want);
+  });
+  it.each([
+    ['the linked game', 7, true],
+    ['another game', 8, undefined],
+    ['no linked game', null, undefined],
+  ])('singles out %s', (_, chosen, want) => {
+    expect(catalogueGameRow(game, 'Season', chosen).chosen).toBe(want);
   });
   it('marks a game never played, with its label', () => {
     const row = catalogueGameRow({ ...game, state: 'never_played', rated: false, replay_code: null }, 'Season');

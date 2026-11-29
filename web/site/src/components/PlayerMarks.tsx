@@ -1,7 +1,7 @@
-/** A player's title badge, admin's badges, country flag and link to their videos, as every page draws them. */
+/** A player's title badge, admin's badges, country flag and link to their videos, and a game's link to its videos, as every page draws them. */
 import type { LeaderboardRow, TitleCode } from '@ttac/shared/ratings';
 import { badgeHover, flagSrc, titleBadge } from '../lib/leaderboard-display';
-import { moviesHref } from '../lib/movies';
+import { gameVideosLabel, moviesGameHref, moviesHref } from '../lib/movies';
 
 /** TitleBadge shows a title in its colour: its code where room is short, its name when long, or a dash for none; the reason, else the name, on hover. */
 export function TitleBadge({ title, long = false }: { title: { code: TitleCode; reason?: string } | null; long?: boolean }) {
@@ -39,11 +39,19 @@ function PlayIcon() {
   );
 }
 
-/** VideosLink is a play icon, as tall as capitals, linking to the player's videos on the Movies page; drawn only when they have some. */
-export function VideosLink({ name, hasVideos }: { name: string; hasVideos: boolean }) {
-  if (!hasVideos) return null;
+/** VideosLink is a play icon, as tall as capitals, linking to videos on the Movies page: a player's, after their name, drawn only when they have some; or a game's, with how many, drawn only when it has some. */
+export function VideosLink(props: { name: string; hasVideos: boolean } | { game: number; videos: number }) {
+  if ('game' in props) {
+    if (props.videos < 1) return null;
+    return (
+      <a className="videos-link videos-link-game" href={moviesGameHref(props.game)}>
+        <PlayIcon /> {gameVideosLabel(props.videos)}
+      </a>
+    );
+  }
+  if (!props.hasVideos) return null;
   return (
-    <a className="videos-link" href={moviesHref(name)} title={`Videos by ${name}`} aria-label={`Videos by ${name}`}>
+    <a className="videos-link" href={moviesHref(props.name)} title={`Videos by ${props.name}`} aria-label={`Videos by ${props.name}`}>
       <PlayIcon />
     </a>
   );
