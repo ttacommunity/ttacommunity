@@ -6867,7 +6867,7 @@ type GetMoviesParams struct {
 	// Player A player's name, in any case, for every channel linked to them
 	Player *string `form:"player,omitempty" json:"player,omitempty"`
 
-	// Q Words a title holds, in any case; each creator's count is then of their videos it finds
+	// Q Words a video matches, every one, in any order and case, each in its title or as its game's share code; each creator's count is then of their videos it finds
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
 	// Tag A tag; repeat it for several. A video passes with any chosen tag of each kind (what it is, the game's kind, its player count, extras)

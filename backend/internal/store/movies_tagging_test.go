@@ -501,3 +501,40 @@ func TestAdminMoviesShowsEachVideosTagging(t *testing.T) {
 		t.Errorf("got tagging %+v, want cast and 3p, no game, cat ann bob, ABCDEFGHIJ, by admin, its note", *got)
 	}
 }
+
+func TestMoviesSearchFindsAGameCode(t *testing.T) {
+	pub, pool := moviesFixtureAndOwner(t)
+	s4, _, _ := tagMovies(t, pool)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, "UPDATE games SET share_code = 'KLMNOPQRST' WHERE game_id = $1", s4); err != nil {
+		t.Fatalf("setting the game's code: %v", err)
+	}
+	a := NewAdminStore(asAdminLogin(t, pool))
+	if err := a.SetVideoTagging(ctx, "bob00000002", VideoTagging{Tags: []string{"guide"}, Code: "ABCDEFGHIJ", By: "admin"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("SetVideoTagging: %v", err)
+	}
+	tests := []struct {
+		name, search string
+		want         []string
+	}{
+		{"its game's code, in any case", "klmnopqrst", []string{"alice000030"}},
+		{"the code a video waits with", "ABCDEFGHIJ", []string{"bob00000002"}},
+		{"a code and a title word", "KLMNOPQRST game", []string{"alice000030"}},
+		{"never part of a code", "KLMNO", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			feed, err := pub.Movies(ctx, MoviesQuery{Search: tt.search})
+			if err != nil {
+				t.Fatalf("Movies(%q): %v", tt.search, err)
+			}
+			var got []string
+			for _, v := range feed.Videos {
+				got = append(got, v.VideoID)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("Movies(%q) = %q, want %q", tt.search, got, tt.want)
+			}
+		})
+	}
+}

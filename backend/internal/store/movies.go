@@ -59,8 +59,8 @@ type MovieTournament struct {
 }
 
 // MoviesQuery picks a page of the Movies feed: the creators' channels or a player's (all when both are empty),
-// words their titles hold (any title when empty), tags (any of each kind named), the game's tournament slug,
-// season and stage, players who all played in it, or one game; then the sort (newest, oldest, title or creator;
+// words each in the title or the game's code, in any order (any title when empty), tags (any of each kind named),
+// the game's tournament slug, season and stage, players who all played in it, or one game; then the sort (newest, oldest, title or creator;
 // newest when empty) and the page. Empty fields do not narrow.
 type MoviesQuery struct {
 	Channels                  []string
@@ -110,8 +110,10 @@ func moviesWhere(q MoviesQuery) (string, []any) {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	if q.Search != "" {
-		conds = append(conds, "strpos(lower(v.title), lower("+arg(q.Search)+")) > 0")
+	for _, word := range strings.Fields(q.Search) {
+		w := arg(word)
+		conds = append(conds, "(strpos(lower(v.title), lower("+w+")) > 0 OR vt.share_code = upper("+w+
+			") OR EXISTS (SELECT 1 FROM games g WHERE g.game_id = vt.game_id AND g.share_code = upper("+w+")))")
 	}
 	for _, group := range VideoTagGroups {
 		var chosen []string

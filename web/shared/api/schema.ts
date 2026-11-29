@@ -10395,7 +10395,7 @@ export interface operations {
                 creator?: string[];
                 /** @description A player's name, in any case, for every channel linked to them */
                 player?: string;
-                /** @description Words a title holds, in any case; each creator's count is then of their videos it finds */
+                /** @description Words a video matches, every one, in any order and case, each in its title or as its game's share code; each creator's count is then of their videos it finds */
                 q?: string;
                 /** @description A tag; repeat it for several. A video passes with any chosen tag of each kind (what it is, the game's kind, its player count, extras) */
                 tag?: components["schemas"]["VideoTag"][];

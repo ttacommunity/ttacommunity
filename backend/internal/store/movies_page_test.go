@@ -73,7 +73,9 @@ func TestMoviesPagesSortsAndFilters(t *testing.T) {
 		{"one creator", MoviesQuery{Channels: []string{bobChannel}}, 1, 1, 2, 2, "bob00000001"},
 		{"a player's channels, in any case", MoviesQuery{Player: "aLiCe"}, 1, 2, 30, 24, "alice000030"},
 		{"a title search, in any case", MoviesQuery{Search: "zEBRA"}, 1, 1, 1, 1, "bob00000002"},
-		{"a search and a creator", MoviesQuery{Search: "game 2", Channels: []string{aliceChannel}}, 1, 1, 10, 10, "alice000029"},
+		{"a search and a creator", MoviesQuery{Search: "game 2", Channels: []string{aliceChannel}}, 1, 1, 12, 12, "alice000029"},
+		{"every word, in any order", MoviesQuery{Search: "  strategy   ZEBRA "}, 1, 1, 1, 1, "bob00000002"},
+		{"a title lacking one word is left out", MoviesQuery{Search: "zebra opening"}, 1, 1, 0, 0, ""},
 		{"a search for a wildcard is literal", MoviesQuery{Search: "%"}, 1, 1, 0, 0, ""},
 	}
 	for _, tt := range tests {

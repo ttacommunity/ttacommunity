@@ -2010,7 +2010,7 @@ paths:
         - name: q
           in: query
           required: false
-          description: Words a title holds, in any case; each creator's count is then of their videos it finds
+          description: Words a video matches, every one, in any order and case, each in its title or as its game's share code; each creator's count is then of their videos it finds
           schema:
             type: string
             maxLength: 100
