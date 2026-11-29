@@ -1,9 +1,11 @@
 // Win-chance route: predicts 2- to 4-player finishing-place probabilities and RD-driven uncertainty
-// from a published run's Glicko-D (or Season Reset) ratings and empirical seat win rates.
+// from a published run's Glicko-D (or Season Reset) ratings and the seat offsets and exponents it fitted.
 package httpapi
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"strings"
 
@@ -18,10 +20,6 @@ func (s *server) GetWinChance(ctx context.Context, req GetWinChanceRequestObject
 	if req.Run < 1 {
 		return GetWinChance400JSONResponse{badRequestBody("bad parameter: run")}, nil
 	}
-	rawNames := req.Params.Player
-	if len(rawNames) < 2 || len(rawNames) > 4 {
-		return GetWinChance400JSONResponse{badRequestBody("choose between 2 and 4 players")}, nil
-	}
 	model := Glicko2Daneo
 	if req.Params.Model != nil {
 		switch *req.Params.Model {
@@ -31,49 +29,54 @@ func (s *server) GetWinChance(ctx context.Context, req GetWinChanceRequestObject
 			return GetWinChance400JSONResponse{badRequestBody("bad parameter: model")}, nil
 		}
 	}
-
-	format := len(rawNames)
-	players := make([]store.Player, 0, format)
-	seen := make(map[string]bool, format)
-	for _, raw := range rawNames {
-		name := strings.TrimSpace(raw)
-		if name == "" {
-			return GetWinChance400JSONResponse{badRequestBody("player name cannot be empty")}, nil
-		}
-		p, err := s.ratings.Player(ctx, req.Run, name)
-		if nf, ok := notFound(err); ok {
-			return GetWinChance404JSONResponse{nf}, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		key := strings.ToLower(p.Name)
-		if seen[key] {
-			return GetWinChance400JSONResponse{badRequestBody("players must be distinct")}, nil
-		}
-		seen[key] = true
-		players = append(players, p)
+	table, err := s.winChance(ctx, req.Run, req.Params.Player, model)
+	var refused winChanceRefusal
+	if errors.As(err, &refused) {
+		return GetWinChance400JSONResponse{badRequestBody(string(refused))}, nil
 	}
-
-	seatOffsets := make([]float64, format)
-	groups, err := s.ratings.SeatAnalysis(ctx, req.Run, format, "all")
 	if nf, ok := notFound(err); ok {
 		return GetWinChance404JSONResponse{nf}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	for _, g := range groups {
-		if g.PlayerCount == format && len(g.Seats) == format {
-			rates := make([]float64, format)
-			for _, row := range g.Seats {
-				if row.Seat >= 1 && row.Seat <= format {
-					rates[row.Seat-1] = row.WinRate
-				}
-			}
-			seatOffsets = winchance.SeatOffsetsFromWinRates(rates)
-			break
+	return GetWinChance200JSONResponse{Body: table, Headers: GetWinChance200ResponseHeaders{CacheControl: cacheRun}}, nil
+}
+
+// winChanceRefusal is a table winChance will not compute, with the reason to show the asker.
+type winChanceRefusal string
+
+func (r winChanceRefusal) Error() string { return string(r) }
+
+// winChance computes the chances of the players named, in turn order, in published run by model's ratings, the
+// route's and the Discord bot's alike. It returns a winChanceRefusal for a bad table, store.ErrRunNotFound,
+// ErrPlayerNotFound or ErrNoWinChance, or a read error.
+func (s *server) winChance(ctx context.Context, run int64, names []string, model Model) (WinChance, error) {
+	if len(names) < 2 || len(names) > 4 {
+		return WinChance{}, winChanceRefusal("choose between 2 and 4 players")
+	}
+	format := len(names)
+	players := make([]store.Player, 0, format)
+	seen := make(map[string]bool, format)
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			return WinChance{}, winChanceRefusal("player name cannot be empty")
 		}
+		p, err := s.ratings.Player(ctx, run, name)
+		if err != nil {
+			return WinChance{}, err
+		}
+		key := strings.ToLower(p.Name)
+		if seen[key] {
+			return WinChance{}, winChanceRefusal("players must be distinct")
+		}
+		seen[key] = true
+		players = append(players, p)
+	}
+	fitted, err := s.ratings.WinChanceInputs(ctx, run, string(model), format)
+	if err != nil {
+		return WinChance{}, err
 	}
 
 	inputs := make([]winchance.Player, format)
@@ -85,17 +88,15 @@ func (s *server) GetWinChance(ctx context.Context, req GetWinChanceRequestObject
 		sources[i] = src
 		games[i] = p.Games[format]
 	}
-
-	table, err := winchance.Compute(inputs, seatOffsets)
+	table, err := winchance.Compute(inputs, fitted.SeatOffsets, fitted.Exponents)
 	if err != nil {
-		return GetWinChance400JSONResponse{badRequestBody(err.Error())}, nil
+		return WinChance{}, fmt.Errorf("computing run %d's win chances: %w", run, err)
 	}
 
 	offsetPoints := make([]float64, format)
-	for i, o := range seatOffsets {
+	for i, o := range fitted.SeatOffsets {
 		offsetPoints[i] = round1(o * winchance.GlickoScale)
 	}
-
 	outPlayers := make([]WinChancePlayer, format)
 	for i, p := range players {
 		outPlayers[i] = WinChancePlayer{
@@ -110,17 +111,7 @@ func (s *server) GetWinChance(ctx context.Context, req GetWinChanceRequestObject
 			SeatsOrdered: toWinChancePlaces(table.SeatsOrdered[i].Places),
 		}
 	}
-
-	return GetWinChance200JSONResponse{
-		Body: WinChance{
-			RunId:       req.Run,
-			Format:      format,
-			Model:       model,
-			SeatOffsets: offsetPoints,
-			Players:     outPlayers,
-		},
-		Headers: GetWinChance200ResponseHeaders{CacheControl: cacheRun},
-	}, nil
+	return WinChance{RunId: run, Format: format, Model: model, SeatOffsets: offsetPoints, Players: outPlayers}, nil
 }
 
 func pickWinChanceRating(p store.Player, model string, format int) (rating, rd float64, src WinChanceRatingSource) {

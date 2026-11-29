@@ -83,7 +83,7 @@ type YearReads interface {
 	Years(ctx context.Context, run int64) ([]store.Year, error)
 }
 
-// AnalysisReads are analysis.go's reads.
+// AnalysisReads are analysis.go's and winchance.go's reads.
 type AnalysisReads interface {
 	Calibration(ctx context.Context, run int64) ([]store.CalibrationRow, error)
 	CheckPublished(ctx context.Context, run int64) error
@@ -93,6 +93,7 @@ type AnalysisReads interface {
 	PlayerNamesLike(ctx context.Context, run int64, term string, limit int) ([]string, error)
 	Activity(ctx context.Context, run int64, inactiveOnOrBefore time.Time) (store.Activity, error)
 	SeatAnalysis(ctx context.Context, run int64, format int, tier string) ([]store.SeatStatsGroup, error)
+	WinChanceInputs(ctx context.Context, run int64, model string, format int) (store.WinChanceInputs, error)
 }
 
 // TournamentReads are tournament.go's reads.

@@ -6,17 +6,20 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/winchance"
 )
 
 type winChanceRatingsStub struct {
 	readsOnly
 	players map[string]store.Player
-	seats   []store.SeatStatsGroup
+	inputs  map[string]store.WinChanceInputs
 }
 
 func (s *winChanceRatingsStub) Player(_ context.Context, run int64, name string) (store.Player, error) {
@@ -30,11 +33,15 @@ func (s *winChanceRatingsStub) Player(_ context.Context, run int64, name string)
 	return p, nil
 }
 
-func (s *winChanceRatingsStub) SeatAnalysis(_ context.Context, run int64, _ int, _ string) ([]store.SeatStatsGroup, error) {
+func (s *winChanceRatingsStub) WinChanceInputs(_ context.Context, run int64, model string, format int) (store.WinChanceInputs, error) {
 	if run != 7 {
-		return nil, store.ErrRunNotFound
+		return store.WinChanceInputs{}, store.ErrRunNotFound
 	}
-	return s.seats, nil
+	in, ok := s.inputs[model+" "+strconv.Itoa(format)]
+	if !ok {
+		return store.WinChanceInputs{}, store.ErrNoWinChance
+	}
+	return in, nil
 }
 
 func TestGetWinChance(t *testing.T) {
@@ -63,15 +70,10 @@ func TestGetWinChance(t *testing.T) {
 				Games: map[int]int{},
 			},
 		},
-		seats: []store.SeatStatsGroup{
-			{
-				PlayerCount: 2,
-				TotalGames:  1000,
-				Seats: []store.SeatWinrateRow{
-					{Seat: 1, WinRate: 54.0},
-					{Seat: 2, WinRate: 46.0},
-				},
-			},
+		inputs: map[string]store.WinChanceInputs{
+			"glicko2_daneo 2":        {SeatOffsets: []float64{0.08, -0.08}},
+			"glicko2_daneo_softer 2": {SeatOffsets: []float64{0.08, -0.08}},
+			"glicko2_daneo 3":        {SeatOffsets: []float64{0.05, 0, -0.05}, Exponents: []float64{1.2, 0.5}},
 		},
 	}
 
@@ -101,6 +103,34 @@ func TestGetWinChance(t *testing.T) {
 		}
 		if got.Players[0].SeatsUnknown[0].Sd <= 0 {
 			t.Fatalf("expected positive SD, got %v", got.Players[0].SeatsUnknown[0].Sd)
+		}
+		if want := []float64{13.9, -13.9}; !slices.Equal(got.SeatOffsets, want) {
+			t.Errorf("seat_offsets = %v, want %v rating points", got.SeatOffsets, want)
+		}
+	})
+
+	t.Run("3p applies the run's seat offsets and exponents", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Bob&player=Carol", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got WinChance
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		want, err := winchance.Compute(
+			[]winchance.Player{{Rating: 1700, RD: 45}, {Rating: 1550, RD: 90}, {Rating: 1500, RD: 350}},
+			[]float64{0.05, 0, -0.05}, []float64{1.2, 0.5})
+		if err != nil {
+			t.Fatalf("Compute: %v", err)
+		}
+		for i, p := range got.Players {
+			for r, place := range p.SeatsOrdered {
+				if w := round4(want.SeatsOrdered[i].Places[r].Chance); place.Chance != w {
+					t.Errorf("%s place %d = %v, want %v", p.Name, r+1, place.Chance, w)
+				}
+			}
 		}
 	})
 
@@ -136,6 +166,7 @@ func TestGetWinChance(t *testing.T) {
 		{name: "bad model", url: "/v1/runs/7/winchance?player=Alice&player=Bob&model=nope", code: http.StatusBadRequest},
 		{name: "unknown player", url: "/v1/runs/7/winchance?player=Alice&player=Nobody", code: http.StatusNotFound},
 		{name: "unknown run", url: "/v1/runs/99/winchance?player=Alice&player=Bob", code: http.StatusNotFound},
+		{name: "run computed before the fit", url: "/v1/runs/7/winchance?player=Alice&player=Bob&player=Carol&model=glicko2_daneo_softer", code: http.StatusNotFound},
 	}
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {

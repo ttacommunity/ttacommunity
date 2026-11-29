@@ -1,6 +1,6 @@
 // Package winchance computes deterministic 2- to 4-player finishing-place probabilities
-// and RD-driven uncertainty bands from Glicko-2 ratings and seat offsets using
-// Gauss-Hermite quadrature over a Plackett-Luce model.
+// and RD-driven uncertainty bands from Glicko-2 ratings, seat offsets and per-place exponents
+// using Gauss-Hermite quadrature over a Plackett-Luce model (Lo and Bacon-Shone's form).
 package winchance
 
 import (
@@ -62,34 +62,11 @@ var (
 	}
 )
 
-// SeatOffsetsFromWinRates converts empirical per-seat win rates (in any positive scale,
-// such as percentages or fractions) into zero-mean Glicko-2 mu-scale log-strength offsets.
-// If any rate is non-positive, it returns a slice of zeros.
-func SeatOffsetsFromWinRates(winRates []float64) []float64 {
-	n := len(winRates)
-	out := make([]float64, n)
-	if n < 2 {
-		return out
-	}
-	var sum float64
-	for i, r := range winRates {
-		if r <= 0 || math.IsNaN(r) || math.IsInf(r, 0) {
-			return make([]float64, n)
-		}
-		l := math.Log(r)
-		out[i] = l
-		sum += l
-	}
-	mean := sum / float64(n)
-	for i := range out {
-		out[i] -= mean
-	}
-	return out
-}
-
 // Compute returns place probabilities and RD-driven standard deviations for 2 to 4 players.
 // seatOffsets (in Glicko-2 mu units) may be nil/empty for equal seats, or have len(players).
-func Compute(players []Player, seatOffsets []float64) (TableResult, error) {
+// exponents sharpen (above 1) or blunt (below 1) each place's choice but the last's: nil/empty for
+// plain Plackett-Luce, or len(players)-1 positive numbers.
+func Compute(players []Player, seatOffsets, exponents []float64) (TableResult, error) {
 	n := len(players)
 	if n < 2 || n > 4 {
 		return TableResult{}, errors.New("winchance requires between 2 and 4 players")
@@ -100,6 +77,21 @@ func Compute(players []Player, seatOffsets []float64) (TableResult, error) {
 			return TableResult{}, errors.New("seat offsets length must match player count")
 		}
 		copy(offsets, seatOffsets)
+	}
+	lambda := make([]float64, n-1)
+	for k := range lambda {
+		lambda[k] = 1
+	}
+	if len(exponents) != 0 {
+		if len(exponents) != n-1 {
+			return TableResult{}, errors.New("exponents length must be one less than the player count")
+		}
+		for k, e := range exponents {
+			if !(e > 0) || math.IsInf(e, 0) {
+				return TableResult{}, errors.New("exponents must be positive numbers")
+			}
+			lambda[k] = e
+		}
 	}
 
 	mu := make([]float64, n)
@@ -150,7 +142,7 @@ func Compute(players []Player, seatOffsets []float64) (TableResult, error) {
 			for i := range n {
 				seatedStrength[i] = baseStrength[i] + offsets[i]
 			}
-			plackettLuce(seatedStrength, perms, pOrd)
+			plackettLuce(seatedStrength, lambda, perms, pOrd)
 			accumulate(orderedMean, orderedM2, pOrd, weight)
 
 			if !hasOffsets {
@@ -163,7 +155,7 @@ func Compute(players []Player, seatOffsets []float64) (TableResult, error) {
 				for i := range n {
 					seatedStrength[i] = baseStrength[i] + offsets[perm[i]]
 				}
-				plackettLuce(seatedStrength, perms, pTmp)
+				plackettLuce(seatedStrength, lambda, perms, pTmp)
 				for i := range n {
 					for r := range n {
 						pUnk[i][r] += pTmp[i][r] * inv
@@ -233,9 +225,9 @@ func clamp01(v float64) float64 {
 	return v
 }
 
-// plackettLuce fills out[player][place] with exact finishing-place probabilities
-// for the given log-strength vector s.
-func plackettLuce(s []float64, perms [][]int, out [][]float64) {
+// plackettLuce fills out[player][place] with exact finishing-place probabilities for the
+// log-strength vector s, each place's choice among those left sharpened by lambda[place].
+func plackettLuce(s, lambda []float64, perms [][]int, out [][]float64) {
 	clearMatrix(out)
 	n := len(s)
 	maxS := s[0]
@@ -244,20 +236,20 @@ func plackettLuce(s []float64, perms [][]int, out [][]float64) {
 			maxS = v
 		}
 	}
-	var w [4]float64
-	for i := range n {
-		w[i] = math.Exp(s[i] - maxS)
+	var w [3][4]float64
+	for k, l := range lambda {
+		for i := range n {
+			w[k][i] = math.Exp(l * (s[i] - maxS))
+		}
 	}
 	for _, perm := range perms {
-		rem := 0.0
-		for i := range n {
-			rem += w[i]
-		}
 		prob := 1.0
-		for r := range n {
-			p := perm[r]
-			prob *= w[p] / rem
-			rem -= w[p]
+		for r := range lambda {
+			rem := 0.0
+			for _, q := range perm[r:] {
+				rem += w[r][q]
+			}
+			prob *= w[r][perm[r]] / rem
 		}
 		for r, p := range perm {
 			out[p][r] += prob
