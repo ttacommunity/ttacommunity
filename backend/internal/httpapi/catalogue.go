@@ -180,12 +180,17 @@ func (s *server) GetCatalogueGames(ctx context.Context, req GetCatalogueGamesReq
 	if req.Params.Page != nil {
 		f.Page = *req.Params.Page
 	}
+	if req.Params.Game != nil {
+		f.Game = *req.Params.Game
+	}
 	var msg string
 	switch {
 	case req.Run < 1:
 		msg = "bad parameter: run"
 	case !tournamentSlug.MatchString(req.Tournament):
 		msg = "bad parameter: tournament"
+	case req.Params.Game != nil && f.Game < 1:
+		msg = "bad parameter: game"
 	case len(f.Season) > 64:
 		msg = "bad parameter: season"
 	case len(f.Stage) > 64:
@@ -215,6 +220,7 @@ func (s *server) GetCatalogueGames(ctx context.Context, req GetCatalogueGamesReq
 		out := CatalogueGame{
 			MatchId: g.ID, Date: openapi_types.Date{Time: g.Date}, Season: g.Season, Stage: g.Stage, Group: g.Group,
 			State: GameState(g.State), Seats: make([]GameSeat, 0, len(g.Seats)), Rated: g.Rated,
+			Videos: g.Videos,
 		}
 		if g.Game > 0 {
 			out.Game = &g.Game

@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -18,13 +19,15 @@ const catalogueGamesPage = 50
 
 // CatalogueGamesFilter narrows a tournament's games. Empty fields do not
 // narrow; Player keeps games with that player (any case), Coded games with a
-// replay code, State games in that state. Page counts from 1.
+// replay code, State games in that state. Page counts from 1; Game, when
+// the filter keeps that game, picks the page holding it instead.
 type CatalogueGamesFilter struct {
 	Season, Stage, Group string
 	Player               string
 	Coded                bool
 	State                string
 	Page                 int
+	Game                 int64
 }
 
 // GameSeat is one player of a game. Outcome is CGE's (finished, resigned,
@@ -47,6 +50,8 @@ type CatalogueGame struct {
 	Seats                []GameSeat
 	// Rated is whether the game counts towards ratings: played, in a rated tournament, season and player count.
 	Rated bool
+	// Videos counts the Movies videos that show the game.
+	Videos int
 }
 
 // CatalogueGames is one page of a tournament's games. Total counts every game
@@ -78,6 +83,9 @@ const shownGames = `
 	  AND ($2 = '' OR s.label = $2) AND ($3 = '' OR st.label = $3)
 	  AND ($4 = '' OR EXISTS (SELECT 1 FROM seats x JOIN players p ON p.player_id = x.player_id
 	                          WHERE x.game_id = g.game_id AND lower(p.name) = lower($4)))`
+
+// gamesOrder is the order a tournament's games are listed in, newest first, over shownGames' columns as g.
+const gamesOrder = "g.date DESC, g.season, g.stage, g.group_label, g.game DESC, g.match_id DESC"
 
 // CatalogueGames returns one page of a shown tournament's games, newest
 // first, for a published run. A page past the last gives the last. A
@@ -117,21 +125,35 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 	}
 	got.Pages = max(1, (got.Total+catalogueGamesPage-1)/catalogueGamesPage)
 	got.Page = min(max(f.Page, 1), got.Pages)
+	if f.Game != 0 {
+		err := r.pool.QueryRow(ctx, `
+			SELECT (n - 1) / $9 + 1 FROM (
+			    SELECT g.match_id, row_number() OVER (ORDER BY `+gamesOrder+`) AS n
+			    FROM (`+shownGames+`) g
+			    WHERE ($5 = '' OR g.group_label = $5) AND (NOT $6 OR g.code <> '') AND ($7 = '' OR g.state = $7)) o
+			WHERE match_id = $8`,
+			slug, f.Season, f.Stage, f.Player, f.Group, f.Coded, f.State, f.Game, catalogueGamesPage).Scan(&got.Page)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fail("game's page", err)
+		}
+	}
 
 	// The id array lets Postgres read game_lines by key for the page's games, instead of scanning every game.
 	rows, err := r.pool.Query(ctx, `
 		WITH page AS (
 		    SELECT * FROM (`+shownGames+`) g
 		    WHERE ($5 = '' OR g.group_label = $5) AND (NOT $6 OR g.code <> '') AND ($9 = '' OR g.state = $9)
-		    ORDER BY g.date DESC, g.season, g.stage, g.group_label, g.game DESC, g.match_id DESC
+		    ORDER BY `+gamesOrder+`
 		    LIMIT $7 OFFSET $8)
 		SELECT g.match_id, g.date, g.season, g.stage, g.group_label, g.game, g.state, g.code,
 		       g.rateable AND m.player_count = ANY(g.rated_player_counts) AS rated,
-		       m.players, m.cultures, m.places, m.outcomes
+		       m.players, m.cultures, m.places, m.outcomes,
+		       (SELECT count(*) FROM video_tagging vt JOIN videos v ON v.video_id = vt.video_id
+		        WHERE vt.game_id = g.match_id AND coalesce(v.tta_override, v.is_tta))::int AS videos
 		FROM page g
 		JOIN game_lines m ON m.game_id = g.match_id
 		WHERE m.game_id = ANY(ARRAY(SELECT match_id FROM page))
-		ORDER BY g.date DESC, g.season, g.stage, g.group_label, g.game DESC, g.match_id DESC`,
+		ORDER BY `+gamesOrder,
 		slug, f.Season, f.Stage, f.Player, f.Group, f.Coded, catalogueGamesPage, (got.Page-1)*catalogueGamesPage, f.State)
 	if err != nil {
 		return fail("games", err)
@@ -143,7 +165,7 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 		var places []int16
 		var outcomes []*string
 		err := row.Scan(&g.ID, &g.Date, &g.Season, &g.Stage, &g.Group, &g.Game, &g.State, &g.Code, &g.Rated,
-			&names, &cultures, &places, &outcomes)
+			&names, &cultures, &places, &outcomes, &g.Videos)
 		g.Seats = byPlace(names, cultures, places, outcomes)
 		return g, err
 	})

@@ -715,7 +715,8 @@ export interface paths {
          * @description The tournament's games, newest first, 50 to a page, never-played,
          *     removed and replaced ones included and marked. Narrowed by season, stage and group (as the
          *     catalogue labels them; an empty value does not narrow), and to games
-         *     with a replay code. A page past the last gives the last. A hidden
+         *     with a replay code. A page past the last gives the last; a game
+         *     the filters keep gives the page holding it instead. A hidden
          *     tournament is not found. Cached for five minutes.
          */
         get: operations["getCatalogueGames"];
@@ -7471,6 +7472,8 @@ export interface components {
             next: number;
         };
         CatalogueGame: {
+            /** @description How many Movies videos show the game */
+            videos: number;
             /** @description Counts towards ratings - played, and its tournament, season and player count rated */
             rated: boolean;
             /** Format: int64 */
@@ -9619,6 +9622,8 @@ export interface operations {
                 /** @description Only games in this state */
                 state?: components["schemas"]["GameState"];
                 page?: number;
+                /** @description Open on the page holding this game (its match_id), when the filters keep it */
+                game?: number;
             };
             header?: never;
             path: {

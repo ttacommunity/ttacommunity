@@ -69,6 +69,10 @@
   text-decoration: underline;
 }
 
+.movie-game a {
+  text-decoration: underline;
+}
+
 .movie-player-meta {
   margin: 0 0 0.75rem;
   font-size: 0.88rem;

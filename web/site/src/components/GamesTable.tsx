@@ -1,10 +1,11 @@
-/** A games table, the same wherever games are listed: date, what each game belongs to, where it was played, the players and scores, a replay code to copy, and pages; a blitz edition marks the signed-in player's game. */
+/** A games table, the same wherever games are listed: date, what each game belongs to, where it was played and its videos, the players and scores, a replay code to copy, and pages; a blitz edition marks the signed-in player's game. */
 import type { ReactNode } from 'react';
 import { score } from '@ttac/shared/numbers';
 import SortHeader, { alignClass, type Align } from '@ttac/shared/SortHeader';
 import type { Sort } from '@ttac/shared/sort';
 import type { GameRow, GamesColumn } from '../lib/games-table';
 import PlayerLink from './PlayerLink';
+import { VideosLink } from './PlayerMarks';
 import './TournamentSeries.css';
 import './GamesTable.css';
 import CopyCode from '@ttac/shared/CopyCode';
@@ -59,7 +60,11 @@ export default function GamesTable({
             </tr>
           )}
           {rows.map((r) => (
-            <tr key={r.key} className={[r.unplayed ? 'game-never-played' : '', r.you === undefined ? '' : 'row-chosen'].join(' ').trim() || undefined}>
+            <tr
+              key={r.key}
+              id={r.chosen === true ? 'chosen-game' : undefined}
+              className={[r.unplayed ? 'game-never-played' : '', r.you === undefined && r.chosen !== true ? '' : 'row-chosen'].join(' ').trim() || undefined}
+            >
               <td className="cell-date cell-nowrap">{r.date === '' ? <span className="cell-muted">—</span> : r.date}</td>
               <td className="cell-muted cell-nowrap">{r.context}</td>
               <td>
@@ -69,6 +74,11 @@ export default function GamesTable({
                   <a className="game-you" href="#your-game">
                     {r.you}
                   </a>
+                )}
+                {r.video !== undefined && (
+                  <span className="game-video">
+                    <VideosLink game={r.video.game} videos={r.video.count} />
+                  </span>
                 )}
               </td>
               <td>

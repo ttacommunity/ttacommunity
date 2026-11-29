@@ -1035,7 +1035,8 @@ paths:
         The tournament's games, newest first, 50 to a page, never-played,
         removed and replaced ones included and marked. Narrowed by season, stage and group (as the
         catalogue labels them; an empty value does not narrow), and to games
-        with a replay code. A page past the last gives the last. A hidden
+        with a replay code. A page past the last gives the last; a game
+        the filters keep gives the page holding it instead. A hidden
         tournament is not found. Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
@@ -1090,6 +1091,14 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - name: game
+          in: query
+          required: false
+          description: Open on the page holding this game (its match_id), when the filters keep it
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         "200":
           description: One page of games
@@ -12450,8 +12459,11 @@ components:
           type: integer
     CatalogueGame:
       type: object
-      required: [match_id, date, season, stage, group, game, state, replay_code, seats, rated]
+      required: [match_id, date, season, stage, group, game, state, replay_code, seats, rated, videos]
       properties:
+        videos:
+          description: How many Movies videos show the game
+          type: integer
         rated:
           description: Counts towards ratings - played, and its tournament, season and player count rated
           type: boolean

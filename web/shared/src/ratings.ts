@@ -448,6 +448,8 @@ export interface GamesFilter {
   coded?: boolean;
   state?: string;
   page: number;
+  /** Opens on the page holding this game, when the filter keeps it. */
+  game?: number;
 }
 
 /** Returns one page of a tournament's games, newest first, narrowed by the filter. */
@@ -458,6 +460,7 @@ export async function catalogueGames(base: string, run: number, slug: string, fi
     if (value !== undefined && value !== '') query.set(key, value);
   }
   if (filter.coded === true) query.set('coded', 'true');
+  if (filter.game !== undefined) query.set('game', String(filter.game));
   return get<CatalogueGames>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/games?${query}`);
 }
 

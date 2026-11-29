@@ -4,8 +4,20 @@ import { count } from '@ttac/shared/numbers';
 /** GameSeat is one player in a row: the name shown, the player to link (null for none), a muted detail after the name, the score (null with no game) and how the seat ended. */
 export type GameSeat = { label: string; link: string | null; detail: string; score: number | null; note: string };
 
-/** GameRow is one game: its date ('' for none), what it belongs to (a season, a round), where it was played, a state to tag it with, whether it went unplayed, its seats and its replay code. */
-export type GameRow = { key: string; date: string; context: string; where: string; tag: string; unplayed: boolean; seats: GameSeat[]; code: string | null; you?: string };
+/** GameRow is one game: its date ('' for none), what it belongs to (a season, a round), where it was played, a state to tag it with, whether it went unplayed, its seats and its replay code; the game and count of its videos, and whether the reader was sent to it. */
+export type GameRow = {
+  key: string;
+  date: string;
+  context: string;
+  where: string;
+  tag: string;
+  unplayed: boolean;
+  seats: GameSeat[];
+  code: string | null;
+  you?: string;
+  video?: { game: number; count: number };
+  chosen?: true;
+};
 
 /** GamesColumn is a games table's column, as a sorted table names it. */
 export type GamesColumn = 'date' | 'context' | 'game' | 'players' | 'code';

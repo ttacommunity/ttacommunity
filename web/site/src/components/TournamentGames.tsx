@@ -1,7 +1,7 @@
 /** A tournament's games, newest first, narrowed by season, stage and group, with one-click replay codes. */
 import { useEffect, useRef, useState } from 'react';
 import { catalogueGames, type CatalogueSeason, type GamesFilter } from '@ttac/shared/ratings';
-import { catalogueGameRow, plural, seasonName, stageName } from '../lib/catalogue-view';
+import { catalogueGameRow, linkedGames, plural, seasonName, stageName } from '../lib/catalogue-view';
 import { gamesTag } from '../lib/games-table';
 import GamesTable from './GamesTable';
 import NewerOlder from '@ttac/shared/NewerOlder';
@@ -31,7 +31,8 @@ export default function TournamentGames({
   seasonWord: string;
   stageWord: string;
 }) {
-  const [filter, setFilter] = useState<GamesFilter>({ page: 1 });
+  const [linked] = useState(() => linkedGames(new URLSearchParams(window.location.search)));
+  const [filter, setFilter] = useState<GamesFilter>(linked.filter);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (pick.n === 0) return;
@@ -43,7 +44,11 @@ export default function TournamentGames({
   const season = seasons.find((s) => s.label === filter.season);
   const stages = season !== undefined && (season.stages.length > 1 || season.stages[0]?.label !== '') ? season.stages : [];
   const data = load.kind === 'ready' ? load.data : null;
-  const narrow = (next: Partial<GamesFilter>) => setFilter((f) => ({ ...f, ...next, page: next.page ?? 1 }));
+  const narrow = (next: Partial<GamesFilter>) => setFilter((f) => ({ ...f, ...next, page: next.page ?? 1, game: undefined }));
+  const reached = data !== null && filter.game !== undefined;
+  useEffect(() => {
+    if (reached) document.getElementById('chosen-game')?.scrollIntoView({ block: 'center' });
+  }, [reached]);
 
   return (
     <Panel id="games" title="Games" ref={panel} aside={data !== null && <span className="tag">{gamesTag(data.total, data.coded, filter.coded === true)}</span>}>
@@ -93,7 +98,7 @@ export default function TournamentGames({
       <GamesTable
         caption="The games these filters keep, newest first"
         context={seasonWord}
-        rows={data?.games.map((g) => catalogueGameRow(g, seasonWord)) ?? []}
+        rows={data?.games.map((g) => catalogueGameRow(g, seasonWord, linked.game)) ?? []}
         waiting={data === null ? <Waiting load={load} what="the games" form="row" colSpan={5} /> : undefined}
         empty="No games match these filters."
       />

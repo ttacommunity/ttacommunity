@@ -342,3 +342,70 @@ func TestCatalogueGamesNarrowsByState(t *testing.T) {
 		t.Fatalf("games = %+v, want only 1 played game", got.Games)
 	}
 }
+
+func TestCatalogueGamesCountEachGamesShownVideos(t *testing.T) {
+	_, pool := moviesFixtureAndOwner(t)
+	ctx := context.Background()
+	run := publishedRun(t, pool)
+	s4, s5, _ := tagMovies(t, pool)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	now := time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)
+	for _, video := range []string{"alice000028", "bob00000003"} {
+		if err := a.SetVideoTagging(ctx, video, VideoTagging{Tags: []string{"commentary"}, GameID: &s4, By: "tagger"}, now); err != nil {
+			t.Fatalf("SetVideoTagging %s: %v", video, err)
+		}
+	}
+	got, err := NewRatingsReader(asReader(t, pool)).CatalogueGames(ctx, run, "worlds", CatalogueGamesFilter{Page: 1})
+	if err != nil {
+		t.Fatalf("CatalogueGames: %v", err)
+	}
+	videos := map[int64]int{}
+	for _, g := range got.Games {
+		videos[g.ID] = g.Videos
+	}
+	if diff := cmp.Diff(map[int64]int{s4: 2, s5: 1}, videos); diff != "" {
+		t.Errorf("videos by game, a video not about TTA left out (-want +got):\n%s", diff)
+	}
+}
+
+func TestCatalogueGamesOpenOnTheGamesPage(t *testing.T) {
+	pool := migrated(t)
+	ctx := context.Background()
+	run := publishedRun(t, pool)
+	games := map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")}
+	for n := 1; n <= catalogueGamesPage+1; n++ {
+		games[fmt.Sprintf("Intermezzo S24 - Bronze 1 game %d", n)] = day("2024-01-02").AddDate(0, 0, n)
+	}
+	placedOn(t, pool, games)
+	id := func(name string) int64 {
+		var id int64
+		if err := pool.QueryRow(ctx, "SELECT game_id FROM games WHERE name = $1", name).Scan(&id); err != nil {
+			t.Fatalf("finding game %q: %v", name, err)
+		}
+		return id
+	}
+	oldest, newest, elsewhere := id("Intermezzo S24 - Bronze 1 game 1"), id("Intermezzo S24 - Bronze 1 game 51"), id("Wimbledon 2024 Stage 1 - group 1 game 1")
+	r := NewRatingsReader(asReader(t, pool))
+
+	tests := []struct {
+		name     string
+		filter   CatalogueGamesFilter
+		wantPage int
+	}{
+		{"the oldest game is on the last page", CatalogueGamesFilter{Game: oldest, Page: 1}, 2},
+		{"the newest game is on the first", CatalogueGamesFilter{Game: newest, Page: 2}, 1},
+		{"the page holding it under the filter", CatalogueGamesFilter{Game: oldest, Group: "Bronze 1", Page: 1}, 2},
+		{"a game the filter does not keep leaves the page asked", CatalogueGamesFilter{Game: elsewhere, Page: 2}, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := r.CatalogueGames(ctx, run, "intermezzo", tt.filter)
+			if err != nil {
+				t.Fatalf("CatalogueGames: %v", err)
+			}
+			if got.Page != tt.wantPage {
+				t.Errorf("page = %d, want %d", got.Page, tt.wantPage)
+			}
+		})
+	}
+}

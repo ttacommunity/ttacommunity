@@ -1,11 +1,25 @@
 /** The Tournaments page: which tournament the address asks for, its links, how its figures are written, and its games as table rows. */
 import { count } from '@ttac/shared/numbers';
-import type { CatalogueGame } from '@ttac/shared/ratings';
+import type { CatalogueGame, GamesFilter } from '@ttac/shared/ratings';
 import type { GameRow } from './games-table';
 
 /** catalogueHref returns the address of the Tournaments list, or of one tournament. */
 export function catalogueHref(slug?: string): string {
   return slug === undefined ? '/ratings/tournaments/' : `/ratings/tournaments/?t=${encodeURIComponent(slug)}`;
+}
+
+/** tournamentGameHref returns the address of a tournament's page with its games narrowed to where one game sits, that game singled out. */
+export function tournamentGameHref(g: { tournament: string; season: string; stage: string; group: string; match_id: number }): string {
+  const q = new URLSearchParams({ t: g.tournament, season: g.season, stage: g.stage, group: g.group, game: String(g.match_id) });
+  return `/ratings/tournaments/?${q}`;
+}
+
+/** linkedGames reads the games filter and the game an address from tournamentGameHref names; every game on page 1, and no game, otherwise. */
+export function linkedGames(search: URLSearchParams): { filter: GamesFilter; game: number | null } {
+  const game = Number(search.get('game') ?? '');
+  if (!Number.isSafeInteger(game) || game < 1) return { filter: { page: 1 }, game: null };
+  const text = (key: string) => search.get(key) ?? '';
+  return { filter: { season: text('season'), stage: text('stage'), group: text('group'), page: 1, game }, game };
 }
 
 /** spanYears writes the years between two YYYY-MM-DD days: "2024", or "2019 – 2026". */
@@ -67,8 +81,8 @@ export function gameWhere(g: { stage: string; group: string; game: number | null
   return [g.stage, g.group, g.game === null ? '' : `game ${g.game}`].filter((part) => part !== '').join(' · ');
 }
 
-/** catalogueGameRow turns a tournament's game into a games-table row: its season, where it was played, each seat linked with its score and how it ended, and its state. */
-export function catalogueGameRow(g: CatalogueGame, seasonWord: string): GameRow {
+/** catalogueGameRow turns a tournament's game into a games-table row: its season, where it was played, each seat linked with its score and how it ended, its state, a link to its videos, and whether it is the chosen game. */
+export function catalogueGameRow(g: CatalogueGame, seasonWord: string, chosen: number | null = null): GameRow {
   return {
     key: String(g.match_id),
     date: g.date,
@@ -78,6 +92,8 @@ export function catalogueGameRow(g: CatalogueGame, seasonWord: string): GameRow 
     unplayed: g.state !== 'played',
     seats: g.seats.map((s) => ({ label: s.name, link: s.name, detail: '', score: s.score, note: outcomeNote(s.outcome) })),
     code: g.replay_code,
+    video: g.videos === 0 ? undefined : { game: g.match_id, count: g.videos },
+    chosen: g.match_id === chosen ? true : undefined,
   };
 }
 

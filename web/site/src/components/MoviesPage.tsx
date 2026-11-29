@@ -24,6 +24,7 @@ import {
   type MovieVideo,
   waitingLine,
 } from '../lib/movies';
+import { tournamentGameHref } from '../lib/catalogue-view';
 import './MoviesPage.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
@@ -223,7 +224,11 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                     {formatMovieDate(v.published_at)}
                   </time>
                 </div>
-                {v.game !== null ? <p className="movie-game">{gameLine(v.game)}</p> : v.players.length > 0 && <p className="movie-game">{waitingLine(v.players)}</p>}
+                {v.game !== null ? (
+                  <p className="movie-game">
+                    <a href={tournamentGameHref(v.game)}>{gameLine(v.game)}</a>
+                  </p>
+                ) : v.players.length > 0 && <p className="movie-game">{waitingLine(v.players)}</p>}
                 {v.share_code !== null && <CopyCode code={v.share_code} what="share code" />}
                 {v.tags.length > 0 && (
                   <p className="movie-tags">
