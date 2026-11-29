@@ -47,6 +47,19 @@
   color: var(--text-muted);
 }
 
+.movie-game {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.movie-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+}
+
 .movie-creator a {
   color: var(--text-accent);
   text-decoration: none;
@@ -79,4 +92,13 @@
   margin: 0.85rem 0 0;
   font-size: 0.9rem;
   text-align: right;
+}
+
+.movies-earlier {
+  margin: 0 0 1rem;
+}
+
+.movies-more {
+  margin: 1.25rem 0 0;
+  text-align: center;
 }

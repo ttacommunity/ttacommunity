@@ -772,6 +772,30 @@ func (e Model) Valid() bool {
 	}
 }
 
+// Defines values for MovieSort.
+const (
+	MovieSortCreator MovieSort = "creator"
+	MovieSortNewest  MovieSort = "newest"
+	MovieSortOldest  MovieSort = "oldest"
+	MovieSortTitle   MovieSort = "title"
+)
+
+// Valid indicates whether the value is a known member of the MovieSort enum.
+func (e MovieSort) Valid() bool {
+	switch e {
+	case MovieSortCreator:
+		return true
+	case MovieSortNewest:
+		return true
+	case MovieSortOldest:
+		return true
+	case MovieSortTitle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MyBlitzGameActions.
 const (
 	Confirm MyBlitzGameActions = "confirm"
@@ -1089,16 +1113,16 @@ func (e RequestStatus) Valid() bool {
 
 // Defines values for Role.
 const (
-	Admin     Role = "admin"
-	Organiser Role = "organiser"
+	RoleAdmin     Role = "admin"
+	RoleOrganiser Role = "organiser"
 )
 
 // Valid indicates whether the value is a known member of the Role enum.
 func (e Role) Valid() bool {
 	switch e {
-	case Admin:
+	case RoleAdmin:
 		return true
-	case Organiser:
+	case RoleOrganiser:
 		return true
 	default:
 		return false
@@ -1339,6 +1363,75 @@ func (e TrophyRowTitle) Valid() bool {
 	case TrophyRowTitleM:
 		return true
 	case TrophyRowTitleWC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VideoTag.
+const (
+	VideoTagCasualGame     VideoTag = "casual game"
+	VideoTagCommentary     VideoTag = "commentary"
+	VideoTagGuide          VideoTag = "guide"
+	VideoTagHistory        VideoTag = "history"
+	VideoTagLive           VideoTag = "live"
+	VideoTagN2p            VideoTag = "2p"
+	VideoTagN3p            VideoTag = "3p"
+	VideoTagN4p            VideoTag = "4p"
+	VideoTagNews           VideoTag = "news"
+	VideoTagReview         VideoTag = "review"
+	VideoTagSeries         VideoTag = "series"
+	VideoTagTierList       VideoTag = "tier list"
+	VideoTagTournamentGame VideoTag = "tournament game"
+)
+
+// Valid indicates whether the value is a known member of the VideoTag enum.
+func (e VideoTag) Valid() bool {
+	switch e {
+	case VideoTagCasualGame:
+		return true
+	case VideoTagCommentary:
+		return true
+	case VideoTagGuide:
+		return true
+	case VideoTagHistory:
+		return true
+	case VideoTagLive:
+		return true
+	case VideoTagN2p:
+		return true
+	case VideoTagN3p:
+		return true
+	case VideoTagN4p:
+		return true
+	case VideoTagNews:
+		return true
+	case VideoTagReview:
+		return true
+	case VideoTagSeries:
+		return true
+	case VideoTagTierList:
+		return true
+	case VideoTagTournamentGame:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VideoTaggingBy.
+const (
+	VideoTaggingByAdmin  VideoTaggingBy = "admin"
+	VideoTaggingByTagger VideoTaggingBy = "tagger"
+)
+
+// Valid indicates whether the value is a known member of the VideoTaggingBy enum.
+func (e VideoTaggingBy) Valid() bool {
+	switch e {
+	case VideoTaggingByAdmin:
+		return true
+	case VideoTaggingByTagger:
 		return true
 	default:
 		return false
@@ -2408,9 +2501,12 @@ type AdminVideo struct {
 	PublishedAt time.Time `json:"published_at"`
 
 	// Shown Whether the Movies page shows the video, the override if any, else the verdict
-	Shown        bool   `json:"shown"`
-	ThumbnailUrl string `json:"thumbnail_url"`
-	Title        string `json:"title"`
+	Shown bool `json:"shown"`
+
+	// Tagging The video's tags, game and what it shows of its game, or null when it is not tagged
+	Tagging      *VideoTagging `json:"tagging"`
+	ThumbnailUrl string        `json:"thumbnail_url"`
+	Title        string        `json:"title"`
 
 	// TtaOverride An admin's say, shown (true) or not (false) whatever the verdict; null leaves it to the verdict
 	TtaOverride *bool `json:"tta_override"`
@@ -3097,6 +3193,16 @@ type Candidate struct {
 
 	// Zone The member's zone, null for a player who is no member
 	Zone *string `json:"zone"`
+}
+
+// CandidateSeat defines model for CandidateSeat.
+type CandidateSeat struct {
+	Name  string  `json:"name"`
+	Place int     `json:"place"`
+	Score float64 `json:"score"`
+
+	// Start The starting position from 1, or null when not known
+	Start *int `json:"start"`
 }
 
 // CareerPeak defines model for CareerPeak.
@@ -4072,6 +4178,29 @@ type FormatGamesAndPairs struct {
 	Pairs int `json:"pairs"`
 }
 
+// GameCandidate defines model for GameCandidate.
+type GameCandidate struct {
+	Date openapi_types.Date `json:"date"`
+
+	// Game The game's number in its group, or null when its name gives none
+	Game    *int   `json:"game"`
+	Group   string `json:"group"`
+	MatchId int64  `json:"match_id"`
+
+	// OrderMatches Whether the seats' starting order is the order the players were named in
+	OrderMatches bool    `json:"order_matches"`
+	ReplayCode   *string `json:"replay_code"`
+	Season       string  `json:"season"`
+
+	// Seats In starting order, or seat order where it is not known
+	Seats []CandidateSeat `json:"seats"`
+	Stage string          `json:"stage"`
+
+	// Tournament The tournament's slug, or "" for a game not placed in one
+	Tournament     string `json:"tournament"`
+	TournamentName string `json:"tournament_name"`
+}
+
 // GameChange defines model for GameChange.
 type GameChange struct {
 	Action GameChangeAction `json:"action"`
@@ -4442,23 +4571,83 @@ type MovieCreator struct {
 	ChannelId string  `json:"channel_id"`
 	Name      string  `json:"name"`
 	Player    *string `json:"player,omitempty"`
+
+	// Videos All of the creator's videos the Movies page shows, under the search when there is one
+	Videos int `json:"videos"`
+}
+
+// MovieGame The game a video shows
+type MovieGame struct {
+	// Game The game's number in its group, or null when its name gives none
+	Game    *int   `json:"game"`
+	Group   string `json:"group"`
+	MatchId int64  `json:"match_id"`
+
+	// Players In starting order, or seat order where it is not known
+	Players []string `json:"players"`
+	Season  string   `json:"season"`
+
+	// Stage "" for a season's only or main stage
+	Stage string `json:"stage"`
+
+	// Tournament The tournament's slug
+	Tournament     string `json:"tournament"`
+	TournamentName string `json:"tournament_name"`
+}
+
+// MovieSort Newest or oldest first, by title, or by creator and then newest first
+type MovieSort string
+
+// MovieTournament A tournament, season and stage that shown videos' games are from
+type MovieTournament struct {
+	Name   string `json:"name"`
+	Season string `json:"season"`
+	Stage  string `json:"stage"`
+
+	// Tournament The tournament's slug
+	Tournament string `json:"tournament"`
+	Videos     int    `json:"videos"`
 }
 
 // MovieVideo defines model for MovieVideo.
 type MovieVideo struct {
-	ChannelId     string    `json:"channel_id"`
-	CreatorName   string    `json:"creator_name"`
-	CreatorPlayer *string   `json:"creator_player,omitempty"`
-	PublishedAt   time.Time `json:"published_at"`
-	ThumbnailUrl  string    `json:"thumbnail_url"`
-	Title         string    `json:"title"`
-	VideoId       string    `json:"video_id"`
+	ChannelId     string     `json:"channel_id"`
+	CreatorName   string     `json:"creator_name"`
+	CreatorPlayer *string    `json:"creator_player,omitempty"`
+	Game          *MovieGame `json:"game"`
+
+	// Players The game's players as the video shows them, in starting order; deleted or banned players masked
+	Players     []string  `json:"players"`
+	PublishedAt time.Time `json:"published_at"`
+
+	// ShareCode The game's share code where known
+	ShareCode *string `json:"share_code"`
+
+	// Tags In VideoTag's order
+	Tags         []VideoTag `json:"tags"`
+	ThumbnailUrl string     `json:"thumbnail_url"`
+	Title        string     `json:"title"`
+	VideoId      string     `json:"video_id"`
 }
 
 // MoviesFeed defines model for MoviesFeed.
 type MoviesFeed struct {
 	Creators []MovieCreator `json:"creators"`
-	Videos   []MovieVideo   `json:"videos"`
+	Page     int            `json:"page"`
+	Pages    int            `json:"pages"`
+
+	// Total The videos from the chosen creators, on every page
+	Total int `json:"total"`
+
+	// Tournaments Each tournament, season and stage shown videos' games are from, by tournament name and season
+	Tournaments []MovieTournament `json:"tournaments"`
+	Videos      []MovieVideo      `json:"videos"`
+}
+
+// MoviesRecheck defines model for MoviesRecheck.
+type MoviesRecheck struct {
+	Checked int `json:"checked"`
+	Linked  int `json:"linked"`
 }
 
 // MyBlitz defines model for MyBlitz.
@@ -6238,6 +6427,31 @@ type VideoPatch struct {
 	Override *bool `json:"override"`
 }
 
+// VideoTag What a video is, the kind and player count of the game it shows, and extras
+type VideoTag string
+
+// VideoTagging defines model for VideoTagging.
+type VideoTagging struct {
+	// By Who decided
+	By VideoTaggingBy `json:"by"`
+
+	// MatchId The game the video shows, or null for none or not yet in our data
+	MatchId *int64 `json:"match_id"`
+
+	// Note How the game was found
+	Note *string `json:"note,omitempty"`
+
+	// Players The game's players as the video shows them, in starting order, kept while the game is not in our data
+	Players *[]string `json:"players,omitempty"`
+
+	// ShareCode The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old)
+	ShareCode *string    `json:"share_code,omitempty"`
+	Tags      []VideoTag `json:"tags"`
+}
+
+// VideoTaggingBy Who decided
+type VideoTaggingBy string
+
 // WinChance defines model for WinChance.
 type WinChance struct {
 	Format int `json:"format"`
@@ -6543,6 +6757,18 @@ type PostAdminImageParams struct {
 	Name string `form:"name" json:"name"`
 }
 
+// GetAdminMovieGameCandidatesParams defines parameters for GetAdminMovieGameCandidates.
+type GetAdminMovieGameCandidatesParams struct {
+	// Players The game's players, in starting order where known; repeat it for each
+	Players []string `form:"players" json:"players"`
+
+	// Near A day the game was played on or before, such as the video's
+	Near *openapi_types.Date `form:"near,omitempty" json:"near,omitempty"`
+
+	// Tournament A tournament's slug
+	Tournament *string `form:"tournament,omitempty" json:"tournament,omitempty"`
+}
+
 // GetAdminPeopleParams defines parameters for GetAdminPeople.
 type GetAdminPeopleParams struct {
 	// Q Part of a name, at least two characters
@@ -6625,6 +6851,39 @@ type GetChallengePlayerParams struct {
 type GetChallengeBoardParams struct {
 	// Verified Count only entries that link a Discord proof (the official records), or every entry
 	Verified *ChallengeVerified `form:"verified,omitempty" json:"verified,omitempty"`
+}
+
+// GetMoviesParams defines parameters for GetMovies.
+type GetMoviesParams struct {
+	Page *int       `form:"page,omitempty" json:"page,omitempty"`
+	Sort *MovieSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Creator A linked channel's id; repeat it for several creators
+	Creator *[]string `form:"creator,omitempty" json:"creator,omitempty"`
+
+	// Player A player's name, in any case, for every channel linked to them
+	Player *string `form:"player,omitempty" json:"player,omitempty"`
+
+	// Q Words a video matches, every one, in any order and case, each in its title or as its game's share code; each creator's count is then of their videos it finds
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Tag A tag; repeat it for several. A video passes with any chosen tag of each kind (what it is, the game's kind, its player count, extras)
+	Tag *[]VideoTag `form:"tag,omitempty" json:"tag,omitempty"`
+
+	// Tournament The slug of the tournament the video's game is from
+	Tournament *string `form:"tournament,omitempty" json:"tournament,omitempty"`
+
+	// Season The season of `tournament` the video's game is from; needs `tournament`
+	Season *string `form:"season,omitempty" json:"season,omitempty"`
+
+	// Stage The stage of `season` the video's game is from; needs `season`
+	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
+
+	// Players Players, in any case, who all played in the video's game; repeat it for up to four
+	Players *[]string `form:"players,omitempty" json:"players,omitempty"`
+
+	// Game The game the video shows
+	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
 }
 
 // ConfirmMovieHubParams defines parameters for ConfirmMovieHub.
@@ -6945,6 +7204,9 @@ type PostAdminMoviesRunJSONRequestBody = StartMoviesRun
 
 // PatchAdminMovieVideoJSONRequestBody defines body for PatchAdminMovieVideo for application/json ContentType.
 type PatchAdminMovieVideoJSONRequestBody = VideoPatch
+
+// PutAdminMovieVideoTaggingJSONRequestBody defines body for PutAdminMovieVideoTagging for application/json ContentType.
+type PutAdminMovieVideoTaggingJSONRequestBody = VideoTagging
 
 // PostAdminNostradamusEditionJSONRequestBody defines body for PostAdminNostradamusEdition for application/json ContentType.
 type PostAdminNostradamusEditionJSONRequestBody = AdminNostradamusEditionNew
@@ -7305,12 +7567,21 @@ type ServerInterface interface {
 	// PatchAdminMovieChannel Update a YouTube creator channel (admins only)
 	// (PATCH /v1/admin/movies/channels/{channelId})
 	PatchAdminMovieChannel(w http.ResponseWriter, r *http.Request, channelId string)
+	// GetAdminMovieGameCandidates The played games of exactly these players, to tie a video to its game (admins only)
+	// (GET /v1/admin/movies/game-candidates)
+	GetAdminMovieGameCandidates(w http.ResponseWriter, r *http.Request, params GetAdminMovieGameCandidatesParams)
+	// PostAdminMoviesRecheck Link every video waiting for its game, by share code or by its players in starting order (admins only)
+	// (POST /v1/admin/movies/recheck)
+	PostAdminMoviesRecheck(w http.ResponseWriter, r *http.Request)
 	// PostAdminMoviesRun Start the Movies job now, for every creator or one (admins only)
 	// (POST /v1/admin/movies/run)
 	PostAdminMoviesRun(w http.ResponseWriter, r *http.Request)
 	// PatchAdminMovieVideo Show or keep a video off the Movies page whatever its verdict, or leave it to the verdict (admins only)
 	// (PATCH /v1/admin/movies/videos/{videoId})
 	PatchAdminMovieVideo(w http.ResponseWriter, r *http.Request, videoId string)
+	// PutAdminMovieVideoTagging Set a video's tags and the game it shows (admins only)
+	// (PUT /v1/admin/movies/videos/{videoId}/tagging)
+	PutAdminMovieVideoTagging(w http.ResponseWriter, r *http.Request, videoId string)
 	// GetAdminNostradamusEditions Every Nostradamus game (admins and organisers)
 	// (GET /v1/admin/nostradamus)
 	GetAdminNostradamusEditions(w http.ResponseWriter, r *http.Request)
@@ -7623,9 +7894,9 @@ type ServerInterface interface {
 	// PutMySignUp Sign up for a tournament
 	// (PUT /v1/me/sign-ups/{tournament}/{season})
 	PutMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
-	// GetMovies Recent TTA community YouTube videos and their creators
+	// GetMovies One page of TTA community YouTube videos, 24 to a page, and every creator
 	// (GET /v1/movies)
-	GetMovies(w http.ResponseWriter, r *http.Request)
+	GetMovies(w http.ResponseWriter, r *http.Request, params GetMoviesParams)
 	// ConfirmMovieHub YouTube's hub checks a subscription request we made
 	// (GET /v1/movies/hub)
 	ConfirmMovieHub(w http.ResponseWriter, r *http.Request, params ConfirmMovieHubParams)
@@ -10141,6 +10412,79 @@ func (siw *ServerInterfaceWrapper) PatchAdminMovieChannel(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminMovieGameCandidates operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminMovieGameCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminMovieGameCandidatesParams
+
+	// ------------- Required query parameter "players" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "players", r.URL.Query(), &params.Players, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "players"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "players", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "near" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "near", r.URL.Query(), &params.Near, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "near"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "near", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tournament" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tournament", r.URL.Query(), &params.Tournament, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tournament"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminMovieGameCandidates(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminMoviesRecheck operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminMoviesRecheck(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminMoviesRecheck(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostAdminMoviesRun operation middleware
 func (siw *ServerInterfaceWrapper) PostAdminMoviesRun(w http.ResponseWriter, r *http.Request) {
 
@@ -10172,6 +10516,32 @@ func (siw *ServerInterfaceWrapper) PatchAdminMovieVideo(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchAdminMovieVideo(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminMovieVideoTagging operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminMovieVideoTagging(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "videoId" -------------
+	var videoId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "videoId", r.PathValue("videoId"), &videoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "videoId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminMovieVideoTagging(w, r, videoId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13066,8 +13436,157 @@ func (siw *ServerInterfaceWrapper) PutMySignUp(w http.ResponseWriter, r *http.Re
 // GetMovies operation middleware
 func (siw *ServerInterfaceWrapper) GetMovies(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMoviesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "creator" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "creator", r.URL.Query(), &params.Creator, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "creator"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "creator", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tag", r.URL.Query(), &params.Tag, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tournament" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tournament", r.URL.Query(), &params.Tournament, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tournament"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "season" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "season", r.URL.Query(), &params.Season, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "stage" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "stage", r.URL.Query(), &params.Stage, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "stage"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stage", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "players" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "players", r.URL.Query(), &params.Players, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "players"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "players", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "game" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "game", r.URL.Query(), &params.Game, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "game"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMovies(w, r)
+		siw.Handler.GetMovies(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15289,6 +15808,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/movies/channels/{channelId}", wrapper.PatchAdminMovieChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/movies/run", wrapper.PostAdminMoviesRun)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/movies/videos/{videoId}", wrapper.PatchAdminMovieVideo)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/movies/videos/{videoId}/tagging", wrapper.PutAdminMovieVideoTagging)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/movies/recheck", wrapper.PostAdminMoviesRecheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/movies/game-candidates", wrapper.GetAdminMovieGameCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/badges", wrapper.GetAdminBadges)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/badges", wrapper.PostAdminBadge)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/badges/{badge}", wrapper.DeleteAdminBadge)
@@ -21506,6 +22028,132 @@ func (response PatchAdminMovieChannel404JSONResponse) VisitPatchAdminMovieChanne
 	return err
 }
 
+type GetAdminMovieGameCandidatesRequestObject struct {
+	Params GetAdminMovieGameCandidatesParams
+}
+
+type GetAdminMovieGameCandidatesResponseObject interface {
+	VisitGetAdminMovieGameCandidatesResponse(w http.ResponseWriter) error
+}
+
+type GetAdminMovieGameCandidates200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminMovieGameCandidates200JSONResponse struct {
+	Body    []GameCandidate
+	Headers GetAdminMovieGameCandidates200ResponseHeaders
+}
+
+func (response GetAdminMovieGameCandidates200JSONResponse) VisitGetAdminMovieGameCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminMovieGameCandidates400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetAdminMovieGameCandidates400JSONResponse) VisitGetAdminMovieGameCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminMovieGameCandidates401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminMovieGameCandidates401JSONResponse) VisitGetAdminMovieGameCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminMovieGameCandidates403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminMovieGameCandidates403JSONResponse) VisitGetAdminMovieGameCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminMoviesRecheckRequestObject struct {
+}
+
+type PostAdminMoviesRecheckResponseObject interface {
+	VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error
+}
+
+type PostAdminMoviesRecheck200JSONResponse MoviesRecheck
+
+func (response PostAdminMoviesRecheck200JSONResponse) VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminMoviesRecheck401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminMoviesRecheck401JSONResponse) VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminMoviesRecheck403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminMoviesRecheck403JSONResponse) VisitPostAdminMoviesRecheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostAdminMoviesRunRequestObject struct {
 	Body *PostAdminMoviesRunJSONRequestBody
 }
@@ -21676,6 +22324,98 @@ func (response PatchAdminMovieVideo404JSONResponse) VisitPatchAdminMovieVideoRes
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminMovieVideoTaggingRequestObject struct {
+	VideoId string `json:"videoId"`
+	Body    *PutAdminMovieVideoTaggingJSONRequestBody
+}
+
+type PutAdminMovieVideoTaggingResponseObject interface {
+	VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error
+}
+
+type PutAdminMovieVideoTagging204Response struct {
+}
+
+func (response PutAdminMovieVideoTagging204Response) VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminMovieVideoTagging400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminMovieVideoTagging400JSONResponse) VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminMovieVideoTagging401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminMovieVideoTagging401JSONResponse) VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminMovieVideoTagging403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminMovieVideoTagging403JSONResponse) VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminMovieVideoTagging404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminMovieVideoTagging404JSONResponse) VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminMovieVideoTagging409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PutAdminMovieVideoTagging409JSONResponse) VisitPutAdminMovieVideoTaggingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -28922,6 +29662,7 @@ func (response PutMySignUp409JSONResponse) VisitPutMySignUpResponse(w http.Respo
 }
 
 type GetMoviesRequestObject struct {
+	Params GetMoviesParams
 }
 
 type GetMoviesResponseObject interface {
@@ -28946,6 +29687,36 @@ func (response GetMovies200JSONResponse) VisitGetMoviesResponse(w http.ResponseW
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMovies400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetMovies400JSONResponse) VisitGetMoviesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMovies404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMovies404JSONResponse) VisitGetMoviesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -31418,12 +32189,21 @@ type StrictServerInterface interface {
 	// PatchAdminMovieChannel Update a YouTube creator channel (admins only)
 	// (PATCH /v1/admin/movies/channels/{channelId})
 	PatchAdminMovieChannel(ctx context.Context, request PatchAdminMovieChannelRequestObject) (PatchAdminMovieChannelResponseObject, error)
+	// GetAdminMovieGameCandidates The played games of exactly these players, to tie a video to its game (admins only)
+	// (GET /v1/admin/movies/game-candidates)
+	GetAdminMovieGameCandidates(ctx context.Context, request GetAdminMovieGameCandidatesRequestObject) (GetAdminMovieGameCandidatesResponseObject, error)
+	// PostAdminMoviesRecheck Link every video waiting for its game, by share code or by its players in starting order (admins only)
+	// (POST /v1/admin/movies/recheck)
+	PostAdminMoviesRecheck(ctx context.Context, request PostAdminMoviesRecheckRequestObject) (PostAdminMoviesRecheckResponseObject, error)
 	// PostAdminMoviesRun Start the Movies job now, for every creator or one (admins only)
 	// (POST /v1/admin/movies/run)
 	PostAdminMoviesRun(ctx context.Context, request PostAdminMoviesRunRequestObject) (PostAdminMoviesRunResponseObject, error)
 	// PatchAdminMovieVideo Show or keep a video off the Movies page whatever its verdict, or leave it to the verdict (admins only)
 	// (PATCH /v1/admin/movies/videos/{videoId})
 	PatchAdminMovieVideo(ctx context.Context, request PatchAdminMovieVideoRequestObject) (PatchAdminMovieVideoResponseObject, error)
+	// PutAdminMovieVideoTagging Set a video's tags and the game it shows (admins only)
+	// (PUT /v1/admin/movies/videos/{videoId}/tagging)
+	PutAdminMovieVideoTagging(ctx context.Context, request PutAdminMovieVideoTaggingRequestObject) (PutAdminMovieVideoTaggingResponseObject, error)
 	// GetAdminNostradamusEditions Every Nostradamus game (admins and organisers)
 	// (GET /v1/admin/nostradamus)
 	GetAdminNostradamusEditions(ctx context.Context, request GetAdminNostradamusEditionsRequestObject) (GetAdminNostradamusEditionsResponseObject, error)
@@ -31736,7 +32516,7 @@ type StrictServerInterface interface {
 	// PutMySignUp Sign up for a tournament
 	// (PUT /v1/me/sign-ups/{tournament}/{season})
 	PutMySignUp(ctx context.Context, request PutMySignUpRequestObject) (PutMySignUpResponseObject, error)
-	// GetMovies Recent TTA community YouTube videos and their creators
+	// GetMovies One page of TTA community YouTube videos, 24 to a page, and every creator
 	// (GET /v1/movies)
 	GetMovies(ctx context.Context, request GetMoviesRequestObject) (GetMoviesResponseObject, error)
 	// ConfirmMovieHub YouTube's hub checks a subscription request we made
@@ -34155,6 +34935,56 @@ func (sh *strictHandler) PatchAdminMovieChannel(w http.ResponseWriter, r *http.R
 	}
 }
 
+// GetAdminMovieGameCandidates operation middleware
+func (sh *strictHandler) GetAdminMovieGameCandidates(w http.ResponseWriter, r *http.Request, params GetAdminMovieGameCandidatesParams) {
+	var request GetAdminMovieGameCandidatesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminMovieGameCandidates(ctx, request.(GetAdminMovieGameCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminMovieGameCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminMovieGameCandidatesResponseObject); ok {
+		if err := validResponse.VisitGetAdminMovieGameCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminMoviesRecheck operation middleware
+func (sh *strictHandler) PostAdminMoviesRecheck(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminMoviesRecheckRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminMoviesRecheck(ctx, request.(PostAdminMoviesRecheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminMoviesRecheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminMoviesRecheckResponseObject); ok {
+		if err := validResponse.VisitPostAdminMoviesRecheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostAdminMoviesRun operation middleware
 func (sh *strictHandler) PostAdminMoviesRun(w http.ResponseWriter, r *http.Request) {
 	var request PostAdminMoviesRunRequestObject
@@ -34215,6 +35045,39 @@ func (sh *strictHandler) PatchAdminMovieVideo(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchAdminMovieVideoResponseObject); ok {
 		if err := validResponse.VisitPatchAdminMovieVideoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminMovieVideoTagging operation middleware
+func (sh *strictHandler) PutAdminMovieVideoTagging(w http.ResponseWriter, r *http.Request, videoId string) {
+	var request PutAdminMovieVideoTaggingRequestObject
+
+	request.VideoId = videoId
+
+	var body PutAdminMovieVideoTaggingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminMovieVideoTagging(ctx, request.(PutAdminMovieVideoTaggingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminMovieVideoTagging")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminMovieVideoTaggingResponseObject); ok {
+		if err := validResponse.VisitPutAdminMovieVideoTaggingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -37182,8 +38045,10 @@ func (sh *strictHandler) PutMySignUp(w http.ResponseWriter, r *http.Request, tou
 }
 
 // GetMovies operation middleware
-func (sh *strictHandler) GetMovies(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetMovies(w http.ResponseWriter, r *http.Request, params GetMoviesParams) {
 	var request GetMoviesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetMovies(ctx, request.(GetMoviesRequestObject))

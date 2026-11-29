@@ -1,4 +1,5 @@
 /** Badges, for admins: make one, give it to players and take it back; each shows beside a player's title at once. */
+import Chip from '@ttac/shared/Chip';
 import { badgeChanged } from '../lib/admin-edits';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { components } from '@ttac/shared/api';
@@ -82,12 +83,9 @@ function BadgeRow({ badge, onReload, outcome, say }: { badge: AdminBadge; onRelo
           <span className="muted">Nobody holds it yet.</span>
         ) : (
           badge.players.map((p) => (
-            <span key={p} className="chip">
+            <Chip key={p} removeLabel={`Take ${badge.label} from ${p}`} onRemove={() => void take(p)}>
               {p}
-              <button type="button" className="chip-remove" onClick={() => void take(p)} aria-label={`Take ${badge.label} from ${p}`}>
-                ✕
-              </button>
-            </span>
+            </Chip>
           ))
         )}
       </p>

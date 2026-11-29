@@ -235,6 +235,10 @@ export const setMovieChannelIncludeAll = (id: string, includeAll: boolean) => to
 export const removeMovieChannel = (id: string) => to(channel(id), 'DELETE');
 /** setVideoOverride shows a video (true) or keeps it off (false) whatever its verdict, or leaves it to its verdict (null). */
 export const setVideoOverride = (id: string, override: boolean | null) => to(`/api/movies/videos/${encodeURIComponent(id)}`, 'PATCH', { override });
+/** setVideoTagging sets a video's tags and its game, or the share code and players it waits with. */
+export const setVideoTagging = (id: string, body: Schemas['VideoTagging']) => to(`/api/movies/videos/${encodeURIComponent(id)}/tagging`, 'PUT', body);
+/** recheckMovies ties every video waiting for its game to it, where the game is now in our data. */
+export const recheckMovies = () => to('/api/movies/recheck', 'POST', {});
 
 /** addMember adds a member of the community. */
 export const addMember = (member: Schemas['NewMember']) => to('/api/members', 'POST', member);

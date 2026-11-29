@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,14 +18,17 @@ const hasVideos = `EXISTS (
 	WHERE vc.player_id = p.player_id AND coalesce(v.tta_override, v.is_tta)
 )`
 
-// MovieCreator is one YouTube creator listed in the Movies filter.
+// MovieCreator is one YouTube creator listed in the Movies filter, with how many videos the page shows of theirs.
 type MovieCreator struct {
 	ChannelID string
 	Name      string
 	Player    *string
+	Videos    int
 }
 
-// MovieVideo is one visible video in the public Movies feed.
+// MovieVideo is one visible video in the public Movies feed, with its tags, the game it shows (nil for none or
+// not yet in our data), and what the video shows of its game: its players in starting order (hidden ones masked)
+// and its share code, "" when not known.
 type MovieVideo struct {
 	VideoID       string
 	ChannelID     string
@@ -32,21 +37,149 @@ type MovieVideo struct {
 	Title         string
 	PublishedAt   time.Time
 	ThumbnailURL  string
+	Tags          []string
+	Game          *MovieGame
+	Players       []string
+	Code          string
 }
 
-// MoviesFeed holds all creators and visible videos (newest first, up to 200).
+// MovieGame is the game a video shows: where it sits, and its players in starting order (seat order where the
+// start is unknown), deleted or banned ones masked.
+type MovieGame struct {
+	GameID                                           int64
+	Tournament, TournamentName, Season, Stage, Group string
+	Number                                           int
+	Players                                          []string
+}
+
+// MovieTournament is one tournament, season and stage that shown videos' games are from, with how many.
+type MovieTournament struct {
+	Tournament, Name, Season, Stage string
+	Videos                          int
+}
+
+// MoviesQuery picks a page of the Movies feed: the creators' channels or a player's (all when both are empty),
+// words each in the title or the game's code, in any order (any title when empty), tags (any of each kind named),
+// the game's tournament slug, season and stage, players who all played in it, or one game; then the sort (newest, oldest, title or creator;
+// newest when empty) and the page. Empty fields do not narrow.
+type MoviesQuery struct {
+	Channels                  []string
+	Player                    string
+	Search                    string
+	Tags                      []string
+	Tournament, Season, Stage string
+	Players                   []string
+	Game                      int64
+	Sort                      string
+	Page                      int
+}
+
+// MoviesFeed holds every creator, the tournaments shown videos are from, and one page of the chosen videos.
 type MoviesFeed struct {
-	Creators []MovieCreator
-	Videos   []MovieVideo
+	Creators           []MovieCreator
+	Tournaments        []MovieTournament
+	Page, Pages, Total int
+	Videos             []MovieVideo
 }
 
-// Movies returns active creators and visible community videos newest first.
-func (s *RatingsReader) Movies(ctx context.Context) (MoviesFeed, error) {
+// moviesPerPage is how many videos one page of the Movies feed holds.
+const moviesPerPage = 24
+
+// movieOrders maps each sort to its ORDER BY, each ending in video_id so pages never overlap.
+var movieOrders = map[string]string{
+	"":        "v.published_at DESC, v.video_id",
+	"newest":  "v.published_at DESC, v.video_id",
+	"oldest":  "v.published_at, v.video_id",
+	"title":   "lower(v.title), v.video_id",
+	"creator": "lower(vc.name), vc.channel_id, v.published_at DESC, v.video_id",
+}
+
+// placedGame joins a game g to its group, stage, season (s) and tournament (se).
+const placedGame = `games g
+	JOIN groups gr ON gr.group_id = g.group_id
+	JOIN stages st ON st.stage_id = gr.stage_id
+	JOIN tournaments s ON s.tournament_id = st.tournament_id
+	JOIN series se ON se.series_id = s.series_id`
+
+// moviesWhere is the condition a shown video v, with its tagging vt, meets to pass q's filters other than the
+// creator, and its arguments, numbered from $1.
+func moviesWhere(q MoviesQuery) (string, []any) {
+	conds := []string{"coalesce(v.tta_override, v.is_tta)"}
+	var args []any
+	arg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	for _, word := range strings.Fields(q.Search) {
+		w := arg(word)
+		conds = append(conds, "(strpos(lower(v.title), lower("+w+")) > 0 OR vt.share_code = upper("+w+
+			") OR EXISTS (SELECT 1 FROM games g WHERE g.game_id = vt.game_id AND g.share_code = upper("+w+")))")
+	}
+	for _, group := range VideoTagGroups {
+		var chosen []string
+		for _, t := range group {
+			if slices.Contains(q.Tags, t) {
+				chosen = append(chosen, t)
+			}
+		}
+		if chosen != nil {
+			conds = append(conds, "EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = v.video_id AND t.tag = ANY("+arg(chosen)+"))")
+		}
+	}
+	if q.Game != 0 {
+		conds = append(conds, "vt.game_id = "+arg(q.Game))
+	}
+	if q.Tournament != "" {
+		place := "se.slug = " + arg(q.Tournament)
+		if q.Season != "" {
+			place += " AND s.label = " + arg(q.Season)
+		}
+		if q.Stage != "" {
+			place += " AND st.label = " + arg(q.Stage)
+		}
+		conds = append(conds, "EXISTS (SELECT 1 FROM "+placedGame+" WHERE g.game_id = vt.game_id AND "+place+")")
+	}
+	if len(q.Players) > 0 {
+		names := lowerNames(q.Players)
+		conds = append(conds, "(SELECT count(DISTINCT lower(p.name)) FROM seats x JOIN players p USING (player_id) "+
+			"WHERE x.game_id = vt.game_id AND lower(p.name) = ANY("+arg(names)+")) = "+arg(len(names)))
+	}
+	return strings.Join(conds, " AND "), args
+}
+
+// lowerNames returns names lowered, each once.
+func lowerNames(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if l := strings.ToLower(strings.TrimSpace(n)); !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Movies returns every creator, with their count of shown videos the filters keep, the tournaments shown videos
+// are from, and one page of the chosen creators' videos the filters keep.
+// It returns ErrNoChannel when a channel is not linked or the player has none, ErrTournamentNotFound for an
+// unknown tournament, season or stage, ErrNoGame for an unknown game, and ErrNoPlayer for a player not known
+// or hidden.
+func (s *RatingsReader) Movies(ctx context.Context, q MoviesQuery) (MoviesFeed, error) {
+	order, ok := movieOrders[q.Sort]
+	if !ok {
+		return MoviesFeed{}, fmt.Errorf("unknown movie sort %q", q.Sort)
+	}
+	if err := s.checkMovieFilters(ctx, q); err != nil {
+		return MoviesFeed{}, err
+	}
+	where, args := moviesWhere(q)
 	cRows, err := s.pool.Query(ctx, `
-		SELECT vc.channel_id, vc.name, p.name
+		SELECT vc.channel_id, vc.name, p.name, coalesce(n.videos, 0)
 		FROM video_channels vc
 		LEFT JOIN players p ON p.player_id = vc.player_id
-		ORDER BY lower(vc.name), vc.channel_id`)
+		LEFT JOIN (SELECT v.channel_id, count(*)::int AS videos
+		           FROM videos v LEFT JOIN video_tagging vt ON vt.video_id = v.video_id
+		           WHERE `+where+` GROUP BY v.channel_id) n ON n.channel_id = vc.channel_id
+		ORDER BY lower(vc.name), vc.channel_id`, args...)
 	if err != nil {
 		return MoviesFeed{}, fmt.Errorf("reading movie creators: %w", err)
 	}
@@ -55,22 +188,199 @@ func (s *RatingsReader) Movies(ctx context.Context) (MoviesFeed, error) {
 		return MoviesFeed{}, fmt.Errorf("reading movie creators: %w", err)
 	}
 
-	vRows, err := s.pool.Query(ctx, `
+	chosen, err := chosenChannels(creators, q)
+	if err != nil {
+		return MoviesFeed{}, err
+	}
+	feed := MoviesFeed{Creators: creators}
+	for _, c := range creators {
+		if chosen == nil || slices.Contains(chosen, c.ChannelID) {
+			feed.Total += c.Videos
+		}
+	}
+	feed.Pages = max(1, (feed.Total+moviesPerPage-1)/moviesPerPage)
+	feed.Page = min(max(q.Page, 1), feed.Pages)
+
+	n := len(args)
+	vRows, err := s.pool.Query(ctx, fmt.Sprintf(`
 		SELECT v.video_id, v.channel_id, vc.name, p.name, v.title, v.published_at, v.thumbnail_url
 		FROM videos v
-		JOIN video_channels vc USING (channel_id)
+		JOIN video_channels vc ON vc.channel_id = v.channel_id
 		LEFT JOIN players p ON p.player_id = vc.player_id
+		LEFT JOIN video_tagging vt ON vt.video_id = v.video_id
+		WHERE %s AND ($%d::text[] IS NULL OR v.channel_id = ANY($%d))
+		ORDER BY %s
+		LIMIT $%d OFFSET $%d`, where, n+1, n+1, order, n+2, n+3),
+		append(args, chosen, moviesPerPage, (feed.Page-1)*moviesPerPage)...)
+	if err != nil {
+		return MoviesFeed{}, fmt.Errorf("reading movie videos: %w", err)
+	}
+	feed.Videos, err = pgx.CollectRows(vRows, func(row pgx.CollectableRow) (MovieVideo, error) {
+		var v MovieVideo
+		err := row.Scan(&v.VideoID, &v.ChannelID, &v.CreatorName, &v.CreatorPlayer, &v.Title, &v.PublishedAt, &v.ThumbnailURL)
+		return v, err
+	})
+	if err != nil {
+		return MoviesFeed{}, fmt.Errorf("reading movie videos: %w", err)
+	}
+	if err := s.addMovieTagging(ctx, feed.Videos); err != nil {
+		return MoviesFeed{}, err
+	}
+	if feed.Tournaments, err = s.movieTournaments(ctx); err != nil {
+		return MoviesFeed{}, err
+	}
+	return feed, nil
+}
+
+// checkMovieFilters returns ErrTournamentNotFound, ErrNoGame or ErrNoPlayer when q names a tournament, season,
+// stage, game or player that is not known (a hidden player counts as not known).
+func (s *RatingsReader) checkMovieFilters(ctx context.Context, q MoviesQuery) error {
+	names := lowerNames(q.Players)
+	var place, game bool
+	var players int
+	err := s.pool.QueryRow(ctx, `
+		SELECT $1 = '' OR EXISTS (SELECT 1 FROM series se
+		                          LEFT JOIN tournaments s ON s.series_id = se.series_id
+		                          LEFT JOIN stages st ON st.tournament_id = s.tournament_id
+		                          WHERE se.slug = $1 AND ($2 = '' OR s.label = $2) AND ($3 = '' OR st.label = $3)),
+		       $4 = 0 OR EXISTS (SELECT 1 FROM games WHERE game_id = $4),
+		       (SELECT count(DISTINCT lower(p.name)) FROM players p WHERE lower(p.name) = ANY($5) AND `+notHiddenPlayer+`)`,
+		q.Tournament, q.Season, q.Stage, q.Game, names).Scan(&place, &game, &players)
+	if err != nil {
+		return fmt.Errorf("checking movie filters: %w", err)
+	}
+	switch {
+	case !place:
+		return ErrTournamentNotFound
+	case !game:
+		return ErrNoGame
+	case players != len(names):
+		return ErrNoPlayer
+	}
+	return nil
+}
+
+// addMovieTagging fills in each video's tags, in VideoTagGroups' order, and game.
+func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo) error {
+	if len(videos) == 0 {
+		return nil
+	}
+	ids := make([]string, len(videos))
+	at := map[string]int{}
+	for i, v := range videos {
+		ids[i], at[v.VideoID] = v.VideoID, i
+	}
+	rows, err := s.pool.Query(ctx, "SELECT video_id, tag FROM video_tags WHERE video_id = ANY($1)", ids)
+	if err != nil {
+		return fmt.Errorf("reading movie tags: %w", err)
+	}
+	pairs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Video, Tag string }])
+	if err != nil {
+		return fmt.Errorf("reading movie tags: %w", err)
+	}
+	every := slices.Concat(VideoTagGroups...)
+	for _, p := range pairs {
+		videos[at[p.Video]].Tags = append(videos[at[p.Video]].Tags, p.Tag)
+	}
+	for i := range videos {
+		slices.SortFunc(videos[i].Tags, func(a, b string) int { return slices.Index(every, a) - slices.Index(every, b) })
+	}
+
+	kRows, err := s.pool.Query(ctx, "SELECT video_id, players, coalesce(share_code, '') FROM video_tagging WHERE video_id = ANY($1)", ids)
+	if err != nil {
+		return fmt.Errorf("reading movie players and codes: %w", err)
+	}
+	known, err := pgx.CollectRows(kRows, pgx.RowToStructByPos[struct {
+		Video   string
+		Players []string
+		Code    string
+	}])
+	if err != nil {
+		return fmt.Errorf("reading movie players and codes: %w", err)
+	}
+	var names []*string
+	for _, k := range known {
+		v := &videos[at[k.Video]]
+		v.Players, v.Code = k.Players, k.Code
+		for j := range v.Players {
+			names = append(names, &v.Players[j])
+		}
+	}
+
+	gRows, err := s.pool.Query(ctx, `
+		SELECT vt.video_id, g.game_id, se.slug, se.name, s.label, st.label, gr.name, coalesce(g.game_number, 0),
+		       ARRAY(SELECT p.name FROM seats x JOIN players p USING (player_id)
+		             WHERE x.game_id = g.game_id ORDER BY x.starting_position NULLS LAST, x.seat)
+		FROM video_tagging vt JOIN `+placedGame+` ON g.game_id = vt.game_id
+		WHERE vt.video_id = ANY($1)`, ids)
+	if err != nil {
+		return fmt.Errorf("reading movie games: %w", err)
+	}
+	defer gRows.Close()
+	for gRows.Next() {
+		var id string
+		var g MovieGame
+		if err := gRows.Scan(&id, &g.GameID, &g.Tournament, &g.TournamentName, &g.Season, &g.Stage, &g.Group, &g.Number, &g.Players); err != nil {
+			return fmt.Errorf("reading movie games: %w", err)
+		}
+		videos[at[id]].Game = &g
+	}
+	if err := gRows.Err(); err != nil {
+		return fmt.Errorf("reading movie games: %w", err)
+	}
+	for i := range videos {
+		if g := videos[i].Game; g != nil {
+			for j := range g.Players {
+				names = append(names, &g.Players[j])
+			}
+		}
+	}
+	return s.maskNames(ctx, names)
+}
+
+// movieTournaments lists each tournament, season and stage that shown videos' games are from, with how many.
+func (s *RatingsReader) movieTournaments(ctx context.Context) ([]MovieTournament, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT se.slug, se.name, s.label, st.label, count(*)::int
+		FROM videos v
+		JOIN video_tagging vt ON vt.video_id = v.video_id
+		JOIN `+placedGame+` ON g.game_id = vt.game_id
 		WHERE coalesce(v.tta_override, v.is_tta)
-		ORDER BY v.published_at DESC, v.video_id
-		LIMIT 200`)
+		GROUP BY se.slug, se.name, s.label, st.label
+		ORDER BY se.name, se.slug, length(s.label), s.label, st.label`)
 	if err != nil {
-		return MoviesFeed{}, fmt.Errorf("reading movie videos: %w", err)
+		return nil, fmt.Errorf("reading movie tournaments: %w", err)
 	}
-	videos, err := pgx.CollectRows(vRows, pgx.RowToStructByPos[MovieVideo])
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[MovieTournament])
 	if err != nil {
-		return MoviesFeed{}, fmt.Errorf("reading movie videos: %w", err)
+		return nil, fmt.Errorf("reading movie tournaments: %w", err)
 	}
-	return MoviesFeed{Creators: creators, Videos: videos}, nil
+	return got, nil
+}
+
+// chosenChannels returns the channels q names, or the player's, from creators; nil for every creator.
+func chosenChannels(creators []MovieCreator, q MoviesQuery) ([]string, error) {
+	if len(q.Channels) == 0 && q.Player == "" {
+		return nil, nil
+	}
+	var chosen []string
+	playerFound := false
+	for _, c := range creators {
+		ofPlayer := q.Player != "" && c.Player != nil && strings.EqualFold(*c.Player, q.Player)
+		playerFound = playerFound || ofPlayer
+		if ofPlayer || slices.Contains(q.Channels, c.ChannelID) {
+			chosen = append(chosen, c.ChannelID)
+		}
+	}
+	if q.Player != "" && !playerFound {
+		return nil, ErrNoChannel
+	}
+	for _, id := range q.Channels {
+		if !slices.ContainsFunc(creators, func(c MovieCreator) bool { return c.ChannelID == id }) {
+			return nil, ErrNoChannel
+		}
+	}
+	return chosen, nil
 }
 
 // MovieClassifying returns what a verdict on channelID's video needs: whether its every video counts, and every

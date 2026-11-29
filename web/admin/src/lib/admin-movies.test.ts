@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildNewChannelBody, channelStatus, channelTone, moviesRunStarted, overrideChoice, overrideOf, NO_VIDEO_FILTERS, reasonKind, videoPage, videosMatching, videoStatus, videoTone, type AdminVideo, type AdminVideoChannel } from './admin-movies';
+import { buildNewChannelBody, channelStatus, channelTone, moviesRunStarted, overrideChoice, overrideOf, NO_VIDEO_FILTERS, reasonKind, recheckDone, taggingBody, taggingForm, taggingSummary, videoPage, videosMatching, videoStatus, videoTone, type AdminVideo, type AdminVideoChannel, type TaggingForm } from './admin-movies';
 
 describe('buildNewChannelBody', () => {
   it('requires channel and name', () => {
@@ -36,6 +36,7 @@ const video = (over: Partial<AdminVideo>): AdminVideo => ({
   tta_reason: 'mentions Through the Ages',
   tta_override: null,
   shown: true,
+  tagging: null,
   ...over,
 });
 
@@ -198,5 +199,49 @@ describe('videoTone', () => {
     { name: 'a hidden video is muted', shown: false, want: 'muted' },
   ])('$name', ({ shown, want }) => {
     expect(videoTone(shown)).toBe(want);
+  });
+});
+
+describe('the tagging form', () => {
+  const plain: AdminVideo = {
+    video_id: 'vid00000001', channel_id: 'UC1', creator_name: 'Ann Casts', title: 'A game', published_at: '2026-11-14T12:00:00Z',
+    thumbnail_url: 'x', is_tta: true, tta_reason: 'mentions TTA', tta_override: null, shown: true, tagging: null,
+  };
+  const tagged = (t: Partial<NonNullable<AdminVideo['tagging']>>): AdminVideo => ({
+    ...plain,
+    tagging: { tags: ['commentary'], match_id: null, players: [], share_code: null, by: 'tagger', note: '', ...t },
+  });
+
+  it.each<[string, AdminVideo, string]>([
+    ['not tagged', plain, 'Not tagged'],
+    ['tied to a game', tagged({ match_id: 41 }), 'Game 41'],
+    ['waiting with players and a code', tagged({ players: ['Ann', 'Bob'], share_code: 'ABCDEFGHIJ' }), 'Waiting: Ann, Bob · ABCDEFGHIJ'],
+    ['waiting with a code only', tagged({ share_code: 'ABCDEFGHIJ' }), 'Waiting: ABCDEFGHIJ'],
+    ['no game', tagged({}), 'No game'],
+  ])('sums up a video %s', (_name, v, want) => {
+    expect(taggingSummary(v)).toBe(want);
+  });
+
+  it('starts from what the video holds, with four player fields', () => {
+    expect(taggingForm(tagged({ match_id: 41, players: ['Ann'], share_code: 'ABCDEFGHIJ', note: 'read' }))).toEqual({
+      tags: ['commentary'], game: '41', code: 'ABCDEFGHIJ', players: ['Ann', '', '', ''], note: 'read',
+    });
+    expect(taggingForm(plain)).toEqual({ tags: [], game: '', code: '', players: ['', '', '', ''], note: '' });
+  });
+
+  it.each<[string, Partial<TaggingForm>, ReturnType<typeof taggingBody>]>([
+    ['an admin sets it, blanks left out', { tags: ['commentary'], game: ' 41 ', code: ' abcdefghij ', players: ['Ann', ' ', 'Bob', ''], note: ' read ' },
+      { ok: true, body: { tags: ['commentary'], match_id: 41, players: ['Ann', 'Bob'], share_code: 'ABCDEFGHIJ', by: 'admin', note: 'read' } }],
+    ['nothing known of the game', {}, { ok: true, body: { tags: [], match_id: null, players: [], share_code: null, by: 'admin', note: '' } }],
+    ['a game that is not a number', { game: 'x' }, { ok: false, message: 'The game is a number, such as 134785.' }],
+  ])('builds the request: %s', (_name, change, want) => {
+    expect(taggingBody({ tags: [], game: '', code: '', players: ['', '', '', ''], note: '', ...change })).toEqual(want);
+  });
+
+  it.each<[string, { checked: number; linked: number }, string]>([
+    ['none waiting', { checked: 0, linked: 0 }, 'No video is waiting for its game.'],
+    ['some linked', { checked: 15, linked: 4 }, 'Linked 4 of the 15 videos waiting for their games.'],
+  ])('says what a recheck did: %s', (_name, r, want) => {
+    expect(recheckDone(r)).toBe(want);
   });
 });

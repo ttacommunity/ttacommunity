@@ -1,4 +1,5 @@
 /** The leaderboard for the current run, with upstream's options, filters, search, sort and paging. */
+import Chip from '@ttac/shared/Chip';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatValues } from '@ttac/shared/api';
 import {
@@ -188,70 +189,46 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
           <div className="leaderboard-filters">
             <div className="leaderboard-pills">
               {parsedSearch.positive.length > 0 && (
-                <span className="chip">
-                  Search: &quot;{parsedSearch.positive.join(', ')}&quot;{' '}
-                  <a className="chip-remove"
-                    {...linkTo({
-                      ...view,
-                      search: parsedSearch.negative.length > 0 ? parsedSearch.negative.map((n) => `-${n}`).join(', ') : '',
-                      page: 1,
-                    })}
-                    aria-label="Clear search terms"
-                  >
-                    ✕
-                  </a>
-                </span>
+                <Chip
+                  removeLabel="Clear search terms"
+                  link={linkTo({
+                    ...view,
+                    search: parsedSearch.negative.length > 0 ? parsedSearch.negative.map((n) => `-${n}`).join(', ') : '',
+                    page: 1,
+                  })}
+                >
+                  Search: &quot;{parsedSearch.positive.join(', ')}&quot;
+                </Chip>
               )}
               {parsedSearch.negative.map((neg) => (
-                <span key={neg} className="chip chip-out">
-                  Excluded: &quot;{neg}&quot;{' '}
-                  <a className="chip-remove"
-                    {...linkTo({ ...view, search: includePlayer(view.search, neg), page: 1 })}
-                    aria-label={`Remove exclusion for ${neg}`}
-                  >
-                    ✕
-                  </a>
-                </span>
+                <Chip key={neg} out removeLabel={`Remove exclusion for ${neg}`} link={linkTo({ ...view, search: includePlayer(view.search, neg), page: 1 })}>
+                  Excluded: &quot;{neg}&quot;
+                </Chip>
               ))}
               {view.title !== null && (
-                <span className="chip">
-                  Title: {view.title}{' '}
-                  <a className="chip-remove" {...linkTo({ ...view, title: null, page: 1 })} aria-label="Clear title filter">
-                    ✕
-                  </a>
-                </span>
+                <Chip removeLabel="Clear title filter" link={linkTo({ ...view, title: null, page: 1 })}>
+                  Title: {view.title}
+                </Chip>
               )}
               {view.status !== DEFAULT_VIEW.status && (
-                <span className="chip">
-                  Status: {view.status === 'all' ? 'All' : 'Inactive'}{' '}
-                  <a className="chip-remove" {...linkTo({ ...view, status: DEFAULT_VIEW.status, page: 1 })} aria-label="Clear status filter">
-                    ✕
-                  </a>
-                </span>
+                <Chip removeLabel="Clear status filter" link={linkTo({ ...view, status: DEFAULT_VIEW.status, page: 1 })}>
+                  Status: {view.status === 'all' ? 'All' : 'Inactive'}
+                </Chip>
               )}
               {view.delta !== DEFAULT_VIEW.delta && (
-                <span className="chip">
-                  &Delta;: {deltaNames[view.delta]}{' '}
-                  <a className="chip-remove" {...linkTo({ ...view, delta: DEFAULT_VIEW.delta, page: 1 })} aria-label="Turn off deltas">
-                    ✕
-                  </a>
-                </span>
+                <Chip removeLabel="Turn off deltas" link={linkTo({ ...view, delta: DEFAULT_VIEW.delta, page: 1 })}>
+                  &Delta;: {deltaNames[view.delta]}
+                </Chip>
               )}
               {view.ranking !== DEFAULT_VIEW.ranking && (
-                <span className="chip">
-                  Track: {trackNames[view.ranking]}{' '}
-                  <a className="chip-remove" {...linkTo(withRanking(view, DEFAULT_VIEW.ranking))} aria-label="Reset rating track">
-                    ✕
-                  </a>
-                </span>
+                <Chip removeLabel="Reset rating track" link={linkTo(withRanking(view, DEFAULT_VIEW.ranking))}>
+                  Track: {trackNames[view.ranking]}
+                </Chip>
               )}
               {view.minOpps !== defaultMinOpps(view.year, view.ranking) && (
-                <span className="chip">
-                  Min Opponents: &ge;{view.minOpps}{' '}
-                  <a className="chip-remove" {...linkTo({ ...view, minOpps: defaultMinOpps(view.year, view.ranking), page: 1 })} aria-label="Clear minimum opponents">
-                    ✕
-                  </a>
-                </span>
+                <Chip removeLabel="Clear minimum opponents" link={linkTo({ ...view, minOpps: defaultMinOpps(view.year, view.ranking), page: 1 })}>
+                  Min Opponents: &ge;{view.minOpps}
+                </Chip>
               )}
               {hasFilters(view) && (
                 <a
@@ -281,32 +258,14 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
               <span className="search-matches-label">Matches ({found.rows.length}):</span>
               <div className="search-matches-chips">
                 {found.rows.map((p) => (
-                  <span key={p.name} className="chip">
-                    <span className="chip-name">{p.name}</span>
-                    <button
-                      type="button"
-                      className="chip-remove"
-                      title={`Exclude ${p.name}`}
-                      aria-label={`Exclude ${p.name} from search`}
-                      onClick={() => onExclude(p.name)}
-                    >
-                      ✕
-                    </button>
-                  </span>
+                  <Chip key={p.name} removeLabel={`Exclude ${p.name} from search`} onRemove={() => onExclude(p.name)}>
+                    {p.name}
+                  </Chip>
                 ))}
                 {parsedSearch.negative.map((neg) => (
-                  <span key={neg} className="chip chip-out">
-                    <span className="chip-name">− {neg}</span>
-                    <button
-                      type="button"
-                      className="chip-remove"
-                      title={`Restore ${neg}`}
-                      aria-label={`Restore ${neg} to search`}
-                      onClick={() => onInclude(neg)}
-                    >
-                      +
-                    </button>
-                  </span>
+                  <Chip key={neg} out restores removeLabel={`Restore ${neg} to search`} onRemove={() => onInclude(neg)}>
+                    − {neg}
+                  </Chip>
                 ))}
               </div>
             </div>

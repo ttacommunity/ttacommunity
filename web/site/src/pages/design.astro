@@ -4,6 +4,8 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import '../components/Blitz.css';
 import Segmented from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
+import TitleSearch from '../components/TitleSearch';
+import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
 import ViewBar, { FormatPick } from '../components/ViewBar';
@@ -158,13 +160,31 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Toggle group">
+        <p slot="about">Several values on or off. With <code>noneMeansAll</code>, a filter where choosing none shows everything: All is pressed while none is chosen, and a value pressed then is chosen alone.</p>
         <ToggleGroup label="Sample toggles" all="All" options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} chosen={new Set(['one'])} onChange={() => {}} />
+        <ToggleGroup label="Sample filter where none means all" all="All" noneMeansAll options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} chosen={new Set<string>()} onChange={() => {}} />
+      </DesignSection>
+
+      <DesignSection title="Title search">
+        <p slot="about">A search the API answers, <code>TitleSearch</code>: it searches when submitted, never per keystroke, and emptying it, or the ✕ beside it, clears the search. With <code>help</code>, an ⓘ before it opens a sheet saying what it finds.</p>
+        <TitleSearch label="Sample search" value="" onSearch={() => {}}>
+          <p slot="help" class="sheet-intro">The search finds titles holding every word you type.</p>
+        </TitleSearch>
       </DesignSection>
 
       <DesignSection title="View bar">
         <ViewBar>
           <FormatPick value={0} onChange={() => {}} what="the sample" />
         </ViewBar>
+        <ViewBar>
+          <TitleSearch label="Sample search" value="" onSearch={() => {}} />
+          <Fragment slot="chosen">
+            <Chip removeLabel="Remove cast" onRemove={() => {}}>🏷️ cast</Chip>
+            <Chip removeLabel="Remove Invented Player" onRemove={() => {}}>👤 Invented Player</Chip>
+            <button type="button" class="btn-quiet btn-compact">Clear filters</button>
+          </Fragment>
+        </ViewBar>
+        <p>With <code>chosen</code>: the filters chosen, as chips, on a line of their own inside the bar.</p>
       </DesignSection>
 
       <DesignSection title="Headline figures">
@@ -296,9 +316,14 @@ const rows = [
           <span class="pill pill-bronze">3: 2</span>
         </p>
         <p class="design-row">
-          <span class="chip">Search: "invented" <a class="chip-remove" href="/design/" aria-label="Clear search terms">✕</a></span>
-          <span class="chip chip-out">Excluded: "sample" <a class="chip-remove" href="/design/" aria-label="Remove exclusion">✕</a></span>
+          <Chip removeLabel="Clear search terms" link={{ href: '/design/' }}>Search: "invented"</Chip>
+          <Chip out removeLabel="Remove exclusion" link={{ href: '/design/' }}>Excluded: "sample"</Chip>
           <button type="button" class="btn-quiet btn-compact">Clear Filters</button>
+        </p>
+        <p class="design-row">
+          <Chip removeLabel="Remove Invented Player" onRemove={() => {}}>👤 Invented Player</Chip>
+          <Chip out restores removeLabel="Restore sample to search" onRemove={() => {}}>− sample</Chip>
+          <span><code>Chip</code>: removed by a link or a button; <code>out</code> excludes, <code>restores</code> puts back</span>
         </p>
         <p class="design-row">
           <span class="status">Retired</span>

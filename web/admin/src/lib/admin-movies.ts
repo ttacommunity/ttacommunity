@@ -204,3 +204,54 @@ export function videoPage(videos: readonly AdminVideo[], page: number): { page: 
   const at = Math.min(Math.max(1, page), pages);
   return { page: at, pages, rows: videos.slice((at - 1) * VIDEOS_PER_PAGE, at * VIDEOS_PER_PAGE) };
 }
+
+export type VideoTaggingBody = components['schemas']['VideoTagging'];
+
+/** Sums up what a video holds of its game for the videos table: its game, what it is waiting with, or none. */
+export function taggingSummary(v: AdminVideo): string {
+  const t = v.tagging;
+  if (t === null) return 'Not tagged';
+  if (t.match_id !== null) return `Game ${t.match_id}`;
+  const known = [(t.players ?? []).join(', '), t.share_code ?? ''].filter((x) => x !== '');
+  return known.length === 0 ? 'No game' : `Waiting: ${known.join(' · ')}`;
+}
+
+/** The tagging form's fields: the tags, the game's id, its share code, four player fields in starting order, and a note. */
+export interface TaggingForm {
+  tags: VideoTaggingBody['tags'];
+  game: string;
+  code: string;
+  players: string[];
+  note: string;
+}
+
+/** Fills the tagging form from what a video holds. */
+export function taggingForm(v: AdminVideo): TaggingForm {
+  const t = v.tagging;
+  const players = [...(t?.players ?? [])];
+  while (players.length < 4) players.push('');
+  return { tags: t?.tags ?? [], game: t?.match_id == null ? '' : String(t.match_id), code: t?.share_code ?? '', players, note: t?.note ?? '' };
+}
+
+/** Builds an admin's tagging request from the form, trimmed and with blank players left out, or says what to fix. */
+export function taggingBody(f: TaggingForm): { ok: true; body: VideoTaggingBody } | { ok: false; message: string } {
+  const game = f.game.trim();
+  if (game !== '' && !/^[1-9][0-9]*$/.test(game)) return { ok: false, message: 'The game is a number, such as 134785.' };
+  const code = f.code.trim().toUpperCase();
+  return {
+    ok: true,
+    body: {
+      tags: f.tags,
+      match_id: game === '' ? null : Number(game),
+      players: f.players.map((p) => p.trim()).filter((p) => p !== ''),
+      share_code: code === '' ? null : code,
+      by: 'admin',
+      note: f.note.trim(),
+    },
+  };
+}
+
+/** Says what a recheck of the videos waiting for their games did. */
+export function recheckDone(r: { checked: number; linked: number }): string {
+  return r.checked === 0 ? 'No video is waiting for its game.' : `Linked ${r.linked} of the ${r.checked} videos waiting for their games.`;
+}
