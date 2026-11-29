@@ -8,14 +8,28 @@ import {
   moviesParams,
   moviesView,
   nothingFound,
+  filtersChosen,
+  gameLine,
+  moviesGameHref,
+  placeChoices,
+  videoTagGroups,
   withCreators,
+  withKindTags,
+  withPlace,
+  withPlayer,
+  withoutFilters,
+  withoutGame,
+  withoutPlayer,
   withSearch,
   youtubeEmbedUrl,
   youtubeWatchUrl,
   type MovieCreator,
+  type MovieGame,
+  type MovieTournament,
   type MoviesView,
   type MovieVideo,
 } from './movies';
+import { videoTagValues } from '@ttac/shared/api';
 
 describe('youtube URLs', () => {
   it('builds watch and nocookie embed URLs', () => {
@@ -47,7 +61,7 @@ const creators: MovieCreator[] = [
   { channel_id: 'UC4', name: 'No Player', player: null, videos: 0 },
 ];
 
-const start: MoviesView = { creators: [], player: '', search: '', sort: 'newest', page: 1 };
+const start: MoviesView = { creators: [], player: '', search: '', sort: 'newest', page: 1, tags: [], tournament: '', season: '', stage: '', players: [], game: null };
 
 describe('moviesView', () => {
   it.each<[string, string, MoviesView]>([
@@ -60,6 +74,15 @@ describe('moviesView', () => {
     ['a page that is not a number', '?page=two', start],
     ['page zero', '?page=0', start],
     ['a fractional page', '?page=1.5', start],
+    ['tags, each once', '?tag=cast&tag=3p&tag=cast', { ...start, tags: ['cast', '3p'] }],
+    ['a tag not on the list', '?tag=invented', start],
+    ['a tournament, season and stage', '?tournament=worlds&season=2024&stage=Stage+4', { ...start, tournament: 'worlds', season: '2024', stage: 'Stage 4' }],
+    ['a season without a tournament', '?season=2024', start],
+    ['a stage without a season', '?tournament=worlds&stage=Stage+4', { ...start, tournament: 'worlds' }],
+    ['players, trimmed and each once', '?players=+Ann+&players=ann&players=Bob', { ...start, players: ['Ann', 'Bob'] }],
+    ['at most four players', '?players=a&players=b&players=c&players=d&players=e', { ...start, players: ['a', 'b', 'c', 'd'] }],
+    ['a game', '?game=41', { ...start, game: 41 }],
+    ['a game that is not a number', '?game=x', start],
   ])('reads %s', (_name, search, want) => {
     expect(moviesView(search)).toEqual(want);
   });
@@ -72,12 +95,14 @@ describe('moviesParams', () => {
     ['each creator', { ...start, creators: ['UC1', 'UC3'] }, 'creator=UC1&creator=UC3'],
     ['a sort and a page', { ...start, sort: 'oldest', page: 2 }, 'sort=oldest&page=2'],
     ['a search', { ...start, search: 'us open' }, 'q=us+open'],
+    ['tags, a place, players and a game', { ...start, tags: ['cast'], tournament: 'worlds', season: '2024', players: ['Ann'], game: 41 },
+      'tag=cast&tournament=worlds&season=2024&players=Ann&game=41'],
   ])('writes %s', (_name, view, want) => {
     expect(moviesParams(view).toString()).toBe(want);
   });
 
   it('reads back what it writes', () => {
-    const view: MoviesView = { creators: ['UC2'], player: '', search: 'final', sort: 'creator', page: 4 };
+    const view: MoviesView = { ...start, creators: ['UC2'], search: 'final', sort: 'creator', page: 4, tags: ['cast', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann', 'Bob'], game: 41 };
     expect(moviesView(`?${moviesParams(view)}`)).toEqual(view);
   });
 });
@@ -121,6 +146,8 @@ describe('nothingFound', () => {
     ['chosen creators', { ...start, creators: ['UC1'] }, 'No videos from the chosen creators yet.'],
     ['a search', { ...start, search: 'final' }, 'No video titles hold “final”.'],
     ['a search among chosen creators', { ...start, search: 'final', creators: ['UC1'] }, 'No video titles from the chosen creators hold “final”.'],
+    ['filters', { ...start, tags: ['cast'] }, 'No videos match the chosen filters.'],
+    ['a search with filters', { ...start, search: 'final', players: ['Ann'] }, 'No video titles that match the chosen filters hold “final”.'],
   ])('says so for %s', (_name, view, want) => {
     expect(nothingFound(view)).toBe(want);
   });
@@ -139,5 +166,124 @@ describe('addPage', () => {
     ['leaves out a video already shown, as when a new one moves the pages along', ['a', 'b'], ['b', 'c'], ['a', 'b', 'c']],
   ])('%s', (_name, shown, next, want) => {
     expect(addPage(shown.map(v), next.map(v)).map((x) => x.video_id)).toEqual(want);
+  });
+});
+
+describe('videoTagGroups', () => {
+  it('holds every tag the API knows, each once', () => {
+    expect(videoTagGroups.flatMap((g) => g.tags).sort()).toEqual([...videoTagValues].sort());
+  });
+});
+
+describe('withKindTags', () => {
+  it.each<[string, MoviesView, number, string[], string[]]>([
+    ['chooses tags of one kind', start, 0, ['cast'], ['cast']],
+    ['keeps the other kinds', { ...start, tags: ['cast', '3p'] }, 2, ['4p'], ['cast', '4p']],
+    ['none of a kind for all of it', { ...start, tags: ['cast', '3p'] }, 0, [], ['3p']],
+  ])('%s', (_name, view, kind, chosen, want) => {
+    const next = withKindTags({ ...view, page: 3 }, videoTagGroups[kind].tags, new Set(chosen));
+    expect(next.tags).toEqual(want);
+    expect(next.page).toBe(1);
+  });
+});
+
+describe('withPlace', () => {
+  const placed: MoviesView = { ...start, tournament: 'worlds', season: '2024', stage: 'Stage 4', page: 3 };
+  it.each<[string, Partial<Pick<MoviesView, 'tournament' | 'season' | 'stage'>>, [string, string, string]]>([
+    ['a new tournament clears its season and stage', { tournament: 'intermezzo' }, ['intermezzo', '', '']],
+    ['a new season clears its stage', { season: '2023' }, ['worlds', '2023', '']],
+    ['a stage keeps the season', { stage: 'Stage 5' }, ['worlds', '2024', 'Stage 5']],
+    ['every tournament clears all', { tournament: '' }, ['', '', '']],
+  ])('%s', (_name, change, want) => {
+    const next = withPlace(placed, change);
+    expect([next.tournament, next.season, next.stage]).toEqual(want);
+    expect(next.page).toBe(1);
+  });
+});
+
+describe('withPlayer and withoutPlayer', () => {
+  it.each<[string, string[], string, string[]]>([
+    ['adds a player, trimmed', ['Ann'], ' Bob ', ['Ann', 'Bob']],
+    ['a player already chosen, in any case, once', ['Ann'], 'ANN', ['Ann']],
+    ['nothing typed, nothing added', ['Ann'], ' ', ['Ann']],
+    ['no fifth player', ['a', 'b', 'c', 'd'], 'e', ['a', 'b', 'c', 'd']],
+  ])('%s', (_name, players, name, want) => {
+    expect(withPlayer({ ...start, players }, name).players).toEqual(want);
+  });
+
+  it('removes a player', () => {
+    expect(withoutPlayer({ ...start, players: ['Ann', 'Bob'], page: 2 }, 'Ann')).toEqual({ ...start, players: ['Bob'] });
+  });
+});
+
+describe('withoutGame', () => {
+  it('shows every game again, from the first page', () => {
+    expect(withoutGame({ ...start, game: 41, page: 2 })).toEqual(start);
+  });
+});
+
+describe('filtersChosen', () => {
+  it.each<[string, MoviesView, number]>([
+    ['none', { ...start, search: 'final', sort: 'title' }, 0],
+    ['creators', { ...start, creators: ['UC1'] }, 1],
+    ['each kind of filter once', { ...start, player: 'Ann', tags: ['cast', '3p'], tournament: 'worlds', season: '2024', players: ['a', 'b'], game: 41 }, 5],
+  ])('counts %s', (_name, view, want) => {
+    expect(filtersChosen(view)).toBe(want);
+  });
+});
+
+const tournaments: MovieTournament[] = [
+  { tournament: 'intermezzo', name: 'Intermezzo', season: '24', stage: '', videos: 2 },
+  { tournament: 'worlds', name: 'World Championship', season: '2023', stage: 'Stage 5', videos: 1 },
+  { tournament: 'worlds', name: 'World Championship', season: '2024', stage: 'Stage 4', videos: 3 },
+  { tournament: 'worlds', name: 'World Championship', season: '2024', stage: 'Stage 5', videos: 4 },
+];
+
+describe('placeChoices', () => {
+  it('offers each tournament once, with all its videos', () => {
+    expect(placeChoices(tournaments, start).tournaments).toEqual([
+      { value: 'intermezzo', label: 'Intermezzo', videos: 2 },
+      { value: 'worlds', label: 'World Championship', videos: 8 },
+    ]);
+  });
+
+  it("offers the chosen tournament's seasons, newest first, and the chosen season's stages", () => {
+    const got = placeChoices(tournaments, { ...start, tournament: 'worlds', season: '2024' });
+    expect(got.seasons).toEqual([
+      { value: '2024', label: '2024', videos: 7 },
+      { value: '2023', label: '2023', videos: 1 },
+    ]);
+    expect(got.stages).toEqual([
+      { value: 'Stage 4', label: 'Stage 4', videos: 3 },
+      { value: 'Stage 5', label: 'Stage 5', videos: 4 },
+    ]);
+  });
+
+  it('offers no seasons or stages before a choice, and no stage for a season without any', () => {
+    expect(placeChoices(tournaments, start).seasons).toEqual([]);
+    expect(placeChoices(tournaments, { ...start, tournament: 'intermezzo', season: '24' }).stages).toEqual([]);
+  });
+});
+
+describe('gameLine', () => {
+  const game: MovieGame = { match_id: 41, tournament: 'worlds', tournament_name: 'World Championship', season: '2024', stage: 'Stage 4', group: 'Lower 12', game: 3, players: ['Ann', 'Bob'] };
+  it.each<[string, MovieGame, string]>([
+    ['every part', game, 'World Championship 2024 · Stage 4 · Lower 12 · game 3'],
+    ['no stage or number', { ...game, stage: '', game: null }, 'World Championship 2024 · Lower 12'],
+  ])('names %s', (_name, g, want) => {
+    expect(gameLine(g)).toBe(want);
+  });
+});
+
+describe('moviesGameHref', () => {
+  it("links to the Movies page showing one game's videos", () => {
+    expect(moviesGameHref(41)).toBe('/movies/?game=41');
+  });
+});
+
+describe('withoutFilters', () => {
+  it('clears every filter, keeping the search and sort, from the first page', () => {
+    const view: MoviesView = { ...start, creators: ['UC1'], player: 'Ann', search: 'final', sort: 'title', page: 3, tags: ['cast'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Bob'], game: 41 };
+    expect(withoutFilters(view)).toEqual({ ...start, search: 'final', sort: 'title' });
   });
 });

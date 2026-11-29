@@ -5,6 +5,7 @@ import '../components/Blitz.css';
 import Segmented from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import TitleSearch from '../components/TitleSearch';
+import Chip from '../components/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
 import ViewBar, { FormatPick } from '../components/ViewBar';
@@ -307,6 +308,10 @@ const rows = [
           <span class="chip">Search: "invented" <a class="chip-remove" href="/design/" aria-label="Clear search terms">✕</a></span>
           <span class="chip chip-out">Excluded: "sample" <a class="chip-remove" href="/design/" aria-label="Remove exclusion">✕</a></span>
           <button type="button" class="btn-quiet btn-compact">Clear Filters</button>
+        </p>
+        <p class="design-row">
+          <Chip removeLabel="Remove Invented Player" onRemove={() => {}}>👤 Invented Player</Chip>
+          <span>A chosen filter removed by a button: <code>Chip</code></span>
         </p>
         <p class="design-row">
           <span class="status">Retired</span>

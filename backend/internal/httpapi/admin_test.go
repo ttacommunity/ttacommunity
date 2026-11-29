@@ -753,6 +753,8 @@ func TestAdminChangesRefuseAnotherOriginOrABadRequest(t *testing.T) {
 		{"a thread text reset from another site", http.MethodDelete, "/v1/admin/blitz/us_open/2026/thread-text", "https://evil.example", "", http.StatusForbidden},
 		{"points from another site", http.MethodPut, "/v1/admin/blitz/us_open/2026/points", "https://evil.example", `{"win": 3, "draw": 1, "loss": 0, "forfeit_win": 3, "forfeit_loss": 0, "bye": 3, "skip": 0}`, http.StatusForbidden},
 		{"a points reset from another site", http.MethodDelete, "/v1/admin/blitz/us_open/2026/points", "https://evil.example", "", http.StatusForbidden},
+		{"a video's tags from another site", http.MethodPut, "/v1/admin/movies/videos/vid00000001/tagging", "https://evil.example", `{"tags": ["cast"], "match_id": null, "by": "admin"}`, http.StatusForbidden},
+		{"a video's tags with no Origin", http.MethodPut, "/v1/admin/movies/videos/vid00000001/tagging", "", `{"tags": ["cast"], "match_id": null, "by": "admin"}`, http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -52,6 +52,7 @@ type MovieAdmin interface {
 	UpdateMovieChannel(ctx context.Context, channelID string, name *string, player *string, clearPlayer bool, includeAll *bool) error
 	DeleteMovieChannel(ctx context.Context, channelID string) error
 	SetMovieVideoOverride(ctx context.Context, videoID string, override *bool) error
+	SetVideoTagging(ctx context.Context, videoID string, vt store.VideoTagging, now time.Time) error
 	ResolveMovieChannel(ctx context.Context, raw string) (string, error)
 	// StartMovieJob starts the Movies job for channelID alone, or every channel when empty, and returns the
 	// Job's name: store.ErrNoChannel when channelID is not linked, enginejob.ErrRunning while one is going,

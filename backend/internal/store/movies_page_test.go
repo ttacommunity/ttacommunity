@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -18,6 +20,13 @@ const (
 // moviesFixture links Alice's channel (30 shown videos, an hour apart, titled "Game 01"…) and Bob's unlinked one
 // (2 shown, 1 not TTA), and returns a reader.
 func moviesFixture(t *testing.T) *RatingsReader {
+	t.Helper()
+	pub, _ := moviesFixtureAndOwner(t)
+	return pub
+}
+
+// moviesFixtureAndOwner is moviesFixture, with the owner's pool for adding more.
+func moviesFixtureAndOwner(t *testing.T) (*RatingsReader, *pgxpool.Pool) {
 	t.Helper()
 	pool := migrated(t)
 	ctx := context.Background()
@@ -43,7 +52,7 @@ func moviesFixture(t *testing.T) *RatingsReader {
 	save("bob00000001", bobChannel, "Another Opening", now.Add(-time.Minute), true)
 	save("bob00000002", bobChannel, "Zebra Strategy", now.Add(-100*time.Hour), true)
 	save("bob00000003", bobChannel, "Chess Stream", now, false)
-	return NewRatingsReader(asReader(t, pool))
+	return NewRatingsReader(asReader(t, pool)), pool
 }
 
 func TestMoviesPagesSortsAndFilters(t *testing.T) {

@@ -37,8 +37,14 @@ func (f *fakeRatings) Movies(_ context.Context, q store.MoviesQuery) (store.Movi
 				Title:         "Royal League vs Invented Rival",
 				PublishedAt:   time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC),
 				ThumbnailURL:  "https://i.ytimg.com/vi/vid00000001/hqdefault.jpg",
+				Tags:          []string{"own game", "3p"},
+				Game: &store.MovieGame{GameID: 41, Tournament: "worlds", TournamentName: "World Championship", Season: "2024",
+					Stage: "Stage 4", Group: "Lower 12", Number: 3, Players: []string{"cat", "ann", "bob"}},
 			},
+			{VideoID: "vid00000002", ChannelID: "UC0000000000000000000001", CreatorName: "Alice Casts", Title: "A guide",
+				PublishedAt: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), ThumbnailURL: "x"},
 		},
+		Tournaments: []store.MovieTournament{{Tournament: "worlds", Name: "World Championship", Season: "2024", Stage: "Stage 4", Videos: 1}},
 	}, nil
 }
 

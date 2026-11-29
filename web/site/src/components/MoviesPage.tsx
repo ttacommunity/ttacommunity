@@ -1,21 +1,24 @@
-/** The public Movies page: YouTube thumbnail cards a page at a time, loading the next as you reach the bottom; a title search, a sort, creators in an options drawer, and a nocookie player in a sheet. */
+/** The public Movies page: YouTube thumbnail cards a page at a time, loading the next as you reach the bottom; a title search, a sort, filters in an options drawer, each video's game and tags, and a nocookie player in a sheet. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserStorage } from '@ttac/shared/storage';
 import { count } from '@ttac/shared/numbers';
 import { seemsSignedIn } from '../lib/account';
 import {
   addPage,
-  chosenCreators,
+  filtersChosen,
   formatMovieDate,
+  gameLine,
   movieSorts,
   moviesParams,
   moviesView,
   nothingFound,
-  withCreators,
+  withoutFilters,
+  withoutGame,
   withSearch,
   youtubeEmbedUrl,
   youtubeWatchUrl,
   type MovieCreator,
+  type MovieTournament,
   type MoviesFeed,
   type MoviesView,
   type MovieVideo,
@@ -24,6 +27,7 @@ import './MoviesPage.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
 import Sheet from '@ttac/shared/Sheet';
+import Chip from './Chip';
 import Message from './Message';
 import MoviesOptionsDrawer from './MoviesOptionsDrawer';
 import { OptionsToggle } from './SideDrawer';
@@ -34,7 +38,7 @@ import ViewBar from './ViewBar';
 type ListState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | { kind: 'ready'; creators: MovieCreator[]; pages: number; total: number; videos: MovieVideo[]; first: number; last: number; more: 'idle' | 'loading' | 'error' };
+  | { kind: 'ready'; creators: MovieCreator[]; tournaments: MovieTournament[]; pages: number; total: number; videos: MovieVideo[]; first: number; last: number; more: 'idle' | 'loading' | 'error' };
 
 function MoviesHero() {
   return <PageHeader title="Movies" subtitle="Through the Ages videos from community creators." />;
@@ -50,7 +54,7 @@ function address(view: MoviesView): string {
 async function getMovies(apiUrl: string, view: MoviesView): Promise<MoviesFeed> {
   const q = moviesParams(view).toString();
   const r = await fetch(`${apiUrl}/v1/movies${q === '' ? '' : `?${q}`}`);
-  if (r.status === 404) throw new Error('No videos from that creator.');
+  if (r.status === 404) throw new Error('Nothing to show: no such creator, tournament, game or player.');
   if (!r.ok) throw new Error(`Failed to load videos (${r.status})`);
   return (await r.json()) as MoviesFeed;
 }
@@ -69,7 +73,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
     getMovies(apiUrl, view)
       .then((feed) => {
         if (id !== request.current) return;
-        setList({ kind: 'ready', creators: feed.creators, pages: feed.pages, total: feed.total, videos: feed.videos, first: feed.page, last: feed.page, more: 'idle' });
+        setList({ kind: 'ready', creators: feed.creators, tournaments: feed.tournaments, pages: feed.pages, total: feed.total, videos: feed.videos, first: feed.page, last: feed.page, more: 'idle' });
       })
       .catch((err: unknown) => {
         if (id === request.current) setList({ kind: 'error', message: err instanceof Error ? err.message : 'Could not load videos' });
@@ -134,7 +138,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
   }
 
   const { creators, videos } = list;
-  const chosen = chosenCreators(view, creators);
+  const shownGame = view.game === null ? null : (videos.find((v) => v.game?.match_id === view.game)?.game ?? null);
 
   return (
     <div className="movies-page">
@@ -142,7 +146,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
 
       <ViewBar
         actions={
-          <OptionsToggle title="Which creators' videos to show" active={chosen.size > 0} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
+          <OptionsToggle title="Filter the videos" active={filtersChosen(view) > 0} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
         }
       >
         <TitleSearch label="Search video titles" value={view.search} onSearch={(text) => show(withSearch(view, text))} />
@@ -150,13 +154,23 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
       </ViewBar>
       {optionsOpen && (
         <MoviesOptionsDrawer
+          apiUrl={apiUrl}
+          view={view}
           creators={creators}
-          chosen={chosen}
+          tournaments={list.tournaments}
           total={list.total}
-          setChosen={(next) => show(withCreators(view, next))}
-          onReset={() => show(withCreators(view, new Set()))}
+          show={show}
+          onReset={() => show(withoutFilters(view))}
           onClose={() => setOptionsOpen(false)}
         />
+      )}
+
+      {view.game !== null && (
+        <p className="movies-game">
+          <Chip removeLabel="Show every game's videos" onRemove={() => show(withoutGame(view))}>
+            🎲 Videos of {shownGame === null ? `game ${view.game}` : gameLine(shownGame)}
+          </Chip>
+        </p>
       )}
 
       {list.first > 1 && (
@@ -199,6 +213,16 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                     {formatMovieDate(v.published_at)}
                   </time>
                 </div>
+                {v.game !== null && <p className="movie-game">{gameLine(v.game)}</p>}
+                {v.tags.length > 0 && (
+                  <p className="movie-tags">
+                    {v.tags.map((t) => (
+                      <span key={t} className="tag">
+                        {t}
+                      </span>
+                    ))}
+                  </p>
+                )}
               </div>
             </Tile>
           ))}

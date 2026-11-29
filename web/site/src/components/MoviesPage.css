@@ -47,6 +47,23 @@
   color: var(--text-muted);
 }
 
+.movie-game {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.movie-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.movies-game {
+  margin: 0 0 1rem;
+}
+
 .movie-creator a {
   color: var(--text-accent);
   text-decoration: none;

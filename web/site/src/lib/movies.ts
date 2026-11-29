@@ -1,12 +1,18 @@
-import type { components } from '@ttac/shared/api';
+import { videoTagValues, type components } from '@ttac/shared/api';
 
 export type MovieCreator = components['schemas']['MovieCreator'];
 export type MovieVideo = components['schemas']['MovieVideo'];
 export type MoviesFeed = components['schemas']['MoviesFeed'];
+export type MovieGame = components['schemas']['MovieGame'];
+export type MovieTournament = components['schemas']['MovieTournament'];
+export type VideoTag = components['schemas']['VideoTag'];
 
 export type MovieSort = components['schemas']['MovieSort'];
 
-/** A view of the Movies page: the creators or player chosen (every creator when neither is), the search, the sort and the page. */
+/**
+ * A view of the Movies page: the creators or player chosen (every creator when neither is), the search, the sort and the page,
+ * and the filters: tags, the game's tournament, season and stage, up to four players who all played in it, or one game.
+ */
 export interface MoviesView {
   creators: string[];
   player: string;
@@ -14,7 +20,24 @@ export interface MoviesView {
   search: string;
   sort: MovieSort;
   page: number;
+  tags: VideoTag[];
+  tournament: string;
+  season: string;
+  stage: string;
+  players: string[];
+  game: number | null;
 }
+
+/** The tags a video can carry, by kind, in the order the filters show them; a filter keeps any chosen tag of each kind. */
+export const videoTagGroups: readonly { kind: string; tags: readonly VideoTag[] }[] = [
+  { kind: 'Video', tags: ['own game', 'cast', 'review', 'guide', 'tier list', 'history', 'news'] },
+  { kind: 'Game', tags: ['tournament game', 'casual game'] },
+  { kind: 'Players', tags: ['2p', '3p', '4p'] },
+  { kind: 'Extras', tags: ['live', 'series'] },
+];
+
+/** The most players a view filters by. */
+export const maxPlayers = 4;
 
 /** The sorts the Movies page offers, in the order it shows them. */
 export const movieSorts: readonly { value: MovieSort; label: string }[] = [
@@ -29,13 +52,29 @@ export function moviesView(search: string): MoviesView {
   const q = new URLSearchParams(search);
   const sort = movieSorts.find((s) => s.value === q.get('sort'))?.value ?? 'newest';
   const page = Number(q.get('page') ?? '1');
+  const tournament = (q.get('tournament') ?? '').trim();
+  const season = tournament === '' ? '' : (q.get('season') ?? '').trim();
+  const game = Number(q.get('game') ?? '');
   return {
     creators: q.getAll('creator'),
     player: q.get('player') ?? '',
     search: (q.get('q') ?? '').trim(),
     sort,
     page: Number.isInteger(page) && page >= 1 ? page : 1,
+    tags: videoTagValues.filter((t) => q.getAll('tag').includes(t)),
+    tournament,
+    season,
+    stage: season === '' ? '' : (q.get('stage') ?? '').trim(),
+    players: q.getAll('players').reduce<string[]>((names, n) => withName(names, n), []),
+    game: Number.isInteger(game) && game >= 1 ? game : null,
   };
+}
+
+/** withName adds a trimmed name to names unless it is blank, already there in any case, or would be a fifth. */
+function withName(names: readonly string[], name: string): string[] {
+  const n = name.trim();
+  if (n === '' || names.length >= maxPlayers || names.some((x) => x.toLowerCase() === n.toLowerCase())) return [...names];
+  return [...names, n];
 }
 
 /** Writes a view as both the page's address and the API's query, leaving out the defaults. */
@@ -46,6 +85,12 @@ export function moviesParams(view: MoviesView): URLSearchParams {
   if (view.search !== '') q.set('q', view.search);
   if (view.sort !== 'newest') q.set('sort', view.sort);
   if (view.page > 1) q.set('page', String(view.page));
+  for (const t of view.tags) q.append('tag', t);
+  if (view.tournament !== '') q.set('tournament', view.tournament);
+  if (view.season !== '') q.set('season', view.season);
+  if (view.stage !== '') q.set('stage', view.stage);
+  for (const p of view.players) q.append('players', p);
+  if (view.game !== null) q.set('game', String(view.game));
   return q;
 }
 
@@ -65,10 +110,86 @@ export function withSearch(view: MoviesView, typed: string): MoviesView {
   return { ...view, search: typed.trim(), page: 1 };
 }
 
+/** Chooses tags of one kind (none for all of that kind), keeping the other kinds', back on the first page. */
+export function withKindTags(view: MoviesView, kind: readonly VideoTag[], chosen: ReadonlySet<string>): MoviesView {
+  const tags = videoTagValues.filter((t) => (kind.includes(t) ? chosen.has(t) : view.tags.includes(t)));
+  return { ...view, tags, page: 1 };
+}
+
+/** Chooses a tournament, season or stage, back on the first page: a new tournament clears its season and stage, a new season its stage. */
+export function withPlace(view: MoviesView, change: Partial<Pick<MoviesView, 'tournament' | 'season' | 'stage'>>): MoviesView {
+  if (change.tournament !== undefined) return { ...view, tournament: change.tournament, season: '', stage: '', page: 1 };
+  if (change.season !== undefined) return { ...view, season: change.season, stage: '', page: 1 };
+  return { ...view, stage: change.stage ?? view.stage, page: 1 };
+}
+
+/** Adds a player the videos' games all had, trimmed, once in any case and at most four, back on the first page. */
+export function withPlayer(view: MoviesView, name: string): MoviesView {
+  return { ...view, players: withName(view.players, name), page: 1 };
+}
+
+/** Drops a player from the filter, back on the first page. */
+export function withoutPlayer(view: MoviesView, name: string): MoviesView {
+  return { ...view, players: view.players.filter((p) => p !== name), page: 1 };
+}
+
+/** Clears the creators and every filter, keeping the search and sort, back on the first page. */
+export function withoutFilters(view: MoviesView): MoviesView {
+  return { ...view, creators: [], player: '', tags: [], tournament: '', season: '', stage: '', players: [], game: null, page: 1 };
+}
+
+/** Shows every game's videos again, back on the first page. */
+export function withoutGame(view: MoviesView): MoviesView {
+  return { ...view, game: null, page: 1 };
+}
+
+/** How many kinds of filter a view has chosen: creators, tags, a tournament, players and a game, each once. */
+export function filtersChosen(view: MoviesView): number {
+  return [view.creators.length > 0 || view.player !== '', view.tags.length > 0, view.tournament !== '', view.players.length > 0, view.game !== null].filter(Boolean)
+    .length;
+}
+
+/** A choice in a tournament, season or stage field, with how many videos it holds. */
+export interface PlaceChoice {
+  value: string;
+  label: string;
+  videos: number;
+}
+
+/** The tournaments shown videos' games are from, the chosen tournament's seasons (newest first) and the chosen season's stages. */
+export function placeChoices(tournaments: readonly MovieTournament[], view: MoviesView): { tournaments: PlaceChoice[]; seasons: PlaceChoice[]; stages: PlaceChoice[] } {
+  const tally = (rows: readonly MovieTournament[], key: (t: MovieTournament) => [string, string]): PlaceChoice[] => {
+    const out: PlaceChoice[] = [];
+    for (const t of rows) {
+      const [value, label] = key(t);
+      if (value === '') continue;
+      const seen = out.find((c) => c.value === value);
+      if (seen) seen.videos += t.videos;
+      else out.push({ value, label, videos: t.videos });
+    }
+    return out;
+  };
+  const ofTournament = tournaments.filter((t) => t.tournament === view.tournament);
+  const seasons = tally(ofTournament, (t) => [t.season, t.season]).sort((a, b) => b.value.localeCompare(a.value, undefined, { numeric: true }));
+  return {
+    tournaments: tally(tournaments, (t) => [t.tournament, t.name]),
+    seasons: view.tournament === '' ? [] : seasons,
+    stages: view.season === '' ? [] : tally(ofTournament.filter((t) => t.season === view.season), (t) => [t.stage, t.stage]),
+  };
+}
+
+/** Names the game a video shows: its tournament and season, stage, group and number, leaving out what is not known. */
+export function gameLine(game: MovieGame): string {
+  return [`${game.tournament_name} ${game.season}`.trim(), game.stage, game.group, game.game === null ? '' : `game ${game.game}`].filter((p) => p !== '').join(' · ');
+}
+
 /** What the page says when a view finds no video. */
 export function nothingFound(view: MoviesView): string {
+  const filtered = view.tags.length > 0 || view.tournament !== '' || view.players.length > 0 || view.game !== null;
   const some = view.creators.length > 0 || view.player !== '';
-  if (view.search !== '') return `No video titles${some ? ' from the chosen creators' : ''} hold “${view.search}”.`;
+  const which = filtered ? ' that match the chosen filters' : some ? ' from the chosen creators' : '';
+  if (view.search !== '') return `No video titles${which} hold “${view.search}”.`;
+  if (filtered) return 'No videos match the chosen filters.';
   return some ? 'No videos from the chosen creators yet.' : 'No videos yet.';
 }
 
@@ -103,4 +224,9 @@ export function formatMovieDate(iso: string): string {
 /** The Movies page filtered to a player's channels. */
 export function moviesHref(player: string): string {
   return `/movies/?${new URLSearchParams({ player })}`;
+}
+
+/** The Movies page showing the videos of one game. */
+export function moviesGameHref(matchId: number): string {
+  return `/movies/?${new URLSearchParams({ game: String(matchId) })}`;
 }

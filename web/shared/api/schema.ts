@@ -1421,11 +1421,14 @@ export interface paths {
         /**
          * One page of TTA community YouTube videos, 24 to a page, and every creator
          * @description The videos the Movies page shows, from the creators named by
-         *     `creator` or `player` (every creator when neither is given) and
-         *     whose title holds `q`, in the order `sort` names. Each creator
-         *     carries the count of all their shown videos the search finds. A
-         *     page past the last gives the last; a creator or player with no
-         *     linked channel is a 404.
+         *     `creator` or `player` (every creator when neither is given), whose
+         *     title holds `q`, that carry any chosen `tag` of each kind named,
+         *     and whose game is the one `game` names, from the `tournament`,
+         *     `season` and `stage` named, and had all the `players` named; in the
+         *     order `sort` names. Each creator carries the count of all their
+         *     shown videos the filters keep. A page past the last gives the last;
+         *     a creator or player with no linked channel, or an unknown
+         *     tournament, season, stage, game or player, is a 404.
          */
         get: operations["getMovies"];
         put?: never;
@@ -2851,6 +2854,51 @@ export interface paths {
          * @description Audited. The Origin must be the admin site.
          */
         patch: operations["patchAdminMovieVideo"];
+        trace?: never;
+    };
+    "/v1/admin/movies/videos/{videoId}/tagging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a video's tags and the game it shows (admins only)
+         * @description Audited. The Origin must be the admin site. `by` says whether the
+         *     tagger or an admin decided: the tagger never changes what an admin
+         *     set, which is a 409.
+         */
+        put: operations["putAdminMovieVideoTagging"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/movies/game-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The played games of exactly these players, to tie a video to its game (admins only)
+         * @description Up to 20 games whose players are exactly those named, in any case,
+         *     nearest `near` first (up to 400 days before it, or the day after),
+         *     or newest first. Each says whether its starting order is the order
+         *     the players were named in.
+         */
+        get: operations["getAdminMovieGameCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/badges": {
@@ -7984,7 +8032,40 @@ export interface components {
             /** @description All of the creator's videos the Movies page shows, under the search when there is one */
             videos: number;
         };
+        /**
+         * @description What a video is, the kind and player count of the game it shows, and extras
+         * @enum {string}
+         */
+        VideoTag: "own game" | "cast" | "review" | "guide" | "tier list" | "history" | "news" | "tournament game" | "casual game" | "2p" | "3p" | "4p" | "live" | "series";
+        /** @description The game a video shows */
+        MovieGame: {
+            /** Format: int64 */
+            match_id: number;
+            /** @description The tournament's slug */
+            tournament: string;
+            tournament_name: string;
+            season: string;
+            /** @description "" for a season's only or main stage */
+            stage: string;
+            group: string;
+            /** @description The game's number in its group, or null when its name gives none */
+            game: number | null;
+            /** @description In starting order, or seat order where it is not known */
+            players: string[];
+        };
+        /** @description A tournament, season and stage that shown videos' games are from */
+        MovieTournament: {
+            /** @description The tournament's slug */
+            tournament: string;
+            name: string;
+            season: string;
+            stage: string;
+            videos: number;
+        };
         MovieVideo: {
+            /** @description In VideoTag's order */
+            tags: components["schemas"]["VideoTag"][];
+            game: components["schemas"]["MovieGame"] | null;
             video_id: string;
             channel_id: string;
             creator_name: string;
@@ -7995,12 +8076,56 @@ export interface components {
             thumbnail_url: string;
         };
         MoviesFeed: {
+            /** @description Each tournament, season and stage shown videos' games are from, by tournament name and season */
+            tournaments: components["schemas"]["MovieTournament"][];
             page: number;
             pages: number;
             /** @description The videos from the chosen creators, on every page */
             total: number;
             creators: components["schemas"]["MovieCreator"][];
             videos: components["schemas"]["MovieVideo"][];
+        };
+        VideoTagging: {
+            tags: components["schemas"]["VideoTag"][];
+            /**
+             * Format: int64
+             * @description The game the video shows, or null for none
+             */
+            match_id: number | null;
+            /**
+             * @description Who decided
+             * @enum {string}
+             */
+            by: "tagger" | "admin";
+            /** @description How the game was found */
+            note?: string;
+        };
+        GameCandidate: {
+            /** Format: int64 */
+            match_id: number;
+            /** Format: date */
+            date: string;
+            replay_code: string | null;
+            /** @description The tournament's slug, or "" for a game not placed in one */
+            tournament: string;
+            tournament_name: string;
+            season: string;
+            stage: string;
+            group: string;
+            /** @description The game's number in its group, or null when its name gives none */
+            game: number | null;
+            /** @description Whether the seats' starting order is the order the players were named in */
+            order_matches: boolean;
+            /** @description In starting order, or seat order where it is not known */
+            seats: components["schemas"]["CandidateSeat"][];
+        };
+        CandidateSeat: {
+            name: string;
+            /** @description The starting position from 1, or null when not known */
+            start: number | null;
+            place: number;
+            /** Format: double */
+            score: number;
         };
         StartMoviesRun: {
             /** @description A linked channel's id, to read that channel alone; every channel when absent */
@@ -10232,6 +10357,18 @@ export interface operations {
                 player?: string;
                 /** @description Words a title holds, in any case; each creator's count is then of their videos it finds */
                 q?: string;
+                /** @description A tag; repeat it for several. A video passes with any chosen tag of each kind (what it is, the game's kind, its player count, extras) */
+                tag?: components["schemas"]["VideoTag"][];
+                /** @description The slug of the tournament the video's game is from */
+                tournament?: string;
+                /** @description The season of `tournament` the video's game is from; needs `tournament` */
+                season?: string;
+                /** @description The stage of `season` the video's game is from; needs `season` */
+                stage?: string;
+                /** @description Players, in any case, who all played in the video's game; repeat it for up to four */
+                players?: string[];
+                /** @description The game the video shows */
+                game?: number;
             };
             header?: never;
             path?: never;
@@ -12324,6 +12461,66 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminMovieVideoTagging: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                videoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoTagging"];
+            };
+        };
+        responses: {
+            /** @description Set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAdminMovieGameCandidates: {
+        parameters: {
+            query: {
+                /** @description The game's players, in starting order where known; repeat it for each */
+                players: string[];
+                /** @description A day the game was played on or before, such as the video's */
+                near?: string;
+                /** @description A tournament's slug */
+                tournament?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidate games */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameCandidate"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getAdminBadges: {
@@ -14800,6 +14997,8 @@ export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "pending"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
+export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["own game", "cast", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];
+export const videoTaggingByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTagging"]["by"]> = ["tagger", "admin"];
 export const nostradamusQuestionKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NostradamusQuestion"]["kind"]> = ["pick", "set", "number"];
 export const myNostradamusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyNostradamus"]["status"]> = ["none", "requested", "accepted", "refused"];
 export const myNostradamusEntryStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyNostradamusEntry"]["status"]> = ["requested", "accepted", "refused"];
