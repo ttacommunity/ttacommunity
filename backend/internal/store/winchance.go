@@ -57,7 +57,7 @@ type SharedPlayerStats struct {
 	Places []int
 }
 
-// SharedGames returns the actual played-game counts and per-place finishes where all named
+// SharedGames returns the actual rated-game counts and per-place finishes where all named
 // players met, in the same order as names.
 func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []string) (SharedGames, error) {
 	n := len(names)
@@ -88,6 +88,7 @@ func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []stri
 			FROM seats s
 			JOIN target t ON t.player_id = s.player_id
 			JOIN games g ON g.game_id = s.game_id AND g.state = 'played'
+			WHERE EXISTS (SELECT 1 FROM pairwise_matches pm WHERE pm.run_id = $3 AND pm.match_id = s.game_id)
 			GROUP BY s.game_id
 			HAVING count(DISTINCT s.player_id) = $2
 		),
@@ -99,7 +100,7 @@ func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []stri
 		SELECT sz.game_id, sz.table_size, t.idx, s.place
 		FROM sized sz
 		JOIN seats s ON s.game_id = sz.game_id
-		JOIN target t ON t.player_id = s.player_id`, ids, n)
+		JOIN target t ON t.player_id = s.player_id`, ids, n, run)
 	if err != nil {
 		return SharedGames{}, fmt.Errorf("reading shared games in run %d: %w", run, err)
 	}
@@ -135,7 +136,7 @@ type PairwiseRecord struct {
 	ScoreA float64
 }
 
-// PairwiseRecords returns played head-to-head records for every pair among names.
+// PairwiseRecords returns rated head-to-head records for every pair among names.
 func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []string) ([]PairwiseRecord, error) {
 	n := len(names)
 	if n < 2 || n > 4 {
@@ -152,19 +153,17 @@ func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []
 	rows, err := r.pool.Query(ctx, `
 		WITH target AS (
 			SELECT player_id, ord::int AS idx
-			FROM unnest($1::bigint[]) WITH ORDINALITY AS t(player_id, ord)
+			FROM unnest($2::bigint[]) WITH ORDINALITY AS t(player_id, ord)
 		)
 		SELECT t1.idx - 1, t2.idx - 1, count(*)::int,
-			sum(CASE WHEN s1.place < s2.place THEN 1.0
-				WHEN s1.place > s2.place THEN 0.0
-				ELSE 0.5 END)::double precision
+			sum(CASE WHEN pm.player_a = t1.player_id THEN pm.outcome_a ELSE 1.0 - pm.outcome_a END)::double precision
 		FROM target t1
 		JOIN target t2 ON t1.idx < t2.idx
-		JOIN seats s1 ON s1.player_id = t1.player_id
-		JOIN seats s2 ON s2.game_id = s1.game_id AND s2.player_id = t2.player_id
-		JOIN games g ON g.game_id = s1.game_id AND g.state = 'played'
+		JOIN pairwise_matches pm ON pm.run_id = $1
+			AND ((pm.player_a = t1.player_id AND pm.player_b = t2.player_id)
+			  OR (pm.player_a = t2.player_id AND pm.player_b = t1.player_id))
 		GROUP BY t1.idx, t2.idx
-		ORDER BY t1.idx, t2.idx`, ids)
+		ORDER BY t1.idx, t2.idx`, run, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading pairwise records in run %d: %w", run, err)
 	}

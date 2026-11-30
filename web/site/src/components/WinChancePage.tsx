@@ -237,9 +237,9 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
           subtitle={
             result.data.history.format_games === 0
               ? result.data.history.total_games > 0
-                ? `No ${result.data.format}-player games with only these players, though all met in ${result.data.history.total_games} larger-table game${result.data.history.total_games === 1 ? '' : 's'}.`
-                : 'No played games on record where all selected players met together.'
-              : `${result.data.history.format_games} ${result.data.format}-player game${result.data.history.format_games === 1 ? '' : 's'} with all selected players${
+                ? `No rated ${result.data.format}-player games with only these players, though all met in ${result.data.history.total_games} larger-table rated game${result.data.history.total_games === 1 ? '' : 's'}.`
+                : 'No rated games on record where all selected players met together.'
+              : `${result.data.history.format_games} rated ${result.data.format}-player game${result.data.history.format_games === 1 ? '' : 's'} with all selected players${
                   result.data.history.total_games > result.data.history.format_games
                     ? ` (+ ${result.data.history.total_games - result.data.history.format_games} in larger tables)`
                     : ''
