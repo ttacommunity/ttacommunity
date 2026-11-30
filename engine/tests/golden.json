@@ -38,5 +38,9 @@
   "1.16.0": {
     "ratings": "ffc991872a6737aae9507b0bc6ff3f90e45d7d484dc33ed29b9a2104802f85a0",
     "derived": "82a653d67469cfd48858551f2f854e0f950b3ab3800c66eac32d7aacd39d67c7"
+  },
+  "1.17.0": {
+    "ratings": "07387f575510acda8a756aaeb8e0d9f8473990ea74d3e6fd062b0afc205e9e36",
+    "derived": "5c51671e0c5fd5aad3e135d4747ae748bd4e18d603b1fb35f8ded7e71ae81c76"
   }
 }

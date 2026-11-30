@@ -1,0 +1,18 @@
+/* MoveButtons: each arrow in a column of its own, so a list's arrows line up when an end leaves one out. */
+.move-buttons {
+  display: inline-grid;
+  grid-template-columns: repeat(2, var(--control-height-compact));
+  gap: 0.3rem;
+}
+
+.move-buttons > button {
+  width: var(--control-height-compact);
+}
+
+.move-up {
+  grid-column: 1;
+}
+
+.move-down {
+  grid-column: 2;
+}

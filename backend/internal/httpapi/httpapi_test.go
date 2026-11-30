@@ -159,6 +159,10 @@ func (f *fakeRatings) SeatAnalysis(context.Context, int64, int, string) ([]store
 	return nil, nil
 }
 
+func (f *fakeRatings) WinChanceInputs(context.Context, int64, string, int) (store.WinChanceInputs, error) {
+	return store.WinChanceInputs{}, nil
+}
+
 func (f *fakeRatings) YearBoard(context.Context, int64, int, string, int) (store.YearBoard, error) {
 	return store.YearBoard{}, nil
 }

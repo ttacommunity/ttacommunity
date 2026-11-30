@@ -6,10 +6,14 @@ import {
   movePlayer,
   parsePlayersParam,
   parseRecentFormParam,
+  parseSeatedParam,
   placeLabel,
   playerNote,
-  winChanceApiUrl,
+  predictedRows,
   winChanceHref,
+  winChanceModel,
+  type WinChancePlayer,
+  type WinChanceResponse,
 } from './winchance';
 
 describe('winchance helpers', () => {
@@ -22,17 +26,18 @@ describe('winchance helpers', () => {
     ]);
   });
 
-  it('builds shareable and API URLs for both models', () => {
+  it('builds shareable URLs and picks the model for both settings', () => {
     expect(winChanceHref(['Alice', 'Bob'], false)).toBe('/ratings/winchance/?player=Alice&player=Bob');
     expect(winChanceHref(['Alice', 'Bob'], true)).toBe('/ratings/winchance/?player=Alice&player=Bob&model=glicko2_daneo_softer');
     expect(parseRecentFormParam('?model=glicko2_daneo_softer')).toBe(true);
     expect(parseRecentFormParam('?player=Alice')).toBe(false);
-    expect(winChanceApiUrl('https://api.example', 12, ['Alice', 'Bob'], false)).toBe(
-      'https://api.example/v1/runs/12/winchance?player=Alice&player=Bob&model=glicko2_daneo',
-    );
-    expect(winChanceApiUrl('https://api.example', 12, ['Alice', 'Bob'], true)).toBe(
-      'https://api.example/v1/runs/12/winchance?player=Alice&player=Bob&model=glicko2_daneo_softer',
-    );
+    expect(winChanceHref(['Alice', 'Bob'], false, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&seated=1');
+    expect(winChanceHref(['Alice', 'Bob'], true, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&model=glicko2_daneo_softer&seated=1');
+    expect(parseSeatedParam('?player=Alice&seated=1')).toBe(true);
+    expect(parseSeatedParam('?player=Alice&seated=0')).toBe(false);
+    expect(parseSeatedParam('?player=Alice')).toBe(false);
+    expect(winChanceModel(false)).toBe('glicko2_daneo');
+    expect(winChanceModel(true)).toBe('glicko2_daneo_softer');
   });
 
   it('adds and reorders players without duplicates or exceeding 4', () => {
@@ -52,5 +57,19 @@ describe('winchance helpers', () => {
     expect(playerNote({ source: 'all_formats', games: 2, few_games: true }, 3)).toContain('3P');
     expect(playerNote({ source: 'format', games: 5, few_games: true }, 2)).toContain('5');
     expect(playerNote({ source: 'format', games: 25, few_games: false }, 2)).toBeNull();
+  });
+
+  it.each([
+    ['seats unknown', 'unknown', ['Bob', 'Cat', 'Ann'], [2, 3, 1]],
+    ['seats in order', 'ordered', ['Cat', 'Ann', 'Bob'], [3, 1, 2]],
+  ] as const)('lists the players in the most likely order, %s, each with their seat', (_, mode, names, seats) => {
+    const player = (name: string) => ({ name }) as WinChancePlayer;
+    const data = {
+      players: [player('Ann'), player('Bob'), player('Cat')],
+      most_likely_order: { seats_unknown: { players: [1, 2, 0], chance: 0.3 }, seats_ordered: { players: [2, 0, 1], chance: 0.25 } },
+    } as unknown as WinChanceResponse;
+    const rows = predictedRows(data, mode);
+    expect(rows.map((r) => r.player.name)).toEqual(names);
+    expect(rows.map((r) => r.seat)).toEqual(seats);
   });
 });

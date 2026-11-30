@@ -24,6 +24,7 @@ import {
   recentPodiums,
   agreement,
   seatAnalysis,
+  winChance,
   ratingPercentiles,
   calibration,
   comparedPlayers,
@@ -288,6 +289,24 @@ describe('analysis pages', () => {
       'https://api.example/v1/runs/5/analysis/seats?tier=grandmaster&format=2',
     ]);
     expect(f.calls.every((c) => c.init?.credentials === 'omit')).toBe(true);
+  });
+});
+
+describe('win chance page', () => {
+  it('asks for the players in turn order and the model, without credentials', async () => {
+    const f = fakeFetch(200, '{}');
+    await winChance('https://api.example', 5, ['Ann B', 'Bob'], 'glicko2_daneo', f.fetch);
+    await winChance('https://api.example', 5, ['Cat', 'Ann B', 'Bob'], 'glicko2_daneo_softer', f.fetch);
+    expect(f.calls.map((c) => c.url)).toEqual([
+      'https://api.example/v1/runs/5/winchance?player=Ann+B&player=Bob&model=glicko2_daneo',
+      'https://api.example/v1/runs/5/winchance?player=Cat&player=Ann+B&player=Bob&model=glicko2_daneo_softer',
+    ]);
+    expect(f.calls.every((c) => c.init?.credentials === 'omit')).toBe(true);
+  });
+
+  it("raises the API's message for a run without win chances", async () => {
+    const f = fakeFetch(404, '{"error":"this run has no win chances"}');
+    await expect(winChance('https://api.example', 5, ['Ann', 'Bob'], 'glicko2_daneo', f.fetch)).rejects.toThrow('this run has no win chances');
   });
 });
 

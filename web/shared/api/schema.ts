@@ -540,9 +540,11 @@ export interface paths {
          * Predicted finishing-place probabilities for a 2- to 4-player table
          * @description Computes finishing-place probabilities and RD-driven standard deviations
          *     for 2 to 4 players in the table's format, using Glicko-D ratings (or the
-         *     Season Reset model when requested) and empirical seat offsets from the run.
-         *     Returns results both with seats unknown (averaged over all seatings) and
-         *     with seats in the order given. Cached like other run routes.
+         *     Season Reset model when requested), the seat offsets from the run's seat
+         *     win rates and, for 3 and 4 players, the per-place exponents the run fitted
+         *     on its recent games. Returns results both with seats unknown (averaged over
+         *     all seatings) and with seats in the order given. Cached like other run
+         *     routes. A run computed before win chances were fitted is a 404.
          */
         get: operations["getWinChance"];
         put?: never;
@@ -7024,6 +7026,21 @@ export interface components {
             /** @description Empirical seat advantage in Glicko rating points, ordered Seat 1..N */
             seat_offsets: number[];
             players: components["schemas"]["WinChancePlayer"][];
+            most_likely_order: components["schemas"]["WinChanceOrders"];
+        };
+        /** @description The single most likely finishing order, with seats unknown and with seats in the order given */
+        WinChanceOrders: {
+            seats_unknown: components["schemas"]["WinChanceOrder"];
+            seats_ordered: components["schemas"]["WinChanceOrder"];
+        };
+        WinChanceOrder: {
+            /** @description Indexes into players, first place first */
+            players: number[];
+            /**
+             * Format: double
+             * @description The chance of exactly this finishing order
+             */
+            chance: number;
         };
         SeatAnalysis: {
             /** Format: int64 */
