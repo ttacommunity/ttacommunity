@@ -48,7 +48,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: feeds
-              image: ghcr.io/ttacommunity/ttacommunity/load:sha-f6061c91@sha256:d0c46151c6f4507ca1f33601e881dd276f62e4af98fbe2207f0771c9ad1753ea
+              image: ghcr.io/ttacommunity/ttacommunity/load:sha-db03475c@sha256:d19c63d62584f49e4c1fc0d194e936c56c86875d3d52ff17729388401767bb62
               args: [feeds]
               env:
                 - name: RATINGS_ADMIN_DATABASE_URL
