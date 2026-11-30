@@ -7023,6 +7023,9 @@ export interface components {
             run_id: number;
             format: number;
             model: components["schemas"]["Model"];
+            h2h: boolean;
+            /** @description Net pairwise head-to-head rating adjustment applied to each player, in rating points */
+            h2h_offsets: number[];
             /** @description Empirical seat advantage in Glicko rating points, ordered Seat 1..N */
             seat_offsets: number[];
             players: components["schemas"]["WinChancePlayer"][];
@@ -9440,6 +9443,8 @@ export interface operations {
                 player: string[];
                 /** @description Ratings model to use (glicko2_daneo by default, or glicko2_daneo_softer for Season Reset) */
                 model?: components["schemas"]["Model"];
+                /** @description Whether to adjust ratings using shrunk pairwise head-to-head residuals */
+                h2h?: boolean;
             };
             header?: never;
             path: {

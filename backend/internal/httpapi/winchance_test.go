@@ -18,9 +18,10 @@ import (
 
 type winChanceRatingsStub struct {
 	readsOnly
-	players map[string]store.Player
-	inputs  map[string]store.WinChanceInputs
-	history store.SharedGames
+	players  map[string]store.Player
+	inputs   map[string]store.WinChanceInputs
+	history  store.SharedGames
+	pairwise []store.PairwiseRecord
 }
 
 func (s *winChanceRatingsStub) Player(_ context.Context, run int64, name string) (store.Player, error) {
@@ -57,6 +58,13 @@ func (s *winChanceRatingsStub) SharedGames(_ context.Context, run int64, names [
 		players[i] = store.SharedPlayerStats{Name: n, Places: make([]int, len(names))}
 	}
 	return store.SharedGames{Players: players}, nil
+}
+
+func (s *winChanceRatingsStub) PairwiseRecords(_ context.Context, run int64, _ []string) ([]store.PairwiseRecord, error) {
+	if run != 7 {
+		return nil, store.ErrRunNotFound
+	}
+	return s.pairwise, nil
 }
 
 func TestGetWinChance(t *testing.T) {
@@ -97,6 +105,9 @@ func TestGetWinChance(t *testing.T) {
 				{Name: "Alice", Games: 5, Places: []int{3, 2}},
 				{Name: "Bob", Games: 5, Places: []int{2, 3}},
 			},
+		},
+		pairwise: []store.PairwiseRecord{
+			{A: 0, B: 1, Games: 20, ScoreA: 4},
 		},
 	}
 
@@ -186,6 +197,31 @@ func TestGetWinChance(t *testing.T) {
 		}
 		if got.Players[1].Source != WinChanceRatingSourceDefault || got.Players[1].Rating != 1500 || got.Players[1].Rd != 350 || !got.Players[1].FewGames {
 			t.Fatalf("carol default fallback = %+v", got.Players[1])
+		}
+	})
+
+	t.Run("h2h=true adjusts odds using shrunk pairwise residuals", func(t *testing.T) {
+		recBase := httptest.NewRecorder()
+		mux.ServeHTTP(recBase, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Bob", nil))
+		var base WinChance
+		if err := json.Unmarshal(recBase.Body.Bytes(), &base); err != nil {
+			t.Fatalf("decode base: %v", err)
+		}
+
+		recH2H := httptest.NewRecorder()
+		mux.ServeHTTP(recH2H, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Bob&h2h=true", nil))
+		if recH2H.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", recH2H.Code, recH2H.Body.String())
+		}
+		var adj WinChance
+		if err := json.Unmarshal(recH2H.Body.Bytes(), &adj); err != nil {
+			t.Fatalf("decode h2h: %v", err)
+		}
+		if !adj.H2h || adj.H2hOffsets[0] >= 0 || adj.H2hOffsets[1] <= 0 {
+			t.Fatalf("expected negative h2h offset for Alice (4-16 vs Bob), got %v", adj.H2hOffsets)
+		}
+		if adj.Players[0].SeatsUnknown[0].Chance >= base.Players[0].SeatsUnknown[0].Chance {
+			t.Fatalf("expected Alice win chance to drop with h2h=true: base=%.4f adj=%.4f", base.Players[0].SeatsUnknown[0].Chance, adj.Players[0].SeatsUnknown[0].Chance)
 		}
 	})
 

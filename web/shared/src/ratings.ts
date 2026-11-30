@@ -547,9 +547,10 @@ export async function blitzEdition(base: string, slug: string, edition: string, 
 }
 
 /** Returns each player's chance of each place at a table of players, named in turn order, by model's ratings. */
-export async function winChance(base: string, run: number, players: readonly string[], model: Model, fetchFn: typeof fetch = fetch): Promise<WinChance> {
+export async function winChance(base: string, run: number, players: readonly string[], model: Model, fetchFn: typeof fetch = fetch, h2h = false): Promise<WinChance> {
   const query = new URLSearchParams(players.map((p) => ['player', p]));
   query.set('model', model);
+  if (h2h) query.set('h2h', 'true');
   return get<WinChance>(fetchFn, base, `/v1/runs/${run}/winchance?${query}`);
 }
 

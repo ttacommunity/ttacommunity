@@ -127,3 +127,50 @@ func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []stri
 	out.FormatGames = len(seenFormat)
 	return out, nil
 }
+
+// PairwiseRecord summarizes all played games where players[A] and players[B] met.
+type PairwiseRecord struct {
+	A, B   int
+	Games  int
+	ScoreA float64
+}
+
+// PairwiseRecords returns played head-to-head records for every pair among names.
+func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []string) ([]PairwiseRecord, error) {
+	n := len(names)
+	if n < 2 || n > 4 {
+		return nil, nil
+	}
+	ids := make([]int64, n)
+	for i, name := range names {
+		who, err := r.resolve(ctx, run, name)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = who.ID
+	}
+	rows, err := r.pool.Query(ctx, `
+		WITH target AS (
+			SELECT player_id, ord::int AS idx
+			FROM unnest($1::bigint[]) WITH ORDINALITY AS t(player_id, ord)
+		)
+		SELECT t1.idx - 1, t2.idx - 1, count(*)::int,
+			sum(CASE WHEN s1.place < s2.place THEN 1.0
+				WHEN s1.place > s2.place THEN 0.0
+				ELSE 0.5 END)::double precision
+		FROM target t1
+		JOIN target t2 ON t1.idx < t2.idx
+		JOIN seats s1 ON s1.player_id = t1.player_id
+		JOIN seats s2 ON s2.game_id = s1.game_id AND s2.player_id = t2.player_id
+		JOIN games g ON g.game_id = s1.game_id AND g.state = 'played'
+		GROUP BY t1.idx, t2.idx
+		ORDER BY t1.idx, t2.idx`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading pairwise records in run %d: %w", run, err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (PairwiseRecord, error) {
+		var rec PairwiseRecord
+		err := row.Scan(&rec.A, &rec.B, &rec.Games, &rec.ScoreA)
+		return rec, err
+	})
+}

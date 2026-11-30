@@ -36,8 +36,13 @@ export function parseSeatedParam(search: string): boolean {
   return new URLSearchParams(search).get('seated') === '1';
 }
 
-/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players, model toggle and seating. */
-export function winChanceHref(players: readonly string[], recentForm = false, seated = false): string {
+/** parseH2HParam returns true when the query string enables pairwise head-to-head adjustments (h2h=1). */
+export function parseH2HParam(search: string): boolean {
+  return new URLSearchParams(search).get('h2h') === '1';
+}
+
+/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players, model toggle, seating, and H2H toggle. */
+export function winChanceHref(players: readonly string[], recentForm = false, seated = false, h2h = false): string {
   const params = new URLSearchParams();
   for (const p of players) {
     const name = p.trim();
@@ -45,6 +50,7 @@ export function winChanceHref(players: readonly string[], recentForm = false, se
   }
   if (recentForm) params.set('model', 'glicko2_daneo_softer');
   if (seated) params.set('seated', '1');
+  if (h2h) params.set('h2h', '1');
   const qs = params.toString();
   return qs === '' ? '/ratings/winchance/' : `/ratings/winchance/?${qs}`;
 }

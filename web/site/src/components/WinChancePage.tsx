@@ -10,6 +10,7 @@ import {
   formatBand,
   formatChance,
   movePlayer,
+  parseH2HParam,
   parsePlayersParam,
   parseRecentFormParam,
   parseSeatedParam,
@@ -42,17 +43,18 @@ const SEAT_OPTIONS: { value: SeatMode; label: string }[] = [
 export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
   const [players, setPlayers] = useState<string[]>(() => parsePlayersParam(window.location.search));
   const [recentForm, setRecentForm] = useState<boolean>(() => parseRecentFormParam(window.location.search));
+  const [h2h, setH2h] = useState<boolean>(() => parseH2HParam(window.location.search));
   const [seatMode, setSeatMode] = useState<SeatMode>(() => (parseSeatedParam(window.location.search) ? 'ordered' : 'unknown'));
   const [searchOpen, setSearchOpen] = useState(false);
   const [result, setResult] = useState<Load<WinChance> | null>(null);
   const knownPlayers = usePlayerSearch(apiUrl, searchOpen || players.length > 0);
 
   useEffect(() => {
-    const nextUrl = winChanceHref(players, recentForm, seatMode === 'ordered');
+    const nextUrl = winChanceHref(players, recentForm, seatMode === 'ordered', h2h);
     if (window.location.pathname + window.location.search !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [players, recentForm, seatMode]);
+  }, [players, recentForm, seatMode, h2h]);
 
   useEffect(() => {
     if (players.length < 2) {
@@ -61,13 +63,13 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
     }
     let cancelled = false;
     setResult((last) => shownLoad(last, { kind: 'loading' }));
-    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, winChanceModel(recentForm)))).then((load) => {
+    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, winChanceModel(recentForm), fetch, h2h))).then((load) => {
       if (!cancelled) setResult(load);
     });
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, players, recentForm]);
+  }, [apiUrl, players, recentForm, h2h]);
 
   const move = (from: number, to: number) => setPlayers((prev) => movePlayer(prev, from, to));
 
@@ -93,6 +95,19 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
               <p>
                 Each set of ratings has its own fitted place chances, so the table changes with them. More in the{' '}
                 <a href="/ratings/faq/#gold-standard">GlickoD FAQ</a>.
+              </p>
+            </HelpButton>
+            <button type="button" className="btn-antique" aria-pressed={h2h} onClick={() => setH2h(!h2h)}>
+              Include head-to-head
+            </button>
+            <HelpButton label="What including head-to-head does" title="Include head-to-head" id="h2h-help">
+              <p>
+                Adjusts each player&apos;s strength using their past pairwise head-to-head record against the others at the
+                table relative to what Glicko-D expected.
+              </p>
+              <p>
+                Residuals are shrunk toward Glicko-D with a 20-game prior and capped at ±100 rating points per pair, so a
+                handful of games will not override the ratings while long-term matchup patterns still show.
               </p>
             </HelpButton>
             {players.length > 0 && (
@@ -197,6 +212,19 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 Seat offsets applied:{' '}
                 {result.data.seat_offsets.map((o, idx) => `Seat ${idx + 1} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`).join(', ')} rating
                 points.
+              </>
+            )}
+            {result.data.h2h && result.data.h2h_offsets.some((o) => o !== 0) && (
+              <>
+                {' '}
+                Head-to-head adjustments:{' '}
+                {result.data.players
+                  .map((p, idx) => {
+                    const o = result.data.h2h_offsets[idx] ?? 0;
+                    return `${p.name} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`;
+                  })
+                  .join(', ')}{' '}
+                rating points.
               </>
             )}
           </p>

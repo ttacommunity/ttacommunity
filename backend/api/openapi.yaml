@@ -778,6 +778,13 @@ paths:
             allOf:
               - $ref: "#/components/schemas/Model"
             default: glicko2_daneo
+        - name: h2h
+          in: query
+          required: false
+          description: Whether to adjust ratings using shrunk pairwise head-to-head residuals
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Predicted place chances for each player
@@ -11600,7 +11607,7 @@ components:
             $ref: "#/components/schemas/WinChancePlace"
     WinChance:
       type: object
-      required: [run_id, format, model, seat_offsets, players, most_likely_order, history]
+      required: [run_id, format, model, h2h, h2h_offsets, seat_offsets, players, most_likely_order, history]
       properties:
         run_id:
           type: integer
@@ -11611,6 +11618,14 @@ components:
           maximum: 4
         model:
           $ref: "#/components/schemas/Model"
+        h2h:
+          type: boolean
+        h2h_offsets:
+          description: Net pairwise head-to-head rating adjustment applied to each player, in rating points
+          type: array
+          items:
+            type: number
+            format: double
         seat_offsets:
           description: Empirical seat advantage in Glicko rating points, ordered Seat 1..N
           type: array

@@ -95,6 +95,7 @@ type AnalysisReads interface {
 	SeatAnalysis(ctx context.Context, run int64, format int, tier string) ([]store.SeatStatsGroup, error)
 	WinChanceInputs(ctx context.Context, run int64, model string, format int) (store.WinChanceInputs, error)
 	SharedGames(ctx context.Context, run int64, names []string) (store.SharedGames, error)
+	PairwiseRecords(ctx context.Context, run int64, names []string) ([]store.PairwiseRecord, error)
 }
 
 // TournamentReads are tournament.go's reads.

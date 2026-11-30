@@ -167,6 +167,10 @@ func (f *fakeRatings) SharedGames(context.Context, int64, []string) (store.Share
 	return store.SharedGames{}, nil
 }
 
+func (f *fakeRatings) PairwiseRecords(context.Context, int64, []string) ([]store.PairwiseRecord, error) {
+	return nil, nil
+}
+
 func (f *fakeRatings) YearBoard(context.Context, int64, int, string, int) (store.YearBoard, error) {
 	return store.YearBoard{}, nil
 }

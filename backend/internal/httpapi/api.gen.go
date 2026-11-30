@@ -6457,7 +6457,11 @@ type VideoTaggingBy string
 
 // WinChance defines model for WinChance.
 type WinChance struct {
-	Format int `json:"format"`
+	Format int  `json:"format"`
+	H2h    bool `json:"h2h"`
+
+	// H2hOffsets Net pairwise head-to-head rating adjustment applied to each player, in rating points
+	H2hOffsets []float64 `json:"h2h_offsets"`
 
 	// History Actual played games where all selected players met
 	History WinChanceHistory `json:"history"`
@@ -7132,6 +7136,9 @@ type GetWinChanceParams struct {
 
 	// Model Ratings model to use (glicko2_daneo by default, or glicko2_daneo_softer for Season Reset)
 	Model *Model `form:"model,omitempty" json:"model,omitempty"`
+
+	// H2h Whether to adjust ratings using shrunk pairwise head-to-head residuals
+	H2h *bool `form:"h2h,omitempty" json:"h2h,omitempty"`
 }
 
 // GetYearLeaderboardParams defines parameters for GetYearLeaderboard.
@@ -15431,6 +15438,19 @@ func (siw *ServerInterfaceWrapper) GetWinChance(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "model"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "h2h" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "h2h", r.URL.Query(), &params.H2h, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "h2h"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "h2h", Err: err})
 		}
 		return
 	}
