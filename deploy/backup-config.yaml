@@ -51,7 +51,7 @@ spec:
           # its own credentials: load the service account token and the Cloudflare token, rclone the R2 token.
           initContainers:
             - name: export
-              image: ghcr.io/ttacommunity/ttacommunity/load:sha-675231e9@sha256:562a9736ecf97e68c5ef0ea36d25892f1d5cb798f678f9921ae2d9f177c7307d
+              image: ghcr.io/ttacommunity/ttacommunity/load:sha-f8b6998b@sha256:cb6754e427b41484cdb631c4d02247906379486630f9504c8360063cf1d6039c
               args: [backup-config-to, /backup]
               env:
                 - name: BACKUP_AGE_RECIPIENT
