@@ -12,8 +12,10 @@ import {
   movePlayer,
   parsePlayersParam,
   parseRecentFormParam,
+  parseSeatedParam,
   placeLabel,
   playerNote,
+  predictedRows,
   winChanceHref,
   winChanceModel,
 } from '../lib/winchance';
@@ -40,17 +42,17 @@ const SEAT_OPTIONS: { value: SeatMode; label: string }[] = [
 export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
   const [players, setPlayers] = useState<string[]>(() => parsePlayersParam(window.location.search));
   const [recentForm, setRecentForm] = useState<boolean>(() => parseRecentFormParam(window.location.search));
-  const [seatMode, setSeatMode] = useState<SeatMode>('unknown');
+  const [seatMode, setSeatMode] = useState<SeatMode>(() => (parseSeatedParam(window.location.search) ? 'ordered' : 'unknown'));
   const [searchOpen, setSearchOpen] = useState(false);
   const [result, setResult] = useState<Load<WinChance> | null>(null);
   const knownPlayers = usePlayerSearch(apiUrl, searchOpen || players.length > 0);
 
   useEffect(() => {
-    const nextUrl = winChanceHref(players, recentForm);
+    const nextUrl = winChanceHref(players, recentForm, seatMode === 'ordered');
     if (window.location.pathname + window.location.search !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [players, recentForm]);
+  }, [players, recentForm, seatMode]);
 
   useEffect(() => {
     if (players.length < 2) {
@@ -129,11 +131,11 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
       {result?.kind === 'ready' && (
         <Panel
           title={`${result.data.format}-player predicted odds`}
-          subtitle={
-            seatMode === 'ordered'
-              ? "In the turn order set above, with each seat's advantage."
-              : 'Averaged equally across all possible seat orders.'
-          }
+          subtitle={`${
+            seatMode === 'ordered' ? "In the turn order set above, with each seat's advantage" : 'Averaged equally across all possible seat orders'
+          }. Players in their most likely finishing order, which happens exactly ${formatChance(
+            (seatMode === 'ordered' ? result.data.most_likely_order.seats_ordered : result.data.most_likely_order.seats_unknown).chance,
+          )} of the time.`}
           aside={<span className="tag">{result.data.model === 'glicko2_daneo_softer' ? 'Season Reset' : 'Glicko-D'}</span>}
         >
           <ScrollTable label="Predicted odds">
@@ -141,6 +143,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
               <caption>Predicted finishing-place probabilities and ±1 SD uncertainty bands</caption>
               <thead>
                 <tr>
+                  <th scope="col">Predicted</th>
                   {seatMode === 'ordered' && <th scope="col">Seat</th>}
                   <th scope="col">Player</th>
                   <th scope="col" className="num">Rating ± RD</th>
@@ -152,12 +155,13 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 </tr>
               </thead>
               <tbody>
-                {result.data.players.map((p, i) => {
+                {predictedRows(result.data, seatMode).map(({ player: p, seat }, k) => {
                   const places = seatMode === 'ordered' ? p.seats_ordered : p.seats_unknown;
                   const note = playerNote(p, result.data.format);
                   return (
                     <tr key={p.name}>
-                      {seatMode === 'ordered' && <td>{i + 1}</td>}
+                      <td>{placeLabel(k + 1)}</td>
+                      {seatMode === 'ordered' && <td>{seat}</td>}
                       <td>
                         <Flag country={p.country ?? null} /> <PlayerLink name={p.name} /> {note !== null && <span className="tag">{note}</span>}
                       </td>

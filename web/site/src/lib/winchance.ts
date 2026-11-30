@@ -1,4 +1,4 @@
-/** Pure helpers for the Win Chance page: URL state, the model, seat reordering, and probability/uncertainty formatting. */
+/** Pure helpers for the Win Chance page: URL state, the model, seat reordering, the predicted order, and probability/uncertainty formatting. */
 import type { components } from '@ttac/shared/api';
 import type { Model } from '@ttac/shared/ratings';
 
@@ -31,14 +31,20 @@ export function parseRecentFormParam(search: string): boolean {
   return m === 'glicko2_daneo_softer' || params.get('recent') === '1';
 }
 
-/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players and model toggle. */
-export function winChanceHref(players: readonly string[], recentForm = false): string {
+/** parseSeatedParam returns true when the query string asks for the players' seats in the order given (seated=1). */
+export function parseSeatedParam(search: string): boolean {
+  return new URLSearchParams(search).get('seated') === '1';
+}
+
+/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players, model toggle and seating. */
+export function winChanceHref(players: readonly string[], recentForm = false, seated = false): string {
   const params = new URLSearchParams();
   for (const p of players) {
     const name = p.trim();
     if (name !== '') params.append('player', name);
   }
   if (recentForm) params.set('model', 'glicko2_daneo_softer');
+  if (seated) params.set('seated', '1');
   const qs = params.toString();
   return qs === '' ? '/ratings/winchance/' : `/ratings/winchance/?${qs}`;
 }
@@ -89,4 +95,16 @@ export function playerNote(p: Pick<WinChancePlayer, 'source' | 'games' | 'few_ga
   if (p.source === 'all_formats') return `No ${format}P rating — using all-formats`;
   if (p.few_games) return `Few ${format}P games (${p.games})`;
   return null;
+}
+
+/** PredictedRow is a player in the table: who, and the seat they were named in (1 first). */
+export interface PredictedRow {
+  player: WinChancePlayer;
+  seat: number;
+}
+
+/** predictedRows lists the players in their most likely finishing order for the seating mode, each with their seat. */
+export function predictedRows(data: Pick<WinChanceResponse, 'players' | 'most_likely_order'>, mode: 'unknown' | 'ordered'): PredictedRow[] {
+  const order = mode === 'ordered' ? data.most_likely_order.seats_ordered : data.most_likely_order.seats_unknown;
+  return order.players.map((i) => ({ player: data.players[i], seat: i + 1 }));
 }

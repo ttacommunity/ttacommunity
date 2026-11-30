@@ -6463,12 +6463,30 @@ type WinChance struct {
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
 	// (`glicko2_std`), the benchmark. The other models of upstream's site
 	// were retired in 2026-10 and are refused.
-	Model   Model             `json:"model"`
-	Players []WinChancePlayer `json:"players"`
-	RunId   int64             `json:"run_id"`
+	Model Model `json:"model"`
+
+	// MostLikelyOrder The single most likely finishing order, with seats unknown and with seats in the order given
+	MostLikelyOrder WinChanceOrders   `json:"most_likely_order"`
+	Players         []WinChancePlayer `json:"players"`
+	RunId           int64             `json:"run_id"`
 
 	// SeatOffsets Empirical seat advantage in Glicko rating points, ordered Seat 1..N
 	SeatOffsets []float64 `json:"seat_offsets"`
+}
+
+// WinChanceOrder defines model for WinChanceOrder.
+type WinChanceOrder struct {
+	// Chance The chance of exactly this finishing order
+	Chance float64 `json:"chance"`
+
+	// Players Indexes into players, first place first
+	Players []int `json:"players"`
+}
+
+// WinChanceOrders The single most likely finishing order, with seats unknown and with seats in the order given
+type WinChanceOrders struct {
+	SeatsOrdered WinChanceOrder `json:"seats_ordered"`
+	SeatsUnknown WinChanceOrder `json:"seats_unknown"`
 }
 
 // WinChancePlace defines model for WinChancePlace.

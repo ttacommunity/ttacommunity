@@ -48,9 +48,15 @@ type winChanceRefusal string
 
 func (r winChanceRefusal) Error() string { return string(r) }
 
+// unknownPlayer is a name no player in the run has: store.ErrPlayerNotFound, naming it for the bot's reply.
+type unknownPlayer string
+
+func (unknownPlayer) Error() string { return store.ErrPlayerNotFound.Error() }
+func (unknownPlayer) Unwrap() error { return store.ErrPlayerNotFound }
+
 // winChance computes the chances of the players named, in turn order, in published run by model's ratings, the
-// route's and the Discord bot's alike. It returns a winChanceRefusal for a bad table, store.ErrRunNotFound,
-// ErrPlayerNotFound or ErrNoWinChance, or a read error.
+// route's and the Discord bot's alike. It returns a winChanceRefusal for a bad table, store.ErrRunNotFound, an
+// unknownPlayer (store.ErrPlayerNotFound) or ErrNoWinChance, or a read error.
 func (s *server) winChance(ctx context.Context, run int64, names []string, model Model) (WinChance, error) {
 	if len(names) < 2 || len(names) > 4 {
 		return WinChance{}, winChanceRefusal("choose between 2 and 4 players")
@@ -64,6 +70,9 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 			return WinChance{}, winChanceRefusal("player name cannot be empty")
 		}
 		p, err := s.ratings.Player(ctx, run, name)
+		if errors.Is(err, store.ErrPlayerNotFound) {
+			return WinChance{}, unknownPlayer(name)
+		}
 		if err != nil {
 			return WinChance{}, err
 		}
@@ -111,7 +120,8 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 			SeatsOrdered: toWinChancePlaces(table.SeatsOrdered[i].Places),
 		}
 	}
-	return WinChance{RunId: run, Format: format, Model: model, SeatOffsets: offsetPoints, Players: outPlayers}, nil
+	return WinChance{RunId: run, Format: format, Model: model, SeatOffsets: offsetPoints, Players: outPlayers,
+		MostLikelyOrder: WinChanceOrders{SeatsUnknown: toWinChanceOrder(table.LikelyUnknown), SeatsOrdered: toWinChanceOrder(table.LikelyOrdered)}}, nil
 }
 
 func pickWinChanceRating(p store.Player, model string, format int) (rating, rd float64, src WinChanceRatingSource) {
@@ -144,6 +154,10 @@ func toWinChancePlaces(in []winchance.PlaceProb) []WinChancePlace {
 		}
 	}
 	return out
+}
+
+func toWinChanceOrder(o winchance.Order) WinChanceOrder {
+	return WinChanceOrder{Players: o.Players, Chance: round4(o.Chance)}
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }

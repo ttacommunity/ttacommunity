@@ -125,6 +125,14 @@ func TestGetWinChance(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Compute: %v", err)
 		}
+		for name, pair := range map[string][2]WinChanceOrder{
+			"seats unknown": {got.MostLikelyOrder.SeatsUnknown, {Players: want.LikelyUnknown.Players, Chance: round4(want.LikelyUnknown.Chance)}},
+			"seats ordered": {got.MostLikelyOrder.SeatsOrdered, {Players: want.LikelyOrdered.Players, Chance: round4(want.LikelyOrdered.Chance)}},
+		} {
+			if !slices.Equal(pair[0].Players, pair[1].Players) || pair[0].Chance != pair[1].Chance {
+				t.Errorf("most likely order, %s = %+v, want %+v", name, pair[0], pair[1])
+			}
+		}
 		for i, p := range got.Players {
 			for r, place := range p.SeatsOrdered {
 				if w := round4(want.SeatsOrdered[i].Places[r].Chance); place.Chance != w {

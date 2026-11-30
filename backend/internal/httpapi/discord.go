@@ -116,6 +116,8 @@ func (s *server) AnswerDiscordInteraction(ctx context.Context, req AnswerDiscord
 		reply = s.compareReply(ctx, *i)
 	case i.Type == discordCommand && commandName(*i) == "seats":
 		reply = s.seatsReply(ctx, *i)
+	case i.Type == discordCommand && commandName(*i) == "winchance":
+		reply = s.winChanceReply(ctx, *i)
 	case i.Type == discordCommand && commandName(*i) == "upsets":
 		reply = s.upsetsReply(ctx, *i, rows(settings))
 	default:
@@ -297,21 +299,9 @@ func (s *server) rivalsReply(ctx context.Context, i DiscordInteraction, n int) D
 // compareReply shows two to four players' Glicko-D ratings in every format side by side, or tells the asker alone why
 // it cannot.
 func (s *server) compareReply(ctx context.Context, i DiscordInteraction) DiscordReply {
-	var names []string
-	for _, opt := range []string{"player1", "player2", "player3", "player4"} {
-		name := strings.TrimSpace(stringOption(i, opt))
-		if name == "" {
-			continue
-		}
-		for _, seen := range names {
-			if strings.EqualFold(seen, name) {
-				return discordText("Pick different players.", true)
-			}
-		}
-		names = append(names, name)
-	}
-	if len(names) < 2 {
-		return discordText("Give two to four players' names: `/compare <player1> <player2>`", true)
+	names, refusal := tablePlayers(i, "compare")
+	if refusal != nil {
+		return *refusal
 	}
 	run, err := s.ratings.CurrentRun(ctx)
 	if err != nil {
@@ -339,6 +329,79 @@ func (s *server) compareReply(ctx context.Context, i DiscordInteraction) Discord
 		compared = append(compared, c)
 	}
 	return discordText(discordbot.CompareText(compared), !shareOption(i))
+}
+
+// tablePlayers are the two to four names given as player1 to player4, in that order, or the reply refusing them:
+// the same player twice, or fewer than two.
+func tablePlayers(i DiscordInteraction, command string) ([]string, *DiscordReply) {
+	var names []string
+	for _, opt := range []string{"player1", "player2", "player3", "player4"} {
+		name := strings.TrimSpace(stringOption(i, opt))
+		if name == "" {
+			continue
+		}
+		for _, seen := range names {
+			if strings.EqualFold(seen, name) {
+				r := discordText("Pick different players.", true)
+				return nil, &r
+			}
+		}
+		names = append(names, name)
+	}
+	if len(names) < 2 {
+		r := discordText("Give two to four players' names: `/"+command+" <player1> <player2>`", true)
+		return nil, &r
+	}
+	return names, nil
+}
+
+// winChanceReply shows two to four players in their most likely finishing order, each with their chance of every place,
+// as the site's Win Chance page computes them, or tells the asker alone why it cannot.
+func (s *server) winChanceReply(ctx context.Context, i DiscordInteraction) DiscordReply {
+	names, refusal := tablePlayers(i, "winchance")
+	if refusal != nil {
+		return *refusal
+	}
+	for _, name := range names {
+		if playerRefusal(1, name, N0) != "" {
+			return noPlayerReply(name)
+		}
+	}
+	run, err := s.ratings.CurrentRun(ctx)
+	if err != nil {
+		return s.notAnswering(ctx, err)
+	}
+	table, err := s.winChance(ctx, run.ID, names, Glicko2Daneo)
+	var refused winChanceRefusal
+	var unknown unknownPlayer
+	switch {
+	case errors.As(err, &refused):
+		return discordText(strings.ToUpper(string(refused[:1]))+string(refused[1:])+".", true)
+	case errors.As(err, &unknown):
+		return noPlayerReply(string(unknown))
+	case errors.Is(err, store.ErrNoWinChance):
+		return discordText("Win chances are not ready for the current ratings yet: try again after the next update.", true)
+	case err != nil:
+		return s.notAnswering(ctx, err)
+	}
+	seated, _ := option(i, "seated").(bool)
+	order := table.MostLikelyOrder.SeatsUnknown.Players
+	if seated {
+		order = table.MostLikelyOrder.SeatsOrdered.Players
+	}
+	players := make([]discordbot.WinChancer, len(table.Players))
+	for k, p := range table.Players {
+		places := p.SeatsUnknown
+		if seated {
+			places = p.SeatsOrdered
+		}
+		chances := make([]float64, len(places))
+		for j, pl := range places {
+			chances[j] = pl.Chance
+		}
+		players[k] = discordbot.WinChancer{Name: p.Name, Source: string(p.Source), FewGames: p.FewGames, Places: chances}
+	}
+	return discordText(discordbot.WinChanceText(players, order, seated, s.discord.Site()), !shareOption(i))
 }
 
 // seatsReply shows a player's win rate from each seat in rated games, as the site's seat panel does, or tells the

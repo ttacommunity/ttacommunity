@@ -6,6 +6,7 @@ package winchance
 import (
 	"errors"
 	"math"
+	"slices"
 )
 
 const (
@@ -41,6 +42,15 @@ type PlayerResult struct {
 type TableResult struct {
 	SeatsUnknown []PlayerResult
 	SeatsOrdered []PlayerResult
+	// LikelyUnknown and LikelyOrdered are the single most likely finishing order, seats unknown and as given.
+	LikelyUnknown Order
+	LikelyOrdered Order
+}
+
+// Order is a finishing order, players by index from first place, and its chance.
+type Order struct {
+	Players []int
+	Chance  float64
 }
 
 // 5-point Gauss-Hermite quadrature nodes (scaled by sqrt(2)) and weights (divided by sqrt(pi))
@@ -136,17 +146,23 @@ func Compute(players []Player, seatOffsets, exponents []float64) (TableResult, e
 		pTmp[i] = make([]float64, n)
 	}
 
+	orderedOrders := make([]float64, len(perms))
+	unknownOrders := make([]float64, len(perms))
+	oTmp := make([]float64, len(perms))
+
 	var walk func(idx int, weight float64)
 	walk = func(idx int, weight float64) {
 		if idx == n {
 			for i := range n {
 				seatedStrength[i] = baseStrength[i] + offsets[i]
 			}
-			plackettLuce(seatedStrength, lambda, perms, pOrd)
+			plackettLuce(seatedStrength, lambda, perms, pOrd, oTmp)
 			accumulate(orderedMean, orderedM2, pOrd, weight)
+			addScaled(orderedOrders, oTmp, weight)
 
 			if !hasOffsets {
 				accumulate(unknownMean, unknownM2, pOrd, weight)
+				addScaled(unknownOrders, oTmp, weight)
 				return
 			}
 			clearMatrix(pUnk)
@@ -155,7 +171,8 @@ func Compute(players []Player, seatOffsets, exponents []float64) (TableResult, e
 				for i := range n {
 					seatedStrength[i] = baseStrength[i] + offsets[perm[i]]
 				}
-				plackettLuce(seatedStrength, lambda, perms, pTmp)
+				plackettLuce(seatedStrength, lambda, perms, pTmp, oTmp)
+				addScaled(unknownOrders, oTmp, weight*inv)
 				for i := range n {
 					for r := range n {
 						pUnk[i][r] += pTmp[i][r] * inv
@@ -173,9 +190,29 @@ func Compute(players []Player, seatOffsets, exponents []float64) (TableResult, e
 	walk(0, 1.0)
 
 	return TableResult{
-		SeatsUnknown: buildResults(unknownMean, unknownM2),
-		SeatsOrdered: buildResults(orderedMean, orderedM2),
+		SeatsUnknown:  buildResults(unknownMean, unknownM2),
+		SeatsOrdered:  buildResults(orderedMean, orderedM2),
+		LikelyUnknown: likeliest(perms, unknownOrders),
+		LikelyOrdered: likeliest(perms, orderedOrders),
 	}, nil
+}
+
+// addScaled adds w times each of from to sum.
+func addScaled(sum, from []float64, w float64) {
+	for i, v := range from {
+		sum[i] += w * v
+	}
+}
+
+// likeliest is the order of perms with the biggest chance, the first such on a tie.
+func likeliest(perms [][]int, chances []float64) Order {
+	best := 0
+	for i, c := range chances {
+		if c > chances[best] {
+			best = i
+		}
+	}
+	return Order{Players: slices.Clone(perms[best]), Chance: clamp01(chances[best])}
 }
 
 func accumulate(mean, m2, p [][]float64, w float64) {
@@ -226,8 +263,9 @@ func clamp01(v float64) float64 {
 }
 
 // plackettLuce fills out[player][place] with exact finishing-place probabilities for the
-// log-strength vector s, each place's choice among those left sharpened by lambda[place].
-func plackettLuce(s, lambda []float64, perms [][]int, out [][]float64) {
+// log-strength vector s, each place's choice among those left sharpened by lambda[place],
+// and orders[i] with the chance of the finishing order perms[i].
+func plackettLuce(s, lambda []float64, perms [][]int, out [][]float64, orders []float64) {
 	clearMatrix(out)
 	n := len(s)
 	maxS := s[0]
@@ -242,7 +280,7 @@ func plackettLuce(s, lambda []float64, perms [][]int, out [][]float64) {
 			w[k][i] = math.Exp(l * (s[i] - maxS))
 		}
 	}
-	for _, perm := range perms {
+	for pi, perm := range perms {
 		prob := 1.0
 		for r := range lambda {
 			rem := 0.0
@@ -251,6 +289,7 @@ func plackettLuce(s, lambda []float64, perms [][]int, out [][]float64) {
 			}
 			prob *= w[r][perm[r]] / rem
 		}
+		orders[pi] = prob
 		for r, p := range perm {
 			out[p][r] += prob
 		}

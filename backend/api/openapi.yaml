@@ -11600,7 +11600,7 @@ components:
             $ref: "#/components/schemas/WinChancePlace"
     WinChance:
       type: object
-      required: [run_id, format, model, seat_offsets, players]
+      required: [run_id, format, model, seat_offsets, players, most_likely_order]
       properties:
         run_id:
           type: integer
@@ -11621,6 +11621,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WinChancePlayer"
+        most_likely_order:
+          $ref: "#/components/schemas/WinChanceOrders"
+    WinChanceOrders:
+      description: The single most likely finishing order, with seats unknown and with seats in the order given
+      type: object
+      required: [seats_unknown, seats_ordered]
+      properties:
+        seats_unknown:
+          $ref: "#/components/schemas/WinChanceOrder"
+        seats_ordered:
+          $ref: "#/components/schemas/WinChanceOrder"
+    WinChanceOrder:
+      type: object
+      required: [players, chance]
+      properties:
+        players:
+          description: Indexes into players, first place first
+          type: array
+          items:
+            type: integer
+        chance:
+          description: The chance of exactly this finishing order
+          type: number
+          format: double
     SeatAnalysis:
       type: object
       required: [run_id, tier, groups]

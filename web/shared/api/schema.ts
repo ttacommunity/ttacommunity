@@ -7026,6 +7026,21 @@ export interface components {
             /** @description Empirical seat advantage in Glicko rating points, ordered Seat 1..N */
             seat_offsets: number[];
             players: components["schemas"]["WinChancePlayer"][];
+            most_likely_order: components["schemas"]["WinChanceOrders"];
+        };
+        /** @description The single most likely finishing order, with seats unknown and with seats in the order given */
+        WinChanceOrders: {
+            seats_unknown: components["schemas"]["WinChanceOrder"];
+            seats_ordered: components["schemas"]["WinChanceOrder"];
+        };
+        WinChanceOrder: {
+            /** @description Indexes into players, first place first */
+            players: number[];
+            /**
+             * Format: double
+             * @description The chance of exactly this finishing order
+             */
+            chance: number;
         };
         SeatAnalysis: {
             /** Format: int64 */

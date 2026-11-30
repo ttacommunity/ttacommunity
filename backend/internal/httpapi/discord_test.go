@@ -57,6 +57,7 @@ func (f *fakeDiscord) DiscordMember(_ context.Context, discordID string) (store.
 // discordRatings is fakeRatings with players by name and a name search's answer, recording each search's term.
 type discordRatings struct {
 	fakeRatings
+	noWinChance bool
 	players     map[string]store.Player
 	names       []string
 	err         error
@@ -76,6 +77,13 @@ func (r *discordRatings) Player(_ context.Context, _ int64, name string) (store.
 		return p, nil
 	}
 	return store.Player{}, store.ErrPlayerNotFound
+}
+
+func (r *discordRatings) WinChanceInputs(context.Context, int64, string, int) (store.WinChanceInputs, error) {
+	if r.noWinChance {
+		return store.WinChanceInputs{}, store.ErrNoWinChance
+	}
+	return store.WinChanceInputs{}, nil
 }
 
 func (r *discordRatings) PlayerNamesLike(_ context.Context, _ int64, term string, limit int) ([]string, error) {
@@ -542,6 +550,49 @@ func TestCompare(t *testing.T) {
 			}
 			ratings.err = tt.readErr
 			r := discordReply(t, discordDo(ratings, &fakeDiscord{}, discordKey, command("compare", tt.options), slog.New(slog.DiscardHandler)))
+			for _, want := range tt.wantText {
+				wantMessage(t, r, tt.wantPrivate, want)
+			}
+		})
+	}
+}
+
+func TestWinChance(t *testing.T) {
+	players := func(names ...string) string {
+		opts := make([]string, len(names))
+		for i, n := range names {
+			opts[i] = fmt.Sprintf(`{"name":"player%d","type":3,"value":"%s"}`, i+1, n)
+		}
+		return strings.Join(opts, ",")
+	}
+	const shared, seated = `,{"name":"share","type":5,"value":true}`, `,{"name":"seated","type":5,"value":true}`
+	tests := []struct {
+		name        string
+		options     string
+		readErr     error
+		noWinChance bool
+		wantPrivate bool
+		wantText    []string
+	}{
+		{"two players, to the asker alone", players("Rook", "Quill"), nil, false, true, []string{
+			"2-player · seats unknown", "\n1st Quill 90% (2nd 10%)\n", "\n2nd Rook 90% (1st 10%) · no 2-player rating\n",
+			"[View full table](<https://site.example/ratings/winchance/?player=Rook&player=Quill>)"}},
+		{"four players in turn order, shared", players("Quill", "Rook", "Wren", "Finch") + seated + shared, nil, false, false, []string{
+			"4-player · seats in the order given", "player=Finch&seated=1>)"}},
+		{"a name no player has, private though shared", players("Quill", "Nobody") + shared, nil, false, true, []string{"Nobody"}},
+		{"the same player twice", players("Quill", "quill"), nil, false, true, []string{"different players"}},
+		{"one player only", players("Quill"), nil, false, true, []string{"/winchance"}},
+		{"the ratings not answering", players("Quill", "Rook"), errors.New("database is down"), false, true, []string{"try again"}},
+		{"a run from before win chances", players("Quill", "Rook"), nil, true, true, []string{"not ready"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ratings := newDiscordRatings()
+			for _, n := range []string{"Rook", "Wren", "Finch"} {
+				ratings.players[n] = store.Player{Name: n, Ratings: []store.PlayerRating{{Model: "glicko2_daneo", Rating: 1500, RD: 100}}}
+			}
+			ratings.err, ratings.noWinChance = tt.readErr, tt.noWinChance
+			r := discordReply(t, discordDo(ratings, &fakeDiscord{}, discordKey, command("winchance", tt.options), slog.New(slog.DiscardHandler)))
 			for _, want := range tt.wantText {
 				wantMessage(t, r, tt.wantPrivate, want)
 			}

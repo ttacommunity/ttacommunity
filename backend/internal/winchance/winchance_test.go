@@ -2,6 +2,7 @@ package winchance
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -166,4 +167,48 @@ func glickoExpected(a, b Player) float64 {
 	phi := math.Hypot(a.RD/GlickoScale, b.RD/GlickoScale)
 	g := 1.0 / math.Sqrt(1.0+3.0*phi*phi/(math.Pi*math.Pi))
 	return 1.0 / (1.0 + math.Exp(-g*(muA-muB)))
+}
+
+func TestComputeMostLikelyOrder(t *testing.T) {
+	tests := []struct {
+		name          string
+		players       []Player
+		offsets       []float64
+		unknown, seat []int
+	}{
+		{name: "the stronger first", players: []Player{{1900, 30}, {1500, 30}, {1100, 30}}, unknown: []int{0, 1, 2}, seat: []int{0, 1, 2}},
+		{name: "players named weakest first", players: []Player{{1100, 30}, {1500, 30}, {1900, 30}}, unknown: []int{2, 1, 0}, seat: []int{2, 1, 0}},
+		{name: "equal players, the best seat first when seated", players: []Player{{1500, 30}, {1500, 30}, {1500, 30}, {1600, 30}},
+			offsets: []float64{-0.6, 0, 0.6, 0}, unknown: []int{3}, seat: []int{2, 3, 1, 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := Compute(tt.players, tt.offsets, nil)
+			if err != nil {
+				t.Fatalf("Compute: %v", err)
+			}
+			if got := res.LikelyUnknown.Players; !slices.Equal(got[:len(tt.unknown)], tt.unknown) {
+				t.Errorf("most likely order, seats unknown = %v, want it to start %v", got, tt.unknown)
+			}
+			if got := res.LikelyOrdered.Players; !slices.Equal(got, tt.seat) {
+				t.Errorf("most likely order, seated = %v, want %v", got, tt.seat)
+			}
+		})
+	}
+}
+
+func TestComputeMostLikelyOrderIsTheLikeliestOfAll(t *testing.T) {
+	players := []Player{{1720, 60}, {1700, 150}, {1500, 80}, {1480, 300}}
+	res, err := Compute(players, []float64{0.08, 0.03, -0.03, -0.08}, []float64{1, 0.8, 0.55})
+	if err != nil {
+		t.Fatalf("Compute: %v", err)
+	}
+	for _, o := range []Order{res.LikelyUnknown, res.LikelyOrdered} {
+		if o.Chance <= 1.0/24 || o.Chance >= 1 {
+			t.Errorf("most likely order %v has chance %.4f, want more than 1 in 24 and less than 1", o.Players, o.Chance)
+		}
+		if len(o.Players) != 4 {
+			t.Errorf("most likely order = %v, want all 4 players", o.Players)
+		}
+	}
 }
