@@ -163,6 +163,10 @@ func (f *fakeRatings) WinChanceInputs(context.Context, int64, string, int) (stor
 	return store.WinChanceInputs{}, nil
 }
 
+func (f *fakeRatings) SharedGames(context.Context, int64, []string) (store.SharedGames, error) {
+	return store.SharedGames{}, nil
+}
+
 func (f *fakeRatings) YearBoard(context.Context, int64, int, string, int) (store.YearBoard, error) {
 	return store.YearBoard{}, nil
 }

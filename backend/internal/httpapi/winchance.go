@@ -106,6 +106,15 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 	for i, o := range fitted.SeatOffsets {
 		offsetPoints[i] = round1(o * winchance.GlickoScale)
 	}
+	resolvedNames := make([]string, format)
+	for i, p := range players {
+		resolvedNames[i] = p.Name
+	}
+	history, err := s.ratings.SharedGames(ctx, run, resolvedNames)
+	if err != nil {
+		return WinChance{}, err
+	}
+
 	outPlayers := make([]WinChancePlayer, format)
 	for i, p := range players {
 		outPlayers[i] = WinChancePlayer{
@@ -121,7 +130,8 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 		}
 	}
 	return WinChance{RunId: run, Format: format, Model: model, SeatOffsets: offsetPoints, Players: outPlayers,
-		MostLikelyOrder: WinChanceOrders{SeatsUnknown: toWinChanceOrder(table.LikelyUnknown), SeatsOrdered: toWinChanceOrder(table.LikelyOrdered)}}, nil
+		MostLikelyOrder: WinChanceOrders{SeatsUnknown: toWinChanceOrder(table.LikelyUnknown), SeatsOrdered: toWinChanceOrder(table.LikelyOrdered)},
+		History:         toWinChanceHistory(history, resolvedNames)}, nil
 }
 
 func pickWinChanceRating(p store.Player, model string, format int) (rating, rd float64, src WinChanceRatingSource) {
@@ -158,6 +168,22 @@ func toWinChancePlaces(in []winchance.PlaceProb) []WinChancePlace {
 
 func toWinChanceOrder(o winchance.Order) WinChanceOrder {
 	return WinChanceOrder{Players: o.Players, Chance: round4(o.Chance)}
+}
+
+func toWinChanceHistory(h store.SharedGames, names []string) WinChanceHistory {
+	players := make([]WinChanceHistoryPlayer, len(names))
+	for i, name := range names {
+		if i < len(h.Players) {
+			places := h.Players[i].Places
+			if len(places) != len(names) {
+				places = make([]int, len(names))
+			}
+			players[i] = WinChanceHistoryPlayer{Name: name, Games: h.Players[i].Games, Places: places}
+		} else {
+			players[i] = WinChanceHistoryPlayer{Name: name, Places: make([]int, len(names))}
+		}
+	}
+	return WinChanceHistory{FormatGames: h.FormatGames, TotalGames: h.TotalGames, Players: players}
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }

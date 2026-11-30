@@ -202,6 +202,64 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
           </p>
         </Panel>
       )}
+
+      {result?.kind === 'ready' && (
+        <Panel
+          title="Actual shared games"
+          subtitle={
+            result.data.history.format_games === 0
+              ? result.data.history.total_games > 0
+                ? `No ${result.data.format}-player games with only these players, though all met in ${result.data.history.total_games} larger-table game${result.data.history.total_games === 1 ? '' : 's'}.`
+                : 'No played games on record where all selected players met together.'
+              : `${result.data.history.format_games} ${result.data.format}-player game${result.data.history.format_games === 1 ? '' : 's'} with all selected players${
+                  result.data.history.total_games > result.data.history.format_games
+                    ? ` (+ ${result.data.history.total_games - result.data.history.format_games} in larger tables)`
+                    : ''
+                }.`
+          }
+          aside={<span className="tag">{result.data.history.format_games} games</span>}
+        >
+          {result.data.history.format_games > 0 && (
+            <ScrollTable label="Actual shared games">
+              <table className="leaderboard-table">
+                <caption>Actual finishing places across played {result.data.format}-player games with all selected players</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Player</th>
+                    <th scope="col" className="num">Games</th>
+                    {Array.from({ length: result.data.format }, (_, idx) => (
+                      <th key={idx} scope="col" className="num">
+                        {placeLabel(idx + 1)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.data.history.players.map((hp) => {
+                    const meta = result.data.players.find((p) => p.name === hp.name);
+                    return (
+                      <tr key={hp.name}>
+                        <td>
+                          <Flag country={meta?.country ?? null} /> <PlayerLink name={hp.name} />
+                        </td>
+                        <td className="num">{hp.games}</td>
+                        {hp.places.map((count, idx) => (
+                          <td key={idx} className="num">
+                            {count}
+                            {hp.games > 0 && (
+                              <span className="winchance-band muted">{formatChance(count / hp.games)}</span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </ScrollTable>
+          )}
+        </Panel>
+      )}
     </div>
   );
 }

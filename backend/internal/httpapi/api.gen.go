@@ -6459,6 +6459,9 @@ type VideoTaggingBy string
 type WinChance struct {
 	Format int `json:"format"`
 
+	// History Actual played games where all selected players met
+	History WinChanceHistory `json:"history"`
+
 	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
 	// (`glicko2_std`), the benchmark. The other models of upstream's site
@@ -6472,6 +6475,25 @@ type WinChance struct {
 
 	// SeatOffsets Empirical seat advantage in Glicko rating points, ordered Seat 1..N
 	SeatOffsets []float64 `json:"seat_offsets"`
+}
+
+// WinChanceHistory Actual played games where all selected players met
+type WinChanceHistory struct {
+	// FormatGames Played games of this exact player count where all selected players met
+	FormatGames int                      `json:"format_games"`
+	Players     []WinChanceHistoryPlayer `json:"players"`
+
+	// TotalGames Played games of any player count where all selected players met
+	TotalGames int `json:"total_games"`
+}
+
+// WinChanceHistoryPlayer defines model for WinChanceHistoryPlayer.
+type WinChanceHistoryPlayer struct {
+	Games int    `json:"games"`
+	Name  string `json:"name"`
+
+	// Places Count of 1st..Nth finishes in format_games
+	Places []int `json:"places"`
 }
 
 // WinChanceOrder defines model for WinChanceOrder.

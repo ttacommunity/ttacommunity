@@ -7027,6 +7027,21 @@ export interface components {
             seat_offsets: number[];
             players: components["schemas"]["WinChancePlayer"][];
             most_likely_order: components["schemas"]["WinChanceOrders"];
+            history: components["schemas"]["WinChanceHistory"];
+        };
+        /** @description Actual played games where all selected players met */
+        WinChanceHistory: {
+            /** @description Played games of this exact player count where all selected players met */
+            format_games: number;
+            /** @description Played games of any player count where all selected players met */
+            total_games: number;
+            players: components["schemas"]["WinChanceHistoryPlayer"][];
+        };
+        WinChanceHistoryPlayer: {
+            name: string;
+            games: number;
+            /** @description Count of 1st..Nth finishes in format_games */
+            places: number[];
         };
         /** @description The single most likely finishing order, with seats unknown and with seats in the order given */
         WinChanceOrders: {

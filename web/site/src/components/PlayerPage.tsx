@@ -544,10 +544,18 @@ function Rivals({
                 <td>
                   <strong className={r.win_rate >= 50 ? 'rival-rate good' : 'rival-rate bad'}>{r.win_rate.toFixed(1)}%</strong>
                 </td>
-                <td>
+                <td className="rival-actions">
                   <button type="button" className="btn-antique btn-compact" onClick={(e) => setVersus({ other: r.name, opener: e.currentTarget })}>
                     <span aria-hidden="true">⚔️</span> Compare
                   </button>
+                  {state.kind === 'ready' && (
+                    <a
+                      href={`/ratings/winchance/?player=${encodeURIComponent(state.data.name)}&player=${encodeURIComponent(r.name)}`}
+                      className="btn-antique btn-compact"
+                    >
+                      <span aria-hidden="true">🎲</span> Odds
+                    </a>
+                  )}
                 </td>
               </tr>
             ))}

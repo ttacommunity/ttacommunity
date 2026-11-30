@@ -20,6 +20,7 @@ type winChanceRatingsStub struct {
 	readsOnly
 	players map[string]store.Player
 	inputs  map[string]store.WinChanceInputs
+	history store.SharedGames
 }
 
 func (s *winChanceRatingsStub) Player(_ context.Context, run int64, name string) (store.Player, error) {
@@ -42,6 +43,20 @@ func (s *winChanceRatingsStub) WinChanceInputs(_ context.Context, run int64, mod
 		return store.WinChanceInputs{}, store.ErrNoWinChance
 	}
 	return in, nil
+}
+
+func (s *winChanceRatingsStub) SharedGames(_ context.Context, run int64, names []string) (store.SharedGames, error) {
+	if run != 7 {
+		return store.SharedGames{}, store.ErrRunNotFound
+	}
+	if s.history.FormatGames > 0 || s.history.TotalGames > 0 {
+		return s.history, nil
+	}
+	players := make([]store.SharedPlayerStats, len(names))
+	for i, n := range names {
+		players[i] = store.SharedPlayerStats{Name: n, Places: make([]int, len(names))}
+	}
+	return store.SharedGames{Players: players}, nil
 }
 
 func TestGetWinChance(t *testing.T) {
@@ -75,6 +90,14 @@ func TestGetWinChance(t *testing.T) {
 			"glicko2_daneo_softer 2": {SeatOffsets: []float64{0.08, -0.08}},
 			"glicko2_daneo 3":        {SeatOffsets: []float64{0.05, 0, -0.05}, Exponents: []float64{1.2, 0.5}},
 		},
+		history: store.SharedGames{
+			FormatGames: 5,
+			TotalGames:  7,
+			Players: []store.SharedPlayerStats{
+				{Name: "Alice", Games: 5, Places: []int{3, 2}},
+				{Name: "Bob", Games: 5, Places: []int{2, 3}},
+			},
+		},
 	}
 
 	mux := NewMux(stub, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond))
@@ -103,6 +126,9 @@ func TestGetWinChance(t *testing.T) {
 		}
 		if got.Players[0].SeatsUnknown[0].Sd <= 0 {
 			t.Fatalf("expected positive SD, got %v", got.Players[0].SeatsUnknown[0].Sd)
+		}
+		if got.History.FormatGames != 5 || got.History.TotalGames != 7 || got.History.Players[0].Places[0] != 3 {
+			t.Fatalf("unexpected history: %+v", got.History)
 		}
 		if want := []float64{13.9, -13.9}; !slices.Equal(got.SeatOffsets, want) {
 			t.Errorf("seat_offsets = %v, want %v rating points", got.SeatOffsets, want)
