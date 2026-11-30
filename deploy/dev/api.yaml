@@ -64,7 +64,7 @@ spec:
       # Applies the ratings migrations to ratings_dev before the api starts, as its owner (goose's lock serialises pods).
       initContainers:
         - name: migrate
-          image: ghcr.io/ttacommunity/ttacommunity/api:sha-db03475c@sha256:6b7369e02171c74c6ee91dbdfa7201461166e047b221abbcfa84201a6b1e674a
+          image: ghcr.io/ttacommunity/ttacommunity/api:sha-675231e9@sha256:d5a9b9a3470885cf46536abe9ed6a2f2d025657dcfe8156c87dc4ed32a948a8f
           args: [-migrate]
           env:
             - name: RATINGS_DATABASE_URL
@@ -85,7 +85,7 @@ spec:
               drop: [ALL]
       containers:
         - name: api
-          image: ghcr.io/ttacommunity/ttacommunity/api:sha-db03475c@sha256:6b7369e02171c74c6ee91dbdfa7201461166e047b221abbcfa84201a6b1e674a
+          image: ghcr.io/ttacommunity/ttacommunity/api:sha-675231e9@sha256:d5a9b9a3470885cf46536abe9ed6a2f2d025657dcfe8156c87dc4ed32a948a8f
           ports:
             - name: http
               containerPort: 8080
