@@ -371,7 +371,7 @@ func (s *server) winChanceReply(ctx context.Context, i DiscordInteraction) Disco
 	if err != nil {
 		return s.notAnswering(ctx, err)
 	}
-	table, err := s.winChance(ctx, run.ID, names, Glicko2Daneo)
+	table, err := s.winChance(ctx, run.ID, names, Glicko2Daneo, false)
 	var refused winChanceRefusal
 	var unknown unknownPlayer
 	switch {

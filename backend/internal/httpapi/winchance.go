@@ -29,7 +29,8 @@ func (s *server) GetWinChance(ctx context.Context, req GetWinChanceRequestObject
 			return GetWinChance400JSONResponse{badRequestBody("bad parameter: model")}, nil
 		}
 	}
-	table, err := s.winChance(ctx, req.Run, req.Params.Player, model)
+	h2h := req.Params.H2h != nil && *req.Params.H2h
+	table, err := s.winChance(ctx, req.Run, req.Params.Player, model, h2h)
 	var refused winChanceRefusal
 	if errors.As(err, &refused) {
 		return GetWinChance400JSONResponse{badRequestBody(string(refused))}, nil
@@ -57,7 +58,7 @@ func (unknownPlayer) Unwrap() error { return store.ErrPlayerNotFound }
 // winChance computes the chances of the players named, in turn order, in published run by model's ratings, the
 // route's and the Discord bot's alike. It returns a winChanceRefusal for a bad table, store.ErrRunNotFound, an
 // unknownPlayer (store.ErrPlayerNotFound) or ErrNoWinChance, or a read error.
-func (s *server) winChance(ctx context.Context, run int64, names []string, model Model) (WinChance, error) {
+func (s *server) winChance(ctx context.Context, run int64, names []string, model Model, h2h bool) (WinChance, error) {
 	if len(names) < 2 || len(names) > 4 {
 		return WinChance{}, winChanceRefusal("choose between 2 and 4 players")
 	}
@@ -97,6 +98,22 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 		sources[i] = src
 		games[i] = p.Games[format]
 	}
+	resolvedNames := make([]string, format)
+	for i, p := range players {
+		resolvedNames[i] = p.Name
+	}
+	h2hOffsets := make([]float64, format)
+	if h2h {
+		recs, err := s.ratings.PairwiseRecords(ctx, run, resolvedNames)
+		if err != nil {
+			return WinChance{}, err
+		}
+		pairInputs := make([]winchance.PairwiseRecord, len(recs))
+		for i, r := range recs {
+			pairInputs[i] = winchance.PairwiseRecord{A: r.A, B: r.B, Games: r.Games, ScoreA: r.ScoreA}
+		}
+		inputs, h2hOffsets = winchance.ApplyPairwiseOffsets(inputs, pairInputs)
+	}
 	table, err := winchance.Compute(inputs, fitted.SeatOffsets, fitted.Exponents)
 	if err != nil {
 		return WinChance{}, fmt.Errorf("computing run %d's win chances: %w", run, err)
@@ -106,6 +123,15 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 	for i, o := range fitted.SeatOffsets {
 		offsetPoints[i] = round1(o * winchance.GlickoScale)
 	}
+	h2hPoints := make([]float64, format)
+	for i, o := range h2hOffsets {
+		h2hPoints[i] = round1(o)
+	}
+	history, err := s.ratings.SharedGames(ctx, run, resolvedNames)
+	if err != nil {
+		return WinChance{}, err
+	}
+
 	outPlayers := make([]WinChancePlayer, format)
 	for i, p := range players {
 		outPlayers[i] = WinChancePlayer{
@@ -120,8 +146,9 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 			SeatsOrdered: toWinChancePlaces(table.SeatsOrdered[i].Places),
 		}
 	}
-	return WinChance{RunId: run, Format: format, Model: model, SeatOffsets: offsetPoints, Players: outPlayers,
-		MostLikelyOrder: WinChanceOrders{SeatsUnknown: toWinChanceOrder(table.LikelyUnknown), SeatsOrdered: toWinChanceOrder(table.LikelyOrdered)}}, nil
+	return WinChance{RunId: run, Format: format, Model: model, H2h: h2h, H2hOffsets: h2hPoints, SeatOffsets: offsetPoints, Players: outPlayers,
+		MostLikelyOrder: WinChanceOrders{SeatsUnknown: toWinChanceOrder(table.LikelyUnknown), SeatsOrdered: toWinChanceOrder(table.LikelyOrdered)},
+		History:         toWinChanceHistory(history, resolvedNames)}, nil
 }
 
 func pickWinChanceRating(p store.Player, model string, format int) (rating, rd float64, src WinChanceRatingSource) {
@@ -158,6 +185,22 @@ func toWinChancePlaces(in []winchance.PlaceProb) []WinChancePlace {
 
 func toWinChanceOrder(o winchance.Order) WinChanceOrder {
 	return WinChanceOrder{Players: o.Players, Chance: round4(o.Chance)}
+}
+
+func toWinChanceHistory(h store.SharedGames, names []string) WinChanceHistory {
+	players := make([]WinChanceHistoryPlayer, len(names))
+	for i, name := range names {
+		if i < len(h.Players) {
+			places := h.Players[i].Places
+			if len(places) != len(names) {
+				places = make([]int, len(names))
+			}
+			players[i] = WinChanceHistoryPlayer{Name: name, Games: h.Players[i].Games, Places: places}
+		} else {
+			players[i] = WinChanceHistoryPlayer{Name: name, Places: make([]int, len(names))}
+		}
+	}
+	return WinChanceHistory{FormatGames: h.FormatGames, TotalGames: h.TotalGames, Players: players}
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }

@@ -212,3 +212,26 @@ func TestComputeMostLikelyOrderIsTheLikeliestOfAll(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyPairwiseOffsets(t *testing.T) {
+	base := []Player{{1600, 60}, {1600, 60}, {1600, 60}}
+
+	// Equal observed vs expected (50%) yields zero adjustment.
+	adj, offs := ApplyPairwiseOffsets(base, []PairwiseRecord{{A: 0, B: 1, Games: 20, ScoreA: 10}})
+	if offs[0] != 0 || offs[1] != 0 || adj[0].Rating != 1600 {
+		t.Fatalf("expected zero adjustment when observed == expected, got %v", offs)
+	}
+
+	// Small sample (3-0) gives a modest positive nudge, much smaller than large sample (30-0).
+	_, smallOffs := ApplyPairwiseOffsets(base[:2], []PairwiseRecord{{A: 0, B: 1, Games: 3, ScoreA: 3}})
+	_, largeOffs := ApplyPairwiseOffsets(base[:2], []PairwiseRecord{{A: 0, B: 1, Games: 30, ScoreA: 30}})
+	if smallOffs[0] <= 0 || smallOffs[0] >= largeOffs[0] {
+		t.Fatalf("expected 0 < small (%v) < large (%v)", smallOffs[0], largeOffs[0])
+	}
+	if math.Abs(smallOffs[0]+smallOffs[1]) > 1e-9 {
+		t.Fatalf("expected zero-sum offsets, got %v", smallOffs)
+	}
+	if largeOffs[0] > MaxH2HPairRatingOffset+1e-9 {
+		t.Fatalf("expected cap at %.1f, got %v", MaxH2HPairRatingOffset, largeOffs[0])
+	}
+}

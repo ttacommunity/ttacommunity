@@ -49,7 +49,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: movies
-              image: ghcr.io/ttacommunity/ttacommunity/load:sha-db03475c@sha256:d19c63d62584f49e4c1fc0d194e936c56c86875d3d52ff17729388401767bb62
+              image: ghcr.io/ttacommunity/ttacommunity/load:sha-f8b6998b@sha256:cb6754e427b41484cdb631c4d02247906379486630f9504c8360063cf1d6039c
               args: [movies]
               env:
                 - name: RATINGS_ADMIN_DATABASE_URL

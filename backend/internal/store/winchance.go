@@ -42,3 +42,135 @@ func (r *RatingsReader) WinChanceInputs(ctx context.Context, run int64, model st
 	}
 	return in, nil
 }
+
+// SharedGames summarizes played games where all selected players appeared together.
+type SharedGames struct {
+	FormatGames int
+	TotalGames  int
+	Players     []SharedPlayerStats
+}
+
+// SharedPlayerStats holds one player's place counts in FormatGames shared games.
+type SharedPlayerStats struct {
+	Name   string
+	Games  int
+	Places []int
+}
+
+// SharedGames returns the actual played-game counts and per-place finishes where all named
+// players met, in the same order as names.
+func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []string) (SharedGames, error) {
+	n := len(names)
+	out := SharedGames{Players: make([]SharedPlayerStats, n)}
+	if n < 2 || n > 4 {
+		return out, nil
+	}
+	ids := make([]int64, n)
+	for i, name := range names {
+		who, err := r.resolve(ctx, run, name)
+		if err != nil {
+			return SharedGames{}, err
+		}
+		ids[i] = who.ID
+		out.Players[i] = SharedPlayerStats{
+			Name:   who.Name,
+			Places: make([]int, n),
+		}
+	}
+
+	rows, err := r.pool.Query(ctx, `
+		WITH target AS (
+			SELECT player_id, ord::int AS idx
+			FROM unnest($1::bigint[]) WITH ORDINALITY AS t(player_id, ord)
+		),
+		shared AS (
+			SELECT s.game_id
+			FROM seats s
+			JOIN target t ON t.player_id = s.player_id
+			JOIN games g ON g.game_id = s.game_id AND g.state = 'played'
+			GROUP BY s.game_id
+			HAVING count(DISTINCT s.player_id) = $2
+		),
+		sized AS (
+			SELECT sh.game_id,
+				(SELECT count(*)::int FROM seats c WHERE c.game_id = sh.game_id) AS table_size
+			FROM shared sh
+		)
+		SELECT sz.game_id, sz.table_size, t.idx, s.place
+		FROM sized sz
+		JOIN seats s ON s.game_id = sz.game_id
+		JOIN target t ON t.player_id = s.player_id`, ids, n)
+	if err != nil {
+		return SharedGames{}, fmt.Errorf("reading shared games in run %d: %w", run, err)
+	}
+	seenAll := map[int64]bool{}
+	seenFormat := map[int64]bool{}
+	var gameID int64
+	var tableSize, idx, place int
+	_, err = pgx.ForEachRow(rows, []any{&gameID, &tableSize, &idx, &place}, func() error {
+		seenAll[gameID] = true
+		if tableSize != n || idx < 1 || idx > n {
+			return nil
+		}
+		seenFormat[gameID] = true
+		p := &out.Players[idx-1]
+		p.Games++
+		if place >= 1 && place <= n {
+			p.Places[place-1]++
+		}
+		return nil
+	})
+	if err != nil {
+		return SharedGames{}, fmt.Errorf("reading shared games in run %d: %w", run, err)
+	}
+	out.TotalGames = len(seenAll)
+	out.FormatGames = len(seenFormat)
+	return out, nil
+}
+
+// PairwiseRecord summarizes all played games where players[A] and players[B] met.
+type PairwiseRecord struct {
+	A, B   int
+	Games  int
+	ScoreA float64
+}
+
+// PairwiseRecords returns played head-to-head records for every pair among names.
+func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []string) ([]PairwiseRecord, error) {
+	n := len(names)
+	if n < 2 || n > 4 {
+		return nil, nil
+	}
+	ids := make([]int64, n)
+	for i, name := range names {
+		who, err := r.resolve(ctx, run, name)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = who.ID
+	}
+	rows, err := r.pool.Query(ctx, `
+		WITH target AS (
+			SELECT player_id, ord::int AS idx
+			FROM unnest($1::bigint[]) WITH ORDINALITY AS t(player_id, ord)
+		)
+		SELECT t1.idx - 1, t2.idx - 1, count(*)::int,
+			sum(CASE WHEN s1.place < s2.place THEN 1.0
+				WHEN s1.place > s2.place THEN 0.0
+				ELSE 0.5 END)::double precision
+		FROM target t1
+		JOIN target t2 ON t1.idx < t2.idx
+		JOIN seats s1 ON s1.player_id = t1.player_id
+		JOIN seats s2 ON s2.game_id = s1.game_id AND s2.player_id = t2.player_id
+		JOIN games g ON g.game_id = s1.game_id AND g.state = 'played'
+		GROUP BY t1.idx, t2.idx
+		ORDER BY t1.idx, t2.idx`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading pairwise records in run %d: %w", run, err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (PairwiseRecord, error) {
+		var rec PairwiseRecord
+		err := row.Scan(&rec.A, &rec.B, &rec.Games, &rec.ScoreA)
+		return rec, err
+	})
+}

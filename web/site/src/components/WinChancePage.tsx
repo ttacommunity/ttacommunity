@@ -10,6 +10,7 @@ import {
   formatBand,
   formatChance,
   movePlayer,
+  parseH2HParam,
   parsePlayersParam,
   parseRecentFormParam,
   parseSeatedParam,
@@ -42,17 +43,18 @@ const SEAT_OPTIONS: { value: SeatMode; label: string }[] = [
 export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
   const [players, setPlayers] = useState<string[]>(() => parsePlayersParam(window.location.search));
   const [recentForm, setRecentForm] = useState<boolean>(() => parseRecentFormParam(window.location.search));
+  const [h2h, setH2h] = useState<boolean>(() => parseH2HParam(window.location.search));
   const [seatMode, setSeatMode] = useState<SeatMode>(() => (parseSeatedParam(window.location.search) ? 'ordered' : 'unknown'));
   const [searchOpen, setSearchOpen] = useState(false);
   const [result, setResult] = useState<Load<WinChance> | null>(null);
   const knownPlayers = usePlayerSearch(apiUrl, searchOpen || players.length > 0);
 
   useEffect(() => {
-    const nextUrl = winChanceHref(players, recentForm, seatMode === 'ordered');
+    const nextUrl = winChanceHref(players, recentForm, seatMode === 'ordered', h2h);
     if (window.location.pathname + window.location.search !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [players, recentForm, seatMode]);
+  }, [players, recentForm, seatMode, h2h]);
 
   useEffect(() => {
     if (players.length < 2) {
@@ -61,13 +63,13 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
     }
     let cancelled = false;
     setResult((last) => shownLoad(last, { kind: 'loading' }));
-    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, winChanceModel(recentForm)))).then((load) => {
+    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, winChanceModel(recentForm), fetch, h2h))).then((load) => {
       if (!cancelled) setResult(load);
     });
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, players, recentForm]);
+  }, [apiUrl, players, recentForm, h2h]);
 
   const move = (from: number, to: number) => setPlayers((prev) => movePlayer(prev, from, to));
 
@@ -93,6 +95,19 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
               <p>
                 Each set of ratings has its own fitted place chances, so the table changes with them. More in the{' '}
                 <a href="/ratings/faq/#gold-standard">GlickoD FAQ</a>.
+              </p>
+            </HelpButton>
+            <button type="button" className="btn-antique" aria-pressed={h2h} onClick={() => setH2h(!h2h)}>
+              Include head-to-head
+            </button>
+            <HelpButton label="What including head-to-head does" title="Include head-to-head" id="h2h-help">
+              <p>
+                Adjusts each player&apos;s strength using their past pairwise head-to-head record against the others at the
+                table relative to what Glicko-D expected.
+              </p>
+              <p>
+                Residuals are shrunk toward Glicko-D with a 20-game prior and capped at ±100 rating points per pair, so a
+                handful of games will not override the ratings while long-term matchup patterns still show.
               </p>
             </HelpButton>
             {players.length > 0 && (
@@ -199,7 +214,78 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 points.
               </>
             )}
+            {result.data.h2h && result.data.h2h_offsets.some((o) => o !== 0) && (
+              <>
+                {' '}
+                Head-to-head adjustments:{' '}
+                {result.data.players
+                  .map((p, idx) => {
+                    const o = result.data.h2h_offsets[idx] ?? 0;
+                    return `${p.name} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`;
+                  })
+                  .join(', ')}{' '}
+                rating points.
+              </>
+            )}
           </p>
+        </Panel>
+      )}
+
+      {result?.kind === 'ready' && (
+        <Panel
+          title="Actual shared games"
+          subtitle={
+            result.data.history.format_games === 0
+              ? result.data.history.total_games > 0
+                ? `No ${result.data.format}-player games with only these players, though all met in ${result.data.history.total_games} larger-table game${result.data.history.total_games === 1 ? '' : 's'}.`
+                : 'No played games on record where all selected players met together.'
+              : `${result.data.history.format_games} ${result.data.format}-player game${result.data.history.format_games === 1 ? '' : 's'} with all selected players${
+                  result.data.history.total_games > result.data.history.format_games
+                    ? ` (+ ${result.data.history.total_games - result.data.history.format_games} in larger tables)`
+                    : ''
+                }.`
+          }
+          aside={<span className="tag">{result.data.history.format_games} games</span>}
+        >
+          {result.data.history.format_games > 0 && (
+            <ScrollTable label="Actual shared games">
+              <table className="leaderboard-table">
+                <caption>Actual finishing places across played {result.data.format}-player games with all selected players</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Player</th>
+                    <th scope="col" className="num">Games</th>
+                    {Array.from({ length: result.data.format }, (_, idx) => (
+                      <th key={idx} scope="col" className="num">
+                        {placeLabel(idx + 1)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.data.history.players.map((hp) => {
+                    const meta = result.data.players.find((p) => p.name === hp.name);
+                    return (
+                      <tr key={hp.name}>
+                        <td>
+                          <Flag country={meta?.country ?? null} /> <PlayerLink name={hp.name} />
+                        </td>
+                        <td className="num">{hp.games}</td>
+                        {hp.places.map((count, idx) => (
+                          <td key={idx} className="num">
+                            {count}
+                            {hp.games > 0 && (
+                              <span className="winchance-band muted">{formatChance(count / hp.games)}</span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </ScrollTable>
+          )}
         </Panel>
       )}
     </div>

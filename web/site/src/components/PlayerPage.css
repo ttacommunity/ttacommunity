@@ -389,3 +389,9 @@
   position: relative;
   width: 100%;
 }
+
+.rival-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

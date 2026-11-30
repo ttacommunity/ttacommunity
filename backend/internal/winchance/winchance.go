@@ -319,3 +319,84 @@ func permutations(n int) [][]int {
 	gen(0)
 	return res
 }
+
+const (
+	// H2HPriorGames is the Bayesian prior weight (in virtual games) anchoring pairwise H2H
+	// adjustments to the Glicko-D expectation.
+	H2HPriorGames = 20.0
+	// MaxH2HPairRatingOffset caps a single pairwise H2H adjustment in rating points.
+	MaxH2HPairRatingOffset = 100.0
+)
+
+// PairwiseRecord summarizes all played head-to-head meetings between players[A] and players[B].
+type PairwiseRecord struct {
+	A, B   int
+	Games  int
+	ScoreA float64
+}
+
+// ApplyPairwiseOffsets returns a copy of players whose ratings are nudged by their shrunk,
+// capped pairwise H2H residuals (observed score minus Glicko expected score) and the net
+// offset applied to each player in rating points.
+func ApplyPairwiseOffsets(players []Player, records []PairwiseRecord) ([]Player, []float64) {
+	n := len(players)
+	adjusted := slices.Clone(players)
+	offsets := make([]float64, n)
+	if n < 2 || len(records) == 0 {
+		return adjusted, offsets
+	}
+
+	sum := make([]float64, n)
+	for _, rec := range records {
+		if rec.Games <= 0 || rec.A < 0 || rec.B < 0 || rec.A >= n || rec.B >= n || rec.A == rec.B {
+			continue
+		}
+		a, b := players[rec.A], players[rec.B]
+		muA := (a.Rating - DefaultRating) / GlickoScale
+		muB := (b.Rating - DefaultRating) / GlickoScale
+		phi := math.Hypot(max(a.RD, 0)/GlickoScale, max(b.RD, 0)/GlickoScale)
+		g := 1.0 / math.Sqrt(1.0+3.0*phi*phi/(math.Pi*math.Pi))
+		expected := 1.0 / (1.0 + math.Exp(-g*(muA-muB)))
+
+		observed := clamp01(rec.ScoreA / float64(rec.Games))
+		weight := float64(rec.Games) / (float64(rec.Games) + H2HPriorGames)
+		adjProb := clampProb(expected + weight*(observed-expected))
+
+		deltaMu := (logit(adjProb) - logit(clampProb(expected))) / g
+		deltaPts := clampAbs(deltaMu*GlickoScale, MaxH2HPairRatingOffset)
+		sum[rec.A] += deltaPts
+		sum[rec.B] -= deltaPts
+	}
+
+	denom := float64(n - 1)
+	for i := range adjusted {
+		offsets[i] = sum[i] / denom
+		adjusted[i].Rating += offsets[i]
+	}
+	return adjusted, offsets
+}
+
+func clampProb(p float64) float64 {
+	const eps = 1e-4
+	if p < eps {
+		return eps
+	}
+	if p > 1-eps {
+		return 1 - eps
+	}
+	return p
+}
+
+func logit(p float64) float64 {
+	return math.Log(p / (1 - p))
+}
+
+func clampAbs(v, limit float64) float64 {
+	if v > limit {
+		return limit
+	}
+	if v < -limit {
+		return -limit
+	}
+	return v
+}

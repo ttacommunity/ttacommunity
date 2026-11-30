@@ -86,6 +86,14 @@ func (r *discordRatings) WinChanceInputs(context.Context, int64, string, int) (s
 	return store.WinChanceInputs{}, nil
 }
 
+func (r *discordRatings) SharedGames(context.Context, int64, []string) (store.SharedGames, error) {
+	return store.SharedGames{}, nil
+}
+
+func (r *discordRatings) PairwiseRecords(context.Context, int64, []string) ([]store.PairwiseRecord, error) {
+	return nil, nil
+}
+
 func (r *discordRatings) PlayerNamesLike(_ context.Context, _ int64, term string, limit int) ([]string, error) {
 	r.calls++
 	r.searched = append(r.searched, term)

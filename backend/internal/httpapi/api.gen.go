@@ -6457,7 +6457,14 @@ type VideoTaggingBy string
 
 // WinChance defines model for WinChance.
 type WinChance struct {
-	Format int `json:"format"`
+	Format int  `json:"format"`
+	H2h    bool `json:"h2h"`
+
+	// H2hOffsets Net pairwise head-to-head rating adjustment applied to each player, in rating points
+	H2hOffsets []float64 `json:"h2h_offsets"`
+
+	// History Actual played games where all selected players met
+	History WinChanceHistory `json:"history"`
 
 	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
@@ -6472,6 +6479,25 @@ type WinChance struct {
 
 	// SeatOffsets Empirical seat advantage in Glicko rating points, ordered Seat 1..N
 	SeatOffsets []float64 `json:"seat_offsets"`
+}
+
+// WinChanceHistory Actual played games where all selected players met
+type WinChanceHistory struct {
+	// FormatGames Played games of this exact player count where all selected players met
+	FormatGames int                      `json:"format_games"`
+	Players     []WinChanceHistoryPlayer `json:"players"`
+
+	// TotalGames Played games of any player count where all selected players met
+	TotalGames int `json:"total_games"`
+}
+
+// WinChanceHistoryPlayer defines model for WinChanceHistoryPlayer.
+type WinChanceHistoryPlayer struct {
+	Games int    `json:"games"`
+	Name  string `json:"name"`
+
+	// Places Count of 1st..Nth finishes in format_games
+	Places []int `json:"places"`
 }
 
 // WinChanceOrder defines model for WinChanceOrder.
@@ -7110,6 +7136,9 @@ type GetWinChanceParams struct {
 
 	// Model Ratings model to use (glicko2_daneo by default, or glicko2_daneo_softer for Season Reset)
 	Model *Model `form:"model,omitempty" json:"model,omitempty"`
+
+	// H2h Whether to adjust ratings using shrunk pairwise head-to-head residuals
+	H2h *bool `form:"h2h,omitempty" json:"h2h,omitempty"`
 }
 
 // GetYearLeaderboardParams defines parameters for GetYearLeaderboard.
@@ -15409,6 +15438,19 @@ func (siw *ServerInterfaceWrapper) GetWinChance(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "model"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "model", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "h2h" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "h2h", r.URL.Query(), &params.H2h, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "h2h"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "h2h", Err: err})
 		}
 		return
 	}
