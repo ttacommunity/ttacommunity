@@ -12,7 +12,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `ratings-engine` | `database-url` | `engine`, `api`'s `migrate` init container | The engine's connection URL, as `ratings`; the api's init container applies the migrations with it |
 | `ratings-api` | `password`, `database-url` | `api`, `scripts/seed-cluster-db.sh` | The read-only `ratings_api` login |
 | `ratings-admin` | `password`, `database-url` | `api`, `movies`, `feeds` | The api's admin login `ratings_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
-| `ghcr` | `.dockerconfigjson` | `api`, `engine` | Pulls the private images from GHCR. A machine account's classic token with `read:packages` only |
+| `ghcr` | `.dockerconfigjson` | `api`, `engine`, `movies`, `feeds`, `backup`, `backup-config`, and the dev site's `api-dev`, `engine-dev`, `movies-dev`, `feeds-dev` | Pulls the private images from GHCR. A machine account's classic token with `read:packages` only |
 | `ratings-dev-engine` | `database-url` | `engine-dev`, `api-dev`'s `migrate` init container | The dev engine's connection URL, as `ratings_dev`, owner of `ratings_dev` only; the dev api's init container applies the migrations with it |
 | `ratings-dev-api` | `password`, `database-url` | `api-dev`, `scripts/seed-dev-db.sh` | The dev api's read-only `ratings_dev_api` login |
 | `ratings-dev-admin` | `password`, `database-url` | `api-dev`, `movies-dev`, `feeds-dev` | The dev api's admin login `ratings_dev_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
@@ -36,7 +36,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `twitch` | `client-id`, `client-secret`, `eventsub-secret` | `api` | Twitch (below, "Twitch"): the id and secret of the Twitch app, and the secret EventSub signs its pushes to the api with (10 to 100 characters). Optional: without it Twitch is off; with only some keys the api refuses to start |
 | `twitch-dev` | `client-id`, `client-secret`, `eventsub-secret` | `api-dev` | As `twitch`, with an EventSub secret of its own; the app may be the same |
 | `ttac-api-tunnel` | `credentials.json` | `ttac-api-tunnel` | The `ttac-api` tunnel's credentials (below, "The tunnels") |
-| `ttac-api-dev-tunnel` | `credentials.json` | `ttac-api-dev-tunnel` | The `ttac-api-dev` tunnel's credentials (below) |
+| `ttac-api-dev-tunnel` | `credentials.json` | `ttac-api-tunnel-dev` | The `ttac-api-dev` tunnel's credentials (below) |
 | `ttacommunity-github-app`, **in `flux-system`** | `githubAppID`, `githubAppInstallationID`, `githubAppPrivateKey` | Flux | Reads this repo as the GitHub App `ttacommunity-flux` (contents and metadata, read only). The cluster's maintainers hold it |
 
 ## If one is lost
@@ -426,7 +426,7 @@ The api logs "Twitch's EventSub callback is on" when it starts with them.
 `ttac-api-tunnel` and `ttac-api-dev-tunnel` hold the credentials of the
 tunnels `ttac-api` and `ttac-api-dev`. They were made through Cloudflare's
 API: locally managed (`config_src: local`, so their routes come from
-`cloudflare-tunnel.yaml`), each with a random 32-byte secret. The Secret holds
+`base/cloudflare-tunnel.yaml` and, for dev, `dev/patches.yaml`), each with a random 32-byte secret. The Secret holds
 `{"AccountTag", "TunnelSecret", "TunnelID"}`, the shape `cloudflared tunnel
 create` writes. To recreate one:
 
@@ -434,5 +434,5 @@ create` writes. To recreate one:
    **Cloudflare One Connector: cloudflared** (Edit)
    ([Cloudflare's guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/))
 2. Create the Secret from that JSON on stdin, as above
-3. Put the new tunnel id in `cloudflare-tunnel.yaml`, and point the DNS
+3. Put the new tunnel id in `base/cloudflare-tunnel.yaml` (dev's: `dev/patches.yaml`), and point the DNS
    records at it once its hostnames exist

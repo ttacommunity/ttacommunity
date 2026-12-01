@@ -112,14 +112,19 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: api-to-kube-api
+  name: to-kube-api
   namespace: ttacommunity
 spec:
-  # Admin starts a rating run through the Kubernetes API: its service address,
-  # and the control plane it forwards to.
+  # The pods that use the Kubernetes API: the api starts rating runs and the Movies job, and the configuration
+  # backup (production's alone) reads the Secrets. Its service address, then the control plane it forwards to;
+  # if the control plane moves, read both again:
+  #   kubectl get svc kubernetes -n default -o jsonpath='{.spec.clusterIP}'
+  #   kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes -o jsonpath='{.items[*].endpoints[*].addresses}'
   podSelector:
-    matchLabels:
-      app: api
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [api, backup-config]
   policyTypes: [Egress]
   egress:
     - to:

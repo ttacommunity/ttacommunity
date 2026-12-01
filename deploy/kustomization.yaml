@@ -7,7 +7,6 @@ resources:
   - base
   - networkpolicy.yaml
   - ratings-db.yaml
-  # Temporary: the database on the LAN for development. Remove when done.
   - ratings-db-lan.yaml
   - backup.yaml
   - backup-config-rbac.yaml

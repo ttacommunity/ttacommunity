@@ -250,16 +250,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: api-to-kube-api
-  namespace: ttacommunity
-spec:
-  podSelector:
-    matchLabels:
-      app: api-dev
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
   name: movies-egress
   namespace: ttacommunity
 spec:

@@ -688,6 +688,15 @@ export PGPASSWORD=$(kubectl -n ttacommunity get secret ratings-db -o jsonpath='{
 export RATINGS_DATABASE_URL="postgres://ratings@127.0.0.1:55499/ratings?sslmode=disable"
 ```
 
+A port-forward can drop part way through a long load or restore. On the
+maintainer's home network, use the port `deploy/ratings-db-lan.yaml` opens
+instead: port 30432 of the node running the database (only that node answers):
+
+```bash
+node=$(kubectl -n ttacommunity get pod -l app=ratings-db -o jsonpath='{.items[0].status.hostIP}')
+export RATINGS_DATABASE_URL="postgres://ratings@$node:30432/ratings?sslmode=disable"
+```
+
 **Apply migrations by hand** only when the deploy cannot (the api's init
 container normally does it), and check the version moved:
 

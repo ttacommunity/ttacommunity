@@ -35,6 +35,13 @@ patches:
       - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel-dev]}
       - {op: test, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api}
       - {op: replace, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api-dev}
+  # Dev has no configuration backup: only its api.
+  - target:
+      kind: NetworkPolicy
+      name: to-kube-api
+    patch: |-
+      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [api, backup-config]}
+      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [api-dev]}
 
 # The dev site's images: the same as production's on main; a trial on branch dev pins its own here.
 images:
