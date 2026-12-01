@@ -18,7 +18,6 @@ import {
   playerNote,
   predictedRows,
   winChanceHref,
-  winChanceModel,
 } from '../lib/winchance';
 import HelpButton from './HelpButton';
 import Message from './Message';
@@ -63,7 +62,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
     }
     let cancelled = false;
     setResult((last) => shownLoad(last, { kind: 'loading' }));
-    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, winChanceModel(recentForm), fetch, h2h))).then((load) => {
+    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, 'glicko2_daneo', fetch, h2h, recentForm))).then((load) => {
       if (!cancelled) setResult(load);
     });
     return () => {
@@ -88,13 +87,12 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
             </button>
             <HelpButton label="What weighting recent form does" title="Weight recent form" id="recent-form-help">
               <p>
-                Off, the odds come from the Glicko-D ratings. On, they come from its Season Reset ratings: once a year every
-                player&apos;s rating deviation widens and each rating moves a little towards its tier, so recent results count
-                for more against a long career.
+                On by default. Adds each player&apos;s recent 60-day form — how well they have performed in recent rated
+                games compared with what their monthly Glicko-D ratings expected, weighted with a 60-day half-life and
+                shrunk so a handful of games does not over-swing the odds.
               </p>
               <p>
-                Each set of ratings has its own fitted place chances, so the table changes with them. More in the{' '}
-                <a href="/ratings/faq/#gold-standard">GlickoD FAQ</a>.
+                Turn it off to predict purely from the monthly Glicko-D ratings.
               </p>
             </HelpButton>
             <button type="button" className="btn-antique" aria-pressed={h2h} onClick={() => setH2h(!h2h)}>
@@ -212,6 +210,19 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 Seat offsets applied:{' '}
                 {result.data.seat_offsets.map((o, idx) => `Seat ${idx + 1} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`).join(', ')} rating
                 points.
+              </>
+            )}
+            {result.data.form && result.data.form_offsets.some((o) => o !== 0) && (
+              <>
+                {' '}
+                Recent form:{' '}
+                {result.data.players
+                  .map((p, idx) => {
+                    const o = result.data.form_offsets[idx] ?? 0;
+                    return `${p.name} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`;
+                  })
+                  .join(', ')}{' '}
+                rating points.
               </>
             )}
             {result.data.h2h && result.data.h2h_offsets.some((o) => o !== 0) && (

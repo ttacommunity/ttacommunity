@@ -76,12 +76,15 @@ def test_the_held_out_games_pick_the_form():
     assert fit.loss_free < fit.loss_winner_fixed < fit.loss_plain
 
 
-def test_four_players_keep_the_winners_exponent_at_one():
+def test_four_players_fit_the_winners_exponent_freely():
     mu, phi, order = simulated_games(13, 4000, 4, [1.6, 0.8, 0.5])
 
     fit = choose_exponents(mu, phi, order, [0.0] * 4)
 
-    assert (fit.form, fit.exponents[0], fit.loss_free) == ("winner_fixed", 1.0, None)
+    assert fit.form == "free"
+    assert fit.exponents[0] > 1.2
+    assert fit.loss_free is not None
+    assert fit.loss_free < fit.loss_winner_fixed
 
 
 def test_too_few_games_keep_the_plain_model():
@@ -174,3 +177,19 @@ def test_a_finished_run_gets_no_win_chance_inputs(conn, add_match, run_id, step)
 
     with pytest.raises(RunNotRunning):
         step(conn=conn, run_id=run_id)
+
+
+def test_compute_player_forms_decays_with_60_day_half_life():
+    from tta_ratings_engine.data.winchance import compute_player_forms
+
+    d0 = date(2026, 1, 1)
+    d60 = date(2026, 3, 2)  # 60 days later
+    # Equal-rated players (mu=0, phi=0.3): expected=0.5, player 1 wins (+0.5 residual).
+    pairs = [
+        (d0, 100, 1, 2, 1.0, 0.0, 0.3, 0.0, 0.3),
+    ]
+    final, before = compute_player_forms(pairs, d60)
+    assert before[(100, 1)] == (0.0, 0.0)
+    assert final[1][0] == pytest.approx(0.25, rel=1e-6)
+    assert final[1][1] == pytest.approx(0.5, rel=1e-6)
+    assert final[2][0] == pytest.approx(-0.25, rel=1e-6)

@@ -17,6 +17,8 @@ var ErrNoWinChance = errors.New("this run has no win chances: it was computed be
 type WinChanceInputs struct {
 	SeatOffsets []float64
 	Exponents   []float64
+	FormBeta    float64
+	FormK       float64
 }
 
 // WinChanceInputs returns run's win-chance inputs for format and model, ErrRunNotFound when run is not published,
@@ -27,10 +29,11 @@ func (r *RatingsReader) WinChanceInputs(ctx context.Context, run int64, model st
 	}
 	var in WinChanceInputs
 	err := r.pool.QueryRow(ctx, `
-		SELECT s.seat_offsets, e.exponents
+		SELECT s.seat_offsets, e.exponents, coalesce(fp.beta, 0), coalesce(fp.k, 10)
 		FROM winchance_seats s
 		LEFT JOIN winchance_exponents e ON e.run_id = s.run_id AND e.player_count = s.player_count AND e.model_type = $3
-		WHERE s.run_id = $1 AND s.player_count = $2`, run, format, model).Scan(&in.SeatOffsets, &in.Exponents)
+		LEFT JOIN winchance_form_params fp ON fp.run_id = s.run_id AND fp.player_count = s.player_count AND fp.model_type = $3
+		WHERE s.run_id = $1 AND s.player_count = $2`, run, format, model).Scan(&in.SeatOffsets, &in.Exponents, &in.FormBeta, &in.FormK)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return WinChanceInputs{}, ErrNoWinChance
 	}
@@ -159,11 +162,11 @@ func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []
 			sum(CASE WHEN pm.player_a = t1.player_id THEN pm.outcome_a ELSE 1.0 - pm.outcome_a END)::double precision
 		FROM target t1
 		JOIN target t2 ON t1.idx < t2.idx
-		JOIN pairwise_matches pm ON pm.run_id = $1
+		JOIN pairwise_matches pm ON pm.run_id = $1 AND pm.player_count = $3
 			AND ((pm.player_a = t1.player_id AND pm.player_b = t2.player_id)
 			  OR (pm.player_a = t2.player_id AND pm.player_b = t1.player_id))
 		GROUP BY t1.idx, t2.idx
-		ORDER BY t1.idx, t2.idx`, run, ids)
+		ORDER BY t1.idx, t2.idx`, run, ids, n)
 	if err != nil {
 		return nil, fmt.Errorf("reading pairwise records in run %d: %w", run, err)
 	}
@@ -172,4 +175,47 @@ func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []
 		err := row.Scan(&rec.A, &rec.B, &rec.Games, &rec.ScoreA)
 		return rec, err
 	})
+}
+
+// PlayerForm is one player's 60-day exponentially decayed residual sum and weight.
+type PlayerForm struct {
+	Sum    float64
+	Weight float64
+}
+
+// PlayerForms returns each named player's 60-day recent form in run, model and format, in the same order as names.
+func (r *RatingsReader) PlayerForms(ctx context.Context, run int64, model string, format int, names []string) ([]PlayerForm, error) {
+	n := len(names)
+	out := make([]PlayerForm, n)
+	if n < 2 || n > 4 {
+		return out, nil
+	}
+	ids := make([]int64, n)
+	for i, name := range names {
+		who, err := r.resolve(ctx, run, name)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = who.ID
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT t.idx - 1, f.form_sum, f.form_weight
+		FROM unnest($4::bigint[]) WITH ORDINALITY AS t(player_id, idx)
+		JOIN player_winchance_form f ON f.run_id = $1 AND f.model_type = $2 AND f.player_count = $3 AND f.player_id = t.player_id`,
+		run, model, format, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading player forms in run %d: %w", run, err)
+	}
+	var idx int
+	var sum, weight float64
+	_, err = pgx.ForEachRow(rows, []any{&idx, &sum, &weight}, func() error {
+		if idx >= 0 && idx < n {
+			out[idx] = PlayerForm{Sum: sum, Weight: weight}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading player forms in run %d: %w", run, err)
+	}
+	return out, nil
 }

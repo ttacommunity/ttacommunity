@@ -22,6 +22,7 @@ type winChanceRatingsStub struct {
 	inputs   map[string]store.WinChanceInputs
 	history  store.SharedGames
 	pairwise []store.PairwiseRecord
+	forms    []store.PlayerForm
 }
 
 func (s *winChanceRatingsStub) Player(_ context.Context, run int64, name string) (store.Player, error) {
@@ -67,6 +68,13 @@ func (s *winChanceRatingsStub) PairwiseRecords(_ context.Context, run int64, _ [
 	return s.pairwise, nil
 }
 
+func (s *winChanceRatingsStub) PlayerForms(_ context.Context, run int64, _ string, _ int, _ []string) ([]store.PlayerForm, error) {
+	if run != 7 {
+		return nil, store.ErrRunNotFound
+	}
+	return s.forms, nil
+}
+
 func TestGetWinChance(t *testing.T) {
 	de := "DE"
 	stub := &winChanceRatingsStub{
@@ -94,7 +102,7 @@ func TestGetWinChance(t *testing.T) {
 			},
 		},
 		inputs: map[string]store.WinChanceInputs{
-			"glicko2_daneo 2":        {SeatOffsets: []float64{0.08, -0.08}},
+			"glicko2_daneo 2":        {SeatOffsets: []float64{0.08, -0.08}, FormBeta: 0.8, FormK: 10},
 			"glicko2_daneo_softer 2": {SeatOffsets: []float64{0.08, -0.08}},
 			"glicko2_daneo 3":        {SeatOffsets: []float64{0.05, 0, -0.05}, Exponents: []float64{1.2, 0.5}},
 		},
@@ -108,6 +116,10 @@ func TestGetWinChance(t *testing.T) {
 		},
 		pairwise: []store.PairwiseRecord{
 			{A: 0, B: 1, Games: 20, ScoreA: 4},
+		},
+		forms: []store.PlayerForm{
+			{Sum: 2.0, Weight: 10.0},
+			{Sum: -1.0, Weight: 10.0},
 		},
 	}
 
@@ -222,6 +234,31 @@ func TestGetWinChance(t *testing.T) {
 		}
 		if adj.Players[0].SeatsUnknown[0].Chance >= base.Players[0].SeatsUnknown[0].Chance {
 			t.Fatalf("expected Alice win chance to drop with h2h=true: base=%.4f adj=%.4f", base.Players[0].SeatsUnknown[0].Chance, adj.Players[0].SeatsUnknown[0].Chance)
+		}
+	})
+
+	t.Run("form=false disables recent form adjustment", func(t *testing.T) {
+		recOn := httptest.NewRecorder()
+		mux.ServeHTTP(recOn, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Bob", nil))
+		var on WinChance
+		if err := json.Unmarshal(recOn.Body.Bytes(), &on); err != nil {
+			t.Fatalf("decode on: %v", err)
+		}
+		if !on.Form || on.FormOffsets[0] <= 0 || on.FormOffsets[1] >= 0 {
+			t.Fatalf("expected positive/negative form offsets, got %v", on.FormOffsets)
+		}
+
+		recOff := httptest.NewRecorder()
+		mux.ServeHTTP(recOff, httptest.NewRequest(http.MethodGet, "/v1/runs/7/winchance?player=Alice&player=Bob&form=false", nil))
+		var off WinChance
+		if err := json.Unmarshal(recOff.Body.Bytes(), &off); err != nil {
+			t.Fatalf("decode off: %v", err)
+		}
+		if off.Form || off.FormOffsets[0] != 0 || off.FormOffsets[1] != 0 {
+			t.Fatalf("expected zero form offsets with form=false, got %v", off.FormOffsets)
+		}
+		if on.Players[0].SeatsUnknown[0].Chance <= off.Players[0].SeatsUnknown[0].Chance {
+			t.Fatalf("expected Alice win chance higher with positive form: on=%.4f off=%.4f", on.Players[0].SeatsUnknown[0].Chance, off.Players[0].SeatsUnknown[0].Chance)
 		}
 	})
 

@@ -94,6 +94,10 @@ func (r *discordRatings) PairwiseRecords(context.Context, int64, []string) ([]st
 	return nil, nil
 }
 
+func (r *discordRatings) PlayerForms(context.Context, int64, string, int, []string) ([]store.PlayerForm, error) {
+	return nil, nil
+}
+
 func (r *discordRatings) PlayerNamesLike(_ context.Context, _ int64, term string, limit int) ([]string, error) {
 	r.calls++
 	r.searched = append(r.searched, term)

@@ -6457,8 +6457,12 @@ type VideoTaggingBy string
 
 // WinChance defines model for WinChance.
 type WinChance struct {
-	Format int  `json:"format"`
-	H2h    bool `json:"h2h"`
+	Form bool `json:"form"`
+
+	// FormOffsets 60-day recent form adjustment applied to each player, in rating points
+	FormOffsets []float64 `json:"form_offsets"`
+	Format      int       `json:"format"`
+	H2h         bool      `json:"h2h"`
 
 	// H2hOffsets Net pairwise head-to-head rating adjustment applied to each player, in rating points
 	H2hOffsets []float64 `json:"h2h_offsets"`
@@ -7139,6 +7143,9 @@ type GetWinChanceParams struct {
 
 	// H2h Whether to adjust ratings using shrunk pairwise head-to-head residuals
 	H2h *bool `form:"h2h,omitempty" json:"h2h,omitempty"`
+
+	// Form Whether to include 60-day decayed recent form (default true)
+	Form *bool `form:"form,omitempty" json:"form,omitempty"`
 }
 
 // GetYearLeaderboardParams defines parameters for GetYearLeaderboard.
@@ -15451,6 +15458,19 @@ func (siw *ServerInterfaceWrapper) GetWinChance(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "h2h"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "h2h", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "form" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "form", r.URL.Query(), &params.Form, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "form"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "form", Err: err})
 		}
 		return
 	}
