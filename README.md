@@ -178,7 +178,8 @@ pull requests. Then, by kind of change:
   `web/site/src/content/`. Keep components thin: decisions go in a tested
   `lib/` function
 - **The api or engine image**: once the code is final, add the `images`
-  label to the pull request and pin the digests it prints in `deploy/` (see
+  label to the pull request and pin the digests it prints in `deploy/kustomization.yaml` and
+  `deploy/dev/kustomization.yaml` (see
   [Shipping a change](#shipping-a-change-to-the-api-or-the-engine))
 
 Branch from `main` and open a pull request to `main`. Merging needs a
@@ -327,7 +328,7 @@ anything else. The commands are defined in
 owned by the maintainers' Discord team. It is private (Public Bot off), so
 only the team adds it to a server: the maintainers' test server and the TTA
 community server. Its public key is `DISCORD_APP_PUBLIC_KEY` in
-`deploy/api.yaml`, and its Interactions Endpoint URL is
+`deploy/base/api.yaml`, and its Interactions Endpoint URL is
 `https://api.ttacommunity.org/v1/discord/interactions`. To add it to a
 server, a team member opens the install link below (step 4) with its
 Application ID and picks the server, once. The api registers the commands
@@ -643,7 +644,9 @@ deploys both together:
 1. When the code is final, run the `images` workflow on the pull request's
    branch (Actions → images → Run workflow). Each job pushes
    `<image>:sha-<commit>` to GHCR and prints the reference in its summary
-2. Resolve each digest, and pin `tag@digest` in `deploy/` and `deploy/dev/` alike. The packages are private, so log in with your `gh` token:
+2. Resolve each digest, and set the `newTag` and `digest` of each image in the `images:` of
+   `deploy/kustomization.yaml` (production) and `deploy/dev/kustomization.yaml` (the dev site) alike.
+   The packages are private, so log in with your `gh` token:
 
    ```bash
    gh auth token | crane auth login ghcr.io -u "$(gh api user -q .login)" --password-stdin
@@ -658,10 +661,17 @@ deploys both together:
    two of the rollout; the pull request says so. Once Pulse is live,
    migrations only add, and a removal follows in a later pull request
 
-`checks/deploy-current.sh` fails if `deploy/` or `deploy/dev/` pins an image
-built from older code than the branch's, so a late code change needs a new
-image and pin. A push to `dev` checks only `deploy/dev/`, so a trial there
-pins its images in `deploy/dev/` alone.
+`checks/deploy-current.sh` fails if `deploy/` or `deploy/dev/` runs an image
+built from older code than the branch's, or one of ours without a pin, so a late
+code change needs a new image and pin. A push to `dev` checks only `deploy/dev/`,
+so a trial there pins its images in `deploy/dev/kustomization.yaml` alone.
+
+Both sites run the manifests in `deploy/base/`, written as production runs them.
+`deploy/` adds production's database and backups; `deploy/dev/` adds `-dev` to
+every name and patches what dev does differently (`deploy/dev/patches.yaml`:
+its Secrets, hosts and labels). `checks/deploy-overlays.sh` fails if dev would
+use one of production's Secrets or hosts, so a new Secret in `deploy/base/`
+needs dev's own in that file.
 
 ### The cluster's ratings database
 
@@ -692,7 +702,7 @@ data repository's reviewed script for the change (see [Add new
 data](#add-new-data)) against this database before the run that should use
 it, then export a new baseline.
 
-**Compute a rating run** with the image `deploy/engine.yaml` pins. The
+**Compute a rating run** with the engine image `deploy/kustomization.yaml` pins. The
 CronJob is suspended, so a run is started by hand as a Job from it. It ends
 `complete` or `failed` but **never published**:
 the site keeps showing the current run.
@@ -905,7 +915,7 @@ stopped engine marks its run failed as it ends; a run left running by an
 engine that was killed outright shows as failed once no engine Job is going. The engine writes
 its latest progress line to `run_progress` as it goes. To start a run, the API
 creates a Job from the CronJob named by `ENGINE_CRONJOB`, in its own namespace,
-using its service account (`deploy/api-rbac.yaml`: read that CronJob, and
+using its service account (`deploy/base/api-rbac.yaml`: read that CronJob, and
 list, create and delete Jobs); stopping deletes that CronJob's unfinished Jobs. Without `ENGINE_CRONJOB`, as when run locally, starting a run
 answers 503; the rest of admin works.
 
@@ -919,7 +929,7 @@ go run ./cmd/load add-admin -name <name> -role admin <Discord id>   # or organis
 
 ### The API
 
-`deploy/cloudflare-tunnel.yaml` runs the tunnel's connector. The hostname goes
+`deploy/base/cloudflare-tunnel.yaml` runs the tunnel's connector. The hostname goes
 live when a DNS record points at the tunnel and its ingress rule names it:
 
 ```bash

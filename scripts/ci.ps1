@@ -88,19 +88,24 @@ Run-Step . 'checks: colours' { & $bash checks/colour-tokens.sh }
 Run-Step . 'checks: secret scan''s test' { & $bash checks/secret-scan.test.sh }
 Run-Step . 'checks: secrets' { & $bash checks/secret-scan.sh --all }
 Run-Step . 'checks: sign-off check''s test' { & $bash checks/dco.test.sh }
-Run-Step . 'checks: pin check''s test' { & $bash checks/deploy-current.test.sh }
 Run-Step . 'checks: CI path filter''s test' { & $bash checks/ci-changes.test.sh }
 if (Bash-Has kustomize, yq) {
     Run-Step . 'checks: env values check''s test' { & $bash checks/deploy-env-strings.test.sh }
+    Run-Step . 'checks: overlays check''s test' { & $bash checks/deploy-overlays.test.sh }
+    Run-Step . 'checks: pin check''s test' { & $bash checks/deploy-current.test.sh }
 } else {
-    $notCovered.Add("deploy/'s env values check's test: needs kustomize and yq in Git's bash")
+    $notCovered.Add("deploy/'s env values, overlays and pin checks' tests: need kustomize and yq in Git's bash")
 }
 if (Bash-Has jq) {
     Run-Step . 'checks: golden hashes'' test' { & $bash checks/engine-golden.test.sh }
     Run-Step . 'checks: golden hashes' { & $bash checks/engine-golden.sh }
+} else {
+    $notCovered.Add("the engine's golden hashes: need jq in Git's bash")
+}
+if (Bash-Has jq, kustomize) {
     Run-Step . 'checks: digest check''s test' { & $bash checks/verify-digests.test.sh }
 } else {
-    $notCovered.Add("the engine's golden hashes and the digest check's test: need jq in Git's bash")
+    $notCovered.Add("the digest check's test: needs jq and kustomize in Git's bash")
 }
 Run-Step . 'checks: PowerShell parses' { & "$root/checks/ps-parse.ps1" }
 Write-Host "`n== git hooks"

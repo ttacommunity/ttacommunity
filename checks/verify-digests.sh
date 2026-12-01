@@ -53,7 +53,16 @@ status() {
 
 mapfile -t sources < <(git ls-files -co --exclude-standard |
   grep -E '(^|/)(Dockerfile|docker-compose\.yml|\.ko\.yaml)$|^\.github/workflows/|^deploy/|^scripts/')
-refs=$(grep -hoE '[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}' "${sources[@]}" | sort -u)
+# A kustomization's images set the tag and digest on lines of their own, so deploy/'s overlays are read rendered.
+rendered=""
+for kustomization in $(git ls-files -co --exclude-standard 'deploy/*kustomization.yaml'); do
+  if ! out=$(kustomize build "$(dirname "$kustomization")"); then
+    echo "verify-digests: kustomize could not render $(dirname "$kustomization")" >&2
+    exit 1
+  fi
+  rendered+=$out$'\n'
+done
+refs=$(grep -hoE '[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}' "${sources[@]}" - <<<"$rendered" | sort -u)
 if [ -z "$refs" ]; then
   echo "verify-digests: found no pinned references, which is itself suspicious" >&2
   exit 1

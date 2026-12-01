@@ -1,0 +1,278 @@
+# What the dev site runs differently from deploy/base/: its own labels, database logins, buckets and hosts, one
+# replica of each, no disruption budget, and no Discord bot (it would register the one app's commands over
+# production's). Names are the base's; kustomization.yaml adds -dev to them.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: ttacommunity
+spec:
+  selector:
+    app: api-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: ttacommunity
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-dev
+  template:
+    metadata:
+      labels:
+        app: api-dev
+    spec:
+      topologySpreadConstraints: null
+      initContainers:
+        - name: migrate
+          env:
+            - name: RATINGS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ratings-dev-engine
+      containers:
+        - name: api
+          env:
+            - name: RATINGS_READ_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ratings-dev-api
+            - name: RATINGS_ADMIN_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ratings-dev-admin
+            - name: RATINGS_PLAYER_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ratings-dev-player
+            - name: ENGINE_CRONJOB
+              value: engine-dev
+            - name: MOVIES_CRONJOB
+              value: movies-dev
+            - name: ADMIN_ORIGIN
+              value: https://dev.admin.ttacommunity.org
+            - name: SITE_ORIGIN
+              value: https://dev.ttacommunity.org
+            - name: API_ORIGIN
+              value: https://api-dev.ttacommunity.org
+            - name: DISCORD_APP_PUBLIC_KEY
+              $patch: delete
+            - name: DISCORD_APP_ID
+              $patch: delete
+            - name: DISCORD_BOT_TOKEN
+              $patch: delete
+            - name: R2_ACCOUNT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: images-r2-dev
+            - name: R2_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: images-r2-dev
+            - name: R2_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: images-r2-dev
+            - name: ASSETS_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: images-r2-dev
+            - name: ASSETS_PUBLIC_URL
+              valueFrom:
+                secretKeyRef:
+                  name: images-r2-dev
+            - name: MOVIES_HUB_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: movies-dev
+            - name: YOUTUBE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: movies-dev
+            - name: TWITCH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: twitch-dev
+            - name: TWITCH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: twitch-dev
+            - name: TWITCH_EVENTSUB_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: twitch-dev
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api
+  namespace: ttacommunity
+$patch: delete
+---
+# Writes runs to ratings_dev as its owner, ratings_dev, which cannot write production's database.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: engine
+  namespace: ttacommunity
+spec:
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: engine-dev
+        spec:
+          containers:
+            - name: engine
+              env:
+                - name: RATINGS_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-dev-engine
+---
+# Half an hour after production's, so the two do not ask YouTube at once.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: movies
+  namespace: ttacommunity
+spec:
+  schedule: "47 4 * * *"
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: movies-dev
+        spec:
+          containers:
+            - name: movies
+              env:
+                - name: RATINGS_ADMIN_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-dev-admin
+                - name: MOVIES_HUB_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
+                - name: YOUTUBE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
+                - name: API_ORIGIN
+                  value: https://api-dev.ttacommunity.org
+---
+# Five minutes after production's.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: feeds
+  namespace: ttacommunity
+spec:
+  schedule: "5-55/10 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: feeds-dev
+        spec:
+          containers:
+            - name: feeds
+              env:
+                - name: RATINGS_ADMIN_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-dev-admin
+---
+# The tunnel ttac-api-dev, publishing api-dev.ttacommunity.org.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ttac-api-tunnel
+  namespace: ttacommunity
+data:
+  config.yaml: |
+    tunnel: d219bc00-179d-4a5a-9427-24fde01661d8
+    credentials-file: /etc/cloudflared/creds/credentials.json
+    ingress:
+      - hostname: api-dev.ttacommunity.org
+        service: http://api-dev.ttacommunity.svc.cluster.local:8080
+      - service: http_status:404
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ttac-api-tunnel
+  namespace: ttacommunity
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ttac-api-tunnel-dev
+  template:
+    metadata:
+      labels:
+        app: ttac-api-tunnel-dev
+    spec:
+      topologySpreadConstraints: null
+      volumes:
+        - name: creds
+          secret:
+            secretName: ttac-api-dev-tunnel
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-metrics-from-prometheus
+  namespace: ttacommunity
+spec:
+  podSelector:
+    matchLabels:
+      app: api-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-to-access-certs
+  namespace: ttacommunity
+spec:
+  podSelector:
+    matchLabels:
+      app: api-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-to-kube-api
+  namespace: ttacommunity
+spec:
+  podSelector:
+    matchLabels:
+      app: api-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: movies-egress
+  namespace: ttacommunity
+spec:
+  podSelector:
+    matchLabels:
+      app: movies-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: feeds-egress
+  namespace: ttacommunity
+spec:
+  podSelector:
+    matchLabels:
+      app: feeds-dev

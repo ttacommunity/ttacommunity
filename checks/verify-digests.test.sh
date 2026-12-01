@@ -47,4 +47,21 @@ for c in "${cases[@]}"; do
   fi
 done
 
+# A pin set in a kustomization's images, with the tag and digest on lines of their own, is checked as rendered.
+ln -s "$(mise which kustomize 2>/dev/null || command -v kustomize)" "$work/bin/kustomize"
+dir=$work/overlay
+mkdir -p "$dir/checks" "$dir/deploy"
+cp checks/verify-digests.sh "$dir/checks/"
+printf 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\nspec:\n  containers:\n    - name: app\n      image: registry.example.invalid/team/app\n' >"$dir/deploy/pod.yaml"
+printf 'resources: [pod.yaml]\nimages:\n  - name: registry.example.invalid/team/app\n    newTag: v1\n    digest: sha256:%064d\n' 0 >"$dir/deploy/kustomization.yaml"
+git -C "$dir" init -q
+git -C "$dir" add -A
+rm -f "$work/calls"
+out=$(cd "$dir" && PATH="$work/bin:$PATH" CODES=200 CALLS=$work/calls GITHUB_TOKEN=unused bash checks/verify-digests.sh 2>&1)
+got=$?
+want_ref="registry.example.invalid/team/app:v1@sha256:$(printf '%064d' 0)"
+if [ "$got" -ne 0 ] || ! grep -qF "ok       $want_ref" <<<"$out"; then
+  fail "kustomization-pin: exit = $got, want 0 with $want_ref checked; output: $out"
+fi
+
 testlib_finish
