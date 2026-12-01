@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CareerYear, VersusMatch } from '@ttac/shared/ratings';
-import { careerPeakYear, isPeakHigher, ratedFilterStatus, scoreYears, versusTally } from './career';
+import { trackName } from '@ttac/shared/tracks';
+import { careerPeakYear, isPeakHigher, ratedFilterStatus, scoreYears, versusFilterSummary, versusTally } from './career';
+import { formatName } from './leaderboard-display';
 
 const year = (y: number, wins: number, winRate: number, peak: number | null, title: CareerYear['title'] = null): CareerYear => ({
   year: y,
@@ -110,5 +112,16 @@ describe('ratedFilterStatus', () => {
     ['neither', { rated: false, unrated: false }, 'No game types selected'],
   ] as const)('describes %s', (_name, filter, want) => {
     expect(ratedFilterStatus(filter)).toBe(want);
+  });
+});
+
+describe('versusFilterSummary', () => {
+  it.each([
+    ['all formats, rated', 0, 'community', { rated: true, unrated: false }, 'Rated'],
+    ['duels, unrated', 2, 'superblitz', { rated: false, unrated: true }, 'Unrated'],
+    ['both kinds of game', 3, 'community_superblitz', { rated: true, unrated: true }, 'Rated + Unrated'],
+    ['no games', 4, 'community', { rated: false, unrated: false }, 'No games'],
+  ] as const)('names the format, track and games: %s', (_name, format, track, filter, games) => {
+    expect(versusFilterSummary(format, track, filter)).toEqual([formatName(format), trackName(track), games]);
   });
 });

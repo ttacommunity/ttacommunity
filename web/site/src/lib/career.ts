@@ -1,5 +1,7 @@
 /** Upstream's career box and head-to-head popup: its year scoring and shared-game tally. */
 import type { CareerYear, Format, Player, TitleCode, VersusMatch } from '@ttac/shared/ratings';
+import { trackName } from '@ttac/shared/tracks';
+import { formatName } from './leaderboard-display';
 
 type Peak = Player['peak'];
 
@@ -74,4 +76,10 @@ export function ratedFilterStatus(filter: GameRatingFilter): string {
   if (filter.rated) return 'Showing rated games only';
   if (filter.unrated) return 'Showing unrated games only';
   return 'No game types selected';
+}
+
+/** versusFilterSummary names what a head-to-head shows: its format, its track and which games, in that order. */
+export function versusFilterSummary(format: Format, track: string, filter: GameRatingFilter): string[] {
+  const games = filter.rated && filter.unrated ? 'Rated + Unrated' : filter.rated ? 'Rated' : filter.unrated ? 'Unrated' : 'No games';
+  return [formatName(format), trackName(track), games];
 }
