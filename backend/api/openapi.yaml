@@ -785,6 +785,13 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: form
+          in: query
+          required: false
+          description: Whether to include 60-day decayed recent form (default true)
+          schema:
+            type: boolean
+            default: true
       responses:
         "200":
           description: Predicted place chances for each player
@@ -11607,7 +11614,7 @@ components:
             $ref: "#/components/schemas/WinChancePlace"
     WinChance:
       type: object
-      required: [run_id, format, model, h2h, h2h_offsets, seat_offsets, players, most_likely_order, history]
+      required: [run_id, format, model, h2h, h2h_offsets, form, form_offsets, seat_offsets, players, most_likely_order, history]
       properties:
         run_id:
           type: integer
@@ -11622,6 +11629,14 @@ components:
           type: boolean
         h2h_offsets:
           description: Net pairwise head-to-head rating adjustment applied to each player, in rating points
+          type: array
+          items:
+            type: number
+            format: double
+        form:
+          type: boolean
+        form_offsets:
+          description: 60-day recent form adjustment applied to each player, in rating points
           type: array
           items:
             type: number

@@ -42,5 +42,9 @@
   "1.17.0": {
     "ratings": "07387f575510acda8a756aaeb8e0d9f8473990ea74d3e6fd062b0afc205e9e36",
     "derived": "5c51671e0c5fd5aad3e135d4747ae748bd4e18d603b1fb35f8ded7e71ae81c76"
+  },
+  "1.18.0": {
+    "ratings": "96d44e409d41126664c5121c548da6c2c7f3a2a07dbec28f29a4d9976d9da913",
+    "derived": "5c51671e0c5fd5aad3e135d4747ae748bd4e18d603b1fb35f8ded7e71ae81c76"
   }
 }

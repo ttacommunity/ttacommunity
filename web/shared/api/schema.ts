@@ -7026,6 +7026,9 @@ export interface components {
             h2h: boolean;
             /** @description Net pairwise head-to-head rating adjustment applied to each player, in rating points */
             h2h_offsets: number[];
+            form: boolean;
+            /** @description 60-day recent form adjustment applied to each player, in rating points */
+            form_offsets: number[];
             /** @description Empirical seat advantage in Glicko rating points, ordered Seat 1..N */
             seat_offsets: number[];
             players: components["schemas"]["WinChancePlayer"][];
@@ -9445,6 +9448,8 @@ export interface operations {
                 model?: components["schemas"]["Model"];
                 /** @description Whether to adjust ratings using shrunk pairwise head-to-head residuals */
                 h2h?: boolean;
+                /** @description Whether to include 60-day decayed recent form (default true) */
+                form?: boolean;
             };
             header?: never;
             path: {

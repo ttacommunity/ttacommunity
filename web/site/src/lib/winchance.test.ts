@@ -26,13 +26,13 @@ describe('winchance helpers', () => {
     ]);
   });
 
-  it('builds shareable URLs and picks the model for both settings', () => {
-    expect(winChanceHref(['Alice', 'Bob'], false)).toBe('/ratings/winchance/?player=Alice&player=Bob');
-    expect(winChanceHref(['Alice', 'Bob'], true)).toBe('/ratings/winchance/?player=Alice&player=Bob&model=glicko2_daneo_softer');
-    expect(parseRecentFormParam('?model=glicko2_daneo_softer')).toBe(true);
-    expect(parseRecentFormParam('?player=Alice')).toBe(false);
-    expect(winChanceHref(['Alice', 'Bob'], false, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&seated=1');
-    expect(winChanceHref(['Alice', 'Bob'], true, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&model=glicko2_daneo_softer&seated=1');
+  it('builds shareable URLs for form, seating, and h2h toggles', () => {
+    expect(winChanceHref(['Alice', 'Bob'], true)).toBe('/ratings/winchance/?player=Alice&player=Bob');
+    expect(winChanceHref(['Alice', 'Bob'], false)).toBe('/ratings/winchance/?player=Alice&player=Bob&form=0');
+    expect(parseRecentFormParam('?player=Alice')).toBe(true);
+    expect(parseRecentFormParam('?form=0')).toBe(false);
+    expect(winChanceHref(['Alice', 'Bob'], true, true, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&seated=1&h2h=1');
+    expect(winChanceHref(['Alice', 'Bob'], false, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&form=0&seated=1');
     expect(parseSeatedParam('?player=Alice&seated=1')).toBe(true);
     expect(parseSeatedParam('?player=Alice&seated=0')).toBe(false);
     expect(parseSeatedParam('?player=Alice')).toBe(false);

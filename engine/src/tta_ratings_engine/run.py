@@ -29,6 +29,7 @@ from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.tournaments import derive_tournaments
 from tta_ratings_engine.data.winchance import (
+    derive_winchance_form,
     derive_winchance_seats,
     fit_winchance_exponents,
 )
@@ -78,6 +79,8 @@ COPIED_TABLES = [
     "standard_calibration",
     "walk_forward_calibration",
     "winchance_exponents",
+    "winchance_form_params",
+    "player_winchance_form",
 ]
 RECOMPUTED_TABLES = [
     "pairwise_matches", "player_titles", "player_peak_titles", "player_yearly_titles",
@@ -389,6 +392,7 @@ def _compute(conn, run_id, formats, log, workers, url):
         derive_analysis_counts(conn=conn, run_id=run_id)
         derive_winchance_seats(conn=conn, run_id=run_id)
         fit_winchance_exponents(conn=conn, run_id=run_id)
+        derive_winchance_form(conn=conn, run_id=run_id)
     progress.summary()
 
 

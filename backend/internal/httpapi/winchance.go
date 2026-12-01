@@ -30,7 +30,8 @@ func (s *server) GetWinChance(ctx context.Context, req GetWinChanceRequestObject
 		}
 	}
 	h2h := req.Params.H2h != nil && *req.Params.H2h
-	table, err := s.winChance(ctx, req.Run, req.Params.Player, model, h2h)
+	form := req.Params.Form == nil || *req.Params.Form
+	table, err := s.winChance(ctx, req.Run, req.Params.Player, model, h2h, form)
 	var refused winChanceRefusal
 	if errors.As(err, &refused) {
 		return GetWinChance400JSONResponse{badRequestBody(string(refused))}, nil
@@ -58,7 +59,7 @@ func (unknownPlayer) Unwrap() error { return store.ErrPlayerNotFound }
 // winChance computes the chances of the players named, in turn order, in published run by model's ratings, the
 // route's and the Discord bot's alike. It returns a winChanceRefusal for a bad table, store.ErrRunNotFound, an
 // unknownPlayer (store.ErrPlayerNotFound) or ErrNoWinChance, or a read error.
-func (s *server) winChance(ctx context.Context, run int64, names []string, model Model, h2h bool) (WinChance, error) {
+func (s *server) winChance(ctx context.Context, run int64, names []string, model Model, h2h, form bool) (WinChance, error) {
 	if len(names) < 2 || len(names) > 4 {
 		return WinChance{}, winChanceRefusal("choose between 2 and 4 players")
 	}
@@ -102,6 +103,20 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 	for i, p := range players {
 		resolvedNames[i] = p.Name
 	}
+	formOffsets := make([]float64, format)
+	if form && fitted.FormBeta > 0 {
+		forms, err := s.ratings.PlayerForms(ctx, run, string(model), format, resolvedNames)
+		if err != nil {
+			return WinChance{}, err
+		}
+		for i := range inputs {
+			if i < len(forms) && fitted.FormK+forms[i].Weight > 0 {
+				pts := (fitted.FormBeta * forms[i].Sum / (fitted.FormK + forms[i].Weight)) * winchance.GlickoScale
+				formOffsets[i] = pts
+				inputs[i].Rating += pts
+			}
+		}
+	}
 	h2hOffsets := make([]float64, format)
 	if h2h {
 		recs, err := s.ratings.PairwiseRecords(ctx, run, resolvedNames)
@@ -124,8 +139,10 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 		offsetPoints[i] = round1(o * winchance.GlickoScale)
 	}
 	h2hPoints := make([]float64, format)
-	for i, o := range h2hOffsets {
-		h2hPoints[i] = round1(o)
+	formPoints := make([]float64, format)
+	for i := range format {
+		h2hPoints[i] = round1(h2hOffsets[i])
+		formPoints[i] = round1(formOffsets[i])
 	}
 	history, err := s.ratings.SharedGames(ctx, run, resolvedNames)
 	if err != nil {
@@ -146,7 +163,7 @@ func (s *server) winChance(ctx context.Context, run int64, names []string, model
 			SeatsOrdered: toWinChancePlaces(table.SeatsOrdered[i].Places),
 		}
 	}
-	return WinChance{RunId: run, Format: format, Model: model, H2h: h2h, H2hOffsets: h2hPoints, SeatOffsets: offsetPoints, Players: outPlayers,
+	return WinChance{RunId: run, Format: format, Model: model, H2h: h2h, H2hOffsets: h2hPoints, Form: form, FormOffsets: formPoints, SeatOffsets: offsetPoints, Players: outPlayers,
 		MostLikelyOrder: WinChanceOrders{SeatsUnknown: toWinChanceOrder(table.LikelyUnknown), SeatsOrdered: toWinChanceOrder(table.LikelyOrdered)},
 		History:         toWinChanceHistory(history, resolvedNames)}, nil
 }

@@ -171,6 +171,10 @@ func (f *fakeRatings) PairwiseRecords(context.Context, int64, []string) ([]store
 	return nil, nil
 }
 
+func (f *fakeRatings) PlayerForms(context.Context, int64, string, int, []string) ([]store.PlayerForm, error) {
+	return nil, nil
+}
+
 func (f *fakeRatings) YearBoard(context.Context, int64, int, string, int) (store.YearBoard, error) {
 	return store.YearBoard{}, nil
 }

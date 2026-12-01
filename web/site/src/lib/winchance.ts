@@ -24,11 +24,9 @@ export function parsePlayersParam(search: string): string[] {
   return out;
 }
 
-/** parseRecentFormParam returns true when the query string selects the Season Reset model. */
+/** parseRecentFormParam returns true unless the query string turns recent form off (form=0). */
 export function parseRecentFormParam(search: string): boolean {
-  const params = new URLSearchParams(search);
-  const m = params.get('model');
-  return m === 'glicko2_daneo_softer' || params.get('recent') === '1';
+  return new URLSearchParams(search).get('form') !== '0';
 }
 
 /** parseSeatedParam returns true when the query string asks for the players' seats in the order given (seated=1). */
@@ -41,14 +39,14 @@ export function parseH2HParam(search: string): boolean {
   return new URLSearchParams(search).get('h2h') === '1';
 }
 
-/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players, model toggle, seating, and H2H toggle. */
-export function winChanceHref(players: readonly string[], recentForm = false, seated = false, h2h = false): string {
+/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players, recent-form toggle, seating, and H2H toggle. */
+export function winChanceHref(players: readonly string[], recentForm = true, seated = false, h2h = false): string {
   const params = new URLSearchParams();
   for (const p of players) {
     const name = p.trim();
     if (name !== '') params.append('player', name);
   }
-  if (recentForm) params.set('model', 'glicko2_daneo_softer');
+  if (!recentForm) params.set('form', '0');
   if (seated) params.set('seated', '1');
   if (h2h) params.set('h2h', '1');
   const qs = params.toString();
