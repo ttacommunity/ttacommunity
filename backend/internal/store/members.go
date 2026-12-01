@@ -13,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Member is one person: the TTA username as in the app, the CGE account and ratings player when known (Player is
@@ -282,21 +281,6 @@ func (a *AdminStore) RemoveMember(ctx context.Context, id int64) error {
 		return ErrNoMember
 	}
 	return nil
-}
-
-// LinkMembers, run by the load job after a load as the database owner, gives members without a CGE account the
-// one their name has, members without a ratings player the one their account or name has, and members with an
-// account that account's current name. A link another member already holds is left alone.
-func LinkMembers(ctx context.Context, pool *pgxpool.Pool) (Linked, error) {
-	var got Linked
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) (err error) {
-		got, err = linkMembers(ctx, tx)
-		return err
-	})
-	if err != nil {
-		return Linked{}, err
-	}
-	return got, nil
 }
 
 // linkMembers is LinkMembers in the transaction tx.

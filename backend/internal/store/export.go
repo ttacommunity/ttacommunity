@@ -7,7 +7,6 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
-	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,13 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/matchcsv"
 )
 
 // ErrExportChanged means an exported file differs from what its manifest records.
@@ -418,49 +414,4 @@ func schemaVersion(ctx context.Context, tx pgx.Tx) (int64, error) {
 		return 0, fmt.Errorf("reading the schema version: %w", err)
 	}
 	return v, nil
-}
-
-// ExportForUpstream writes every played game as one match CSV in the format
-// upstream's loader reads (matchcsv.Header), oldest first, and returns how
-// many it wrote. Games never played or unconfirmed are left out: they are not
-// rated here, and upstream would rate them.
-func ExportForUpstream(ctx context.Context, pool *pgxpool.Pool, w io.Writer) (int, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT name, to_char(date, 'YYYY-MM-DD'), player_count, players, scores
-		FROM game_lines WHERE state = 'played' ORDER BY date, game_id`)
-	if err != nil {
-		return 0, fmt.Errorf("exporting for upstream: %w", err)
-	}
-	defer rows.Close()
-	cw := csv.NewWriter(w)
-	if err := cw.Write(matchcsv.Header); err != nil {
-		return 0, fmt.Errorf("exporting for upstream: %w", err)
-	}
-	n := 0
-	for rows.Next() {
-		var tournament, date string
-		var count int
-		var names []string
-		var scores []float64
-		if err := rows.Scan(&tournament, &date, &count, &names, &scores); err != nil {
-			return n, fmt.Errorf("exporting for upstream: %w", err)
-		}
-		record := []string{tournament, date}
-		for i := range 4 {
-			name, score := "", ""
-			if i < len(names) {
-				name, score = names[i], strconv.FormatFloat(scores[i], 'f', -1, 64)
-			}
-			record = append(record, name, score)
-		}
-		if err := cw.Write(append(record, strconv.Itoa(count))); err != nil {
-			return n, fmt.Errorf("exporting for upstream: %w", err)
-		}
-		n++
-	}
-	if err := rows.Err(); err != nil {
-		return n, fmt.Errorf("exporting for upstream: %w", err)
-	}
-	cw.Flush()
-	return n, cw.Error()
 }

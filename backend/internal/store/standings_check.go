@@ -6,67 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/tournamentcsv"
 )
-
-// ReplaceCGEStandings replaces every CGE standings row, in one transaction. Each row's player is its CGE account's:
-// a CGE account we do not hold refuses the load (ErrNoCGEAccount).
-func ReplaceCGEStandings(ctx context.Context, pool *pgxpool.Pool, rows []tournamentcsv.CGEStanding) (FactsReplaced, error) {
-	var groups, p2, p3, p4, sources []string
-	var cgeT, cgeS, rowNumbers, places, users, games []int32
-	var banned []bool
-	var points []float64
-	for _, r := range rows {
-		cgeT, cgeS, groups = append(cgeT, int32(r.CGETournament)), append(cgeS, int32(r.CGESeason)), append(groups, r.Group)
-		rowNumbers, places = append(rowNumbers, int32(r.Row)), append(places, int32(r.Place))
-		users, banned, games = append(users, int32(r.CGEUser)), append(banned, r.Banned), append(games, int32(r.Games))
-		points, sources = append(points, r.Points), append(sources, r.Source)
-		p2, p3, p4 = append(p2, spaced(r.Places2p)), append(p3, spaced(r.Places3p)), append(p4, spaced(r.Places4p))
-	}
-	n, err := replaceChecked(ctx, pool, "cge_standings", allAccounts(ctx, users), `
-		INSERT INTO cge_standings (cge_tournament, cge_season, group_name, row_number, place, cge_user,
-		                           banned, games, points, places_2p, places_3p, places_4p, source)
-		SELECT t, s, g, r, nullif(p, 0), u, b, gm, pt,
-		       string_to_array(nullif(p2, ''), ' ')::int[], string_to_array(nullif(p3, ''), ' ')::int[],
-		       string_to_array(nullif(p4, ''), ' ')::int[], src
-		FROM unnest($1::int[], $2::int[], $3::text[], $4::int[], $5::int[], $6::int[], $7::bool[],
-		            $8::int[], $9::float8[], $10::text[], $11::text[], $12::text[], $13::text[])
-		     AS x(t, s, g, r, p, u, b, gm, pt, p2, p3, p4, src)`,
-		cgeT, cgeS, groups, rowNumbers, places, users, banned, games, points, p2, p3, p4, sources)
-	return FactsReplaced{Written: n}, err
-}
-
-// allAccounts returns a check that refuses a load of CGE standings whose rows name, in users, a CGE account we do not hold.
-func allAccounts(ctx context.Context, users []int32) func(pgx.Tx) error {
-	return func(tx pgx.Tx) error {
-		var unknown int
-		err := tx.QueryRow(ctx, `SELECT count(*) FROM unnest($1::int[]) u WHERE NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.cge_user = u)`,
-			users).Scan(&unknown)
-		if err != nil {
-			return fmt.Errorf("checking the CGE standings' accounts: %w", err)
-		}
-		if unknown > 0 {
-			return fmt.Errorf("loading CGE standings: %d of %d rows name a CGE account we do not hold: %w", unknown, len(users), ErrNoCGEAccount)
-		}
-		return nil
-	}
-}
-
-// spaced writes counts apart by spaces, "" for none.
-func spaced(counts []int) string {
-	s := ""
-	for i, c := range counts {
-		if i > 0 {
-			s += " "
-		}
-		s += fmt.Sprint(c)
-	}
-	return s
-}
 
 // Places counts a player's firsts, seconds and so on in games of 2, 3 and 4 players; nil for a size not played.
 type Places struct {

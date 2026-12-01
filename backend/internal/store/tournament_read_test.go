@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/tournamentcsv"
 )
 
 // classified is a game as the engine classifies it.
@@ -363,22 +361,18 @@ func TestCommunityLeaderboardGivesAnEditionWithPlayersCountriesAndTitles(t *test
 	addPlayers(t, pool, "ann", "RowandeSable", "Marten Fisher", "zed")
 	setCountries(t, pool, map[string]string{"ann": "PL", "RowandeSable": "FR"})
 	addTitle(t, pool, run, "ann", "SGM", 1, "r")
-	if _, err := ReplaceCommunityStandings(ctx, pool, []tournamentcsv.Standing{
-		{Edition: "2024", SheetRow: 2, Rank: 2, Player: "Marten Fisher", Points: 6687, Events: 13, Source: "s"},
-		{Edition: "2024", SheetRow: 1, Rank: 1, Player: "ANN", Points: 7657, Events: 11, Source: "s"},
-		{Edition: "2024", SheetRow: 4, Rank: 3, Player: "RowandeSable", Points: 10, Events: 1, Source: "s"},
-		{Edition: "2024", SheetRow: 3, Rank: 3, Player: "zed", Points: 10, Events: 1, Source: "s"},
-		{Edition: "2025", SheetRow: 1, Rank: 1, Player: "ann", Points: 6600, Events: 17, Source: "s"},
-	}); err != nil {
-		t.Fatalf("ReplaceCommunityStandings: %v", err)
-	}
-	if _, err := ReplaceCommunityScores(ctx, pool, []tournamentcsv.Score{
-		{Edition: "2024", Player: "ANN", Event: "wrld", Score: 1600, Source: "s"},
-		{Edition: "2024", Player: "ANN", Event: "ic_24", Score: 1000, Source: "s"},
-		{Edition: "2025", Player: "ann", Event: "wrld", Score: 5, Source: "s"},
-	}); err != nil {
-		t.Fatalf("ReplaceCommunityScores: %v", err)
-	}
+	addCommunityStandings(t, pool,
+		communityStanding{Edition: "2024", SheetRow: 2, Rank: 2, Player: "Marten Fisher", Points: 6687, Events: 13, Source: "s"},
+		communityStanding{Edition: "2024", SheetRow: 1, Rank: 1, Player: "ANN", Points: 7657, Events: 11, Source: "s"},
+		communityStanding{Edition: "2024", SheetRow: 4, Rank: 3, Player: "RowandeSable", Points: 10, Events: 1, Source: "s"},
+		communityStanding{Edition: "2024", SheetRow: 3, Rank: 3, Player: "zed", Points: 10, Events: 1, Source: "s"},
+		communityStanding{Edition: "2025", SheetRow: 1, Rank: 1, Player: "ann", Points: 6600, Events: 17, Source: "s"},
+	)
+	addCommunityScores(t, pool,
+		communityScore{Edition: "2024", Player: "ANN", Event: "wrld", Score: 1600, Source: "s"},
+		communityScore{Edition: "2024", Player: "ANN", Event: "ic_24", Score: 1000, Source: "s"},
+		communityScore{Edition: "2025", Player: "ann", Event: "wrld", Score: 5, Source: "s"},
+	)
 
 	got, err := r.CommunityLeaderboard(ctx, run, "2024")
 	if err != nil {
@@ -414,13 +408,11 @@ func TestCommunityLeaderboardExcludesDeletedAndBannedPlayers(t *testing.T) {
 			t.Fatalf("setting up accounts: %v", err)
 		}
 	}
-	var standings []tournamentcsv.Standing
+	var standings []communityStanding
 	for i, name := range []string{"ann", "bob", "dan"} {
-		standings = append(standings, tournamentcsv.Standing{Edition: "2024", SheetRow: i + 1, Rank: i + 1, Player: name, Points: float64(7000 - 1000*i), Events: 10, Source: "s"})
+		standings = append(standings, communityStanding{Edition: "2024", SheetRow: i + 1, Rank: i + 1, Player: name, Points: float64(7000 - 1000*i), Events: 10, Source: "s"})
 	}
-	if _, err := ReplaceCommunityStandings(ctx, pool, standings); err != nil {
-		t.Fatalf("ReplaceCommunityStandings: %v", err)
-	}
+	addCommunityStandings(t, pool, standings...)
 
 	got, err := r.CommunityLeaderboard(ctx, run, "2024")
 	if err != nil {
@@ -554,10 +546,10 @@ func TestTournamentSeriesGivesTheGroupsPageAsAdminWritesIt(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Intermezzo S24 - Bronze 1 game 1":        day("2024-01-02"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+	)
 	for _, q := range []string{
 		`INSERT INTO series (slug, name) VALUES ('quiet_cup', 'Quiet Cup')`,
 		`DELETE FROM ranking_series WHERE series_id = (SELECT series_id FROM series WHERE slug = 'intermezzo')`,
@@ -616,7 +608,7 @@ func TestHallOfFameGivesEachCircuitsCard(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	circuitGroup(t, pool, "grand_slams", "Grand Slams & Cups", "wimbledon")
 	circuitGroup(t, pool, "ladders", "Ladders")
 	withSpans(t, pool, run)

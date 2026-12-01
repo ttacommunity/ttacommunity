@@ -6,18 +6,15 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-
-	"ttacommunity/backend/internal/tournamentcsv"
 )
 
 func TestSetNoteReplacesAndAnEmptyNoteRemoves(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"NL_s10": day("2024-09-15")})
+	addSampleGames(t, pool, game{"NL_s10", "nations_league", "10", "", "", 0, day("2024-09-15")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	note := func() string {
 		var n string
@@ -47,7 +44,7 @@ func TestSetNoteReplacesAndAnEmptyNoteRemoves(t *testing.T) {
 func TestAddSeasonAddsAnEmptySeasonAndRemoveSeasonOnlyAnEmptyOne(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"International S2 g1": day("2017-10-06")})
+	addSampleGames(t, pool, game{"International S2 g1", "international", "2", "", "g1", 0, day("2017-10-06")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 
 	if err := a.AddSeason(ctx, "international", "1"); err != nil {
@@ -76,7 +73,7 @@ func TestAddSeasonAddsAnEmptySeasonAndRemoveSeasonOnlyAnEmptyOne(t *testing.T) {
 func TestSetPodiumReplacesASeasonsPodiumAndClearPodiumRemovesIt(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Worlds 2025 Stage 1 - Upper 1 game 1": day("2025-03-01")})
+	addSampleGames(t, pool, game{"Worlds 2025 Stage 1 - Upper 1 game 1", "worlds", "2025", "Stage 1", "Upper 1", 1, day("2025-03-01")})
 	addPlayers(t, pool, "alder440", "kittiwake", "Eider")
 	a := NewAdminStore(asAdminLogin(t, pool))
 
@@ -106,7 +103,7 @@ func TestSetPodiumReplacesASeasonsPodiumAndClearPodiumRemovesIt(t *testing.T) {
 func TestSetPodiumKeepsASharedPlace(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Worlds 2025 Stage 1 - Upper 1 game 1": day("2025-03-01")})
+	addSampleGames(t, pool, game{"Worlds 2025 Stage 1 - Upper 1 game 1", "worlds", "2025", "Stage 1", "Upper 1", 1, day("2025-03-01")})
 	addPlayers(t, pool, "alder440", "kittiwake", "Eider", "birch550")
 	a := NewAdminStore(asAdminLogin(t, pool))
 
@@ -124,7 +121,7 @@ func TestSetPodiumKeepsASharedPlace(t *testing.T) {
 func TestSetPodiumRefusesWhatIsNotAPodium(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Worlds 2025 Stage 1 - Upper 1 game 1": day("2025-03-01")})
+	addSampleGames(t, pool, game{"Worlds 2025 Stage 1 - Upper 1 game 1", "worlds", "2025", "Stage 1", "Upper 1", 1, day("2025-03-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	for _, tt := range []struct {
 		name, slug, season string
@@ -157,10 +154,10 @@ func TestASeasonCanBeLeftOutOfTheChampions(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2025 Stage 1 - group 1 game 1": day("2025-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2025 Stage 1 - group 1 game 1", "wimbledon", "2025", "Stage 1", "group 1", 1, day("2025-07-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.SetSeasonInChampions(ctx, "wimbledon", "2024", false); err != nil {
 		t.Fatalf("SetSeasonInChampions: %v", err)
@@ -188,10 +185,10 @@ func TestASeasonCanBeLeftOutOfTheChampions(t *testing.T) {
 func TestASeasonCanBeLeftOutOfTheCommunityLeaderboard(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2025 Stage 1 - group 1 game 1": day("2025-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2025 Stage 1 - group 1 game 1", "wimbledon", "2025", "Stage 1", "group 1", 1, day("2025-07-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.SetSeasonInCommunity(ctx, "wimbledon", "2024", false); err != nil {
 		t.Fatalf("SetSeasonInCommunity: %v", err)
@@ -209,10 +206,10 @@ func TestASeasonCanBeLeftOutOfTheCommunityLeaderboard(t *testing.T) {
 func TestASeasonCanBeRunOnThisSite(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2025 Stage 1 - group 1 game 1": day("2025-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2025 Stage 1 - group 1 game 1", "wimbledon", "2025", "Stage 1", "group 1", 1, day("2025-07-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	run := true
 	if err := a.ChangeSeason(ctx, "wimbledon", "2024", SeasonChange{RunHere: &run}); err != nil {
@@ -231,11 +228,11 @@ func TestASeasonCanBeRunOnThisSite(t *testing.T) {
 func TestAdminSetsASeasonsOrganiser(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2025 Stage 1 - group 1 game 1": day("2025-07-01"),
-	})
-	addCGETournaments(t, pool, tournamentcsv.CGETournament{ID: 71, Name: "Wimbledon 2025", Status: "finished",
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2025 Stage 1 - group 1 game 1", "wimbledon", "2025", "Stage 1", "group 1", 1, day("2025-07-01")},
+	)
+	addCGETournaments(t, pool, cgeTournament{ID: 71, Name: "Wimbledon 2025", Status: "finished",
 		Organiser: "Lantern_Keeper", Tournament: "wimbledon", Season: "2025"})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	set := func(season, name string) {
@@ -267,10 +264,10 @@ func TestAdminSetsASeasonsOrganiser(t *testing.T) {
 func TestAdminSetsASeasonsTimeoutPenalty(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S6 - Bronze 1 game 1": day("2020-05-01"),
-		"Intermezzo S7 - Bronze 1 game 1": day("2020-08-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S6 - Bronze 1 game 1", "intermezzo", "6", "", "Bronze 1", 1, day("2020-05-01")},
+		game{"Intermezzo S7 - Bronze 1 game 1", "intermezzo", "7", "", "Bronze 1", 1, day("2020-08-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	penalties := func() map[string]float64 {
 		t.Helper()
@@ -314,7 +311,7 @@ func wimbledonSeason(t *testing.T, a *AdminStore, label string) AdminSeason {
 func wimbledon2023(t *testing.T) *AdminStore {
 	t.Helper()
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2023 stage 1": day("2023-07-15")})
+	addSampleGames(t, pool, game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")})
 	return NewAdminStore(asAdminLogin(t, pool))
 }
 
@@ -358,10 +355,10 @@ func TestChangeSeasonRefusedChangesNothing(t *testing.T) {
 func TestMoveSeasonMovesBetweenTournaments(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"International S30 - Grandmaster game 1": day("2024-09-15"),
-		"Intermezzo S24 - Bronze 1 game 1":       day("2024-09-16"),
-	})
+	addSampleGames(t, pool,
+		game{"International S30 - Grandmaster game 1", "international", "30", "", "Grandmaster", 1, day("2024-09-15")},
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-09-16")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 
 	if err := a.SetNote(ctx, "international", "30", "", "Top tier season."); err != nil {

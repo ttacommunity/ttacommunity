@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
@@ -25,11 +24,11 @@ func adminTournament(t *testing.T, a *AdminStore, slug string) AdminTournament {
 func TestAdminTournamentsListSettingsSeasonsAndNotes(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Worlds 2025 Stage 1 - Upper 1 game 1": day("2025-03-01"),
-		"Worlds 2025 Stage 2 - Upper 1 game 1": day("2025-04-01"),
-		"NL_s10":                               day("2024-09-15"),
-	})
+	addSampleGames(t, pool,
+		game{"Worlds 2025 Stage 1 - Upper 1 game 1", "worlds", "2025", "Stage 1", "Upper 1", 1, day("2025-03-01")},
+		game{"Worlds 2025 Stage 2 - Upper 1 game 1", "worlds", "2025", "Stage 2", "Upper 1", 1, day("2025-04-01")},
+		game{"NL_s10", "nations_league", "10", "", "", 0, day("2024-09-15")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.SetNote(ctx, "worlds", "2025", "Stage 2", "The upper bracket."); err != nil {
 		t.Fatalf("SetNote: %v", err)
@@ -55,11 +54,11 @@ func TestAdminTournamentsListSettingsSeasonsAndNotes(t *testing.T) {
 func TestAdminTournamentsListSeasonsLatestFirst(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"International S3 g1":  day("2018-01-06"),
-		"International S2 g1":  day("2017-10-06"),
-		"International S10 g1": day("2020-01-06"),
-	})
+	addSampleGames(t, pool,
+		game{"International S3 g1", "international", "3", "", "g1", 0, day("2018-01-06")},
+		game{"International S2 g1", "international", "2", "", "g1", 0, day("2017-10-06")},
+		game{"International S10 g1", "international", "10", "", "g1", 0, day("2020-01-06")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.AddSeason(ctx, "international", "1"); err != nil {
 		t.Fatal(err)
@@ -75,10 +74,10 @@ func TestAdminTournamentsListSeasonsLatestFirst(t *testing.T) {
 
 func TestATournamentFirstSeenStartsWithItsLevelNames(t *testing.T) {
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{
-		"Slow Burn S3 - group 1 game 1":           day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Slow Burn S3 - group 1 game 1", "slow_burn", "1 (2024)", "Season 3", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if sb := adminTournament(t, a, "slow_burn"); sb.SeasonName != "Edition" || sb.StageName != "Season" {
 		t.Errorf("slow_burn names = %q, %q, want Edition, Season", sb.SeasonName, sb.StageName)
@@ -90,10 +89,10 @@ func TestATournamentFirstSeenStartsWithItsLevelNames(t *testing.T) {
 
 func TestATournamentFirstSeenStartsWithItsScoring(t *testing.T) {
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{
-		"International S30 - Gold 2 game 1":       day("2025-01-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"International S30 - Gold 2 game 1", "international", "30", "", "Gold 2", 1, day("2025-01-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if got := adminTournament(t, a, "international").Points; !slices.Equal(got[3], []float64{5, 2, 0}) || !slices.Equal(got[4], []float64{6, 3, 1, 0}) {
 		t.Errorf("international scoring = %v, want 3p 5-2-0, 4p 6-3-1-0", got)
@@ -106,7 +105,7 @@ func TestATournamentFirstSeenStartsWithItsScoring(t *testing.T) {
 func TestARenamedSeasonAndStageKeepTheirOriginalNames(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	for _, q := range []string{
 		"UPDATE tournaments SET label = 'Season 2024' WHERE label = '2024'",
 		"UPDATE stages SET label = 'Groups' WHERE label = 'Stage 1'",
@@ -126,13 +125,16 @@ func TestARenamedSeasonAndStageKeepTheirOriginalNames(t *testing.T) {
 func TestAdminTournamentsSuggestASeasonsPodium(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Worlds 2024 Stage 1 - Group 1 game 1": day("2024-01-01"), "Worlds 2024 Stage 1 - Group 2 game 1": day("2024-01-02"),
-		"Worlds 2024 Stage 2 - Final game 1": day("2024-02-01"), "Worlds 2024 Stage 2 - Final game 2": day("2024-02-02"),
-		"Worlds 2025 Stage 2 - Upper game 1": day("2025-02-01"), "Worlds 2025 Stage 2 - Lower game 1": day("2025-02-01"),
-		"Worlds 2026 Stage 2 - Final game 1":   day("2026-02-01"),
-		"Worlds 2027 Stage 1 - Group 1 game 1": day("2027-01-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Worlds 2024 Stage 1 - Group 1 game 1", "worlds", "2024", "Stage 1", "Group 1", 1, day("2024-01-01")},
+		game{"Worlds 2024 Stage 1 - Group 2 game 1", "worlds", "2024", "Stage 1", "Group 2", 1, day("2024-01-02")},
+		game{"Worlds 2024 Stage 2 - Final game 1", "worlds", "2024", "Stage 2", "Final", 1, day("2024-02-01")},
+		game{"Worlds 2024 Stage 2 - Final game 2", "worlds", "2024", "Stage 2", "Final", 2, day("2024-02-02")},
+		game{"Worlds 2025 Stage 2 - Upper game 1", "worlds", "2025", "Stage 2", "Upper", 1, day("2025-02-01")},
+		game{"Worlds 2025 Stage 2 - Lower game 1", "worlds", "2025", "Stage 2", "Lower", 1, day("2025-02-01")},
+		game{"Worlds 2026 Stage 2 - Final game 1", "worlds", "2026", "Stage 2", "Final", 1, day("2026-02-01")},
+		game{"Worlds 2027 Stage 1 - Group 1 game 1", "worlds", "2027", "Stage 1", "Group 1", 1, day("2027-01-01")},
+	)
 	setSeats(t, pool, "Worlds 2024 Stage 2 - Final game 1", Seat{"ann", 200}, Seat{"bob", 150}, Seat{"cy", 100})
 	setSeats(t, pool, "Worlds 2024 Stage 2 - Final game 2", Seat{"bob", 210}, Seat{"ann", 190}, Seat{"cy", 80})
 	setSeats(t, pool, "Worlds 2026 Stage 2 - Final game 1", Seat{"dee", 200}, Seat{"eve", 150}, Seat{"fay", 100})

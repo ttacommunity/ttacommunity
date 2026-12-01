@@ -8,18 +8,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/matchcsv"
 )
 
 // filled returns a migrated database holding a little of every kind of input.
@@ -27,10 +23,10 @@ func filled(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1":      day("2024-01-02"),
-		"Wimbledon 2024 Stage 7 - Final game 1": day("2025-02-24"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
+	)
 	for _, q := range []string{
 		`INSERT INTO player_accounts (cge_user, player_id, name) SELECT 42, s.player_id, p.name FROM seats s JOIN players p USING (player_id) ORDER BY s.game_id, s.seat LIMIT 1`,
 		`UPDATE seats SET cge_user = 42, outcome = 'finished' WHERE (game_id, seat) = (SELECT game_id, seat FROM seats ORDER BY game_id, seat LIMIT 1)`,
@@ -260,52 +256,6 @@ func TestExportAndBackupRefuseAnInputTableTheyDoNotKnow(t *testing.T) {
 				t.Errorf("a refused %s left %s behind (stat: %v)", w.name, dir, err)
 			}
 		})
-	}
-}
-
-func TestExportForUpstreamWritesEveryPlayedGameInItsMatchFormat(t *testing.T) {
-	pool := migrated(t)
-	ctx := context.Background()
-	ms := []matchcsv.Match{
-		named(2, "Intermezzo S24 - Bronze 1 game 1"),
-		named(3, "Intermezzo S24 - Bronze 1 game 2"),
-		named(4, "Intermezzo S24 - Bronze 1 game 3"),
-		named(5, "RL_s09 - Duke game 1"),
-	}
-	ms[0].Players = append(ms[0].Players, matchcsv.Player{Name: "cat", Score: 70.5})
-	if _, err := LoadMatches(ctx, pool, ms, nil); err != nil {
-		t.Fatalf("LoadMatches: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE games SET state = CASE name
-		WHEN 'Intermezzo S24 - Bronze 1 game 2' THEN 'never_played'
-		WHEN 'Intermezzo S24 - Bronze 1 game 3' THEN 'unconfirmed' ELSE 'played' END`); err != nil {
-		t.Fatalf("setting states: %v", err)
-	}
-
-	var buf bytes.Buffer
-	n, err := ExportForUpstream(ctx, pool, &buf)
-	if err != nil {
-		t.Fatalf("ExportForUpstream: %v", err)
-	}
-
-	rows, err := matchcsv.Read("all_matches.csv", &buf)
-	if err != nil {
-		t.Fatalf("reading the export back: %v", err)
-	}
-	var got []string
-	for _, r := range rows {
-		m, reason := matchcsv.Check(r)
-		if reason != "" {
-			t.Fatalf("row %v refused: %s", r.Fields, reason)
-		}
-		got = append(got, fmt.Sprintf("%s|%s|%v", m.Tournament, m.Date.Format("2006-01-02"), m.Players))
-	}
-	want := []string{
-		fmt.Sprintf("%s|%s|%v", ms[0].Tournament, ms[0].Date.Format("2006-01-02"), ms[0].Players),
-		fmt.Sprintf("%s|%s|%v", ms[3].Tournament, ms[3].Date.Format("2006-01-02"), ms[3].Players),
-	}
-	if n != 2 || !slices.Equal(got, want) {
-		t.Errorf("export = %d rows %q, want the two played games %q", n, got, want)
 	}
 }
 

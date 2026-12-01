@@ -35,7 +35,7 @@ func TestPlanCGEExtractLeavesOutOurGamesFromBeforeCGEsData(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
-			placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day(tt.date)})
+			addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day(tt.date)})
 			setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150})
 			x := cgeextract.Extract{Seats: []cgeextract.Seat{
 				extractSeat(100, 19, 1, "ann", "CODEAAAA", 200), extractSeat(100, 19, 2, "bob", "CODEAAAA", 150)}}
@@ -55,10 +55,10 @@ func TestPlanCGEExtractLeavesOutOurGamesFromBeforeCGEsData(t *testing.T) {
 func TestPlanCGEExtractMatchesOurGamesByCodeAndByPlayers(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+	)
 	setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150})
 	setSeats(t, pool, "%game 2", Seat{"ann", 120}, Seat{"cy", 90})
 	if _, err := pool.Exec(ctx, "UPDATE games SET share_code = 'CODEAAAA' WHERE name LIKE '%game 1'"); err != nil {
@@ -114,10 +114,10 @@ func cgeGone(player int, name string) cgeextract.Seat {
 func TestApplyCGEExtractWritesWhatCGERecorded(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+	)
 	setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150}, Seat{"cy", 0})
 	setSeats(t, pool, "%game 2", Seat{"ann", 120}, Seat{"bob", 90})
 	for _, q := range []string{
@@ -266,19 +266,22 @@ func TestApplyCGEExtractKeepsTwoGroupsOfOneNameApart(t *testing.T) {
 }
 
 func TestApplyCGEExtractMovesAMatchedGameIntoItsCGEGroup(t *testing.T) {
-	tests := []struct{ name, ours string }{
-		{"from another CGE group's group", "Intermezzo S24 - Bronze 1 game 2"},
-		{"from the season's unnamed group", "Intermezzo S24 game 2"},
+	tests := []struct {
+		name string
+		ours game
+	}{
+		{"from another CGE group's group", game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")}},
+		{"from the season's unnamed group", game{"Intermezzo S24 game 2", "intermezzo", "24", "", "", 2, day("2024-01-09")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
-			placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"), tt.ours: day("2024-01-09")})
+			addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")}, tt.ours)
 			setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150})
 			setSeats(t, pool, "%game 2", Seat{"cy", 120}, Seat{"dee", 90})
 			setShareCode(t, pool, "Intermezzo S24 - Bronze 1 game 1", "CODEAAAA")
-			setShareCode(t, pool, tt.ours, "CODEBBBB")
+			setShareCode(t, pool, tt.ours.name, "CODEBBBB")
 			seats := extractOf(19, 100, "CODEAAAA", cgeDone(1, "ann", 1, 200), cgeDone(2, "bob", 2, 150))
 			other := extractOf(19, 101, "CODEBBBB", cgeDone(3, "cy", 1, 120), cgeDone(4, "dee", 2, 90))
 			for i := range other {
@@ -365,7 +368,7 @@ func TestApplyCGEExtractRecordsALinkedGroupsCGETournamentAndStage(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
-			placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02")})
+			addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")})
 			setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150})
 			setShareCode(t, pool, "Intermezzo S24 - Bronze 1 game 1", "CODEAAAA")
 			if tt.linked {
@@ -519,7 +522,7 @@ func TestApplyCGEExtractMovesAnUnlinkedTournamentsStagesBackIntoOneTournament(t 
 func TestApplyCGEExtractReadsOutcomesFromTheFilesScores(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Intermezzo S4 - Bronze 1 game 1": day("2019-01-02")})
+	addSampleGames(t, pool, game{"Intermezzo S4 - Bronze 1 game 1", "intermezzo", "4", "", "Bronze 1", 1, day("2019-01-02")})
 	setSeats(t, pool, "%game 1", Seat{"ann", 120}, Seat{"bob", 0}, Seat{"cy", -3}, Seat{"dee", -1})
 	plan, err := PlanCGEExtract(ctx, pool, cgeextract.Extract{}, nil)
 	if err != nil {
@@ -550,10 +553,10 @@ func TestApplyCGEExtractCorrectsAnAccountAnEarlierLoadLinkedWrongly(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
-			placedOn(t, pool, map[string]time.Time{
-				"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-				"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-			})
+			addSampleGames(t, pool,
+				game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+				game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+			)
 			setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150})
 			setSeats(t, pool, "%game 2", Seat{"ann", 120}, Seat{"bob", 90})
 			setShareCode(t, pool, "Intermezzo S24 - Bronze 1 game 1", "CODEAAAA")
@@ -627,7 +630,7 @@ func cgeEmpty() cgeextract.Seat { return cgeextract.Seat{FinishStatus: cgeextrac
 func TestApplyCGEExtractDropsTheSeatsOfPlayersCGERemoved(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02")})
+	addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")})
 	// The file scored cy's timed-out seat 0; CGE holds no player for it: cy was removed from the game.
 	setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150}, Seat{"cy", 0})
 	if _, err := pool.Exec(ctx, `INSERT INTO cge_tournaments (cge_tournament, name, status, series_id)
@@ -785,7 +788,7 @@ func TestApplyCGEExtractKeepsAndCountsWhatCGENoLongerLists(t *testing.T) {
 func TestApplyCGEExtractRemovesTheCopyAnEarlierLoadAddedOfAGameConfirmedByHand(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02")})
+	addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")})
 	setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150}, Seat{"cy", 0})
 	// As an earlier load left it: CGE's game, lacking cy's seat, added as a copy in a group of its own, and rated.
 	var gameID, copyID, groupID, runID int64

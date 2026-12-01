@@ -205,9 +205,7 @@ func TestPlayerGivesRatingsGamesAndDetails(t *testing.T) {
 	run := publishedRun(t, pool)
 	other := publishedRun(t, pool)
 	addPlayers(t, pool, "ann", "bob")
-	if _, err := SetCountries(ctx, pool, map[string]string{"ann": "PL"}); err != nil {
-		t.Fatalf("SetCountries: %v", err)
-	}
+	setCountries(t, pool, map[string]string{"ann": "PL"})
 	addTitle(t, pool, run, "ann", "GM", 2, "Played in Royal League Grandmaster")
 	addPeakTitle(t, pool, run, "ann", "WC", 2024)
 	for _, model := range PlayerPageModels {
@@ -1040,9 +1038,7 @@ func TestYearBoardTakesEveryPlayersLastRatingOfTheYear(t *testing.T) {
 	ctx := context.Background()
 	run := publishedRun(t, pool)
 	addPlayers(t, pool, "ann", "bob", "cy")
-	if _, err := SetCountries(ctx, pool, map[string]string{"ann": "PL"}); err != nil {
-		t.Fatalf("SetCountries: %v", err)
-	}
+	setCountries(t, pool, map[string]string{"ann": "PL"})
 	addTitle(t, pool, run, "ann", "GM", 1, "Royal League")
 	addGame(t, pool, run, "2023-05-01", "Cup", Seat{"ann", 9}, Seat{"bob", 5})
 	addGame(t, pool, run, "2024-03-01", "Cup", Seat{"ann", 5}, Seat{"bob", 5}, Seat{"cy", 7})

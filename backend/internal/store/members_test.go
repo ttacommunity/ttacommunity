@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 )
@@ -176,12 +177,19 @@ func TestLinkMembersAttachesAccountsAndFollowsRenames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	linked, err := LinkMembers(ctx, pool)
+	link := func() (got Linked, err error) {
+		err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			got, err = linkMembers(ctx, tx)
+			return err
+		})
+		return got, err
+	}
+	linked, err := link()
 	if err != nil {
-		t.Fatalf("LinkMembers: %v", err)
+		t.Fatalf("linkMembers: %v", err)
 	}
 	if linked.Accounts != 1 || linked.Players != 1 || linked.Renamed != 1 {
-		t.Errorf("LinkMembers = %+v, want 1 account, 1 player and 1 rename (dee to Dee)", linked)
+		t.Errorf("linkMembers = %+v, want 1 account, 1 player and 1 rename (dee to Dee)", linked)
 	}
 	got, _ := a.Members(ctx)
 	if want := `Dee cge=503 player="Dee" discord="" email="" "" UTC banned=no in=0`; memberLines(got)[0] != want {
@@ -192,14 +200,14 @@ func TestLinkMembersAttachesAccountsAndFollowsRenames(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE player_accounts SET name = 'DeeDee' WHERE cge_user = 503"); err != nil {
 		t.Fatal(err)
 	}
-	if linked, err = LinkMembers(ctx, pool); err != nil || linked.Renamed != 1 || linked.Accounts != 0 {
-		t.Errorf("LinkMembers after a rename = %+v, %v; want 1 rename and nothing else", linked, err)
+	if linked, err = link(); err != nil || linked.Renamed != 1 || linked.Accounts != 0 {
+		t.Errorf("linkMembers after a rename = %+v, %v; want 1 rename and nothing else", linked, err)
 	}
 	if got, _ = a.Members(ctx); got[0].ID != dee || got[0].Name != "DeeDee" {
 		t.Errorf("Dee after CGE's rename = %q, want DeeDee", got[0].Name)
 	}
-	if linked, err = LinkMembers(ctx, pool); err != nil || linked != (Linked{}) {
-		t.Errorf("LinkMembers again = %+v, %v; want nothing to do", linked, err)
+	if linked, err = link(); err != nil || linked != (Linked{}) {
+		t.Errorf("linkMembers again = %+v, %v; want nothing to do", linked, err)
 	}
 }
 

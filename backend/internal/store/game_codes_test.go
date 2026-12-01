@@ -6,13 +6,12 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
 )
 
 func TestGameCodesAreStoredInCapitals(t *testing.T) {
 	ctx := context.Background()
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-09-16")})
+	addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-09-16")})
 	tests := []struct {
 		name  string
 		typed *string
@@ -38,10 +37,10 @@ func TestGameCodesAreStoredInCapitals(t *testing.T) {
 func TestMigration108CapitalisesTheCodesAlreadyStored(t *testing.T) {
 	ctx := context.Background()
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-09-16"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-09-17"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-09-16")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-09-17")},
+	)
 	codes := "SELECT share_code FROM games ORDER BY name"
 	code := func(name, code string) {
 		t.Helper()

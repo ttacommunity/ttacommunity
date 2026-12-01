@@ -473,8 +473,9 @@ entry, admins' marks on them included.
 
 ### Add new data
 
-New games and facts are loaded on top of a restored baseline, and the next
-export is the next baseline.
+New games come from CGE's data extract alone, loaded on top of a restored
+baseline. Any other change to the data is a script in the data repository
+(below). Either way, the next export is the next baseline.
 
 **CGE's data extract.** CGE sends its tournament games (one row per player
 per game) as a delivery: a folder holding any of `tournaments_export.csv`
@@ -524,59 +525,24 @@ cd backend && set -a && . ../.env && set +a
 go run ./cmd/load cge-extract [-pairs <file>] [-apply] [-json] ../../ttac-ratings-data/cge/extract/2026-11-03
 ```
 
-**A first database from match CSVs.** A directory without a
-`manifest.json` is loaded as match CSVs, every `*.csv` at its top level in
-name order (the format is under [The files](#the-files)). This seeds an
-empty database only: it refuses one that already has matches, so nothing is
-loaded twice, and `--reset` deletes every match, refused row and rating run
-first. It is how the first baseline was built:
+**Any other change: a script in the data repository.** A correction, a fact
+the organisers recorded, a list from another site: each is a one-off script,
+kept in the data repository with its inputs (`corrections/<date>-<what>/`),
+in SQL or standard-library Python. It runs against a database restored from
+the baseline, and a new baseline is exported from the result; both are
+reviewed there, not built into the load job. The load job reads only CGE's
+extract (`cge-extract`) and a baseline (`restore`):
 
 ```bash
-scripts/ratings-db.sh ~/tta-data/first-games
+scripts/ratings-db.sh --native ../ttac-ratings-data/baseline   # an empty database, restored
+set -a && . ./.env && set +a
+psql -X -w "$RATINGS_DATABASE_URL" -v ON_ERROR_STOP=1 -f ../ttac-ratings-data/corrections/<date>-<what>/fix.sql
+cd backend && go run ./cmd/load export ../../ttac-ratings-data/new-baseline
 ```
 
-In a container, the job sees only that directory, so a symlink pointing out
-of it does not resolve. Copy the files in instead.
-
-Players' countries come from CSV files with a `Player` and a `Code` column
-(an ISO 3166-1 alpha-2 code, or `-` for none), such as the original site's
-ratings export. A country lives on the player's member (added for them if
-they have none): every page's flag is the member's, and a player who has
-signed in sets their own. Load the files after the matches; a later file
-wins, a player who has signed in keeps their own country, and names that
-are not players are counted and skipped:
-
-```bash
-cd backend && set -a && . ../.env && set +a
-go run ./cmd/load countries ~/tta-data/ratings_overall.csv ~/tta-data/country-overrides.csv
-```
-
-What match names cannot say about a tournament is a recorded fact, kept
-with the data outside the repo, one CSV per kind. `series` is
-`international`, `intermezzo`, `royal_league` or `worlds` (the World
-Championship, whose season is the year), and `source` says where the row
-comes from:
-
-| Kind | Header | What it records |
-|---|---|---|
-| `divisions` | `series,season,division,player,source` | The division a player played in a season whose match names give none |
-| `placements` | `series,season,division,player,place,points,reason,source` | A place the organisers recorded, applied over the derived one: a season with no games, or a ruling. `points` may be empty |
-| `corrections` | `series,name_season,season,reason,source` | The real season of games whose name gives the wrong one; an empty `season` leaves them out of tournament results (never out of the ratings) |
-| `dates` | `series,season,finish_date,source` | The day a season officially finished (`YYYY-MM-DD`) |
-| `honours` | `series,player,gold,silver,bronze,points,source` | A player's career medals from an organisers' Hall of Fame the matches cannot rank; `series` is `sodium_ladder`, `mercurial_ladder` or `q_and_d`, and `points` (as written there) may be empty |
-| `community` | `edition,sheet_row,rank,player,points,events,source` | The community leaderboard's standings as its maintainer publishes them; `edition` is a year (2026, 2025, 2024) or `race26`, `sheet_row` is the row's place in the sheet (it orders equal ranks), and names are kept even when they are not players |
-| `community_scores` | `edition,player,event,score,source` | Each player's points in each event column of an edition (`wrld`, `ic_30`, `aus`…) |
-
-Loading a file replaces every fact of its kind, in one transaction; names
-that are not players are counted and skipped. A bad row is refused with its
-line and reason, and then nothing is written: fix the file and load it
-again. A season's time-out penalty set in admin is kept when
-`rules` are reloaded. The next rating run uses them:
-
-```bash
-cd backend && set -a && . ../.env && set +a
-go run ./cmd/load facts divisions ~/tta-data/new/group_divisions.csv
-```
+The new export replaces the contents of `baseline/` in the data repository
+(see its README). Production takes the same script, run by hand once a
+maintainer agrees, so its next export matches.
 
 Each tournament's points per place (for 2, 3 and 4 players), its top
 divisions and each season's time-out penalty are set in admin's tournament
@@ -645,59 +611,9 @@ again from nothing:
 4. **Ratings**: run the engine and publish the run
    ([Compute ratings](#compute-ratings), with `--make-current`)
 
-For the original site (upstream), write the games as the one match CSV its
-loader reads, `data/raw/all_matches.csv`:
-
-```bash
-go run ./cmd/load export-upstream ~/tta-data/exports/all_matches.csv   # a new file
-```
-
-It holds every played game, oldest first. Games never played or unconfirmed
-are left out: they are not rated here, and upstream would rate them. Replay
-codes, CGE seats and the recorded tournament facts are not in that format.
-
-### The files
-
-Every file has this header, and one match per row:
-
-```csv
-Tournament,Date,Player1,Score1,Player2,Score2,Player3,Score3,Player4,Score4,Player_Count
-```
-
-- `Date` is `YYYY-MM-DD`
-- 2 to 4 players, filled from `Player1` on, each with a score. Scores may be
-  negative (penalties) or decimals
-- `Player_Count` is the number of players named
-- Names are matched exactly, so `ann` and `Ann` are two players
-
-A file with any other header stops the load before anything is written.
-
-### What gets refused
-
-A row that is not a real game is **refused, not loaded**. It is kept in the
-`refused_rows` table with its file, line, reason and the fields as read, and
-the job prints a count per reason:
-
-| Reason | The row |
-|---|---|
-| `standings_row` | A standings table scraped as matches: a name starting with a rank (`1.`), or containing "No finished games" |
-| `bad_name` | A name with leading or trailing whitespace, or a line break or other control character |
-| `duplicate` | The same tournament, date, players and scores as an earlier row, in any file. The first copy is loaded |
-| `column_count`, `no_tournament`, `bad_date`, `bad_score`, `player_count`, `player_gap`, `score_without_player`, `player_without_score`, `same_player_twice` | The row is malformed |
-
-A match where every score is 0 is **loaded**, and rated as a draw between
-its players, as the original site rates it.
-
-To see them:
-
-```bash
-psql postgres://ratings:local-only-ratings@127.0.0.1:55432/ratings \
-  -c "SELECT reason, source_file, source_line FROM refused_rows ORDER BY 1, 2, 3"
-```
-
 ## Compute ratings
 
-With matches loaded, the engine computes a new rating run from them:
+With a baseline restored, the engine computes a new rating run from it:
 
 ```bash
 cd engine
@@ -771,15 +687,10 @@ cd backend && go run ./cmd/load migrate
 psql "$RATINGS_DATABASE_URL" -Atc "SELECT max(version_id) FROM goose_db_version"
 ```
 
-**Recorded tournament facts** are in the baseline. To change one kind, write
-its whole CSV in the format under [Load ratings data](#load-ratings-data) and
-load it before the run that should use it; the file replaces every fact of
-its kind:
-
-```bash
-cd backend
-go run ./cmd/load facts placements ~/tta-data/new/official_placements.csv
-```
+**Recorded tournament facts** are in the baseline. To change them, run the
+data repository's reviewed script for the change (see [Add new
+data](#add-new-data)) against this database before the run that should use
+it, then export a new baseline.
 
 **Compute a rating run** with the image `deploy/engine.yaml` pins. The
 CronJob is suspended, so a run is started by hand as a Job from it. It ends

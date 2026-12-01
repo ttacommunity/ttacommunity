@@ -14,20 +14,18 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/tournamentcsv"
 )
 
 func TestCatalogueListsEachTournamentWithGames(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1":        day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2":        day("2024-02-03"),
-		"Intermezzo S25 - Wood 1 game 1":          day("2024-05-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Friendly game":                           day("2024-08-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-02-03")},
+		game{"Intermezzo S25 - Wood 1 game 1", "intermezzo", "25", "", "Wood 1", 1, day("2024-05-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Friendly game", "", "", "", "", 0, day("2024-08-01")},
+	)
 
 	withSpans(t, pool, run)
 	if _, err := pool.Exec(context.Background(), "UPDATE series SET bracket = true WHERE slug = 'wimbledon'"); err != nil {
@@ -51,16 +49,14 @@ func TestCatalogueTournamentGivesSeasonsInOrderWithStagesAndPodium(t *testing.T)
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 7 - Final game 1":   day("2025-02-24"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-	})
-	if _, err := ReplacePodiums(ctx, pool, []tournamentcsv.Podium{
-		{Cup: "wimbledon", Season: "2024", Place: 1, Player: "ann", Source: "CGE", Finished: day("2025-02-24")},
-	}); err != nil {
-		t.Fatalf("ReplacePodiums: %v", err)
-	}
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+	)
+	addPodiums(t, pool,
+		podium{Cup: "wimbledon", Season: "2024", Place: 1, Player: "ann", Source: "CGE", Finished: day("2025-02-24")},
+	)
 
 	withSpans(t, pool, run)
 	got, err := NewRatingsReader(asReader(t, pool)).CatalogueTournament(ctx, run, "wimbledon")
@@ -89,10 +85,10 @@ func TestCatalogueTournamentGivesSeasonsInOrderWithStagesAndPodium(t *testing.T)
 func TestCatalogueTournamentSaysWhatItCallsItsSeasonsAndStages(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Slow Burn S3 - group 1 game 1":           day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Slow Burn S3 - group 1 game 1", "slow_burn", "1 (2024)", "Season 3", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	r := NewRatingsReader(asReader(t, pool))
 	for _, tt := range []struct{ slug, season, stage string }{
 		{"slow_burn", "Edition", "Season"},
@@ -114,7 +110,7 @@ func TestCatalogueTournamentSaysWhatItCallsItsSeasonsAndStages(t *testing.T) {
 func TestCatalogueTournamentRefusesATournamentWithoutGames(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02")})
+	addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")})
 	r := NewRatingsReader(asReader(t, pool))
 
 	for _, slug := range []string{"no_such_cup", "wimbledon"} {
@@ -130,13 +126,13 @@ func TestCatalogueTournamentRefusesATournamentWithoutGames(t *testing.T) {
 func TestCatalogueListsOnlyRatedCGETournaments(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	addCGETournaments(t, pool,
-		tournamentcsv.CGETournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Organiser: "an organiser",
+		cgeTournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Organiser: "an organiser",
 			Created: date("2024-06-01"), Finished: date("2025-02-24"), Tournament: "wimbledon", Season: "2024"},
-		tournamentcsv.CGETournament{ID: 5373, Name: "Nations Cup", Status: "finished", Finished: date("2025-11-19"),
+		cgeTournament{ID: 5373, Name: "Nations Cup", Status: "finished", Finished: date("2025-11-19"),
 			Tournament: "nations_cup", Season: "2025"},
-		tournamentcsv.CGETournament{ID: 56, Name: "Totally Friendly Tournament for six", Status: "finished",
+		cgeTournament{ID: 56, Name: "Totally Friendly Tournament for six", Status: "finished",
 			Started: date("2020-04-14"), Finished: date("2020-06-27")},
 	)
 
@@ -158,7 +154,7 @@ func TestCatalogueNamesAndMasksAnOrganiserByTheirAccount(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	tests := []struct {
 		name      string
 		id        int
@@ -185,9 +181,9 @@ func TestCatalogueNamesAndMasksAnOrganiserByTheirAccount(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	var rows []tournamentcsv.CGETournament
+	var rows []cgeTournament
 	for _, tt := range tests {
-		rows = append(rows, tournamentcsv.CGETournament{ID: tt.id, Name: tt.name, Status: "finished", Organiser: tt.organiser, Finished: date("2024-08-01")})
+		rows = append(rows, cgeTournament{ID: tt.id, Name: tt.name, Status: "finished", Organiser: tt.organiser, Finished: date("2024-08-01")})
 	}
 	addCGETournaments(t, pool, rows...)
 	for _, tt := range tests {
@@ -221,14 +217,14 @@ func TestCatalogueShowsAnUnratedTournamentOnlyWhenMadeVisible(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1":        day("2024-01-02"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	setTournament(t, pool, "wimbledon", TournamentSettings{Rated: ptr(false)})
 	addCGETournaments(t, pool,
-		tournamentcsv.CGETournament{ID: 56, Name: "Totally Friendly Tournament for six", Status: "finished", Finished: date("2020-06-27")},
-		tournamentcsv.CGETournament{ID: 57, Name: "4 players, 3 opponents", Status: "finished", Finished: date("2020-04-23")},
+		cgeTournament{ID: 56, Name: "Totally Friendly Tournament for six", Status: "finished", Finished: date("2020-06-27")},
+		cgeTournament{ID: 57, Name: "4 players, 3 opponents", Status: "finished", Finished: date("2020-04-23")},
 	)
 	showCGETournament(t, pool, 57)
 	r := NewRatingsReader(asReader(t, pool))
@@ -270,10 +266,10 @@ func TestCatalogueShowsAnUnratedTournamentOnlyWhenMadeVisible(t *testing.T) {
 func TestCatalogueCountsOnlyPlayedGames(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+	)
 	setGameState(t, pool, "Intermezzo S24 - Bronze 1 game 2", "never_played")
 
 	withSpans(t, pool, run)
@@ -291,17 +287,17 @@ func TestCatalogueTournamentGivesLeagueChampions(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Grandmaster game 1": day("2024-01-02"),
-		"Intermezzo S25 - Grandmaster game 1": day("2024-05-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Grandmaster game 1", "intermezzo", "24", "", "Grandmaster", 1, day("2024-01-02")},
+		game{"Intermezzo S25 - Grandmaster game 1", "intermezzo", "25", "", "Grandmaster", 1, day("2024-05-01")},
+	)
 	if _, err := pool.Exec(ctx, `INSERT INTO tournament_standings (run_id, series, season, division, group_label, player_id, place, points, games, placings)
 		VALUES ($1, 'intermezzo', 24, 'Grandmaster', 'Grandmaster', $2, 1, 20, 6, '{}'), ($1, 'intermezzo', 24, 'Grandmaster', 'Grandmaster', $3, 2, 12, 6, '{}'),
 		       ($1, 'intermezzo', 24, 'Gold', 'Gold 1', $4, 1, 25, 6, '{}'), ($1, 'intermezzo', 25, 'Grandmaster', 'Grandmaster', $2, 1, 18, 6, '{}')`,
 		run, playerID(t, pool, "ann"), playerID(t, pool, "bob"), playerID(t, pool, "cat")); err != nil {
 		t.Fatalf("adding standings: %v", err)
 	}
-	addPlacements(t, pool, tournamentcsv.Placement{Series: "intermezzo", Season: 25, Division: "Grandmaster", Player: "dan",
+	addPlacements(t, pool, placement{Series: "intermezzo", Season: 25, Division: "Grandmaster", Player: "dan",
 		Place: 1, Points: ptr(21.0), Reason: "the sheet differs", Source: "the organisers' sheet"})
 
 	withSpans(t, pool, run)
@@ -323,13 +319,13 @@ func TestCatalogueTournamentLinksEachSeasonToCGE(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1":        day("2024-01-02"),
-		"Intermezzo S25 - Bronze 1 game 1":        day("2024-05-01"),
-		"Intermezzo S26 - Bronze 1 game 1":        day("2024-09-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 7 - Final game 1":   day("2025-02-24"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S25 - Bronze 1 game 1", "intermezzo", "25", "", "Bronze 1", 1, day("2024-05-01")},
+		game{"Intermezzo S26 - Bronze 1 game 1", "intermezzo", "26", "", "Bronze 1", 1, day("2024-09-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
+	)
 	if _, err := pool.Exec(ctx, `UPDATE groups gr SET cge_tournament = 19, cge_stage_number = substr(g.name, 13, 2)::int - 5 FROM games g
 		 WHERE g.group_id = gr.group_id AND g.name LIKE 'Intermezzo S2_ -%' AND g.name NOT LIKE 'Intermezzo S26%';
 		UPDATE groups gr SET cge_tournament = 4991, cge_stage_number = 1 FROM games g WHERE g.group_id = gr.group_id AND g.name LIKE 'Wimbledon%Stage 1%';
@@ -359,8 +355,8 @@ func TestCatalogueTournamentLinksEachSeasonToCGE(t *testing.T) {
 func TestCatalogueTournamentFindsAPlacementForALabelledSeason(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Worlds 1 stage 8": day("2022-07-28")})
-	addPlacements(t, pool, tournamentcsv.Placement{Series: "worlds", Season: 2022, Division: "Final", Player: "Ember_Wolf",
+	addSampleGames(t, pool, game{"Worlds 1 stage 8", "worlds", "2022 (Age A)", "Stage 8", "", 0, day("2022-07-28")})
+	addPlacements(t, pool, placement{Series: "worlds", Season: 2022, Division: "Final", Player: "Ember_Wolf",
 		Place: 1, Reason: "CGE final standings", Source: "CGE /tournaments/detail/3391/8"})
 
 	withSpans(t, pool, run)
@@ -380,9 +376,9 @@ func TestCatalogueTournamentFindsAPlacementForALabelledSeason(t *testing.T) {
 func TestCatalogueTournamentGivesATeamPodiumFromItsTopDivision(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"NL_s10": day("2024-09-15")})
-	place := func(division, player string, points float64) tournamentcsv.Placement {
-		return tournamentcsv.Placement{Series: "nations_league", Season: 10, Division: division, Player: player,
+	addSampleGames(t, pool, game{"NL_s10", "nations_league", "10", "", "", 0, day("2024-09-15")})
+	place := func(division, player string, points float64) placement {
+		return placement{Series: "nations_league", Season: 10, Division: division, Player: player,
 			Place: 1, Points: ptr(points), Reason: "r", Source: "s"}
 	}
 	addPlacements(t, pool, place("Apple", "Dahlia", 36), place("Apple", "Drover", 36), place("Banana", "ann", 40))
@@ -404,33 +400,20 @@ func TestCatalogueTournamentGivesATeamPodiumFromItsTopDivision(t *testing.T) {
 	}
 }
 
-func TestReplaceCGEStagesLinksSeasonsWithoutMatchedGames(t *testing.T) {
+func TestCatalogueTournamentLinksSeasonsByTheirStages(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1":        day("2024-01-02"),
-		"Intermezzo S25 - Bronze 1 game 1":        day("2024-05-01"),
-		"Wimbledon 2024 Stage 7 - Final game 1":   day("2025-02-24"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
-	old := []tournamentcsv.CGEStage{{Tournament: "intermezzo", Season: "25", CGETournament: 19, CGESeason: 99}}
-	if _, err := ReplaceCGEStages(ctx, pool, old); err != nil {
-		t.Fatalf("ReplaceCGEStages(old): %v", err)
-	}
-	got, err := ReplaceCGEStages(ctx, pool, []tournamentcsv.CGEStage{
-		{Tournament: "intermezzo", Season: "24", CGETournament: 19, CGESeason: 19},
-		{Tournament: "intermezzo", Season: "25", CGETournament: 19, CGESeason: 20},
-		{Tournament: "wimbledon", Season: "2024", Stage: "Stage 1", CGETournament: 4991, CGESeason: 1},
-		{Tournament: "wimbledon", Season: "2024", Stage: "Stage 7", CGETournament: 4991, CGESeason: 7},
-		{Tournament: "intermezzo", Season: "26", CGETournament: 19, CGESeason: 21},
-	})
-	if err != nil {
-		t.Fatalf("ReplaceCGEStages: %v", err)
-	}
-	if want := (FactsReplaced{Written: 4, Unknown: 1}); got != want {
-		t.Errorf("ReplaceCGEStages = %+v, want %+v: one for a stage we lack", got, want)
-	}
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S25 - Bronze 1 game 1", "intermezzo", "25", "", "Bronze 1", 1, day("2024-05-01")},
+		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
+	linkStage(t, pool, "intermezzo", "24", "", 19, 19)
+	linkStage(t, pool, "intermezzo", "25", "", 19, 20)
+	linkStage(t, pool, "wimbledon", "2024", "Stage 1", 4991, 1)
+	linkStage(t, pool, "wimbledon", "2024", "Stage 7", 4991, 7)
 	r := NewRatingsReader(asReader(t, pool))
 	for slug, want := range map[string][][]CGELink{
 		"intermezzo": {{{Tournament: 19, Season: 19}}, {{Tournament: 19, Season: 20}}},
@@ -453,26 +436,17 @@ func TestCatalogueTournamentGivesALaddersTopTierWins(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Mercurial Season 20 - 3-Neon 2 game 4":    day("2024-03-01"),
-		"Intermezzo S24 - Grandmaster game 1":      day("2024-01-02"),
-		"Mercurial Season 21 - 4-Beryllium game 1": day("2024-04-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Mercurial Season 20 - 3-Neon 2 game 4", "mercurial_ladder", "20", "", "3-Neon 2", 4, day("2024-03-01")},
+		game{"Intermezzo S24 - Grandmaster game 1", "intermezzo", "24", "", "Grandmaster", 1, day("2024-01-02")},
+		game{"Mercurial Season 21 - 4-Beryllium game 1", "mercurial_ladder", "21", "", "4-Beryllium", 1, day("2024-04-01")},
+	)
 	addPlayers(t, pool, "cat")
 	src := "the organisers' Hall of Fame"
-	got, err := ReplaceLadderWins(ctx, pool, []tournamentcsv.LadderWins{
-		{Ladder: "mercurial_ladder", Player: "ann", Wins: 1, Source: src},
-		{Ladder: "mercurial_ladder", Player: "cat", Wins: 3.5, Source: src},
-		{Ladder: "mercurial_ladder", Player: "nobody", Wins: 2, Source: src},
-		{Ladder: "intermezzo", Player: "cat", Wins: 1, Source: src},
-		{Ladder: "snail_ladder", Player: "cat", Wins: 1, Source: src},
-	})
-	if err != nil {
-		t.Fatalf("ReplaceLadderWins: %v", err)
-	}
-	if want := (FactsReplaced{Written: 2, Unknown: 3}); got != want {
-		t.Errorf("ReplaceLadderWins = %+v, want %+v: 3 not a player or not a ladder", got, want)
-	}
+	addLadderWins(t, pool,
+		ladderWin{Ladder: "mercurial_ladder", Player: "ann", Wins: 1, Source: src},
+		ladderWin{Ladder: "mercurial_ladder", Player: "cat", Wins: 3.5, Source: src},
+	)
 	r := NewRatingsReader(asReader(t, pool))
 	withSpans(t, pool, run)
 	ladder, err := r.CatalogueTournament(ctx, run, "mercurial_ladder")
@@ -499,10 +473,10 @@ func TestCatalogueTournamentGivesALaddersTopTierWins(t *testing.T) {
 func TestCatalogueTournamentListsItsPlayers(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S25 - Bronze 2 game 1": day("2024-05-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S25 - Bronze 2 game 1", "intermezzo", "25", "", "Bronze 2", 1, day("2024-05-01")},
+	)
 	withSpans(t, pool, run)
 	got, err := NewRatingsReader(asReader(t, pool)).CatalogueTournament(context.Background(), run, "intermezzo")
 	if err != nil {
@@ -518,18 +492,16 @@ func TestCatalogueTournamentKeepsAPlayOffApartFromItsYear(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Worlds 2 - stage 2":                            day("2023-03-01"),
-		"Worlds 2023 Play Off Stage 1 - group 1 game 1": day("2023-12-01"),
-	})
-	addPlacements(t, pool, tournamentcsv.Placement{Series: "worlds", Season: 2023, Division: "Final", Player: "ann", Place: 1, Reason: "r", Source: "s"})
-	notes := []tournamentcsv.SeasonNote{
+	addSampleGames(t, pool,
+		game{"Worlds 2 - stage 2", "worlds", "2023", "Stage 2", "", 0, day("2023-03-01")},
+		game{"Worlds 2023 Play Off Stage 1 - group 1 game 1", "worlds", "2023 Play Off", "Stage 1", "group 1", 1, day("2023-12-01")},
+	)
+	addPlacements(t, pool, placement{Series: "worlds", Season: 2023, Division: "Final", Player: "ann", Place: 1, Reason: "r", Source: "s"})
+	notes := []seasonNote{
 		{Tournament: "worlds", Season: "2023 Play Off", Note: "A second chance for the 2023 entrants.", Source: "CGE"},
 		{Tournament: "worlds", Season: "2023 Play Off", Stage: "Stage 1", Note: "The play-off's first round.", Source: "CGE"},
 	}
-	if got, err := ReplaceSeasonNotes(ctx, pool, notes); err != nil || got.Written != 2 {
-		t.Fatalf("ReplaceSeasonNotes = %+v, %v; want 2 written", got, err)
-	}
+	addSeasonNotes(t, pool, notes...)
 
 	withSpans(t, pool, run)
 	got, err := NewRatingsReader(asReader(t, pool)).CatalogueTournament(ctx, run, "worlds")
@@ -553,11 +525,11 @@ func TestCatalogueTournamentKeepsAPlayOffApartFromItsYear(t *testing.T) {
 func TestCatalogueTournamentGivesEachEditionsRulesFromCGE(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	addCGETournaments(t, pool,
-		tournamentcsv.CGETournament{ID: 4369, Name: "Wimbledon 2023", Status: "finished", Started: date("2023-07-01"), Description: "The first Wimbledon.", Tournament: "wimbledon", Season: "2023"},
-		tournamentcsv.CGETournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Started: date("2024-07-01"), Description: "The second edition.", Tournament: "wimbledon", Season: "2024"},
-		tournamentcsv.CGETournament{ID: 9999, Name: "Wimbledon 2027", Status: "upcoming", Tournament: "wimbledon", Season: "2027"},
+		cgeTournament{ID: 4369, Name: "Wimbledon 2023", Status: "finished", Started: date("2023-07-01"), Description: "The first Wimbledon.", Tournament: "wimbledon", Season: "2023"},
+		cgeTournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Started: date("2024-07-01"), Description: "The second edition.", Tournament: "wimbledon", Season: "2024"},
+		cgeTournament{ID: 9999, Name: "Wimbledon 2027", Status: "upcoming", Tournament: "wimbledon", Season: "2027"},
 	)
 	withSpans(t, pool, run)
 	got, err := NewRatingsReader(asReader(t, pool)).CatalogueTournament(context.Background(), run, "wimbledon")
@@ -578,10 +550,10 @@ func TestCatalogueTournamentListsASeasonWithoutGamesInNumberOrder(t *testing.T) 
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"International S2 g1": day("2017-10-06"),
-		"International S3 g1": day("2018-01-06"),
-	})
+	addSampleGames(t, pool,
+		game{"International S2 g1", "international", "2", "", "g1", 0, day("2017-10-06")},
+		game{"International S3 g1", "international", "3", "", "g1", 0, day("2018-01-06")},
+	)
 	admin := NewAdminStore(pool)
 	if err := admin.AddSeason(ctx, "international", "1"); err != nil {
 		t.Fatalf("AddSeason: %v", err)
@@ -612,8 +584,8 @@ func TestCatalogueTournamentShowsAnAdminPodiumOverAnyOther(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Worlds 1 stage 8": day("2022-07-28")})
-	addPlacements(t, pool, tournamentcsv.Placement{Series: "worlds", Season: 2022, Division: "Final", Player: "Ember_Wolf",
+	addSampleGames(t, pool, game{"Worlds 1 stage 8", "worlds", "2022 (Age A)", "Stage 8", "", 0, day("2022-07-28")})
+	addPlacements(t, pool, placement{Series: "worlds", Season: 2022, Division: "Final", Player: "Ember_Wolf",
 		Place: 1, Reason: "CGE final standings", Source: "CGE /tournaments/detail/3391/8"})
 	addPlayers(t, pool, "Linnet")
 	podium := []PodiumEntry{{Place: 1, Name: "Linnet"}, {Place: 2, Name: "Ember_Wolf"}}
@@ -639,13 +611,13 @@ func TestCatalogueTournamentNamesEachSeasonsOrganiser(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2021 Stage 1 - group 1 game 1": day("2021-07-01"),
-		"Wimbledon 2022 Stage 1 - group 1 game 1": day("2022-07-01"),
-		"Wimbledon 2023 Stage 1 - group 1 game 1": day("2023-07-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2025 Stage 1 - group 1 game 1": day("2025-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2021 Stage 1 - group 1 game 1", "wimbledon", "2021", "Stage 1", "group 1", 1, day("2021-07-01")},
+		game{"Wimbledon 2022 Stage 1 - group 1 game 1", "wimbledon", "2022", "Stage 1", "group 1", 1, day("2022-07-01")},
+		game{"Wimbledon 2023 Stage 1 - group 1 game 1", "wimbledon", "2023", "Stage 1", "group 1", 1, day("2023-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2025 Stage 1 - group 1 game 1", "wimbledon", "2025", "Stage 1", "group 1", 1, day("2025-07-01")},
+	)
 	for _, q := range []string{
 		"INSERT INTO players (name) VALUES ('Lantern_Keeper'), ('Quiet_Heron')",
 		`INSERT INTO player_accounts (cge_user, player_id, name, banned)
@@ -658,9 +630,9 @@ func TestCatalogueTournamentNamesEachSeasonsOrganiser(t *testing.T) {
 		}
 	}
 	addCGETournaments(t, pool,
-		tournamentcsv.CGETournament{ID: 72, Name: "Wimbledon 2022", Status: "finished", Tournament: "wimbledon", Season: "2022"},
-		tournamentcsv.CGETournament{ID: 74, Name: "Wimbledon 2024", Status: "finished", Organiser: "Lantern_Keeper", Tournament: "wimbledon", Season: "2024"},
-		tournamentcsv.CGETournament{ID: 75, Name: "Wimbledon 2025", Status: "finished", Organiser: "Lantern_Keeper", Tournament: "wimbledon", Season: "2025"},
+		cgeTournament{ID: 72, Name: "Wimbledon 2022", Status: "finished", Tournament: "wimbledon", Season: "2022"},
+		cgeTournament{ID: 74, Name: "Wimbledon 2024", Status: "finished", Organiser: "Lantern_Keeper", Tournament: "wimbledon", Season: "2024"},
+		cgeTournament{ID: 75, Name: "Wimbledon 2025", Status: "finished", Organiser: "Lantern_Keeper", Tournament: "wimbledon", Season: "2025"},
 	)
 	if _, err := pool.Exec(ctx, "UPDATE cge_tournaments SET organiser_user = 503 WHERE cge_tournament = 72"); err != nil {
 		t.Fatal(err)
@@ -701,8 +673,8 @@ func TestCatalogueNamesACGETournamentBySeasonsOrganiserSetInAdmin(t *testing.T) 
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
-	addCGETournaments(t, pool, tournamentcsv.CGETournament{ID: 74, Name: "Wimbledon 2024", Status: "finished",
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
+	addCGETournaments(t, pool, cgeTournament{ID: 74, Name: "Wimbledon 2024", Status: "finished",
 		Organiser: "Lantern_Keeper", Finished: date("2024-08-01"), Tournament: "wimbledon", Season: "2024"})
 	name := "Ember_Wolf"
 	if err := NewAdminStore(asAdminLogin(t, pool)).ChangeSeason(ctx, "wimbledon", "2024", SeasonChange{Organiser: &name}); err != nil {
@@ -723,7 +695,7 @@ func TestCatalogueTournamentGivesTheRegulationsWrittenInAdmin(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	r := NewRatingsReader(asReader(t, pool))
 
 	withSpans(t, pool, run)
@@ -747,7 +719,7 @@ func TestCatalogueGivesEachTournamentsCard(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	want := Card{Icon: "🎾", Tagline: "Grass-court slam", Summary: "Played each July."}
 	if err := NewAdminStore(pool).SetCard(ctx, "wimbledon", want); err != nil {
 		t.Fatalf("SetCard: %v", err)
@@ -780,7 +752,7 @@ func TestCatalogueTournamentSaysWhetherItIsRated(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	r := NewRatingsReader(asReader(t, pool))
 	withSpans(t, pool, run)
 	if got, err := r.CatalogueTournament(ctx, run, "wimbledon"); err != nil || !got.Rated {
@@ -796,11 +768,11 @@ func TestCatalogueTournamentSaysWhetherItIsRated(t *testing.T) {
 func TestCatalogueTournamentGivesItsHighestWinningScores(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 2": day("2024-07-02"),
-		"Wimbledon 2024 Stage 1 - group 1 game 3": day("2024-07-03"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 2", "wimbledon", "2024", "Stage 1", "group 1", 2, day("2024-07-02")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 3", "wimbledon", "2024", "Stage 1", "group 1", 3, day("2024-07-03")},
+	)
 	setSeats(t, pool, "%game 1", Seat{"ann", 120}, Seat{"bob", 80})
 	setSeats(t, pool, "%game 2", Seat{"ann", 90}, Seat{"cat", 150})
 	setSeats(t, pool, "%game 3", Seat{"dan", 999}, Seat{"eve", 0})
@@ -823,9 +795,7 @@ func TestCatalogueTournamentGivesItsHighestWinningScores(t *testing.T) {
 func TestCatalogueTournamentMasksDeletedAndBannedSeats(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	setSeats(t, pool, "%game 1", Seat{"ann", 120}, Seat{"bob", 80})
 	ctx := context.Background()
 	for _, q := range []string{
@@ -876,10 +846,10 @@ func TestCatalogueTournamentShowsAGameAddedOrPlayedSinceItWasRead(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			run := publishedRun(t, pool)
-			placedOn(t, pool, map[string]time.Time{
-				"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-				"Wimbledon 2024 Stage 1 - group 1 game 2": day("2024-07-02"),
-			})
+			addSampleGames(t, pool,
+				game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+				game{"Wimbledon 2024 Stage 1 - group 1 game 2", "wimbledon", "2024", "Stage 1", "group 1", 2, day("2024-07-02")},
+			)
 			setSeats(t, pool, "%game 1", Seat{"ann", 120}, Seat{"bob", 80})
 			setSeats(t, pool, "%game 2", Seat{"cat", 150}, Seat{"dan", 10})
 			setGameState(t, pool, "%game 2", "never_played")
@@ -908,7 +878,7 @@ func TestCatalogueTournamentShowsAGameAddedOrPlayedSinceItWasRead(t *testing.T) 
 func TestCatalogueTournamentHidesAPlayerBannedSinceItWasRead(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	setSeats(t, pool, "%game 1", Seat{"ann", 120}, Seat{"bob", 80})
 	withSpans(t, pool, run)
 	ctx := context.Background()
@@ -936,7 +906,7 @@ func TestCatalogueTournamentTakesItsKindFromTheDatabase(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	r := NewRatingsReader(asReader(t, pool))
 	withSpans(t, pool, run)
 	if got, err := r.CatalogueTournament(ctx, run, "wimbledon"); err != nil || got.Ladder {
@@ -953,19 +923,17 @@ func TestRecentPodiumsGivesEachTournamentsLatestSeasonWithAPodium(t *testing.T) 
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Intermezzo S23 - Grandmaster game 1":     day("2023-09-02"),
-		"Intermezzo S24 - Grandmaster game 1":     day("2024-01-02"),
-		"International S2 g1":                     day("2017-10-06"),
-	})
-	if _, err := ReplacePodiums(ctx, pool, []tournamentcsv.Podium{
-		{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
-		{Cup: "international", Season: "3", Place: 1, Player: "ann", Source: "CGE", Finished: day("2018-02-01")},
-	}); err != nil {
-		t.Fatalf("ReplacePodiums: %v", err)
-	}
+	addSampleGames(t, pool,
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Intermezzo S23 - Grandmaster game 1", "intermezzo", "23", "", "Grandmaster", 1, day("2023-09-02")},
+		game{"Intermezzo S24 - Grandmaster game 1", "intermezzo", "24", "", "Grandmaster", 1, day("2024-01-02")},
+		game{"International S2 g1", "international", "2", "", "g1", 0, day("2017-10-06")},
+	)
+	addPodiums(t, pool,
+		podium{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
+		podium{Cup: "international", Season: "3", Place: 1, Player: "ann", Source: "CGE", Finished: day("2018-02-01")},
+	)
 	if _, err := pool.Exec(ctx, `INSERT INTO tournament_standings (run_id, series, season, division, group_label, player_id, place, points, games, placings)
 		VALUES ($1, 'intermezzo', 23, 'Grandmaster', 'Grandmaster', $2, 2, 12, 6, '{}'),
 		       ($1, 'intermezzo', 24, 'Grandmaster', 'Grandmaster', $2, 1, 20, 6, '{}')`, run, playerID(t, pool, "ann")); err != nil {
@@ -995,10 +963,10 @@ func TestRecentPodiumsLeavesOutASeasonStillBeingPlayed(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S23 - Grandmaster game 1": day("2023-09-02"),
-		"Intermezzo S24 - Grandmaster game 1": day("2024-01-02"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S23 - Grandmaster game 1", "intermezzo", "23", "", "Grandmaster", 1, day("2023-09-02")},
+		game{"Intermezzo S24 - Grandmaster game 1", "intermezzo", "24", "", "Grandmaster", 1, day("2024-01-02")},
+	)
 	if _, err := pool.Exec(ctx, `INSERT INTO tournament_standings (run_id, series, season, division, group_label, player_id, place, points, games, placings, finished)
 		VALUES ($1, 'intermezzo', 23, 'Grandmaster', 'Grandmaster', $2, 1, 12, 6, '{}', true),
 		       ($1, 'intermezzo', 24, 'Grandmaster', 'Grandmaster', $3, 1, 20, 1, '{}', false)`, run, playerID(t, pool, "ann"), playerID(t, pool, "bob")); err != nil {
@@ -1019,17 +987,15 @@ func TestRecentPodiumsLooksAtTheMostRecentlyPlayedTournamentsOnly(t *testing.T) 
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Intermezzo S24 - Grandmaster game 1":     day("2024-01-02"),
-	})
-	if _, err := ReplacePodiums(ctx, pool, []tournamentcsv.Podium{
-		{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
-		{Cup: "intermezzo", Season: "24", Place: 1, Player: "ann", Source: "CGE", Finished: day("2024-01-02")},
-	}); err != nil {
-		t.Fatalf("ReplacePodiums: %v", err)
-	}
+	addSampleGames(t, pool,
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Intermezzo S24 - Grandmaster game 1", "intermezzo", "24", "", "Grandmaster", 1, day("2024-01-02")},
+	)
+	addPodiums(t, pool,
+		podium{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
+		podium{Cup: "intermezzo", Season: "24", Place: 1, Player: "ann", Source: "CGE", Finished: day("2024-01-02")},
+	)
 	withSpans(t, pool, run)
 	r := NewRatingsReader(asReader(t, pool))
 
@@ -1089,19 +1055,17 @@ func TestCatalogueTournamentMasksHiddenPlayersOnPodiums(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	addPlayers(t, pool, "cat", "dan")
 	hideAccount(t, pool, "ann", "deleted")
 	hideAccount(t, pool, "dan", "banned")
-	if _, err := ReplacePodiums(ctx, pool, []tournamentcsv.Podium{
-		{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
-		{Cup: "wimbledon", Season: "2023", Place: 2, Player: "cat", Source: "CGE", Finished: day("2023-07-20")},
-	}); err != nil {
-		t.Fatalf("ReplacePodiums: %v", err)
-	}
+	addPodiums(t, pool,
+		podium{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
+		podium{Cup: "wimbledon", Season: "2023", Place: 2, Player: "cat", Source: "CGE", Finished: day("2023-07-20")},
+	)
 	if err := NewAdminStore(pool).SetPodium(ctx, "wimbledon", "2024", []PodiumEntry{{Place: 1, Name: "dan"}, {Place: 2, Name: "cat"}}, ""); err != nil {
 		t.Fatalf("SetPodium: %v", err)
 	}
@@ -1120,16 +1084,14 @@ func TestCatalogueTournamentLeavesOutHiddenPlayersTopTierWinsAndStories(t *testi
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Mercurial Season 20 - 3-Neon 2 game 4": day("2024-03-01")})
+	addSampleGames(t, pool, game{"Mercurial Season 20 - 3-Neon 2 game 4", "mercurial_ladder", "20", "", "3-Neon 2", 4, day("2024-03-01")})
 	addPlayers(t, pool, "cat")
 	hideAccount(t, pool, "ann", "deleted")
 	src := "the organisers' Hall of Fame"
-	if _, err := ReplaceLadderWins(ctx, pool, []tournamentcsv.LadderWins{
-		{Ladder: "mercurial_ladder", Player: "ann", Wins: 4, Source: src},
-		{Ladder: "mercurial_ladder", Player: "cat", Wins: 1, Source: src},
-	}); err != nil {
-		t.Fatalf("ReplaceLadderWins: %v", err)
-	}
+	addLadderWins(t, pool,
+		ladderWin{Ladder: "mercurial_ladder", Player: "ann", Wins: 4, Source: src},
+		ladderWin{Ladder: "mercurial_ladder", Player: "cat", Wins: 1, Source: src},
+	)
 	if err := NewAdminStore(pool).SetStories(ctx, "mercurial_ladder", []Story{
 		{Player: "ann", Title: "First", Text: "A story."}, {Player: "cat", Title: "Second", Text: "Another."},
 	}); err != nil {
@@ -1153,15 +1115,13 @@ func TestRecentPodiumsMasksHiddenPlayers(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2023 stage 1": day("2023-07-15")})
+	addSampleGames(t, pool, game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")})
 	addPlayers(t, pool, "cat")
 	hideAccount(t, pool, "ann", "banned")
-	if _, err := ReplacePodiums(ctx, pool, []tournamentcsv.Podium{
-		{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
-		{Cup: "wimbledon", Season: "2023", Place: 2, Player: "cat", Source: "CGE", Finished: day("2023-07-20")},
-	}); err != nil {
-		t.Fatalf("ReplacePodiums: %v", err)
-	}
+	addPodiums(t, pool,
+		podium{Cup: "wimbledon", Season: "2023", Place: 1, Player: "ann", Source: "CGE", Finished: day("2023-07-20")},
+		podium{Cup: "wimbledon", Season: "2023", Place: 2, Player: "cat", Source: "CGE", Finished: day("2023-07-20")},
+	)
 
 	withSpans(t, pool, run)
 	got, err := NewRatingsReader(asReader(t, pool)).RecentPodiums(ctx, run, 12, 8)
@@ -1189,13 +1149,13 @@ func podiumNames(seasons []CatalogueSeason) [][]string {
 func TestCatalogueMasksAHiddenOrganiser(t *testing.T) {
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	addPlayers(t, pool, "cat")
 	hideAccount(t, pool, "cat", "banned")
 	addCGETournaments(t, pool,
-		tournamentcsv.CGETournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Organiser: "Cat",
+		cgeTournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Organiser: "Cat",
 			Created: date("2024-06-01"), Finished: date("2025-02-24"), Tournament: "wimbledon", Season: "2024"},
-		tournamentcsv.CGETournament{ID: 4992, Name: "Wimbledon 2025", Status: "running", Organiser: "dan",
+		cgeTournament{ID: 4992, Name: "Wimbledon 2025", Status: "running", Organiser: "dan",
 			Created: date("2025-06-01"), Tournament: "wimbledon", Season: "2025"},
 	)
 

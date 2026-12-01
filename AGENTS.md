@@ -68,6 +68,11 @@ scripts/ci.sh            # everything CI runs, in CI's order
   organization: `ttac-ratings-data` (`git@github.com:ttacommunity/ttac-ratings-data.git`).
   Clone it beside this repository (`..\ttac-ratings-data`). Compute ratings after
   loading: see README, "Compute ratings"
+- **The load job reads only CGE's extract and a baseline** (`cge-extract`,
+  `restore`; `export` writes the next baseline). Any other change to the
+  data is a one-off script kept in `ttac-ratings-data` with its inputs, in
+  SQL or standard-library Python, run on a restored baseline and ending in a
+  new export: never a new reader in `cmd/load` (README, "Add new data")
 - **Admin in local dev**: the dev scripts run admin at http://127.0.0.1:4322.
   With `ADMIN_DEV_USER` set in `.env`, the api signs a request with no Access
   token in as that admin, and a token `dev-<id>` as admin `<id>` (to try
@@ -187,6 +192,11 @@ Both private to the `ttacommunity` organisation; ask a maintainer for access.
   is a reason to change the code. Prefer simple stubs to mocks, test through
   the public interface
   ([anti-patterns](https://quii.gitbook.io/learn-go-with-tests/meta/anti-patterns))
+- **Setup inserts rows; it never runs another feature's code.** A test
+  calls production code only for what it is about. Its other data comes
+  from builders that write rows with SQL (`internal/store`'s
+  `builders_test.go`, `sample_games_test.go`), so removing a feature
+  removes its tests and breaks no other
 - **Never loosen a test to make it pass.** Dropping an assertion, a
   status code or a "refused requests never reach the store" check
   changes what is tested: name it in the PR

@@ -5,14 +5,16 @@ package store
 import (
 	"context"
 	"testing"
-	"time"
 )
 
 func TestTournamentRowsListEachSeriesOnceWhenTwoShareAName(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"International S30 - Grandmaster game 1": day("2024-09-15"),
-		"International S20 - Grandmaster game 1": day("2024-10-15"), "Intermezzo S24 - Bronze 1 game 1": day("2024-09-16")})
+	addSampleGames(t, pool,
+		game{"International S30 - Grandmaster game 1", "international", "30", "", "Grandmaster", 1, day("2024-09-15")},
+		game{"International S20 - Grandmaster game 1", "international", "20", "", "Grandmaster", 1, day("2024-10-15")},
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-09-16")},
+	)
 	if _, err := pool.Exec(ctx, "UPDATE series SET name = 'Same' WHERE slug IN ('international', 'intermezzo')"); err != nil {
 		t.Fatal(err)
 	}
@@ -32,9 +34,10 @@ func TestTournamentRowsListEachSeriesOnceWhenTwoShareAName(t *testing.T) {
 func TestTournamentRowsListEachSeriesInBrief(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"International S30 - Grandmaster game 1": day("2024-09-15"), "International S31 - Grandmaster game 1": day("2024-10-20"),
-	})
+	addSampleGames(t, pool,
+		game{"International S30 - Grandmaster game 1", "international", "30", "", "Grandmaster", 1, day("2024-09-15")},
+		game{"International S31 - Grandmaster game 1", "international", "31", "", "Grandmaster", 1, day("2024-10-20")},
+	)
 	if _, err := pool.Exec(ctx, `INSERT INTO cge_tournaments (cge_tournament, name, status, series_id, description)
 		SELECT 21, 'International', 'running', series_id, repeat('word ', 60) FROM series WHERE slug = 'international'`); err != nil {
 		t.Fatal(err)

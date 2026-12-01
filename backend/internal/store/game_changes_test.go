@@ -20,10 +20,10 @@ import (
 func changeFixture(t *testing.T) (*pgxpool.Pool, *AdminStore) {
 	t.Helper()
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-09-16"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-09-17"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-09-16")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-09-17")},
+	)
 	for name, code := range map[string]string{"Intermezzo S24 - Bronze 1 game 1": "AAAAAAAA", "Intermezzo S24 - Bronze 1 game 2": "BBBBBBBB"} {
 		if _, err := pool.Exec(context.Background(), "UPDATE games SET share_code = $2 WHERE name = $1", name, code); err != nil {
 			t.Fatalf("coding %s: %v", name, err)
@@ -255,7 +255,10 @@ func TestChangedGamesAreNotCountedAsNeverPlayed(t *testing.T) {
 func TestApplyCGEExtractKeepsWhatAdminChanged(t *testing.T) {
 	ctx := context.Background()
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"), "Intermezzo S24 - Bronze 1 game 2": day("2024-01-09")})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+	)
 	setSeats(t, pool, "%game 1", Seat{"ann", 200}, Seat{"bob", 150})
 	setSeats(t, pool, "%game 2", Seat{"cy", 120}, Seat{"dee", 90})
 	setShareCode(t, pool, "Intermezzo S24 - Bronze 1 game 1", "CODEAAAA")

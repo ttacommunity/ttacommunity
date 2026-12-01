@@ -11,8 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
-
-	"ttacommunity/backend/internal/matchcsv"
 )
 
 // taggedGames places three games and returns their ids: worlds 2024 Stage 4 (ann, bob, cat; cat starts, then
@@ -26,20 +24,15 @@ func taggedGames(t *testing.T, pool *pgxpool.Pool) (s4, s5, im int64) {
 func taggedGamesFrom(t *testing.T, pool *pgxpool.Pool, day time.Time) (s4, s5, im int64) {
 	t.Helper()
 	ctx := context.Background()
-	games := []matchcsv.Match{
-		{File: "m.csv", Line: 2, Tournament: "Worlds 2024 Stage 4 - Lower 12 game 3", Date: day,
-			Players: []matchcsv.Player{{Name: "ann", Score: 3}, {Name: "bob", Score: 2}, {Name: "cat", Score: 1}}},
-		{File: "m.csv", Line: 3, Tournament: "Worlds 2024 Stage 5 - Upper 1 game 1", Date: day.AddDate(0, 0, 10),
-			Players: []matchcsv.Player{{Name: "ann", Score: 2}, {Name: "dan", Score: 1}}},
-		{File: "m.csv", Line: 4, Tournament: "Intermezzo S24 - Bronze 1 game 3", Date: day.AddDate(0, 0, 20),
-			Players: []matchcsv.Player{{Name: "bob", Score: 2}, {Name: "cat", Score: 1}}},
+	games := []game{
+		{"Worlds 2024 Stage 4 - Lower 12 game 3", "worlds", "2024", "Stage 4", "Lower 12", 3, day},
+		{"Worlds 2024 Stage 5 - Upper 1 game 1", "worlds", "2024", "Stage 5", "Upper 1", 1, day.AddDate(0, 0, 10)},
+		{"Intermezzo S24 - Bronze 1 game 3", "intermezzo", "24", "", "Bronze 1", 3, day.AddDate(0, 0, 20)},
 	}
-	if _, err := LoadMatches(ctx, pool, games, nil); err != nil {
-		t.Fatalf("LoadMatches: %v", err)
-	}
-	if _, err := ClassifyMatches(ctx, pool); err != nil {
-		t.Fatalf("ClassifyMatches: %v", err)
-	}
+	addSampleGames(t, pool, games...)
+	setSeats(t, pool, games[0].name, Seat{"ann", 3}, Seat{"bob", 2}, Seat{"cat", 1})
+	setSeats(t, pool, games[1].name, Seat{"ann", 2}, Seat{"dan", 1})
+	setSeats(t, pool, games[2].name, Seat{"bob", 2}, Seat{"cat", 1})
 	id := func(name string) int64 {
 		var id int64
 		if err := pool.QueryRow(ctx, "SELECT game_id FROM games WHERE name = $1", name).Scan(&id); err != nil {
@@ -47,7 +40,7 @@ func taggedGamesFrom(t *testing.T, pool *pgxpool.Pool, day time.Time) (s4, s5, i
 		}
 		return id
 	}
-	s4, s5, im = id(games[0].Tournament), id(games[1].Tournament), id(games[2].Tournament)
+	s4, s5, im = id(games[0].name), id(games[1].name), id(games[2].name)
 	_, err := pool.Exec(ctx, `
 		UPDATE seats s SET starting_position = x.pos
 		FROM players p, (VALUES ('cat', 0), ('ann', 1), ('bob', 2)) AS x(name, pos)

@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"testing"
-	"time"
 )
 
 func TestGameLinesGiveEachSeatItsGamePoints(t *testing.T) {
@@ -33,7 +32,7 @@ func TestGameLinesGiveEachSeatItsGamePoints(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
-			placedOn(t, pool, map[string]time.Time{"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02")})
+			addSampleGames(t, pool, game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")})
 			setSeats(t, pool, "%game 1", tt.seats...)
 			queries := map[string]string{
 				"tournament: -1": `INSERT INTO settings (tournament_id, timeout_penalty) SELECT tournament_id, -1 FROM tournaments`,

@@ -368,8 +368,8 @@ func TestNostradamusTheSiteShowsAGameOnceARoundIsPublished(t *testing.T) {
 	}
 }
 
-// game is game wc-2031 with an organiser's store, a draft round and its question, and the time it is now.
-type game struct {
+// predictionGame is game wc-2031 with an organiser's store, a draft round and its question, and the time it is now.
+type predictionGame struct {
 	pool  *pgxpool.Pool
 	admin *AdminStore
 	round int64
@@ -379,7 +379,7 @@ type game struct {
 
 // newGame is a fresh game wc-2031 with a draft round R1 (one 10-point token) asking who wins from Ann (seed 2), Cy
 // (seed 1) and Dee (no seed), worth 4.
-func newGame(t *testing.T) game {
+func newGame(t *testing.T) predictionGame {
 	t.Helper()
 	pool := nostradamusFixture(t)
 	a := NewAdminStore(asAdminLogin(t, pool))
@@ -393,11 +393,11 @@ func newGame(t *testing.T) game {
 	if err != nil {
 		t.Fatalf("AddNostradamusQuestion: %v", err)
 	}
-	return game{pool: pool, admin: a, round: round, q: q, now: time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC)}
+	return predictionGame{pool: pool, admin: a, round: round, q: q, now: time.Date(2031, 5, 1, 12, 0, 0, 0, time.UTC)}
 }
 
 // publish publishes the game's round, closing a day after its now.
-func (g game) publish(t *testing.T) {
+func (g predictionGame) publish(t *testing.T) {
 	t.Helper()
 	if err := g.admin.PublishNostradamusRound(context.Background(), "wc-2031", g.round, g.now.Add(24*time.Hour), "Europe/Berlin", g.now); err != nil {
 		t.Fatalf("PublishNostradamusRound: %v", err)
@@ -405,7 +405,7 @@ func (g game) publish(t *testing.T) {
 }
 
 // siteGame reads wc-2031 as the site.
-func (g game) siteGame(t *testing.T) NostradamusGame {
+func (g predictionGame) siteGame(t *testing.T) NostradamusGame {
 	t.Helper()
 	got, err := NewRatingsReader(asReader(t, g.pool)).NostradamusGame(context.Background(), "wc-2031", time.Now())
 	if err != nil {
@@ -516,7 +516,7 @@ func TestNostradamusAdminEditsADraftsQuestion(t *testing.T) {
 
 // nostradamusPlayers is playersFixture's database with game wc-2031 over worlds 2031 and a round R1 (one 10-point
 // token) asking who wins from Ann and Cy, published until a day after now.
-func nostradamusPlayers(t *testing.T) (game, *PlayerStore) {
+func nostradamusPlayers(t *testing.T) (predictionGame, *PlayerStore) {
 	t.Helper()
 	pool, a, p := playersFixture(t)
 	ctx := context.Background()
@@ -529,7 +529,7 @@ func nostradamusPlayers(t *testing.T) (game, *PlayerStore) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	g := game{pool: pool, admin: a, now: signInAt}
+	g := predictionGame{pool: pool, admin: a, now: signInAt}
 	var err error
 	if g.round, err = a.AddNostradamusRound(ctx, "wc-2031", NostradamusRoundDraft{Label: "R1", Name: "Round 1", TokensMax: ptr(1), TokenPoints: 10}); err != nil {
 		t.Fatalf("AddNostradamusRound: %v", err)
@@ -765,7 +765,7 @@ func TestNostradamusLinkingARatedPlayerMakesThemAMember(t *testing.T) {
 }
 
 // answerAs signs player Bea in on a game with round R1 open, accepted, and saves her answer; it returns her session.
-func answerAs(t *testing.T, g game, p *PlayerStore, answer string) []byte {
+func answerAs(t *testing.T, g predictionGame, p *PlayerStore, answer string) []byte {
 	t.Helper()
 	ctx := context.Background()
 	l := signedIn(t, p, discordID("100000000000000001", "bea_d", "Bea"), "token-1")
