@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { currentRun, playerVersus, type Format } from '@ttac/shared/ratings';
 import type { Track } from '../lib/leaderboard-view';
-import { versusTally, type GameRatingFilter } from '../lib/career';
+import { versusFilterSummary, versusTally, type GameRatingFilter } from '../lib/career';
 import { formatTournamentDisplay } from '../lib/achievements';
 import Segmented from '@ttac/shared/Segmented';
 import PlayerLink from './PlayerLink';
@@ -19,6 +19,7 @@ import { useLoad } from './useLoad';
 import { TRACKS } from '@ttac/shared/tracks';
 import './ViewBar.css';
 import ScrollTable from './ScrollTable';
+import { narrow } from './SideDrawer';
 
 // Head-to-head offers every track but Pulse.
 const TRACK_OPTIONS = TRACKS.filter((t) => t.value !== 'pulse').map((t) => ({ value: t.value, label: t.name, tooltip: t.desc }));
@@ -51,6 +52,7 @@ export default function VersusDialog({
   const [format, setFormat] = useState<Format>(initial);
   const [track, setTrack] = useState<Track>(initialTrack);
   const [ratingFilter, setRatingFilter] = useState<GameRatingFilter>(initialFilter);
+  const [filtersOpen, setFiltersOpen] = useState(() => !narrow());
 
   const state = useLoad(JSON.stringify([runId, initialTrack, track, name, other, ratingFilter]), async () => {
     if (!ratingFilter.rated && !ratingFilter.unrated) return { run_id: runId, name, other, matches: [] };
@@ -64,41 +66,44 @@ export default function VersusDialog({
 
   return (
     <Sheet dialog={dialog} id="h2h" title={`${a} vs ${b} - Exclusive History`} opener={opener} onClose={onClose} holds="table">
-      <div className="view-bar h2h-toolbar">
-        <span className="view-bar-label">Match format:</span>
-        <Segmented label="Match format" options={FORMAT_OPTIONS} value={format} onChange={setFormat} />
-        <span className="view-bar-label">Rating track:</span>
-        <Segmented label="Rating track" options={TRACK_OPTIONS} value={track} onChange={setTrack} />
-        <span className="view-bar-label">Games:</span>
-        <RatedFilter value={ratingFilter} onChange={setRatingFilter} />
-      </div>
-      <div className="h2h-stats">
-        <Inset form="figures">
-          {tally === null ? (
-            <span className="h2h-muted">Fetching exclusive game records...</span>
-          ) : (
-            <>
-              <div>
-                Total Mutual Games: <strong className="h2h-total">{tally.games}</strong>
-              </div>
-              <div>
-                <strong className="h2h-win">
-                  {a} Wins: {tally.nameWins}
-                </strong>
-              </div>
-              <div>
-                <strong className="h2h-loss">
-                  {b} Wins: {tally.otherWins}
-                </strong>
-              </div>
-              <div>
-                <strong className="h2h-draw">Draws / Splits: {tally.draws}</strong>
-              </div>
-            </>
-          )}
-        </Inset>
-      </div>
       <div className="sheet-body">
+        <details className="h2h-filters" open={filtersOpen} onToggle={(e) => setFiltersOpen(e.currentTarget.open)}>
+          <summary>Filters: {versusFilterSummary(format, track, ratingFilter).join(' · ')}</summary>
+          <div className="view-bar h2h-toolbar">
+            <span className="view-bar-label">Match format:</span>
+            <Segmented label="Match format" options={FORMAT_OPTIONS} value={format} onChange={setFormat} />
+            <span className="view-bar-label">Rating track:</span>
+            <Segmented label="Rating track" options={TRACK_OPTIONS} value={track} onChange={setTrack} />
+            <span className="view-bar-label">Games:</span>
+            <RatedFilter value={ratingFilter} onChange={setRatingFilter} />
+          </div>
+        </details>
+        <div className="h2h-stats">
+          <Inset form="figures">
+            {tally === null ? (
+              <span className="h2h-muted">Fetching exclusive game records...</span>
+            ) : (
+              <>
+                <div>
+                  Total Mutual Games: <strong className="h2h-total">{tally.games}</strong>
+                </div>
+                <div>
+                  <strong className="h2h-win">
+                    {a} Wins: {tally.nameWins}
+                  </strong>
+                </div>
+                <div>
+                  <strong className="h2h-loss">
+                    {b} Wins: {tally.otherWins}
+                  </strong>
+                </div>
+                <div>
+                  <strong className="h2h-draw">Draws / Splits: {tally.draws}</strong>
+                </div>
+              </>
+            )}
+          </Inset>
+        </div>
         <Waiting load={state} what="the match records" form="inline" />
         {tally !== null && tally.games === 0 && (
           <div className="h2h-message">{!ratingFilter.rated && !ratingFilter.unrated ? 'Select Rated or Unrated above to see shared matches.' : 'No direct encounters found for this player format and filter.'}</div>
