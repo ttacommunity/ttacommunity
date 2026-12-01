@@ -49,7 +49,7 @@ spec:
           # load writes the encrypted file to /backup; only then does rclone put it in the bucket. Each holds one credential.
           initContainers:
             - name: backup
-              image: ghcr.io/ttacommunity/ttacommunity/load:sha-40123ae2@sha256:82be6733bb64b7340c72d5d1f3cd92fabd7b7d929f42ff011bb5e4881cec3049
+              image: ghcr.io/ttacommunity/ttacommunity/load:sha-a7b13bff@sha256:a1426657a480c5d0b1666cf2992cf74cc20de0558af3091a13973f48ecae33ba
               args: [backup-to, /backup]
               env:
                 - name: RATINGS_DATABASE_URL
