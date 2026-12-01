@@ -25,12 +25,12 @@ func TestCatalogueGamesNarrowsBySeasonStageAndGroup(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 2 game 1": day("2024-07-03"),
-		"Wimbledon 2024 Stage 7 - Final game 1":   day("2025-02-24"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 2 game 1", "wimbledon", "2024", "Stage 1", "group 2", 1, day("2024-07-03")},
+		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
+	)
 	r := NewRatingsReader(asReader(t, pool))
 
 	tests := []struct {
@@ -72,10 +72,10 @@ func TestCatalogueGamesGivesSeatsStateAndCode(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+	)
 	setSeats(t, pool, "%game 2", Seat{"ann", -1}, Seat{"bob", 2})
 	setOutcome(t, pool, "%game 2", "ann", "timed_out")
 	setGameState(t, pool, "%game 2", "never_played")
@@ -106,11 +106,11 @@ func TestCatalogueGamesCountsAndFiltersCodes(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-		"Intermezzo S24 - Bronze 1 game 3": day("2024-01-16"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+		game{"Intermezzo S24 - Bronze 1 game 3", "intermezzo", "24", "", "Bronze 1", 3, day("2024-01-16")},
+	)
 	setShareCode(t, pool, "Intermezzo S24 - Bronze 1 game 1", "CODE1")
 	setShareCode(t, pool, "Intermezzo S24 - Bronze 1 game 2", "CODE2")
 	r := NewRatingsReader(asReader(t, pool))
@@ -138,11 +138,11 @@ func TestCatalogueGamesPages(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	games := map[string]time.Time{}
+	var games []game
 	for n := 1; n <= catalogueGamesPage+1; n++ {
-		games[fmt.Sprintf("Intermezzo S24 - Bronze 1 game %d", n)] = day("2024-01-02").AddDate(0, 0, n)
+		games = append(games, game{fmt.Sprintf("Intermezzo S24 - Bronze 1 game %d", n), "intermezzo", "24", "", "Bronze 1", n, day("2024-01-02").AddDate(0, 0, n)})
 	}
-	placedOn(t, pool, games)
+	addSampleGames(t, pool, games...)
 	r := NewRatingsReader(asReader(t, pool))
 
 	first, err := r.CatalogueGames(ctx, run, "intermezzo", CatalogueGamesFilter{Page: 1})
@@ -165,7 +165,7 @@ func TestCatalogueGamesRefusesAHiddenTournament(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	setTournament(t, pool, "wimbledon", TournamentSettings{Rated: ptr(false)})
 	r := NewRatingsReader(asReader(t, pool))
 
@@ -182,11 +182,11 @@ func TestCatalogueGamesNarrowsToAPlayer(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-		"Intermezzo S25 - Bronze 2 game 1": day("2024-05-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+		game{"Intermezzo S25 - Bronze 2 game 1", "intermezzo", "25", "", "Bronze 2", 1, day("2024-05-01")},
+	)
 	setSeats(t, pool, "%S24 - Bronze 1 game 2", Seat{"ann", 1}, Seat{"bob", 2})
 	r := NewRatingsReader(asReader(t, pool))
 
@@ -220,10 +220,10 @@ func TestAnUnconfirmedGameIsListedButNotCounted(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+	)
 	setGameState(t, pool, "Intermezzo S24 - Bronze 1 game 2", "unconfirmed")
 	r := NewRatingsReader(asReader(t, pool))
 
@@ -248,12 +248,12 @@ func TestCatalogueGamesMarksWhichGamesAreRated(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 2 game 1": day("2024-07-03"),
-		"Wimbledon 2024 Stage 7 - Final game 1":   day("2025-02-24"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 2 game 1", "wimbledon", "2024", "Stage 1", "group 2", 1, day("2024-07-03")},
+		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
+	)
 	if err := NewAdminStore(pool).SetSeasonRated(ctx, "wimbledon", "2023", false); err != nil {
 		t.Fatalf("SetSeasonRated: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestCatalogueGamesMasksDeletedAndBannedSeats(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	setSeats(t, pool, "%game 1", Seat{"ann", 100}, Seat{"bob", 80})
 	for _, q := range []string{
 		"INSERT INTO player_accounts (cge_user, player_id, name, deleted) SELECT 1, player_id, 'ann', true FROM players WHERE name = 'ann'",
@@ -325,11 +325,11 @@ func TestCatalogueGamesNarrowsByState(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1": day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2": day("2024-01-09"),
-		"Intermezzo S24 - Bronze 1 game 3": day("2024-01-09"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-01-09")},
+		game{"Intermezzo S24 - Bronze 1 game 3", "intermezzo", "24", "", "Bronze 1", 3, day("2024-01-09")},
+	)
 	setGameState(t, pool, "Intermezzo S24 - Bronze 1 game 2", "never_played")
 	setGameState(t, pool, "Intermezzo S24 - Bronze 1 game 3", "unconfirmed")
 	r := NewRatingsReader(asReader(t, pool))
@@ -372,11 +372,11 @@ func TestCatalogueGamesOpenOnTheGamesPage(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	games := map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")}
+	games := []game{{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")}}
 	for n := 1; n <= catalogueGamesPage+1; n++ {
-		games[fmt.Sprintf("Intermezzo S24 - Bronze 1 game %d", n)] = day("2024-01-02").AddDate(0, 0, n)
+		games = append(games, game{fmt.Sprintf("Intermezzo S24 - Bronze 1 game %d", n), "intermezzo", "24", "", "Bronze 1", n, day("2024-01-02").AddDate(0, 0, n)})
 	}
-	placedOn(t, pool, games)
+	addSampleGames(t, pool, games...)
 	id := func(name string) int64 {
 		var id int64
 		if err := pool.QueryRow(ctx, "SELECT game_id FROM games WHERE name = $1", name).Scan(&id); err != nil {

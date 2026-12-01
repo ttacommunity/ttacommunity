@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -12,13 +11,11 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/tournamentcsv"
 )
 
 // cgeStanding is one line of a CGE group's table: places are counts by game size, nil for none.
-func cgeStanding(t, s int, group string, row int, player string, user, games int, points float64, p2, p3, p4 []int) tournamentcsv.CGEStanding {
-	return tournamentcsv.CGEStanding{
+func cgeStanding(t, s int, group string, row int, player string, user, games int, points float64, p2, p3, p4 []int) cgeStandingRow {
+	return cgeStandingRow{
 		CGETournament: t, CGESeason: s, Group: group, Row: row, Place: row, Player: player, CGEUser: user,
 		Games: games, Points: points, Places2p: p2, Places3p: p3, Places4p: p4, Source: "CGE page",
 	}
@@ -26,7 +23,7 @@ func cgeStanding(t, s int, group string, row int, player string, user, games int
 
 // withAccounts gives each line's CGE user an account of a player by the line's name, unless it has one, as the CGE
 // extract's load does before the standings load.
-func withAccounts(t *testing.T, pool *pgxpool.Pool, lines ...tournamentcsv.CGEStanding) {
+func withAccounts(t *testing.T, pool *pgxpool.Pool, lines ...cgeStandingRow) {
 	t.Helper()
 	for _, l := range lines {
 		if _, err := pool.Exec(context.Background(), `
@@ -34,55 +31,6 @@ func withAccounts(t *testing.T, pool *pgxpool.Pool, lines ...tournamentcsv.CGESt
 			l.CGEUser, playerID(t, pool, l.Player), l.Player); err != nil {
 			t.Fatalf("adding CGE account %d: %v", l.CGEUser, err)
 		}
-	}
-}
-
-func TestReplaceCGEStandingsRefusesAnAccountWeDoNotHold(t *testing.T) {
-	pool := migrated(t)
-	ctx := context.Background()
-	held := cgeStanding(1, 1, "g", 1, "ann", 9, 1, 2, []int{1, 0}, nil, nil)
-	withAccounts(t, pool, held)
-	if _, err := ReplaceCGEStandings(ctx, pool, []tournamentcsv.CGEStanding{held}); err != nil {
-		t.Fatalf("first ReplaceCGEStandings: %v", err)
-	}
-	got, err := ReplaceCGEStandings(ctx, pool, []tournamentcsv.CGEStanding{held, cgeStanding(1, 1, "g", 2, "ghost", 10, 1, 0, []int{0, 1}, nil, nil)})
-	if !errors.Is(err, ErrNoCGEAccount) {
-		t.Errorf("ReplaceCGEStandings naming an account we do not hold = %+v, %v; want ErrNoCGEAccount", got, err)
-	}
-	if rows, want := rowsOf(t, pool, "SELECT cge_user::text FROM cge_standings"), []string{"9"}; !slices.Equal(rows, want) {
-		t.Errorf("rows after a refused load = %q, want the first load's %q", rows, want)
-	}
-}
-
-func TestReplaceCGEStandingsReplacesEveryEarlierRow(t *testing.T) {
-	pool := migrated(t)
-	ctx := context.Background()
-	withAccounts(t, pool, cgeStanding(0, 0, "", 0, "x", 9, 0, 0, nil, nil, nil),
-		cgeStanding(0, 0, "", 0, "Magpie", 101239, 0, 0, nil, nil, nil), cgeStanding(0, 0, "", 0, "swift", 65877, 0, 0, nil, nil, nil))
-	if _, err := ReplaceCGEStandings(ctx, pool, []tournamentcsv.CGEStanding{cgeStanding(1, 1, "old", 1, "x", 9, 1, 2, []int{1, 0}, nil, nil)}); err != nil {
-		t.Fatalf("first ReplaceCGEStandings: %v", err)
-	}
-	unplaced := cgeStanding(4760, 2, "2024 group 1", 4, "swift", 65877, 2, -1.5, nil, nil, []int{0, 0, 0, 2})
-	unplaced.Place, unplaced.Banned = 0, true
-	got, err := ReplaceCGEStandings(ctx, pool, []tournamentcsv.CGEStanding{
-		cgeStanding(4760, 2, "2024 group 1", 1, "Magpie", 101239, 5, 21, []int{1, 1}, []int{1, 0, 0}, []int{2, 0, 0, 0}),
-		unplaced,
-	})
-	if err != nil {
-		t.Fatalf("ReplaceCGEStandings: %v", err)
-	}
-	if want := (FactsReplaced{Written: 2}); got != want {
-		t.Errorf("ReplaceCGEStandings = %+v, want %+v", got, want)
-	}
-	const rows = `SELECT concat_ws('|', cge_tournament, cge_season, group_name, row_number, coalesce(place::text, '-'), a.name, cge_user,
-	                     c.banned, games, points, coalesce(places_2p::text, '-'), coalesce(places_3p::text, '-'), places_4p, source)
-	              FROM cge_standings c JOIN player_accounts a USING (cge_user) ORDER BY row_number`
-	want := []string{
-		"4760|2|2024 group 1|1|1|Magpie|101239|f|5|21|{1,1}|{1,0,0}|{2,0,0,0}|CGE page",
-		"4760|2|2024 group 1|4|-|swift|65877|t|2|-1.5|-|-|{0,0,0,2}|CGE page",
-	}
-	if got := rowsOf(t, pool, rows); !slices.Equal(got, want) {
-		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
 
@@ -160,13 +108,11 @@ func samePlaces(a, b Places) bool {
 	return slices.Equal(a.P2, b.P2) && slices.Equal(a.P3, b.P3) && slices.Equal(a.P4, b.P4)
 }
 
-func checked(t *testing.T, pool *pgxpool.Pool, rows ...tournamentcsv.CGEStanding) StandingsCheck {
+func checked(t *testing.T, pool *pgxpool.Pool, rows ...cgeStandingRow) StandingsCheck {
 	t.Helper()
 	ctx := context.Background()
 	withAccounts(t, pool, rows...)
-	if _, err := ReplaceCGEStandings(ctx, pool, rows); err != nil {
-		t.Fatalf("ReplaceCGEStandings: %v", err)
-	}
+	addCGEStandings(t, pool, rows...)
 	got, err := NewAdminStore(asAdminLogin(t, pool)).CheckStandings(ctx)
 	if err != nil {
 		t.Fatalf("CheckStandings: %v", err)
@@ -196,7 +142,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 	tests := []struct {
 		name  string
 		games []held
-		lines []tournamentcsv.CGEStanding
+		lines []cgeStandingRow
 		want  []string
 	}{
 		{
@@ -205,7 +151,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 				{t: 19, s: 14, seats: []seat{done("ann", 200, 1), done("bob", 150, 2), done("cy", 100, 3)}},
 				{t: 19, s: 14, seats: []seat{done("bob", 180, 2), done("ann", 170, 1)}},
 			},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(19, 14, "Gold 1", 1, "ann", 1, 2, 5, []int{0, 1}, []int{1, 0, 0}, nil),
 				cgeStanding(19, 14, "Gold 1", 2, "bob", 2, 2, 6, []int{1, 0}, []int{0, 1, 0}, nil),
 				cgeStanding(19, 14, "Gold 1", 3, "cy", 3, 1, 0, nil, []int{0, 0, 1}, nil),
@@ -217,7 +163,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 				{t: 5638, s: 2, seats: []seat{done("ann", 200, 1), done("bob", 150, 2)}},
 				{t: 5638, s: 2, seats: []seat{done("ann", 300, 1), done("cy", 100, 3)}},
 			},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(5638, 2, "Group 1 Game 3", 1, "ann", 1, 1, 4, []int{1, 0}, nil, nil),
 				cgeStanding(5638, 2, "Group 1 Game 3", 2, "bob", 2, 1, 0, []int{0, 1}, nil, nil),
 				cgeStanding(5638, 2, "Group 2 Game 4", 1, "ann", 1, 1, 4, []int{1, 0}, nil, nil),
@@ -231,7 +177,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 				{t: 21, s: 7, seats: []seat{done("ann", 210, 1), done("bob", 190, 2)}},
 				{t: 21, s: 7, seats: []seat{done("dee", 120, 4), done("eve", 110, 5)}},
 			},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(21, 7, "Bronze 1", 1, "ann", 1, 3, 8, []int{3, 0}, nil, nil),
 				cgeStanding(21, 7, "Bronze 1", 2, "bob", 2, 2, 4, []int{1, 1}, nil, nil),
 				cgeStanding(21, 7, "Bronze 1", 3, "cy", 3, 2, 0, []int{0, 2}, nil, nil),
@@ -243,7 +189,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 			// CGE's AI played on for cy and finished second, so CGE put ann third.
 			name:  "places after an opponent timed out",
 			games: []held{{t: 19, s: 4, seats: []seat{done("bob", 200, 2), done("ann", 150, 1), gone("cy", 3)}}},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(19, 4, "Wood 1", 1, "bob", 2, 1, 5, nil, []int{1, 0, 0}, nil),
 				cgeStanding(19, 4, "Wood 1", 2, "ann", 1, 1, 0, nil, []int{0, 0, 1}, nil),
 				cgeStanding(19, 4, "Wood 1", 3, "cy", 3, 1, 2, nil, []int{0, 1, 0}, nil),
@@ -253,7 +199,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 		{
 			name:  "a tie shares second place",
 			games: []held{{t: 19, s: 3, seats: []seat{done("ann", 200, 1), done("bob", 150, 2), done("cy", 150, 3)}}},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(19, 3, "Gold 1", 1, "ann", 1, 1, 5, nil, []int{1, 0, 0}, nil),
 				cgeStanding(19, 3, "Gold 1", 2, "bob", 2, 1, 1, nil, []int{0, 1, 0}, nil),
 				cgeStanding(19, 3, "Gold 1", 3, "cy", 3, 1, 1, nil, []int{0, 1, 0}, nil),
@@ -262,7 +208,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 		{
 			name:  "a player CGE lists with no games is no difference",
 			games: []held{{t: 19, s: 3, seats: []seat{done("ann", 200, 1), done("bob", 150, 2)}}},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(19, 3, "Gold 1", 1, "ann", 1, 1, 4, []int{1, 0}, nil, nil),
 				cgeStanding(19, 3, "Gold 1", 2, "bob", 2, 1, 0, []int{0, 1}, nil, nil),
 				cgeStanding(19, 3, "Gold 1", 3, "quit", 3, 0, 0, nil, nil, nil),
@@ -271,7 +217,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 		{
 			name:  "CGE's zero lines are sizes not played",
 			games: []held{{t: 19, s: 17, seats: []seat{done("ann", 200, 1), done("bob", 150, 2), done("cy", 100, 3)}}},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(19, 17, "Gold 1", 1, "ann", 1, 1, 5, []int{0, 0}, []int{1, 0, 0}, nil),
 				cgeStanding(19, 17, "Gold 1", 2, "bob", 2, 1, 2, []int{0, 0}, []int{0, 1, 0}, []int{0, 0, 0, 0}),
 				cgeStanding(19, 17, "Gold 1", 3, "cy", 3, 1, 0, nil, []int{0, 0, 1}, nil),
@@ -284,7 +230,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 				{t: 19, s: 3, seats: []seat{done("ann", 200, 1), done("bob", 150, 2)}},
 				{t: 19, s: 3, seats: []seat{gone("ann", 1), gone("bob", 2)}, never: true},
 			},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(19, 3, "Gold 1", 1, "ann", 1, 2, 4, []int{1, 1}, nil, nil),
 				cgeStanding(19, 3, "Gold 1", 2, "bob", 2, 2, 4, []int{1, 1}, nil, nil),
 			},
@@ -296,7 +242,7 @@ func TestCheckStandingsNamesEachDifference(t *testing.T) {
 				{t: 4369, s: 1, seats: []seat{done("ann", 200, 1), done("bob", 150, 2)}},
 				{t: 4369, s: 1, seats: []seat{gone("ann", 1), gone("bob", 2)}, never: true},
 			},
-			lines: []tournamentcsv.CGEStanding{
+			lines: []cgeStandingRow{
 				cgeStanding(4369, 1, "group 1", 1, "ann", 1, 1, 4, []int{1, 0}, nil, nil),
 				cgeStanding(4369, 1, "group 1", 2, "bob", 2, 1, 0, []int{0, 1}, nil, nil),
 			},

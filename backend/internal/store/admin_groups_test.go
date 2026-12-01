@@ -8,18 +8,17 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 )
 
 func groupedSeries(t *testing.T) *AdminStore {
 	t.Helper()
 	pool := migrated(t)
-	placedOn(t, pool, map[string]time.Time{
-		"International S30 - Grandmaster game 1": day("2024-09-15"),
-		"International S31 - Grandmaster game 1": day("2024-10-20"),
-		"Intermezzo S24 - Bronze 1 game 1":       day("2024-09-16"),
-		"NL_s10":                                 day("2024-09-17"),
-	})
+	addSampleGames(t, pool,
+		game{"International S30 - Grandmaster game 1", "international", "30", "", "Grandmaster", 1, day("2024-09-15")},
+		game{"International S31 - Grandmaster game 1", "international", "31", "", "Grandmaster", 1, day("2024-10-20")},
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-09-16")},
+		game{"NL_s10", "nations_league", "10", "", "", 0, day("2024-09-17")},
+	)
 	addPlayers(t, pool, "Player One")
 	return NewAdminStore(asAdminLogin(t, pool))
 }
@@ -196,10 +195,11 @@ func TestSetTournamentGivesOnlyAGroupAGroupsType(t *testing.T) {
 func TestSeasonCountsCountEachStagesAndSeasonsGamesAndPlayers(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Worlds 2024 Stage 1 - Group 1 game 1": day("2024-01-01"), "Worlds 2024 Stage 1 - Group 2 game 1": day("2024-01-02"),
-		"Worlds 2024 Stage 2 - Final game 1": day("2024-02-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Worlds 2024 Stage 1 - Group 1 game 1", "worlds", "2024", "Stage 1", "Group 1", 1, day("2024-01-01")},
+		game{"Worlds 2024 Stage 1 - Group 2 game 1", "worlds", "2024", "Stage 1", "Group 2", 1, day("2024-01-02")},
+		game{"Worlds 2024 Stage 2 - Final game 1", "worlds", "2024", "Stage 2", "Final", 1, day("2024-02-01")},
+	)
 	setSeats(t, pool, "Worlds 2024 Stage 1 - Group 1 game 1", Seat{"ann", 200}, Seat{"bob", 150}, Seat{"cy", 100})
 	setSeats(t, pool, "Worlds 2024 Stage 1 - Group 2 game 1", Seat{"dee", 200}, Seat{"eve", 150})
 	setSeats(t, pool, "Worlds 2024 Stage 2 - Final game 1", Seat{"ann", 200}, Seat{"dee", 150})
@@ -230,9 +230,10 @@ func TestSeasonCountsCountEachStagesAndSeasonsGamesAndPlayers(t *testing.T) {
 func TestTournamentGivesItsSeasonsAndStagesTheirCounts(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Worlds 2024 Stage 1 - Group 1 game 1": day("2024-01-01"), "Worlds 2024 Stage 2 - Final game 1": day("2024-02-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Worlds 2024 Stage 1 - Group 1 game 1", "worlds", "2024", "Stage 1", "Group 1", 1, day("2024-01-01")},
+		game{"Worlds 2024 Stage 2 - Final game 1", "worlds", "2024", "Stage 2", "Final", 1, day("2024-02-01")},
+	)
 	setSeats(t, pool, "Worlds 2024 Stage 1 - Group 1 game 1", Seat{"ann", 200}, Seat{"bob", 150}, Seat{"cy", 100})
 	setSeats(t, pool, "Worlds 2024 Stage 2 - Final game 1", Seat{"ann", 200}, Seat{"bob", 150})
 	a := NewAdminStore(asAdminLogin(t, pool))
@@ -256,9 +257,10 @@ func TestTournamentGivesItsSeasonsAndStagesTheirCounts(t *testing.T) {
 func TestTournamentCountsTheFinishedGamesOfASeasonWithoutStages(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"International S30 - Gold 2 game 1": day("2025-01-01"), "International S30 - Gold 2 game 2": day("2025-01-02"),
-	})
+	addSampleGames(t, pool,
+		game{"International S30 - Gold 2 game 1", "international", "30", "", "Gold 2", 1, day("2025-01-01")},
+		game{"International S30 - Gold 2 game 2", "international", "30", "", "Gold 2", 2, day("2025-01-02")},
+	)
 	if _, err := pool.Exec(ctx, "UPDATE games SET state = 'running' WHERE name = 'International S30 - Gold 2 game 2'"); err != nil {
 		t.Fatal(err)
 	}

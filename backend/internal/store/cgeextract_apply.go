@@ -15,6 +15,11 @@ import (
 	"ttacommunity/backend/internal/cgeextract"
 )
 
+// widenNames ends an insert into player_names: a name already recorded for its player keeps its source and
+// widens its days to cover the new ones.
+const widenNames = `ON CONFLICT (player_id, name) DO UPDATE SET first_seen = least(player_names.first_seen, excluded.first_seen),
+	last_seen = greatest(player_names.last_seen, excluded.last_seen)`
+
 // CGEInput is what the extract load reads: the extract, its special rules by session, and its stages' settings.
 type CGEInput struct {
 	Extract cgeextract.Extract

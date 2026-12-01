@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
@@ -43,11 +42,11 @@ func bracketFixture(t *testing.T) (int64, *RatingsReader) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 2 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 2 - group 1 game 1": day("2024-07-10"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2024 Stage 1 - group 2 game 1", "wimbledon", "2024", "Stage 1", "group 2", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		game{"Wimbledon 2024 Stage 2 - group 1 game 1", "wimbledon", "2024", "Stage 2", "group 1", 1, day("2024-07-10")},
+	)
 	setSeats(t, pool, "%Stage 1 - group 1 %", Seat{"dan", 10}, Seat{"ann", 40}, Seat{"bob", 30}, Seat{"cat", 20})
 	setSeats(t, pool, "%Stage 1 - group 2 %", Seat{"eve", 40}, Seat{"fay", 30}, Seat{"gus", 20}, Seat{"hal", 10})
 	setSeats(t, pool, "%Stage 2 - group 1 %", Seat{"fay", 50}, Seat{"ann", 40}, Seat{"eve", 30}, Seat{"bob", 20})
@@ -103,7 +102,7 @@ func TestSeasonBracketRefusesATournamentNotShownAsABracket(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
 			run := publishedRun(t, pool)
-			placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+			addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 			withSpans(t, pool, run)
 			if _, err := pool.Exec(ctx, "UPDATE series SET "+tt.set+" WHERE slug = 'wimbledon'"); err != nil {
 				t.Fatal(err)
@@ -187,14 +186,14 @@ func finalFixture(t *testing.T, states ...string) (int64, *RatingsReader) {
 	t.Helper()
 	pool := migrated(t)
 	run := publishedRun(t, pool)
-	games := map[string]time.Time{
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-		"Wimbledon 2024 Stage 1 - group 2 game 1": day("2024-07-01"),
+	games := []game{
+		{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+		{"Wimbledon 2024 Stage 1 - group 2 game 1", "wimbledon", "2024", "Stage 1", "group 2", 1, day("2024-07-01")},
 	}
 	for i := range states {
-		games[fmt.Sprintf("Wimbledon 2024 Stage 2 - Stage 2 game %d", i+1)] = day("2024-07-10")
+		games = append(games, game{fmt.Sprintf("Wimbledon 2024 Stage 2 - Stage 2 game %d", i+1), "wimbledon", "2024", "Stage 2", "Stage 2", i + 1, day("2024-07-10")})
 	}
-	placedOn(t, pool, games)
+	addSampleGames(t, pool, games...)
 	setSeats(t, pool, "%Stage 1 - group 1 %", Seat{"ann", 40}, Seat{"bob", 30}, Seat{"cat", 20}, Seat{"dan", 10})
 	setSeats(t, pool, "%Stage 1 - group 2 %", Seat{"eve", 40}, Seat{"fay", 30}, Seat{"gus", 20}, Seat{"hal", 10})
 	setSeats(t, pool, "%Stage 2 - Stage 2 %", Seat{"fay", 40}, Seat{"ann", 30}, Seat{"eve", 20}, Seat{"bob", 10})

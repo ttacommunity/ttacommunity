@@ -9,9 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
-
-	"ttacommunity/backend/internal/tournamentcsv"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/pressly/goose/v3"
@@ -20,7 +17,7 @@ import (
 func TestSetTournamentChangesOnlyWhatItIsGiven(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"NL_s10": day("2024-09-15")})
+	addSampleGames(t, pool, game{"NL_s10", "nations_league", "10", "", "", 0, day("2024-09-15")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	yes, no := true, false
 
@@ -43,13 +40,10 @@ func TestSetTournamentChangesOnlyWhatItIsGiven(t *testing.T) {
 func TestSetRegulationsReplacesAndAnEmptyTextRemoves(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	started := day("2024-07-01")
-	if _, err := ReplaceCGETournaments(ctx, pool, []tournamentcsv.CGETournament{
-		{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Started: &started, Description: "CGE's rules.", Tournament: "wimbledon", Season: "2024"},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	addCGETournaments(t, pool,
+		cgeTournament{ID: 4991, Name: "Wimbledon 2024", Status: "finished", Started: &started, Description: "CGE's rules.", Tournament: "wimbledon", Season: "2024"})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	regs := func() (string, string) {
 		w := adminTournament(t, a, "wimbledon")
@@ -81,7 +75,7 @@ func TestSetRegulationsReplacesAndAnEmptyTextRemoves(t *testing.T) {
 func TestSetCardReplacesAndAnEmptyCardRemoves(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	card := func() Card {
 		t.Helper()
@@ -125,7 +119,7 @@ func TestSetStoriesReplacesATournamentsStoriesInOrder(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	addPlayers(t, pool, "sora", "wheatear")
 	a := NewAdminStore(asAdminLogin(t, pool))
 	r := NewRatingsReader(asReader(t, pool))
@@ -186,10 +180,10 @@ func TestSetStoriesReplacesATournamentsStoriesInOrder(t *testing.T) {
 func TestAdminSetsWhichSeasonsAndPlayerCountsAreRated(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Wimbledon 2023 stage 1":                  day("2023-07-15"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Wimbledon 2023 stage 1", "wimbledon", "2023", "Stage 1", "", 0, day("2023-07-15")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.SetTournament(ctx, "wimbledon", TournamentSettings{RatedPlayerCounts: []int{4, 2}}); err != nil {
 		t.Fatalf("SetTournament(player counts): %v", err)
@@ -224,7 +218,7 @@ func TestAdminSetsWhichSeasonsAndPlayerCountsAreRated(t *testing.T) {
 func TestAdminSetsWhatATournamentCallsItsSeasonsAndStages(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	names := func() (string, string) {
 		t.Helper()
@@ -254,7 +248,7 @@ func TestAdminSetsWhatATournamentCallsItsSeasonsAndStages(t *testing.T) {
 func TestAdminSetsATournamentsFormatInBrief(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.SetTournament(ctx, "wimbledon", TournamentSettings{FormatSummary: ptr(" Knockout duels. ")}); err != nil {
 		t.Fatalf("SetTournament: %v", err)
@@ -273,7 +267,7 @@ func TestAdminSetsATournamentsFormatInBrief(t *testing.T) {
 func TestAdminSetsATournamentsKindAndTopDivisions(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	if err := a.SetTournament(ctx, "wimbledon", TournamentSettings{Kind: "league", TopDivisions: []string{" Gold ", "Silver"}}); err != nil {
 		t.Fatalf("SetTournament: %v", err)
@@ -290,7 +284,7 @@ func TestAdminSetsATournamentsKindAndTopDivisions(t *testing.T) {
 func TestAdminSetsALeaguesRules(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	yes, four := true, 4
 	rules := func() (string, bool, int) {
@@ -334,7 +328,7 @@ func TestAdminSetsALeaguesRules(t *testing.T) {
 func TestAdminSetsATournamentsScoring(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	scoring := func() map[int][]float64 {
 		t.Helper()
@@ -374,7 +368,7 @@ func TestACardKeepsItsSubtitleAndCadence(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 	run := publishedRun(t, pool)
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	want := Card{Icon: "🎾", Tagline: "Annual 2-Player Knock-Out", Summary: "Grass.", Subtitle: "2-Player Knock-Out Format", Cadence: "Annual (Every July)"}
 	if err := a.SetCard(ctx, "wimbledon", want); err != nil {
@@ -466,7 +460,7 @@ func TestStoriesAndPodiumsRefuseANameThatIsNoPlayers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pool := migrated(t)
 			ctx := context.Background()
-			placedOn(t, pool, map[string]time.Time{"Worlds 2025 Stage 1 - Upper 1 game 1": day("2025-03-01")})
+			addSampleGames(t, pool, game{"Worlds 2025 Stage 1 - Upper 1 game 1", "worlds", "2025", "Stage 1", "Upper 1", 1, day("2025-03-01")})
 			addPlayers(t, pool, "kittiwake")
 			a := NewAdminStore(asAdminLogin(t, pool))
 			if err := tt.set(ctx, a, "kittiwake"); err != nil {
@@ -484,7 +478,7 @@ func TestStoriesAndPodiumsRefuseANameThatIsNoPlayers(t *testing.T) {
 func TestATournamentIsRatedInOneTrackAtMost(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01")})
+	addSampleGames(t, pool, game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
 	a := NewAdminStore(asAdminLogin(t, pool))
 	yes, no := true, false
 	tracks := func() (bool, bool) {

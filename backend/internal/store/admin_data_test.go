@@ -11,11 +11,11 @@ import (
 func TestDataSummaryCountsTheGamesAndLoads(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-	placedOn(t, pool, map[string]time.Time{
-		"Intermezzo S24 - Bronze 1 game 1":        day("2024-01-02"),
-		"Intermezzo S24 - Bronze 1 game 2":        day("2024-02-03"),
-		"Wimbledon 2024 Stage 1 - group 1 game 1": day("2024-07-01"),
-	})
+	addSampleGames(t, pool,
+		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
+		game{"Intermezzo S24 - Bronze 1 game 2", "intermezzo", "24", "", "Bronze 1", 2, day("2024-02-03")},
+		game{"Wimbledon 2024 Stage 1 - group 1 game 1", "wimbledon", "2024", "Stage 1", "group 1", 1, day("2024-07-01")},
+	)
 	exec := func(q string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, q); err != nil {

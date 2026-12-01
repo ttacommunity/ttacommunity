@@ -99,6 +99,20 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// rowsOf runs query, which selects one text column, and returns its rows.
+func rowsOf(t *testing.T, pool *pgxpool.Pool, query string) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), query)
+	if err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return got
+}
+
 // asReader opens a second pool on pool's database whose connections act as ratings_read.
 func asReader(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
 	t.Helper()
@@ -317,25 +331,6 @@ func addRating(t *testing.T, pool *pgxpool.Pool, run int64, model string, format
 		run, model, format, id, cRating)
 	if err != nil {
 		t.Fatalf("inserting %s's rating history in run %d: %v", name, run, err)
-	}
-}
-
-// placedOn loads games by name, each played on its date, and places them in the catalogue.
-func placedOn(t *testing.T, pool *pgxpool.Pool, games map[string]time.Time) {
-	t.Helper()
-	ctx := context.Background()
-	var names []string
-	for n := range games {
-		names = append(names, n)
-	}
-	loadNamed(t, pool, names...)
-	for n, d := range games {
-		if _, err := pool.Exec(ctx, "UPDATE games SET date = $2 WHERE name = $1", n, d); err != nil {
-			t.Fatalf("dating %s: %v", n, err)
-		}
-	}
-	if _, err := ClassifyMatches(ctx, pool); err != nil {
-		t.Fatalf("ClassifyMatches: %v", err)
 	}
 }
 

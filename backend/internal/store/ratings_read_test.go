@@ -278,9 +278,7 @@ func TestLeaderboardJoinsPlayerCountryAndTheRunsTitle(t *testing.T) {
 	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
 
 	addPlayers(t, pool, "ann", "bob")
-	if _, err := SetCountries(ctx, pool, map[string]string{"ann": "PL"}); err != nil {
-		t.Fatalf("SetCountries: %v", err)
-	}
+	setCountries(t, pool, map[string]string{"ann": "PL"})
 	run := addRun(t, pool, "complete", at)
 	other := addRun(t, pool, "complete", at)
 	addRating(t, pool, run, "glicko2_daneo", 0, "ann", ptr(1), 1900)
