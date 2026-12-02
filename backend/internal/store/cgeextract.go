@@ -116,9 +116,10 @@ func PlanCGEExtract(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extrac
 	}
 
 	rows, err = pool.Query(ctx, `
-		SELECT g.game_id, coalesce(g.cge_session, 0), coalesce(l.series_id, 0), coalesce(g.share_code, ''), s.seat, p.name,
+		SELECT g.game_id, coalesce(g.cge_session, 0), coalesce(t.series_id, 0), coalesce(g.share_code, ''), s.seat, p.name,
 		       coalesce(s.cge_user, 0), coalesce(s.recorded_score, s.culture)
-		FROM games g JOIN game_lines l USING (game_id) JOIN seats s USING (game_id) JOIN players p USING (player_id)
+		FROM games g LEFT JOIN groups gr USING (group_id) LEFT JOIN stages st USING (stage_id)
+		LEFT JOIN tournaments t USING (tournament_id) JOIN seats s USING (game_id) JOIN players p USING (player_id)
 		WHERE g.cge_session IS NOT NULL OR g.date >= $1 ORDER BY g.game_id, s.seat`, cgeFirstDay)
 	if err != nil {
 		return CGEPlan{}, fmt.Errorf("reading our games: %w", err)

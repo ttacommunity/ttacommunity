@@ -254,7 +254,9 @@ func (a *AdminStore) addSuggestedPodiums(ctx context.Context, ts []AdminTourname
 		-- game_lines only for the one-group finals: reading it whole takes seconds.
 		seat AS (SELECT f.tournament_id, p.player, p.pts, p.culture FROM final f
 		         JOIN game_lines l ON l.stage_id = f.stage_id AND l.state = 'played',
-		         unnest(l.players, l.game_points, l.cultures) AS p (player, pts, culture) WHERE f.groups = 1),
+		         unnest(l.players, l.game_points, l.cultures) AS p (player, pts, culture) WHERE f.groups = 1
+		           AND l.game_id = ANY(ARRAY(SELECT g.game_id FROM final f JOIN groups gr ON gr.stage_id = f.stage_id
+		                                     JOIN games g USING (group_id) WHERE f.groups = 1))),
 		total AS (SELECT tournament_id, player, sum(pts) AS pts, sum(culture) AS culture FROM seat GROUP BY 1, 2),
 		derived AS (SELECT tournament_id, player, rank() OVER (PARTITION BY tournament_id ORDER BY pts DESC NULLS LAST,
 		                                                         culture DESC NULLS LAST)::int AS place FROM total),

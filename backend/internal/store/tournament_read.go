@@ -149,11 +149,13 @@ func (r *RatingsReader) TournamentSeries(ctx context.Context, run int64, series 
 	}
 
 	rows, err = r.pool.Query(ctx, `
+		WITH top AS (
+		    SELECT g.match_id AS game_id, (SELECT max(s.culture) FROM seats s WHERE s.game_id = g.match_id) AS best
+		    FROM tournament_games g WHERE g.run_id = $1 AND g.series = $2 AND g.in_records
+		    ORDER BY best DESC, g.match_id LIMIT $3)
 		SELECT l.name, l.date, l.players, l.cultures, l.places
-		FROM tournament_games g JOIN game_lines l ON l.game_id = g.match_id
-		WHERE g.run_id = $1 AND g.series = $2 AND g.in_records
-		ORDER BY (SELECT max(c) FROM unnest(l.cultures) c) DESC, l.game_id
-		LIMIT $3`, run, series, recordsShown)
+		FROM top JOIN game_lines l USING (game_id) WHERE l.game_id = ANY(ARRAY(SELECT game_id FROM top))
+		ORDER BY top.best DESC, top.game_id`, run, series, recordsShown)
 	if err != nil {
 		return fail("game records", err)
 	}

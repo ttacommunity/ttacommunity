@@ -518,7 +518,8 @@ func (r *RatingsReader) readTournamentGames(ctx context.Context, run int64, slug
 			    WHERE t.slug = $1 AND g.state = 'played'
 			    GROUP BY g.game_id ORDER BY best DESC, g.game_id LIMIT $2)
 			SELECT m.name, m.date, m.players, m.cultures, m.places
-			FROM top JOIN game_lines m USING (game_id) ORDER BY top.best DESC, top.game_id`, slug, recordsShown)
+			FROM top JOIN game_lines m USING (game_id) WHERE m.game_id = ANY(ARRAY(SELECT game_id FROM top))
+			ORDER BY top.best DESC, top.game_id`, slug, recordsShown)
 		if err != nil {
 			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
 		}
