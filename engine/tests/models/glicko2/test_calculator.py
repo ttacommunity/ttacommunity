@@ -358,7 +358,9 @@ def test_a_window_board_has_an_idle_players_rd_grown():
     [(_, _, _, rating, rd, _)] = [row for row in boards(windows)["month"] if row[0] == "Abe"]  # fmt: skip
     [(january_rating, january_rd)] = [(r, d) for _, _, player, _, r, d, _ in history if player == "Abe"]  # fmt: skip
     assert rating == january_rating
-    assert rd > january_rd, f"Abe's RD got = {rd}, want more than January's {january_rd}"
+    assert rd > january_rd, (
+        f"Abe's RD got = {rd}, want more than January's {january_rd}"
+    )
 
 
 def test_a_window_with_no_period_before_it_has_no_board():

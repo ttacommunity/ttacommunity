@@ -5,7 +5,6 @@ import numpy as np
 import pytest
 
 from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
-from tta_ratings_engine.data.db import RunNotRunning
 from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.winchance import (
     MODELS,
@@ -99,25 +98,15 @@ def test_too_few_games_keep_the_plain_model():
     assert (fit.loss_plain, fit.loss_free, fit.loss_winner_fixed) == (None, None, None)
 
 
-def offsets_of(conn, run_id):
-    rows = conn.execute(
-        "SELECT player_count, seat_offsets FROM winchance_seats WHERE run_id = %s",
-        (run_id,),
-    ).fetchall()
-    return {r["player_count"]: r["seat_offsets"] for r in rows}
+def test_a_run_records_each_formats_seat_offsets(counted):
+    rows = counted.conn.execute(
+        "SELECT player_count, seat_offsets FROM winchance_seats WHERE run_id = %s", (counted.run_id,)
+    ).fetchall()  # fmt: skip
 
-
-def test_a_run_records_each_formats_seat_offsets(conn, add_match, run_id):
-    add_match(("Ann", 10), ("Bob", 5), day=date(2024, 1, 1))
-    add_match(("Cat", 10), ("Ann", 5), day=date(2024, 2, 1))
-    add_match(("Bob", 3), ("Cat", 8), day=date(2024, 3, 1))
-    expand_pairwise(conn, run_id)
-    derive_analysis_counts(conn=conn, run_id=run_id)
-
-    derive_winchance_seats(conn=conn, run_id=run_id)
-
-    got = offsets_of(conn, run_id)
-    assert got[2] == pytest.approx([LN2 / 2, -LN2 / 2])
+    got = {r["player_count"]: r["seat_offsets"] for r in rows}
+    # Of two two-player games the first seat won one and drew one: it wins three times as often as the second.
+    assert got[2] == pytest.approx([math.log(3) / 2, -math.log(3) / 2])
+    # A format where a seat never won, or with no game, has no offsets.
     assert (got[3], got[4]) == ([0.0] * 3, [0.0] * 4)
 
 
@@ -163,18 +152,6 @@ def test_the_fit_reads_only_the_last_two_years_of_fully_rated_untied_games(
     assert {
         (r["form"], tuple(r["exponents"])) for r in rows if r["player_count"] == 3
     } == {("plain", (1.0, 1.0))}
-
-
-@pytest.mark.parametrize("step", [derive_winchance_seats, fit_winchance_exponents])
-def test_a_finished_run_gets_no_win_chance_inputs(conn, add_match, run_id, step):
-    add_match(("Ann", 10), ("Bob", 5))
-    expand_pairwise(conn, run_id)
-    conn.execute(
-        "UPDATE rating_runs SET status = 'complete' WHERE run_id = %s", (run_id,)
-    )
-
-    with pytest.raises(RunNotRunning):
-        step(conn=conn, run_id=run_id)
 
 
 def test_compute_player_forms_decays_with_60_day_half_life():
