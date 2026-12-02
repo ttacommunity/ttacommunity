@@ -7,7 +7,7 @@
     "build": "node scripts/fonts.mjs verify && astro build && node scripts/site-headers.mjs dist && node ../../checks/csp-inline.mjs dist",
     "fonts:check": "node scripts/fonts.mjs check",
     "fonts:update": "node scripts/fonts.mjs update",
-    "check": "astro check"
+    "check": "astro sync && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.tsbuildinfo && astro check --noSync --tsconfig tsconfig.astro.json"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",

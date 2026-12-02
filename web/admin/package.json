@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node scripts/fonts.mjs && astro dev",
     "build": "node scripts/fonts.mjs && astro build && node ../../checks/csp-inline.mjs dist",
-    "check": "astro check"
+    "check": "astro sync && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.tsbuildinfo && astro check --noSync --tsconfig tsconfig.astro.json"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
