@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"net/url"
 	"os"
@@ -46,7 +45,7 @@ func newDBFrom(t *testing.T, template string) *pgxpool.Pool {
 	}
 	t.Cleanup(func() { admin.Close(context.Background()) })
 
-	name := "ratings_test_" + rand.Text()[:12]
+	name := testDBName("test")
 	create := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if template != "" {
 		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()

@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -84,6 +86,46 @@ var sharedDB struct {
 	roles map[string]*pgxpool.Pool
 }
 
+// testDBName names a throwaway database of a kind (test, template or shared) with the time it is made, by which a
+// later run knows one a killed run left behind.
+func testDBName(kind string) string {
+	return fmt.Sprintf("ratings_%s_%d_%s", kind, time.Now().Unix(), rand.Text()[:12])
+}
+
+var testDBNames = regexp.MustCompile(`^ratings_(?:test|template|shared)_(\d+)_[A-Z0-9]+$`)
+
+// leftOver says whether name is a throwaway database made over an hour before now: no run takes that long.
+func leftOver(name string, now time.Time) bool {
+	m := testDBNames.FindStringSubmatch(name)
+	if m == nil {
+		return false
+	}
+	made, err := strconv.ParseInt(m[1], 10, 64)
+	return err == nil && now.Sub(time.Unix(made, 0)) > time.Hour
+}
+
+// dropLeftOver drops the throwaway databases on admin's server that leftOver names.
+func dropLeftOver(ctx context.Context, admin *pgx.Conn, now time.Time) error {
+	rows, err := admin.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE 'ratings\_%'`)
+	if err != nil {
+		return fmt.Errorf("listing the test server's databases: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("listing the test server's databases: %w", err)
+	}
+	for _, name := range names {
+		if !leftOver(name, now) {
+			continue
+		}
+		// Another run may be dropping it at this moment.
+		if _, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)"); err != nil {
+			return fmt.Errorf("dropping %s, left by a run that was killed: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // copyOf creates a database from template and opens a pool on it.
 func copyOf(template string) (string, *pgxpool.Pool, error) {
 	ctx := context.Background()
@@ -96,7 +138,7 @@ func copyOf(template string) (string, *pgxpool.Pool, error) {
 		return "", nil, fmt.Errorf("connecting to the test server: %w", err)
 	}
 	defer admin.Close(ctx)
-	name := "ratings_shared_" + rand.Text()[:12]
+	name := testDBName("shared")
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" TEMPLATE "+pgx.Identifier{template}.Sanitize()); err != nil {
 		return "", nil, fmt.Errorf("creating %s: %w", name, err)
 	}
@@ -206,7 +248,10 @@ func migrateTemplate() (string, error) {
 			return "", err
 		}
 	}
-	name := "ratings_template_" + rand.Text()[:12]
+	if err := dropLeftOver(ctx, admin, time.Now()); err != nil {
+		return "", err
+	}
+	name := testDBName("template")
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
 		return "", fmt.Errorf("creating %s: %w", name, err)
 	}
