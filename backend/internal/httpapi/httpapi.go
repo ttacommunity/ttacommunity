@@ -266,9 +266,14 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 }
 
 // internalError logs what failed, by route, and answers with a fixed message:
-// a database error can carry hosts and user names.
+// a database error can carry hosts and user names. Text the database cannot hold (a NUL byte,
+// bytes that are not UTF-8) is the request's fault: a 400, and no log line anyone could fill.
 func internalError(log *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
+		if store.BadText(err) {
+			writeError(w, http.StatusBadRequest, "bad request")
+			return
+		}
 		log.Error("request failed", "route", r.Pattern, "request_id", requestID(r.Context()), "err", err)
 		serverError(w, r)
 	}

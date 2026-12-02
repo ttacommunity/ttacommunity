@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gopkg.in/yaml.v3"
 
 	"ttacommunity/backend/internal/analysis"
@@ -356,6 +358,18 @@ func TestTheModelsTheSiteNamesAreTheOnesTheEngineComputes(t *testing.T) {
 				t.Errorf("%s names %q, which the engine no longer computes", name, m)
 			}
 		}
+	}
+}
+
+func TestTextTheDatabaseRefusesIsABadRequest(t *testing.T) {
+	refused := fmt.Errorf("reading the current run: %w", &pgconn.PgError{Code: "22021", Message: "invalid byte sequence"})
+	rec, logs := serve(t, &fakeRatings{runErr: refused}, "/v1/runs/current?ranking=%00")
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rec.Code)
+	}
+	wantJSON(t, rec.Body.Bytes(), "error", `"bad request"`)
+	if logs != "" {
+		t.Errorf("logged %s, want nothing: anyone can send such text", logs)
 	}
 }
 
