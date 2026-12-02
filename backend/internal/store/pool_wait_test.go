@@ -62,6 +62,12 @@ func TestWaitForConnectionStopsWithItsContext(t *testing.T) {
 	}
 }
 
+func TestWindowsRefusalIsTakenForRefused(t *testing.T) {
+	if err := fmt.Errorf("dial tcp 127.0.0.1:1: %w", syscall.Errno(10061)); !refused(err) {
+		t.Errorf("refused(%v) = false, want Windows' refused connection taken for refused", err)
+	}
+}
+
 func TestARefusedDialIsTakenForRefused(t *testing.T) {
 	pool, err := pgxpool.New(context.Background(), "postgres://nobody@127.0.0.1:1/none?sslmode=disable&connect_timeout=2")
 	if err != nil {

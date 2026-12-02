@@ -80,7 +80,11 @@ func waitForConnection(ctx context.Context, ping func(context.Context) error, sl
 	}
 }
 
+// wsaeconnrefused is Windows' number for a refused connection (Winsock's WSAECONNREFUSED), which Go does not
+// take for syscall.ECONNREFUSED.
+const wsaeconnrefused = syscall.Errno(10061)
+
 // refused says whether err is a connection the other end refused.
 func refused(err error) bool {
-	return errors.Is(err, syscall.ECONNREFUSED)
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, wsaeconnrefused)
 }
