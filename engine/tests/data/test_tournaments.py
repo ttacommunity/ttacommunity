@@ -775,6 +775,18 @@ def test_official_placements_replace_the_derived_podium_on_the_board():
     assert standings(r, 30) == [("ann", 1, 5.0), ("bob", 2, 2.0), ("cat", 3, 0.0)]
 
 
+def test_official_placements_without_points_count_their_medals_and_no_points():
+    r = results(
+        official=placements("intermezzo", 30, "Grandmaster", "ann", "bob", "cat")
+    )
+
+    assert board(r, "intermezzo") == {
+        "ann": (1, 0, 0, 0.0),
+        "bob": (0, 1, 0, 0.0),
+        "cat": (0, 0, 1, 0.0),
+    }
+
+
 def test_royal_league_boards_score_medals_and_order_by_first_medal():
     r = results(
         official=[
