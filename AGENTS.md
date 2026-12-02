@@ -34,8 +34,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 scripts\install.ps1                         # mise, Go, Node, uv, PostgreSQL 18 (user install; -Service for a Windows service), local databases
 scripts\ratings-db.ps1 ..\ttac-ratings-data\baseline   # load the data
 scripts\dev.ps1                             # api :8080, site :4321, admin :4322
-scripts\test.ps1                            # every test
-scripts\ci.ps1                              # everything CI runs that Windows can
+scripts\test.ps1                            # the tests of the areas your branch touches (-All: every test)
+scripts\ci.ps1                              # what CI runs for your branch that Windows can (-All: every area)
 ```
 
 ```bash
@@ -43,8 +43,8 @@ scripts\ci.ps1                              # everything CI runs that Windows ca
 mise install
 scripts/ratings-db.sh --native ../ttac-ratings-data/baseline
 scripts/dev.sh --native
-scripts/test.sh
-scripts/ci.sh            # everything CI runs, its four areas at once
+scripts/test.sh          # the tests of the areas your branch touches (--all: every test)
+scripts/ci.sh            # what CI runs for your branch, its areas at once (--all: every area)
 ```
 
 - **Tool versions live in `mise.toml`** (Go, Node, uv, …) and pnpm's in
@@ -259,7 +259,10 @@ Run these in order and report each in the PR's **How to test it**. An
 agent runs them itself.
 
 1. **Run CI's checks**: `scripts\ci.ps1` (Linux, macOS: `scripts/ci.sh`).
-   Red means something to fix before pushing
+   Red means something to fix before pushing. Like CI, it leaves out an
+   area (go, engine, web) your branch, uncommitted work included, does not
+   touch, and lists it under "Not covered here"; `-All` (`--all`) runs
+   every area
 2. **See each new test fail.** Commit your change, then put the code it
    tests back as on `main` (`git checkout main -- <file>`), run the test
    and see it fail, and restore yours (`git checkout HEAD -- <file>`).

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run everything CI runs: its four areas at once, each as CI's job for it runs it (--only).
-# Ends by listing what it did not cover.
-#
-# Usage: scripts/ci.sh              every step
+# Run what CI runs for this branch: its areas at once, each as CI's job runs it (--only), and as in CI not an
+# area the branch leaves untouched (scripts/ci-changes.sh). Ends by listing what it did not cover.
+# Usage: scripts/ci.sh              every step of the areas this branch touches, and the checks
+#        scripts/ci.sh --all        every area, touched or not
 #        scripts/ci.sh --serial     one area at a time, printing as it goes
 #        scripts/ci.sh --tests-only only the tests (what scripts/test.sh runs)
 #        scripts/ci.sh --slow       also the engine's slow tests (on in CI on main)
@@ -15,6 +15,7 @@ ROOT=$PWD
 TESTS_ONLY=0
 SLOW=0
 SERIAL=0
+ALL=0
 ONLY=""
 [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF_NAME:-}" = main ] && SLOW=1
 while [ $# -gt 0 ]; do
@@ -22,6 +23,7 @@ while [ $# -gt 0 ]; do
     --tests-only) TESTS_ONLY=1 ;;
     --slow) SLOW=1 ;;
     --serial) SERIAL=1 ;;
+    --all) ALL=1 ;;
     --only)
       ONLY=${2:-}
       shift
@@ -345,8 +347,21 @@ stop_areas() {
 
 areas=(go engine web checks)
 [ -n "$ONLY" ] && areas=("$ONLY")
+# A developer's run leaves out what CI's jobs would for this branch: an area it does not touch, the store's tests.
+if [ -z "$ONLY" ] && [ "$ALL" = 0 ] && [ -z "${CI:-}" ] && touched=$(bash scripts/ci-changes.sh --local); then
+  areas=()
+  for a in go engine web; do
+    if grep -qx "$a=false" <<<"$touched"; then
+      not_covered+=("$a: this branch changes nothing its checks read (--all runs it; CI runs it on main and dev)")
+    else
+      areas+=("$a")
+    fi
+  done
+  areas+=(checks)
+  grep -qx "store=false" <<<"$touched" && export STORE_TESTS=${STORE_TESTS:-false}
+fi
 at_once=""
-if [ "$SERIAL" = 1 ] || [ -n "$ONLY" ]; then
+if [ "$SERIAL" = 1 ] || [ "${#areas[@]}" = 1 ]; then
   for a in "${areas[@]}"; do "area_$a"; done
   end_step
 else
@@ -354,7 +369,7 @@ else
   at_once=" (the areas ran at once)"
   results=$(mktemp -d)
   # The Go and engine tests share one Postgres, started before either asks for it.
-  start_test_db || true
+  case " ${areas[*]} " in *" go "* | *" engine "*) start_test_db || true ;; esac
   printf '\033[1mrunning %s at once:\033[0m the output of each follows when it has finished\n' "${areas[*]}"
   pids=()
   trap 'stop_areas; exit 130' INT TERM

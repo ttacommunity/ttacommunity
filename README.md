@@ -132,17 +132,19 @@ on the same terms, and when a Discord app is set.
 ### 5. Test it
 
 ```bash
-scripts/test.sh    # every test: Go, the engine, web, on the local dev Postgres (else a throwaway one)
-scripts/ci.sh      # everything CI runs, its four areas at once (--serial: one at a time)
+scripts/test.sh    # the tests of the areas your branch touches: Go, the engine, web, on the local dev Postgres (else a throwaway one)
+scripts/ci.sh      # what CI runs for your branch, its areas at once (--all: every area; --serial: one at a time)
 ```
 
 ```powershell
 scripts\test.ps1   # the same tests, against the local Postgres
-scripts\ci.ps1     # what CI runs, all but the few it lists
+scripts\ci.ps1     # what CI runs, all but the few it lists (-All, -Serial)
 ```
 
 CI runs `scripts/ci.sh` unchanged, one job per area, so a green run here
-means a green pipeline. Each script ends by listing what it did not cover.
+means a green pipeline. Like CI, the scripts leave out an area (go, engine,
+web) your branch does not touch. Each script ends by listing what it did
+not cover.
 The `windows` workflow runs `install.ps1` and `ci.ps1` on GitHub's Windows
 runner when started by hand.
 
