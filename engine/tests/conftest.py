@@ -160,10 +160,8 @@ def conn(db_url):
     c.close()
 
 
-@pytest.fixture(scope="module")
-def module_database(copies):
-    """Returns a function that gives a module another database of its own, for the tests that only read what the
-    module's fixtures made in it. Each is dropped when the module ends."""
+def _databases(copies):
+    """Yields a function that gives another fresh database's url each time, and drops them all afterwards."""
     names = []
 
     def take():
@@ -173,6 +171,20 @@ def module_database(copies):
     yield take
     for name in names:
         copies.drop_later(name)
+
+
+@pytest.fixture(scope="module")
+def module_database(copies):
+    """Returns a function that gives a module another database of its own, for the tests that only read what the
+    module's fixtures made in it. Each is dropped when the module ends."""
+    yield from _databases(copies)
+
+
+@pytest.fixture(scope="session")
+def shared_database(copies):
+    """Returns a function that gives a database several test files share, each test taking its own step on it.
+    Each is dropped when the tests end."""
+    yield from _databases(copies)
 
 
 @pytest.fixture(scope="module")
