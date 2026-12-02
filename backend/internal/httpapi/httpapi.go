@@ -356,6 +356,9 @@ func (s *server) GetCurrentRun(ctx context.Context, req GetCurrentRunRequestObje
 		ranking = *req.Params.Ranking
 	}
 	run, err := s.ratings.CurrentRun(ctx, ranking)
+	if errors.Is(err, store.ErrRankingNotFound) {
+		return GetCurrentRun404JSONResponse{notFound404(err.Error())}, nil
+	}
 	if errors.Is(err, store.ErrNoPublishedRun) {
 		return GetCurrentRun503JSONResponse{NoPublishedRunJSONResponse{
 			Body:    Error{Error: err.Error()},

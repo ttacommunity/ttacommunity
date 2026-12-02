@@ -6947,7 +6947,7 @@ type ConfirmMovieHubParams struct {
 
 // GetCurrentRunParams defines parameters for GetCurrentRun.
 type GetCurrentRunParams struct {
-	// Ranking The ranking track to read (community, superblitz, pulse, community_superblitz). Defaults to community.
+	// Ranking The ranking track to read (community, superblitz, pulse, community_superblitz). Defaults to community. An unknown one is a 404; one with no run published yet a 503.
 	Ranking *string `form:"ranking,omitempty" json:"ranking,omitempty"`
 }
 
@@ -30038,6 +30038,21 @@ func (response GetCurrentRun200JSONResponse) VisitGetCurrentRunResponse(w http.R
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentRun404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCurrentRun404JSONResponse) VisitGetCurrentRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }

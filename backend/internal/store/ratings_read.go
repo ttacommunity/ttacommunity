@@ -15,11 +15,12 @@ import (
 
 // Errors a public read can end in. Their text is safe to show a visitor.
 var (
-	ErrNoPublishedRun = errors.New("no rating run has been published yet")
-	ErrRunNotFound    = errors.New("no published rating run has this id")
-	ErrCanWrite       = errors.New("the ratings reader's database role can write")
-	ErrNoHistory      = errors.New("this run has no rating history for this model and format")
-	ErrNoPastBoard    = errors.New("this run has no past board to compare with for this window, model and format")
+	ErrNoPublishedRun  = errors.New("no rating run has been published yet")
+	ErrRankingNotFound = errors.New("no ranking has that name")
+	ErrRunNotFound     = errors.New("no published rating run has this id")
+	ErrCanWrite        = errors.New("the ratings reader's database role can write")
+	ErrNoHistory       = errors.New("this run has no rating history for this model and format")
+	ErrNoPastBoard     = errors.New("this run has no past board to compare with for this window, model and format")
 )
 
 // PublishedRun is a run visitors can read.
@@ -142,21 +143,29 @@ func (r *RatingsReader) CheckReadOnly(ctx context.Context) error {
 }
 
 // CurrentRun returns the run the site shows now, for the given ranking (defaulting to community),
-// with what the engine recorded about it, or ErrNoPublishedRun.
+// with what the engine recorded about it: ErrRankingNotFound for a ranking that is not known, ErrNoPublishedRun
+// for one with no run published yet.
 func (r *RatingsReader) CurrentRun(ctx context.Context, ranking ...string) (PublishedRun, error) {
 	rank := rankingOrDefault(ranking)
 	var run PublishedRun
+	var id *int64
+	var publishedAt *time.Time
+	var version *string
 	err := r.pool.QueryRow(ctx, `
 		SELECT c.run_id, r.published_at, r.engine_version, r.finished_at, r.games, r.players, r.first_game, r.last_game
-		FROM current_run c JOIN rating_runs r USING (run_id)
-		WHERE c.ranking_id = (SELECT ranking_id FROM rankings WHERE slug = $1)`, rank).Scan(&run.ID, &run.PublishedAt, &run.EngineVersion, &run.FinishedAt,
+		FROM rankings k LEFT JOIN current_run c USING (ranking_id) LEFT JOIN rating_runs r USING (run_id)
+		WHERE k.slug = $1`, rank).Scan(&id, &publishedAt, &version, &run.FinishedAt,
 		&run.Games, &run.Players, &run.FirstGame, &run.LastGame)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return PublishedRun{}, ErrNoPublishedRun
+		return PublishedRun{}, ErrRankingNotFound
 	}
 	if err != nil {
 		return PublishedRun{}, fmt.Errorf("reading the current run: %w", err)
 	}
+	if id == nil || publishedAt == nil || version == nil {
+		return PublishedRun{}, ErrNoPublishedRun
+	}
+	run.ID, run.PublishedAt, run.EngineVersion = *id, *publishedAt, *version
 	return run, nil
 }
 

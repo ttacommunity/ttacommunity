@@ -19,6 +19,9 @@ func TestCurrentRun(t *testing.T) {
 	if _, err := r.CurrentRun(ctx); !errors.Is(err, ErrNoPublishedRun) {
 		t.Fatalf("CurrentRun with nothing published: err = %v, want ErrNoPublishedRun", err)
 	}
+	if _, err := r.CurrentRun(ctx, "no_such_ranking"); !errors.Is(err, ErrRankingNotFound) {
+		t.Errorf("CurrentRun of an unknown ranking: err = %v, want ErrRankingNotFound", err)
+	}
 
 	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
 	old := addRun(t, pool, "complete", at.Add(-time.Hour))

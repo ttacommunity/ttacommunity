@@ -517,6 +517,13 @@ func TestCurrentRun(t *testing.T) {
 			wantBody:  `{"error":"no rating run has been published yet"}`,
 		},
 		{
+			name:      "an unknown ranking",
+			ratings:   &fakeRatings{runErr: store.ErrRankingNotFound},
+			wantCode:  http.StatusNotFound,
+			wantCache: "no-store",
+			wantBody:  `{"error":"no ranking has that name"}`,
+		},
+		{
 			name:      "database down",
 			ratings:   &fakeRatings{runErr: errors.New("dial tcp 10.0.0.5:5432: user ratings_api refused")},
 			wantCode:  http.StatusInternalServerError,
