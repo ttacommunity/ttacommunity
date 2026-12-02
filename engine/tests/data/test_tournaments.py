@@ -1235,6 +1235,8 @@ def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
     for n in range(1, 7):
         add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(n), day=date(2025, 6, n))  # fmt: skip
     add_match(("cat", -5), ("Ann", -5), ("bob", -5), tournament=gm(7), state="never_played")  # fmt: skip
+    add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(1, 29), day=date(2024, 6, 1))  # fmt: skip
+    place("worlds", 2024, "Final", "zed", "Ann")
     place("worlds", 2025, "Final", "Ann")
     place("nations_league", 10, "Apple", "Dahlia")
 
@@ -1249,12 +1251,17 @@ def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
     # A game never played gives no points, place or game.
     assert rows(
         "SELECT name, place, points, games FROM tournament_standings JOIN players USING (player_id) "
-        "WHERE run_id = %s ORDER BY place"
+        "WHERE run_id = %s AND season = 30 ORDER BY place"
     ) == [("cat", 1, 30.0, 6), ("Ann", 2, 12.0, 6), ("bob", 3, 0.0, 6)]
     # The placements of a series the engine does not derive are left alone.
     on_a_board = rows("SELECT DISTINCT name FROM tournament_boards JOIN players USING (player_id) WHERE run_id = %s")  # fmt: skip
-    assert sorted(on_a_board) == [("Ann",), ("bob",), ("cat",)]
+    assert sorted(on_a_board) == [("Ann",), ("bob",), ("cat",), ("zed",)]
     assert rows("SELECT title FROM player_titles JOIN players USING (player_id) WHERE run_id = %s AND name = 'Ann'") == [("WC",)]  # fmt: skip
+    # A World Championship podium holds its title in its year, over the division played that year.
+    assert rows(
+        "SELECT year, title FROM player_yearly_titles JOIN players USING (player_id) "
+        "WHERE run_id = %s AND name = 'Ann' ORDER BY year"
+    ) == [(2024, "WCS"), (2025, "WC")]
     # A player's records are stored together, so their page reads few blocks.
     stored = rows("SELECT lower(p.name) FROM tournament_records r JOIN players p USING (player_id) WHERE r.run_id = %s ORDER BY r.ctid")  # fmt: skip
     assert len(stored) > 3
