@@ -57,6 +57,7 @@ def skip_flushes():
     with psycopg.connect(server_url(), autocommit=True) as admin:
         admin.execute("ALTER SYSTEM SET fsync = off")
         admin.execute("ALTER SYSTEM SET full_page_writes = off")
+        admin.execute("ALTER SYSTEM SET synchronous_commit = off")
         admin.execute("SELECT pg_reload_conf()")
 
 

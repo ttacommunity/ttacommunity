@@ -34,7 +34,8 @@ Remove-Item $cover
 Run-Step backend 'go: integration tests' {
     $pkgs = @(git grep --untracked -l '^//go:build integration' -- '*.go' | ForEach-Object { "./$($_ -replace '/[^/]+$', '')" } | Sort-Object -Unique)
     if ($pkgs.Count -eq 0) { Write-Host 'no file has //go:build integration'; $global:LASTEXITCODE = 1; return }
-    go test -tags=integration -count=1 @pkgs
+    # The store tests wait on Postgres, not the CPU: 16 at once measured fastest; more run it out of connections.
+    go test -tags=integration -count=1 -shuffle=on -parallel 16 @pkgs
 }
 Run-Step engine 'engine: sync' { uv sync --frozen --quiet }
 Run-Step engine 'engine: tests' { uv run --frozen pytest -q -m 'not slow' }

@@ -15,6 +15,8 @@ declare -A paths=(
   [engine]='^(engine/|backend/migrations/|backend/internal/ratingdelta/testdata/)'
   # The TS types are generated from the spec; the infra workers' tests run here too.
   [web]='^(web/|backend/api/openapi\.yaml$|checks/csp-inline\.mjs$|infra/)'
+  # The store's integration tests: other packages test against stand-ins, so only these paths can break them.
+  [store]='^backend/(internal/store/|migrations/|go\.(mod|sum)$)'
 )
 
 if [ -z "$base" ]; then
@@ -24,7 +26,7 @@ else
   changed=$(git diff --name-only "$base" HEAD)
 fi
 
-for area in go engine web; do
+for area in go engine web store; do
   if [ -z "$base" ] || grep -qE -e "${paths[$area]}" -e "$common" <<<"$changed"; then
     echo "$area=true"
   else

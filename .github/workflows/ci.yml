@@ -38,6 +38,7 @@ jobs:
       go: ${{ steps.areas.outputs.go }}
       engine: ${{ steps.areas.outputs.engine }}
       web: ${{ steps.areas.outputs.web }}
+      store: ${{ steps.areas.outputs.store }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,10 +66,22 @@ jobs:
       TEST_DATABASE_URL: postgres://ttac:ci-only-not-a-real-secret@postgres:5432/ttac_test?sslmode=disable
       # The service is thrown away with the job, so the tests turn off its flushes to disk.
       TEST_DATABASE_THROWAWAY: '1'
+      # false when a pull request touches neither the store, the migrations nor go.mod: ci.sh then skips the store's integration tests.
+      STORE_TESTS: ${{ needs.changes.outputs.store }}
+      GOCACHE: /github/home/.cache/go-build
+      GOMODCACHE: /github/home/go/pkg/mod
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Without it every run compiles everything, staticcheck included, from cold (about 2 minutes).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /github/home/.cache/go-build
+            /github/home/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'backend/go.sum') }}-
       - name: tools
         env:
           GITHUB_TOKEN: ${{ github.token }}

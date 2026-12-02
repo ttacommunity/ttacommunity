@@ -74,7 +74,7 @@ start_test_db() {
   stop_pg
   # Thrown away after the run, so it skips the flushes to disk that slow every CREATE and DROP DATABASE.
   podman run -d --name "$PG_NAME" -e POSTGRES_USER=ttac -e POSTGRES_PASSWORD=local-only \
-    -e POSTGRES_DB=ttac_test -p 127.0.0.1:55439:5432 "$PG_IMAGE" -c fsync=off -c full_page_writes=off >/dev/null || return 1
+    -e POSTGRES_DB=ttac_test -p 127.0.0.1:55439:5432 "$PG_IMAGE" -c fsync=off -c full_page_writes=off -c synchronous_commit=off >/dev/null || return 1
   for _ in $(seq 1 60); do
     if podman exec "$PG_NAME" pg_isready -U ttac -d ttac_test >/dev/null 2>&1; then
       export TEST_DATABASE_URL='postgres://ttac:local-only@127.0.0.1:55439/ttac_test?sslmode=disable'
@@ -112,10 +112,13 @@ if need go "the backend"; then
   rm -f "$cover"
   # The unit tests above already ran; only the packages with integration-tagged files run again.
   mapfile -t integration < <(git grep --untracked -l '^//go:build integration' -- '*.go' | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
-  if [ "${#integration[@]}" = 0 ]; then
+  if [ "${STORE_TESTS:-true}" = false ]; then
+    not_covered+=("go: the store's integration tests (this change touches neither internal/store, the migrations nor go.mod; CI runs them on main and dev)")
+  elif [ "${#integration[@]}" = 0 ]; then
     fail "integration tests: no file has //go:build integration"
   elif start_test_db; then
-    run go test -tags=integration -count=1 "${integration[@]}"
+    # The store tests wait on Postgres, not the CPU: 16 at once measured fastest; more run it out of connections.
+    run go test -tags=integration -count=1 -shuffle=on -parallel 16 "${integration[@]}"
   else
     fail "integration tests: no database"
   fi
