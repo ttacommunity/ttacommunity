@@ -689,7 +689,7 @@ this shows that a copy can be decrypted; the monthly restore drill does.
 ### What only Cloudflare holds
 
 The Workers and their custom domains are in git (`wrangler.jsonc`), and so
-are the tunnel's routes (`deploy/cloudflare-tunnel.yaml`). The rest lives in
+are the tunnel's routes (`deploy/base/cloudflare-tunnel.yaml`). The rest lives in
 the Cloudflare account, and the export holds it under these keys. A
 setting comes back from the export by hand in the dashboard, or with
 Cloudflare's `cf` CLI where it can write:
@@ -721,7 +721,9 @@ A small Kubernetes cluster (k3s) with replicated storage (Longhorn) and
 Flux. Flux applies `deploy/` from `main`, and `deploy/dev/` from `dev`, as
 an account that can change only the `ttacommunity` namespace. Images are
 built for amd64 and arm64 by CI, on GitHub's hosted runners, into GitHub's
-container registry, and pinned by digest in `deploy/`. TLS terminates at
+container registry, and pinned by digest in each overlay's `kustomization.yaml`.
+Both overlays build on `deploy/base/`; dev renames it and patches its own
+Secrets, hosts and labels. TLS terminates at
 Cloudflare, and traffic arrives through a cloudflared tunnel.
 
 The nodes are labelled by size (`workload-size`: small, medium, large).

@@ -1,14 +1,56 @@
-# What Flux applies from branch dev: the dev site's api, engine and tunnel,
-# beside the parity site in the ttacommunity namespace. deploy/kustomization.yaml
-# never lists this directory, so main's Flux source never applies it.
+# What Flux applies from branch dev: the dev site's api, engine, jobs and tunnel, beside production in the
+# ttacommunity namespace. It is deploy/base/ with -dev added to every name, and patches.yaml for what dev runs
+# differently. deploy/kustomization.yaml never lists this directory, so main's Flux source never applies it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  - ../base
   - networkpolicy.yaml
-  - api-rbac.yaml
-  - api.yaml
-  - engine.yaml
-  - movies.yaml
-  - feeds.yaml
-  - cloudflare-tunnel.yaml
+
+nameSuffix: -dev
+
+patches:
+  - path: patches.yaml
+  # Items inside lists, which a patch like patches.yaml would replace whole. Each test fails the build if the
+  # base's list has moved, rather than patching the wrong item.
+  - target:
+      kind: Role
+      name: api-starts-engine
+    patch: |-
+      - {op: test, path: /rules/0/resourceNames, value: [engine, movies]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev]}
+  - target:
+      kind: NetworkPolicy
+      name: api-from-tunnel
+    patch: |-
+      - {op: replace, path: /spec/podSelector/matchLabels/app, value: api-dev}
+      - {op: test, path: /spec/ingress/0/from/0/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel]}
+      - {op: replace, path: /spec/ingress/0/from/0/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel-dev]}
+  - target:
+      kind: NetworkPolicy
+      name: tunnel-egress
+    patch: |-
+      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel]}
+      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel-dev]}
+      - {op: test, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api}
+      - {op: replace, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api-dev}
+  # Dev has no configuration backup: only its api.
+  - target:
+      kind: NetworkPolicy
+      name: to-kube-api
+    patch: |-
+      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [api, backup-config]}
+      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [api-dev]}
+
+# The dev site's images: the same as production's on main; a trial on branch dev pins its own here.
+images:
+  - name: ghcr.io/ttacommunity/ttacommunity/api
+    newTag: sha-a7b13bff
+    digest: sha256:79cfa06eeb0d2903422702ccab3a5158d5f6828a8729afb807af4e14cb661ddb
+  - name: ghcr.io/ttacommunity/ttacommunity/load
+    newTag: sha-a7b13bff
+    digest: sha256:a1426657a480c5d0b1666cf2992cf74cc20de0558af3091a13973f48ecae33ba
+  - name: ghcr.io/ttacommunity/ttacommunity/engine
+    newTag: sha-40123ae2
+    digest: sha256:481491d43b9e31ac31b61ddbab6ee2e49db212a0e0c4c5db24ccaa577c2a1463

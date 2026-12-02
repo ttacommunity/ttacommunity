@@ -208,11 +208,16 @@ if full && area checks; then
   run bash checks/colour-tokens.sh
   run bash checks/secret-scan.test.sh
   run bash checks/secret-scan.sh --all
-  if need kustomize "deploy/'s env values" && need yq "deploy/'s env values"; then
+  # deploy/'s checks render its overlays, as Flux does.
+  deploy_tools=0
+  if need kustomize "deploy/'s checks" && need yq "deploy/'s checks"; then
+    deploy_tools=1
     run bash checks/deploy-env-strings.test.sh
     run bash checks/deploy-env-strings.sh
+    run bash checks/deploy-overlays.test.sh
+    run bash checks/deploy-overlays.sh
+    run bash checks/deploy-current.test.sh
   fi
-  run bash checks/deploy-current.test.sh
   run bash checks/ci-changes.test.sh
   run bash checks/dco.test.sh
   if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
@@ -223,29 +228,32 @@ if full && area checks; then
   if need jq "the engine's golden hashes and the image digests"; then
     run bash checks/engine-golden.test.sh
     run bash checks/engine-golden.sh
+  fi
+  # The digests and pins are read from deploy/'s rendered overlays, so they wait for kustomize (failed above).
+  if [ "$deploy_tools" = 1 ]; then
     run bash checks/verify-digests.test.sh
-  fi
-  # Locally, red means something to fix here: a gh login that cannot read our packages leaves our images to CI.
-  # The API names the token's scopes in a header; a login it refuses has none.
-  if [ -z "${CI:-}" ] && [ -z "${GITHUB_TOKEN:-}" ] &&
-    ! [[ $(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^x-oauth-scopes: *//Ip') =~ (read|write):packages ]]; then
-    run bash checks/verify-digests.sh --skip-own
-    not_covered+=("our own GHCR images' digests: your gh login cannot read them (gh auth refresh -s read:packages); CI checks them")
-  else
-    run bash checks/verify-digests.sh
-  fi
-  # deploy/ and deploy/dev are pinned together, so main pushed to dev runs main's images.
-  target=${GITHUB_BASE_REF:-${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}}
-  source=${GITHUB_HEAD_REF:-$target}
-  if [ -z "${CI:-}" ] && [ "$source" != main ] && [ "$source" != dev ]; then
-    # A branch's images are built by CI (the images label), so its pins cannot be brought up to date here.
-    not_covered+=("deploy/ and deploy/dev pins built from this branch's code: CI checks them; pin the images the images label builds")
-  elif [ "$target" = dev ]; then
-    # A trial on dev pins only deploy/dev; deploy/ keeps main's images until the trial reaches main.
-    run bash checks/deploy-current.sh deploy/dev
-  else
-    run bash checks/deploy-current.sh
-    run bash checks/deploy-current.sh deploy/dev
+    # Locally, red means something to fix here: a gh login that cannot read our packages leaves our images to CI.
+    # The API names the token's scopes in a header; a login it refuses has none.
+    if [ -z "${CI:-}" ] && [ -z "${GITHUB_TOKEN:-}" ] &&
+      ! [[ $(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^x-oauth-scopes: *//Ip') =~ (read|write):packages ]]; then
+      run bash checks/verify-digests.sh --skip-own
+      not_covered+=("our own GHCR images' digests: your gh login cannot read them (gh auth refresh -s read:packages); CI checks them")
+    else
+      run bash checks/verify-digests.sh
+    fi
+    # deploy/ and deploy/dev are pinned together, so main pushed to dev runs main's images.
+    target=${GITHUB_BASE_REF:-${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}}
+    source=${GITHUB_HEAD_REF:-$target}
+    if [ -z "${CI:-}" ] && [ "$source" != main ] && [ "$source" != dev ]; then
+      # A branch's images are built by CI (the images label), so its pins cannot be brought up to date here.
+      not_covered+=("deploy/ and deploy/dev pins built from this branch's code: CI checks them; pin the images the images label builds")
+    elif [ "$target" = dev ]; then
+      # A trial on dev pins only deploy/dev; deploy/ keeps main's images until the trial reaches main.
+      run bash checks/deploy-current.sh deploy/dev
+    else
+      run bash checks/deploy-current.sh
+      run bash checks/deploy-current.sh deploy/dev
+    fi
   fi
 
   step "workflows"

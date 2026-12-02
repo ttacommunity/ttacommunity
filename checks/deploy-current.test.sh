@@ -8,10 +8,15 @@ set -uo pipefail
 testlib_start deploy-current.test
 check=$root/checks/deploy-current.sh
 
-# repo creates a repo whose deploy/ pins every image at its first commit, and prints its path.
+# kustomize from the repository's tools: mise's shim finds no version inside the throwaway repos.
+mkdir -p "$work/bin"
+ln -s "$(mise which kustomize 2>/dev/null || command -v kustomize)" "$work/bin/kustomize"
+PATH="$work/bin:$PATH"
+
+# repo creates a repo whose deploy/ and deploy/dev/ overlays pin every image at its first commit, and prints its path.
 repo() {
   local dir=$work/$1
-  mkdir -p "$dir/checks" "$dir/deploy" "$dir/backend" "$dir/engine" "$dir/scripts"
+  mkdir -p "$dir/checks" "$dir/deploy/base" "$dir/deploy/dev" "$dir/backend" "$dir/engine" "$dir/scripts"
   cp "$check" "$dir/checks/"
   printf 'go = "1.0.0"\nko = "1.0.0"\ncrane = "1.0.0"\nuv = "1.0.0"\nyq = "1.0.0"\n' >"$dir/mise.toml"
   echo 'package main' >"$dir/backend/main.go"
@@ -21,13 +26,17 @@ repo() {
   git -C "$dir" init -q
   git -C "$dir" add -A
   commit_in "$dir" -m base
-  local sha
+  local sha image
   sha=$(git -C "$dir" rev-parse --short=8 HEAD)
-  cat >"$dir/deploy/engine.yaml" <<EOF
-image: ghcr.io/ttacommunity/ttacommunity/engine:sha-$sha
-image: ghcr.io/ttacommunity/ttacommunity/api:sha-$sha
-image: ghcr.io/ttacommunity/ttacommunity/load:sha-$sha
-EOF
+  printf 'resources: [pod.yaml]\n' >"$dir/deploy/base/kustomization.yaml"
+  printf 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\nspec:\n  containers:\n' >"$dir/deploy/base/pod.yaml"
+  printf 'resources: [base]\nimages:\n' >"$dir/deploy/kustomization.yaml"
+  printf 'resources: [../base]\nimages:\n' >"$dir/deploy/dev/kustomization.yaml"
+  for image in engine api load; do
+    printf '    - name: %s\n      image: ghcr.io/ttacommunity/ttacommunity/%s\n' "$image" "$image" >>"$dir/deploy/base/pod.yaml"
+    printf '  - name: ghcr.io/ttacommunity/ttacommunity/%s\n    newTag: sha-%s\n' "$image" "$sha" |
+      tee -a "$dir/deploy/dev/kustomization.yaml" >>"$dir/deploy/kustomization.yaml"
+  done
   git -C "$dir" add -A
   commit_in "$dir" -m pin
   echo "$dir"
@@ -61,28 +70,26 @@ for c in "${cases[@]}"; do
   fi
 done
 
-# pin case: name, a file added to the current repo (- for none), the image:tag it pins (SHA is the pins' commit),
-# the directory checked (- for the default), the exit wanted, text the output must hold (- for any).
+# pin case: name, the sed run on a file of the current repo (SHA is the pins' commit), that file, the directory
+# checked (- for the default), the exit wanted, text the output must hold (- for any).
 pin_cases=(
-  "dev-current|deploy/dev/api.yaml|api:sha-SHA|deploy/dev|0|-"
-  "dev-bad-pin|deploy/dev/api.yaml|api:sha-0000000a|deploy/dev|1|commit 0000000a is not in this repository"
-  "production-leaves-out-dev|deploy/dev/api.yaml|api:sha-0000000a|-|0|-"
-  "dev-with-no-pins|-|-|deploy/dev|1|found no pinned image"
-  "a-commit-not-here|deploy/more.yaml|api:sha-0000000a|-|1|commit 0000000a is not in this repository"
-  "an-unknown-image|deploy/more.yaml|worker:sha-SHA|-|1|no sources known for image 'worker'"
-  "an-unknown-directory|-|-|deploy/other|64|checks deploy or deploy/dev"
+  "dev-current|s/^//|deploy/dev/kustomization.yaml|deploy/dev|0|-"
+  "dev-bad-pin|s/newTag: .*/newTag: sha-0000000a/|deploy/dev/kustomization.yaml|deploy/dev|1|commit 0000000a is not in this repository"
+  "production-leaves-out-dev|s/newTag: .*/newTag: sha-0000000a/|deploy/dev/kustomization.yaml|-|0|-"
+  "dev-with-no-pins|/^images:/,\$d|deploy/dev/kustomization.yaml|deploy/dev|1|found no pinned image"
+  "a-commit-not-here|s/newTag: .*/newTag: sha-0000000a/|deploy/kustomization.yaml|-|1|commit 0000000a is not in this repository"
+  "an-unknown-image|s#ttacommunity/load\$#ttacommunity/worker:sha-SHA#|deploy/base/pod.yaml|-|1|no sources known for image 'worker'"
+  "an-image-left-unpinned|/ttacommunity\/api\$/,+1d|deploy/kustomization.yaml|-|1|ghcr.io/ttacommunity/ttacommunity/api has no sha- tag"
+  "an-overlay-that-fails|s/^resources:/resourcez:/|deploy/kustomization.yaml|-|1|kustomize could not render deploy"
+  "an-unknown-directory|s/^//|deploy/kustomization.yaml|deploy/other|64|checks deploy or deploy/dev"
 )
 
 for c in "${pin_cases[@]}"; do
-  IFS='|' read -r name file pin target want text <<<"$c"
+  IFS='|' read -r name expr file target want text <<<"$c"
   dir=$(repo "$name")
-  if [ "$file" != - ]; then
-    sha=$(git -C "$dir" rev-parse --short=8 HEAD~1)
-    mkdir -p "$(dirname "$dir/$file")"
-    echo "image: ghcr.io/ttacommunity/ttacommunity/${pin//SHA/$sha}" >"$dir/$file"
-    git -C "$dir" add -A
-    commit_in "$dir" -m more
-  fi
+  sha=$(git -C "$dir" rev-parse --short=8 HEAD~1)
+  sed -i "${expr//SHA/$sha}" "$dir/$file"
+  commit_in "$dir" -am more --allow-empty
   args=()
   [ "$target" = - ] || args=("$target")
   out=$(bash "$dir/checks/deploy-current.sh" "${args[@]}" 2>&1)

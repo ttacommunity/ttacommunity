@@ -1,90 +1,11 @@
-# The dev pods' connections. They live in the ttacommunity namespace, under its
-# default-deny and DNS rules (deploy/networkpolicy.yaml); these only add to them.
+# The dev pods' way to the ratings database, whose server production's ratings-db runs; dev's own logins reach
+# only the ratings_dev database on it. The other rules come from deploy/base/, under the namespace's
+# default-deny and DNS rules (deploy/networkpolicy.yaml). kustomization.yaml adds -dev to each name.
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: api-dev-from-tunnel
-  namespace: ttacommunity
-spec:
-  podSelector:
-    matchLabels:
-      app: api-dev
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchExpressions:
-              - key: app
-                operator: In
-                values: [ttac-api-dev-tunnel]
-      ports:
-        - protocol: TCP
-          port: 8080
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: api-dev-metrics-from-prometheus
-  namespace: ttacommunity
-spec:
-  podSelector:
-    matchLabels:
-      app: api-dev
-  policyTypes: [Ingress]
-  ingress:
-    # The cluster's Prometheus, to the metrics port only: one entry, so namespace AND pod must match.
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: observability
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: prometheus
-              prometheus: prometheus-kube-prometheus-prometheus
-      ports:
-        - protocol: TCP
-          port: 8081
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: tunnel-dev-egress
-  namespace: ttacommunity
-spec:
-  # As tunnel-egress: any public address on the tunnel's ports, RFC1918 excluded.
-  podSelector:
-    matchExpressions:
-      - key: app
-        operator: In
-        values: [ttac-api-dev-tunnel]
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
-      ports:
-        - protocol: TCP
-          port: 443
-        - protocol: UDP
-          port: 443
-        - protocol: TCP
-          port: 7844
-        - protocol: UDP
-          port: 7844
-    - to:
-        - podSelector:
-            matchLabels:
-              app: api-dev
-      ports:
-        - protocol: TCP
-          port: 8080
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: ratings-db-from-dev
+  name: ratings-db-from-clients
   namespace: ttacommunity
 spec:
   podSelector:
@@ -105,7 +26,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: dev-to-ratings-db
+  name: clients-to-ratings-db
   namespace: ttacommunity
 spec:
   podSelector:
@@ -122,94 +43,3 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: api-dev-to-access-certs
-  namespace: ttacommunity
-spec:
-  # Admin requests are verified against Cloudflare Access's signing keys, fetched
-  # over HTTPS from the team domain, player sign-in exchanges its code with
-  # Discord, Microsoft or Google (and fetches Microsoft's and Google's signing
-  # keys), email sign-in calls Resend and Turnstile, and Twitch is asked for a
-  # token, streams and subscriptions: any public address on 443, RFC1918
-  # excluded.
-  podSelector:
-    matchLabels:
-      app: api-dev
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
-      ports:
-        - protocol: TCP
-          port: 443
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: api-dev-to-kube-api
-  namespace: ttacommunity
-spec:
-  # Admin starts a rating run through the Kubernetes API: its service address,
-  # and the control plane it forwards to.
-  podSelector:
-    matchLabels:
-      app: api-dev
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 10.43.0.1/32
-      ports:
-        - protocol: TCP
-          port: 443
-    - to:
-        - ipBlock:
-            cidr: 192.168.68.101/32
-      ports:
-        - protocol: TCP
-          port: 6443
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: movies-dev-egress
-  namespace: ttacommunity
-spec:
-  # As movies-egress: any public address on 443, RFC1918 excluded.
-  podSelector:
-    matchLabels:
-      app: movies-dev
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
-      ports:
-        - protocol: TCP
-          port: 443
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: feeds-dev-egress
-  namespace: ttacommunity
-spec:
-  # As feeds-egress: any public address on 443, RFC1918 excluded.
-  podSelector:
-    matchLabels:
-      app: feeds-dev
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
-      ports:
-        - protocol: TCP
-          port: 443

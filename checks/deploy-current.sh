@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fail when deploy/ pins one of our images built from older code than HEAD's.
+# Fail when an overlay runs one of our images built from older code than HEAD's, or one without a pin.
 # Each pin's tag names the commit it was built from (sha-<commit>); the code
 # that image is built from must be the same at that commit and at HEAD.
 # Usage: checks/deploy-current.sh [deploy | deploy/dev]   (dev's pins, kept with deploy/'s)
@@ -9,8 +9,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 dir=${1:-deploy}
 case $dir in
-  deploy) exclude=(--exclude-dir=dev) ;;
-  deploy/dev) exclude=() ;;
+  deploy | deploy/dev) ;;
   *) echo "deploy-current: checks deploy or deploy/dev, not '$dir'" >&2; exit 64 ;;
 esac
 
@@ -38,13 +37,21 @@ tool_pins() {
   git show "$1:mise.toml" | grep -E "^(${2// /|}) = "
 }
 
-mapfile -t pins < <(grep -rhoE "${exclude[@]}" "$registry/[a-z-]+:sha-[0-9a-f]+" "$dir" | sort -u)
+if ! rendered=$(kustomize build "$dir"); then
+  echo "deploy-current: kustomize could not render $dir" >&2
+  exit 1
+fi
+mapfile -t pins < <(grep -oE "$registry/[a-z-]+:sha-[0-9a-f]+" <<<"$rendered" | sort -u)
 if [ ${#pins[@]} -eq 0 ]; then
   echo "deploy-current: found no pinned image of ours in $dir/" >&2
   exit 1
 fi
 
 failed=0
+while IFS= read -r image; do
+  echo "  $image has no sha- tag: pin it in $dir/kustomization.yaml's images" >&2
+  failed=1
+done < <(grep -oE "image: $registry/[a-z-]+(:[^s@ ][^@ ]*)?(@|\$)" <<<"$rendered" | sed -E 's/^image: //; s/@$//' | sort -u)
 for pin in "${pins[@]}"; do
   name=${pin#"$registry"/}; name=${name%%:*}
   commit=${pin##*:sha-}
