@@ -192,17 +192,23 @@ def series_rules(conn) -> tuple[dict[str, Series], Series]:
     SeriesRulesMissing when a rule set has no series, a league no points, top divisions or division tiers, the final
     no points, or a series no podium source its rules can give.
     """
-    rows = {
-        r["results_rules"]: r
-        for r in conn.execute(
+    return rules_from(
+        conn.execute(
             "SELECT se.slug, se.results_rules, se.top_divisions, se.podium_source, se.divisions, se.division_tiers, "
             "se.super_gm, se.record_min_games, "
             "coalesce(s.points_2p, '{}') AS points_2p, coalesce(s.points_3p, '{}') AS points_3p, "
             "coalesce(s.points_4p, '{}') AS points_4p "
             "FROM series se LEFT JOIN settings s ON s.series_id = se.series_id WHERE se.results_rules IS NOT NULL"
         ).fetchall()
-    }
-    rules, final = {}, None
+    )
+
+
+def rules_from(settings: list[dict]) -> tuple[dict[str, Series], Series]:
+    """Returns series_rules' answer from the series' settings, a row each as series_rules reads them. Raises
+    SeriesRulesMissing as it does."""
+    rows = {r["results_rules"]: r for r in settings}
+    rules: dict[str, Series] = {}
+    final = None
     for name, base in SERIES.items():
         r = rows.get(name)
         if r is None:
@@ -651,10 +657,13 @@ def worlds_podium(*sources: dict[int, list[dict]]) -> list[dict]:
     ]
 
 
-def _worlds_podiums(conn, run_id, official, standing_rows, final, worlds):
+def _worlds_podiums(
+    run_id, official, standing_rows, final, worlds, finals, set_in_admin
+):
     """Puts each World Championship season's podium into official, place by place: admin's, recorded, derived.
 
-    worlds is the slug of the series holding the World Championship rules. A final is derived only when final's
+    worlds is the slug of the series holding the World Championship rules, finals its seasons' finals
+    (worlds_finals) and set_in_admin the places admin set. A final is derived only when final's
     podium source is the final stage; scored by final's rules, it adds its standings to standing_rows. Each row
     gives its final's field, the players in the final's games, where they are known.
     """
@@ -663,7 +672,6 @@ def _worlds_podiums(conn, run_id, official, standing_rows, final, worlds):
         for p in official.pop(key):
             recorded[key[1]][p["place"]].append(p)
     derived: dict[int, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
-    finals = worlds_finals(conn)
     fields = {
         season: len({s.player for seats in games for s in seats})
         for season, games in finals.items()
@@ -684,11 +692,7 @@ def _worlds_podiums(conn, run_id, official, standing_rows, final, worlds):
                 {"series": worlds, "season": season, "division": "Final", **s}
             )
     admin: dict[int, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
-    for r in conn.execute(
-        "SELECT o.season::int AS season, o.place, o.player_id, p.name FROM tournament_podium_overrides o "
-        "JOIN players p USING (player_id) WHERE o.tournament = %s AND o.season ~ '^[0-9]+$' ORDER BY o.place",
-        (worlds,),
-    ).fetchall():
+    for r in set_in_admin:
         admin[r["season"]][r["place"]].append(
             {"series": worlds, "division": "Final", "points": None, "season": r["season"], "place": r["place"],
              "player": Player(r["name"], r["player_id"])}
@@ -702,17 +706,12 @@ def _worlds_podiums(conn, run_id, official, standing_rows, final, worlds):
         ]
 
 
-def _admin_league_podiums(conn, official, derived, rules):
-    """Puts each league season's podium set in admin into official, over its recorded placements: in the season's top
-    division, each player with their points in its standings. Players set in admin on one place share it."""
-    leagues = [s for s, r in rules.items() if r.podium == "top_divisions"]
+def _admin_league_podiums(league_podiums, official, derived, rules):
+    """Puts each league season's podium set in admin (league_podiums, in place then name order) into official, over
+    its recorded placements: in the season's top division, each player with their points in its standings. Players
+    set in admin on one place share it."""
     set_in_admin = defaultdict(list)
-    for r in conn.execute(
-        "SELECT o.tournament AS series, o.season::int AS season, o.place, o.player_id, p.name "
-        "FROM tournament_podium_overrides o JOIN players p USING (player_id) "
-        "WHERE o.tournament = ANY(%s) AND o.season ~ '^[0-9]+$' ORDER BY o.place, p.name",
-        (leagues,),
-    ).fetchall():
+    for r in league_podiums:
         set_in_admin[(r["series"], r["season"])].append(r)
     for (series, season), placed in set_in_admin.items():
         top = rules[series].top_divisions
@@ -746,20 +745,35 @@ def _board_rows(run_id, boards):
     ]  # fmt: skip
 
 
-class _Facts(NamedTuple):
-    """What derive_tournaments reads besides the series' rules: the games and the recorded facts."""
+@dataclass
+class Facts:
+    """Everything derive_tournaments reads: the series' rules and the World Championship final's (series_rules),
+    the played and unplayed games, the recorded divisions, season corrections, official placements, finish dates
+    and career honours, the slug of the series holding the worlds rules and its seasons' finals (worlds_finals),
+    the podiums set in admin for the leagues and for the World Championship, the cups' podiums and each series'
+    name."""
 
-    rows: list[dict]
-    unplayed: list[dict]
-    recorded: dict[tuple, str]
-    corrections: dict[tuple, Any]
-    official: dict[tuple, list]
-    dates: dict[tuple, str]
-    honours: list[dict]
+    rules: dict[str, Series]
+    final: Series
+    rows: list[dict] = field(default_factory=list)
+    unplayed: list[dict] = field(default_factory=list)
+    recorded: dict[tuple, str] = field(default_factory=dict)
+    corrections: dict[tuple, Any] = field(default_factory=dict)
+    official: dict[tuple, list] = field(default_factory=dict)
+    dates: dict[tuple, str] = field(default_factory=dict)
+    honours: list[dict] = field(default_factory=list)
+    worlds: str = "worlds"
+    finals: dict[int, list[list[Seat]]] = field(default_factory=dict)
+    league_podiums: list[dict] = field(default_factory=list)
+    worlds_podiums: list[dict] = field(default_factory=list)
+    cup_podiums: list[dict] = field(default_factory=list)
+    series_names: dict[str, str] = field(default_factory=dict)
 
 
-def _load_facts(conn: DictConnection, rules: dict) -> _Facts:
-    """Reads the played and unplayed games and the recorded divisions, corrections, placements, dates and honours."""
+def _load_facts(conn: DictConnection) -> Facts:
+    """Reads everything derive_tournaments reads (Facts). Raises SeriesRulesMissing as series_rules does."""
+    rules, final = series_rules(conn)
+    worlds = holder(conn, "worlds")
     rows = conn.execute(
         f"SELECT m.game_id AS match_id, m.name AS tournament, m.date, m.finished_at, m.player_count, {SEAT_COLUMNS}, "
         "m.group_name AS group_label, t.slug AS catalogue_slug, t.name AS catalogue_name, "
@@ -810,7 +824,31 @@ def _load_facts(conn: DictConnection, rules: dict) -> _Facts:
         "LEFT JOIN series t ON t.series_id = m.series_id "
         "WHERE m.state IN ('prepared', 'running') ORDER BY m.game_id"
     ).fetchall()
-    return _Facts(rows, unplayed, recorded, corrections, official, dates, honours)
+    league_podiums = conn.execute(
+        "SELECT o.tournament AS series, o.season::int AS season, o.place, o.player_id, p.name "
+        "FROM tournament_podium_overrides o JOIN players p USING (player_id) "
+        "WHERE o.tournament = ANY(%s) AND o.season ~ '^[0-9]+$' ORDER BY o.place, p.name",
+        ([s for s, r in rules.items() if r.podium == "top_divisions"],),
+    ).fetchall()
+    worlds_podiums = conn.execute(
+        "SELECT o.season::int AS season, o.place, o.player_id, p.name FROM tournament_podium_overrides o "
+        "JOIN players p USING (player_id) WHERE o.tournament = %s AND o.season ~ '^[0-9]+$' ORDER BY o.place",
+        (worlds,),
+    ).fetchall()
+    cup_podiums = conn.execute(
+        "SELECT c.cup, c.season, c.final, c.finished, c.place, c.player_id, p.name FROM tournament_cup_podiums c "
+        "JOIN players p USING (player_id)"
+    ).fetchall()
+    for r in cup_podiums:
+        r["player"] = Player(r.pop("name"), r.pop("player_id"))
+    series_names = {
+        r["slug"]: r["name"]
+        for r in conn.execute("SELECT slug, name FROM series").fetchall()
+    }
+    return Facts(
+        rules, final, rows, unplayed, recorded, corrections, official, dates, honours,
+        worlds, worlds_finals(conn), league_podiums, worlds_podiums, cup_podiums, series_names,
+    )  # fmt: skip
 
 
 def _finish_dates(classified, by_id, in_progress, recorded_dates):
@@ -867,26 +905,15 @@ def _standings(run_id, groups, playoffs, rules, pending):
     return standing_rows, derived
 
 
-def _boards(conn, rows, finished, official, rules, worlds):
-    """Returns every board by series: the leagues', worlds, grand slams and ladders."""
+def _boards(rows, finished, official, rules, worlds, cup_podiums, series_names):
+    """Returns every board by series: the leagues', worlds, grand slams (from the cups' podiums and each series'
+    name) and ladders."""
     boards = _league_boards(finished, official, rules)
     boards["worlds"] = worlds_board(
         [{**p, "season": season} for (series, season, _), placed in official.items()
          if series == worlds for p in placed]
     )  # fmt: skip
-    podiums = conn.execute(
-        "SELECT c.cup, c.season, c.final, c.finished, c.place, c.player_id, p.name FROM tournament_cup_podiums c "
-        "JOIN players p USING (player_id)"
-    ).fetchall()
-    for r in podiums:
-        r["player"] = Player(r.pop("name"), r.pop("player_id"))
-    boards["grand_slams"] = grand_slams_board(
-        podiums,
-        {
-            r["slug"]: r["name"]
-            for r in conn.execute("SELECT slug, name FROM series").fetchall()
-        },
-    )
+    boards["grand_slams"] = grand_slams_board(cup_podiums, series_names)
     boards["ladders"] = ladders_board(rows)
     return boards
 
@@ -912,6 +939,104 @@ def _log_stray_playoffs(groups, playoffs, playoff_ids, rules, log):
             )
 
 
+class Results(NamedTuple):
+    """What tournament_results works out: each game's place (classify's dicts), the standing rows, every board by
+    series, the players' record rows, each series' (games, editions), the all-time table, the players'
+    achievements and each series' season records by (season, player)."""
+
+    games: list[dict]
+    standings: list[tuple]
+    boards: dict[str, list[dict]]
+    records: list[dict]
+    series: dict[str, tuple[int, int]]
+    legends: list[dict]
+    achievements: list[dict]
+    season_records: dict[str, dict]
+
+
+def tournament_results(
+    facts: Facts, run_id: int, log: Callable[[str], None] = print
+) -> Results:
+    """Returns the tournament results the facts give, their standing rows written for run_id. Reads nothing else.
+
+    log takes each line reporting a playoff that splits no tie.
+    """
+    rules, rows = facts.rules, facts.rows
+    official = defaultdict(list, facts.official)
+    classified = classify(rows, facts.recorded, facts.corrections, rules)
+    by_id = {r["match_id"]: r for r in rows}
+    unplayed = classify(facts.unplayed, facts.recorded, facts.corrections, rules)
+    in_progress = seasons_in_progress(unplayed, rules, facts.dates)
+    pending = podiums_pending(unplayed, rules, facts.dates)
+    dates = _finish_dates(classified, by_id, in_progress, facts.dates)
+    groups, records, playoffs, playoff_ids = _groups_and_records(
+        classified, by_id, rules, pending
+    )
+    _log_stray_playoffs(groups, playoffs, playoff_ids, rules, log)
+    standing_rows, derived = _standings(run_id, groups, playoffs, rules, pending)
+    # A season whose podium can still change shows its standings, but no podium yet.
+    finished = {
+        k: v
+        for k, v in derived.items()
+        if k[:2] not in pending and rules[k[0]].podium == "top_divisions"
+    }
+    _admin_league_podiums(facts.league_podiums, official, derived, rules)
+    worlds = facts.worlds
+    _worlds_podiums(
+        run_id, official, standing_rows, facts.final, worlds, facts.finals, facts.worlds_podiums
+    )  # fmt: skip
+    for k in [k for k in official if rules[k[0]].podium == "none"]:
+        del official[k]
+    boards = _boards(
+        rows, finished, official, rules, worlds, facts.cup_podiums, facts.series_names
+    )
+
+    world_places = {
+        (season, p["player"]): p["place"]
+        for (series, season, _), placed in official.items()
+        if series == worlds
+        for p in placed
+    }
+    group_standings = defaultdict(list)
+    for row in standing_rows:
+        group_standings[row[1:5]].append(
+            {"player": row[5], "place": row[6], "points": row[7]}
+        )
+    player_record_rows = player_records(
+        rows=match_order(rows),
+        group_of={
+            g["match_id"]: (g["series"], g["season"], g["division"], g["group"])
+            for g in classified
+            if g["division"] is not None and not g["tiebreak"]
+        },
+        group_standings=group_standings,
+        division_of={
+            g["match_id"]: (g["series"], g["division"])
+            for g in classified
+            if g["division"] is not None
+        },
+        top_divisions={s: r.top_divisions for s, r in rules.items() if r.top_divisions},
+        standings=top_division_seasons(finished, official, rules),
+        official=official,
+        boards=boards,
+        honours=facts.honours,
+        dates=dates,
+    )
+    return Results(
+        classified,
+        standing_rows,
+        boards,
+        player_record_rows,
+        series_metrics(rows),
+        legends(boards),
+        player_achievements(boards, world_places),
+        {
+            series: season_records(top_rows, rules[series])
+            for series, top_rows in records.items()
+        },
+    )
+
+
 def derive_tournaments(
     *, conn: DictConnection, run_id: int, log: Callable[[str], None] = print
 ) -> None:
@@ -923,93 +1048,34 @@ def derive_tournaments(
     """
     with conn.transaction():
         require_running(conn, run_id)
-        rules, final = series_rules(conn)
-        facts = _load_facts(conn, rules)
-        rows, official = facts.rows, facts.official
-        classified = classify(rows, facts.recorded, facts.corrections, rules)
-        by_id = {r["match_id"]: r for r in rows}
-        unplayed = classify(facts.unplayed, facts.recorded, facts.corrections, rules)
-        in_progress = seasons_in_progress(unplayed, rules, facts.dates)
-        pending = podiums_pending(unplayed, rules, facts.dates)
-        dates = _finish_dates(classified, by_id, in_progress, facts.dates)
-        groups, records, playoffs, playoff_ids = _groups_and_records(
-            classified, by_id, rules, pending
-        )
-        _log_stray_playoffs(groups, playoffs, playoff_ids, rules, log)
-        standing_rows, derived = _standings(run_id, groups, playoffs, rules, pending)
-        # A season whose podium can still change shows its standings, but no podium yet.
-        finished = {
-            k: v
-            for k, v in derived.items()
-            if k[:2] not in pending and rules[k[0]].podium == "top_divisions"
-        }
-        _admin_league_podiums(conn, official, derived, rules)
-        worlds = holder(conn, "worlds")
-        _worlds_podiums(conn, run_id, official, standing_rows, final, worlds)
-        for k in [k for k in official if rules[k[0]].podium == "none"]:
-            del official[k]
-        boards = _boards(conn, rows, finished, official, rules, worlds)
-
-        world_places = {
-            (season, p["player"]): p["place"]
-            for (series, season, _), placed in official.items()
-            if series == worlds
-            for p in placed
-        }
-        group_standings = defaultdict(list)
-        for row in standing_rows:
-            group_standings[row[1:5]].append(
-                {"player": row[5], "place": row[6], "points": row[7]}
-            )
-        player_record_rows = player_records(
-            rows=match_order(rows),
-            group_of={
-                g["match_id"]: (g["series"], g["season"], g["division"], g["group"])
-                for g in classified
-                if g["division"] is not None and not g["tiebreak"]
-            },
-            group_standings=group_standings,
-            division_of={
-                g["match_id"]: (g["series"], g["division"])
-                for g in classified
-                if g["division"] is not None
-            },
-            top_divisions={
-                s: r.top_divisions for s, r in rules.items() if r.top_divisions
-            },
-            standings=top_division_seasons(finished, official, rules),
-            official=official,
-            boards=boards,
-            honours=facts.honours,
-            dates=dates,
-        )
+        r = tournament_results(_load_facts(conn), run_id, log)
         _write(
             conn,
             run_id,
-            classified=classified,
-            player_record_rows=player_record_rows,
-            standing_rows=standing_rows,
-            board_rows=_board_rows(run_id, boards),
+            classified=r.games,
+            player_record_rows=r.records,
+            standing_rows=r.standings,
+            board_rows=_board_rows(run_id, r.boards),
             series_rows=[
                 (run_id, series, games, editions)
-                for series, (games, editions) in series_metrics(rows).items()
+                for series, (games, editions) in r.series.items()
             ],
             legend_rows=[
-                (run_id, position, r["player"].id, r["world_titles"], r["international_titles"],
-                 r["intermezzo_titles"], r["royal_league_titles"], r["gold"], r["silver"], r["bronze"])
-                for position, r in enumerate(legends(boards), start=1)
+                (run_id, position, x["player"].id, x["world_titles"], x["international_titles"],
+                 x["intermezzo_titles"], x["royal_league_titles"], x["gold"], x["silver"], x["bronze"])
+                for position, x in enumerate(r.legends, start=1)
             ],
             achievement_rows=[
                 (run_id, a["player"].id, a["world_titles"], a["international_titles"],
                  a["intermezzo_titles"], a["royal_league_titles"], a["gold"], a["silver"],
                  a["bronze"], a["accolades"])
-                for a in player_achievements(boards, world_places)
+                for a in r.achievements
             ],
             record_rows=[
                 (run_id, series, season, rec["division"], p.id, rec["points"], rec["games"],
                  rec["placings"], rec["last_date"], rec["first_match_id"])
-                for series, top_rows in records.items()
-                for (season, p), rec in season_records(top_rows, rules[series]).items()
+                for series, by_player in r.season_records.items()
+                for (season, p), rec in by_player.items()
             ],
         )  # fmt: skip
 

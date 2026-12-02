@@ -101,6 +101,25 @@ func (s *PlayerStore) MyNostradamus(ctx context.Context, tokenHash []byte, slug 
 // many it saved. It returns ErrNoSession, ErrNotLinked, ErrMemberBanned, ErrRoundNotOpen, ErrNotEntered,
 // ErrPastDeadline, ErrFewTokens, or ErrBadNostradamus for an answer the rules refuse.
 func (s *PlayerStore) SubmitNostradamusAnswers(ctx context.Context, tokenHash []byte, round int64, answers []NostradamusGiven, now time.Time) (int, error) {
+	body, err := answersBody(answers)
+	if err != nil {
+		return 0, fmt.Errorf("submitting Nostradamus answers: %w", err)
+	}
+	var got string
+	if err := s.pool.QueryRow(ctx, "SELECT submit_nostradamus_answers($1, $2, $3, $4)", tokenHash, now, round, body).Scan(&got); err != nil {
+		return 0, fmt.Errorf("submitting Nostradamus answers: %w", err)
+	}
+	if n, saved, err := savedCount(got); saved {
+		return n, err
+	}
+	if err := nostradamusPlayerError(got); err != nil {
+		return 0, err
+	}
+	return 0, fmt.Errorf("submitting Nostradamus answers: unexpected %q", got)
+}
+
+// answersBody is a player's answers as JSON for submit_nostradamus_answers, with no answer sent as an empty list.
+func answersBody(answers []NostradamusGiven) ([]byte, error) {
 	type given struct {
 		Question int64    `json:"question"`
 		Answer   []string `json:"answer"`
@@ -113,19 +132,15 @@ func (s *PlayerStore) SubmitNostradamusAnswers(ctx context.Context, tokenHash []
 			list[i].Answer = []string{}
 		}
 	}
-	body, err := json.Marshal(list)
-	if err != nil {
-		return 0, fmt.Errorf("submitting Nostradamus answers: %w", err)
+	return json.Marshal(list)
+}
+
+// savedCount reads submit_nostradamus_answers' "saved:n": the answers saved, and whether it said so.
+func savedCount(got string) (int, bool, error) {
+	n, ok := strings.CutPrefix(got, "saved:")
+	if !ok {
+		return 0, false, nil
 	}
-	var got string
-	if err := s.pool.QueryRow(ctx, "SELECT submit_nostradamus_answers($1, $2, $3, $4)", tokenHash, now, round, body).Scan(&got); err != nil {
-		return 0, fmt.Errorf("submitting Nostradamus answers: %w", err)
-	}
-	if n, ok := strings.CutPrefix(got, "saved:"); ok {
-		return strconv.Atoi(n)
-	}
-	if err := nostradamusPlayerError(got); err != nil {
-		return 0, err
-	}
-	return 0, fmt.Errorf("submitting Nostradamus answers: unexpected %q", got)
+	count, err := strconv.Atoi(n)
+	return count, true, err
 }

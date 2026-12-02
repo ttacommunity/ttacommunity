@@ -52,35 +52,16 @@ func (r *RatingsReader) HiddenNames(ctx context.Context, names []string) (map[st
 	if err != nil {
 		return nil, fmt.Errorf("checking hidden players: %w", err)
 	}
-	if len(hidden) == 0 {
-		return nil, nil
-	}
-	set := make(map[string]bool, len(hidden))
-	for _, n := range hidden {
-		set[n] = true
-	}
-	return set, nil
+	return nameSet(hidden), nil
 }
 
 // maskNames replaces each of names whose player has a deleted or banned CGE account with DeletedPlayer.
 func (r *RatingsReader) maskNames(ctx context.Context, names []*string) error {
-	var list []string
-	seen := map[string]bool{}
-	for _, n := range names {
-		if !seen[*n] {
-			seen[*n] = true
-			list = append(list, *n)
-		}
-	}
-	hidden, err := r.HiddenNames(ctx, list)
+	hidden, err := r.HiddenNames(ctx, distinctNames(names))
 	if err != nil {
 		return err
 	}
-	for _, n := range names {
-		if hidden[*n] {
-			*n = DeletedPlayer
-		}
-	}
+	mask(names, hidden)
 	return nil
 }
 
@@ -93,4 +74,38 @@ func (r *RatingsReader) maskMatchSeats(ctx context.Context, matches []PlayerMatc
 		}
 	}
 	return r.maskNames(ctx, names)
+}
+
+// nameSet holds each name, or is nil for none.
+func nameSet(names []string) map[string]bool {
+	if len(names) == 0 {
+		return nil
+	}
+	set := make(map[string]bool, len(names))
+	for _, n := range names {
+		set[n] = true
+	}
+	return set
+}
+
+// distinctNames is each name names point at, once, in order.
+func distinctNames(names []*string) []string {
+	var list []string
+	seen := map[string]bool{}
+	for _, n := range names {
+		if !seen[*n] {
+			seen[*n] = true
+			list = append(list, *n)
+		}
+	}
+	return list
+}
+
+// mask replaces each name that is hidden with DeletedPlayer.
+func mask(names []*string, hidden map[string]bool) {
+	for _, n := range names {
+		if hidden[*n] {
+			*n = DeletedPlayer
+		}
+	}
 }

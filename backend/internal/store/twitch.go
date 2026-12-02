@@ -72,13 +72,10 @@ func (a *AdminStore) AddTwitchFeed(ctx context.Context, login, userID, displayNa
 	var id int64
 	err := a.pool.QueryRow(ctx, `INSERT INTO feeds (kind, source, remote_id, display_name, primed, created_at)
 		VALUES ('twitch', $1, $2, $3, true, $4) RETURNING feed_id`, login, userID, displayName, now).Scan(&id)
-	var pg *pgconn.PgError
-	switch {
-	case errors.As(err, &pg) && pg.Code == "23514":
-		return 0, ErrBadTwitchFeed
-	case errors.As(err, &pg) && pg.Code == "23505":
-		return 0, ErrTwitchFeedExists
-	case err != nil:
+	if refused := twitchFeedRefusal(err); refused != err {
+		return 0, refused
+	}
+	if err != nil {
 		return 0, fmt.Errorf("adding a Twitch feed: %w", err)
 	}
 	return id, nil
@@ -260,4 +257,17 @@ func (a *AdminStore) RecordTwitchPost(ctx context.Context, ref, endpoint int64, 
 		return fmt.Errorf("keeping a Twitch post: %w", err)
 	}
 	return nil
+}
+
+// twitchFeedRefusal turns the database's refusal of a Twitch feed into ErrBadTwitchFeed (its login's check) or
+// ErrTwitchFeedExists (a streamer already a feed); any other error is returned as it is.
+func twitchFeedRefusal(err error) error {
+	var pg *pgconn.PgError
+	switch {
+	case errors.As(err, &pg) && pg.Code == "23514":
+		return ErrBadTwitchFeed
+	case errors.As(err, &pg) && pg.Code == "23505":
+		return ErrTwitchFeedExists
+	}
+	return err
 }

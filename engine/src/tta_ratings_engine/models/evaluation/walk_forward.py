@@ -265,6 +265,97 @@ def _drift_inactive(r_map: dict[str, Rating], active: dict[str, Any]) -> None:
             r_map[p] = drifted(r_map[p])
 
 
+def walk_forward(
+    rows: list[dict[str, Any]],
+    player_count: int = 0,
+    start_eval_month: str = "2022-01",
+    verbose: bool = True,
+    models_filter: list[str] | None = None,
+    on_month: Callable[[str], None] | None = None,
+) -> tuple[list[str], list[str], dict[str, Any], dict[str, dict[str, Any]]]:
+    """Returns the models evaluated on rows, a format's pairs in order (load_pairs), the months evaluated, each
+    model's metrics over all of them and its metrics month by month. Reads nothing else.
+
+    Each month from start_eval_month ('YYYY-MM') on is predicted from the games before it alone, retro priors and
+    thresholds included. Calls on_month with each evaluated month when it is done.
+    """
+    fmt_label = f"{player_count}p" if player_count > 0 else "All Formats"
+    month_matches = dict(by_month(rows))
+    eval_months = [m for m in month_matches if m >= start_eval_month]
+    burn_in_months = [m for m in month_matches if m < start_eval_month]
+    if verbose:
+        print(
+            f"Burn-in period: {len(burn_in_months)} months ({burn_in_months[0]} to {burn_in_months[-1]})"
+        )
+        print(
+            f"Evaluation period: {len(eval_months)} months ({eval_months[0]} to {eval_months[-1]})"
+        )
+
+    if models_filter:
+        models = [m for m in MODELS if m in models_filter]
+    else:
+        models = list(MODELS)
+    state = _Models(models, player_count)
+
+    if verbose:
+        print("Processing burn-in phase...")
+    previous = None
+    for m in burn_in_months:
+        if new_year(previous, m):
+            state.season_reset()
+        previous = m
+        state.advance(month_matches[m])
+
+    monthly_results: dict[str, dict[str, Any]] = defaultdict(dict)
+    overall_preds: dict[str, list[float]] = {m: [] for m in models}
+    overall_actuals: dict[str, list[float]] = {m: [] for m in models}
+    for idx, tm in enumerate(eval_months):
+        if new_year(previous, tm):
+            state.season_reset()
+        previous = tm
+        m_matches = month_matches[tm]
+        if not m_matches:
+            continue
+
+        # (A) Pure Out-of-Sample Predictions strictly BEFORE observing matches in month tm
+        predictions = state.predict(m_matches)
+        for m in models:
+            preds, actuals = predictions[m]
+            monthly_results[tm][m] = compute_metrics_from_preds(preds, actuals)
+            overall_preds[m].extend(preds)
+            overall_actuals[m].extend(actuals)
+
+        if verbose and (idx % 6 == 0 or idx == len(eval_months) - 1):
+            stat_parts = [
+                f"{m}: {monthly_results[tm][m]['brier']:.4f}"
+                for m in models
+                if m in monthly_results[tm]
+            ]
+            print(
+                f"[{idx + 1}/{len(eval_months)}] Month {tm} ({len(m_matches):5d} games) | Brier -> "
+                + ", ".join(stat_parts)
+            )
+
+        # (B) Incremental Online Update for month tm matches
+        state.advance(m_matches)
+        if on_month:
+            on_month(tm)
+
+    aggregated_results = {
+        m: compute_metrics_from_preds(overall_preds[m], overall_actuals[m])
+        for m in models
+    }
+    if verbose:
+        print(f"\n--- Walk-Forward Summary ({fmt_label}) ---")
+        for m in models:
+            agg = aggregated_results[m]
+            print(
+                f"Model: {m:28s} | Out-of-Sample Brier: {agg['brier']:.4f} | ECE: {agg['ece_pct']:.2f}% | LogLoss: {agg['log_loss']:.4f} | Acc: {agg['accuracy']:.1f}%"
+            )
+
+    return models, eval_months, aggregated_results, monthly_results
+
+
 def run_walk_forward_evaluation(
     player_count: int = 0,
     start_eval_month: str = "2022-01",
@@ -297,79 +388,9 @@ def run_walk_forward_evaluation(
         if verbose:
             print(f"Loaded {len(rows)} eligible pairwise matches.")
 
-        month_matches = dict(by_month(rows))
-        eval_months = [m for m in month_matches if m >= start_eval_month]
-        burn_in_months = [m for m in month_matches if m < start_eval_month]
-        if verbose:
-            print(
-                f"Burn-in period: {len(burn_in_months)} months ({burn_in_months[0]} to {burn_in_months[-1]})"
-            )
-            print(
-                f"Evaluation period: {len(eval_months)} months ({eval_months[0]} to {eval_months[-1]})"
-            )
-
-        if models_filter:
-            models = [m for m in MODELS if m in models_filter]
-        else:
-            models = list(MODELS)
-        state = _Models(models, player_count)
-
-        if verbose:
-            print("Processing burn-in phase...")
-        previous = None
-        for m in burn_in_months:
-            if new_year(previous, m):
-                state.season_reset()
-            previous = m
-            state.advance(month_matches[m])
-
-        monthly_results: dict[str, dict[str, Any]] = defaultdict(dict)
-        overall_preds: dict[str, list[float]] = {m: [] for m in models}
-        overall_actuals: dict[str, list[float]] = {m: [] for m in models}
-        for idx, tm in enumerate(eval_months):
-            if new_year(previous, tm):
-                state.season_reset()
-            previous = tm
-            m_matches = month_matches[tm]
-            if not m_matches:
-                continue
-
-            # (A) Pure Out-of-Sample Predictions strictly BEFORE observing matches in month tm
-            predictions = state.predict(m_matches)
-            for m in models:
-                preds, actuals = predictions[m]
-                monthly_results[tm][m] = compute_metrics_from_preds(preds, actuals)
-                overall_preds[m].extend(preds)
-                overall_actuals[m].extend(actuals)
-
-            if verbose and (idx % 6 == 0 or idx == len(eval_months) - 1):
-                stat_parts = [
-                    f"{m}: {monthly_results[tm][m]['brier']:.4f}"
-                    for m in models
-                    if m in monthly_results[tm]
-                ]
-                print(
-                    f"[{idx + 1}/{len(eval_months)}] Month {tm} ({len(m_matches):5d} games) | Brier -> "
-                    + ", ".join(stat_parts)
-                )
-
-            # (B) Incremental Online Update for month tm matches
-            state.advance(m_matches)
-            if on_month:
-                on_month(tm)
-
-        aggregated_results = {
-            m: compute_metrics_from_preds(overall_preds[m], overall_actuals[m])
-            for m in models
-        }
-        if verbose:
-            print(f"\n--- Walk-Forward Summary ({fmt_label}) ---")
-            for m in models:
-                agg = aggregated_results[m]
-                print(
-                    f"Model: {m:28s} | Out-of-Sample Brier: {agg['brier']:.4f} | ECE: {agg['ece_pct']:.2f}% | LogLoss: {agg['log_loss']:.4f} | Acc: {agg['accuracy']:.1f}%"
-                )
-
+        models, eval_months, aggregated_results, monthly_results = walk_forward(
+            rows, player_count, start_eval_month, verbose, models_filter, on_month
+        )
         save_models = [
             m for m in models if (models_filter is None or m in models_filter)
         ]

@@ -61,30 +61,12 @@ func (a *AdminStore) CheckStandings(ctx context.Context) (StandingsCheck, error)
 	}
 	var got StandingsCheck
 	for rows.Next() {
-		var t, s, user int
-		var name, player string
-		var onCGE, held, timeout bool
-		var cgeGames, heldGames, heldPlayed int
-		var cgePoints float64
-		var cge, ours Places
-		if err := rows.Scan(&t, &s, &name, &user, &player, &onCGE, &cgeGames, &cgePoints, &cge.P2, &cge.P3, &cge.P4,
-			&held, &heldGames, &heldPlayed, &ours.P2, &ours.P3, &ours.P4, &timeout); err != nil {
+		var r checkRow
+		if err := rows.Scan(&r.tournament, &r.season, &r.name, &r.user, &r.player, &r.onCGE, &r.cgeGames, &r.cgePoints, &r.cge.P2, &r.cge.P3, &r.cge.P4,
+			&r.held, &r.heldGames, &r.heldPlayed, &r.ours.P2, &r.ours.P3, &r.ours.P4, &r.timeout); err != nil {
 			return StandingsCheck{}, fmt.Errorf("checking the standings: %w", err)
 		}
-		if n := len(got.Stages); n == 0 || got.Stages[n-1].CGETournament != t || got.Stages[n-1].CGESeason != s {
-			got.Stages = append(got.Stages, StageCheck{CGETournament: t, CGESeason: s, Name: name})
-		}
-		st := &got.Stages[len(got.Stages)-1]
-		st.Players++
-		kind := differenceKind(onCGE, held, cgeGames != heldGames && cgeGames != heldPlayed, cge, ours, timeout)
-		if kind == "" {
-			st.Agree++
-			continue
-		}
-		st.Differences = append(st.Differences, StandingDifference{
-			CGEUser: user, Player: player, Kind: kind, CGEGames: cgeGames, HeldGames: heldGames, HeldNeverPlayed: heldGames - heldPlayed,
-			CGEPoints: cgePoints, CGEPlaces: cge, HeldPlaces: ours,
-		})
+		got.Stages = addCheckRow(got.Stages, r)
 	}
 	if err := rows.Err(); err != nil {
 		return StandingsCheck{}, fmt.Errorf("checking the standings: %w", err)
@@ -152,3 +134,33 @@ FROM cge c FULL JOIN held h USING (t, s, cge_user)
 LEFT JOIN cge_tournaments ct ON ct.cge_tournament = t
 WHERE (t, s) IN (SELECT t, s FROM held) AND (t, s) IN (SELECT t, s FROM cge)
 ORDER BY t, s, cge_user`
+
+// checkRow is one player's line in a CGE stage: CGE's games, points and places, and ours.
+type checkRow struct {
+	tournament, season, user        int
+	name, player                    string
+	onCGE, held, timeout            bool
+	cgeGames, heldGames, heldPlayed int
+	cgePoints                       float64
+	cge, ours                       Places
+}
+
+// addCheckRow counts r into stages, starting its stage when it is not the last one there: as agreeing, or as a
+// difference with both sides. A game no one played counts either way, as CGE may or may not count it.
+func addCheckRow(stages []StageCheck, r checkRow) []StageCheck {
+	if n := len(stages); n == 0 || stages[n-1].CGETournament != r.tournament || stages[n-1].CGESeason != r.season {
+		stages = append(stages, StageCheck{CGETournament: r.tournament, CGESeason: r.season, Name: r.name})
+	}
+	st := &stages[len(stages)-1]
+	st.Players++
+	kind := differenceKind(r.onCGE, r.held, r.cgeGames != r.heldGames && r.cgeGames != r.heldPlayed, r.cge, r.ours, r.timeout)
+	if kind == "" {
+		st.Agree++
+		return stages
+	}
+	st.Differences = append(st.Differences, StandingDifference{
+		CGEUser: r.user, Player: r.player, Kind: kind, CGEGames: r.cgeGames, HeldGames: r.heldGames, HeldNeverPlayed: r.heldGames - r.heldPlayed,
+		CGEPoints: r.cgePoints, CGEPlaces: r.cge, HeldPlaces: r.ours,
+	})
+	return stages
+}

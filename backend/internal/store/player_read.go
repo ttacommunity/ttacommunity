@@ -126,16 +126,8 @@ func (r *RatingsReader) resolve(ctx context.Context, run int64, asked string) (n
 	if err != nil {
 		return namedPlayer{}, fmt.Errorf("looking up a player: %w", err)
 	}
-	for _, p := range found {
-		if p.Name == asked {
-			return p, nil
-		}
-	}
-	if len(found) == 1 {
-		return found[0], nil
-	}
-	if len(found) > 1 {
-		return namedPlayer{}, ErrPlayerNotFound
+	if p, ok, err := pickByCase(found, asked); ok || err != nil {
+		return p, err
 	}
 	var p namedPlayer
 	err = r.pool.QueryRow(ctx, `
@@ -159,7 +151,7 @@ func (r *RatingsReader) Player(ctx context.Context, run int64, asked string) (Pl
 		return Player{}, err
 	}
 	name := who.Name
-	p := Player{Name: name, Games: map[int]int{0: 0}}
+	p := Player{Name: name}
 
 	var title, reason, peak *string
 	var count, peakYear *int
@@ -187,21 +179,14 @@ func (r *RatingsReader) Player(ctx context.Context, run int64, asked string) (Pl
 	if err != nil {
 		return Player{}, fmt.Errorf("counting a player's games in run %d: %w", run, err)
 	}
-	for rows.Next() {
-		var format, games int
-		var last time.Time
-		if err := rows.Scan(&format, &games, &last); err != nil {
-			return Player{}, fmt.Errorf("counting a player's games in run %d: %w", run, err)
-		}
-		p.Games[format] = games
-		p.Games[0] += games
-		if p.LastPlayed == nil || last.After(*p.LastPlayed) {
-			p.LastPlayed = &last
-		}
-	}
-	if err := rows.Err(); err != nil {
+	counts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (formatGames, error) {
+		var c formatGames
+		return c, row.Scan(&c.format, &c.games, &c.last)
+	})
+	if err != nil {
 		return Player{}, fmt.Errorf("counting a player's games in run %d: %w", run, err)
 	}
+	p.Games, p.LastPlayed = gameTotals(counts)
 
 	rows, err = r.pool.Query(ctx, `
 WITH run_info AS (
@@ -307,8 +292,7 @@ func (r *RatingsReader) PlayerMatches(ctx context.Context, run int64, asked stri
 	if err != nil {
 		return "", MatchPage{}, fmt.Errorf("counting a player's games in run %d: %w", run, err)
 	}
-	mp.Pages = max(1, (mp.Total+gamesPerPage-1)/gamesPerPage)
-	mp.Page = min(max(page, 1), mp.Pages)
+	mp.Page, mp.Pages = pageOf(mp.Total, page)
 
 	rows, err := r.pool.Query(ctx, `
 		SELECT match_id, date, player_count, rated FROM `+mine+`
@@ -348,17 +332,7 @@ func (r *RatingsReader) gamesAsListed(ctx context.Context, rows pgx.Rows) ([]Pla
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[int64]PlayerMatch, len(games))
-	for _, g := range games {
-		byID[g.ID] = g
-	}
-	out := make([]PlayerMatch, 0, len(rated))
-	for _, m := range rated {
-		g := byID[m.ID]
-		g.ID, g.Date, g.PlayerCount, g.Rated = m.ID, m.Date, m.PlayerCount, m.Rated
-		out = append(out, g)
-	}
-	return out, nil
+	return inListedOrder(rated, games), nil
 }
 
 // scanMatch reads a game and its seats, in the order they were recorded.
@@ -411,17 +385,7 @@ func (r *RatingsReader) HistoricalRatingsOf(ctx context.Context, run int64, mode
 	if err := r.requirePublished(ctx, run); err != nil {
 		return nil, err
 	}
-	seen := make(map[PlayerAt]bool, len(at))
-	var names []string
-	var monthStarts []string
-	for _, p := range at {
-		if seen[p] || p.Name == "" || p.Month == "" {
-			continue
-		}
-		seen[p] = true
-		names = append(names, p.Name)
-		monthStarts = append(monthStarts, p.Month+"-01")
-	}
+	names, monthStarts := distinctAsked(at)
 	if len(names) == 0 {
 		return map[PlayerAt]Rated{}, nil
 	}
@@ -442,7 +406,7 @@ func (r *RatingsReader) HistoricalRatingsOf(ctx context.Context, run int64, mode
 	if err != nil {
 		return nil, fmt.Errorf("reading historical ratings in run %d: %w", run, err)
 	}
-	got := make(map[PlayerAt]Rated, len(seen))
+	got := make(map[PlayerAt]Rated, len(names))
 	for rows.Next() {
 		var name, month string
 		var p Rated
@@ -455,4 +419,85 @@ func (r *RatingsReader) HistoricalRatingsOf(ctx context.Context, run int64, mode
 		return nil, fmt.Errorf("reading historical ratings in run %d: %w", run, err)
 	}
 	return got, nil
+}
+
+// pickByCase picks, from the players whose names equal asked ignoring case, the one named exactly asked, else the
+// only one. ok is false when there is none; two or more that differ from asked only in case are ErrPlayerNotFound.
+func pickByCase(found []namedPlayer, asked string) (p namedPlayer, ok bool, err error) {
+	for _, p := range found {
+		if p.Name == asked {
+			return p, true, nil
+		}
+	}
+	switch len(found) {
+	case 0:
+		return namedPlayer{}, false, nil
+	case 1:
+		return found[0], true, nil
+	}
+	return namedPlayer{}, false, ErrPlayerNotFound
+}
+
+// formatGames is how many games of one format a player played in a run, and the latest.
+type formatGames struct {
+	format, games int
+	last          time.Time
+}
+
+// gameTotals returns the games per format with their sum under 0, and the latest game of any format (nil for none).
+func gameTotals(counts []formatGames) (map[int]int, *time.Time) {
+	games := map[int]int{0: 0}
+	var last *time.Time
+	for _, c := range counts {
+		games[c.format] = c.games
+		games[0] += c.games
+		if last == nil || c.last.After(*last) {
+			last = &c.last
+		}
+	}
+	return games, last
+}
+
+// pageOf returns the page to show for the page asked, between the first and the last, and how many pages total
+// games fill (at least one).
+func pageOf(total, asked int) (page, pages int) {
+	return pageOfSize(total, asked, gamesPerPage)
+}
+
+// pageOfSize returns the page to show for the page asked, between the first and the last, and how many pages of
+// size total things fill (at least one).
+func pageOfSize(total, asked, size int) (page, pages int) {
+	pages = max(1, (total+size-1)/size)
+	return min(max(asked, 1), pages), pages
+}
+
+// inListedOrder returns games in the order listed holds them, each with listed's date, format and rated, which are
+// the run's and so may differ from the game's own.
+func inListedOrder(listed, games []PlayerMatch) []PlayerMatch {
+	byID := make(map[int64]PlayerMatch, len(games))
+	for _, g := range games {
+		byID[g.ID] = g
+	}
+	out := make([]PlayerMatch, 0, len(listed))
+	for _, m := range listed {
+		g := byID[m.ID]
+		g.ID, g.Date, g.PlayerCount, g.Rated = m.ID, m.Date, m.PlayerCount, m.Rated
+		out = append(out, g)
+	}
+	return out
+}
+
+// distinctAsked returns the names and month starts (YYYY-MM-01) to look up for at, each pair once, leaving out any
+// with no name or month.
+func distinctAsked(at []PlayerAt) (names, monthStarts []string) {
+	seen := make(map[PlayerAt]bool, len(at))
+	for _, p := range at {
+		if seen[p] || p.Name == "" || p.Month == "" {
+			continue
+		}
+		seen[p] = true
+		names = append(names, p.Name)
+		monthStarts = append(monthStarts, p.Month+"-01")
+	}
+	return names, monthStarts
 }

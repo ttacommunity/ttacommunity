@@ -98,12 +98,8 @@ func ReplaceChallenges(ctx context.Context, pool *pgxpool.Pool, list []challenge
 				string(c.Opponents)); err != nil {
 				return fmt.Errorf("challenge %q: %w", c.ID, err)
 			}
-			if slices.Contains(had, c.ID) {
-				got.Kept++
-			} else {
-				got.Added++
-			}
 		}
+		got.Kept, got.Added = keptAndAdded(list, had)
 		tag, err := tx.Exec(ctx, "DELETE FROM challenges WHERE challenge_id <> ALL($1)", ids)
 		got.Removed = int(tag.RowsAffected())
 		return err
@@ -137,13 +133,7 @@ func ImportChallengeEntries(ctx context.Context, pool *pgxpool.Pool, entries []c
 			return err
 		}
 		var c columns
-		for _, e := range entries {
-			if !slices.Contains(known, e.Challenge) {
-				got.Refused = append(got.Refused, challenges.Refusal{OldID: e.OldID, Reason: fmt.Sprintf("no challenge %q", e.Challenge)})
-				continue
-			}
-			c.add(e)
-		}
+		c, got.Refused = knownEntries(entries, known)
 		tag, err := tx.Exec(ctx, "DELETE FROM challenge_entries WHERE source IN ('sheet', 'web')")
 		if err != nil {
 			return err
@@ -280,11 +270,8 @@ type ChallengeEntryChange struct {
 // SetChallengeEntry changes the entry id. A proof is kept as the database's challenge_proof_url writes it. It returns
 // ErrNoChallengeEntry or ErrBadChallengeEntry.
 func (a *AdminStore) SetChallengeEntry(ctx context.Context, id int64, c ChallengeEntryChange) error {
-	switch {
-	case c.Domination != nil && (*c.Domination < challenges.MinDomination || *c.Domination > challenges.MaxDomination),
-		c.Hidden != nil && *c.Hidden && (c.HiddenReason == nil || strings.TrimSpace(*c.HiddenReason) == ""),
-		c.HiddenReason != nil && len([]rune(*c.HiddenReason)) > 500:
-		return ErrBadChallengeEntry
+	if err := checkChallengeEntryChange(c); err != nil {
+		return err
 	}
 	proof := c.ProofURL
 	if proof != nil && strings.TrimSpace(*proof) != "" {
@@ -328,9 +315,9 @@ type ChallengeNameMerged struct {
 // ErrNoChallengeEntry when nothing is under from, and ErrBadChallengeEntry for an empty name or one over 100
 // characters.
 func (a *AdminStore) MergeChallengeName(ctx context.Context, from, to string) (ChallengeNameMerged, error) {
-	from, to = strings.TrimSpace(from), strings.Join(strings.Fields(to), " ")
-	if from == "" || to == "" || len([]rune(to)) > 100 {
-		return ChallengeNameMerged{}, ErrBadChallengeEntry
+	from, to, err := cleanMergeNames(from, to)
+	if err != nil {
+		return ChallengeNameMerged{}, err
 	}
 	var member *int64
 	if err := a.pool.QueryRow(ctx, "SELECT min(member_id) FROM members WHERE lower(tta_name) = lower($1)", to).Scan(&member); err != nil {
@@ -398,30 +385,91 @@ func (r *RatingsReader) ChallengeWeeks(ctx context.Context) ([]challenges.Week, 
 		return nil, fmt.Errorf("listing challenge weeks: %w", err)
 	}
 	defer rows.Close()
-	var weeks []challenges.Week
+	var read []weekRow
 	for rows.Next() {
-		var (
-			w           challenges.Week
-			place, name *string
-			domination  *int
-		)
-		if err := rows.Scan(&w.Number, &w.Of, &w.Challenge, &place, &name, &domination); err != nil {
+		var w weekRow
+		if err := rows.Scan(&w.week.Number, &w.week.Of, &w.week.Challenge, &w.place, &w.name, &w.domination); err != nil {
 			return nil, fmt.Errorf("listing challenge weeks: %w", err)
 		}
-		if len(weeks) == 0 || weeks[len(weeks)-1].Number != w.Number {
-			weeks = append(weeks, w)
-		}
-		last := &weeks[len(weeks)-1]
-		switch {
-		case place == nil:
-		case *place == "winner":
-			last.Winners = append(last.Winners, challenges.Placing{Name: *name, Domination: *domination})
-		default:
-			last.RunnersUp = append(last.RunnersUp, challenges.Placing{Name: *name, Domination: *domination})
-		}
+		read = append(read, w)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("listing challenge weeks: %w", err)
 	}
-	return weeks, nil
+	return groupWeeks(read), nil
+}
+
+// keptAndAdded counts the challenges of list held already (in had) and new.
+func keptAndAdded(list []challenges.Challenge, had []string) (kept, added int) {
+	for _, c := range list {
+		if slices.Contains(had, c.ID) {
+			kept++
+		} else {
+			added++
+		}
+	}
+	return kept, added
+}
+
+// knownEntries returns the entries of a challenge in known as columns to insert, and a refusal for each other.
+func knownEntries(entries []challenges.ImportedEntry, known []string) (columns, []challenges.Refusal) {
+	var c columns
+	var refused []challenges.Refusal
+	for _, e := range entries {
+		if !slices.Contains(known, e.Challenge) {
+			refused = append(refused, challenges.Refusal{OldID: e.OldID, Reason: fmt.Sprintf("no challenge %q", e.Challenge)})
+			continue
+		}
+		c.add(e)
+	}
+	return c, refused
+}
+
+// checkChallengeEntryChange refuses a domination out of range, hiding without a reason, or a reason over 500
+// characters.
+func checkChallengeEntryChange(c ChallengeEntryChange) error {
+	switch {
+	case c.Domination != nil && (*c.Domination < challenges.MinDomination || *c.Domination > challenges.MaxDomination),
+		c.Hidden != nil && *c.Hidden && (c.HiddenReason == nil || strings.TrimSpace(*c.HiddenReason) == ""),
+		c.HiddenReason != nil && len([]rune(*c.HiddenReason)) > 500:
+		return ErrBadChallengeEntry
+	}
+	return nil
+}
+
+// cleanMergeNames returns the name merged from trimmed and the member's name with single spaces, or
+// ErrBadChallengeEntry for an empty one or a member's name over 100 characters.
+func cleanMergeNames(from, to string) (string, string, error) {
+	from, to = strings.TrimSpace(from), strings.Join(strings.Fields(to), " ")
+	if from == "" || to == "" || len([]rune(to)) > 100 {
+		return "", "", ErrBadChallengeEntry
+	}
+	return from, to, nil
+}
+
+// weekRow is a weekly challenge read with one of its placings (place nil for none).
+type weekRow struct {
+	week       challenges.Week
+	place      *string
+	name       *string
+	domination *int
+}
+
+// groupWeeks returns the weeks rows hold, in order, each with its winners and runners-up.
+func groupWeeks(rows []weekRow) []challenges.Week {
+	var weeks []challenges.Week
+	for _, r := range rows {
+		if len(weeks) == 0 || weeks[len(weeks)-1].Number != r.week.Number {
+			weeks = append(weeks, r.week)
+		}
+		last := &weeks[len(weeks)-1]
+		switch {
+		case r.place == nil:
+		case *r.place == "winner":
+			last.Winners = append(last.Winners, challenges.Placing{Name: *r.name, Domination: *r.domination})
+		default:
+			last.RunnersUp = append(last.RunnersUp, challenges.Placing{Name: *r.name, Domination: *r.domination})
+		}
+	}
+	return weeks
 }

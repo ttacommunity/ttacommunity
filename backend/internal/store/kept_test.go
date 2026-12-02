@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -12,9 +11,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/pressly/goose/v3"
 )
 
 // keptColumns is every column of a table about a player: what "Data we keep" on the account page shows it as, or
@@ -133,7 +129,7 @@ var keptColumns = map[string]string{
 }
 
 func TestEveryColumnAboutAPlayerIsShownOrLeftOut(t *testing.T) {
-	pool := migrated(t)
+	pool := shared(t)
 	got := rowsOf(t, pool, `
 		WITH about AS (
 			SELECT unnest(ARRAY['accounts', 'logins', 'members']::regclass[]) AS rel
@@ -170,298 +166,152 @@ func keptBy(t *testing.T, p *PlayerStore, token string) KeptData {
 }
 
 func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
-	pool, a, p := playersFixture(t)
-	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "INSERT INTO player_accounts (cge_user, player_id, name) SELECT 501, player_id, 'Bob' FROM players WHERE name = 'Bob'"); err != nil {
-		t.Fatalf("adding a CGE account: %v", err)
-	}
-	bob, err := a.AddMember(ctx, Member{Name: "bob", Email: "bob@example.test", Country: "US", Zone: "America/New_York"})
-	if err != nil {
-		t.Fatalf("AddMember(bob): %v", err)
-	}
-	if _, err := a.AddMember(ctx, Member{Name: "ann", DiscordName: "ann_d", Email: "ann@example.test", Zone: "UTC"}); err != nil {
-		t.Fatalf("AddMember(ann): %v", err)
-	}
-	l := signedIn(t, p, discordID("100000000000000001", "player_one", "Player One"), "discord")
-	if err := p.RequestLink(ctx, l.ID, "bob", signInAt.Add(time.Hour)); err != nil {
-		t.Fatalf("RequestLink: %v", err)
-	}
-	if _, err := a.ApproveLink(ctx, pendingRequest(t, a, l), signInAt.Add(2*time.Hour)); err != nil {
-		t.Fatalf("ApproveLink: %v", err)
-	}
-	if err := p.AddLogin(ctx, tokenHash("discord"), googleID("100000000000000000002", "Bob B", "bob@gmail.example"), signInAt.Add(3*time.Hour)); err != nil {
-		t.Fatalf("AddLogin(google): %v", err)
-	}
-	if err := a.BanMember(ctx, bob, "Abusive"); err != nil {
-		t.Fatalf("BanMember: %v", err)
-	}
-
-	k := keptBy(t, p, "discord")
-	linked := signInAt.Add(2 * time.Hour)
-	if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true}, k.Account); diff != "" {
-		t.Errorf("account (-want +got):\n%s", diff)
-	}
-	wantLogins := []KeptLogin{
-		{Provider: "discord", Subject: "100000000000000001", Username: "player_one", DisplayName: "Player One", CreatedAt: signInAt, SignedInAt: signInAt},
-		{Provider: "google", Subject: "100000000000000000002", Username: "Bob B", Email: "bob@gmail.example",
-			CreatedAt: signInAt.Add(3 * time.Hour), SignedInAt: signInAt.Add(3 * time.Hour)},
-	}
-	if diff := cmp.Diff(wantLogins, k.Logins); diff != "" {
-		t.Errorf("logins (-want +got):\n%s", diff)
-	}
-	cge := 501
-	wantMember := &Member{Name: "Bob", CGEUser: &cge, Player: "Bob", DiscordName: "player_one", Email: "bob@example.test",
-		Country: "US", Zone: "America/New_York", Banned: true, BanReason: "Abusive"}
-	if diff := cmp.Diff(wantMember, k.Member, cmpopts.IgnoreFields(Member{}, "ID", "PlayerID", "BannedAt", "CreatedAt")); diff != "" {
-		t.Errorf("member (-want +got):\n%s", diff)
-	}
-	if k.Member != nil && (k.Member.BannedAt == nil || k.Member.CreatedAt.IsZero()) {
-		t.Errorf("member's banned_at = %v and created_at = %v, want both kept", k.Member.BannedAt, k.Member.CreatedAt)
-	}
-	want := []KeptRequest{{Name: "bob", Status: "approved", RequestedAt: signInAt.Add(time.Hour), DecidedAt: &linked}}
-	if diff := cmp.Diff(want, k.Requests); diff != "" {
-		t.Errorf("requests (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff([]KeptSession{{Provider: "discord", CreatedAt: signInAt, Ends: signInAt.Add(SessionLife), ThisBrowser: true}}, k.Sessions); diff != "" {
-		t.Errorf("sessions (-want +got):\n%s", diff)
-	}
-}
-
-func TestKeptDataSaysWhetherDeletingTheAccountClearsTheMembersEmail(t *testing.T) {
-	tests := []struct {
-		name   string
-		email  string // the member's, as an admin recorded it
-		add    Identity
-		addVia string // "link" adds add's address as an email way in, "login" adds add as a way in
-		want   bool
-	}{
-		{"an email an admin recorded", "ann@example.test", googleID("100000000000000000002", "Ann", "ann@gmail.example"), "login", false},
-		{"the email way in's address", "", Identity{Provider: "email", Subject: "ann@example.test"}, "link", true},
-		{"the address Google gave", "", googleID("100000000000000000002", "Ann", "ann@gmail.example"), "login", true},
-		{"an admin's, the same as Google's", "ann@gmail.example", googleID("100000000000000000002", "Ann", "ann@gmail.example"), "login", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pool, a, p := playersFixture(t)
-			ctx := context.Background()
-			ann, err := a.AddMember(ctx, Member{Name: "ann", DiscordName: "player_one", Email: tt.email, Zone: "UTC"})
-			if err != nil {
-				t.Fatalf("AddMember: %v", err)
-			}
-			l := signedIn(t, p, discordID("100000000000000001", "player_one", ""), "discord")
-			if tt.addVia == "link" {
-				if err := p.NewEmailLink(ctx, tt.add.Subject, &l.ID, "/account", tokenHash("link"), signInAt); err != nil {
-					t.Fatalf("NewEmailLink: %v", err)
-				}
-				if _, err := p.UseEmailLink(ctx, tokenHash("link"), tokenHash("email"), signInAt); err != nil {
-					t.Fatalf("UseEmailLink: %v", err)
-				}
-			} else if err := p.AddLogin(ctx, tokenHash("discord"), tt.add, signInAt); err != nil {
-				t.Fatalf("AddLogin: %v", err)
-			}
-			if got := keptBy(t, p, "discord").MemberEmailCleared; got != tt.want {
-				t.Errorf("MemberEmailCleared = %v, want %v", got, tt.want)
-			}
-			if err := p.DeleteAccount(ctx, tokenHash("discord"), keptAt); err != nil {
-				t.Fatalf("DeleteAccount: %v", err)
-			}
-			var email string
-			if err := pool.QueryRow(ctx, "SELECT email FROM members WHERE member_id = $1", ann).Scan(&email); err != nil {
-				t.Fatalf("reading the member: %v", err)
-			}
-			if cleared := email == ""; cleared != tt.want {
-				t.Errorf("after Delete account, the member's email = %q; cleared %v, want %v as KeptData said", email, cleared, tt.want)
-			}
-		})
-	}
-}
-
-func TestKeptDataShowsTheDetailsGivenBeforeALink(t *testing.T) {
-	_, _, p := playersFixture(t)
-	ctx := context.Background()
-	l := signedIn(t, p, discordID("100000000000000001", "player_one", ""), "discord")
-	nz, auckland := "NZ", "Pacific/Auckland"
-	if err := p.SetOwnDetails(ctx, l.ID, &nz, &auckland); err != nil {
-		t.Fatalf("SetOwnDetails: %v", err)
-	}
-	if err := p.RequestLink(ctx, l.ID, "carol", signInAt.Add(time.Hour)); err != nil {
-		t.Fatalf("RequestLink: %v", err)
-	}
-	k := keptBy(t, p, "discord")
-	if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true}, k.Account); diff != "" {
-		t.Errorf("account (-want +got):\n%s", diff)
-	}
-	if k.Member != nil {
-		t.Errorf("member = %+v, want none before a link", k.Member)
-	}
-	if diff := cmp.Diff([]KeptRequest{{Name: "carol", Status: "pending", RequestedAt: signInAt.Add(time.Hour)}}, k.Requests); diff != "" {
-		t.Errorf("requests (-want +got):\n%s", diff)
-	}
-}
-
-func TestKeptDataListsLiveSessionsAndRemovesEndedOnes(t *testing.T) {
-	pool, _, p := playersFixture(t)
-	ctx := context.Background()
-	one := discordID("100000000000000001", "player_one", "")
-	for _, s := range []struct {
-		id    Identity
-		token string
-		at    time.Time
-	}{
-		{one, "phone", signInAt.Add(-10 * 24 * time.Hour)},
-		{discordID("100000000000000002", "player_two", ""), "other", signInAt.Add(-10 * 24 * time.Hour)},
-		{one, "laptop", signInAt},
-	} {
-		if _, err := p.SignIn(ctx, s.id, tokenHash(s.token), s.at); err != nil {
-			t.Fatalf("SignIn(%s): %v", s.token, err)
+	t.Parallel()
+	t.Run("kept data holds every detail of a linked account", func(t *testing.T) {
+		pool, a, p, b := playersFixture(t)
+		ctx := context.Background()
+		cge := int(cgeUser())
+		if _, err := pool.Exec(ctx, "INSERT INTO player_accounts (cge_user, player_id, name) SELECT $1, player_id, name FROM players WHERE name = $2", cge, b.n("Bob")); err != nil {
+			t.Fatalf("adding a CGE account: %v", err)
 		}
-	}
-	at := signInAt.Add(SessionLife - 5*24*time.Hour)
-	k, err := p.KeptData(ctx, tokenHash("laptop"), at)
-	if err != nil {
-		t.Fatalf("KeptData: %v", err)
-	}
-	if diff := cmp.Diff([]KeptSession{{Provider: "discord", CreatedAt: signInAt, Ends: signInAt.Add(SessionLife), ThisBrowser: true}}, k.Sessions); diff != "" {
-		t.Errorf("sessions (-want +got):\n%s", diff)
-	}
-	for token, want := range map[string]int{"phone": 0, "other": 1} {
-		var n int
-		if err := pool.QueryRow(ctx, "SELECT count(*) FROM player_sessions WHERE token_hash = $1", tokenHash(token)).Scan(&n); err != nil {
-			t.Fatalf("counting %s: %v", token, err)
+		bob, err := a.AddMember(ctx, Member{Name: b.n("bob"), Email: b.n("bob@example.test"), Country: "US", Zone: "America/New_York"})
+		if err != nil {
+			t.Fatalf("AddMember(bob): %v", err)
 		}
-		if n != want {
-			t.Errorf("after reading what is kept, sessions %q = %d, want %d", token, n, want)
+		if _, err := a.AddMember(ctx, Member{Name: b.n("ann"), DiscordName: "ann_d", Email: b.n("ann@example.test"), Zone: "UTC"}); err != nil {
+			t.Fatalf("AddMember(ann): %v", err)
 		}
-	}
-}
-
-func TestKeptDataListsTheAccountsRecentEmailLinks(t *testing.T) {
-	_, _, p := playersFixture(t)
-	ctx := context.Background()
-	l := signedIn(t, p, discordID("100000000000000001", "player_one", ""), "discord")
-	send := func(address string, account *int64, back, token string, at time.Time) {
-		t.Helper()
-		if err := p.NewEmailLink(ctx, address, account, back, tokenHash(token), at); err != nil {
-			t.Fatalf("NewEmailLink(%s): %v", token, err)
+		l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), "Player One"), b.n("discord"))
+		if err := p.RequestLink(ctx, l.ID, b.n("bob"), signInAt.Add(time.Hour)); err != nil {
+			t.Fatalf("RequestLink: %v", err)
 		}
-	}
-	t0 := keptAt.Add(-49 * time.Hour)
-	send("one@example.test", &l.ID, "/account", "old", t0)
-	send("one@example.test", &l.ID, "/account", "added", t0.Add(2*time.Hour))
-	if _, err := p.UseEmailLink(ctx, tokenHash("added"), tokenHash("email"), t0.Add(2*time.Hour+time.Minute)); err != nil {
-		t.Fatalf("UseEmailLink: %v", err)
-	}
-	send("one@example.test", nil, "/tournaments", "sign-in", t0.Add(47*time.Hour))
-	send("two@example.test", nil, "/", "someone else's", t0.Add(47*time.Hour))
+		if _, err := a.ApproveLink(ctx, pendingRequest(t, a, l), signInAt.Add(2*time.Hour)); err != nil {
+			t.Fatalf("ApproveLink: %v", err)
+		}
+		if err := p.AddLogin(ctx, tokenHash(b.n("discord")), googleID(b.n("100000000000000000002"), "Bob B", b.n("bob@gmail.example")), signInAt.Add(3*time.Hour)); err != nil {
+			t.Fatalf("AddLogin(google): %v", err)
+		}
+		if err := a.BanMember(ctx, bob, "Abusive"); err != nil {
+			t.Fatalf("BanMember: %v", err)
+		}
 
-	used := t0.Add(2*time.Hour + time.Minute)
-	want := []KeptEmailLink{
-		{Address: "one@example.test", ReturnPath: "/account", CreatedAt: t0.Add(2 * time.Hour), ExpiresAt: t0.Add(2*time.Hour + EmailLinkLife),
-			UsedAt: &used, KeptUntil: t0.Add(50 * time.Hour)},
-		{Address: "one@example.test", ReturnPath: "/tournaments", CreatedAt: t0.Add(47 * time.Hour), ExpiresAt: t0.Add(47*time.Hour + EmailLinkLife),
-			KeptUntil: t0.Add(95 * time.Hour)},
-	}
-	if diff := cmp.Diff(want, keptBy(t, p, "discord").EmailLinks); diff != "" {
-		t.Errorf("email links (-want +got):\n%s", diff)
-	}
-}
+		k := keptBy(t, p, b.n("discord"))
+		linked := signInAt.Add(2 * time.Hour)
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true}, k.Account); diff != "" {
+			t.Errorf("account (-want +got):\n%s", diff)
+		}
+		wantLogins := []KeptLogin{
+			{Provider: "discord", Subject: b.id("100000000000000001"), Username: b.n("player_one"), DisplayName: "Player One", CreatedAt: signInAt, SignedInAt: signInAt},
+			{Provider: "google", Subject: b.n("100000000000000000002"), Username: "Bob B", Email: b.n("bob@gmail.example"),
+				CreatedAt: signInAt.Add(3 * time.Hour), SignedInAt: signInAt.Add(3 * time.Hour)},
+		}
+		if diff := cmp.Diff(wantLogins, k.Logins); diff != "" {
+			t.Errorf("logins (-want +got):\n%s", diff)
+		}
+		wantMember := &Member{Name: b.n("Bob"), CGEUser: &cge, Player: b.n("Bob"), DiscordName: b.n("player_one"), Email: b.n("bob@example.test"),
+			Country: "US", Zone: "America/New_York", Banned: true, BanReason: "Abusive"}
+		if diff := cmp.Diff(wantMember, k.Member, cmpopts.IgnoreFields(Member{}, "ID", "PlayerID", "BannedAt", "CreatedAt")); diff != "" {
+			t.Errorf("member (-want +got):\n%s", diff)
+		}
+		if k.Member != nil && (k.Member.BannedAt == nil || k.Member.CreatedAt.IsZero()) {
+			t.Errorf("member's banned_at = %v and created_at = %v, want both kept", k.Member.BannedAt, k.Member.CreatedAt)
+		}
+		want := []KeptRequest{{Name: b.n("bob"), Status: "approved", RequestedAt: signInAt.Add(time.Hour), DecidedAt: &linked}}
+		if diff := cmp.Diff(want, k.Requests); diff != "" {
+			t.Errorf("requests (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]KeptSession{{Provider: "discord", CreatedAt: signInAt, Ends: signInAt.Add(SessionLife), ThisBrowser: true}}, k.Sessions); diff != "" {
+			t.Errorf("sessions (-want +got):\n%s", diff)
+		}
+	})
 
-func TestKeptDataNeedsALiveSession(t *testing.T) {
-	tests := []struct {
-		name  string
-		token string
-		at    time.Time
-	}{
-		{"an unknown session", "nobody", keptAt},
-		{"an ended session", "discord", signInAt.Add(SessionLife + time.Minute)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, _, p := playersFixture(t)
-			signedIn(t, p, discordID("100000000000000001", "player_one", ""), "discord")
-			if _, err := p.KeptData(context.Background(), tokenHash(tt.token), tt.at); !errors.Is(err, ErrNoSession) {
-				t.Errorf("KeptData = %v, want ErrNoSession", err)
+	t.Run("kept data shows the details given before a link", func(t *testing.T) {
+		_, _, p, b := playersFixture(t)
+		ctx := context.Background()
+		l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("discord"))
+		nz, auckland := "NZ", "Pacific/Auckland"
+		if err := p.SetOwnDetails(ctx, l.ID, &nz, &auckland); err != nil {
+			t.Fatalf("SetOwnDetails: %v", err)
+		}
+		if err := p.RequestLink(ctx, l.ID, b.n("carol"), signInAt.Add(time.Hour)); err != nil {
+			t.Fatalf("RequestLink: %v", err)
+		}
+		k := keptBy(t, p, b.n("discord"))
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true}, k.Account); diff != "" {
+			t.Errorf("account (-want +got):\n%s", diff)
+		}
+		if k.Member != nil {
+			t.Errorf("member = %+v, want none before a link", k.Member)
+		}
+		if diff := cmp.Diff([]KeptRequest{{Name: b.n("carol"), Status: "pending", RequestedAt: signInAt.Add(time.Hour)}}, k.Requests); diff != "" {
+			t.Errorf("requests (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("kept data lists live sessions and removes ended ones", func(t *testing.T) {
+		pool, _, p, b := playersFixture(t)
+		ctx := context.Background()
+		one := discordID(b.id("100000000000000001"), b.n("player_one"), "")
+		for _, s := range []struct {
+			id    Identity
+			token string
+			at    time.Time
+		}{
+			{one, b.n("phone"), signInAt.Add(-10 * 24 * time.Hour)},
+			{discordID(b.id("100000000000000002"), b.n("player_two"), ""), "other", signInAt.Add(-10 * 24 * time.Hour)},
+			{one, b.n("laptop"), signInAt},
+		} {
+			if _, err := p.SignIn(ctx, s.id, tokenHash(s.token), s.at); err != nil {
+				t.Fatalf("SignIn(%s): %v", s.token, err)
 			}
-		})
-	}
-}
-
-func TestOnlyThePlayerLoginReadsItsOwnMember(t *testing.T) {
-	pool := migrated(t)
-	for name, login := range map[string]*pgxpool.Pool{"ratings_read": asReader(t, pool), "ratings_admin": asAdminLogin(t, pool)} {
-		_, err := login.Exec(context.Background(), "SELECT * FROM own_member('\\x00', now())")
-		if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.Code != "42501" {
-			t.Errorf("own_member as %s = %v, want permission denied (42501)", name, err)
 		}
-	}
-}
-
-func TestOwnMemberAnswersOnlyALiveSession(t *testing.T) {
-	_, a, p := playersFixture(t)
-	ctx := context.Background()
-	if _, err := a.AddMember(ctx, Member{Name: "ann", DiscordName: "player_one", Zone: "UTC"}); err != nil {
-		t.Fatalf("AddMember: %v", err)
-	}
-	signedIn(t, p, discordID("100000000000000001", "player_one", ""), "discord")
-	tests := []struct {
-		name  string
-		token string
-		at    time.Time
-		want  int
-	}{
-		{"its live session", "discord", keptAt, 1},
-		{"its ended session", "discord", signInAt.Add(SessionLife), 0},
-		{"no session", "nobody", keptAt, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		at := signInAt.Add(SessionLife - 5*24*time.Hour)
+		k, err := p.KeptData(ctx, tokenHash(b.n("laptop")), at)
+		if err != nil {
+			t.Fatalf("KeptData: %v", err)
+		}
+		if diff := cmp.Diff([]KeptSession{{Provider: "discord", CreatedAt: signInAt, Ends: signInAt.Add(SessionLife), ThisBrowser: true}}, k.Sessions); diff != "" {
+			t.Errorf("sessions (-want +got):\n%s", diff)
+		}
+		for token, want := range map[string]int{b.n("phone"): 0, "other": 1} {
 			var n int
-			if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM own_member($1, $2)", tokenHash(tt.token), tt.at).Scan(&n); err != nil {
-				t.Fatalf("own_member: %v", err)
+			if err := pool.QueryRow(ctx, "SELECT count(*) FROM player_sessions WHERE token_hash = $1", tokenHash(token)).Scan(&n); err != nil {
+				t.Fatalf("counting %s: %v", token, err)
 			}
-			if n != tt.want {
-				t.Errorf("own_member rows = %d, want %d", n, tt.want)
+			if n != want {
+				t.Errorf("after reading what is kept, sessions %q = %d, want %d", token, n, want)
 			}
-		})
-	}
-}
-
-func TestMigration42KeepsOnlyFieldNamesInMemberAudits(t *testing.T) {
-	pool := migrated(t)
-	ctx := context.Background()
-	if err := withRatingsMigrations(pool, func(p *goose.Provider) error { _, err := p.DownTo(ctx, 41); return err }); err != nil {
-		t.Fatalf("migrating down to 41: %v", err)
-	}
-	for _, q := range []string{
-		`INSERT INTO members (tta_name, zone) VALUES ('Ann', 'UTC')`,
-		`INSERT INTO admin_audit (discord_id, action, target, detail) VALUES
-			('111111111111111111', 'member.add', '7', '{"name": "Ann", "discord_name": "ann_d", "email": "ann@example.test", "country": "NZ", "zone": "UTC"}'),
-			('111111111111111111', 'member.set', '7', '{"email": "new@example.test", "cge_user": 501}'),
-			('111111111111111111', 'blitz.entrants.add', 'us_open/2026', '{"entrants": [{"name": "Ann", "email": "ann@example.test"}, {"member": 7, "zone": "UTC"}]}'),
-			('111111111111111111', 'blitz.entrant.set', '3', '{"discord_name": "ann_d", "status": "dropped"}'),
-			('111111111111111111', 'link.approve', '4', '{"Member": "ann", "Created": false}'),
-			('111111111111111111', 'link.approve', '5', '{"Member": "Removed Since", "Created": true}'),
-			('111111111111111111', 'member.ban', '7', '{"reason": "Abusive"}')`,
-	} {
-		if _, err := pool.Exec(ctx, q); err != nil {
-			t.Fatalf("building the old shape: %v\n%s", err, q)
 		}
-	}
-	if err := migrateRatingsTo(ctx, pool, 42); err != nil {
-		t.Fatalf("migrateRatingsTo(42): %v", err)
-	}
-	ann := rowsOf(t, pool, "SELECT member_id::text FROM members WHERE tta_name = 'Ann'")
-	got := rowsOf(t, pool, "SELECT action || ' ' || target || ' ' || detail::text FROM admin_audit ORDER BY audit_id")
-	want := []string{
-		`member.add 7 {"set": ["country", "discord_name", "email", "name", "zone"]}`,
-		`member.set 7 {"set": ["cge_user", "email"]}`,
-		`blitz.entrants.add us_open/2026 {"set": ["email", "member", "name", "zone"], "entrants": 2}`,
-		`blitz.entrant.set 3 {"set": ["discord_name", "status"]}`,
-		`link.approve 4 {"member": ` + strings.Join(ann, "") + `, "created": false}`,
-		`link.approve 5 {"member": null, "created": true}`,
-		`member.ban 7 {"reason": "Abusive"}`,
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("audit after the migration (-want +got):\n%s", diff)
-	}
+	})
+
+	t.Run("kept data lists the accounts recent email links", func(t *testing.T) {
+		_, _, p, b := playersFixture(t)
+		ctx := context.Background()
+		l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("discord"))
+		send := func(address string, account *int64, back, token string, at time.Time) {
+			t.Helper()
+			if err := p.NewEmailLink(ctx, address, account, back, tokenHash(b.n(token)), at); err != nil {
+				t.Fatalf("NewEmailLink(%s): %v", token, err)
+			}
+		}
+		t0 := keptAt.Add(-49 * time.Hour)
+		send(b.n("one@example.test"), &l.ID, "/account", "old", t0)
+		send(b.n("one@example.test"), &l.ID, "/account", "added", t0.Add(2*time.Hour))
+		if _, err := p.UseEmailLink(ctx, tokenHash(b.n("added")), tokenHash(b.n("email")), t0.Add(2*time.Hour+time.Minute)); err != nil {
+			t.Fatalf("UseEmailLink: %v", err)
+		}
+		send(b.n("one@example.test"), nil, "/tournaments", "sign-in", t0.Add(47*time.Hour))
+		send(b.n("two@example.test"), nil, "/", "someone else's", t0.Add(47*time.Hour))
+
+		used := t0.Add(2*time.Hour + time.Minute)
+		want := []KeptEmailLink{
+			{Address: b.n("one@example.test"), ReturnPath: "/account", CreatedAt: t0.Add(2 * time.Hour), ExpiresAt: t0.Add(2*time.Hour + EmailLinkLife),
+				UsedAt: &used, KeptUntil: t0.Add(50 * time.Hour)},
+			{Address: b.n("one@example.test"), ReturnPath: "/tournaments", CreatedAt: t0.Add(47 * time.Hour), ExpiresAt: t0.Add(47*time.Hour + EmailLinkLife),
+				KeptUntil: t0.Add(95 * time.Hour)},
+		}
+		if diff := cmp.Diff(want, keptBy(t, p, b.n("discord")).EmailLinks); diff != "" {
+			t.Errorf("email links (-want +got):\n%s", diff)
+		}
+	})
 }

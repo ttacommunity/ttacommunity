@@ -6,4 +6,7 @@ from tta_ratings_engine.data.db import DictConnection, require_running
 def derive_catalogue(*, conn: DictConnection, run_id: int) -> None:
     """Records the run's catalogue spans, counted by the database's derive_catalogue_spans. Raises RunNotRunning."""
     require_running(conn, run_id)
-    conn.execute("SELECT derive_catalogue_spans(%s)", (run_id,))
+    # A step taken again replaces its run's rows.
+    with conn.transaction():
+        conn.execute("DELETE FROM catalogue_spans WHERE run_id = %s", (run_id,))
+        conn.execute("SELECT derive_catalogue_spans(%s)", (run_id,))

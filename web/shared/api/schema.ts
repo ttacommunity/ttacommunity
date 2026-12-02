@@ -8801,7 +8801,7 @@ export interface operations {
     getCurrentRun: {
         parameters: {
             query?: {
-                /** @description The ranking track to read (community, superblitz, pulse, community_superblitz). Defaults to community. */
+                /** @description The ranking track to read (community, superblitz, pulse, community_superblitz). Defaults to community. An unknown one is a 404; one with no run published yet a 503. */
                 ranking?: string;
             };
             header?: never;
@@ -8820,6 +8820,7 @@ export interface operations {
                     "application/json": components["schemas"]["Run"];
                 };
             };
+            404: components["responses"]["NotFound"];
             503: components["responses"]["NoPublishedRun"];
         };
     };

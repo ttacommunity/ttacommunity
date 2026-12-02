@@ -10,6 +10,7 @@ stage, a cup's round, the Eiffel Tower's floor.
 
 import re
 from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -266,137 +267,81 @@ def scored(kind, lines, table):
     raise ValueError(f"unknown kind {kind!r}")
 
 
-def derive_community(*, conn: DictConnection, run_id: int) -> None:
-    """Replaces the run's community event points, for every season of a tournament in the leaderboard.
+@dataclass
+class Facts:
+    """Everything derive_community reads: the organisers' points tables by (tournament, edition); each season that
+    counts, with its lines (CGE's standings, else the run's own); each series' sheet code; the latest played game's
+    date; each season's recorded quarter and its last game's date; the ladders' rules and rounds (_ladder_rounds);
+    and the organisers' sheet points by edition."""
 
-    In one committed transaction. Raises RunNotRunning unless the run is running, CommunitySeasonUndated for a
-    season with nothing to date it by, and CommunityCodeMissing for a series without its sheet code.
-    """
-    with conn.transaction():
-        require_running(conn, run_id)
-        points: defaultdict[tuple[str, Any], dict[tuple[str, Any], Any]] = defaultdict(
-            dict
-        )
+    points: dict[tuple[str, Any], dict[tuple[str, Any], Any]] = field(
+        default_factory=dict
+    )
+    seasons: list[dict] = field(default_factory=list)
+    codes: dict[str, str] = field(default_factory=dict)
+    latest: date | None = None
+    quarters: dict[tuple, tuple] = field(default_factory=dict)
+    finished: dict[tuple, date] = field(default_factory=dict)
+    ladders: dict[str, tuple] = field(default_factory=dict)
+    sheet: dict[str, dict] = field(default_factory=dict)
+
+
+def _load_facts(conn: DictConnection, run_id: int) -> Facts:
+    """Reads everything derive_community reads (Facts); run_id's own standings stand in for a league season CGE's
+    tables lack."""
+    points: defaultdict[tuple[str, Any], dict[tuple[str, Any], Any]] = defaultdict(dict)
+    for r in conn.execute(
+        "SELECT tournament, from_edition, group_name, place, points FROM community_points"
+    ):
+        points[(r["tournament"], r["from_edition"])][(r["group_name"], r["place"])] = r[
+            "points"
+        ]
+    # A CGE account's player is the one most of its seats are, else the one it is linked to.
+    player_of = {
+        r["cge_user"]: Player(r["name"], r["player_id"])
         for r in conn.execute(
-            "SELECT tournament, from_edition, group_name, place, points FROM community_points"
-        ):
-            points[(r["tournament"], r["from_edition"])][
-                (r["group_name"], r["place"])
-            ] = r["points"]
-        # A CGE account's player is the one most of its seats are, else the one it is linked to.
-        player_of = {
-            r["cge_user"]: Player(r["name"], r["player_id"])
+            "SELECT DISTINCT ON (s.cge_user) s.cge_user, s.player_id, p.name FROM seats s "
+            "JOIN players p USING (player_id) WHERE s.cge_user IS NOT NULL "
+            "GROUP BY s.cge_user, s.player_id, p.name ORDER BY s.cge_user, count(*) DESC, p.name"
+        )
+    }
+    seasons = conn.execute(
+        # A series' community_scoring says how its places score; a cup is one CGE tournament a season, the
+        # others hold every season in one.
+        """SELECT t.slug, t.community_scoring AS scoring, t.kind = 'cup' AS cup, s.label, s.tournament_id AS season_id, q.year,
+                  (SELECT extract(year FROM max(m.date))::int FROM game_lines m
+                   WHERE m.tournament_id = s.tournament_id) AS finished
+           FROM tournaments s JOIN series t USING (series_id)
+           LEFT JOIN community_quarters q ON q.tournament = t.slug AND q.season = s.label
+           WHERE t.in_community_leaderboard AND s.in_community AND t.community_scoring IS NOT NULL"""
+    ).fetchall()
+    for s in seasons:
+        s["lines"] = [
+            {"stage": r["cge_season"], "group": r["group_name"], "place": r["place"] or r["row_number"],
+             "player": player_of.get(r["cge_user"], Player(r["name"], r["player_id"])), "points": r["points"]}
             for r in conn.execute(
-                "SELECT DISTINCT ON (s.cge_user) s.cge_user, s.player_id, p.name FROM seats s "
-                "JOIN players p USING (player_id) WHERE s.cge_user IS NOT NULL "
-                "GROUP BY s.cge_user, s.player_id, p.name ORDER BY s.cge_user, count(*) DESC, p.name"
+                # A cup's season is every stage of its CGE tournament; the others', their linked stages.
+                """SELECT c.cge_season, c.group_name, c.place, c.row_number, c.cge_user, a.player_id, p.name, c.points
+                   FROM cge_standings c JOIN player_accounts a USING (cge_user) JOIN players p ON p.player_id = a.player_id
+                   WHERE c.games > 0 AND EXISTS (
+                     SELECT 1 FROM stages x WHERE x.tournament_id = %s
+                     AND x.cge_tournament = c.cge_tournament AND (%s OR x.cge_stage_number = c.cge_season))""",
+                (s["season_id"], s["cup"]),
             )
-        }
-        seasons = conn.execute(
-            # A series' community_scoring says how its places score; a cup is one CGE tournament a season, the
-            # others hold every season in one.
-            """SELECT t.slug, t.community_scoring AS scoring, t.kind = 'cup' AS cup, s.label, s.tournament_id AS season_id, q.year,
-                      (SELECT extract(year FROM max(m.date))::int FROM game_lines m
-                       WHERE m.tournament_id = s.tournament_id) AS finished
-               FROM tournaments s JOIN series t USING (series_id)
-               LEFT JOIN community_quarters q ON q.tournament = t.slug AND q.season = s.label
-               WHERE t.in_community_leaderboard AND s.in_community AND t.community_scoring IS NOT NULL"""
-        ).fetchall()
-        rows = []
-        for s in seasons:
-            lines = [
-                {"stage": r["cge_season"], "group": r["group_name"], "place": r["place"] or r["row_number"],
-                 "player": player_of.get(r["cge_user"], Player(r["name"], r["player_id"])), "points": r["points"]}
+        ]  # fmt: skip
+        if not s["lines"] and s["scoring"] == "league" and s["label"].isdigit():
+            s["lines"] = [
+                {"stage": 0, "group": r["division"], "place": r["place"], "player": Player(r["name"], r["player_id"])}
                 for r in conn.execute(
-                    # A cup's season is every stage of its CGE tournament; the others', their linked stages.
-                    """SELECT c.cge_season, c.group_name, c.place, c.row_number, c.cge_user, a.player_id, p.name, c.points
-                       FROM cge_standings c JOIN player_accounts a USING (cge_user) JOIN players p ON p.player_id = a.player_id
-                       WHERE c.games > 0 AND EXISTS (
-                         SELECT 1 FROM stages x WHERE x.tournament_id = %s
-                         AND x.cge_tournament = c.cge_tournament AND (%s OR x.cge_stage_number = c.cge_season))""",
-                    (s["season_id"], s["cup"]),
+                    "SELECT t.division, t.place, t.player_id, p.name FROM tournament_standings t "
+                    "JOIN players p USING (player_id) WHERE t.run_id = %s AND t.series = %s AND t.season = %s",
+                    (run_id, s["slug"], int(s["label"])),
                 )
             ]  # fmt: skip
-            if not lines and s["scoring"] == "league" and s["label"].isdigit():
-                lines = [
-                    {"stage": 0, "group": r["division"], "place": r["place"], "player": Player(r["name"], r["player_id"])}
-                    for r in conn.execute(
-                        "SELECT t.division, t.place, t.player_id, p.name FROM tournament_standings t "
-                        "JOIN players p USING (player_id) WHERE t.run_id = %s AND t.series = %s AND t.season = %s",
-                        (run_id, s["slug"], int(s["label"])),
-                    )
-                ]  # fmt: skip
-            if not lines:
-                continue
-            edition = s["year"] or s["finished"]
-            if edition is None:
-                raise CommunitySeasonUndated(
-                    f"{s['slug']} season {s['label']} has CGE standings but no quarter and no games"
-                )
-            table = table_for(points, s["slug"], edition)
-            for player, pts in scored(s["scoring"], lines, table).items():
-                rows.append((run_id, s["slug"], s["label"], player, pts))
-        _rank_editions(conn, run_id, rows, points)
-        conn.execute("DELETE FROM community_event_points WHERE run_id = %s", (run_id,))
-        with conn.cursor() as cur:
-            cur.executemany(
-                "INSERT INTO community_event_points (run_id, tournament, season, player_id, points) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                [(*r[:3], r[3].id, r[4]) for r in rows],
-            )
-
-
-def _rank_editions(conn, run_id, rows, points):
-    """Replaces the run's editions: each player's events in each, their best eight, and the ranking.
-
-    rows are the run's computed event points. An event the engine does not
-    compute takes the organisers' sheet points, in the editions the sheet has.
-    """
-    codes = series_codes(conn)
-    latest = conn.execute(
+    played = conn.execute(
         "SELECT max(date) AS d FROM games WHERE state = 'played'"
-    ).fetchone()["d"]
-    events = _quarter_events(conn, rows, codes)
-    ladders = _ladder_rounds(conn)
-    firsts = list(events) + [
-        (d.year, (d.month - 1) // 3 + 1)
-        for _, _, rounds in ladders.values()
-        for _, d, _, _ in rounds
-    ]
-    if not firsts or latest is None:
-        conn.execute(
-            "DELETE FROM community_edition_points WHERE run_id = %s", (run_id,)
-        )
-        conn.execute("DELETE FROM community_rankings WHERE run_id = %s", (run_id,))
-        return
-    sheet = _sheet_scores(conn)
-    point_rows, rank_rows = [], []
-    for edition, in_it in editions(min(firsts), latest).items():
-        p_rows, r_rows = _edition_rows(
-            run_id, edition, in_it, events, ladders, points, codes, sheet
-        )
-        point_rows += p_rows
-        rank_rows += r_rows
-    conn.execute("DELETE FROM community_edition_points WHERE run_id = %s", (run_id,))
-    conn.execute("DELETE FROM community_rankings WHERE run_id = %s", (run_id,))
-    with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO community_edition_points (run_id, edition, player_id, event, points, source, counted) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            [(*r[:2], r[2].id, *r[3:]) for r in point_rows],
-        )
-        cur.executemany(
-            "INSERT INTO community_rankings (run_id, edition, rank, player_id, points, events) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
-            [(*r[:3], r[3].id, *r[4:]) for r in rank_rows],
-        )
-
-
-def _quarter_events(conn, rows, codes):
-    """Returns each quarter's event points, {(year, quarter): {(player, event code): points}}.
-
-    A season counts in its recorded quarter, else the one it finished in.
-    """
+    ).fetchall()
+    latest = played[0]["d"]
     quarters = {
         (r["tournament"], r["season"]): (r["year"], r["quarter"])
         for r in conn.execute(
@@ -410,6 +355,92 @@ def _quarter_events(conn, rows, codes):
             "JOIN tournaments s ON s.tournament_id = m.tournament_id JOIN series t ON t.series_id = m.series_id GROUP BY 1, 2"
         )
     }
+    return Facts(
+        points, seasons, series_codes(conn), latest, quarters, finished,
+        _ladder_rounds(conn), _sheet_scores(conn),
+    )  # fmt: skip
+
+
+def community_points(facts: Facts, run_id: int) -> tuple[list, list, list]:
+    """Returns the rows the facts give run_id: each season's event points, then each edition's points (each
+    player's events in it, their best eight counted) and its ranking. Reads nothing else.
+
+    An event the engine does not compute takes the organisers' sheet points, in the editions the sheet has. Raises
+    CommunitySeasonUndated for a season with nothing to date it by, and CommunityCodeMissing for a series without
+    its sheet code.
+    """
+    rows = []
+    for s in facts.seasons:
+        if not s["lines"]:
+            continue
+        edition = s["year"] or s["finished"]
+        if edition is None:
+            raise CommunitySeasonUndated(
+                f"{s['slug']} season {s['label']} has CGE standings but no quarter and no games"
+            )
+        table = table_for(facts.points, s["slug"], edition)
+        for player, pts in scored(s["scoring"], s["lines"], table).items():
+            rows.append((run_id, s["slug"], s["label"], player, pts))
+    events = _quarter_events(rows, facts.codes, facts.quarters, facts.finished)
+    firsts = list(events) + [
+        (d.year, (d.month - 1) // 3 + 1)
+        for _, _, rounds in facts.ladders.values()
+        for _, d, _, _ in rounds
+    ]
+    point_rows: list[tuple] = []
+    rank_rows: list[tuple] = []
+    if not firsts or facts.latest is None:
+        return rows, point_rows, rank_rows
+    for edition, in_it in editions(min(firsts), facts.latest).items():
+        p_rows, r_rows = _edition_rows(
+            run_id, edition, in_it, events, facts.ladders, facts.points, facts.codes, facts.sheet
+        )  # fmt: skip
+        point_rows += p_rows
+        rank_rows += r_rows
+    return rows, point_rows, rank_rows
+
+
+def derive_community(*, conn: DictConnection, run_id: int) -> None:
+    """Replaces the run's community event points, for every season of a tournament in the leaderboard, and its
+    editions' points and rankings.
+
+    In one committed transaction. Raises RunNotRunning unless the run is running, CommunitySeasonUndated for a
+    season with nothing to date it by, and CommunityCodeMissing for a series without its sheet code.
+    """
+    with conn.transaction():
+        require_running(conn, run_id)
+        rows, point_rows, rank_rows = community_points(
+            _load_facts(conn, run_id), run_id
+        )
+        conn.execute(
+            "DELETE FROM community_edition_points WHERE run_id = %s", (run_id,)
+        )
+        conn.execute("DELETE FROM community_rankings WHERE run_id = %s", (run_id,))
+        conn.execute("DELETE FROM community_event_points WHERE run_id = %s", (run_id,))
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO community_edition_points (run_id, edition, player_id, event, points, source, counted) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [(*r[:2], r[2].id, *r[3:]) for r in point_rows],
+            )
+            cur.executemany(
+                "INSERT INTO community_rankings (run_id, edition, rank, player_id, points, events) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                [(*r[:3], r[3].id, *r[4:]) for r in rank_rows],
+            )
+            cur.executemany(
+                "INSERT INTO community_event_points (run_id, tournament, season, player_id, points) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                [(*r[:3], r[3].id, r[4]) for r in rows],
+            )
+
+
+def _quarter_events(rows, codes, quarters, finished):
+    """Returns each quarter's event points, {(year, quarter): {(player, event code): points}}, from the seasons'
+    event point rows, their recorded quarters and their last games' dates.
+
+    A season counts in its recorded quarter, else the one it finished in.
+    """
     events = defaultdict(dict)  # (year, quarter) -> {(player, code): points}
     chosen = defaultdict(
         dict

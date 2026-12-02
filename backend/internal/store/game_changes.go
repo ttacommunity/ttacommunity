@@ -253,23 +253,7 @@ func (a *AdminStore) changeGames(ctx context.Context, change func(pgx.Tx) (int64
 	if !errors.As(err, &pg) {
 		return id, err // nil, or one of the store's errors
 	}
-	switch {
-	case pg.Code == "P0002":
-		return 0, ErrNoGameChange
-	case pg.Code == "55006":
-		return 0, ErrAddedGameLoaded
-	case pg.ConstraintName == "game_changes_game_id_fkey":
-		return 0, ErrChangedSince
-	case pg.ConstraintName == "games_share_code_key":
-		return 0, ErrCodeHeld
-	case pg.ConstraintName == "games_group_number":
-		return 0, ErrNumberHeld
-	case pg.ConstraintName == "game_changes_game_id_key":
-		return 0, ErrGameChanged
-	case pg.Code == "23514":
-		return 0, ErrBadGameEntry
-	}
-	return 0, fmt.Errorf("changing games: %w", err)
+	return 0, gameChangeRefusal(err)
 }
 
 // gameToChange returns the game's state, locking it, and refuses one already removed or replaced.
@@ -281,8 +265,9 @@ func gameToChange(ctx context.Context, tx pgx.Tx, game int64) (string, error) {
 		return "", ErrNoGame
 	case err != nil:
 		return "", err
-	case state == "removed" || state == "replaced":
-		return "", ErrGameChanged
+	}
+	if err := changeableState(state); err != nil {
+		return "", err
 	}
 	return state, nil
 }
@@ -310,9 +295,9 @@ func addedPrefix(ctx context.Context, tx pgx.Tx, group int64) (string, error) {
 // insertGame adds the entry as a played game, named name, in the group with the game number, its players members
 // of the group, and returns its id.
 func insertGame(ctx context.Context, tx pgx.Tx, g GameEntry, name string, group *int64, number *int) (int64, error) {
-	code := strings.TrimSpace(g.Code)
-	if code == "" || g.Date.IsZero() || len(g.Seats) < 2 {
-		return 0, ErrBadGameEntry
+	code, err := checkGameEntry(g)
+	if err != nil {
+		return 0, err
 	}
 	players := make([]int64, len(g.Seats))
 	for i, s := range g.Seats {
@@ -323,10 +308,8 @@ func insertGame(ctx context.Context, tx pgx.Tx, g GameEntry, name string, group 
 		if err != nil {
 			return 0, err
 		}
-		for _, p := range players[:i] {
-			if p == players[i] {
-				return 0, ErrBadGameEntry
-			}
+		if repeatsAPlayer(players[:i+1]) {
+			return 0, ErrBadGameEntry
 		}
 	}
 	var batch, game int64
@@ -356,9 +339,9 @@ func insertGame(ctx context.Context, tx pgx.Tx, g GameEntry, name string, group 
 
 // insertChange records a change, with the id given (nil for the next, as an edit keeps its own), and returns its id.
 func insertChange(ctx context.Context, tx pgx.Tx, id *int64, action string, game *int64, earlier *string, added *int64, reason string) (int64, error) {
-	reason = strings.TrimSpace(reason)
-	if reason == "" || utf8.RuneCountInString(reason) > 1000 {
-		return 0, ErrBadGameEntry
+	reason, err := checkChangeReason(reason)
+	if err != nil {
+		return 0, err
 	}
 	var out int64
 	if id == nil {
@@ -366,7 +349,7 @@ func insertChange(ctx context.Context, tx pgx.Tx, id *int64, action string, game
 			VALUES ($1, $2, $3, $4, $5) RETURNING change_id`, action, game, earlier, added, reason).Scan(&out)
 		return out, err
 	}
-	err := tx.QueryRow(ctx, `INSERT INTO game_changes (change_id, action, game_id, earlier_state, added_game_id, reason)
+	err = tx.QueryRow(ctx, `INSERT INTO game_changes (change_id, action, game_id, earlier_state, added_game_id, reason)
 		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6) RETURNING change_id`, *id, action, game, earlier, added, reason).Scan(&out)
 	return out, err
 }
@@ -379,4 +362,67 @@ func addedInAdmin(column string) string {
 // changedInAdmin is SQL true when a change in admin names the game in column: added, removed or replaced.
 func changedInAdmin(column string) string {
 	return "EXISTS (SELECT FROM game_changes c WHERE " + column + " IN (c.game_id, c.added_game_id))"
+}
+
+// gameChangeRefusal turns the database's refusal of a game change into the store's error for it; any other
+// database error is wrapped, and an error that is not the database's is kept as it is.
+func gameChangeRefusal(err error) error {
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		return err
+	}
+	switch {
+	case pg.Code == "P0002":
+		return ErrNoGameChange
+	case pg.Code == "55006":
+		return ErrAddedGameLoaded
+	case pg.ConstraintName == "game_changes_game_id_fkey":
+		return ErrChangedSince
+	case pg.ConstraintName == "games_share_code_key":
+		return ErrCodeHeld
+	case pg.ConstraintName == "games_group_number":
+		return ErrNumberHeld
+	case pg.ConstraintName == "game_changes_game_id_key":
+		return ErrGameChanged
+	case pg.Code == "23514":
+		return ErrBadGameEntry
+	}
+	return fmt.Errorf("changing games: %w", err)
+}
+
+// changeableState refuses changing a game already removed or replaced.
+func changeableState(state string) error {
+	if state == "removed" || state == "replaced" {
+		return ErrGameChanged
+	}
+	return nil
+}
+
+// checkGameEntry returns a game entry's code trimmed, or ErrBadGameEntry for one without a code, a date or two seats.
+func checkGameEntry(g GameEntry) (string, error) {
+	code := strings.TrimSpace(g.Code)
+	if code == "" || g.Date.IsZero() || len(g.Seats) < 2 {
+		return "", ErrBadGameEntry
+	}
+	return code, nil
+}
+
+// repeatsAPlayer reports whether the last of players is one before it.
+func repeatsAPlayer(players []int64) bool {
+	last := len(players) - 1
+	for _, p := range players[:max(last, 0)] {
+		if p == players[last] {
+			return true
+		}
+	}
+	return false
+}
+
+// checkChangeReason returns a change's reason trimmed, or ErrBadGameEntry for none or one over 1,000 characters.
+func checkChangeReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > 1000 {
+		return "", ErrBadGameEntry
+	}
+	return reason, nil
 }

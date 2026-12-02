@@ -261,112 +261,15 @@ def test_only_a_calibrated_player_drifts_in_a_month_away(retro, want_drift):
     assert (model.ratings["Ann"].rd > before.rd) == want_drift
 
 
-# End to end, on Postgres: a small synthetic season through the calculator.
+# The models on pairs passed in, then what the run stores.
 
 from datetime import date
 
-from tta_ratings_engine.data.db import RunNotRunning
-from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.models.glicko2.calculator import (
     compute_glicko2_ratings,
     model_name,
+    rate_pairs,
 )
-
-
-def season(add_match):
-    for month in (1, 2, 3):
-        add_match(("Alice", 100), ("Bob", 50), day=date(2024, month, 5))
-        add_match(("Alice", 100), ("Carol", 50), day=date(2024, month, 12))
-        add_match(("Bob", 70), ("Carol", 70), day=date(2024, month, 19))
-    add_match(("Alice", 10), ("Bob", 20), ("Dave", 30), day=date(2024, 3, 25))
-
-
-def ratings(conn, run_id, model_type, player_count):
-    return conn.execute(
-        "SELECT name AS player, rank, wins, losses, draws, opponents_count, last_played, rating, c_rating "
-        "FROM player_ratings JOIN players USING (player_id) "
-        "WHERE run_id = %s AND model_type = %s AND player_count = %s ORDER BY rank",
-        (run_id, model_type, player_count),
-    ).fetchall()
-
-
-def test_ratings_are_ranked_by_conservative_rating(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(player_count=0, conn=conn, run_id=run_id)
-
-    rows = ratings(conn, run_id, "glicko2_std", 0)
-    assert [r["rank"] for r in rows] == [1, 2, 3, 4]
-    assert [r["c_rating"] for r in rows] == sorted(
-        (r["c_rating"] for r in rows), reverse=True
-    )
-    regulars = [r["player"] for r in rows if r["player"] != "Dave"]
-    assert regulars == ["Alice", "Bob", "Carol"]
-
-
-def test_player_stats_count_every_pair(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(player_count=0, conn=conn, run_id=run_id)
-
-    bob = next(
-        r for r in ratings(conn, run_id, "glicko2_std", 0) if r["player"] == "Bob"
-    )
-    # 3 losses to Alice, 3 draws with Carol, and a 3-player game: beat Alice, lost to Dave.
-    assert (bob["wins"], bob["losses"], bob["draws"], bob["opponents_count"]) == (
-        1,
-        4,
-        3,
-        8,
-    )
-    assert bob["last_played"] == date(2024, 3, 25)
-
-
-def test_a_format_only_ranks_players_who_played_it(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(player_count=3, conn=conn, run_id=run_id)
-
-    names = {r["player"] for r in ratings(conn, run_id, "glicko2_std", 3)}
-    assert names == {"Alice", "Bob", "Dave"}
-
-
-def test_history_has_a_point_per_player_per_month(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(player_count=2, conn=conn, run_id=run_id)
-
-    rows = conn.execute(
-        "SELECT period_date FROM rating_history JOIN players USING (player_id) "
-        "WHERE run_id = %s AND model_type = 'glicko2_std' AND player_count = 2 AND name = 'Alice' "
-        "ORDER BY period_date",
-        (run_id,),
-    ).fetchall()
-    assert [r["period_date"] for r in rows] == [
-        date(2024, 1, 19),
-        date(2024, 2, 19),
-        date(2024, 3, 19),
-    ]
-
-
-def test_the_model_type_names_the_engine_and_reset(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(
-        engine="glicko2_daneo", reset_mode="softer", conn=conn, run_id=run_id
-    )
-    compute_glicko2_ratings(engine="glicko2_std", conn=conn, run_id=run_id)
-
-    types = {
-        r["model_type"]
-        for r in conn.execute("SELECT DISTINCT model_type FROM player_ratings")
-    }
-    assert types == {"glicko2_daneo_softer", "glicko2_std"}
 
 
 @pytest.mark.parametrize(
@@ -397,149 +300,96 @@ def test_an_unknown_engine_or_reset_is_refused(engine, reset_mode):
         model_name(engine, reset_mode)
 
 
-def test_an_unknown_reset_writes_nothing(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    with pytest.raises(ValueError, match="unknown"):
-        compute_glicko2_ratings(
-            engine="glicko2_daneo", reset_mode="soft", conn=conn, run_id=run_id
-        )
-
-    assert conn.execute("SELECT count(*) AS n FROM player_ratings").fetchone()["n"] == 0
-
-
-def test_ineligible_games_do_not_move_ratings(conn, add_match, run_id):
-    add_match(("Alice", 100), ("Bob", 50), day=date(2024, 1, 5))
-    add_match(("Bob", 100), ("Alice", 50), day=date(2024, 1, 6), eligible=False)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(conn=conn, run_id=run_id)
-
-    alice, bob = ratings(conn, run_id, "glicko2_std", 0)
-    assert (alice["player"], bob["player"]) == ("Alice", "Bob")
-    assert alice["rating"] > 1500 > bob["rating"]
+def season(idle=False):
+    """Returns the pairs of three months of 2024, in order: each month Alice beats Bob on the 5th and Carol on the
+    12th, and Bob draws Carol on the 19th; then on 25 March Dave beats Bob, who beats Alice, in one game. With
+    idle, Alice also beats Abe on 8 January, his only game."""
+    pairs = []
+    for month in (1, 2, 3):
+        pairs.append(game("Alice", "Bob", 1.0, match_id=10 * month, day=f"2024-0{month}-05"))  # fmt: skip
+        if idle and month == 1:
+            pairs.append(game("Abe", "Alice", 0.0, match_id=11, day="2024-01-08"))
+        pairs.append(game("Alice", "Carol", 1.0, match_id=10 * month + 2, day=f"2024-0{month}-12"))  # fmt: skip
+        pairs.append(game("Bob", "Carol", 0.5, match_id=10 * month + 9, day=f"2024-0{month}-19"))  # fmt: skip
+    three = [("Alice", "Bob"), ("Alice", "Dave"), ("Bob", "Dave")]
+    return pairs + [game(a, b, 0.0, player_count=3, match_id=40, day="2024-03-25") for a, b in three]  # fmt: skip
 
 
-def test_computing_again_replaces_the_models_rows_in_the_run(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
+def test_history_has_a_point_per_player_per_month():
+    two_player = [p for p in season() if p["player_count"] == 2]
 
-    compute_glicko2_ratings(conn=conn, run_id=run_id)
-    compute_glicko2_ratings(conn=conn, run_id=run_id)
+    _, history, _ = rate_pairs(two_player, "2024-03-19", player_count=2)
 
-    assert len(ratings(conn, run_id, "glicko2_std", 0)) == 4
-
-
-def test_another_runs_results_are_left_alone(conn, add_match, run_id):
-    season(add_match)
-    other = conn.execute(
-        "INSERT INTO rating_runs (engine_version, input_fingerprint) VALUES ('old', 'old') RETURNING run_id"
-    ).fetchone()["run_id"]
-    conn.commit()
-    expand_pairwise(conn, other)
-    expand_pairwise(conn, run_id)
-    compute_glicko2_ratings(conn=conn, run_id=other)
-
-    compute_glicko2_ratings(conn=conn, run_id=run_id)
-
-    assert len(ratings(conn, other, "glicko2_std", 0)) == 4
-    assert len(ratings(conn, run_id, "glicko2_std", 0)) == 4
+    assert [day for _, _, player, day, *_ in history if player == "Alice"] == [
+        "2024-01-19",
+        "2024-02-19",
+        "2024-03-19",
+    ]
 
 
-def test_a_finished_run_is_never_written_to(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-    conn.execute(
-        "UPDATE rating_runs SET status = 'complete' WHERE run_id = %s", (run_id,)
-    )
-    conn.commit()
-
-    with pytest.raises(RunNotRunning):
-        compute_glicko2_ratings(conn=conn, run_id=run_id)
-
-    assert conn.execute("SELECT count(*) AS n FROM player_ratings").fetchone()["n"] == 0
-
-
-def season_with_an_idle_player(add_match):
-    """The season, with Ed playing only in January; the last game is on 25 March."""
-    season(add_match)
-    add_match(("Ed", 60), ("Alice", 80), day=date(2024, 1, 8))
-
-
-def window_board(conn, run_id, model_type, delta_window):
-    return conn.execute(
-        "SELECT name AS player, period_date, rank, rating, rd, c_rating "
-        "FROM rating_windows JOIN players USING (player_id) "
-        "WHERE run_id = %s AND model_type = %s AND player_count = 0 AND delta_window = %s ORDER BY rank",
-        (run_id, model_type, delta_window),
-    ).fetchall()
+def boards(windows):
+    """Returns each delta window's board as (player, period date, rank, rating, rd, conservative rating) rows."""
+    out: dict[str, list] = {}
+    for _, _, window, day, player, rating, rd, c_rating, rank in windows:
+        out.setdefault(window, []).append((player, day, rank, rating, rd, c_rating))
+    return out
 
 
 @pytest.mark.parametrize("engine", ["glicko2_std", "glicko2_daneo"])
-def test_a_window_board_holds_every_player_rated_by_its_start(
-    conn, add_match, run_id, engine
-):
-    season_with_an_idle_player(add_match)
-    expand_pairwise(conn, run_id)
+def test_a_window_board_holds_every_player_rated_by_its_start(engine):
+    _, _, windows = rate_pairs(season(idle=True), "2024-03-25", engine=engine)
 
-    compute_glicko2_ratings(engine=engine, conn=conn, run_id=run_id)
-
-    board = window_board(conn, run_id, engine, "month")
-    assert {r["player"] for r in board} == {"Alice", "Bob", "Carol", "Ed"}
-    assert {r["period_date"] for r in board} == {date(2024, 2, 19)}
+    month = boards(windows)["month"]
+    assert {player for player, *_ in month} == {"Alice", "Bob", "Carol", "Abe"}
+    assert {day for _, day, *_ in month} == {"2024-02-19"}
 
 
-def test_a_window_board_is_ranked_by_conservative_rating(conn, add_match, run_id):
-    season_with_an_idle_player(add_match)
-    expand_pairwise(conn, run_id)
+def test_a_window_board_is_ranked_by_conservative_rating():
+    _, _, windows = rate_pairs(season(idle=True), "2024-03-25")
 
-    compute_glicko2_ratings(conn=conn, run_id=run_id)
+    month = boards(windows)["month"]
+    assert [rank for _, _, rank, *_ in month] == [1, 2, 3, 4]
+    assert [c for *_, c in month] == sorted((c for *_, c in month), reverse=True)
 
-    board = window_board(conn, run_id, "glicko2_std", "month")
-    assert [r["rank"] for r in board] == [1, 2, 3, 4]
-    assert [r["c_rating"] for r in board] == sorted(
-        (r["c_rating"] for r in board), reverse=True
+
+def test_a_window_board_has_an_idle_players_rd_grown():
+    _, history, windows = rate_pairs(season(idle=True), "2024-03-25")
+
+    [(_, _, _, rating, rd, _)] = [row for row in boards(windows)["month"] if row[0] == "Abe"]  # fmt: skip
+    [(january_rating, january_rd)] = [(r, d) for _, _, player, _, r, d, _ in history if player == "Abe"]  # fmt: skip
+    assert rating == january_rating
+    assert rd > january_rd, (
+        f"Abe's RD got = {rd}, want more than January's {january_rd}"
     )
 
 
-def test_a_window_board_has_an_idle_players_rd_grown(conn, add_match, run_id):
-    season_with_an_idle_player(add_match)
-    expand_pairwise(conn, run_id)
+def test_a_window_with_no_period_before_it_has_no_board():
+    _, _, windows = rate_pairs(season(idle=True), "2024-03-25")
+
+    assert set(boards(windows)) == {"month"}
+
+
+def test_a_models_ratings_are_stored_ranked_with_each_players_record(rated):
+    conn, run_id = rated.conn, rated.run_id
 
     compute_glicko2_ratings(conn=conn, run_id=run_id)
 
-    ed = next(
-        r
-        for r in window_board(conn, run_id, "glicko2_std", "month")
-        if r["player"] == "Ed"
-    )
-    january = conn.execute(
-        "SELECT rating, rd FROM rating_history JOIN players USING (player_id) "
-        "WHERE run_id = %s AND model_type = 'glicko2_std' AND player_count = 0 AND name = 'Ed'",
+    rows = conn.execute(
+        "SELECT name, rank, wins, losses, draws, opponents_count, last_played, c_rating "
+        "FROM player_ratings JOIN players USING (player_id) "
+        "WHERE run_id = %s AND model_type = 'glicko2_std' AND player_count = 0 ORDER BY rank",
         (run_id,),
-    ).fetchone()
-    assert ed["rating"] == january["rating"]
-    assert ed["rd"] > january["rd"], (
-        f"Ed's RD got = {ed['rd']}, want more than January's {january['rd']}"
-    )
-
-
-def test_a_window_with_no_period_before_it_has_no_board(conn, add_match, run_id):
-    season_with_an_idle_player(add_match)
-    expand_pairwise(conn, run_id)
-
-    compute_glicko2_ratings(conn=conn, run_id=run_id)
-
-    windows = conn.execute(
-        "SELECT DISTINCT delta_window FROM rating_windows WHERE run_id = %s", (run_id,)
     ).fetchall()
-    assert {r["delta_window"] for r in windows} == {"month"}
-
-
-def test_a_run_that_does_not_exist_is_refused(conn, add_match, run_id):
-    season(add_match)
-    expand_pairwise(conn, run_id)
-
-    with pytest.raises(RunNotRunning):
-        compute_glicko2_ratings(conn=conn, run_id=run_id + 1000)
+    assert [r["rank"] for r in rows] == [1, 2, 3, 4]
+    assert [r["c_rating"] for r in rows] == sorted((r["c_rating"] for r in rows), reverse=True)  # fmt: skip
+    # Bob: 3 losses to Alice, 3 draws with Carol, and in the last game he beat Alice and lost to Dave.
+    [bob] = [r for r in rows if r["name"] == "Bob"]
+    assert (bob["wins"], bob["losses"], bob["draws"], bob["opponents_count"], bob["last_played"]) == (
+        1, 4, 3, 8, date(2024, 3, 25),
+    )  # fmt: skip
+    stored = conn.execute(
+        "SELECT (SELECT count(*) FROM rating_history WHERE run_id = %(r)s) AS history, "
+        "(SELECT count(DISTINCT delta_window) FROM rating_windows WHERE run_id = %(r)s) AS windows",
+        {"r": run_id},
+    ).fetchone()
+    assert (stored["history"], stored["windows"]) == (10, 1)

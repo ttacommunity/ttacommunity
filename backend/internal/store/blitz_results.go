@@ -246,11 +246,8 @@ func (a *AdminStore) RecordBlitzGame(ctx context.Context, slug, edition string, 
 		if err := tx.QueryRow(ctx, "SELECT blitz_game_open($1, $2)", matchID, number).Scan(&open); err != nil {
 			return fmt.Errorf("checking the game: %w", err)
 		}
-		switch open {
-		case "no-game":
-			return ErrNoBlitzGame
-		case "not-needed":
-			return ErrBlitzGameNotNeeded
+		if err := gameOpenRefusal(open); err != nil {
+			return err
 		}
 		var gameID *int64
 		if err := tx.QueryRow(ctx, "SELECT game_id FROM blitz_match_games WHERE match_id = $1 AND number = $2", matchID, number).Scan(&gameID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -275,13 +272,7 @@ func (a *AdminStore) RecordBlitzGame(ctx context.Context, slug, edition string, 
 		if err != nil {
 			return err
 		}
-		name, source := fmt.Sprintf("%s %s Round %d", m.SeriesName, edition, m.Round), fmt.Sprintf("blitz match %d", matchID)
-		if m.Games > 1 {
-			name += fmt.Sprintf(" Game %d", number)
-		}
-		if number > 1 {
-			source += fmt.Sprintf(" game %d", number)
-		}
+		name, source := blitzGameName(m.SeriesName, edition, m.Round, m.Games, number, matchID)
 		// A game's day is its finish's day in UTC, as for the games CGE's data brings.
 		date := g.Finished.UTC().Truncate(24 * time.Hour)
 		seats := []struct {
@@ -349,17 +340,17 @@ func (a *AdminStore) RecordBlitzGame(ctx context.Context, slug, edition string, 
 // with its reason; a game the match has stays. It returns ErrNoBlitzEdition, ErrNoBlitzMatch, ErrBlitzBye,
 // ErrBadBlitzRuling or ErrBlitzKnockoutWinner.
 func (a *AdminStore) RecordBlitzRuling(ctx context.Context, slug, edition string, matchID int64, result, reason string) error {
-	reason = strings.TrimSpace(reason)
-	if !slices.Contains(blitzResults, result) || reason == "" || utf8.RuneCountInString(reason) > 1000 {
-		return ErrBadBlitzRuling
+	reason, err := checkRuling(result, reason)
+	if err != nil {
+		return err
 	}
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, edID int64) error {
 		m, err := pairedMatchOf(ctx, tx, edID, matchID)
 		if err != nil {
 			return err
 		}
-		if m.Kind == "knockout" && result != "a" && result != "b" {
-			return ErrBlitzKnockoutWinner
+		if err := knockoutRulingRefusal(m.Kind, result); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE blitz_matches SET result = $2, ruling = $3, decided_at = now(), proposed_by = NULL WHERE match_id = $1",
 			matchID, result, reason); err != nil {
@@ -370,4 +361,47 @@ func (a *AdminStore) RecordBlitzRuling(ctx context.Context, slug, edition string
 		}
 		return nil
 	})
+}
+
+// gameOpenRefusal turns blitz_game_open's answer into the error it means: no such game of the match, or one its
+// match does not need; nil when the game may be recorded.
+func gameOpenRefusal(open string) error {
+	switch open {
+	case "no-game":
+		return ErrNoBlitzGame
+	case "not-needed":
+		return ErrBlitzGameNotNeeded
+	}
+	return nil
+}
+
+// blitzGameName names game number of a match (matchID) of round in series' edition, its number shown when the match
+// is played over more than one game, and the source it is recorded from.
+func blitzGameName(series, edition string, round, games, number int, matchID int64) (name, source string) {
+	name, source = fmt.Sprintf("%s %s Round %d", series, edition, round), fmt.Sprintf("blitz match %d", matchID)
+	if games > 1 {
+		name += fmt.Sprintf(" Game %d", number)
+	}
+	if number > 1 {
+		source += fmt.Sprintf(" game %d", number)
+	}
+	return name, source
+}
+
+// checkRuling returns a ruling's reason trimmed, or ErrBadBlitzRuling for a result not a, b, draw or double_loss, or
+// a reason that is empty or over 1,000 characters.
+func checkRuling(result, reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if !slices.Contains(blitzResults, result) || reason == "" || utf8.RuneCountInString(reason) > 1000 {
+		return "", ErrBadBlitzRuling
+	}
+	return reason, nil
+}
+
+// knockoutRulingRefusal refuses a knockout match's ruling that names no winner.
+func knockoutRulingRefusal(kind, result string) error {
+	if kind == "knockout" && result != "a" && result != "b" {
+		return ErrBlitzKnockoutWinner
+	}
+	return nil
 }

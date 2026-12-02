@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -48,15 +49,48 @@ type Requests interface {
 // nil. images is the image buckets set up here, by name. A panic answers 500. Every response carries an X-Request-Id, which a 500's body and log line repeat. Each
 // request is reported to requests, timed by now, and logged when slower than slowRequest.
 func NewMux(ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, requests Requests, now func() time.Time) http.Handler {
-	mux := http.NewServeMux()
-	registerRoutes(mux, ratings, admins, signIns, discord, hub, twitch, visits, images, log, now)
+	mux := routes()
+	handlers := bound{}
+	registerRoutes(handlers, ratings, admins, signIns, discord, hub, twitch, visits, images, log, now)
 	// limitBodies needs the server's own writer, so it sits outside observe's.
 	public := routeDiscord(routeSignIns(publicCORS(mux), signInGate(mux, signIns, now, log)), discordGate(mux, discord, log))
 	public = routeMovieHub(public, movieHubGate(mux, hub, log))
 	public = routeTwitch(public, twitchGate(mux, twitch, now, log))
 	routed := recoverPanics(routeAdmin(public, adminGate(mux, admins, log)), mux, log)
-	return withRequestID(withDeadline(limitBodies(observe(routed, mux, requests, now, log)), requestDeadline))
+	return handlers.bind(withRequestID(withDeadline(limitBodies(observe(routed, mux, requests, now, log)), requestDeadline)))
 }
+
+// bound is one API's handler for each route's pattern. It is the router the generated code registers them on.
+type bound map[string]http.HandlerFunc
+
+func (b bound) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) { b[pattern] = h }
+
+// ServeHTTP is never called: requests are routed by routes.
+func (b bound) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+type boundKey struct{}
+
+// bind puts the handlers in each request's context, where routes finds the one to answer with.
+func (b bound) bind(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), boundKey{}, b)))
+	})
+}
+
+// routes is the mux of every route's pattern, made once and shared by every handler NewMux returns: a request is
+// answered by what its own handler bound to the pattern it matches. Registering the patterns takes milliseconds,
+// which the tests, making a handler for each request, would pay each time.
+var routes = sync.OnceValue(func() *http.ServeMux {
+	patterns := bound{}
+	registerRoutes(patterns, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	mux := http.NewServeMux()
+	for pattern := range patterns {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			r.Context().Value(boundKey{}).(bound)[pattern](w, r)
+		})
+	}
+	return mux
+})
 
 // slowRequest is how long an answer may take before it is logged as slow.
 const slowRequest = time.Second
@@ -232,9 +266,14 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 }
 
 // internalError logs what failed, by route, and answers with a fixed message:
-// a database error can carry hosts and user names.
+// a database error can carry hosts and user names. Text the database cannot hold (a NUL byte,
+// bytes that are not UTF-8) is the request's fault: a 400, and no log line anyone could fill.
 func internalError(log *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
+		if store.BadText(err) {
+			writeError(w, http.StatusBadRequest, "bad request")
+			return
+		}
 		log.Error("request failed", "route", r.Pattern, "request_id", requestID(r.Context()), "err", err)
 		serverError(w, r)
 	}
@@ -317,6 +356,9 @@ func (s *server) GetCurrentRun(ctx context.Context, req GetCurrentRunRequestObje
 		ranking = *req.Params.Ranking
 	}
 	run, err := s.ratings.CurrentRun(ctx, ranking)
+	if errors.Is(err, store.ErrRankingNotFound) {
+		return GetCurrentRun404JSONResponse{notFound404(err.Error())}, nil
+	}
 	if errors.Is(err, store.ErrNoPublishedRun) {
 		return GetCurrentRun503JSONResponse{NoPublishedRunJSONResponse{
 			Body:    Error{Error: err.Error()},

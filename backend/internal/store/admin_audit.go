@@ -52,8 +52,7 @@ func (a *AdminStore) AuditLog(ctx context.Context, filter AuditFilter, page int)
 	if err := a.pool.QueryRow(ctx, "SELECT count(*)"+matching, args...).Scan(&p.Total); err != nil {
 		return AuditPage{}, fmt.Errorf("counting the audit log: %w", err)
 	}
-	p.Pages = max(1, (p.Total+auditPerPage-1)/auditPerPage)
-	p.Page = min(max(page, 1), p.Pages)
+	p.Page, p.Pages = pageOfSize(p.Total, page, auditPerPage)
 	rows, err := a.pool.Query(ctx, `
 		SELECT u.audit_id, u.at, coalesce(ad.name, ''), u.discord_id = '', u.action, u.target, u.detail`+matching+`
 		ORDER BY u.at DESC, u.audit_id DESC LIMIT $5 OFFSET $6`, append(args, auditPerPage, (p.Page-1)*auditPerPage)...)

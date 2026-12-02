@@ -86,20 +86,35 @@ func cgeStage(ctx context.Context, q rowQuerier, tournament, number int) (int64,
 
 // mergeStages is PlanCGEStages, reading through q.
 func mergeStages(ctx context.Context, q rowQuerier, stages []cgeextract.StageSettings) ([]CGEStageWrite, error) {
-	var writes []CGEStageWrite
-	values := map[int64][][]any{}
-	for _, s := range stages {
-		id, err := cgeStage(ctx, q, s.TournamentID, s.StageNumber)
+	var found []foundStage
+	for _, st := range stages {
+		id, err := cgeStage(ctx, q, st.TournamentID, st.StageNumber)
 		if err != nil {
 			return nil, err
 		}
-		if id == 0 {
-			continue
+		if id != 0 {
+			found = append(found, foundStage{id: id, s: st})
 		}
-		if _, ok := values[id]; !ok {
-			writes = append(writes, CGEStageWrite{StageID: id, Settings: map[string]any{}})
+	}
+	return mergeStageSettings(found), nil
+}
+
+// foundStage is CGE's settings for a stage, with the id of our stage it belongs to.
+type foundStage struct {
+	id int64
+	s  cgeextract.StageSettings
+}
+
+// mergeStageSettings gives each of our stages, in the order first found, the settings all its CGE stages agree on,
+// and the sorted columns they disagree on.
+func mergeStageSettings(found []foundStage) []CGEStageWrite {
+	var writes []CGEStageWrite
+	values := map[int64][][]any{}
+	for _, f := range found {
+		if _, ok := values[f.id]; !ok {
+			writes = append(writes, CGEStageWrite{StageID: f.id, Settings: map[string]any{}})
 		}
-		values[id] = append(values[id], stageValues(s))
+		values[f.id] = append(values[f.id], stageValues(f.s))
 	}
 	for i, w := range writes {
 		for c, column := range stageColumns {
@@ -112,7 +127,7 @@ func mergeStages(ctx context.Context, q rowQuerier, stages []cgeextract.StageSet
 		}
 		slices.Sort(writes[i].Disagree)
 	}
-	return writes, nil
+	return writes
 }
 
 // writeSettings writes each stage's settings from CGE's stages file, merged as PlanCGEStages does once the load
@@ -181,13 +196,17 @@ func writeStages(ctx context.Context, tx pgx.Tx, _ CGEPlan, in CGEInput, _ *CGEA
 		names[ours] = append(names[ours], s.StageName)
 	}
 	for _, ours := range order {
-		var name *string
-		if n := names[ours]; !slices.ContainsFunc(n, func(o string) bool { return o != n[0] }) && n[0] != "" {
-			name = &n[0]
-		}
-		if _, err := tx.Exec(ctx, "UPDATE stages SET cge_name = $2 WHERE stage_id = $1", ours, name); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE stages SET cge_name = $2 WHERE stage_id = $1", ours, agreedName(names[ours])); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// agreedName is the name all of a stage's CGE stages give it, or nil when they differ or give none.
+func agreedName(names []string) *string {
+	if slices.ContainsFunc(names, func(o string) bool { return o != names[0] }) || names[0] == "" {
+		return nil
+	}
+	return &names[0]
 }

@@ -151,10 +151,7 @@ func (a *AdminStore) keepingAnAdmin(ctx context.Context, change func(pgx.Tx) err
 		if err := tx.QueryRow(ctx, "SELECT count(*) FROM admins WHERE role = 'admin'").Scan(&left); err != nil {
 			return fmt.Errorf("counting admins: %w", err)
 		}
-		if len(held) > 0 && left == 0 {
-			return ErrLastAdmin
-		}
-		return nil
+		return lastAdminRefusal(len(held), left)
 	})
 }
 
@@ -185,4 +182,12 @@ func (a *AdminStore) RemoveAdmin(ctx context.Context, discordID string) error {
 		}
 		return nil
 	})
+}
+
+// lastAdminRefusal refuses a change that leaves no admin where there were held before it.
+func lastAdminRefusal(held, left int) error {
+	if held > 0 && left == 0 {
+		return ErrLastAdmin
+	}
+	return nil
 }

@@ -286,13 +286,7 @@ func canAddLogin(ctx context.Context, tx pgx.Tx, account int64, id Identity) err
 	if err != nil {
 		return fmt.Errorf("checking a way in to add: %w", err)
 	}
-	switch {
-	case owner != nil && *owner != account:
-		return ErrLoginTaken
-	case hasKind:
-		return ErrHasLoginOfKind
-	}
-	return nil
+	return loginRefusal(owner, account, hasKind)
 }
 
 // addLogin adds id to account at now as another way in, or for an email address in place of the account's old one,
@@ -359,17 +353,7 @@ func (s *PlayerStore) RemoveOwnLogin(ctx context.Context, tokenHash []byte, prov
 	if err := s.pool.QueryRow(ctx, "SELECT remove_own_login($1, $2, $3)", tokenHash, provider, now).Scan(&got); err != nil {
 		return fmt.Errorf("removing a way in: %w", err)
 	}
-	switch got {
-	case "removed":
-		return nil
-	case "signed-out":
-		return ErrNoSession
-	case "none":
-		return ErrNoLogin
-	case "last":
-		return ErrLastLogin
-	}
-	return fmt.Errorf("removing a way in: unexpected %q", got)
+	return removeLoginResult(got)
 }
 
 // Session returns the account whose session hashes to tokenHash at now, renewing a session not renewed for a day.
@@ -409,10 +393,11 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 	if err != nil {
 		return Account{}, fmt.Errorf("reading a session: %w", err)
 	}
-	if !now.Before(expires) {
+	live, renew := sessionState(expires, now)
+	if !live {
 		return Account{}, ErrNoSession
 	}
-	if expires.Before(now.Add(SessionLife - sessionRenewal)) {
+	if renew {
 		if _, err := s.pool.Exec(ctx, "UPDATE player_sessions SET expires_at = $2 WHERE token_hash = $1", tokenHash, now.Add(SessionLife)); err != nil {
 			return Account{}, fmt.Errorf("renewing a session: %w", err)
 		}
@@ -492,9 +477,9 @@ func (s *PlayerStore) RequestLink(ctx context.Context, account int64, name strin
 
 // requestLink is RequestLink in tx.
 func requestLink(ctx context.Context, tx pgx.Tx, account int64, name string, now time.Time) error {
-	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > 100 {
-		return ErrBadLinkName
+	name, err := checkLinkName(name)
+	if err != nil {
+		return err
 	}
 	var linked bool
 	if err := tx.QueryRow(ctx, "SELECT member_id IS NOT NULL FROM accounts WHERE account_id = $1 FOR UPDATE", account).Scan(&linked); err != nil {
@@ -511,7 +496,7 @@ func requestLink(ctx context.Context, tx pgx.Tx, account int64, name string, now
 		return ErrNameLinked
 	}
 	var request int64
-	err := tx.QueryRow(ctx, "UPDATE link_requests SET tta_name = $2, requested_at = $3 WHERE account_id = $1 AND status = 'pending' RETURNING request_id",
+	err = tx.QueryRow(ctx, "UPDATE link_requests SET tta_name = $2, requested_at = $3 WHERE account_id = $1 AND status = 'pending' RETURNING request_id",
 		account, name, now).Scan(&request)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, "INSERT INTO link_requests (account_id, tta_name, requested_at) VALUES ($1, $2, $3) RETURNING request_id",
@@ -528,19 +513,9 @@ func requestLink(ctx context.Context, tx pgx.Tx, account int64, name string, now
 // a country that is not a known two-letter code or an empty zone. Whether the zone is a real one is the caller's to
 // check.
 func (s *PlayerStore) SetOwnDetails(ctx context.Context, account int64, country, zone *string) error {
-	if country != nil {
-		c := strings.ToUpper(strings.TrimSpace(*country))
-		if c != "" && !countries[c] {
-			return ErrBadMember
-		}
-		country = &c
-	}
-	if zone != nil {
-		z := strings.TrimSpace(*zone)
-		if z == "" {
-			return ErrBadMember
-		}
-		zone = &z
+	country, zone, err := cleanOwnDetails(country, zone)
+	if err != nil {
+		return err
 	}
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE members SET country_code = CASE WHEN $2::text IS NULL THEN country_code ELSE nullif($2, '') END,
@@ -574,4 +549,69 @@ func moveAccountDetails(ctx context.Context, c conn, account int64) error {
 		return fmt.Errorf("clearing a linked account's details: %w", err)
 	}
 	return nil
+}
+
+// loginRefusal refuses adding a way in another account holds (owner, nil for none) or a second of a kind.
+func loginRefusal(owner *int64, account int64, hasKind bool) error {
+	switch {
+	case owner != nil && *owner != account:
+		return ErrLoginTaken
+	case hasKind:
+		return ErrHasLoginOfKind
+	}
+	return nil
+}
+
+// removeLoginResult turns remove_own_login's answer into nil or the error it means.
+func removeLoginResult(got string) error {
+	switch got {
+	case "removed":
+		return nil
+	case "signed-out":
+		return ErrNoSession
+	case "none":
+		return ErrNoLogin
+	case "last":
+		return ErrLastLogin
+	}
+	return fmt.Errorf("removing a way in: unexpected %q", got)
+}
+
+// sessionState reports whether a session expiring at expires is live at now, and whether it is due to be renewed:
+// once it has less than SessionLife less sessionRenewal left.
+func sessionState(expires, now time.Time) (live, renew bool) {
+	if !now.Before(expires) {
+		return false, false
+	}
+	return true, expires.Before(now.Add(SessionLife - sessionRenewal))
+}
+
+// checkLinkName returns a requested TTA username trimmed, or ErrBadLinkName for an empty one or one over 100
+// characters.
+func checkLinkName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 100 {
+		return "", ErrBadLinkName
+	}
+	return name, nil
+}
+
+// cleanOwnDetails returns a player's country as a code in capitals ("" clears it) and zone trimmed, nil for
+// unchanged, or ErrBadMember for a country that is no code or an empty zone.
+func cleanOwnDetails(country, zone *string) (*string, *string, error) {
+	if country != nil {
+		c := strings.ToUpper(strings.TrimSpace(*country))
+		if c != "" && !countries[c] {
+			return nil, nil, ErrBadMember
+		}
+		country = &c
+	}
+	if zone != nil {
+		z := strings.TrimSpace(*zone)
+		if z == "" {
+			return nil, nil, ErrBadMember
+		}
+		zone = &z
+	}
+	return country, zone, nil
 }

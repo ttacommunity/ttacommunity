@@ -115,23 +115,7 @@ func (a *AdminStore) Tournament(ctx context.Context, slug string) (AdminTourname
 	if err != nil {
 		return AdminTournament{}, err
 	}
-	for i := range t.Seasons {
-		se := &t.Seasons[i]
-		for _, c := range counts {
-			if c.Season != se.Label {
-				continue
-			}
-			se.Games, se.Finished, se.Players = c.Games, c.Finished, c.Players
-			for j := range se.Stages {
-				for _, sc := range c.Stages {
-					if sc.Stage == se.Stages[j].Label {
-						st := &se.Stages[j]
-						st.Number, st.Games, st.Finished, st.Players = sc.Number, sc.Games, sc.Finished, sc.Players
-					}
-				}
-			}
-		}
-	}
+	withSeasonCounts(&t, counts)
 	return t, nil
 }
 
@@ -194,25 +178,21 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 		&card.Icon, &card.Tagline, &card.Summary, &card.Subtitle, &card.Cadence, &cgeRegulations, &season, &stage, &seasonOriginal, &stageOriginal, &seasonNote, &stageNote, &hasGames,
 		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &counts, &kind, &podiumSource, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &parent, &description, &isGroup,
 		&formatSummary, &divisionNames, &divisionTiers, &superGM, &recordMinGames}, func() error {
-		if len(out) == 0 || out[len(out)-1].Slug != rowSlug {
-			out = append(out, AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket,
-				Regulations: regulations, CGERegulations: cgeRegulations, FormatSummary: formatSummary, Card: card, RatedPlayerCounts: counts,
-				Kind: kind, PodiumSource: podiumSource, TopDivisions: top, Points: map[int][]float64{2: p2, 3: p3, 4: p4},
-				SeasonName: seasonName, StageName: stageName, OriginalName: original, Parent: parent, Description: description,
-				IsGroup: isGroup, Divisions: divisions(divisionNames, divisionTiers), SuperGM: superGM,
-				RecordMinGames: int(recordMinGames), Seasons: []AdminSeason{}})
+		head := AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket,
+			Regulations: regulations, CGERegulations: cgeRegulations, FormatSummary: formatSummary, Card: card, RatedPlayerCounts: counts,
+			Kind: kind, PodiumSource: podiumSource, TopDivisions: top, Points: map[int][]float64{2: p2, 3: p3, 4: p4},
+			SeasonName: seasonName, StageName: stageName, OriginalName: original, Parent: parent, Description: description,
+			IsGroup: isGroup, Divisions: divisions(divisionNames, divisionTiers), SuperGM: superGM,
+			RecordMinGames: int(recordMinGames), Seasons: []AdminSeason{}}
+		var se *AdminSeason
+		var st *AdminStage
+		if season != nil {
+			se = &AdminSeason{Label: *season, OriginalName: seasonOriginal, Note: *seasonNote, HasGames: hasGames, Rated: seasonRated, InChampions: inChampions, InCommunity: inCommunity, RunHere: runHere, Organiser: organiser, CGEOrganiser: cgeOrganiserName, TimeoutPenalty: penalty, Stages: []AdminStage{}}
+			if *stage != "" {
+				st = &AdminStage{Label: *stage, OriginalName: stageOriginal, Note: *stageNote}
+			}
 		}
-		t := &out[len(out)-1]
-		if season == nil {
-			return nil
-		}
-		if len(t.Seasons) == 0 || t.Seasons[len(t.Seasons)-1].Label != *season {
-			t.Seasons = append(t.Seasons, AdminSeason{Label: *season, OriginalName: seasonOriginal, Note: *seasonNote, HasGames: hasGames, Rated: seasonRated, InChampions: inChampions, InCommunity: inCommunity, RunHere: runHere, Organiser: organiser, CGEOrganiser: cgeOrganiserName, TimeoutPenalty: penalty, Stages: []AdminStage{}})
-		}
-		s := &t.Seasons[len(t.Seasons)-1]
-		if *stage != "" {
-			s.Stages = append(s.Stages, AdminStage{Label: *stage, OriginalName: stageOriginal, Note: *stageNote})
-		}
+		out = addAdminRow(out, head, se, st)
 		return nil
 	})
 	if err != nil {
@@ -272,31 +252,14 @@ func (a *AdminStore) addSuggestedPodiums(ctx context.Context, ts []AdminTourname
 	if err != nil {
 		return fmt.Errorf("suggesting podiums for admin: %w", err)
 	}
-	type key struct{ slug, season string }
-	type suggestion struct {
-		from   string
-		places []PodiumEntry
-	}
-	by := map[key]*suggestion{}
-	var rowSlug, season, from, player string
-	var place int
-	if _, err := pgx.ForEachRow(rows, []any{&rowSlug, &season, &from, &place, &player}, func() error {
-		k := key{rowSlug, season}
-		if by[k] == nil {
-			by[k] = &suggestion{from: from}
-		}
-		by[k].places = append(by[k].places, PodiumEntry{Place: place, Name: player})
-		return nil
-	}); err != nil {
+	read, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (suggestionRow, error) {
+		var x suggestionRow
+		return x, row.Scan(&x.slug, &x.season, &x.from, &x.place, &x.player)
+	})
+	if err != nil {
 		return fmt.Errorf("suggesting podiums for admin: %w", err)
 	}
-	for i := range ts {
-		for j := range ts[i].Seasons {
-			if s := by[key{ts[i].Slug, ts[i].Seasons[j].Label}]; s != nil {
-				ts[i].Seasons[j].Suggested, ts[i].Seasons[j].SuggestedFrom = s.places, s.from
-			}
-		}
-	}
+	withSuggestions(ts, read)
 	return nil
 }
 
@@ -308,24 +271,14 @@ func (a *AdminStore) addGames(ctx context.Context, ts []AdminTournament, slug st
 	if err != nil {
 		return fmt.Errorf("reading each tournament's games for admin: %w", err)
 	}
-	type games struct {
-		n           int
-		first, last time.Time
-	}
-	by := map[string]games{}
-	var rowSlug string
-	var g games
-	if _, err := pgx.ForEachRow(rows, []any{&rowSlug, &g.n, &g.first, &g.last}, func() error {
-		by[rowSlug] = g
-		return nil
-	}); err != nil {
+	read, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (gameSpanRow, error) {
+		var x gameSpanRow
+		return x, row.Scan(&x.slug, &x.games, &x.first, &x.last)
+	})
+	if err != nil {
 		return fmt.Errorf("reading each tournament's games for admin: %w", err)
 	}
-	for i := range ts {
-		if g, ok := by[ts[i].Slug]; ok {
-			ts[i].Games, ts[i].FirstGame, ts[i].LastGame = g.n, &g.first, &g.last
-		}
-	}
+	withGameSpans(ts, read)
 	return nil
 }
 
@@ -336,25 +289,126 @@ func (a *AdminStore) addPodiums(ctx context.Context, ts []AdminTournament) error
 	if err != nil {
 		return fmt.Errorf("reading podiums for admin: %w", err)
 	}
+	read, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (adminPodiumRow, error) {
+		var x adminPodiumRow
+		return x, row.Scan(&x.slug, &x.season, &x.place, &x.name, &x.note)
+	})
+	if err != nil {
+		return fmt.Errorf("reading podiums for admin: %w", err)
+	}
+	withAdminPodiums(ts, read)
+	return nil
+}
+
+// addAdminRow adds one row read to out, tournament by tournament: head, when it starts a tournament; season, when
+// given and it starts a season; and stage, when given.
+func addAdminRow(out []AdminTournament, head AdminTournament, season *AdminSeason, stage *AdminStage) []AdminTournament {
+	if len(out) == 0 || out[len(out)-1].Slug != head.Slug {
+		out = append(out, head)
+	}
+	t := &out[len(out)-1]
+	if season == nil {
+		return out
+	}
+	if len(t.Seasons) == 0 || t.Seasons[len(t.Seasons)-1].Label != season.Label {
+		t.Seasons = append(t.Seasons, *season)
+	}
+	if stage != nil {
+		s := &t.Seasons[len(t.Seasons)-1]
+		s.Stages = append(s.Stages, *stage)
+	}
+	return out
+}
+
+// withSeasonCounts gives t's seasons and their stages their games, finished games and players from counts.
+func withSeasonCounts(t *AdminTournament, counts []SeasonCount) {
+	for i := range t.Seasons {
+		se := &t.Seasons[i]
+		for _, c := range counts {
+			if c.Season != se.Label {
+				continue
+			}
+			se.Games, se.Finished, se.Players = c.Games, c.Finished, c.Players
+			for j := range se.Stages {
+				for _, sc := range c.Stages {
+					if sc.Stage == se.Stages[j].Label {
+						st := &se.Stages[j]
+						st.Number, st.Games, st.Finished, st.Players = sc.Number, sc.Games, sc.Finished, sc.Players
+					}
+				}
+			}
+		}
+	}
+}
+
+// suggestionRow is one place of a podium suggested for a tournament's season, and what it comes from.
+type suggestionRow struct {
+	slug, season, from, player string
+	place                      int
+}
+
+// withSuggestions gives each season of ts the podium suggested for it, in the order read, and its source.
+func withSuggestions(ts []AdminTournament, rows []suggestionRow) {
+	type key struct{ slug, season string }
+	type suggestion struct {
+		from   string
+		places []PodiumEntry
+	}
+	by := map[key]*suggestion{}
+	for _, r := range rows {
+		k := key{r.slug, r.season}
+		if by[k] == nil {
+			by[k] = &suggestion{from: r.from}
+		}
+		by[k].places = append(by[k].places, PodiumEntry{Place: r.place, Name: r.player})
+	}
+	for i := range ts {
+		for j := range ts[i].Seasons {
+			if s := by[key{ts[i].Slug, ts[i].Seasons[j].Label}]; s != nil {
+				ts[i].Seasons[j].Suggested, ts[i].Seasons[j].SuggestedFrom = s.places, s.from
+			}
+		}
+	}
+}
+
+// gameSpanRow is how many games a tournament has and its first and last.
+type gameSpanRow struct {
+	slug        string
+	games       int
+	first, last time.Time
+}
+
+// withGameSpans gives each of ts its games and their span, from the row for its slug.
+func withGameSpans(ts []AdminTournament, rows []gameSpanRow) {
+	for i := range ts {
+		for _, r := range rows {
+			if r.slug == ts[i].Slug {
+				ts[i].Games, ts[i].FirstGame, ts[i].LastGame = r.games, &r.first, &r.last
+			}
+		}
+	}
+}
+
+// adminPodiumRow is one place of a podium set in admin, with its note (on its first place).
+type adminPodiumRow struct {
+	slug, season, name, note string
+	place                    int
+}
+
+// withAdminPodiums gives each season of ts the podium set for it, keeping the note given.
+func withAdminPodiums(ts []AdminTournament, rows []adminPodiumRow) {
 	seasons := map[[2]string]*AdminSeason{}
 	for i := range ts {
 		for j := range ts[i].Seasons {
 			seasons[[2]string{ts[i].Slug, ts[i].Seasons[j].Label}] = &ts[i].Seasons[j]
 		}
 	}
-	var slug, season, name, note string
-	var place int
-	_, err = pgx.ForEachRow(rows, []any{&slug, &season, &place, &name, &note}, func() error {
-		if se, ok := seasons[[2]string{slug, season}]; ok {
-			se.Podium = append(se.Podium, PodiumEntry{Place: place, Name: name})
-			if note != "" {
-				se.PodiumNote = note
+	for _, r := range rows {
+		if se, ok := seasons[[2]string{r.slug, r.season}]; ok {
+			se.Podium = append(se.Podium, PodiumEntry{Place: r.place, Name: r.name})
+			if r.note != "" {
+				se.PodiumNote = r.note
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("reading podiums for admin: %w", err)
 	}
-	return nil
 }

@@ -6,53 +6,12 @@ package store
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// setTournament changes a series' settings as admin does.
-func setTournament(t *testing.T, pool *pgxpool.Pool, slug string, s TournamentSettings) {
-	t.Helper()
-	if err := NewAdminStore(pool).SetTournament(context.Background(), slug, s); err != nil {
-		t.Fatalf("SetTournament(%s): %v", slug, err)
-	}
-}
-
-// placement is one organisers' placement: a player's place in a league season's division.
-type placement struct {
-	Series         string
-	Season         int
-	Division       string
-	Player         string
-	Place          int
-	Points         *float64
-	Reason, Source string
-}
-
-// addPlacements records organisers' placements, adding their players.
-func addPlacements(t *testing.T, pool *pgxpool.Pool, places ...placement) {
-	t.Helper()
-	var series, divisions, players, reasons, sources []string
-	var seasons, placeNos []int
-	var points []*float64
-	for _, p := range places {
-		series, seasons, divisions = append(series, p.Series), append(seasons, p.Season), append(divisions, p.Division)
-		players, placeNos, points = append(players, p.Player), append(placeNos, p.Place), append(points, p.Points)
-		reasons, sources = append(reasons, p.Reason), append(sources, p.Source)
-	}
-	ensurePlayers(t, pool, players...)
-	exec(t, pool, "adding placements", `
-		INSERT INTO tournament_official_placements (series, season, division, player_id, place, points, reason, source)
-		SELECT o.series, o.season, o.division, p.player_id, o.place, o.points, o.reason, o.source
-		FROM unnest($1::text[], $2::int[], $3::text[], $4::text[], $5::int[], $6::float8[], $7::text[], $8::text[])
-		     AS o(series, season, division, player, place, points, reason, source)
-		JOIN players p ON p.name = o.player`,
-		series, seasons, divisions, players, placeNos, points, reasons, sources)
-}
 
 // ensurePlayers adds each named player that is not one yet.
 func ensurePlayers(t *testing.T, pool *pgxpool.Pool, names ...string) {
@@ -159,25 +118,6 @@ func addLadderWins(t *testing.T, pool *pgxpool.Pool, wins ...ladderWin) {
 		ladders, players, counts, sources)
 }
 
-// seasonNote is a note on a season, or on one of its stages.
-type seasonNote struct {
-	Tournament, Season, Stage, Note, Source string
-}
-
-// addSeasonNotes records notes on seasons and stages.
-func addSeasonNotes(t *testing.T, pool *pgxpool.Pool, notes ...seasonNote) {
-	t.Helper()
-	var slugs, seasons, stages, texts, sources []string
-	for _, n := range notes {
-		slugs, seasons, stages = append(slugs, n.Tournament), append(seasons, n.Season), append(stages, n.Stage)
-		texts, sources = append(texts, n.Note), append(sources, n.Source)
-	}
-	exec(t, pool, "adding season notes", `
-		INSERT INTO tournament_season_notes (tournament, season, stage, note, source)
-		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])`,
-		slugs, seasons, stages, texts, sources)
-}
-
 // communityStanding is a player's row in a community leaderboard edition.
 type communityStanding struct {
 	Edition  string
@@ -206,79 +146,6 @@ func addCommunityStandings(t *testing.T, pool *pgxpool.Pool, rows ...communitySt
 		     AS x(edition, sheet_row, rank, player, points, events, source)
 		JOIN players p ON lower(p.name) = lower(x.player)`,
 		editions, sheetRows, ranks, players, points, events, sources)
-}
-
-// communityScore is a player's score in one event of a community leaderboard edition.
-type communityScore struct {
-	Edition, Player, Event string
-	Score                  float64
-	Source                 string
-}
-
-// addCommunityScores records community leaderboard event scores; each player is the one whose name it is, in any case.
-func addCommunityScores(t *testing.T, pool *pgxpool.Pool, rows ...communityScore) {
-	t.Helper()
-	var editions, players, events, sources []string
-	var scores []float64
-	for _, r := range rows {
-		editions, players, events = append(editions, r.Edition), append(players, r.Player), append(events, r.Event)
-		scores, sources = append(scores, r.Score), append(sources, r.Source)
-	}
-	exec(t, pool, "adding community scores", `
-		INSERT INTO community_scores (edition, player_id, event, score, source)
-		SELECT x.edition, p.player_id, x.event, x.score, x.source
-		FROM unnest($1::text[], $2::text[], $3::text[], $4::float8[], $5::text[]) AS x(edition, player, event, score, source)
-		JOIN players p ON lower(p.name) = lower(x.player)`,
-		editions, players, events, scores, sources)
-}
-
-// cgeStandingRow is one row of a CGE standings table: a CGE account's games, points and places in a group. Player
-// is the name CGE's page shows, which the table does not keep.
-type cgeStandingRow struct {
-	CGETournament, CGESeason     int
-	Group, Player                string
-	Row, Place, CGEUser          int
-	Banned                       bool
-	Games                        int
-	Points                       float64
-	Places2p, Places3p, Places4p []int
-	Source                       string
-}
-
-// addCGEStandings records rows of CGE's standings tables.
-func addCGEStandings(t *testing.T, pool *pgxpool.Pool, rows ...cgeStandingRow) {
-	t.Helper()
-	var groups, p2, p3, p4, sources []string
-	var cgeT, cgeS, rowNumbers, places, users, games []int
-	var banned []bool
-	var points []float64
-	spaced := func(n int) string { return strconv.Itoa(n) }
-	for _, r := range rows {
-		cgeT, cgeS, groups = append(cgeT, r.CGETournament), append(cgeS, r.CGESeason), append(groups, r.Group)
-		rowNumbers, places, users = append(rowNumbers, r.Row), append(places, r.Place), append(users, r.CGEUser)
-		banned, games, points, sources = append(banned, r.Banned), append(games, r.Games), append(points, r.Points), append(sources, r.Source)
-		p2, p3, p4 = append(p2, joined(r.Places2p, spaced)), append(p3, joined(r.Places3p, spaced)), append(p4, joined(r.Places4p, spaced))
-	}
-	exec(t, pool, "adding CGE standings", `
-		INSERT INTO cge_standings (cge_tournament, cge_season, group_name, row_number, place, cge_user,
-		                           banned, games, points, places_2p, places_3p, places_4p, source)
-		SELECT t, s, g, r, nullif(p, 0), u, b, gm, pt,
-		       string_to_array(nullif(p2, ''), ',')::int[], string_to_array(nullif(p3, ''), ',')::int[],
-		       string_to_array(nullif(p4, ''), ',')::int[], src
-		FROM unnest($1::int[], $2::int[], $3::text[], $4::int[], $5::int[], $6::int[], $7::bool[],
-		            $8::int[], $9::float8[], $10::text[], $11::text[], $12::text[], $13::text[])
-		     AS x(t, s, g, r, p, u, b, gm, pt, p2, p3, p4, src)`,
-		cgeT, cgeS, groups, rowNumbers, places, users, banned, games, points, p2, p3, p4, sources)
-}
-
-// linkStage links a season's stage to the CGE tournament and stage number it was played as.
-func linkStage(t *testing.T, pool *pgxpool.Pool, slug, season, stage string, cgeTournament, cgeStage int) {
-	t.Helper()
-	exec(t, pool, "linking a stage to CGE", `
-		UPDATE stages st SET cge_tournament = $4, cge_stage_number = $5
-		FROM series se JOIN tournaments t USING (series_id)
-		WHERE se.slug = $1 AND t.label = $2 AND st.tournament_id = t.tournament_id AND st.label = $3`,
-		slug, season, stage, cgeTournament, cgeStage)
 }
 
 // exec runs one statement of a builder, failing the test with what it was doing.
@@ -332,20 +199,6 @@ func addPeakTitle(t *testing.T, pool *pgxpool.Pool, run int64, name, title strin
 		run, playerID(t, pool, name), title, year); err != nil {
 		t.Fatalf("adding %s's peak title: %v", name, err)
 	}
-}
-
-// setCountries sets each named player's country on their member, adding the member when the player has none.
-func setCountries(t *testing.T, pool *pgxpool.Pool, countries map[string]string) {
-	t.Helper()
-	var names, codes []string
-	for n, c := range countries {
-		names, codes = append(names, n), append(codes, c)
-	}
-	const named = "FROM players p JOIN unnest($1::text[], $2::text[]) AS c(name, code) ON p.name = c.name"
-	exec(t, pool, "setting countries", "UPDATE members m SET country_code = c.code "+named+" WHERE m.player_id = p.player_id", names, codes)
-	exec(t, pool, "adding members for countries", `
-		INSERT INTO members (tta_name, player_id, country_code) SELECT p.name, p.player_id, c.code `+named+`
-		WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.player_id = p.player_id)`, names, codes)
 }
 
 // date returns a pointer to the day s, for optional dates in test data.

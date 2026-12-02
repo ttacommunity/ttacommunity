@@ -3,6 +3,8 @@
 # A fabricated digest looks exactly like a real one; only the registry knows.
 # Private GHCR images use GITHUB_TOKEN when it is set (CI), and otherwise the
 # local gh login, if there is one.
+# A reference its registry confirmed in the last week is not asked for again
+# on this machine; CI keeps no such record and asks every time.
 # Usage: checks/verify-digests.sh [--skip-own]   (--skip-own lists our own GHCR images as not checked)
 set -uo pipefail
 
@@ -68,7 +70,17 @@ if [ -z "$refs" ]; then
   exit 1
 fi
 
-problems=0; checked=0; skipped=0
+# confirmed holds "<when> <reference>" for each reference a registry answered 200 for, when in seconds.
+confirmed=${VERIFIED_DIGESTS:-${XDG_CACHE_HOME:-$HOME/.cache}/ttacommunity/verified-digests}
+[ -z "${CI:-}" ] || confirmed=""
+week_ago=$(($(date +%s) - 7 * 86400))
+# remembered reports whether reference $1 was confirmed within the week.
+remembered() {
+  [ -n "$confirmed" ] && [ -f "$confirmed" ] &&
+    awk -v ref="$1" -v since="$week_ago" '$2 == ref && $1 >= since { found = 1 } END { exit !found }' "$confirmed"
+}
+
+problems=0; checked=0; skipped=0; known=0
 while IFS= read -r ref; do
   if [ "$skip_own" = 1 ] && [[ $ref == ghcr.io/ttacommunity/* ]]; then
     printf '  NOT CHECKED  %s\n' "$ref"
@@ -76,6 +88,11 @@ while IFS= read -r ref; do
     continue
   fi
   checked=$((checked + 1))
+  if remembered "$ref"; then
+    printf '  ok       %s (confirmed within the week)\n' "$ref"
+    known=$((known + 1))
+    continue
+  fi
   code=$(status "$ref")
   # A rate limit, a server error or no answer is asked again once, a few seconds later.
   if [[ -z $code || $code == 429 || $code == 5?? ]]; then
@@ -83,7 +100,10 @@ while IFS= read -r ref; do
     code=$(status "$ref")
   fi
   case $code in
-    200) printf '  ok       %s\n' "$ref" ;;
+    200) printf '  ok       %s\n' "$ref"
+         if [ -n "$confirmed" ]; then
+           mkdir -p "$(dirname "$confirmed")" && echo "$(date +%s) $ref" >>"$confirmed"
+         fi ;;
     404) printf '  MISSING  %s\n           if any part was typed rather than resolved, it is invented\n' "$ref"
          case $ref in ghcr.io/*) printf '           (GHCR also says 404 to a token that cannot read the package: gh auth refresh -s read:packages)\n' ;; esac
          problems=$((problems + 1)) ;;
@@ -96,4 +116,9 @@ if [ "$problems" -gt 0 ]; then
   echo "verify-digests: $problems of $checked reference(s) did not resolve" >&2
   exit 1
 fi
-echo "  verify-digests: all $checked reference(s) checked resolve; $skipped of our own not checked"
+# The record keeps only what this run saw confirmed, so it never grows.
+if [ -n "$confirmed" ] && [ -f "$confirmed" ]; then
+  kept=$(awk -v since="$week_ago" 'NR == FNR { now[$0] = 1; next } $1 >= since && ($2 in now) && !seen[$2]++' <(printf '%s\n' "$refs") "$confirmed")
+  printf '%s\n' "$kept" >"$confirmed"
+fi
+echo "  verify-digests: all $checked reference(s) checked resolve ($known confirmed within the week, not asked again); $skipped of our own not checked"

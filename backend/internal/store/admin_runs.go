@@ -84,13 +84,7 @@ func (a *AdminStore) Publish(ctx context.Context, run int64) error {
 		if err != nil {
 			return fmt.Errorf("publishing run %d: %w", run, err)
 		}
-		if tag.RowsAffected() == 0 || !community {
-			return nil
-		}
-		for _, kind := range []string{"ratings_run", "ratings_top10"} {
-			if kind == "ratings_top10" && before == nil {
-				continue
-			}
+		for _, kind := range publishNotices(tag.RowsAffected() > 0, community, before) {
 			if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, published_run_id, before_run_id, created_at, next_at)
 				VALUES ($1, $2, $3, now(), now())`, kind, run, before); err != nil {
 				return fmt.Errorf("queueing run %d's news: %w", run, err)
@@ -170,4 +164,16 @@ func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChan
 		return RunChanges{}, fmt.Errorf("comparing runs %d and %d: %w", run, before, err)
 	}
 	return c, nil
+}
+
+// publishNotices is the news a run's publishing queues: none unless it is published for the first time and is a
+// community run, and the top 10's only when a run was current before it.
+func publishNotices(published, community bool, before *int64) []string {
+	if !published || !community {
+		return nil
+	}
+	if before == nil {
+		return []string{"ratings_run"}
+	}
+	return []string{"ratings_run", "ratings_top10"}
 }

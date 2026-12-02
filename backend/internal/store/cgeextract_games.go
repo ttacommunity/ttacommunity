@@ -34,12 +34,7 @@ func addGames(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, got *CG
 	for _, g := range plan.Games {
 		bySession[g.SessionID] = g
 	}
-	latest := time.Time{}
-	for _, g := range plan.Games {
-		if g.FinishedAt != nil && g.FinishedAt.After(latest) {
-			latest = *g.FinishedAt
-		}
-	}
+	latest := latestFinish(plan.Games)
 	groups := map[int]int64{}
 	numbers := map[int64]int{}
 	prefixes := map[int64]string{}
@@ -254,14 +249,9 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 		}
 		plan.Series[g.TournamentID] = series
 	}
-	label, stageLabel := "", fmt.Sprintf("Stage %d", g.StageNumber)
-	switch {
-	case tournament != nil:
-	case hidden:
-		label = "1"
-	default:
+	var offsets []int
+	if tournament == nil && !hidden {
 		// A league: its CGE stage is a season, numbered as its other stages are.
-		var offsets []int
 		rows, err := tx.Query(ctx, `
 			SELECT DISTINCT t.label::int - c.n FROM (
 				SELECT stage_id, cge_stage_number AS n FROM stages WHERE cge_tournament = $1
@@ -274,10 +264,10 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 		if err != nil {
 			return 0, err
 		}
-		if len(offsets) != 1 {
-			return 0, nil
-		}
-		label, stageLabel = strconv.Itoa(g.StageNumber+offsets[0]), ""
+	}
+	label, stageLabel, ok := stageLabels(tournament != nil, hidden, offsets, g.StageNumber)
+	if !ok {
+		return 0, nil
 	}
 	if tournament == nil {
 		var id int64
@@ -302,11 +292,7 @@ func groupPrefix(ctx context.Context, tx pgx.Tx, group int64, g cgeextract.Game,
 	if err != nil || ok {
 		return prefix, err
 	}
-	name := fmt.Sprintf("%s Stage %d", g.Seats[0].TournamentName, g.StageNumber)
-	if g.GroupName != "" {
-		name += " - " + g.GroupName
-	}
-	return name, nil
+	return fallbackPrefix(g), nil
 }
 
 // heldPrefix returns how a group's games are named before " game N" from the games we hold: as its games are,
@@ -315,7 +301,7 @@ func heldPrefix(ctx context.Context, tx pgx.Tx, group int64, groupName string, s
 	var sibling string
 	err := tx.QueryRow(ctx, `SELECT name FROM games WHERE group_id = $1 ORDER BY game_id LIMIT 1`, group).Scan(&sibling)
 	if err == nil {
-		return trailingGame.ReplaceAllString(sibling, ""), true, nil
+		return withoutGameNumber(sibling), true, nil
 	}
 	if err != pgx.ErrNoRows {
 		return "", false, err
@@ -338,8 +324,8 @@ func heldPrefix(ctx context.Context, tx pgx.Tx, group int64, groupName string, s
 		stages[stage] = first
 	}
 	if first != nil {
-		if prefix, _, ok := strings.Cut(*first, " - "); ok {
-			return prefix + " - " + groupName, true, nil
+		if prefix, ok := siblingPrefix(*first, groupName); ok {
+			return prefix, true, nil
 		}
 	}
 	return "", false, nil
@@ -370,4 +356,55 @@ func gameDate(g cgeextract.Game, x cgeextract.Extract, latest time.Time) time.Ti
 		}
 	}
 	return latest.UTC().Truncate(24 * time.Hour)
+}
+
+// latestFinish is the latest finish of games, zero for none.
+func latestFinish(games []cgeextract.Game) time.Time {
+	latest := time.Time{}
+	for _, g := range games {
+		if g.FinishedAt != nil && g.FinishedAt.After(latest) {
+			latest = *g.FinishedAt
+		}
+	}
+	return latest
+}
+
+// withoutGameNumber is a game's name without its trailing "game N".
+func withoutGameNumber(name string) string {
+	return trailingGame.ReplaceAllString(name, "")
+}
+
+// siblingPrefix is the prefix games of groupName take from another group's game of the same stage, first: its name
+// up to " - ", then the group; ok is false when first has no " - ".
+func siblingPrefix(first, groupName string) (string, bool) {
+	prefix, _, ok := strings.Cut(first, " - ")
+	if !ok {
+		return "", false
+	}
+	return prefix + " - " + groupName, true
+}
+
+// fallbackPrefix names a group's games when no game of its stage is held: the CGE tournament, the stage and the
+// group.
+func fallbackPrefix(g cgeextract.Game) string {
+	name := fmt.Sprintf("%s Stage %d", g.Seats[0].TournamentName, g.StageNumber)
+	if g.GroupName != "" {
+		name += " - " + g.GroupName
+	}
+	return name
+}
+
+// stageLabels labels a new stage of CGE stage number and its season: a linked tournament's stage is "Stage N" of
+// it; a hidden series' "Stage N" of season "1"; a league's is a season of its own, number plus the offset its
+// other stages share, ok false unless exactly one offset is known.
+func stageLabels(linked, hidden bool, offsets []int, number int) (season, stage string, ok bool) {
+	switch {
+	case linked:
+		return "", fmt.Sprintf("Stage %d", number), true
+	case hidden:
+		return "1", fmt.Sprintf("Stage %d", number), true
+	case len(offsets) != 1:
+		return "", "", false
+	}
+	return strconv.Itoa(number + offsets[0]), "", true
 }

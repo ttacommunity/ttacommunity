@@ -1,16 +1,14 @@
 """Tests for walk-forward out-of-sample calibration engine and web integration."""
 
 import math
-from datetime import date
 
 import pytest
 
-from tta_ratings_engine.data.db import RunNotRunning
-from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.models.evaluation.walk_forward import (
     compute_metrics_from_preds,
     favourite,
     run_walk_forward_evaluation,
+    walk_forward,
 )
 from tta_ratings_engine.models.glicko2.engine import Rating
 
@@ -46,37 +44,24 @@ def test_compute_metrics_from_preds():
     assert "bin_data" in res
 
 
-def seed(add_match):
-    for day in (10, 11, 12):
-        add_match(("Alice", 100), ("Bob", 50), day=date(2022, 1, day), tournament="T1")
-    add_match(("Alice", 100), ("Charlie", 50), day=date(2022, 2, 15), tournament="T2")
+def won(winner, loser, day, match_id):
+    """Returns the pair of a two-player game the winner won."""
+    return {"player_a": winner, "player_b": loser, "outcome_a": 1.0, "player_count": 2, "match_id": match_id,
+            "date": day}  # fmt: skip
 
 
-def stored(conn, run_id):
-    return conn.execute(
-        "SELECT model_type, period_month, matches_evaluated, bin_data FROM walk_forward_calibration "
-        "WHERE run_id = %s AND player_count = 2 ORDER BY model_type, period_month",
-        (run_id,),
-    ).fetchall()
+def test_a_month_is_evaluated_from_the_months_before_it():
+    """January is burn-in; February's one game is predicted for each model."""
+    pairs = [won("Alice", "Bob", f"2022-01-{day}", day) for day in (10, 11, 12)]
+    pairs.append(won("Alice", "Charlie", "2022-02-15", 20))
 
+    _, months, aggregated, _ = walk_forward(pairs, 2, "2022-02", verbose=False)
 
-def test_walk_forward_synthetic_leak_free(conn, add_match, run_id):
-    """Verify that walk-forward evaluation strictly uses ratings prior to the evaluation month."""
-    seed(add_match)
-    expand_pairwise(conn, run_id)
-
-    # Run walk-forward evaluation starting at 2022-02 (2022-01 is burn-in)
-    res = run_walk_forward_evaluation(
-        player_count=2,
-        start_eval_month="2022-02",
-        verbose=False,
-        conn=conn,
-        run_id=run_id,
-    )
-
-    assert "2022-02" in res["eval_months"]
-    assert res["aggregated"]["glicko2_std"]["matches"] == 1
-    assert res["aggregated"]["glicko2_daneo"]["matches"] == 1
+    assert months == ["2022-02"]
+    assert {m: aggregated[m]["matches"] for m in ("glicko2_std", "glicko2_daneo")} == {
+        "glicko2_std": 1,
+        "glicko2_daneo": 1,
+    }
 
 
 @pytest.mark.parametrize(
@@ -87,27 +72,18 @@ def test_walk_forward_synthetic_leak_free(conn, add_match, run_id):
     ],
 )
 def test_a_players_first_month_is_predicted_without_their_later_games(
-    conn, add_match, run_id, games, months_after
+    games, months_after
 ):
     """Alice is strong from burn-in; Newbie, unknown until 2022-02, then beats her every game."""
-    for day in range(1, 6):
-        add_match(("Alice", 100), ("Bob", 50), day=date(2022, 1, day))
-    for day in range(1, games + 1):
-        add_match(("Newbie", 100), ("Alice", 50), day=date(2022, 2, day))
+    pairs = [won("Alice", "Bob", f"2022-01-0{day}", day) for day in range(1, 6)]
+    pairs += [won("Newbie", "Alice", f"2022-02-{day:02d}", 100 + day) for day in range(1, games + 1)]  # fmt: skip
     for i in range(months_after):
         year, month = divmod(2022 * 12 + 2 + i, 12)
-        add_match(("Alice", 100), ("Bob", 50), day=date(year, month + 1, 1))
-    expand_pairwise(conn, run_id)
+        pairs.append(won("Alice", "Bob", f"{year}-{month + 1:02d}-01", 200 + i))
 
-    res = run_walk_forward_evaluation(
-        player_count=2,
-        start_eval_month="2022-02",
-        verbose=False,
-        conn=conn,
-        run_id=run_id,
-    )
+    _, _, _, monthly = walk_forward(pairs, 2, "2022-02", verbose=False)
 
-    first_month = res["monthly"]["2022-02"]
+    first_month = monthly["2022-02"]
     assert {m: first_month[m]["accuracy"] for m in first_month} == {
         "glicko2_daneo": 0.0,
         "glicko2_daneo_softer": 0.0,
@@ -115,78 +91,35 @@ def test_a_players_first_month_is_predicted_without_their_later_games(
     }
 
 
-def test_results_are_stored_in_the_run_per_model_and_month(conn, add_match, run_id):
-    seed(add_match)
-    expand_pairwise(conn, run_id)
+def test_each_evaluated_month_is_reported_in_order():
+    pairs = [won("Alice", "Bob", "2022-01-10", 1), won("Alice", "Charlie", "2022-02-15", 2),
+             won("Bob", "Charlie", "2022-03-01", 3)]  # fmt: skip
+    months = []
+
+    walk_forward(pairs, 2, "2022-02", verbose=False, on_month=months.append)
+
+    assert months == ["2022-02", "2022-03"]
+
+
+def test_results_are_stored_in_the_run_per_model_and_month(rated):
+    conn, run_id = rated.conn, rated.run_id
 
     run_walk_forward_evaluation(
-        player_count=2,
-        start_eval_month="2022-02",
-        verbose=False,
-        models_filter=["glicko2_std"],
-        conn=conn,
+        player_count=2, start_eval_month="2024-02", verbose=False, models_filter=["glicko2_std"], conn=conn,
         run_id=run_id,
-    )
+    )  # fmt: skip
 
-    rows = stored(conn, run_id)
+    rows = conn.execute(
+        "SELECT model_type, period_month, matches_evaluated, bin_data FROM walk_forward_calibration "
+        "WHERE run_id = %s AND player_count = 2 ORDER BY model_type, period_month",
+        (run_id,),
+    ).fetchall()
+    # Three two-player games a month, January being burn-in.
     assert [
         (r["model_type"], r["period_month"], r["matches_evaluated"]) for r in rows
     ] == [
-        ("glicko2_std", "2022-02", 1),
-        ("glicko2_std", "AGGREGATED", 1),
+        ("glicko2_std", "2024-02", 3),
+        ("glicko2_std", "2024-03", 3),
+        ("glicko2_std", "AGGREGATED", 6),
     ]
     assert len(rows[0]["bin_data"]["labels"]) == 10
-
-
-def test_evaluating_again_replaces_the_runs_rows(conn, add_match, run_id):
-    seed(add_match)
-    expand_pairwise(conn, run_id)
-    args = {
-        "player_count": 2,
-        "start_eval_month": "2022-02",
-        "verbose": False,
-        "models_filter": ["glicko2_daneo"],
-    }
-
-    run_walk_forward_evaluation(**args, conn=conn, run_id=run_id)
-    run_walk_forward_evaluation(**args, conn=conn, run_id=run_id)
-
-    assert len(stored(conn, run_id)) == 2
-
-
-def test_a_finished_run_is_never_written_to(conn, add_match, run_id):
-    seed(add_match)
-    expand_pairwise(conn, run_id)
-    conn.execute(
-        "UPDATE rating_runs SET status = 'complete' WHERE run_id = %s", (run_id,)
-    )
-    conn.commit()
-
-    with pytest.raises(RunNotRunning):
-        run_walk_forward_evaluation(
-            player_count=2,
-            start_eval_month="2022-02",
-            verbose=False,
-            conn=conn,
-            run_id=run_id,
-        )
-
-    assert stored(conn, run_id) == []
-
-
-def test_each_evaluated_month_is_reported_in_order(conn, add_match, run_id):
-    seed(add_match)
-    add_match(("Bob", 100), ("Charlie", 50), day=date(2022, 3, 1), tournament="T3")
-    expand_pairwise(conn, run_id)
-    months = []
-
-    run_walk_forward_evaluation(
-        player_count=2,
-        start_eval_month="2022-02",
-        verbose=False,
-        conn=conn,
-        run_id=run_id,
-        on_month=months.append,
-    )
-
-    assert months == ["2022-02", "2022-03"]

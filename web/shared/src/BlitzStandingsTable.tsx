@@ -20,39 +20,39 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
     <>
       <thead>
         <tr>
-          <SortHeader col="rank" sort={sort} onSort={sortBy} className="num">
+          <SortHeader col="rank" sort={sort} onSort={sortBy} align="end">
             Rank
           </SortHeader>
           <SortHeader col="player" sort={sort} onSort={sortBy}>
             Player
           </SortHeader>
-          <SortHeader col="points" sort={sort} onSort={sortBy} className="num">
+          <SortHeader col="points" sort={sort} onSort={sortBy} align="end">
             Points
           </SortHeader>
-          <SortHeader col="played" sort={sort} onSort={sortBy} className="num">
+          <SortHeader col="played" sort={sort} onSort={sortBy} align="end">
             <span data-tooltip="Games played and forfeits">Games</span>
           </SortHeader>
-          <SortHeader col="results" sort={sort} onSort={sortBy} className="num">
+          <SortHeader col="results" sort={sort} onSort={sortBy} align="end">
             <span data-tooltip="Win–Loss–Tie">Results</span>
           </SortHeader>
-          <SortHeader col="byes" sort={sort} onSort={sortBy} className="num">
+          <SortHeader col="byes" sort={sort} onSort={sortBy} align="end">
             Byes
           </SortHeader>
           {tieBreaks && (
             <>
-              <SortHeader col="cut1" sort={sort} onSort={sortBy} className="num">
+              <SortHeader col="cut1" sort={sort} onSort={sortBy} align="end">
                 <abbr title="Buchholz Cut 1">BH-C1</abbr>
               </SortHeader>
-              <SortHeader col="buchholz" sort={sort} onSort={sortBy} className="num">
+              <SortHeader col="buchholz" sort={sort} onSort={sortBy} align="end">
                 <abbr title="Buchholz">BH</abbr>
               </SortHeader>
-              <SortHeader col="sb" sort={sort} onSort={sortBy} className="num">
+              <SortHeader col="sb" sort={sort} onSort={sortBy} align="end">
                 <abbr title="Sonneborn-Berger">SB</abbr>
               </SortHeader>
             </>
           )}
           {start !== null && (
-            <SortHeader col="start" sort={sort} onSort={sortBy} className="num">
+            <SortHeader col="start" sort={sort} onSort={sortBy} align="end">
               {start}
             </SortHeader>
           )}

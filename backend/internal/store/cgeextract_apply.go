@@ -531,10 +531,7 @@ func moveMatched(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, got 
 // already held is kept.
 func writeCatalogue(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, got *CGEApplied) error {
 	for _, t := range in.Extract.Tournaments {
-		status := "running"
-		if t.Finished != nil {
-			status = "finished"
-		}
+		status := tournamentStatus(t)
 		var series *int64
 		if s := plan.Series[t.ID]; s != 0 {
 			series = &s
@@ -594,10 +591,7 @@ func writeRefusals(ctx context.Context, tx pgx.Tx, _ CGEPlan, in CGEInput, got *
 	_, err := tx.CopyFrom(ctx, pgx.Identifier{"refused_rows"}, []string{"batch_id", "source_file", "source_line", "reason", "fields"},
 		pgx.CopyFromSlice(len(in.Extract.Refused), func(i int) ([]any, error) {
 			r := in.Extract.Refused[i]
-			file := extractFile
-			if r.File != "" {
-				file = filepath.Base(r.File)
-			}
+			file := refusalFile(r)
 			return []any{got.BatchID, file, r.Line, string(r.Reason), []string{}}, nil
 		}))
 	return err
@@ -635,7 +629,7 @@ const gameRow = `md5(g::text || coalesce((SELECT string_agg(s::text, '|' ORDER B
 // recordDataLoad records the load as a data load, dated by the last game the extract shows finished, when it
 // added, changed or removed a game or a seat; a load of games already held is none.
 func recordDataLoad(ctx context.Context, tx pgx.Tx, _ CGEPlan, _ CGEInput, got *CGEApplied) error {
-	if got.Added+got.GamesChanged+got.GamesRemoved+got.CopiesRemoved+got.SeatsAdded+got.SeatsRemoved == 0 {
+	if !changedAnything(*got) {
 		return nil
 	}
 	_, err := tx.Exec(ctx, `
@@ -668,4 +662,25 @@ func countChanges(ctx context.Context, tx pgx.Tx, _ CGEPlan, _ CGEInput, got *CG
 		return nil
 	})
 	return err
+}
+
+// changedAnything reports whether a load added, changed or removed a game or a seat: only then is it a data load.
+func changedAnything(got CGEApplied) bool {
+	return got.Added+got.GamesChanged+got.GamesRemoved+got.CopiesRemoved+got.SeatsAdded+got.SeatsRemoved > 0
+}
+
+// tournamentStatus is a CGE tournament's status in the catalogue: finished once it has a finish, else running.
+func tournamentStatus(t cgeextract.Tournament) string {
+	if t.Finished != nil {
+		return "finished"
+	}
+	return "running"
+}
+
+// refusalFile is the file a refused row came from, by its base name: the extract's unless it names another.
+func refusalFile(r cgeextract.Refusal) string {
+	if r.File != "" {
+		return filepath.Base(r.File)
+	}
+	return extractFile
 }

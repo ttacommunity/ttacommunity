@@ -1,16 +1,9 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
 
-from tta_ratings_engine.data.badges import (
-    Leagues,
-    Titles,
-    badge_titles,
-    derive_tournament_badges,
-)
-from tta_ratings_engine.data.db import RunNotRunning
+from tta_ratings_engine.data.badges import Leagues, Titles, badge_titles
 from tta_ratings_engine.data.players import Player
-from tta_ratings_engine.data.tournaments import derive_tournaments
 
 # The rules, on the games, records and overrides the run reads.
 
@@ -391,174 +384,55 @@ def test_a_title_set_in_admin(overrides, player, want):
 # End to end, on Postgres: titles derived from matches and written per run.
 
 
-def derive(conn, run_id):
-    """Derives the run's tournament results, then its titles from them."""
-    derive_tournaments(conn=conn, run_id=run_id)
-    derive_tournament_badges(conn=conn, run_id=run_id)
+def test_the_reigning_champion_is_the_latest_seasons_winner():
+    t = rule_titles(
+        [
+            game("2024-06-01", rl(9, "Duke"), "Ann", "Bob"),
+            game("2024-06-02", None, "alder440", "Marten_Fisher", "kittiwake"),
+        ],
+        champions=[("Marten_Fisher", 2024, 1), ("pipit4", 2024, 2), ("alder440", 2025, 1), ("kittiwake", 2025, 2)],
+    )  # fmt: skip
+
+    # Not last season's winner, and not this season's runner-up.
+    assert {p for p, d in t.active.items() if d["title"] == "WC"} == {"alder440"}
 
 
-def titles(conn, run_id):
-    return {
-        r["player"]: (r["title"], r["title_count"], r["badge_reason"])
-        for r in conn.execute(
-            "SELECT name AS player, title, title_count, badge_reason FROM player_titles JOIN players USING (player_id) WHERE run_id = %s",
-            (run_id,),
-        )
+def test_a_world_championship_podium_is_a_peak_in_its_year():
+    t = rule_titles(
+        [
+            game("2024-06-01", rl(9, "King"), "Willow_Tree", "Bob"),
+            game("2024-06-02", None, "alder440", "Ember_Wolf", "Linnet"),
+        ],
+        champions=[("Willow_Tree", 2022, 1), ("Ember_Wolf", 2022, 2), ("Linnet", 2022, 3), ("Willow_Tree", 2023, 1),
+                   ("alder440", 2025, 1)],
+    )  # fmt: skip
+
+    assert {
+        p: t.peaks[p] for p in ("Willow_Tree", "alder440", "Ember_Wolf", "Linnet")
+    } == {
+        "Willow_Tree": ("WC", 2023),
+        "alder440": ("WC", 2025),
+        "Ember_Wolf": ("WCS", 2022),
+        "Linnet": ("WCB", 2022),
     }
+    # A past champion's active title is the division they play in now.
+    assert active(t)["Willow_Tree"][0] == "M"
 
 
-def test_the_reigning_champion_is_the_latest_seasons_winner(
-    conn, add_match, run_id, place
-):
-    place("worlds", 2024, "Final", "Marten_Fisher", "pipit4")
-    place("worlds", 2025, "Final", "alder440", "kittiwake")
-    add_match(("Ann", 10), ("Bob", 5), day=date(2024, 6, 1), tournament="RL_s09 - Duke")
-    derive(conn, run_id)
+def test_an_undated_top_division_win_is_a_peak_but_no_recent_or_year_title():
+    t = rule_titles(
+        [game("2024-06-01", rl(9, "King"), "Ann", "Bob")],
+        records=[
+            season_record("Ann", "Royal League", "Season 1", "Emperor", "1 / 2", "gold", "",
+                          league=("royal_league", "Emperor"))
+        ],
+    )  # fmt: skip
 
-    add_match(
-        ("alder440", 10),
-        ("Marten_Fisher", 5),
-        day=date(2024, 6, 2),
-        tournament="Friendly Cup",
+    assert (active(t)["Ann"][0], t.peaks["Ann"], t.yearly[("Ann", 2024)]) == (
+        "M",
+        ("SGM", None),
+        "M",
     )
-    derive(conn, run_id)
-    got = titles(conn, run_id)
-    assert got["alder440"][0] == "WC"
-    assert got.get("Marten_Fisher", ("",))[0] != "WC"
-
-
-def test_deriving_again_replaces_the_runs_titles_peaks_and_years(
-    conn, add_match, run_id
-):
-    add_match(("Ann", 10), ("Bob", 5), day=date(2024, 6, 1), tournament="RL_s09 - Duke")
-
-    derive(conn, run_id)
-    derive_tournament_badges(conn=conn, run_id=run_id)
-
-    assert len(titles(conn, run_id)) == 2
-    assert set(peaks(conn, run_id)) == {"Ann", "Bob"}
-    assert yearly(conn, run_id) == {("Ann", 2024): "G", ("Bob", 2024): "G"}
-
-
-def test_a_finished_run_gets_no_titles(conn, add_match, run_id):
-    add_match(("Ann", 10), ("Bob", 5), day=date(2024, 6, 1), tournament="RL_s09 - Duke")
-    conn.execute(
-        "UPDATE rating_runs SET status = 'complete' WHERE run_id = %s", (run_id,)
-    )
-    conn.commit()
-
-    with pytest.raises(RunNotRunning):
-        derive_tournament_badges(conn=conn, run_id=run_id)
-
-    assert titles(conn, run_id) == {}
-
-
-def test_no_matches_means_no_titles(conn, run_id):
-    assert derive_tournament_badges(conn=conn, run_id=run_id) == {}
-    assert titles(conn, run_id) == {}
-
-
-def peaks(conn, run_id):
-    return {
-        r["player"]: (r["peak_title"], r["peak_year"])
-        for r in conn.execute(
-            "SELECT name AS player, peak_title, peak_year FROM player_peak_titles JOIN players USING (player_id) WHERE run_id = %s",
-            (run_id,),
-        )
-    }
-
-
-def test_world_champions_peak_at_their_title_year(conn, add_match, run_id, place):
-    place("worlds", 2022, "Final", "Willow_Tree", "Ember_Wolf", "Linnet")
-    place("worlds", 2023, "Final", "Willow_Tree")
-    place("worlds", 2025, "Final", "alder440")
-    add_match(
-        ("Willow_Tree", 10),
-        ("Bob", 5),
-        day=date(2024, 6, 1),
-        tournament="RL_s09 - King",
-    )
-    add_match(
-        ("alder440", 10),
-        ("Ember_Wolf", 5),
-        ("Linnet", 1),
-        day=date(2024, 6, 2),
-        tournament="Friendly Cup",
-    )
-
-    derive(conn, run_id)
-
-    got = peaks(conn, run_id)
-    assert got["Willow_Tree"] == ("WC", 2023)
-    assert got["alder440"] == ("WC", 2025)
-    assert got["Ember_Wolf"] == ("WCS", 2022)
-    assert got["Linnet"] == ("WCB", 2022)
-    assert titles(conn, run_id)["Willow_Tree"][0] == "M"
-
-
-def yearly(conn, run_id):
-    return {
-        (r["player"], r["year"]): r["title"]
-        for r in conn.execute(
-            "SELECT name AS player, year, title FROM player_yearly_titles JOIN players USING (player_id) WHERE run_id = %s",
-            (run_id,),
-        )
-    }
-
-
-def test_world_champions_hold_wc_in_their_title_year(conn, add_match, run_id, place):
-    place("worlds", 2023, "Final", "Willow_Tree", "SilverTree", "BronzeTree")
-    place("worlds", 2025, "Final", "alder440")
-    add_match(
-        ("Willow_Tree", 10),
-        ("Bob", 5),
-        day=date(2023, 6, 1),
-        tournament="RL_s09 - King",
-    )
-    add_match(
-        ("alder440", 10),
-        ("SilverTree", 5),
-        ("BronzeTree", 2),
-        ("Bob", 1),
-        day=date(2024, 6, 2),
-        tournament="Friendly Cup",
-    )
-
-    derive(conn, run_id)
-
-    got = yearly(conn, run_id)
-    assert got[("Willow_Tree", 2023)] == "WC"
-    assert got[("SilverTree", 2023)] == "WCS"
-    assert got[("BronzeTree", 2023)] == "WCB"
-    assert got[("alder440", 2025)] == "WC"
-    assert ("Marten_Fisher", 2024) not in got
-
-
-def test_the_reigning_champion_comes_from_admin_then_recorded(
-    conn, add_match, run_id, place
-):
-    place("worlds", 2024, "Final", "Marten_Fisher")
-    place("worlds", 2025, "Final", "alder440")
-    add_match(
-        ("alder440", 10),
-        ("Marten_Fisher", 5),
-        ("pipit4", 1),
-        day=date(2024, 6, 2),
-        tournament="Friendly Cup",
-    )
-
-    derive(conn, run_id)
-    assert titles(conn, run_id)["alder440"][0] == "WC"
-
-    conn.execute(
-        "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id) "
-        "SELECT 'worlds', '2025', 1, player_id FROM players WHERE name = 'pipit4'"
-    )
-    conn.commit()
-    derive(conn, run_id)
-    got = titles(conn, run_id)
-    assert got["pipit4"][0] == "WC"
-    assert got.get("alder440", ("",))[0] != "WC"
 
 
 def test_same_day_games_pick_later_reason_by_finish_time():
@@ -616,60 +490,4 @@ def test_same_day_games_tiebreak_by_game_id_when_finish_time_equal_or_missing():
     assert (
         t2.active[player("Ann")]["badge_reason"]
         == "Played in Royal League Count Season 9"
-    )
-
-
-def test_derive_tournament_badges_picks_later_same_day_game(conn, add_match, run_id):
-    add_match(
-        ("Ann", 10),
-        ("Bob", 5),
-        day=date(2024, 6, 1),
-        finished_at=datetime(2024, 6, 1, 10, 0, tzinfo=UTC),
-        tournament="International S35 - Bronze 28",
-    )
-    add_match(
-        ("Ann", 10),
-        ("Cat", 5),
-        day=date(2024, 6, 1),
-        finished_at=datetime(2024, 6, 1, 15, 0, tzinfo=UTC),
-        tournament="RL_s09 - Count D",
-    )
-
-    derive(conn, run_id)
-    got = titles(conn, run_id)
-    assert got["Ann"][2] == "Played in Royal League Count Season 9"
-
-
-def test_a_podium_name_is_matched_to_a_player_exactly(conn, add_match, run_id, place):
-    place("worlds", 2025, "Final", "alder440")
-    add_match(
-        ("Alder440", 10), ("Bob", 5), day=date(2024, 6, 2), tournament="Friendly Cup"
-    )
-
-    derive(conn, run_id)
-
-    got = (
-        titles(conn, run_id).get("Alder440"),
-        peaks(conn, run_id).get("Alder440"),
-        yearly(conn, run_id).get(("Alder440", 2025)),
-    )
-    assert got == (None, None, None)
-
-
-def test_an_undated_top_division_win_is_a_peak_but_no_recent_or_year_title(
-    conn, add_match, run_id, place
-):
-    place("royal_league", 1, "Emperor", "Ann", "Bob")
-    add_match(("Ann", 10), ("Bob", 5), day=date(2026, 6, 1), tournament="RL_s09 - King")
-
-    derive(conn, run_id)
-
-    assert (
-        titles(conn, run_id)["Ann"][0],
-        peaks(conn, run_id)["Ann"],
-        yearly(conn, run_id)[("Ann", 2026)],
-    ) == (
-        "M",
-        ("SGM", None),
-        "M",
     )

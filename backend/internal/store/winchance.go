@@ -40,8 +40,8 @@ func (r *RatingsReader) WinChanceInputs(ctx context.Context, run int64, model st
 	if err != nil {
 		return WinChanceInputs{}, fmt.Errorf("reading run %d's win-chance inputs: %w", run, err)
 	}
-	if format > 2 && in.Exponents == nil {
-		return WinChanceInputs{}, ErrNoWinChance
+	if err := checkWinChanceInputs(format, in); err != nil {
+		return WinChanceInputs{}, err
 	}
 	return in, nil
 }
@@ -65,7 +65,7 @@ type SharedPlayerStats struct {
 func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []string) (SharedGames, error) {
 	n := len(names)
 	out := SharedGames{Players: make([]SharedPlayerStats, n)}
-	if n < 2 || n > 4 {
+	if !winChanceTable(n) {
 		return out, nil
 	}
 	ids := make([]int64, n)
@@ -107,29 +107,14 @@ func (r *RatingsReader) SharedGames(ctx context.Context, run int64, names []stri
 	if err != nil {
 		return SharedGames{}, fmt.Errorf("reading shared games in run %d: %w", run, err)
 	}
-	seenAll := map[int64]bool{}
-	seenFormat := map[int64]bool{}
-	var gameID int64
-	var tableSize, idx, place int
-	_, err = pgx.ForEachRow(rows, []any{&gameID, &tableSize, &idx, &place}, func() error {
-		seenAll[gameID] = true
-		if tableSize != n || idx < 1 || idx > n {
-			return nil
-		}
-		seenFormat[gameID] = true
-		p := &out.Players[idx-1]
-		p.Games++
-		if place >= 1 && place <= n {
-			p.Places[place-1]++
-		}
-		return nil
+	seats, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (sharedSeat, error) {
+		var s sharedSeat
+		return s, row.Scan(&s.game, &s.tableSize, &s.idx, &s.place)
 	})
 	if err != nil {
 		return SharedGames{}, fmt.Errorf("reading shared games in run %d: %w", run, err)
 	}
-	out.TotalGames = len(seenAll)
-	out.FormatGames = len(seenFormat)
-	return out, nil
+	return tallySharedGames(out, seats), nil
 }
 
 // PairwiseRecord summarizes all played games where players[A] and players[B] met.
@@ -142,7 +127,7 @@ type PairwiseRecord struct {
 // PairwiseRecords returns rated head-to-head records for every pair among names.
 func (r *RatingsReader) PairwiseRecords(ctx context.Context, run int64, names []string) ([]PairwiseRecord, error) {
 	n := len(names)
-	if n < 2 || n > 4 {
+	if !winChanceTable(n) {
 		return nil, nil
 	}
 	ids := make([]int64, n)
@@ -187,7 +172,7 @@ type PlayerForm struct {
 func (r *RatingsReader) PlayerForms(ctx context.Context, run int64, model string, format int, names []string) ([]PlayerForm, error) {
 	n := len(names)
 	out := make([]PlayerForm, n)
-	if n < 2 || n > 4 {
+	if !winChanceTable(n) {
 		return out, nil
 	}
 	ids := make([]int64, n)
@@ -206,16 +191,71 @@ func (r *RatingsReader) PlayerForms(ctx context.Context, run int64, model string
 	if err != nil {
 		return nil, fmt.Errorf("reading player forms in run %d: %w", run, err)
 	}
-	var idx int
-	var sum, weight float64
-	_, err = pgx.ForEachRow(rows, []any{&idx, &sum, &weight}, func() error {
-		if idx >= 0 && idx < n {
-			out[idx] = PlayerForm{Sum: sum, Weight: weight}
-		}
-		return nil
+	forms, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (indexedForm, error) {
+		var f indexedForm
+		return f, row.Scan(&f.idx, &f.form.Sum, &f.form.Weight)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading player forms in run %d: %w", run, err)
 	}
-	return out, nil
+	return formsByIndex(n, forms), nil
+}
+
+// winChanceTable reports whether n players make a table win chances are worked out for: 2 to 4.
+func winChanceTable(n int) bool {
+	return n >= 2 && n <= 4
+}
+
+// checkWinChanceInputs refuses inputs for a table of more than 2 that hold no exponents.
+func checkWinChanceInputs(format int, in WinChanceInputs) error {
+	if format > 2 && in.Exponents == nil {
+		return ErrNoWinChance
+	}
+	return nil
+}
+
+// sharedSeat is one asked player's seat (idx, from 1) and place in a game they shared with the others asked.
+type sharedSeat struct {
+	game                  int64
+	tableSize, idx, place int
+}
+
+// tallySharedGames counts the games in seats into out, whose Players hold one entry per player asked: every game in
+// TotalGames, those at a table of exactly the players asked in FormatGames, and each player's games and places there.
+func tallySharedGames(out SharedGames, seats []sharedSeat) SharedGames {
+	n := len(out.Players)
+	seenAll := map[int64]bool{}
+	seenFormat := map[int64]bool{}
+	for _, s := range seats {
+		seenAll[s.game] = true
+		if s.tableSize != n || s.idx < 1 || s.idx > n {
+			continue
+		}
+		seenFormat[s.game] = true
+		p := &out.Players[s.idx-1]
+		p.Games++
+		if s.place >= 1 && s.place <= n {
+			p.Places[s.place-1]++
+		}
+	}
+	out.TotalGames = len(seenAll)
+	out.FormatGames = len(seenFormat)
+	return out
+}
+
+// indexedForm is the form read for the player at idx, from 0, of those asked.
+type indexedForm struct {
+	idx  int
+	form PlayerForm
+}
+
+// formsByIndex places each form at its player's index among n, leaving out any outside them.
+func formsByIndex(n int, forms []indexedForm) []PlayerForm {
+	out := make([]PlayerForm, n)
+	for _, f := range forms {
+		if f.idx >= 0 && f.idx < n {
+			out[f.idx] = f.form
+		}
+	}
+	return out
 }

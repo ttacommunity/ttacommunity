@@ -99,66 +99,10 @@ func validScoring(players int, points []float64) bool {
 
 // SetTournament changes a tournament's settings in one transaction, or returns ErrNoTournament.
 func (a *AdminStore) SetTournament(ctx context.Context, slug string, s TournamentSettings) error {
-	if s.Kind != "" && !slices.Contains(kinds, s.Kind) && !slices.Contains(groupKinds, s.Kind) {
-		return ErrBadKind
-	}
-	if s.Name != nil {
-		if *s.Name = strings.TrimSpace(*s.Name); *s.Name == "" || utf8.RuneCountInString(*s.Name) > 100 {
-			return ErrBadGroup
-		}
-	}
-	if s.TopDivisions != nil {
-		top := make([]string, 0, len(s.TopDivisions))
-		for _, d := range s.TopDivisions {
-			if d = strings.TrimSpace(d); d != "" && !slices.Contains(top, d) {
-				top = append(top, d)
-			}
-		}
-		s.TopDivisions = top
-	}
-	if s.RatedPlayerCounts != nil {
-		counts := slices.Sorted(slices.Values(s.RatedPlayerCounts))
-		counts = slices.Compact(counts)
-		if len(counts) == 0 || counts[0] < 2 || counts[len(counts)-1] > 4 {
-			return ErrBadPlayerCounts
-		}
-		s.RatedPlayerCounts = counts
-	}
-	for players, points := range s.Points {
-		if !validScoring(players, points) {
-			return ErrBadScoring
-		}
+	if err := cleanTournamentSettings(&s); err != nil {
+		return err
 	}
 	levels := map[string]*string{"tournament_noun": s.SeasonName, "stage_noun": s.StageName}
-	for _, name := range levels {
-		if name != nil {
-			if *name = strings.TrimSpace(*name); utf8.RuneCountInString(*name) > 32 {
-				return ErrBadLevelName
-			}
-		}
-	}
-	if s.Description != nil {
-		if *s.Description = strings.TrimSpace(*s.Description); utf8.RuneCountInString(*s.Description) > 2000 {
-			return ErrBadGroup
-		}
-	}
-	if s.Divisions != nil {
-		clean := make([]Division, 0, len(s.Divisions))
-		for _, d := range s.Divisions {
-			d.Name = strings.TrimSpace(d.Name)
-			if d.Name == "" || d.Tier < 1 || d.Tier > 7 || slices.ContainsFunc(clean, func(c Division) bool { return c.Name == d.Name }) {
-				return ErrBadLeagueRules
-			}
-			clean = append(clean, d)
-		}
-		s.Divisions = clean
-	}
-	if s.RecordMinGames != nil && (*s.RecordMinGames < 0 || *s.RecordMinGames > 100) {
-		return ErrBadLeagueRules
-	}
-	if s.PodiumSource != nil && *s.PodiumSource != "" && !slices.Contains([]string{"top_divisions", "final_stage", "recorded", "none"}, *s.PodiumSource) {
-		return ErrBadPodiumSource
-	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		var id int64
 		if err := tx.QueryRow(ctx, "SELECT series_id FROM series WHERE slug = $1", slug).Scan(&id); errors.Is(err, pgx.ErrNoRows) {
@@ -170,7 +114,7 @@ func (a *AdminStore) SetTournament(ctx context.Context, slug string, s Tournamen
 		if err := tx.QueryRow(ctx, "SELECT is_group FROM series WHERE series_id = $1", id).Scan(&isGroup); err != nil {
 			return fmt.Errorf("setting %s: %w", slug, err)
 		}
-		if slices.Contains(groupKinds, s.Kind) && !isGroup {
+		if !kindAllowed(s.Kind, isGroup) {
 			return ErrBadKind
 		}
 		if s.Name != nil {
@@ -373,11 +317,9 @@ var ErrBadCard = errors.New("a card's icon is at most 8 characters, its descript
 
 // SetCard saves a tournament's card, trimmed; an empty card removes it. It returns ErrNoTournament or ErrBadCard.
 func (a *AdminStore) SetCard(ctx context.Context, slug string, c Card) error {
-	c = Card{Icon: strings.TrimSpace(c.Icon), Tagline: strings.TrimSpace(c.Tagline), Summary: strings.TrimSpace(c.Summary),
-		Subtitle: strings.TrimSpace(c.Subtitle), Cadence: strings.TrimSpace(c.Cadence)}
-	if utf8.RuneCountInString(c.Icon) > 8 || utf8.RuneCountInString(c.Tagline) > 60 || utf8.RuneCountInString(c.Summary) > 1000 ||
-		utf8.RuneCountInString(c.Subtitle) > 60 || utf8.RuneCountInString(c.Cadence) > 60 {
-		return ErrBadCard
+	c, err := cleanCard(c)
+	if err != nil {
+		return err
 	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		var exists bool
@@ -407,17 +349,9 @@ var ErrBadStory = errors.New("at most 12 stories, each with a player, a title (1
 // SetStories replaces a tournament's stories with these, in this order. It returns ErrNoTournament, ErrBadStory, or
 // ErrNoPlayer for a story whose player is no player's name.
 func (a *AdminStore) SetStories(ctx context.Context, slug string, list []Story) error {
-	if len(list) > 12 {
-		return ErrBadStory
-	}
-	clean := make([]Story, len(list))
-	for i, s := range list {
-		s = Story{Player: strings.TrimSpace(s.Player), Badge: strings.TrimSpace(s.Badge), Title: strings.TrimSpace(s.Title), Text: strings.TrimSpace(s.Text)}
-		if s.Player == "" || s.Title == "" || s.Text == "" || utf8.RuneCountInString(s.Player) > 200 ||
-			utf8.RuneCountInString(s.Badge) > 60 || utf8.RuneCountInString(s.Title) > 120 || utf8.RuneCountInString(s.Text) > 1000 {
-			return ErrBadStory
-		}
-		clean[i] = s
+	clean, err := cleanStories(list)
+	if err != nil {
+		return err
 	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		var exists bool
@@ -477,4 +411,107 @@ func syncCombinedRankingSeries(ctx context.Context, tx pgx.Tx, seriesID int64) e
 		  )
 		ON CONFLICT DO NOTHING`, seriesID)
 	return err
+}
+
+// cleanTournamentSettings trims s's names, description and divisions, keeps its top divisions and rated player counts
+// once each in order, and refuses an unknown kind, an empty or long name, player counts outside 2 to 4, a points
+// table that is not one per place never rising, a season or stage name over 32 characters, a description over 2,000,
+// a division without a name, listed twice or of a tier outside 1 to 7, a season record of under 0 or over 100 games,
+// and an unknown podium source.
+func cleanTournamentSettings(s *TournamentSettings) error {
+	if s.Kind != "" && !slices.Contains(kinds, s.Kind) && !slices.Contains(groupKinds, s.Kind) {
+		return ErrBadKind
+	}
+	if s.Name != nil {
+		if *s.Name = strings.TrimSpace(*s.Name); *s.Name == "" || utf8.RuneCountInString(*s.Name) > 100 {
+			return ErrBadGroup
+		}
+	}
+	if s.TopDivisions != nil {
+		top := make([]string, 0, len(s.TopDivisions))
+		for _, d := range s.TopDivisions {
+			if d = strings.TrimSpace(d); d != "" && !slices.Contains(top, d) {
+				top = append(top, d)
+			}
+		}
+		s.TopDivisions = top
+	}
+	if s.RatedPlayerCounts != nil {
+		counts := slices.Sorted(slices.Values(s.RatedPlayerCounts))
+		counts = slices.Compact(counts)
+		if len(counts) == 0 || counts[0] < 2 || counts[len(counts)-1] > 4 {
+			return ErrBadPlayerCounts
+		}
+		s.RatedPlayerCounts = counts
+	}
+	for players, points := range s.Points {
+		if !validScoring(players, points) {
+			return ErrBadScoring
+		}
+	}
+	for _, name := range []*string{s.SeasonName, s.StageName} {
+		if name != nil {
+			if *name = strings.TrimSpace(*name); utf8.RuneCountInString(*name) > 32 {
+				return ErrBadLevelName
+			}
+		}
+	}
+	if s.Description != nil {
+		if *s.Description = strings.TrimSpace(*s.Description); utf8.RuneCountInString(*s.Description) > 2000 {
+			return ErrBadGroup
+		}
+	}
+	if s.Divisions != nil {
+		clean := make([]Division, 0, len(s.Divisions))
+		for _, d := range s.Divisions {
+			d.Name = strings.TrimSpace(d.Name)
+			if d.Name == "" || d.Tier < 1 || d.Tier > 7 || slices.ContainsFunc(clean, func(c Division) bool { return c.Name == d.Name }) {
+				return ErrBadLeagueRules
+			}
+			clean = append(clean, d)
+		}
+		s.Divisions = clean
+	}
+	if s.RecordMinGames != nil && (*s.RecordMinGames < 0 || *s.RecordMinGames > 100) {
+		return ErrBadLeagueRules
+	}
+	if s.PodiumSource != nil && *s.PodiumSource != "" && !slices.Contains([]string{"top_divisions", "final_stage", "recorded", "none"}, *s.PodiumSource) {
+		return ErrBadPodiumSource
+	}
+	return nil
+}
+
+// kindAllowed reports whether a tournament may take kind: a group's kinds only for a group.
+func kindAllowed(kind string, isGroup bool) bool {
+	return !slices.Contains(groupKinds, kind) || isGroup
+}
+
+// cleanCard returns c trimmed, or ErrBadCard for an icon over 8 characters, a description, subtitle or cadence over
+// 60, or an information box over 1,000.
+func cleanCard(c Card) (Card, error) {
+	c = Card{Icon: strings.TrimSpace(c.Icon), Tagline: strings.TrimSpace(c.Tagline), Summary: strings.TrimSpace(c.Summary),
+		Subtitle: strings.TrimSpace(c.Subtitle), Cadence: strings.TrimSpace(c.Cadence)}
+	if utf8.RuneCountInString(c.Icon) > 8 || utf8.RuneCountInString(c.Tagline) > 60 || utf8.RuneCountInString(c.Summary) > 1000 ||
+		utf8.RuneCountInString(c.Subtitle) > 60 || utf8.RuneCountInString(c.Cadence) > 60 {
+		return Card{}, ErrBadCard
+	}
+	return c, nil
+}
+
+// cleanStories returns list's stories trimmed, or ErrBadStory for more than 12, or one without a player, title or
+// story, or over its limits (player 200, badge 60, title 120, story 1,000).
+func cleanStories(list []Story) ([]Story, error) {
+	if len(list) > 12 {
+		return nil, ErrBadStory
+	}
+	clean := make([]Story, len(list))
+	for i, s := range list {
+		s = Story{Player: strings.TrimSpace(s.Player), Badge: strings.TrimSpace(s.Badge), Title: strings.TrimSpace(s.Title), Text: strings.TrimSpace(s.Text)}
+		if s.Player == "" || s.Title == "" || s.Text == "" || utf8.RuneCountInString(s.Player) > 200 ||
+			utf8.RuneCountInString(s.Badge) > 60 || utf8.RuneCountInString(s.Title) > 120 || utf8.RuneCountInString(s.Text) > 1000 {
+			return nil, ErrBadStory
+		}
+		clean[i] = s
+	}
+	return clean, nil
 }

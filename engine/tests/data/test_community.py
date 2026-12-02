@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import date
 
 import pytest
@@ -5,7 +6,10 @@ import pytest
 from tta_ratings_engine.data.community import (
     CommunityCodeMissing,
     CommunitySeasonUndated,
+    Facts,
     best_eight,
+    code_of,
+    community_points,
     counted,
     derive_community,
     division,
@@ -22,7 +26,6 @@ from tta_ratings_engine.data.community import (
     table_for,
     wimbledon_round,
 )
-from tta_ratings_engine.data.db import RunNotRunning
 from tta_ratings_engine.data.players import Player
 
 POINTS = {
@@ -188,234 +191,6 @@ def test_a_season_scores_by_its_kind(kind, lines, table, want):
     assert {p: got[p] for p in want} == want
 
 
-# The database part: places from CGE's standings or the run's own, names by CGE user.
-
-
-@pytest.fixture
-def run_id(conn):
-    rid = conn.execute(
-        "INSERT INTO rating_runs (engine_version, input_fingerprint, status) VALUES ('t', 'f', 'running') RETURNING run_id"
-    ).fetchone()["run_id"]
-    conn.commit()
-    return rid
-
-
-# Each test series' community scoring, kind and sheet code, as the load job gives them; any other scores nothing.
-SCORING = {
-    "international": ("league", "league", "ic_{}"),
-    "intermezzo": ("league", "league", "im_{}"),
-    "worlds": ("worlds", "cup", "wrld"),
-    "australian_open": ("rounds", "cup", "aus"),
-    "wimbledon": ("knockout", "cup", "wmbl"),
-    "eiffel_tower": ("floors", "league", "eif"),
-    "mercurial_ladder": (None, "ladder", "ml"),
-    "sodium_ladder": (None, "ladder", "sl"),
-}
-
-
-@pytest.fixture
-def catalogue(conn):
-    """Returns a function that adds a season of a tournament in the community leaderboard, its stages linked to CGE."""
-
-    def add(slug, season, stages=(), quarter=None, scoring=None, kind=None, code=None):
-        known = SCORING.get(slug, (None, "cup", None))
-        scoring, kind, code = scoring or known[0], kind or known[1], code or known[2]
-        t = conn.execute(
-            "INSERT INTO series (slug, name, in_community_leaderboard, community_scoring, kind, community_code) "
-            "VALUES (%s, %s, true, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET in_community_leaderboard = true, "
-            "community_scoring = excluded.community_scoring, kind = excluded.kind, "
-            "community_code = excluded.community_code RETURNING series_id",
-            (slug, slug, scoring, kind, code),
-        ).fetchone()["series_id"]
-        s = conn.execute(
-            "INSERT INTO tournaments (series_id, label) VALUES (%s, %s) RETURNING tournament_id",
-            (t, season),
-        ).fetchone()["tournament_id"]
-        for label, cge_t, cge_s in stages:
-            conn.execute(
-                "INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) VALUES (%s, %s, %s, %s)",
-                (s, label, cge_t, cge_s),
-            )
-        if quarter:
-            conn.execute(
-                "INSERT INTO community_quarters VALUES (%s, %s, %s, %s, 'tab')",
-                (slug, season, quarter[0], quarter[1]),
-            )
-        conn.commit()
-
-    return add
-
-
-def points_table(conn, slug, edition, cells):
-    for (group, place), pts in cells.items():
-        conn.execute(
-            "INSERT INTO community_points VALUES (%s, %s, %s, %s, %s, 'sheet')",
-            (slug, edition, group, place, pts),
-        )
-    conn.commit()
-
-
-def cge_line(conn, t, s, group, place, player, user, games=6, points=10):
-    """Adds a row of CGE's standings for CGE account user, making the account, as player, when it is new."""
-    conn.execute(
-        "INSERT INTO players (name) SELECT %s WHERE NOT EXISTS (SELECT FROM player_accounts WHERE cge_user = %s) "
-        "ON CONFLICT DO NOTHING",
-        (player, user),
-    )
-    conn.execute(
-        "INSERT INTO player_accounts (cge_user, player_id, name) SELECT %s, player_id, name FROM players "
-        "WHERE name = %s ON CONFLICT DO NOTHING",
-        (user, player),
-    )
-    conn.execute(
-        "INSERT INTO cge_standings (cge_tournament, cge_season, group_name, row_number, place, cge_user, "
-        "banned, games, points, source) VALUES (%s, %s, %s, %s, %s, %s, false, %s, %s, 'CGE')",
-        (t, s, group, place, place, user, games, points),
-    )
-    conn.commit()
-
-
-def sheet_score(conn, edition, player, event, score):
-    """Adds the organisers' sheet score for a player."""
-    conn.execute(
-        "INSERT INTO community_scores (edition, player_id, event, score, source) "
-        "SELECT %s, player_id, %s, %s, 'sheet' FROM players WHERE name = %s",
-        (edition, event, score, player),
-    )
-
-
-def event_points(conn, run_id):
-    rows = conn.execute(
-        "SELECT tournament, season, name AS player, points FROM community_event_points JOIN players USING (player_id) "
-        "WHERE run_id = %s ORDER BY tournament, season, name",
-        (run_id,),
-    ).fetchall()
-    return [(r["tournament"], r["season"], r["player"], r["points"]) for r in rows]
-
-
-def test_a_league_season_scores_cge_places_by_division(conn, run_id, catalogue):
-    catalogue("international", "30", [("", 21, 21)], quarter=(2025, 3))
-    points_table(
-        conn, "international", 2025, {("Grandmaster", 1): 1000, ("Wood", 2): 20}
-    )
-    cge_line(conn, 21, 21, "Grandmaster", 1, "ann", 1)
-    cge_line(conn, 21, 21, "Wood 7", 2, "bob", 2)
-    cge_line(conn, 21, 21, "Wood 7", 3, "cy", 3)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == [
-        ("international", "30", "ann", 1000),
-        ("international", "30", "bob", 20),
-        ("international", "30", "cy", 0),
-    ]
-
-
-def test_the_seasons_quarter_picks_the_table(conn, run_id, catalogue):
-    catalogue("international", "27", [("", 21, 18)], quarter=(2024, 4))
-    points_table(conn, "international", 2024, {("Wood", 2): 15})
-    points_table(conn, "international", 2025, {("Wood", 2): 20})
-    cge_line(conn, 21, 18, "Wood 1", 2, "bob", 2)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == [("international", "27", "bob", 15)]
-
-
-def test_a_deleted_cge_account_keeps_the_name_our_games_have(
-    conn, run_id, catalogue, add_match
-):
-    catalogue("intermezzo", "25", [("", 19, 20)], quarter=(2025, 1))
-    points_table(conn, "intermezzo", 2025, {("Gold", 1): 185})
-    add_match(("Mallard", 200), ("ann", 100), placed=None)
-    conn.execute(
-        "INSERT INTO player_accounts (cge_user, player_id, name) SELECT 38126, player_id, 'deleted_user_1000001' FROM players WHERE name = 'Mallard'"
-    )
-    conn.execute(
-        "UPDATE seats SET cge_user = 38126, outcome = 'finished' WHERE seat = 1"
-    )
-    cge_line(conn, 19, 20, "Gold 3", 1, "deleted_user_1000001", 38126)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == [("intermezzo", "25", "Mallard", 185)]
-
-
-def test_a_league_season_without_cge_standings_takes_the_runs_own(
-    conn, run_id, catalogue
-):
-    catalogue("international", "33", [("", 21, 24)], quarter=(2026, 2))
-    points_table(conn, "international", 2025, {("Master", 2): 410})
-    conn.execute("INSERT INTO players (name) VALUES ('ann')")
-    conn.execute(
-        "INSERT INTO tournament_standings (run_id, series, season, division, group_label, player_id, place, points, "
-        "games, placings) SELECT %s, 'international', 33, 'Master', 'Master 1', player_id, 2, 9, 6, '{0,0,0,0}' "
-        "FROM players WHERE name = 'ann'",
-        (run_id,),
-    )
-    conn.commit()
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == [("international", "33", "ann", 410)]
-
-
-def test_a_player_cge_lists_with_no_game_scores_nothing(conn, run_id, catalogue):
-    catalogue("international", "30", [("", 21, 21)], quarter=(2025, 3))
-    points_table(conn, "international", 2025, {("Wood", 1): 27})
-    cge_line(conn, 21, 21, "Wood 1", 1, "quit", 9, games=0)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == []
-
-
-def test_a_tournament_out_of_the_leaderboard_scores_nothing(conn, run_id, catalogue):
-    catalogue("international", "30", [("", 21, 21)], quarter=(2025, 3))
-    conn.execute("UPDATE series SET in_community_leaderboard = false")
-    points_table(conn, "international", 2025, {("Wood", 1): 27})
-    cge_line(conn, 21, 21, "Wood 1", 1, "ann", 1)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == []
-
-
-def test_derive_community_needs_a_running_run(conn, run_id):
-    conn.execute(
-        "UPDATE rating_runs SET status = 'failed' WHERE run_id = %s", (run_id,)
-    )
-    conn.commit()
-    with pytest.raises(RunNotRunning):
-        derive_community(conn=conn, run_id=run_id)
-
-
-def test_derive_community_replaces_the_runs_rows(conn, run_id, catalogue):
-    catalogue("international", "30", [("", 21, 21)], quarter=(2025, 3))
-    points_table(conn, "international", 2025, {("Wood", 1): 27})
-    cge_line(conn, 21, 21, "Wood 1", 1, "ann", 1)
-    derive_community(conn=conn, run_id=run_id)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == [("international", "30", "ann", 27)]
-
-
-def test_a_cup_takes_every_stage_of_its_cge_tournament(conn, run_id, catalogue):
-    # Its early stages came from the match files, unlinked; CGE's tables still hold them.
-    catalogue("wimbledon", "2025", [("Stage 3", 5495, 3)], quarter=(2026, 1))
-    points_table(
-        conn,
-        "wimbledon",
-        2026,
-        {("R1", 2): 5, ("SF", 2): 480, ("Final", 1): 1000, ("Final", 2): 770},
-    )
-    cge_line(conn, 5495, 1, "group 1", 1, "ann", 1)
-    cge_line(conn, 5495, 1, "group 1", 2, "bob", 2)
-    cge_line(conn, 5495, 2, "SF 1", 1, "ann", 1)
-    cge_line(conn, 5495, 2, "SF 1", 2, "cy", 3)
-    cge_line(conn, 5495, 3, "Final", 1, "ann", 1)
-    cge_line(conn, 5495, 3, "Final", 2, "dee", 4)
-    derive_community(conn=conn, run_id=run_id)
-    got = {p: pts for _, _, p, pts in event_points(conn, run_id)}
-    assert got == {"ann": 1000, "bob": 5, "cy": 480, "dee": 770}
-
-
-def test_a_league_kind_takes_only_its_own_seasons_stage(conn, run_id, catalogue):
-    catalogue("eiffel_tower", "3", [("", 3947, 3)], quarter=(2025, 4))
-    points_table(conn, "eiffel_tower", 2025, {("The Top", 1): 1000})
-    cge_line(conn, 3947, 2, "The Top", 1, "old", 1)
-    cge_line(conn, 3947, 3, "The Top", 1, "ann", 2)
-    derive_community(conn=conn, run_id=run_id)
-    assert event_points(conn, run_id) == [("eiffel_tower", "3", "ann", 1000)]
-
-
 # Editions, best 8 and ranks.
 
 
@@ -480,45 +255,6 @@ def test_event_code_is_the_series_code_with_its_season(code, season, want):
     assert event_code(code, season) == want
 
 
-def rankings(conn, run_id, edition):
-    rows = conn.execute(
-        "SELECT rank, name AS player, points, events FROM community_rankings JOIN players USING (player_id) "
-        "WHERE run_id = %s AND edition = %s ORDER BY rank, name",
-        (run_id, edition),
-    ).fetchall()
-    return [(r["rank"], r["player"], r["points"], r["events"]) for r in rows]
-
-
-def test_an_edition_ranks_its_seasons_and_the_sheets_other_events(
-    conn, run_id, catalogue, add_match
-):
-    catalogue("international", "30", [("", 21, 21)], quarter=(2025, 3))
-    catalogue("international", "31", [("", 21, 22)], quarter=(2025, 4))
-    catalogue("international", "29", [("", 21, 20)], quarter=(2025, 2))
-    points_table(conn, "international", 2025, {("Wood", 1): 27, ("Wood", 2): 20})
-    cge_line(conn, 21, 21, "Wood 1", 1, "ann", 1)
-    cge_line(conn, 21, 22, "Wood 1", 2, "ann", 1)
-    cge_line(conn, 21, 22, "Wood 1", 1, "Bob", 2)
-    cge_line(conn, 21, 20, "Wood 1", 1, "cy", 3)
-    add_match(("Bob", 1), ("x", 0), day=date(2026, 1, 5), placed=None)
-    # Royal League is not computed: the sheet's points stand.
-    sheet_score(conn, "2025", "Bob", "rl_05", 30)
-    sheet_score(conn, "2025", "Bob", "ic_30", 999)  # computed: ours win
-    conn.commit()
-    derive_community(conn=conn, run_id=run_id)
-    assert rankings(conn, run_id, "2025") == [
-        (1, "Bob", 57, 2),
-        (2, "ann", 47, 2),
-        (3, "cy", 27, 1),
-    ]
-    # The sheet has no such edition, so only computed events count.
-    assert rankings(conn, run_id, "rolling 2025 Q4") == [
-        (1, "ann", 47, 2),
-        (2, "Bob", 27, 1),
-        (2, "cy", 27, 1),
-    ]
-
-
 # Ladders: round points by rung and place, summed over an edition's rounds, ranked into the grid.
 
 MERCURIAL = {"ratio": 0.8, "half_steps_from": None, "shares": [1, 0.4, 0]}
@@ -571,258 +307,288 @@ def test_round_points_round_each_share_and_average_a_tie_unrounded():
     assert round_points(games, MERCURIAL) == {"a": 1000, "b": 800, "c": 320, "d": 0}
 
 
-def test_a_ladder_edition_ranks_its_rounds_totals_into_the_grid(
-    conn, run_id, catalogue, add_match, move_last_game
-):
-    for r in ("1", "2"):
-        catalogue("mercurial_ladder", r, [("", None, None)])
-    conn.execute(
-        "INSERT INTO community_ladders VALUES ('mercurial_ladder', 2024, 0.8, NULL, '{1,0.4,0}', 10, 'tab')"
+IDS: dict[str, int] = {}
+
+
+# The whole calculation on facts passed in: editions, the sheet's events and ladders.
+
+
+def P(name):
+    """An invented player with this name."""
+    return Player(name, IDS.setdefault(name, len(IDS) + 1))
+
+
+def a_season(slug, label, quarter, *lines, scoring="league"):
+    """Returns a season that counts, in a quarter (year, quarter), with its lines of (group, place, player)."""
+    return {
+        "slug": slug, "label": label, "scoring": scoring, "year": quarter and quarter[0], "finished": None,
+        "quarter": quarter,
+        "lines": [{"stage": 0, "group": g, "place": place, "player": P(p), "points": 10} for g, place, p in lines],
+    }  # fmt: skip
+
+
+def edition_points(point_rows, edition, event):
+    return {(p.name, pts, source) for _, e, p, code, pts, source, _ in point_rows if (e, code) == (edition, event)}  # fmt: skip
+
+
+def rankings(rank_rows, edition):
+    return [(rank, p.name, pts, events) for _, e, rank, p, pts, events in rank_rows if e == edition]  # fmt: skip
+
+
+def test_an_edition_ranks_its_seasons_and_the_sheets_other_events():
+    seasons = [
+        a_season("international", "30", (2025, 3), ("Wood 1", 1, "ann")),
+        a_season(
+            "international", "31", (2025, 4), ("Wood 1", 2, "ann"), ("Wood 1", 1, "Bob")
+        ),
+        a_season("international", "29", (2025, 2), ("Wood 1", 1, "cy")),
+    ]
+    facts = Facts(
+        points={("international", 2025): {("Wood", 1): 27, ("Wood", 2): 20}},
+        seasons=seasons,
+        codes={"international": "ic_{}"},
+        latest=date(2026, 1, 5),
+        quarters={(s["slug"], s["label"]): s["quarter"] for s in seasons},
+        # Royal League is not computed, so the sheet's points stand; ic_30 is computed, so ours win.
+        sheet={"2025": {(P("Bob"), "rl_05"): 30, (P("Bob"), "ic_30"): 999}},
     )
-    points_table(
-        conn,
-        "mercurial_ladder",
-        2024,
-        {("leaderboard", 1): 1000, ("leaderboard", 2): 750, ("leaderboard", 3): 640},
-    )
-    for r, day in (("1", date(2025, 3, 1)), ("2", date(2025, 6, 1))):
-        add_match(
-            ("ann", 300),
-            ("bob", 200),
-            ("cy", 100),
-            day=day,
-            placed=None,
-            group="Mercurial Tier",
-        )
-        move_last_game("mercurial_ladder", "Mercurial Tier", label=r)
-    conn.commit()
-    derive_community(conn=conn, run_id=run_id)
-    got = {
-        (r["player"], r["points"])
-        for r in conn.execute(
-            "SELECT name AS player, points FROM community_edition_points JOIN players USING (player_id) "
-            "WHERE run_id = %s AND edition = '2025' AND event = 'ml'",
-            (run_id,),
-        )
-    }
-    assert got == {("ann", 1000), ("bob", 750)}  # cy scored nothing, so is not ranked
+
+    _, _, rank_rows = community_points(facts, run_id=1)
+
+    assert rankings(rank_rows, "2025") == [(1, "Bob", 57, 2), (2, "ann", 47, 2), (3, "cy", 27, 1)]  # fmt: skip
+    # The sheet has no such edition, so only computed events count.
+    assert rankings(rank_rows, "rolling 2025 Q4") == [(1, "ann", 47, 2), (2, "Bob", 27, 1), (2, "cy", 27, 1)]  # fmt: skip
 
 
-def test_a_ladder_round_counts_in_the_year_cge_finished_it(
-    conn, run_id, catalogue, add_match, move_last_game
-):
-    catalogue("sodium_ladder", "1", [("", None, None)])
-    conn.execute(
-        "INSERT INTO community_ladders VALUES ('sodium_ladder', 2025, 0.8, 4, '{1,0.5,0.166,0}', 8, 'tab')"
-    )
-    points_table(conn, "sodium_ladder", 2025, {("leaderboard", 1): 1000})
-    # The match file dates the round in 2024; CGE finished it in 2025.
-    add_match(
-        ("ann", 300),
-        ("bob", 200),
-        day=date(2024, 10, 13),
-        placed=None,
-        group="Sodium Tier",
-    )
-    move_last_game("sodium_ladder", "Sodium Tier", cge_finished=date(2025, 1, 20))
-    add_match(("x", 1), ("y", 0), day=date(2025, 3, 1), placed=None)
-    conn.commit()
-    derive_community(conn=conn, run_id=run_id)
-    got = {
-        (r["edition"], r["player"])
-        for r in conn.execute(
-            "SELECT edition, name AS player FROM community_edition_points JOIN players USING (player_id) "
-            "WHERE run_id = %s AND event = 'sl'",
-            (run_id,),
-        )
-    }
-    assert ("2025", "ann") in got
-    assert ("2024", "ann") not in got
+def a_round(label, finished, *placed, tier="Mercurial Tier"):
+    """Returns a ladder round finished on a day: one game of its players in place order."""
+    game = (tier, [(P(p), place) for place, p in enumerate(placed, start=1)])
+    return (label, finished, [game], finished.year)
 
 
-def test_a_ladder_round_counts_in_the_year_the_organisers_recorded(
-    conn, run_id, catalogue, add_match, move_last_game
-):
-    # Sodium's first round finished in 2024; the organisers count it in 2025.
-    catalogue("sodium_ladder", "1", [("", None, None)], quarter=(2025, 1))
-    conn.execute(
-        "INSERT INTO community_ladders VALUES ('sodium_ladder', 2025, 0.8, 4, '{1,0.5,0.166,0}', 8, 'tab')"
-    )
-    points_table(conn, "sodium_ladder", 2025, {("leaderboard", 1): 1000})
-    add_match(
-        ("ann", 300),
-        ("bob", 200),
-        day=date(2024, 11, 21),
-        placed=None,
-        group="Sodium Tier",
-    )
-    move_last_game("sodium_ladder", "Sodium Tier")
-    add_match(("x", 1), ("y", 0), day=date(2025, 3, 1), placed=None)
-    conn.commit()
-    derive_community(conn=conn, run_id=run_id)
-    got = {
-        (r["edition"], r["player"])
-        for r in conn.execute(
-            "SELECT edition, name AS player FROM community_edition_points JOIN players USING (player_id) "
-            "WHERE run_id = %s AND event = 'sl'",
-            (run_id,),
-        )
-    }
-    assert ("2025", "ann") in got
-    assert ("2024", "ann") not in got
+def test_a_ladder_edition_ranks_its_rounds_totals_into_the_grid():
+    rounds = [a_round("1", date(2025, 3, 1), "ann", "bob", "cy"), a_round("2", date(2025, 6, 1), "ann", "bob", "cy")]  # fmt: skip
+    facts = Facts(
+        points={("mercurial_ladder", 2024): {("leaderboard", 1): 1000, ("leaderboard", 2): 750, ("leaderboard", 3): 640}},
+        codes={"mercurial_ladder": "ml"},
+        latest=date(2025, 6, 1),
+        ladders={"mercurial_ladder": ({2024: MERCURIAL}, 10, rounds)},
+    )  # fmt: skip
+
+    _, point_rows, _ = community_points(facts, run_id=1)
+
+    # cy scored nothing, so is not ranked.
+    assert edition_points(point_rows, "2025", "ml") == {("ann", 1000, "computed"), ("bob", 750, "computed")}  # fmt: skip
 
 
-def test_a_ladder_edition_before_its_first_rule_keeps_the_sheets_points(
-    conn, run_id, catalogue, add_match, move_last_game
-):
-    catalogue("mercurial_ladder", "1", [("", None, None)])
-    conn.execute(
-        "INSERT INTO community_ladders VALUES ('mercurial_ladder', 2025, 0.8, NULL, '{1,0.4,0}', 10, 'tab')"
-    )
-    points_table(conn, "mercurial_ladder", 2025, {("leaderboard", 1): 1000})
-    add_match(
-        ("ann", 300),
-        ("bob", 200),
-        day=date(2024, 6, 1),
-        placed=None,
-        group="Mercurial Tier",
-    )
-    move_last_game("mercurial_ladder", "Mercurial Tier")
-    sheet_score(conn, "2024", "ann", "ml", 640)
-    conn.commit()
-    derive_community(conn=conn, run_id=run_id)
-    got = {
-        (r["player"], r["points"], r["source"])
-        for r in conn.execute(
-            "SELECT name AS player, points, source FROM community_edition_points JOIN players USING (player_id) "
-            "WHERE run_id = %s AND edition = '2024' AND event = 'ml'",
-            (run_id,),
-        )
-    }
-    assert got == {("ann", 640, "sheet")}
+def test_a_ladder_edition_before_its_first_rule_keeps_the_sheets_points():
+    facts = Facts(
+        points={("mercurial_ladder", 2025): {("leaderboard", 1): 1000}},
+        codes={"mercurial_ladder": "ml"},
+        latest=date(2024, 6, 1),
+        ladders={"mercurial_ladder": ({2025: MERCURIAL}, 10, [a_round("1", date(2024, 6, 1), "ann", "bob")])},
+        sheet={"2024": {(P("ann"), "ml"): 640}},
+    )  # fmt: skip
+
+    _, point_rows, _ = community_points(facts, run_id=1)
+
+    assert edition_points(point_rows, "2024", "ml") == {("ann", 640, "sheet")}
 
 
-def test_a_season_left_out_of_the_community_leaderboard_scores_nothing(
-    conn, run_id, catalogue, add_match
-):
-    catalogue(
-        "worlds",
-        "2023",
-        [("Stage 1", 4149, 1), ("Stage 3", 4149, 3)],
-        quarter=(2023, 4),
-    )
-    catalogue("worlds", "2023 Play Off", [("Stage 1", 4150, 1)], quarter=(2023, 4))
-    conn.execute(
-        "UPDATE tournaments SET in_community = false WHERE label = '2023 Play Off'"
-    )
-    points_table(conn, "worlds", 2023, {("Stage 1", 4): 20, ("Stage 3", 2): 115})
-    cge_line(conn, 4149, 1, "2023 Group 1", 1, "ann", 1)
-    cge_line(conn, 4149, 3, "2023 Lower 1", 2, "ann", 1)
-    cge_line(conn, 4150, 1, "2023 Group 1", 1, "ann", 1)
-    add_match(("ann", 1), ("x", 0), day=date(2024, 3, 1), placed=None)
-
-    derive_community(conn=conn, run_id=run_id)
-
-    got = conn.execute(
-        "SELECT points FROM community_edition_points JOIN players USING (player_id) "
-        "WHERE run_id = %s AND edition = '2023' AND name = 'ann' AND event = 'wrld'",
-        (run_id,),
-    ).fetchall()
-    assert [r["points"] for r in got] == [115]
-    assert [s for _, s, _, _ in event_points(conn, run_id)] == ["2023"]
-
-
-def test_a_ladder_round_left_out_of_the_community_leaderboard_scores_nothing(
-    conn, run_id, catalogue, add_match, move_last_game
-):
-    catalogue("sodium_ladder", "1", [("", None, None)])
-    conn.execute("UPDATE tournaments SET in_community = false")
-    conn.execute(
-        "INSERT INTO community_ladders VALUES ('sodium_ladder', 2025, 0.8, 4, '{1,0.5,0.166,0}', 8, 'tab')"
-    )
-    points_table(conn, "sodium_ladder", 2025, {("leaderboard", 1): 1000})
-    add_match(
-        ("ann", 300),
-        ("bob", 200),
-        day=date(2025, 1, 20),
-        placed=None,
-        group="Sodium Tier",
-    )
-    move_last_game("sodium_ladder", "Sodium Tier")
-    add_match(("x", 1), ("y", 0), day=date(2025, 3, 1), placed=None)
-    conn.commit()
-
-    derive_community(conn=conn, run_id=run_id)
-
-    got = conn.execute(
-        "SELECT count(*) AS n FROM community_edition_points WHERE run_id = %s AND event = 'sl'",
-        (run_id,),
-    ).fetchone()
-    assert got["n"] == 0
-
-
-def test_a_series_scores_as_its_community_scoring_says_not_by_its_slug(
-    conn, run_id, catalogue
-):
-    catalogue(
-        "grass_cup",
-        "2025",
-        [("Stage 2", 5496, 2)],
-        quarter=(2026, 1),
-        scoring="knockout",
-        kind="cup",
-        code="grs",
-    )
-    points_table(conn, "grass_cup", 2026, {("SF", 2): 480, ("Final", 1): 1000})
-    cge_line(conn, 5496, 1, "SF 1", 2, "bob", 2)
-    cge_line(conn, 5496, 2, "Final", 1, "ann", 1)
-    derive_community(conn=conn, run_id=run_id)
-    got = {p: pts for _, _, p, pts in event_points(conn, run_id)}
-    assert got == {"ann": 1000, "bob": 480}
-
-
-def test_a_season_with_no_quarter_and_no_games_is_refused_by_name(
-    conn, run_id, catalogue
-):
-    catalogue("international", "30", [("", 21, 21)])
-    points_table(conn, "international", 2025, {("Grandmaster", 1): 1000})
-    cge_line(conn, 21, 21, "Grandmaster", 1, "ann", 1)
+def test_a_season_with_nothing_to_date_it_by_is_refused_by_name():
+    undated = a_season("international", "30", None, ("Grandmaster", 1, "ann"))
 
     with pytest.raises(CommunitySeasonUndated, match="international season 30"):
-        derive_community(conn=conn, run_id=run_id)
+        community_points(Facts(seasons=[undated]), run_id=1)
 
 
-def test_a_scoring_series_with_no_community_code_is_refused_by_name(
-    conn, run_id, catalogue
-):
-    catalogue(
-        "grass_league",
-        "30",
-        [("", 21, 21)],
-        quarter=(2025, 3),
-        scoring="league",
-        kind="league",
-    )
-    points_table(conn, "grass_league", 2025, {("Grandmaster", 1): 1000})
-    cge_line(conn, 21, 21, "Grandmaster", 1, "ann", 1)
-
+def test_a_series_without_its_sheet_code_is_refused_by_name():
     with pytest.raises(CommunityCodeMissing, match="grass_league"):
-        derive_community(conn=conn, run_id=run_id)
+        code_of({"international": "ic_{}"}, "grass_league")
 
 
-def test_a_ladder_with_no_community_code_is_refused_by_name(
+# Each test series' community scoring, kind and sheet code, as the load job gives them; any other scores nothing.
+SCORING = {
+    "international": ("league", "league", "ic_{}"),
+    "intermezzo": ("league", "league", "im_{}"),
+    "worlds": ("worlds", "cup", "wrld"),
+    "australian_open": ("rounds", "cup", "aus"),
+    "wimbledon": ("knockout", "cup", "wmbl"),
+    "eiffel_tower": ("floors", "league", "eif"),
+    "mercurial_ladder": (None, "ladder", "ml"),
+    "sodium_ladder": (None, "ladder", "sl"),
+}
+
+
+# What only the database shows: which seasons, stages and players derive_community's queries take.
+
+
+@pytest.fixture
+def catalogue(conn):
+    """Returns a function that adds a season of a tournament in the community leaderboard, its stages linked to CGE."""
+
+    def add(slug, season, stages=(), quarter=None, scoring=None, kind=None, code=None):
+        known = SCORING.get(slug, (None, "cup", None))
+        scoring, kind, code = scoring or known[0], kind or known[1], code or known[2]
+        t = conn.execute(
+            "INSERT INTO series (slug, name, in_community_leaderboard, community_scoring, kind, community_code) "
+            "VALUES (%s, %s, true, %s, %s, %s) ON CONFLICT (slug) DO UPDATE SET in_community_leaderboard = true, "
+            "community_scoring = excluded.community_scoring, kind = excluded.kind, "
+            "community_code = excluded.community_code RETURNING series_id",
+            (slug, slug, scoring, kind, code),
+        ).fetchone()["series_id"]
+        s = conn.execute(
+            "INSERT INTO tournaments (series_id, label) VALUES (%s, %s) RETURNING tournament_id",
+            (t, season),
+        ).fetchone()["tournament_id"]
+        for label, cge_t, cge_s in stages:
+            conn.execute(
+                "INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) VALUES (%s, %s, %s, %s)",
+                (s, label, cge_t, cge_s),
+            )
+        if quarter:
+            conn.execute(
+                "INSERT INTO community_quarters VALUES (%s, %s, %s, %s, 'tab')",
+                (slug, season, quarter[0], quarter[1]),
+            )
+
+    return add
+
+
+def points_table(conn, slug, edition, cells):
+    for (group, place), pts in cells.items():
+        conn.execute(
+            "INSERT INTO community_points VALUES (%s, %s, %s, %s, %s, 'sheet')",
+            (slug, edition, group, place, pts),
+        )
+
+
+def cge_line(conn, t, s, group, place, player, games=6):
+    """Adds a row of CGE's standings for player, making their CGE account when it is new."""
+    conn.execute("INSERT INTO players (name) VALUES (%s) ON CONFLICT DO NOTHING", (player,))  # fmt: skip
+    user = conn.execute(
+        "INSERT INTO player_accounts (cge_user, player_id, name) "
+        "SELECT (SELECT coalesce(max(cge_user), 0) + 1 FROM player_accounts), player_id, name FROM players "
+        "WHERE name = %(p)s AND NOT EXISTS (SELECT FROM player_accounts WHERE name = %(p)s) RETURNING cge_user",
+        {"p": player},
+    ).fetchone()
+    conn.execute(
+        "INSERT INTO cge_standings (cge_tournament, cge_season, group_name, row_number, place, cge_user, "
+        "banned, games, points, source) SELECT %s, %s, %s, %s, %s, cge_user, false, %s, 10, 'CGE' "
+        "FROM player_accounts WHERE name = %s",
+        (t, s, group, place, place, games, player),
+    )
+    return user and user["cge_user"]
+
+
+def event_points(conn, run_id):
+    """The run's event points, by tournament and season: each player's."""
+    got = defaultdict(dict)
+    for r in conn.execute(
+        "SELECT tournament, season, name, points FROM community_event_points JOIN players USING (player_id) "
+        "WHERE run_id = %s",
+        (run_id,),
+    ):
+        got[(r["tournament"], r["season"])][r["name"]] = r["points"]
+    return dict(got)
+
+
+def test_derive_community_reads_only_what_counts(conn, run_id, catalogue, add_match):
+    # A league season scores CGE's places; a player CGE lists with no game scores nothing.
+    catalogue("international", "30", [("", 21, 21)], quarter=(2025, 3))
+    points_table(conn, "international", 2025, {("Grandmaster", 1): 1000, ("Wood", 2): 20, ("Master", 2): 410})  # fmt: skip
+    cge_line(conn, 21, 21, "Grandmaster", 1, "ann")
+    cge_line(conn, 21, 21, "Wood 7", 2, "bob")
+    cge_line(conn, 21, 21, "Wood 7", 1, "quit", games=0)
+    # A league season CGE's tables lack takes the run's own standings.
+    catalogue("international", "33", [("", 21, 24)], quarter=(2026, 2))
+    conn.execute("INSERT INTO players (name) VALUES ('dee')")
+    conn.execute(
+        "INSERT INTO tournament_standings (run_id, series, season, division, group_label, player_id, place, points, "
+        "games, placings) SELECT %s, 'international', 33, 'Master', 'Master 1', player_id, 2, 9, 6, '{0,0,0,0}' "
+        "FROM players WHERE name = 'dee'",
+        (run_id,),
+    )
+    # A deleted CGE account keeps the name our games have for it.
+    catalogue("intermezzo", "25", [("", 19, 20)], quarter=(2025, 1))
+    points_table(conn, "intermezzo", 2025, {("Gold", 1): 185})
+    game = add_match(("Mallard", 200), ("ann", 100), day=date(2026, 6, 1), placed=None)
+    gone = cge_line(conn, 19, 20, "Gold 3", 1, "deleted_user_1000001")
+    conn.execute("UPDATE seats SET cge_user = %s WHERE seat = 1 AND game_id = %s", (gone, game))  # fmt: skip
+    # A cup takes every stage of its CGE tournament, the ones the catalogue does not link too.
+    catalogue("wimbledon", "2025", [("Stage 3", 5495, 3)], quarter=(2026, 1))
+    points_table(conn, "wimbledon", 2026, {("R1", 2): 5, ("SF", 2): 480, ("Final", 1): 1000, ("Final", 2): 770})  # fmt: skip
+    for stage, group, place, player in (
+        (1, "group 1", 1, "eve"), (1, "group 1", 2, "fay"), (2, "SF 1", 1, "eve"), (2, "SF 1", 2, "gus"),
+        (3, "Final", 1, "eve"), (3, "Final", 2, "hal"),
+    ):  # fmt: skip
+        cge_line(conn, 5495, stage, group, place, player)
+    # Another kind takes only its own season's stage.
+    catalogue("eiffel_tower", "3", [("", 3947, 3)], quarter=(2025, 4))
+    points_table(conn, "eiffel_tower", 2025, {("The Top", 1): 1000})
+    cge_line(conn, 3947, 2, "The Top", 1, "ivy")
+    cge_line(conn, 3947, 3, "The Top", 1, "jon")
+    # A season left out of the leaderboard scores nothing, and neither does a series taken out of it.
+    catalogue("worlds", "2023", [("Stage 3", 4149, 3)], quarter=(2023, 4))
+    catalogue("worlds", "2023 Play Off", [("Stage 3", 4150, 3)], quarter=(2023, 4))
+    conn.execute("UPDATE tournaments SET in_community = false WHERE label = '2023 Play Off'")  # fmt: skip
+    points_table(conn, "worlds", 2023, {("Stage 3", 2): 115})
+    cge_line(conn, 4149, 3, "2023 Lower 1", 2, "kim")
+    cge_line(conn, 4150, 3, "2023 Lower 1", 2, "kim")
+    catalogue("australian_open", "2025", [("", 300, 1)], quarter=(2025, 1))
+    points_table(conn, "australian_open", 2025, {("R1", 1): 99})
+    cge_line(conn, 300, 1, "group 1", 1, "lee")
+    conn.execute("UPDATE series SET in_community_leaderboard = false WHERE slug = 'australian_open'")  # fmt: skip
+
+    derive_community(conn=conn, run_id=run_id)
+    derive_community(
+        conn=conn, run_id=run_id
+    )  # taken again, it replaces the run's rows
+
+    assert event_points(conn, run_id) == {
+        ("international", "30"): {"ann": 1000, "bob": 20},
+        ("international", "33"): {"dee": 410},
+        ("intermezzo", "25"): {"Mallard": 185},
+        ("wimbledon", "2025"): {"eve": 1000, "fay": 5, "gus": 480, "hal": 770},
+        ("eiffel_tower", "3"): {"jon": 1000},
+        ("worlds", "2023"): {"kim": 115},
+    }
+
+
+def test_a_ladder_round_counts_in_the_year_cge_or_the_organisers_give_it(
     conn, run_id, catalogue, add_match, move_last_game
 ):
-    catalogue("grass_ladder", "1", [("", None, None)], kind="ladder")
-    conn.execute(
-        "INSERT INTO community_ladders VALUES ('grass_ladder', 2024, 0.8, NULL, '{1,0.4,0}', 10, 'tab')"
-    )
-    points_table(conn, "grass_ladder", 2024, {("leaderboard", 1): 1000})
-    add_match(
-        ("ann", 300), ("bob", 200), day=date(2025, 3, 1), placed=None, group="Tier 1"
-    )
-    move_last_game("grass_ladder", "Tier 1", label="1")
-    conn.commit()
+    def ladder(slug, tier, day, **moved):
+        conn.execute(
+            "INSERT INTO community_ladders VALUES (%s, 2025, 0.8, 4, '{1,0.5,0.166,0}', 8, 'tab')", (slug,)
+        )  # fmt: skip
+        points_table(conn, slug, 2025, {("leaderboard", 1): 1000})
+        add_match(("ann", 300), ("bob", 200), day=day, placed=None, group=tier)
+        move_last_game(slug, tier, **moved)
 
-    with pytest.raises(CommunityCodeMissing, match="grass_ladder"):
-        derive_community(conn=conn, run_id=run_id)
+    # The match file dates Sodium's round in 2024; CGE finished it in 2025.
+    catalogue("sodium_ladder", "1", [("", None, None)])
+    ladder("sodium_ladder", "Sodium Tier", date(2024, 10, 13), cge_finished=date(2025, 1, 20))  # fmt: skip
+    # Mercurial's finished in 2024; the organisers count it in 2025.
+    catalogue("mercurial_ladder", "1", [("", None, None)], quarter=(2025, 1))
+    ladder("mercurial_ladder", "Mercurial Tier", date(2024, 11, 21))
+    # A round left out of the leaderboard scores nothing.
+    catalogue("grass_ladder", "1", [("", None, None)], kind="ladder", code="gl")
+    conn.execute(
+        "UPDATE tournaments t SET in_community = false FROM series s "
+        "WHERE s.series_id = t.series_id AND s.slug = 'grass_ladder'"
+    )
+    ladder("grass_ladder", "Grass Tier", date(2025, 1, 20))
+    add_match(("x", 1), ("y", 0), day=date(2025, 3, 1), placed=None)
+
+    derive_community(conn=conn, run_id=run_id)
+
+    counted_in = defaultdict(set)
+    for r in conn.execute(
+        "SELECT event, edition FROM community_edition_points JOIN players USING (player_id) "
+        "WHERE run_id = %s AND name = 'ann'",
+        (run_id,),
+    ):
+        counted_in[r["event"]].add(r["edition"])
+    assert {event: "2025" in editions for event, editions in counted_in.items()} == {"sl": True, "ml": True}  # fmt: skip
+    assert not any("2024" in editions for editions in counted_in.values())

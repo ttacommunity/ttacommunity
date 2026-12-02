@@ -22,25 +22,8 @@ var ErrBadPodium = errors.New("a podium is 1st to 3rd, each player once; players
 // derived one, with the note on its first place. Players may share a place. It returns ErrNoTournament, ErrBadPodium,
 // or ErrNoPlayer for a name that is no player's.
 func (a *AdminStore) SetPodium(ctx context.Context, slug, season string, podium []PodiumEntry, note string) error {
-	names := map[string]bool{}
-	for _, e := range podium {
-		name := strings.TrimSpace(e.Name)
-		if e.Place < 1 || e.Place > 3 || name == "" || names[name] {
-			return ErrBadPodium
-		}
-		names[name] = true
-		above := 0
-		for _, o := range podium {
-			if o.Place < e.Place {
-				above++
-			}
-		}
-		if e.Place <= above {
-			return ErrBadPodium
-		}
-	}
-	if len(podium) == 0 {
-		return ErrBadPodium
+	if err := checkPodium(podium); err != nil {
+		return err
 	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := clearPodium(ctx, tx, slug, season); err != nil {
@@ -136,7 +119,7 @@ var seasonPrefix = regexp.MustCompile(`(?i)^season\s+`)
 // "Season" is dropped from the label ("Season 1" is season "1"), as the site adds it.
 func (a *AdminStore) AddSeason(ctx context.Context, slug, label string) error {
 	typed := strings.TrimSpace(label)
-	label = seasonPrefix.ReplaceAllString(typed, "")
+	label = seasonLabel(typed)
 	tag, err := a.pool.Exec(ctx, `
 		INSERT INTO tournaments (series_id, label, original_name)
 		SELECT series_id, $2, $3 FROM series WHERE slug = $1
@@ -305,9 +288,9 @@ var ErrBadPenalty = errors.New("a time-out penalty is 0 or below, for a numbered
 
 // SetSeasonPenalty sets the points a player loses in a season's standings for each game they time out of.
 func (a *AdminStore) SetSeasonPenalty(ctx context.Context, slug, season string, penalty float64) error {
-	number, err := strconv.Atoi(season)
-	if penalty > 0 || err != nil || number < 1 {
-		return ErrBadPenalty
+	number, err := checkPenalty(season, penalty)
+	if err != nil {
+		return err
 	}
 	tag, err := a.pool.Exec(ctx, `
 		INSERT INTO settings (tournament_id, timeout_penalty, source)
@@ -342,13 +325,9 @@ func (a *AdminStore) SetSeasonRated(ctx context.Context, slug, season string, ra
 // It returns ErrNoTournament when the source season or destination tournament does not exist,
 // or ErrSeasonExists when the destination tournament already has that season label.
 func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toTournament, newLabel string) error {
-	newLabel = strings.TrimSpace(newLabel)
-	if newLabel == "" {
-		newLabel = season
-	}
-	newLabel = seasonPrefix.ReplaceAllString(newLabel, "")
-	if newLabel == "" || len(newLabel) > 64 {
-		return errors.New("a season's label is 1 to 64 characters")
+	newLabel, err := moveLabel(season, newLabel)
+	if err != nil {
+		return err
 	}
 
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
@@ -401,4 +380,59 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 
 		return nil
 	})
+}
+
+// checkPodium refuses an empty podium, a place outside 1 to 3, a blank name or one twice, or a place no higher than
+// the number of places above it (after two firsts, the next is third).
+func checkPodium(podium []PodiumEntry) error {
+	if len(podium) == 0 {
+		return ErrBadPodium
+	}
+	names := map[string]bool{}
+	for _, e := range podium {
+		name := strings.TrimSpace(e.Name)
+		if e.Place < 1 || e.Place > 3 || name == "" || names[name] {
+			return ErrBadPodium
+		}
+		names[name] = true
+		above := 0
+		for _, o := range podium {
+			if o.Place < e.Place {
+				above++
+			}
+		}
+		if e.Place <= above {
+			return ErrBadPodium
+		}
+	}
+	return nil
+}
+
+// seasonLabel is the label a season typed as typed is kept by: trimmed, without a leading "Season ".
+func seasonLabel(typed string) string {
+	return seasonPrefix.ReplaceAllString(strings.TrimSpace(typed), "")
+}
+
+// checkPenalty returns season's number for a timeout penalty, or ErrBadPenalty for a penalty above 0 or a season
+// that is not a number from 1.
+func checkPenalty(season string, penalty float64) (int, error) {
+	number, err := strconv.Atoi(season)
+	if penalty > 0 || err != nil || number < 1 {
+		return 0, ErrBadPenalty
+	}
+	return number, nil
+}
+
+// moveLabel is the label a season moved takes: newLabel trimmed, else season's, without a leading "Season "; an
+// error when that leaves nothing or over 64 characters.
+func moveLabel(season, newLabel string) (string, error) {
+	newLabel = strings.TrimSpace(newLabel)
+	if newLabel == "" {
+		newLabel = season
+	}
+	newLabel = seasonPrefix.ReplaceAllString(newLabel, "")
+	if newLabel == "" || len(newLabel) > 64 {
+		return "", errors.New("a season's label is 1 to 64 characters")
+	}
+	return newLabel, nil
 }

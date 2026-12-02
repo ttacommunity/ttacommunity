@@ -42,7 +42,7 @@ const nostradamusEditionColumns = `e.slug, e.name, s.slug, t.label,
 // scanEdition reads nostradamusEditionColumns into e.
 func scanEdition(row pgx.Row, e *NostradamusEdition, more ...any) error {
 	err := row.Scan(append([]any{&e.Slug, &e.Name, &e.Series, &e.Tournament, &e.OpenUntil, &e.MarkedFinished, &e.TournamentFinished}, more...)...)
-	e.Finished = e.MarkedFinished || e.TournamentFinished
+	e.Finished = editionFinished(*e)
 	return err
 }
 
@@ -215,33 +215,13 @@ func nostradamusRounds(ctx context.Context, db conn, edition int64, public bool)
 	defer rows.Close()
 	var rounds []NostradamusRound
 	for rows.Next() {
-		var r NostradamusRound
-		var id *int64
-		var label, prompt, kind *string
-		var points, near, picks *int
-		var last *bool
-		var q NostradamusQuestion
-		var choices, values []string
-		var seeds, ranks, answers []int
+		var x roundRow
+		r := &x.round
 		if err := rows.Scan(&r.ID, &r.Label, &r.Name, &r.Zone, &r.TokensMin, &r.TokensMax, &r.TokenPoints, &r.ClosesAt, &r.PublishedAt, &r.ClosedAt,
-			&id, &label, &prompt, &kind, &points, &near, &picks, &last, &q.Outcome, &choices, &seeds, &ranks, &values, &answers); err != nil {
+			&x.id, &x.label, &x.prompt, &x.kind, &x.points, &x.near, &x.picks, &x.last, &x.outcome, &x.choices, &x.seeds, &x.ranks, &x.values, &x.answers); err != nil {
 			return nil, fmt.Errorf("reading Nostradamus rounds: %w", err)
 		}
-		if len(rounds) == 0 || rounds[len(rounds)-1].ID != r.ID {
-			rounds = append(rounds, r)
-		}
-		if id == nil {
-			continue
-		}
-		q.ID, q.Label, q.Prompt, q.Kind, q.Points, q.NearPoints, q.Picks, q.AsksLast = *id, *label, *prompt, *kind, *points, *near, *picks, *last
-		for i, c := range choices {
-			q.Choices = append(q.Choices, NostradamusChoice{Label: c, Seed: seeds[i], LeaderboardRank: ranks[i]})
-		}
-		for i, v := range values {
-			q.Counts = append(q.Counts, NostradamusCount{Value: v, Answers: answers[i]})
-		}
-		current := &rounds[len(rounds)-1]
-		current.Questions = append(current.Questions, q)
+		rounds = addRoundRow(rounds, x)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading Nostradamus rounds: %w", err)
@@ -268,22 +248,11 @@ func nostradamusStandings(ctx context.Context, db conn, edition int64, public bo
 	var standings []NostradamusStanding
 	last := int64(-1)
 	for rows.Next() {
-		var id int64
-		var s NostradamusStanding
-		var score NostradamusRoundScore
-		if err := rows.Scan(&id, &s.Name, &s.Member, &s.Bot, &score.Label, &score.Points, &score.Missed); err != nil {
+		var x standingRow
+		if err := rows.Scan(&x.id, &x.standing.Name, &x.standing.Member, &x.standing.Bot, &x.score.Label, &x.score.Points, &x.score.Missed); err != nil {
 			return nil, nil, fmt.Errorf("reading Nostradamus standings: %w", err)
 		}
-		if id != last {
-			standings = append(standings, s)
-			last = id
-		}
-		current := &standings[len(standings)-1]
-		current.Rounds = append(current.Rounds, score)
-		current.Total += score.Points
-		if !slices.Contains(scored, score.Label) {
-			scored = append(scored, score.Label)
-		}
+		scored, standings, last = addStandingRow(scored, standings, last, x)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("reading Nostradamus standings: %w", err)
@@ -318,4 +287,65 @@ func nullIfEmpty(values []string) []string {
 		return nil
 	}
 	return values
+}
+
+// editionFinished reports whether a game is over: marked finished in admin, or its tournament finished.
+func editionFinished(e NostradamusEdition) bool {
+	return e.MarkedFinished || e.TournamentFinished
+}
+
+// roundRow is a round read with one of its questions (id nil for a round without one), its choices and its
+// answers' counts.
+type roundRow struct {
+	round                 NostradamusRound
+	id                    *int64
+	label, prompt, kind   *string
+	points, near, picks   *int
+	last                  *bool
+	outcome               []string
+	choices, values       []string
+	seeds, ranks, answers []int
+}
+
+// addRoundRow adds a row to rounds: its round when it starts one, and its question with its choices and counts.
+func addRoundRow(rounds []NostradamusRound, x roundRow) []NostradamusRound {
+	if len(rounds) == 0 || rounds[len(rounds)-1].ID != x.round.ID {
+		rounds = append(rounds, x.round)
+	}
+	if x.id == nil {
+		return rounds
+	}
+	q := NostradamusQuestion{ID: *x.id, Label: *x.label, Prompt: *x.prompt, Kind: *x.kind, Points: *x.points, NearPoints: *x.near,
+		Picks: *x.picks, AsksLast: *x.last, Outcome: x.outcome}
+	for i, c := range x.choices {
+		q.Choices = append(q.Choices, NostradamusChoice{Label: c, Seed: x.seeds[i], LeaderboardRank: x.ranks[i]})
+	}
+	for i, v := range x.values {
+		q.Counts = append(q.Counts, NostradamusCount{Value: v, Answers: x.answers[i]})
+	}
+	current := &rounds[len(rounds)-1]
+	current.Questions = append(current.Questions, q)
+	return rounds
+}
+
+// standingRow is one participant's score in one round, read participant by participant.
+type standingRow struct {
+	id       int64
+	standing NostradamusStanding
+	score    NostradamusRoundScore
+}
+
+// addStandingRow adds a row to standings, starting a participant's standing when its id is not last (the previous
+// row's), adding the round to their total, and its round to scored, once. It returns the row's id as the new last.
+func addStandingRow(scored []string, standings []NostradamusStanding, last int64, x standingRow) ([]string, []NostradamusStanding, int64) {
+	if x.id != last {
+		standings = append(standings, x.standing)
+	}
+	current := &standings[len(standings)-1]
+	current.Rounds = append(current.Rounds, x.score)
+	current.Total += x.score.Points
+	if !slices.Contains(scored, x.score.Label) {
+		scored = append(scored, x.score.Label)
+	}
+	return scored, standings, x.id
 }

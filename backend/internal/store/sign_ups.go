@@ -89,14 +89,9 @@ func (a *AdminStore) SetSignUps(ctx context.Context, slug, edition string, s Sig
 			return ErrNoBlitzEdition
 		case err != nil:
 			return fmt.Errorf("reading %s %s's sign-ups: %w", slug, edition, err)
-		case !blitz:
-			return ErrSignUpsNotOffered
-		case s.Open && !shown:
-			return ErrSignUpsHidden
-		case s.Open && started:
-			return ErrSignUpsStarted
-		case s.Open && s.ClosesAt != nil && !s.ClosesAt.After(now):
-			return ErrBadSignUps
+		}
+		if err := signUpsRefusal(blitz, shown, started, s, now); err != nil {
+			return err
 		}
 		if _, err := blitzEditionID(ctx, tx, slug, edition); err != nil {
 			return err
@@ -265,6 +260,22 @@ func (a *AdminStore) RemoveSignUp(ctx context.Context, slug, edition string, id 
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNoSignUp
+	}
+	return nil
+}
+
+// signUpsRefusal refuses setting sign-ups s on an edition that is not Blitz, or opening them on one hidden from the
+// site, with round 1 paired, or with a closing time not after now. Closing them is never refused.
+func signUpsRefusal(blitz, shown, started bool, s SignUps, now time.Time) error {
+	switch {
+	case !blitz:
+		return ErrSignUpsNotOffered
+	case s.Open && !shown:
+		return ErrSignUpsHidden
+	case s.Open && started:
+		return ErrSignUpsStarted
+	case s.Open && s.ClosesAt != nil && !s.ClosesAt.After(now):
+		return ErrBadSignUps
 	}
 	return nil
 }

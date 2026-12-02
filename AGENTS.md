@@ -34,8 +34,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 scripts\install.ps1                         # mise, Go, Node, uv, PostgreSQL 18 (user install; -Service for a Windows service), local databases
 scripts\ratings-db.ps1 ..\ttac-ratings-data\baseline   # load the data
 scripts\dev.ps1                             # api :8080, site :4321, admin :4322
-scripts\test.ps1                            # every test
-scripts\ci.ps1                              # everything CI runs that Windows can
+scripts\test.ps1                            # the tests of the areas your branch touches (-All: every test)
+scripts\ci.ps1                              # what CI runs for your branch that Windows can (-All: every area)
 ```
 
 ```bash
@@ -43,8 +43,8 @@ scripts\ci.ps1                              # everything CI runs that Windows ca
 mise install
 scripts/ratings-db.sh --native ../ttac-ratings-data/baseline
 scripts/dev.sh --native
-scripts/test.sh
-scripts/ci.sh            # everything CI runs, in CI's order
+scripts/test.sh          # the tests of the areas your branch touches (--all: every test)
+scripts/ci.sh            # what CI runs for your branch, its areas at once (--all: every area)
 ```
 
 - **Tool versions live in `mise.toml`** (Go, Node, uv, …) and pnpm's in
@@ -197,6 +197,30 @@ Both private to the `ttacommunity` organisation; ask a maintainer for access.
   from builders that write rows with SQL (`internal/store`'s
   `builders_test.go`, `sample_games_test.go`), so removing a feature
   removes its tests and breaks no other
+- **Each test builds its own data; no shared fixtures.** Nothing a test
+  relies on is made by `TestMain`, another test or a file-wide setup.
+  A builder takes only the values the test depends on and defaults the
+  rest ([test data builders](https://blog.ploeh.dk/2017/08/15/test-data-builders-in-c/)),
+  and every value a test checks appears in the test itself
+- **A store test earns its database.** Logic with inputs and outputs is a
+  unit test with no database. A store test is for what only Postgres
+  shows: a query, a constraint, a permission or a lock that a library or
+  Postgres update, a migration or another feature could break without
+  anyone looking. One test per rule; a rule about every page (a hidden
+  player, a published run) is one table over the readers, not a test
+  per page
+- **Builders make names and ids unique** (from the test's name or a
+  counter), and a test checks only the rows it made, never a count over
+  a whole table, so tests share one database (`shared(t)`). The store's
+  tests run in parallel and in random order (`-shuffle=on`) to catch
+  tests that lean on each other
+- **Helpers set up; tests check.** A helper calls `t.Helper()`, cleans up
+  with `t.Cleanup`, and asserts nothing about the code under test.
+  Repetition that keeps a test readable is fine
+  ([DAMP, not DRY](https://testing.googleblog.com/2019/12/testing-on-toilet-tests-too-dry-make.html))
+- **A test that needs a database to itself** (migrations, backup,
+  restore, anything that reads or changes every row of a table) takes a
+  private copy (`alone(t)` or `migrated(t)`) and says why in one line
 - **Never loosen a test to make it pass.** Dropping an assertion, a
   status code or a "refused requests never reach the store" check
   changes what is tested: name it in the PR
@@ -235,7 +259,10 @@ Run these in order and report each in the PR's **How to test it**. An
 agent runs them itself.
 
 1. **Run CI's checks**: `scripts\ci.ps1` (Linux, macOS: `scripts/ci.sh`).
-   Red means something to fix before pushing
+   Red means something to fix before pushing. Like CI, it leaves out an
+   area (go, engine, web) your branch, uncommitted work included, does not
+   touch, and lists it under "Not covered here"; `-All` (`--all`) runs
+   every area
 2. **See each new test fail.** Commit your change, then put the code it
    tests back as on `main` (`git checkout main -- <file>`), run the test
    and see it fail, and restore yours (`git checkout HEAD -- <file>`).
@@ -272,15 +299,20 @@ agent runs them itself.
   `backend/migrations/<db>/`. `00001_schema.sql` is the ratings schema at
   its start; a change is the next number after it. One that has reached
   `main` is never edited; fix forward. Write the `-- +goose Down`, or mark it
-  `-- irreversible` with why, and test it: a test migrates down past it and
-  back up (`internal/store/catalogue_test.go` shows how). The schema's shape:
+  `-- irreversible` with why. `TestMigrationsGoDownAndUpAgain` runs every
+  Down. A migration that moves data gets its own test, that the data
+  survives down and up, while its pull request is open; delete that test
+  before the merge, since a migration on `main` never goes down again
+  (`internal/store/ratings_test.go` shows how to migrate). The schema's shape:
   `docs/architecture.md#the-ratings-database`
 - Errors: wrap with `%w` and context. An error crossing a trust boundary is
   rewritten, not wrapped (a database error can carry hosts and users)
 - `slog`, JSON to stdout. A type holding a secret gets a redacting `String()`
 - Tests: table tests with `name` and `t.Run`; messages read
   `got = %q, want %q`. Integration tests sit behind `//go:build integration`.
-  Tests touching shared tables live in `internal/store`
+  Tests touching shared tables live in `internal/store`. The scripts reuse
+  a unit test package's result until its code or the files it reads change
+  (Go's test cache); `go test -count=1 ./...` runs them all
 - Times are `timestamptz` in UTC plus an IANA zone name per player, never an
   offset. Test a DST change in both hemispheres
 - `gofmt`, `go vet` and `go tool staticcheck ./...` must be clean;
@@ -315,6 +347,17 @@ agent runs them itself.
   Tests that touch the database require `TEST_DATABASE_URL` (which `scripts/test.ps1`
   and `scripts/test.sh` set automatically); without it, those tests fail
 - `tests/` mirrors the package: one `test_<module>.py` per module
+- **A rule is tested on rows passed in.** A step loads its rows, works them
+  out in a function that reads nothing (`tournament_results`,
+  `community_points`, `rate_pairs`, `walk_forward`), and writes the result:
+  test the rule on that function, with rows from the builders in its test
+  file. A test takes a database only for what a query, a view or a write
+  decides (which games count, a filter, a join), and puts all of one
+  query's cases in one database
+- **A rule about every step is one table over the steps**
+  (`tests/test_steps.py`): add a new step there. Tests that only read what
+  a run wrote share runs made once (`made` in `test_run.py`, `counted`,
+  `rated`); `tests/builders.py` holds what several files load
 - **Coverage, by hand.** `--with` adds pytest-cov for this run only; it is
   not in `uv.lock`. The database is the tests' own, made by `install.ps1` or
   the first `scripts/test.sh` (use your `.env`'s port if it is not 55432):
@@ -337,6 +380,13 @@ agent runs them itself.
 
 - pnpm through corepack: `corepack pnpm install`, `corepack pnpm test`,
   `corepack pnpm lint`, `corepack pnpm check`, `corepack pnpm build`
+- **`check` is two checks a site**: `tsc` for the TypeScript, which reaches
+  `shared` through the site's imports and rechecks only what changed, and
+  `astro check` for the `.astro` files (`tsconfig.astro.json`). eslint keeps
+  a cache too (`node_modules/.cache`); delete it to lint every file again
+- **The tests' files share one module registry** (`isolate: false` in
+  `vitest.config.ts`): a test that stubs a global puts it back
+  (`vi.unstubAllGlobals()` in `afterEach`)
 - **Static by default**: every page is prerendered. A page rendered on
   request needs the maintainers' agreement first
 - `.astro` for layout and static content; React only where something is

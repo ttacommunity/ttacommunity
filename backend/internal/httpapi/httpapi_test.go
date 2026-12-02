@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gopkg.in/yaml.v3"
 
 	"ttacommunity/backend/internal/analysis"
@@ -359,6 +361,44 @@ func TestTheModelsTheSiteNamesAreTheOnesTheEngineComputes(t *testing.T) {
 	}
 }
 
+func TestTextTheDatabaseRefusesIsABadRequest(t *testing.T) {
+	refused := fmt.Errorf("reading the current run: %w", &pgconn.PgError{Code: "22021", Message: "invalid byte sequence"})
+	rec, logs := serve(t, &fakeRatings{runErr: refused}, "/v1/runs/current?ranking=%00")
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rec.Code)
+	}
+	wantJSON(t, rec.Body.Bytes(), "error", `"bad request"`)
+	if logs != "" {
+		t.Errorf("logged %s, want nothing: anyone can send such text", logs)
+	}
+}
+
+func TestEachHandlerAnswersFromItsOwnStores(t *testing.T) {
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	apis := []struct {
+		name    string
+		ratings *fakeRatings
+		want    string
+	}{
+		{"the first made", &fakeRatings{run: store.PublishedRun{ID: 5, PublishedAt: at}}, "5"},
+		{"the second made", &fakeRatings{run: store.PublishedRun{ID: 6, PublishedAt: at}}, "6"},
+	}
+	handlers := make([]http.Handler, len(apis))
+	for i, api := range apis {
+		handlers[i] = newMux(api.ratings, nil, slog.New(slog.DiscardHandler))
+	}
+	for i, api := range apis {
+		t.Run(api.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handlers[i].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/runs/current", nil))
+			wantJSON(t, rec.Body.Bytes(), "run_id", api.want)
+			if api.ratings.calls != 1 {
+				t.Errorf("its store was asked %d times, want once", api.ratings.calls)
+			}
+		})
+	}
+}
+
 func TestHealthz(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -475,6 +515,13 @@ func TestCurrentRun(t *testing.T) {
 			wantCode:  http.StatusServiceUnavailable,
 			wantCache: "no-store",
 			wantBody:  `{"error":"no rating run has been published yet"}`,
+		},
+		{
+			name:      "an unknown ranking",
+			ratings:   &fakeRatings{runErr: store.ErrRankingNotFound},
+			wantCode:  http.StatusNotFound,
+			wantCache: "no-store",
+			wantBody:  `{"error":"no ranking has that name"}`,
 		},
 		{
 			name:      "database down",

@@ -144,9 +144,7 @@ func (r *RatingsReader) TournamentSeries(ctx context.Context, run int64, series 
 	if err := r.maskNames(ctx, names); err != nil {
 		return fail("season records", err)
 	}
-	for i := range got.SeasonRecords {
-		got.SeasonRecords[i].WorldChampion = got.SeasonRecords[i].WorldChampion && got.SeasonRecords[i].Name != DeletedPlayer
-	}
+	clearHiddenChampions(got.SeasonRecords)
 
 	rows, err = r.pool.Query(ctx, `
 		WITH top AS (
@@ -201,45 +199,17 @@ func (r *RatingsReader) markWorldChampions(ctx context.Context, run int64, games
 	if err != nil {
 		return fmt.Errorf("reading run %d's World Champions: %w", run, err)
 	}
-	for i := range games {
-		games[i].WorldChampion = slices.Contains(champions, games[i].Name)
-	}
+	markChampions(games, champions)
 	return nil
 }
 
 // maskGameRecords replaces the names of winners and opponents whose players are deleted or banned with DeletedPlayer.
 func (r *RatingsReader) maskGameRecords(ctx context.Context, games []GameRecord) error {
-	var names []string
-	seen := map[string]bool{}
-	for _, g := range games {
-		if !seen[g.Name] {
-			seen[g.Name] = true
-			names = append(names, g.Name)
-		}
-		for _, o := range g.Opponents {
-			if !seen[o.Name] {
-				seen[o.Name] = true
-				names = append(names, o.Name)
-			}
-		}
-	}
-	hidden, err := r.HiddenNames(ctx, names)
+	hidden, err := r.HiddenNames(ctx, gameRecordNames(games))
 	if err != nil {
 		return err
 	}
-	if len(hidden) == 0 {
-		return nil
-	}
-	for i := range games {
-		if hidden[games[i].Name] {
-			games[i].Name = DeletedPlayer
-		}
-		for j := range games[i].Opponents {
-			if hidden[games[i].Opponents[j].Name] {
-				games[i].Opponents[j].Name = DeletedPlayer
-			}
-		}
-	}
+	maskRecords(games, hidden)
 	return nil
 }
 
@@ -463,11 +433,20 @@ func (r *RatingsReader) CommunityLeaderboard(ctx context.Context, run int64, edi
 // scanGameRecord reads a game (tournament, date, then its seats' names, cultures and places) as its winner's
 // record: the best place, a tie going to the earlier seat as upstream's sort, the others its opponents.
 func scanGameRecord(row pgx.CollectableRow) (GameRecord, error) {
-	var g GameRecord
+	var tournament string
+	var date time.Time
 	var names []string
 	var cultures []float64
 	var places []int16
-	err := row.Scan(&g.Tournament, &g.Date, &names, &cultures, &places)
+	err := row.Scan(&tournament, &date, &names, &cultures, &places)
+	g := recordBySeats(names, cultures, places)
+	g.Tournament, g.Date = tournament, date
+	return g, err
+}
+
+// recordBySeats returns a game's record from its seats: the winner's name and score, and the others by place.
+func recordBySeats(names []string, cultures []float64, places []int16) GameRecord {
+	var g GameRecord
 	var seats []Seat
 	for _, p := range byPlace(names, cultures, places, nil) {
 		seats = append(seats, Seat{Name: p.Name, Score: p.Score})
@@ -475,5 +454,52 @@ func scanGameRecord(row pgx.CollectableRow) (GameRecord, error) {
 	if len(seats) > 0 {
 		g.Name, g.Score, g.Opponents = seats[0].Name, seats[0].Score, seats[1:]
 	}
-	return g, err
+	return g
+}
+
+// gameRecordNames returns every winner and opponent games name, once each, in order.
+func gameRecordNames(games []GameRecord) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, g := range games {
+		if !seen[g.Name] {
+			seen[g.Name] = true
+			names = append(names, g.Name)
+		}
+		for _, o := range g.Opponents {
+			if !seen[o.Name] {
+				seen[o.Name] = true
+				names = append(names, o.Name)
+			}
+		}
+	}
+	return names
+}
+
+// maskRecords names each winner and opponent in hidden DeletedPlayer.
+func maskRecords(games []GameRecord, hidden map[string]bool) {
+	for i := range games {
+		if hidden[games[i].Name] {
+			games[i].Name = DeletedPlayer
+		}
+		for j := range games[i].Opponents {
+			if hidden[games[i].Opponents[j].Name] {
+				games[i].Opponents[j].Name = DeletedPlayer
+			}
+		}
+	}
+}
+
+// markChampions marks each game's winner who is among champions as a World Champion, and no other.
+func markChampions(games []GameRecord, champions []string) {
+	for i := range games {
+		games[i].WorldChampion = slices.Contains(champions, games[i].Name)
+	}
+}
+
+// clearHiddenChampions takes the World Champion mark off a record whose player is hidden (named DeletedPlayer).
+func clearHiddenChampions(records []SeasonRecord) {
+	for i := range records {
+		records[i].WorldChampion = records[i].WorldChampion && records[i].Name != DeletedPlayer
+	}
 }

@@ -1,20 +1,28 @@
+import itertools
+from collections import defaultdict
 from datetime import date
 
 import pytest
 
 from tta_ratings_engine.data.badges import derive_tournament_badges
-from tta_ratings_engine.data.db import RunNotRunning
-from tta_ratings_engine.data.seats import Seat
+from tta_ratings_engine.data.players import Player
+from tta_ratings_engine.data.seats import Seat, seats_of
 from tta_ratings_engine.data.tournaments import (
     SERIES,
+    Facts,
     SeriesRulesMissing,
+    classify,
     derive_tournaments,
     final_podium,
     parse_intermezzo,
     parse_international,
     parse_royal_league,
     rank_group,
+    rules_from,
+    series_rules,
     stray_playoffs,
+    tournament_results,
+    worlds_finals,
 )
 
 
@@ -79,10 +87,6 @@ def test_parse_royal_league(name, want):
     assert parse_royal_league(name) == want
 
 
-def gm(n, season=30):
-    return f"International S{season} - Grandmaster game {n}"
-
-
 # The series a test game's name places it in, as the load job's classifier does.
 SERIES_OF = (
     ("International", "international"),
@@ -90,49 +94,6 @@ SERIES_OF = (
     ("RL_", "royal_league"),
     ("Worlds", "worlds"),
 )
-
-
-@pytest.fixture
-def add_match(add_match):
-    """The shared add_match, placing a game in the series its name says, so its seats take that series' points."""
-
-    def add(*players, tournament="T", placed="rated", **kw):
-        if placed == "rated":
-            placed = next(
-                (slug for prefix, slug in SERIES_OF if tournament.startswith(prefix)),
-                placed,
-            )
-        return add_match(*players, tournament=tournament, placed=placed, **kw)
-
-    return add
-
-
-@pytest.fixture
-def record(conn):
-    """Returns a function that records players' division for a season."""
-
-    def add(season, division, *players):
-        for p in players:
-            conn.execute(
-                "INSERT INTO players (name) VALUES (%s) ON CONFLICT DO NOTHING", (p,)
-            )
-            conn.execute(
-                "INSERT INTO tournament_group_divisions (series, season, division, player_id, source) "
-                "SELECT 'international', %s, %s, player_id, 'sheet' FROM players WHERE name = %s",
-                (season, division, p),
-            )
-        conn.commit()
-
-    return add
-
-
-def standings(conn, run_id, season):
-    rows = conn.execute(
-        "SELECT name AS player, place, points FROM tournament_standings JOIN players USING (player_id) "
-        "WHERE run_id = %s AND season = %s ORDER BY group_label, place",
-        (run_id, season),
-    ).fetchall()
-    return [(r["player"], r["place"], r["points"]) for r in rows]
 
 
 def seats(*rows):
@@ -367,25 +328,6 @@ def test_stray_playoffs_are_those_of_the_group_that_split_no_tie(games, playoffs
     assert stray_playoffs(games, playoffs) == want
 
 
-def test_derive_logs_a_playoff_that_splits_no_tie_without_naming_its_players(
-    conn, add_match, run_id
-):
-    group = "Marquess 5"
-    add_match(("ann", 90), ("bob", 90), tournament=rl(1, 1, group))
-    add_match(("ann", 90), ("cat", 90), tournament=rl(2, 1, group))
-    add_match(("bob", 90), ("cat", 90), tournament=rl(3, 1, group))
-    stray = add_match(
-        ("bob", 300), ("cat", 80), tournament=f"RL_tb_s01 - {group} pl.1-3 game 1"
-    )
-    logged: list[str] = []
-
-    derive_tournaments(conn=conn, run_id=run_id, log=logged.append)
-
-    assert len(logged) == 1, logged
-    assert str(stray) in logged[0], logged
-    assert not any(name in logged[0] for name in ("ann", "bob", "cat")), logged
-
-
 def test_a_final_tie_the_rules_cannot_split_gives_no_podium():
     # ann and bob share both games' points and winning shares; head-to-head is level.
     games = [
@@ -396,215 +338,359 @@ def test_a_final_tie_the_rules_cannot_split_gives_no_podium():
     assert final_podium(games, SERIES["worlds"]) is None
 
 
-def test_a_season_without_divisions_uses_the_recorded_ones(
-    conn, add_match, run_id, record
-):
-    record(20, "Grandmaster", "ann", "bob", "cat")
-    top = add_match(
-        ("ann", 90), ("bob", 80), ("cat", 70), tournament="International S20"
-    )
-    other = add_match(
-        ("ann", 90), ("dan", 80), ("cat", 70), tournament="International S20"
-    )
+IDS: dict[str, int] = {}
+GAME_IDS = itertools.count(1)
+LEAGUE = ["Grandmaster", "Diamond", "Master", "Platinum", "Gold", "Silver", "Bronze", "Wood"]  # fmt: skip
+ROYAL = ["Emperor", "King", "Prince", "Duke", "Marquess", "Count", "Viscount", "Baron", "Knight"]  # fmt: skip
+NAMES = {
+    "international": "International",
+    "intermezzo": "Intermezzo",
+    "royal_league": "Royal League",
+    "worlds": "World Championship",
+}
 
-    derive_tournaments(conn=conn, run_id=run_id)
 
-    games = {
-        r["match_id"]: r
-        for r in conn.execute(
-            "SELECT match_id, season, division, group_label, division_source "
-            "FROM tournament_games WHERE run_id = %s",
-            (run_id,),
-        ).fetchall()
-    }
-    assert games[top]["division"] == "Grandmaster"
-    assert games[top]["division_source"] == "recorded"
-    # dan is not recorded, so that game's division is unknown.
-    assert games[other]["division"] is None
-    assert games[other]["season"] == 20
-    assert standings(conn, run_id, 20) == [
-        ("ann", 1, 5.0),
-        ("bob", 2, 2.0),
-        ("cat", 3, 0.0),
+def player(name):
+    """An invented player with this name."""
+    return Player(name, IDS.setdefault(name, len(IDS) + 1))
+
+
+def settings(**changes):
+    """Returns the four series' settings as series_rules reads them, each series' changes laid over its row; a
+    series given None has no row."""
+    league = {"top_divisions": ["Grandmaster", "Diamond"], "podium_source": "top_divisions", "divisions": LEAGUE,
+              "division_tiers": [1, 1, 2, 3, 4, 5, 6, 7], "super_gm": True, "record_min_games": 6,
+              "points_2p": [], "points_3p": [5, 2, 0], "points_4p": []}  # fmt: skip
+    rows = {
+        "international": {**league, "points_4p": [6, 3, 1, 0]},
+        "intermezzo": league,
+        "royal_league": {**league, "top_divisions": ["Emperor"], "divisions": ROYAL,
+                         "division_tiers": [1, 2, 3, 4, 5, 6, 7, 7, 7], "record_min_games": 5,
+                         "points_2p": [2, 0], "points_3p": []},
+        "worlds": {**league, "top_divisions": ["Final"], "podium_source": "recorded", "divisions": [],
+                   "division_tiers": [], "super_gm": False, "points_2p": [4, 0], "points_4p": [6, 3, 1, 0]},
+    }  # fmt: skip
+    return [
+        {"slug": slug, "results_rules": slug, **row, **(changes.get(slug) or {})}
+        for slug, row in rows.items()
+        if changes.get(slug, {}) is not None
     ]
 
 
-def test_a_named_division_is_never_replaced_by_a_record(
-    conn, add_match, run_id, record
-):
-    record(30, "Silver", "ann", "bob", "cat")
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=gm(1))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    row = conn.execute(
-        "SELECT division, division_source FROM tournament_games WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()
-    assert (row["division"], row["division_source"]) == ("Grandmaster", "name")
+def points_table(slug, players):
+    """Returns the points per place a game of that many players takes in a series, as the game_lines view picks
+    them: its own table, else the series' first, cut to the players; None for a series without settings."""
+    row = next((r for r in settings() if r["slug"] == slug), None)
+    if row is None:
+        return None
+    tables = [row["points_2p"], row["points_3p"], row["points_4p"]]
+    return tables[players - 2] or next(t for t in tables if t)[:players]
 
 
-def test_a_game_named_without_a_division_takes_cges_group(
-    conn, add_match, run_id, record
-):
-    record(16, "Grandmaster", "ann", "bob", "cat")
-    add_match(
-        ("ann", 90),
-        ("bob", 80),
-        ("cat", 70),
-        tournament="International S16",
-        group="Gold 2",
-    )
+def game(name, *scores, day=date(2024, 1, 1), group="", catalogue=None, season="1", stage="", finished_at=None):  # fmt: skip
+    """Returns a played game as derive_tournaments reads it, its (player, score) seats in seat order, placed and
+    scored as the load job and the game_lines view do: a score of -1 or -5 timed out, another negative resigned.
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    catalogue is the series the catalogue places it in (by default the one its name says), in that series'
+    season and stage, with group the group CGE recorded for it.
+    """
+    slug = catalogue or next((s for prefix, s in SERIES_OF if name.startswith(prefix)), "rated")  # fmt: skip
+    outcomes = ["finished" if s >= 0 else "timed_out" if s in (-1, -5) else "resigned" for _, s in scores]  # fmt: skip
+    ranked = [({"finished": 0, "resigned": 1}.get(o, 2), -s) for (_, s), o in zip(scores, outcomes, strict=True)]  # fmt: skip
+    playing = sum(o != "timed_out" for o in outcomes)
+    places = [playing + 1 if o == "timed_out" else 1 + sum(k < mine for k in ranked)
+              for mine, o in zip(ranked, outcomes, strict=True)]  # fmt: skip
+    table = points_table(slug, len(scores))
 
-    row = conn.execute(
-        "SELECT division, group_label, division_source FROM tournament_games WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()
-    assert (row["division"], row["group_label"], row["division_source"]) == (
-        "Gold",
-        "Gold 2",
-        "cge",
-    )
+    def points(seat):
+        if table is None:
+            return None
+        if outcomes[seat] == "timed_out":
+            return 0.0
+        shared = range(places[seat] - 1, places[seat] - 1 + places.count(places[seat]))
+        return sum(table[k] if k < len(table) else 0 for k in shared) / len(shared)
+
+    return {
+        "match_id": next(GAME_IDS), "tournament": name, "date": day, "finished_at": finished_at,
+        "player_count": len(scores), "players": [n for n, _ in scores],
+        "player_ids": [player(n).id for n, _ in scores], "places": places,
+        "cultures": [max(s, 0) for _, s in scores], "outcomes": outcomes,
+        "game_points": [points(i) for i in range(len(scores))], "group_label": group,
+        "catalogue_slug": slug, "catalogue_name": NAMES.get(slug, slug),
+        "catalogue_season": season, "catalogue_stage": stage,
+    }  # fmt: skip
+
+
+def unplayed(name, *players, group="", catalogue=None, season="1"):
+    """Returns a game CGE has prepared or is running, as derive_tournaments reads it."""
+    slug = catalogue or next((s for prefix, s in SERIES_OF if name.startswith(prefix)), "rated")  # fmt: skip
+    return {"match_id": next(GAME_IDS), "tournament": name, "group_label": group, "players": list(players),
+            "player_ids": [player(n).id for n in players], "catalogue_slug": slug, "catalogue_season": season}  # fmt: skip
+
+
+def divisions(season, division, *players, series="international"):
+    """Returns players' recorded division for a season."""
+    return {(series, season, player(p)): division for p in players}
+
+
+def placements(series, season, division, *players, points=None):
+    """Returns a season's official placements in a division, the players in place order."""
+    return [
+        {"series": series, "season": season, "division": division, "place": place,
+         "points": points[place - 1] if points else None, "player": player(p)}
+        for place, p in enumerate(players, start=1)
+    ]  # fmt: skip
+
+
+def results(*games, waiting=(), recorded=None, corrections=None, official=(), dates=None, finals=None,
+            league_podiums=(), worlds_podiums=(), log=lambda _: None, **changes):  # fmt: skip
+    """Returns the tournament results of played games, with the games waiting to be played, the recorded facts,
+    the worlds finals and admin's podiums given, under the series' settings with changes laid over them."""
+    rules, final = rules_from(settings(**changes))
+    placed = defaultdict(list)
+    for p in official:
+        placed[(p["series"], p["season"], p["division"])].append(p)
+    return tournament_results(
+        Facts(rules, final, rows=list(games), unplayed=list(waiting), recorded=recorded or {},
+              corrections=corrections or {}, official=placed, dates=dates or {}, finals=finals or {},
+              league_podiums=list(league_podiums), worlds_podiums=list(worlds_podiums), series_names=NAMES),
+        run_id=1,
+        log=log,
+    )  # fmt: skip
+
+
+def at(r, g):
+    """Returns where the results place game g."""
+    return next(x for x in r.games if x["match_id"] == g["match_id"])
+
+
+def standings(r, season):
+    rows = sorted((x for x in r.standings if x[2] == season), key=lambda x: (x[4], x[6]))  # fmt: skip
+    return [(x[5].name, x[6], x[7]) for x in rows]
+
+
+def board(r, series, *more):
+    """Returns a series' board by player: gold, silver, bronze, points, then the fields named."""
+    return {
+        b["player"].name: (b["gold"], b["silver"], b["bronze"], b["points"], *(b[m] for m in more))
+        for b in r.boards.get(series, [])
+    }  # fmt: skip
+
+
+def medals(r, series):
+    return {name: b[:3] for name, b in board(r, series).items()}
+
+
+def season_records(r):
+    return sorted(
+        (p.name, season, rec["points"], rec["games"], rec["placings"], rec["last_date"])
+        for by_player in r.season_records.values()
+        for (season, p), rec in by_player.items()
+    )  # fmt: skip
+
+
+def medals_and_records(r):
+    """The international board's medals, its top-division season records' medals, and how many season records."""
+    record_medals = {
+        x["player"].name: x["medal"]
+        for x in r.records
+        if not x["career"] and x["tournament"] == "International Championship" and x["medal"] is not None
+    }  # fmt: skip
+    return medals(r, "international"), record_medals, len(season_records(r))
+
+
+def world_titles(r):
+    return {a["player"].name: a["world_titles"] for a in r.achievements if a["world_titles"] > 0}  # fmt: skip
+
+
+def gm(n, season=30):
+    return f"International S{season} - Grandmaster game {n}"
+
+
+def im(n, season=8, group="Grandmaster"):
+    return f"Intermezzo S{season} - {group} game {n}"
+
+
+def rl(n, season=9, group="Emperor"):
+    return f"RL_s{season:02d} - {group} game {n}"
+
+
+TRIO = ("ann", 90), ("bob", 80), ("cat", 70)
+
+
+def test_a_playoff_that_splits_no_tie_is_logged_without_naming_its_players():
+    group = "Marquess 5"
+    league = [
+        game(rl(1, 1, group), ("ann", 90), ("bob", 90)),
+        game(rl(2, 1, group), ("ann", 90), ("cat", 90)),
+        game(rl(3, 1, group), ("bob", 90), ("cat", 90)),
+    ]
+    stray = game(f"RL_tb_s01 - {group} pl.1-3 game 1", ("bob", 300), ("cat", 80))
+    logged: list[str] = []
+
+    results(*league, stray, log=logged.append)
+
+    assert len(logged) == 1, logged
+    assert f"playoff game {stray['match_id']} " in logged[0], logged
+    assert not any(name in logged[0] for name in ("ann", "bob", "cat")), logged
 
 
 @pytest.mark.parametrize(
-    ("name", "series", "season", "group", "division"),
+    ("change", "match"),
     [
-        (
-            "Royal League Stage 10 - Duke 2 game 14",
-            "royal_league",
-            "10",
-            "Duke 2",
-            "Duke",
+        pytest.param({"intermezzo": {"points_3p": []}}, "no points", id="a league without points"),
+        pytest.param({"royal_league": {"top_divisions": []}}, "no top divisions", id="a league without top divisions"),
+        pytest.param({"intermezzo": {"divisions": [], "division_tiers": []}}, "no division tiers",
+                     id="a league without division tiers"),
+        pytest.param({"worlds": {"points_2p": [], "points_3p": [], "points_4p": []}}, "no points",
+                     id="the final without points"),
+        pytest.param({"international": None}, "no series holds the international rules", id="a rule set no series holds"),
+        pytest.param({"international": {"podium_source": None}}, "podium source", id="no podium source"),
+        pytest.param({"intermezzo": {"podium_source": "final_stage"}}, "podium source", id="a league podium from a final"),
+        pytest.param({"worlds": {"podium_source": "top_divisions"}}, "podium source", id="a worlds podium from divisions"),
+    ],
+)  # fmt: skip
+def test_a_series_without_its_rules_is_refused(change, match):
+    with pytest.raises(SeriesRulesMissing, match=match):
+        rules_from(settings(**change))
+
+
+@pytest.mark.parametrize(
+    ("games", "recorded", "corrections", "want"),
+    [
+        pytest.param(
+            [game(gm(1), *TRIO)],
+            divisions(30, "Silver", "ann", "bob", "cat"),
+            {},
+            [{"division": "Grandmaster", "source": "name"}],
+            id="a named division is never replaced by a record",
         ),
-        (
-            "International Championship Stage 1 - Wood 7 game 3",
-            "international",
-            "10",
-            "Wood 7",
-            "Wood",
+        pytest.param(
+            [game("International S16", *TRIO, group="Gold 2")],
+            divisions(16, "Grandmaster", "ann", "bob", "cat"),
+            {},
+            [{"division": "Gold", "group": "Gold 2", "source": "cge"}],
+            id="a game named without a division takes CGE's group",
+        ),
+        pytest.param(
+            [game("Royal League Stage 10 - Duke 2 game 14", ("ann", 90), ("bob", 80), catalogue="royal_league",
+                  season="10", group="Duke 2")],
+            {},
+            {},
+            [{"series": "royal_league", "season": 10, "division": "Duke", "group": "Duke 2", "source": "cge"}],
+            id="a Royal League game its name does not place takes the catalogue's season and group",
+        ),
+        pytest.param(
+            [game("International Championship Stage 1 - Wood 7 game 3", ("ann", 90), ("bob", 80),
+                  catalogue="international", season="10", group="Wood 7")],
+            {},
+            {},
+            [{"series": "international", "season": 10, "division": "Wood", "group": "Wood 7", "source": "cge"}],
+            id="an International game its name does not place takes the catalogue's season and group",
+        ),
+        pytest.param(
+            [game("Worlds 2025 Stage 2 - Upper 107", *TRIO, group="Upper 107")],
+            {},
+            {},
+            [{"division": None, "source": None}],
+            id="a World Championship group is not a division",
+        ),
+        pytest.param(
+            [game(im(1), *TRIO), game(im(1, 7), *TRIO)],
+            {},
+            {("intermezzo", 8): 7, ("intermezzo", 7): None},
+            [{"season": 7, "name_season": 8}, {"season": None, "name_season": 7, "division": None}],
+            id="a corrected season moves the results, not the name",
+        ),
+        pytest.param(
+            [game(im(1), *TRIO), game(im(1, 12, "Grandmaster 1"), *TRIO),
+             game(im(1, 12, "Master 1 - Grandmaster"), *TRIO)],
+            {},
+            {},
+            [{"in_records": True}, {"in_records": True}, {"in_records": False}],
+            id="records keep Grandmaster 1 and leave out Master 1",
+        ),
+        pytest.param(
+            # Upstream's records take names with Stage 4, Final, Upper or Lower.
+            [game(name, ("ann", 300), ("bob", 80))
+             for name in ("Worlds 2024 Stage 4", "Worlds 2025 Stage 6 - Lower 1 game 3", "Worlds 2 - finals game 1",
+                          "Worlds 2025 Stage 1 - game 1", "Worlds 2025 Stage 8 - game 1")],
+            {},
+            {},
+            [{"in_records": True}, {"in_records": True}, {"in_records": True}, {"in_records": False},
+             {"in_records": False}],
+            id="only a World Championship's late stages are records",
+        ),
+        pytest.param(
+            [game("International S20", *TRIO), game("International S20", ("dan", 90), ("eve", 80), ("fay", 70))],
+            {**divisions(20, "Grandmaster", "ann", "bob", "cat"), **divisions(20, "Platinum", "dan", "eve", "fay")},
+            {},
+            [{"in_records": True}, {"in_records": False}],
+            id="a recorded top division game is a single game record",
+        ),
+        pytest.param(
+            [game("International S20", *TRIO, group="Grandmaster"),
+             game("International S20", ("dan", 90), ("eve", 80), ("fay", 70), group="Platinum 1")],
+            {},
+            {},
+            [{"in_records": True}, {"in_records": False}],
+            id="a CGE top division game is a single game record",
         ),
     ],
-)
-def test_a_game_its_name_does_not_place_takes_the_catalogues_season_and_group(
-    conn, add_match, run_id, name, series, season, group, division
+)  # fmt: skip
+def test_a_game_is_placed_by_its_name_then_cge_then_the_record(
+    games, recorded, corrections, want
 ):
-    add_match(("ann", 90), ("bob", 80), tournament=name, placed=series, group=group)
-    conn.execute(
-        "UPDATE tournaments se SET label = %s FROM series t WHERE t.series_id = se.series_id AND t.slug = %s",
-        (season, series),
-    )
-    conn.commit()
+    rules, _ = rules_from(settings())
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    placed = classify(games, recorded, corrections, rules)
 
-    row = conn.execute(
-        "SELECT series, season, division, group_label, division_source FROM tournament_games WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()
-    assert tuple(row.values()) == (series, int(season), division, group, "cge")
+    assert [{k: g[k] for k in w} for g, w in zip(placed, want, strict=True)] == want
 
 
-def test_a_world_championship_group_is_not_a_division(conn, add_match, run_id):
-    add_match(
-        ("ann", 90),
-        ("bob", 80),
-        ("cat", 70),
-        tournament="Worlds 2025 Stage 2 - Upper 107",
-        group="Upper 107",
-    )
+def test_a_season_without_divisions_uses_the_recorded_ones():
+    top = game("International S20", *TRIO)
+    other = game("International S20", ("ann", 90), ("dan", 80), ("cat", 70))
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    r = results(top, other, recorded=divisions(20, "Grandmaster", "ann", "bob", "cat"))
 
-    row = conn.execute(
-        "SELECT division, division_source FROM tournament_games WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()
-    assert (row["division"], row["division_source"]) == (None, None)
+    assert (at(r, top)["division"], at(r, top)["source"]) == ("Grandmaster", "recorded")
+    # dan is not recorded, so that game's division is unknown.
+    assert (at(r, other)["division"], at(r, other)["season"]) == (None, 20)
+    assert standings(r, 20) == [("ann", 1, 5.0), ("bob", 2, 2.0), ("cat", 3, 0.0)]
 
 
-def test_placements_of_a_series_the_engine_does_not_derive_are_left_alone(
-    conn, run_id, place
-):
-    place("nations_league", 10, "Apple", "Dahlia")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert (
-        conn.execute(
-            "SELECT count(*) AS n FROM tournament_boards WHERE run_id = %s", (run_id,)
-        ).fetchone()["n"]
-        == 0
-    )
-
-
-def board(conn, run_id):
-    rows = conn.execute(
-        "SELECT name AS player, gold, silver, bronze, points, title "
-        "FROM tournament_boards JOIN players USING (player_id) WHERE run_id = %s AND series = 'international' "
-        "ORDER BY name",
-        (run_id,),
-    ).fetchall()
-    return {r["player"]: tuple(list(r.values())[1:]) for r in rows}
-
-
-def test_the_board_counts_top_division_podiums(conn, add_match, run_id, place):
+def test_the_board_counts_top_division_podiums():
     # A World Champion is WC only on the World Championship's board.
-    place("worlds", 2023, "Final", "Willow_Tree")
-    for season in (30, 31):
-        add_match(
-            ("Willow_Tree", 90),
-            ("ann", 80),
-            ("bob", 70),
-            ("cat", 60),
-            tournament=gm(1, season),
-        )
-    add_match(
-        ("dan", 90),
-        ("eve", 80),
-        ("fay", 70),
-        tournament="International S31 - Gold 1 game 1",
+    four = ("Willow_Tree", 90), ("ann", 80), ("bob", 70), ("cat", 60)
+
+    r = results(
+        game(gm(1, 30), *four),
+        game(gm(1, 31), *four),
+        game(
+            "International S31 - Gold 1 game 1", ("dan", 90), ("eve", 80), ("fay", 70)
+        ),
+        official=placements("worlds", 2023, "Final", "Willow_Tree"),
     )
 
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert board(conn, run_id) == {
+    assert board(r, "international", "title") == {
         "Willow_Tree": (2, 0, 0, 12.0, "GM"),
         "ann": (0, 2, 0, 6.0, "M"),
         "bob": (0, 0, 2, 2.0, "M"),
     }
 
 
-def season_records(conn, run_id):
-    rows = conn.execute(
-        "SELECT name AS player, season, points, games, placings, last_date "
-        "FROM tournament_season_records JOIN players USING (player_id) WHERE run_id = %s ORDER BY name",
-        (run_id,),
-    ).fetchall()
-    return [tuple(r.values()) for r in rows]
+def test_season_records_split_a_tied_places_points():
+    # Tied players share their places' points and the better place; only seasons of at least 6 games count.
+    games = [
+        game(gm(n), ("ann", 90), ("bob", 90), ("cat", 70), ("dan", 60), day=date(2025, 7, n))
+        for n in range(1, 7)
+    ]  # fmt: skip
+    games.append(game(gm(7), ("ann", 90), ("eve", 80), ("fay", 70), day=date(2025, 7, 9)))  # fmt: skip
 
+    r = results(*games)
 
-def test_season_records_split_a_tied_places_points(conn, add_match, run_id):
-    # Tied players share their places' points and the better place; only
-    # seasons of at least 6 games count.
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 90),
-            ("cat", 70),
-            ("dan", 60),
-            tournament=gm(n),
-            day=date(2025, 7, n),
-        )
-    add_match(
-        ("ann", 90), ("eve", 80), ("fay", 70), tournament=gm(7), day=date(2025, 7, 9)
-    )
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert season_records(conn, run_id) == [
+    assert season_records(r) == [
         ("ann", 30, 32.0, 7, [7, 0, 0, 0], date(2025, 7, 9)),
         ("bob", 30, 27.0, 6, [6, 0, 0, 0], date(2025, 7, 6)),
         ("cat", 30, 6.0, 6, [0, 0, 6, 0], date(2025, 7, 6)),
@@ -612,140 +698,73 @@ def test_season_records_split_a_tied_places_points(conn, add_match, run_id):
     ]
 
 
-def test_season_records_need_the_fewest_games_the_series_sets(conn, add_match, run_id):
-    conn.execute("UPDATE series SET record_min_games = 7 WHERE slug = 'international'")
+def test_season_records_need_the_fewest_games_the_series_sets():
+    games = [game(gm(n), *TRIO, day=date(2025, 7, n)) for n in range(1, 7)]
+    games.append(game(gm(7), ("ann", 90), ("bob", 80), ("dan", 70), day=date(2025, 7, 9)))  # fmt: skip
+
+    r = results(*games, international={"record_min_games": 7})
+
+    assert [x[0] for x in season_records(r)] == ["ann", "bob"]
+
+
+def test_season_records_take_a_recorded_top_division():
+    games = []
     for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", 70),
-            tournament=gm(n),
-            day=date(2025, 7, n),
-        )
-    add_match(
-        ("ann", 90), ("bob", 80), ("dan", 70), tournament=gm(7), day=date(2025, 7, 9)
-    )
+        games.append(game("International S20", *TRIO, day=date(2021, 1, n)))
+        games.append(game("International S20", ("dan", 90), ("eve", 80), ("fay", 70), day=date(2021, 1, n)))  # fmt: skip
+    recorded = {**divisions(20, "Grandmaster", "ann", "bob", "cat"), **divisions(20, "Platinum", "dan", "eve", "fay")}  # fmt: skip
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    r = results(*games, recorded=recorded)
 
-    assert [r[0] for r in season_records(conn, run_id)] == ["ann", "bob"]
-
-
-def test_season_records_take_a_recorded_top_division(conn, add_match, run_id, record):
-    record(20, "Grandmaster", "ann", "bob", "cat")
-    record(20, "Platinum", "dan", "eve", "fay")
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90), ("bob", 80), ("cat", 70),
-            tournament="International S20", day=date(2021, 1, n),
-        )  # fmt: skip
-        add_match(
-            ("dan", 90), ("eve", 80), ("fay", 70),
-            tournament="International S20", day=date(2021, 1, n),
-        )  # fmt: skip
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert [r[:4] for r in season_records(conn, run_id)] == [
+    assert [x[:4] for x in season_records(r)] == [
         ("ann", 20, 30.0, 6),
         ("bob", 20, 12.0, 6),
         ("cat", 20, 0.0, 6),
     ]
 
 
-def test_derive_needs_a_running_run(conn, run_id):
-    conn.execute(
-        "UPDATE rating_runs SET status = 'complete' WHERE run_id = %s", (run_id,)
-    )
-    conn.commit()
-    with pytest.raises(RunNotRunning):
-        derive_tournaments(conn=conn, run_id=run_id)
+def test_season_records_count_the_corrected_season():
+    games = [game(im(n), *TRIO, day=date(2020, 8, n)) for n in range(1, 7)]
+
+    r = results(*games, corrections={("intermezzo", 8): 7})
+
+    assert season_records(r)[0][:5] == ("ann", 7, 30.0, 6, [6, 0, 0])
 
 
-def test_derive_replaces_the_runs_rows(conn, add_match, run_id):
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=gm(1))
-    derive_tournaments(conn=conn, run_id=run_id)
-    derive_tournaments(conn=conn, run_id=run_id)
+def test_season_records_leave_out_a_left_out_seasons_games():
+    games = [game(im(n, 7), *TRIO, day=date(2020, 5, n)) for n in range(1, 7)]
 
-    assert standings(conn, run_id, 30) == [
-        ("ann", 1, 5.0),
-        ("bob", 2, 2.0),
-        ("cat", 3, 0.0),
-    ]
+    r = results(*games, corrections={("intermezzo", 7): None})
+
+    assert season_records(r) == []
 
 
-@pytest.fixture
-def correct(conn):
-    """Returns a function that records a season correction."""
+def test_royal_league_season_records_are_wins_draws_losses():
+    games = [game(rl(n), ("ann", 90), ("bob", 80), day=date(2026, 7, n)) for n in range(1, 5)]  # fmt: skip
+    games.append(game(rl(5), ("ann", 90), ("bob", 90), day=date(2026, 7, 5)))
 
-    def add(series, name_season, season):
-        conn.execute(
-            "INSERT INTO tournament_season_corrections "
-            "VALUES (%s, %s, %s, 'test', 'sheet')",
-            (series, name_season, season),
-        )
-        conn.commit()
+    got = {x[0]: x for x in season_records(results(*games))}
 
-    return add
+    assert got["ann"][:5] == ("ann", 9, 9.0, 5, [4, 1, 0])
+    assert got["bob"][:5] == ("bob", 9, 1.0, 5, [0, 1, 4])
 
 
-def games(conn, run_id):
-    return conn.execute(
-        "SELECT match_id, season, name_season, division, tiebreak, in_records "
-        "FROM tournament_games WHERE run_id = %s ORDER BY match_id",
-        (run_id,),
-    ).fetchall()
+def test_world_championship_games_make_no_season_records():
+    games = [game(f"Worlds 2025 Stage 6 - Lower 1 game {n}", ("ann", 300), ("bob", 80)) for n in range(1, 8)]  # fmt: skip
+
+    assert season_records(results(*games)) == []
 
 
-def boards(conn, run_id, series):
-    rows = conn.execute(
-        "SELECT name AS player, gold, silver, bronze, points, first_season "
-        "FROM tournament_boards JOIN players USING (player_id) WHERE run_id = %s AND series = %s ORDER BY name",
-        (run_id, series),
-    ).fetchall()
-    return {r["player"]: tuple(list(r.values())[1:]) for r in rows}
+def test_official_placements_replace_the_derived_podium_on_the_board():
+    r = results(
+        game(im(1, 30), *TRIO),
+        official=[
+            *placements("intermezzo", 30, "Grandmaster", "cat", "bob", "ann", points=[9, 4, 1]),
+            *placements("intermezzo", 31, "Grandmaster", "dan", "ann", "eve", points=[21, 17, 15]),
+        ],
+    )  # fmt: skip
 
-
-def im(n, season=8, group="Grandmaster"):
-    return f"Intermezzo S{season} - {group} game {n}"
-
-
-def test_a_corrected_season_moves_the_results_not_the_name(
-    conn, add_match, run_id, correct
-):
-    correct("intermezzo", 8, 7)
-    correct("intermezzo", 7, None)
-    moved = add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=im(1))
-    copy = add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=im(1, 7))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r["match_id"]: r for r in games(conn, run_id)}
-    assert (got[moved]["season"], got[moved]["name_season"]) == (7, 8)
-    assert (got[copy]["season"], got[copy]["name_season"], got[copy]["division"]) == (
-        None,
-        7,
-        None,
-    )
-    # The left-out copy is in no standings; the moved game counts once, as season 7.
-    seasons = conn.execute(
-        "SELECT DISTINCT season FROM tournament_standings WHERE run_id = %s",
-        (run_id,),
-    ).fetchall()
-    assert [r["season"] for r in seasons] == [7]
-    assert boards(conn, run_id, "intermezzo")["ann"][:3] == (1, 0, 0)
-
-
-def test_official_placements_replace_the_derived_podium_on_the_board(
-    conn, add_match, run_id, place
-):
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=im(1, 30))
-    place("intermezzo", 30, "Grandmaster", "cat", "bob", "ann", points=[9, 4, 1])
-    place("intermezzo", 31, "Grandmaster", "dan", "ann", "eve", points=[21, 17, 15])
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert boards(conn, run_id, "intermezzo") == {
+    assert board(r, "intermezzo", "first_season") == {
         "cat": (1, 0, 0, 9.0, 30),
         "bob": (0, 1, 0, 4.0, 30),
         "ann": (0, 1, 1, 18.0, 30),
@@ -753,26 +772,18 @@ def test_official_placements_replace_the_derived_podium_on_the_board(
         "eve": (0, 0, 1, 15.0, 31),
     }
     # The derived standings stay as the matches give them.
-    assert standings(conn, run_id, 30) == [
-        ("ann", 1, 5.0),
-        ("bob", 2, 2.0),
-        ("cat", 3, 0.0),
-    ]
+    assert standings(r, 30) == [("ann", 1, 5.0), ("bob", 2, 2.0), ("cat", 3, 0.0)]
 
 
-def rl(n, season=9, group="Emperor"):
-    return f"RL_s{season:02d} - {group} game {n}"
+def test_royal_league_boards_score_medals_and_order_by_first_medal():
+    r = results(
+        official=[
+            *placements("royal_league", 1, "Emperor", "ann", "bob", "cat"),
+            *placements("royal_league", 2, "Emperor", "ann", "dan", "bob"),
+        ]
+    )
 
-
-def test_royal_league_boards_score_medals_and_order_by_first_medal(
-    conn, add_match, run_id, place
-):
-    place("royal_league", 1, "Emperor", "ann", "bob", "cat")
-    place("royal_league", 2, "Emperor", "ann", "dan", "bob")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert boards(conn, run_id, "royal_league") == {
+    assert board(r, "royal_league", "first_season") == {
         "ann": (2, 0, 0, 20.0, 1),
         "bob": (0, 1, 1, 7.0, 1),
         "cat": (0, 0, 1, 2.0, 1),
@@ -780,20 +791,12 @@ def test_royal_league_boards_score_medals_and_order_by_first_medal(
     }
 
 
-@pytest.fixture
-def set_in_admin(conn):
-    """Returns a function that sets a season's podium as admin does: (place, player name) pairs."""
-
-    def add(series, season, *placed):
-        for place, name in placed:
-            conn.execute(
-                "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id, note) "
-                "SELECT %s, %s, %s, player_id, '' FROM players WHERE name = %s",
-                (series, str(season), place, name),
-            )
-        conn.commit()
-
-    return add
+def set_in_admin(series, season, *placed):
+    """Returns a league season's podium as admin sets it, from (place, player name) pairs."""
+    return [
+        {"series": series, "season": season, "place": place, "player_id": player(name).id, "name": name}
+        for place, name in sorted(placed)
+    ]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -813,172 +816,53 @@ def set_in_admin(conn):
         ),
     ],
 )
-def test_a_podium_set_in_admin_makes_a_league_seasons_podium(
-    conn, add_match, run_id, place, set_in_admin, recorded, admin, want
-):
-    add_match(("ann", 90), ("bob", 90), tournament=rl(1))
-    add_match(("cat", 90), ("dan", 90), tournament=rl(2))
-    if recorded:
-        place("royal_league", 9, "Emperor", *recorded)
-    set_in_admin("royal_league", 9, *admin)
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = boards(conn, run_id, "royal_league")
-    assert {name: medals[:3] for name, medals in got.items()} == want
-
-
-def test_tiebreak_games_stay_out_of_standings_but_in_records(conn, add_match, run_id):
-    regular = add_match(("ann", 90), ("bob", 80), tournament=rl(1))
-    tiebreak = add_match(
-        ("bob", 300), ("ann", 80), tournament="RL_tb_09 - Emperor pl.1-2 game 1"
+def test_a_podium_set_in_admin_makes_a_league_seasons_podium(recorded, admin, want):
+    r = results(
+        game(rl(1), ("ann", 90), ("bob", 90)),
+        game(rl(2), ("cat", 90), ("dan", 90)),
+        official=placements("royal_league", 9, "Emperor", *recorded),
+        league_podiums=set_in_admin("royal_league", 9, *admin),
     )
 
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r["match_id"]: r for r in games(conn, run_id)}
-    assert (got[tiebreak]["tiebreak"], got[tiebreak]["in_records"]) == (True, True)
-    assert (got[regular]["tiebreak"], got[regular]["in_records"]) == (False, True)
-    assert standings(conn, run_id, 9) == [("ann", 1, 2.0), ("bob", 2, 0.0)]
+    assert medals(r, "royal_league") == want
 
 
-def test_a_game_in_a_tiebreak_stage_is_a_playoff_whatever_its_name(
-    conn, add_match, run_id
-):
-    add_match(("ann", 90), ("bob", 90), tournament=rl(1))
-    playoff = add_match(
-        ("bob", 300),
-        ("ann", 80),
-        tournament=rl(1, group="Emperor, pl.1-2"),
-        stage="Tiebreak",
+def test_tiebreak_games_stay_out_of_standings_but_in_records():
+    regular = game(rl(1), ("ann", 90), ("bob", 80))
+    tiebreak = game("RL_tb_09 - Emperor pl.1-2 game 1", ("bob", 300), ("ann", 80))
+
+    r = results(regular, tiebreak)
+
+    assert (at(r, tiebreak)["tiebreak"], at(r, tiebreak)["in_records"]) == (True, True)
+    assert (at(r, regular)["tiebreak"], at(r, regular)["in_records"]) == (False, True)
+    assert standings(r, 9) == [("ann", 1, 2.0), ("bob", 2, 0.0)]
+
+
+def test_a_game_in_a_tiebreak_stage_is_a_playoff_whatever_its_name():
+    level = game(rl(1), ("ann", 90), ("bob", 90))
+    playoff = game(rl(1, group="Emperor, pl.1-2"), ("bob", 300), ("ann", 80), stage="Tiebreak")  # fmt: skip
+
+    r = results(level, playoff)
+
+    assert at(r, playoff)["tiebreak"] is True
+    assert standings(r, 9) == [("bob", 1, 1.0), ("ann", 2, 1.0)]
+
+
+def positions(r, series):
+    return [(b["player"].name, n, b["title"]) for n, b in enumerate(r.boards[series], start=1)]  # fmt: skip
+
+
+def test_boards_are_numbered_in_upstream_order():
+    r = results(
+        game(gm(1), ("bob", 90), ("ann", 80), ("cat", 70)),
+        official=[
+            *placements("worlds", 2024, "Final", "Marten_Fisher", "flicker"),
+            *placements("worlds", 2025, "Final", "alder440", "Grebe"),
+        ],
     )
 
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r["match_id"]: r for r in games(conn, run_id)}
-    assert got[playoff]["tiebreak"] is True
-    assert standings(conn, run_id, 9) == [("bob", 1, 1.0), ("ann", 2, 1.0)]
-
-
-def test_records_keep_grandmaster_1_and_leave_out_master_1(conn, add_match, run_id):
-    plain = add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=im(1))
-    numbered = add_match(
-        ("ann", 90), ("bob", 80), ("cat", 70), tournament=im(1, 12, "Grandmaster 1")
-    )
-    master = add_match(
-        ("ann", 90),
-        ("bob", 80),
-        ("cat", 70),
-        tournament=im(1, 12, "Master 1 - Grandmaster"),
-    )
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r["match_id"]: r["in_records"] for r in games(conn, run_id)}
-    assert (got[plain], got[numbered], got[master]) == (True, True, False)
-
-
-def test_season_records_count_the_corrected_season(conn, add_match, run_id, correct):
-    correct("intermezzo", 8, 7)
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", 70),
-            tournament=im(n),
-            day=date(2020, 8, n),
-        )
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = season_records(conn, run_id)
-    assert got[0][:5] == ("ann", 7, 30.0, 6, [6, 0, 0])
-
-
-def test_royal_league_season_records_are_wins_draws_losses(conn, add_match, run_id):
-    for n in range(1, 5):
-        add_match(("ann", 90), ("bob", 80), tournament=rl(n), day=date(2026, 7, n))
-    add_match(("ann", 90), ("bob", 90), tournament=rl(5), day=date(2026, 7, 5))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r[0]: r for r in season_records(conn, run_id)}
-    assert got["ann"][:5] == ("ann", 9, 9.0, 5, [4, 1, 0])
-    assert got["bob"][:5] == ("bob", 9, 1.0, 5, [0, 1, 4])
-
-
-def test_a_league_game_short_of_players_scores_as_upstream(conn, add_match, run_id):
-    # A 2-player game in a 3-player league: 5 and 2, the top of the 3-player table.
-    add_match(("ann", 90), ("bob", 80), tournament=im(1, 23, "Platinum 1"))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert standings(conn, run_id, 23) == [("ann", 1, 5.0), ("bob", 2, 2.0)]
-
-
-def test_season_records_leave_out_a_left_out_seasons_games(
-    conn, add_match, run_id, correct
-):
-    correct("intermezzo", 7, None)
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", 70),
-            tournament=im(n, 7),
-            day=date(2020, 5, n),
-        )
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert season_records(conn, run_id) == []
-
-
-def test_derive_writes_every_series_counts(conn, add_match, run_id):
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=gm(1))
-    add_match(("ann", 90), ("bob", 80), tournament="Worlds 2025 Stage 8 - game 1")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    rows = conn.execute(
-        "SELECT series, games, editions FROM tournament_series WHERE run_id = %s",
-        (run_id,),
-    ).fetchall()
-    got = {r["series"]: (r["games"], r["editions"]) for r in rows}
-    assert set(got) == {
-        "international",
-        "intermezzo",
-        "royal_league",
-        "worlds",
-        "grand_slams",
-        "ladders",
-    }
-    assert got["international"] == (1, 30)
-    assert got["worlds"] == (1, 1)
-
-
-def positions(conn, run_id, series):
-    rows = conn.execute(
-        "SELECT name AS player, position, title FROM tournament_boards JOIN players USING (player_id) "
-        "WHERE run_id = %s AND series = %s ORDER BY position",
-        (run_id, series),
-    ).fetchall()
-    return [(r["player"], r["position"], r["title"]) for r in rows]
-
-
-def test_boards_are_numbered_in_upstream_order(conn, add_match, run_id, place):
-    add_match(("bob", 90), ("ann", 80), ("cat", 70), tournament=gm(1))
-    place("worlds", 2024, "Final", "Marten_Fisher", "flicker")
-    place("worlds", 2025, "Final", "alder440", "Grebe")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert positions(conn, run_id, "international") == [
-        ("bob", 1, "GM"),
-        ("ann", 2, "M"),
-        ("cat", 3, "M"),
-    ]
-    assert positions(conn, run_id, "worlds") == [
+    assert positions(r, "international") == [("bob", 1, "GM"), ("ann", 2, "M"), ("cat", 3, "M")]  # fmt: skip
+    assert positions(r, "worlds") == [
         ("alder440", 1, "WC"),
         ("Marten_Fisher", 2, "WC"),
         ("Grebe", 3, "GM"),
@@ -986,152 +870,279 @@ def test_boards_are_numbered_in_upstream_order(conn, add_match, run_id, place):
     ]
 
 
-def test_world_championship_games_make_records_but_no_seasons(conn, add_match, run_id):
-    # Upstream's records take names with Stage 4, Final, Upper or Lower.
-    names = {
-        "Worlds 2024 Stage 4": True,
-        "Worlds 2025 Stage 6 - Lower 1 game 3": True,
-        "Worlds 2 - finals game 1": True,
-        "Worlds 2025 Stage 1 - game 1": False,
-        "Worlds 2025 Stage 8 - game 1": False,
-    }
-    ids = {
-        add_match(
-            ("ann", 300), ("bob", 80), tournament=name, day=date(2025, 1, n)
-        ): want
-        for n, (name, want) in enumerate(names.items(), start=1)
-    }
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r["match_id"]: r["in_records"] for r in games(conn, run_id)}
-    assert {i: got[i] for i in ids} == ids
-    assert season_records(conn, run_id) == []
+LOWER = "International S30 - Master 1 game 1"
+FOUR = ("ann", 90), ("bob", 80), ("cat", 70), ("dan", 60)
 
 
-def test_derive_writes_the_all_time_table(conn, add_match, run_id, place):
-    add_match(("bob", 90), ("ann", 80), ("cat", 70), tournament=gm(1))
-    place("worlds", 2025, "Final", "ann")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    rows = conn.execute(
-        "SELECT position, name AS player, world_titles, international_titles, gold, silver, bronze "
-        "FROM tournament_legends JOIN players USING (player_id) WHERE run_id = %s ORDER BY position",
-        (run_id,),
-    ).fetchall()
-    # ann: World title and an International silver; bob: an International title.
-    assert [tuple(r.values()) for r in rows] == [
-        (1, "ann", 1, 0, 1, 1, 0),
-        (2, "bob", 0, 1, 1, 0, 0),
-    ]
+def record_dates(r):
+    """The finish dates on the Grandmaster season records."""
+    return {
+        x["finish_date"]
+        for x in r.records
+        if not x["career"] and x["tournament"] == "International Championship" and x["division"] == "Grandmaster"
+    }  # fmt: skip
 
 
-def test_a_recorded_top_division_game_is_a_single_game_record(
-    conn, add_match, run_id, record
+@pytest.mark.parametrize(
+    ("left", "state", "dated", "podium", "finish"),
+    [
+        pytest.param(gm(7), "running", False, False, "2024-01-01", id="top division still to play"),
+        pytest.param(gm(7), "running", True, True, "2024-02-01", id="top division still to play, recorded finish date"),
+        pytest.param(LOWER, "running", False, True, "2024-01-01", id="lower division still to play"),
+        pytest.param(LOWER, "running", True, True, "2024-02-01", id="lower division still to play, recorded finish date"),
+        pytest.param(LOWER, "played", False, True, "2024-01-20", id="nothing left"),
+    ],
+)  # fmt: skip
+def test_a_seasons_podium_waits_for_its_top_division_and_its_finish_date_for_every_game(
+    left, state, dated, podium, finish
 ):
-    record(20, "Grandmaster", "ann", "bob", "cat")
-    record(20, "Platinum", "dan", "eve", "fay")
-    top = add_match(
-        ("ann", 90), ("bob", 80), ("cat", 70), tournament="International S20"
-    )
-    lower = add_match(
-        ("dan", 90), ("eve", 80), ("fay", 70), tournament="International S20"
-    )
+    lower = ("eve", 0), ("fay", 0), ("gus", 0), ("hal", 0)
+    games = [game(gm(n), *FOUR) for n in range(1, 7)]
+    games.append(game("International S30 - Master 1 game 2", *lower, day=date(2024, 1, 20)))  # fmt: skip
+    if state == "played":
+        games.append(game(left, *lower))
 
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = {r["match_id"]: r["in_records"] for r in games(conn, run_id)}
-    assert (got[top], got[lower]) == (True, False)
-
-
-def test_a_cge_top_division_game_is_a_single_game_record(conn, add_match, run_id):
-    top = add_match(
-        ("ann", 90),
-        ("bob", 80),
-        ("cat", 70),
-        tournament="International S20",
-        group="Grandmaster",
-    )
-    lower = add_match(
-        ("dan", 90),
-        ("eve", 80),
-        ("fay", 70),
-        tournament="International S20",
-        group="Platinum 1",
+    r = results(
+        *games,
+        waiting=[]
+        if state == "played"
+        else [unplayed(left, "eve", "fay", "gus", "hal")],
+        dates={("international", 30): "2024-02-01"} if dated else {},
     )
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    want = (
+        ({"ann": (1, 0, 0), "bob": (0, 1, 0), "cat": (0, 0, 1)}, {"ann": "gold", "bob": "silver", "cat": "bronze"}, 4)
+        if podium
+        else ({}, {}, 0)
+    )  # fmt: skip
+    assert medals_and_records(r) == want
+    assert [p for p, _, _ in standings(r, 30)][:4] == ["ann", "bob", "cat", "dan"]
+    assert {x[10] for x in r.standings} == {podium}
+    assert record_dates(r) == {finish}
 
-    got = {r["match_id"]: r["in_records"] for r in games(conn, run_id)}
-    assert (got[top], got[lower]) == (True, False)
+
+@pytest.mark.parametrize(
+    ("playoff", "podium"),
+    [
+        pytest.param("RL_tb_s09 - Emperor pl.1-2 game 1", False, id="the top division's"),
+        pytest.param("RL_tb_s09 game 1", False, id="one naming no division"),
+        pytest.param("RL_tb_s09 - Knight 1 game 1", True, id="a lower division's"),
+    ],
+)  # fmt: skip
+def test_a_royal_league_podium_waits_for_a_playoff_that_could_decide_it(
+    playoff, podium
+):
+    games = [game(rl(n), ("ann", 90), ("bob", 80)) for n in range(1, 4)]
+
+    r = results(*games, waiting=[unplayed(playoff, "cat", "dan")])
+
+    assert {x[10] for x in r.standings if x[1] == "royal_league"} == {podium}
 
 
-def test_a_seasons_timeout_penalty_costs_points(conn, add_match, run_id):
-    for n in range(1, 7):
-        cat = (
-            -5 if n <= 2 else 70
-        )  # a timeout scores -5, as upstream's scraper writes it
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", cat),
-            tournament=im(n),
-            day=date(2020, 8, n),
-        )
-    conn.execute(
-        "INSERT INTO settings (tournament_id, timeout_penalty) SELECT tournament_id, -1 FROM tournaments "
-        "JOIN series USING (series_id) WHERE slug = 'intermezzo'"
-    )
-    conn.commit()
+def test_a_season_waits_for_a_game_only_the_catalogue_places():
+    games = [game(gm(n), *FOUR, group="Grandmaster", season="30") for n in range(1, 7)]
+    left = unplayed("International Championship Stage 9 - Grandmaster game 7", "ann", "bob", "cat", "dan",
+                    catalogue="international", season="30", group="Grandmaster")  # fmt: skip
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    assert medals_and_records(results(*games, waiting=[left])) == ({}, {}, 0)
 
-    assert standings(conn, run_id, 8) == [
-        ("ann", 1, 30.0),
-        ("bob", 2, 12.0),
-        ("cat", 3, -2.0),
+
+def test_a_finished_season_without_a_date_is_dated_by_its_last_game():
+    games = [game(gm(n), *FOUR, day=date(2024, 1, n)) for n in range(1, 7)]
+    games.append(game("International S30 - Gold game 1", ("eve", 90), ("fay", 80), ("gil", 70), day=date(2024, 2, 9)))  # fmt: skip
+
+    assert record_dates(results(*games)) == {"2024-02-09"}
+
+
+@pytest.mark.parametrize(
+    ("source", "recorded", "want"),
+    [
+        ("top_divisions", False, {"ann", "bob", "cat"}),
+        ("recorded", False, set()),
+        ("recorded", True, {"dan", "eve", "fay"}),
+        ("none", True, set()),
+    ],
+)
+def test_a_leagues_podium_source_decides_its_podium(source, recorded, want):
+    r = results(
+        game(gm(1), *TRIO),
+        official=placements("international", 30, "Grandmaster", "dan", "eve", "fay") if recorded else (),
+        international={"podium_source": source},
+    )  # fmt: skip
+
+    assert set(board(r, "international")) == want
+
+
+def a_final(season=2025):
+    """Returns a World Championship season's last two stages as played games, and its final: the last stage's
+    games' seats, scored 4p 6/3/1/0, 3p 5/2/0, 2p 4/0."""
+
+    def stage(n, *scores):
+        return game(f"Worlds {season} Stage {n} - Final", *scores, catalogue="worlds", season=str(season),
+                    stage=f"Stage {n}")  # fmt: skip
+
+    earlier = stage(7, *FOUR)
+    final = [
+        stage(8, ("bob", 90), ("ann", 80), ("cat", 70), ("dan", 60)),
+        stage(8, ("cat", 90), ("bob", 80), ("ann", 70)),
+        stage(8, ("bob", 90), ("dan", 80)),
     ]
-    assert [r[:3] for r in season_records(conn, run_id)] == [
-        ("ann", 8, 30.0),
-        ("bob", 8, 12.0),
-        ("cat", 8, -2.0),
+    return [earlier, *final], {season: [seats_of(g) for g in final]}
+
+
+def set_for_worlds(season, *placed):
+    """Returns a World Championship season's places as admin sets them, from (place, player name) pairs."""
+    return [{"season": season, "place": place, "player_id": player(name).id, "name": name}
+            for place, name in sorted(placed)]  # fmt: skip
+
+
+def test_a_world_championships_final_gives_its_standings_and_title():
+    games, finals = a_final()
+
+    r = results(*games, finals=finals, worlds={"podium_source": "final_stage"})
+
+    final = [(x[5].name, x[6], x[7]) for x in r.standings if x[1] == "worlds" and x[3] == "Final"]  # fmt: skip
+    assert final == [
+        ("bob", 1, 12.0),
+        ("cat", 2, 6.0),
+        ("ann", 3, 3.0),
+        ("dan", 4, 0.0),
     ]
+    assert world_titles(r) == {"bob": 1}
 
 
-def test_a_season_without_a_rule_has_no_timeout_penalty(conn, add_match, run_id):
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", -5),
-            tournament=im(n),
-            day=date(2020, 8, n),
-        )
+@pytest.mark.parametrize(
+    ("source", "recorded", "want"),
+    [
+        ("final_stage", False, {"bob": 1}),
+        ("final_stage", True, {"dan": 1}),
+        ("recorded", False, {}),
+        ("recorded", True, {"dan": 1}),
+        ("none", True, {}),
+    ],
+)
+def test_the_world_championships_podium_source_decides_its_podium(
+    source, recorded, want
+):
+    games, finals = a_final()
 
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert standings(conn, run_id, 8)[2] == ("cat", 3, 0.0)
-
-
-def test_a_game_never_played_gives_no_points_place_or_game(conn, add_match, run_id):
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=gm(1))
-    add_match(
-        ("ann", -5), ("bob", -5), ("cat", -5), tournament=gm(2), state="never_played"
+    r = results(
+        *games,
+        finals=finals,
+        official=placements("worlds", 2025, "Final", "dan", "ann", "cat")
+        if recorded
+        else (),
+        worlds={"podium_source": source},
     )
 
-    derive_tournaments(conn=conn, run_id=run_id)
+    assert world_titles(r) == want
 
-    rows = conn.execute(
-        "SELECT name AS player, place, points, games FROM tournament_standings JOIN players USING (player_id) WHERE run_id = %s ORDER BY place",
-        (run_id,),
-    ).fetchall()
-    # International's 3-player points are 5-2-0; the never-played game adds no points, place or game.
-    assert [tuple(r.values()) for r in rows] == [
-        ("ann", 1, 5.0, 1),
-        ("bob", 2, 2.0, 1),
-        ("cat", 3, 0.0, 1),
+
+@pytest.mark.parametrize(
+    ("source", "recorded", "admin", "want"),
+    [
+        pytest.param("final_stage", (), [(1, "dan")], {"dan": "WC", "cat": "WCS", "ann": "WCB"},
+                     id="admin's champion over the final's"),
+        pytest.param("recorded", ("dan", "ann", "cat"), [(2, "bob")], {"dan": "WC", "bob": "WCS", "cat": "WCB"},
+                     id="admin's second over the recorded one"),
+        pytest.param("final_stage", ("dan",), [(3, "bob")], {"dan": "WC", "cat": "WCS", "bob": "WCB"},
+                     id="each place from the first source that has it"),
+        pytest.param("final_stage", ("dan", "ann", "cat"), [(1, "ann"), (2, "dan"), (3, "bob")],
+                     {"ann": "WC", "dan": "WCS", "bob": "WCB"}, id="admin's podium over a recorded one"),
+    ],
+)  # fmt: skip
+def test_each_world_championship_place_comes_from_admin_then_recorded_then_the_final(
+    source, recorded, admin, want
+):
+    games, finals = a_final()
+
+    r = results(
+        *games,
+        finals=finals,
+        official=placements("worlds", 2025, "Final", *recorded),
+        worlds_podiums=set_for_worlds(2025, *admin),
+        worlds={"podium_source": source},
+    )
+
+    medal = {(1, 0, 0): "WC", (0, 1, 0): "WCS", (0, 0, 1): "WCB"}
+    assert {p: medal[m] for p, m in medals(r, "worlds").items()} == want
+
+
+def test_a_shared_place_gives_no_medal_until_a_ruling():
+    games = [
+        game(gm(1), ("ann", 100), ("bob", 90), ("cat", 80)),
+        game(gm(2), ("bob", 100), ("ann", 90), ("cat", 80)),
     ]
+
+    shared = medals_and_records(results(*games))[:2]
+    ruling = placements("international", 30, "Grandmaster", "bob", "ann", "cat")
+    ruled = medals_and_records(results(*games, official=ruling))[:2]
+
+    assert shared == ({"cat": (0, 0, 1)}, {"cat": "bronze"})
+    assert ruled == (
+        {"bob": (1, 0, 0), "ann": (0, 1, 0), "cat": (0, 0, 1)},
+        {"bob": "gold", "ann": "silver", "cat": "bronze"},
+    )
+
+
+def test_a_season_with_official_placements_counts_no_derived_top_division():
+    r = results(
+        game("International S30 - Diamond game 1", *TRIO),
+        official=placements("international", 30, "Grandmaster", "dan", "eve", "fay"),
+    )
+
+    assert medals_and_records(r)[:2] == (
+        {"dan": (1, 0, 0), "eve": (0, 1, 0), "fay": (0, 0, 1)},
+        {"dan": "gold", "eve": "silver", "fay": "bronze"},
+    )
+
+
+# ---- What only the database shows: the queries, the view that scores a seat, and the writes.
+
+
+@pytest.fixture
+def add_match(add_match):
+    """The shared add_match, placing a game in the series its name says, so its seats take that series' points."""
+
+    def add(*players, tournament="T", placed="rated", **kw):
+        if placed == "rated":
+            placed = next(
+                (slug for prefix, slug in SERIES_OF if tournament.startswith(prefix)),
+                placed,
+            )
+        return add_match(*players, tournament=tournament, placed=placed, **kw)
+
+    return add
+
+
+def of_series(slug):
+    return f"(SELECT series_id FROM series WHERE slug = '{slug}')"
+
+
+def test_series_rules_reads_each_series_settings(conn):
+    conn.execute(f"UPDATE settings SET points_3p = '{{9,1,0}}' WHERE series_id = {of_series('international')}")  # fmt: skip
+    conn.execute("UPDATE series SET top_divisions = '{Gold}', record_min_games = 7 WHERE slug = 'international'")  # fmt: skip
+    conn.execute(f"UPDATE settings SET points_2p = '{{1,0}}' WHERE series_id = {of_series('worlds')}")  # fmt: skip
+    conn.execute("UPDATE series SET slug = 'kings_league' WHERE slug = 'royal_league'")
+
+    rules, final = series_rules(conn)
+
+    international = rules["international"]
+    assert (international.points[3], international.top_divisions, international.record_min_games) == (
+        [9, 1, 0],
+        {"Gold"},
+        7,
+    )  # fmt: skip
+    assert final.points[2] == [1, 0]
+    # A rule set belongs to the series that holds it, whatever its slug.
+    assert set(rules) == {"international", "intermezzo", "kings_league", "worlds"}
+
+
+def test_a_series_without_a_settings_row_has_no_points(conn):
+    conn.execute(f"DELETE FROM settings WHERE series_id = {of_series('intermezzo')}")
+
+    with pytest.raises(SeriesRulesMissing, match="intermezzo has no points"):
+        series_rules(conn)
 
 
 @pytest.fixture
@@ -1166,547 +1177,94 @@ def worlds_game(conn, add_match, move_last_game):
     return add
 
 
-def worlds_podium(conn, run_id, season):
-    rows = conn.execute(
-        "SELECT name AS player, place, points FROM tournament_standings JOIN players USING (player_id) "
-        "WHERE run_id = %s AND series = 'worlds' AND season = %s AND division = 'Final' ORDER BY place",
-        (run_id, season),
-    ).fetchall()
-    return [(r["player"], r["place"], r["points"]) for r in rows]
+def test_worlds_finals_gives_only_a_finished_championships_last_stage(
+    conn, worlds_game
+):
+    worlds_game(2025, "Stage 7", 7, "finished", *FOUR)
+    worlds_game(2025, "Stage 8", 8, "finished", ("bob", 90), ("dan", 80))
+    worlds_game(2024, "Stage 8", 8, "running", ("ann", 90), ("cat", 80))
+
+    finals = worlds_finals(conn)
+
+    assert {
+        season: [[(s.player.name, s.points) for s in seats] for seats in games]
+        for season, games in finals.items()
+    } == {2025: [[("bob", 4.0), ("dan", 0.0)]]}
 
 
-def world_titles(conn, run_id):
-    return {
-        r["player"]: r["world_titles"]
-        for r in conn.execute(
-            "SELECT name AS player, world_titles FROM tournament_achievements JOIN players USING (player_id) WHERE run_id = %s AND world_titles > 0",
-            (run_id,),
-        ).fetchall()
+def test_game_lines_gives_each_seat_its_game_points(conn, add_match):
+    conn.execute(f"UPDATE settings SET points_3p = '{{9,1,0}}' WHERE series_id = {of_series('international')}")  # fmt: skip
+    add_match(("ann", 90), ("bob", 80), ("cat", -5), tournament=gm(1))
+    add_match(("ann", 90), ("bob", 80), tournament=im(1, 23, "Platinum 1"))
+    add_match(("ann", 90), ("bob", 90), ("cat", -5), tournament=im(2))
+    conn.execute(
+        "INSERT INTO settings (tournament_id, timeout_penalty) SELECT tournament_id, -1 FROM tournaments "
+        "JOIN series USING (series_id) WHERE slug = 'intermezzo'"
+    )
+
+    points = {r["name"]: r["game_points"] for r in conn.execute("SELECT name, game_points FROM game_lines")}  # fmt: skip
+
+    assert points == {
+        gm(1): [
+            9,
+            1,
+            0,
+        ],  # the series' points per place; a timeout costs nothing without a rule
+        im(1, 23, "Platinum 1"): [
+            5,
+            2,
+        ],  # short of players: the top of the 3-player table
+        im(2): [
+            3.5,
+            3.5,
+            -1,
+        ],  # a shared place shares its places' points; the season's timeout penalty
     }
 
 
-def podium_from(conn, slug, source):
-    conn.execute("UPDATE series SET podium_source = %s WHERE slug = %s", (source, slug))
-    conn.commit()
-
-
-def a_final(worlds_game, season=2025, status="finished"):
-    worlds_game(
-        season, "Stage 7", 7, status, ("ann", 90), ("bob", 80), ("cat", 70), ("dan", 60)
-    )
-    # The final, by CGE's points: 4p 6/3/1/0, 3p 5/2/0, 2p 4/0.
-    worlds_game(
-        season, "Stage 8", 8, status, ("bob", 90), ("ann", 80), ("cat", 70), ("dan", 60)
-    )
-    worlds_game(season, "Stage 8", 8, status, ("cat", 90), ("bob", 80), ("ann", 70))
-    worlds_game(season, "Stage 8", 8, status, ("bob", 90), ("dan", 80))
-
-
-def test_a_finished_world_championship_takes_its_podium_from_the_final(
-    conn, worlds_game, run_id
-):
-    podium_from(conn, "worlds", "final_stage")
-    a_final(worlds_game)
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert worlds_podium(conn, run_id, 2025) == [
-        ("bob", 1, 12.0),
-        ("cat", 2, 6.0),
-        ("ann", 3, 3.0),
-        ("dan", 4, 0.0),
-    ]
-    assert world_titles(conn, run_id) == {"bob": 1}
-
-
-def test_a_world_championship_still_running_has_no_podium(conn, worlds_game, run_id):
-    podium_from(conn, "worlds", "final_stage")
-    a_final(worlds_game, status="running")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert worlds_podium(conn, run_id, 2025) == []
-    assert world_titles(conn, run_id) == {}
-
-
-def test_a_recorded_podium_beats_the_derived_one(conn, worlds_game, run_id, place):
-    podium_from(conn, "worlds", "final_stage")
-    a_final(worlds_game)
-    place("worlds", 2025, "Final", "dan", "ann", "cat")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert [p[0] for p in worlds_podium(conn, run_id, 2025)][:1] == ["bob"]
-    assert world_titles(conn, run_id) == {"dan": 1}
-
-
-def test_an_admin_podium_beats_a_recorded_one(conn, worlds_game, run_id, place):
-    podium_from(conn, "worlds", "final_stage")
-    a_final(worlds_game)
-    place("worlds", 2025, "Final", "dan", "ann", "cat")
-    for p, name in enumerate(("ann", "dan", "bob"), start=1):
-        conn.execute(
-            "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id) "
-            "SELECT 'worlds', '2025', %s, player_id FROM players WHERE name = %s",
-            (p, name),
-        )
-    conn.commit()
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert world_titles(conn, run_id) == {"ann": 1}
-
-
-def test_league_points_come_from_the_tournament_settings(conn, add_match, run_id):
-    conn.execute(
-        "UPDATE settings SET points_3p = '{9,1,0}' WHERE series_id = (SELECT series_id FROM series WHERE slug = 'international')"
-    )
-    add_match(("ann", 100), ("bob", 90), ("cat", 80), tournament=gm(1))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert standings(conn, run_id, 30) == [
-        ("ann", 1, 9.0),
-        ("bob", 2, 1.0),
-        ("cat", 3, 0.0),
-    ]
-
-
-def test_top_divisions_come_from_the_tournament_settings(conn, add_match, run_id):
-    conn.execute(
-        "UPDATE series SET top_divisions = '{Gold}' WHERE slug = 'international'"
-    )
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=gm(1))
-    add_match(
-        ("dan", 90),
-        ("eve", 80),
-        ("fay", 70),
-        tournament="International S30 - Gold 1 game 1",
-    )
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert set(board(conn, run_id)) == {"dan", "eve", "fay"}
-
-
-def test_the_world_championship_final_is_scored_from_its_settings(
-    conn, worlds_game, run_id
-):
-    podium_from(conn, "worlds", "final_stage")
-    conn.execute(
-        "UPDATE settings SET points_4p = '{1,1,1,0}', points_3p = '{1,1,0}', points_2p = '{1,0}' WHERE series_id = (SELECT series_id FROM series WHERE slug = 'worlds')"
-    )
-    a_final(worlds_game)
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert [p[1:] for p in worlds_podium(conn, run_id, 2025)][:1] == [(1, 3.0)]
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        "DELETE FROM settings WHERE series_id = (SELECT series_id FROM series WHERE slug = 'intermezzo')",
-        "UPDATE series SET top_divisions = '{}' WHERE slug = 'royal_league'",
-        "UPDATE series SET divisions = '{}', division_tiers = '{}' WHERE slug = 'intermezzo'",
-        "DELETE FROM settings WHERE series_id = (SELECT series_id FROM series WHERE slug = 'worlds')",
-        "DELETE FROM series WHERE slug = 'international'",
-        "UPDATE series SET results_rules = NULL WHERE slug = 'intermezzo'",
-        "UPDATE series SET podium_source = NULL WHERE slug = 'international'",
-        "UPDATE series SET podium_source = 'final_stage' WHERE slug = 'intermezzo'",
-        "UPDATE series SET podium_source = 'top_divisions' WHERE slug = 'worlds'",
-    ],
-)
-def test_derive_refuses_a_series_without_its_rules(conn, run_id, change):
-    conn.execute(change)
-    conn.commit()
-
-    with pytest.raises(SeriesRulesMissing):
-        derive_tournaments(conn=conn, run_id=run_id)
-
-
-def test_derive_leaves_its_tables_analysed(conn, add_match, run_id):
-    add_match(("ann", 100), ("bob", 90), ("cat", 80), tournament=gm(1))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    rows = conn.execute(
-        "SELECT reltuples FROM pg_class WHERE relname = 'tournament_games'"
-    ).fetchone()
-    assert rows["reltuples"] >= 1
-
-
-def test_slow_burn_records_name_its_edition_and_stage_from_the_catalogue(
-    conn, add_match, run_id
-):
-    for winner, other in (("ann", "bob"), ("bob", "ann")):
-        add_match(
-            (winner, 90),
-            (other, 80),
-            ("cat", 70),
-            tournament="Slow Burn S10 - group 1 game 1",
-            placed="slow_burn",
-            group="group 1",
-        )
-    conn.execute("UPDATE series SET name = 'Slow Burn' WHERE slug = 'slow_burn'")
-    conn.execute(
-        "UPDATE tournaments se SET label = '1 (2024)' FROM series t WHERE t.series_id = se.series_id AND t.slug = 'slow_burn'"
-    )
-    conn.execute("UPDATE stages st SET label = 'Season 10' FROM tournaments se JOIN series t USING (series_id) "
-                 "WHERE st.tournament_id = se.tournament_id AND t.slug = 'slow_burn'")  # fmt: skip
-    conn.commit()
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    rows = conn.execute(
-        "SELECT DISTINCT tournament, season, division FROM tournament_records WHERE run_id = %s AND tournament LIKE 'Slow Burn%%'",
-        (run_id,),
-    ).fetchall()
-    assert [tuple(r.values()) for r in rows] == [
-        ("Slow Burn 1 (2024)", "Season 10", "group 1")
-    ]
-
-
-def test_a_rule_set_derives_the_results_of_the_series_that_holds_it(
-    conn, add_match, run_id
-):
-    conn.execute("UPDATE series SET slug = 'kings_league' WHERE slug = 'royal_league'")
-    conn.commit()
-    add_match(("ann", 90), ("bob", 80), tournament=rl(1))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = conn.execute(
-        "SELECT DISTINCT series FROM tournament_standings WHERE run_id = %s", (run_id,)
-    ).fetchall()
-    assert [r["series"] for r in got] == ["kings_league"]
-
-
-def test_a_players_records_are_stored_together(conn, add_match, run_id):
-    for season in (30, 31):
-        add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(1, season))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    stored = [
-        r["p"]
-        for r in conn.execute(
-            "SELECT lower(p.name) AS p FROM tournament_records r JOIN players p USING (player_id) WHERE r.run_id = %s ORDER BY r.ctid",
-            (run_id,),
-        ).fetchall()
-    ]
-    assert len(stored) > 3
-    assert stored == sorted(stored)
-
-
-def medals_and_records(conn, run_id):
-    """The run's international board medals and its top-division season records, by player."""
-    board_medals = {
-        r["player"]: (r["gold"], r["silver"], r["bronze"])
-        for r in conn.execute(
-            "SELECT name AS player, gold, silver, bronze FROM tournament_boards JOIN players USING (player_id) WHERE run_id = %s AND series = 'international'",
-            (run_id,),
-        ).fetchall()
-    }
-    record_medals = {
-        r["player"]: r["medal"]
-        for r in conn.execute(
-            "SELECT name AS player, medal FROM tournament_records JOIN players USING (player_id) WHERE run_id = %s AND NOT career "
-            "AND tournament = 'International Championship' AND medal IS NOT NULL",
-            (run_id,),
-        ).fetchall()
-    }
-    seasons = conn.execute(
-        "SELECT count(*) AS n FROM tournament_season_records WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()["n"]
-    return board_medals, record_medals, seasons
-
-
-LOWER = "International S30 - Master 1 game 1"
-# finish: the season's recorded date, else its last game once every game is played, else each player's last game.
-
-
-@pytest.mark.parametrize(
-    ("left", "state", "dated", "podium", "finish"),
-    [
-        pytest.param(gm(7), "running", False, False, "2024-01-01", id="top division running"),
-        pytest.param(gm(7), "prepared", False, False, "2024-01-01", id="top division prepared"),
-        pytest.param(gm(7), "never_played", False, True, "2024-01-20", id="never played"),
-        pytest.param(gm(7), "running", True, True, "2024-02-01", id="top division running, recorded finish date"),
-        pytest.param(LOWER, "running", False, True, "2024-01-01", id="lower division running"),
-        pytest.param(LOWER, "prepared", False, True, "2024-01-01", id="lower division prepared"),
-        pytest.param(LOWER, "running", True, True, "2024-02-01", id="lower division running, recorded finish date"),
-        pytest.param(LOWER, "played", False, True, "2024-01-20", id="nothing left"),
-    ],
+WRITTEN = (
+    "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
+    "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
+    "player_titles", "player_peak_titles", "player_yearly_titles",
 )  # fmt: skip
-def test_a_seasons_podium_waits_for_its_top_division_and_its_finish_date_for_every_game(
-    conn, add_match, run_id, left, state, dated, podium, finish
+
+
+def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
+    conn, add_match, run_id, place
 ):
     for n in range(1, 7):
-        add_match(("ann", 90), ("bob", 80), ("cat", 70), ("dan", 60), tournament=gm(n))
-    lower = ("eve", 0), ("fay", 0), ("gus", 0), ("hal", 0)
-    add_match(
-        *lower, tournament="International S30 - Master 1 game 2", day=date(2024, 1, 20)
-    )
-    add_match(*lower, tournament=left, state=state)
-    if dated:
-        conn.execute(
-            "INSERT INTO tournament_finish_dates VALUES ('international', 30, '2024-02-01', 'test')"
-        )
-        conn.commit()
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = medals_and_records(conn, run_id)
-    if podium:
-        assert got == (
-            {"ann": (1, 0, 0), "bob": (0, 1, 0), "cat": (0, 0, 1)},
-            {"ann": "gold", "bob": "silver", "cat": "bronze"},
-            4,
-        )
-    else:
-        assert got == ({}, {}, 0)
-    top = [p for p, _, _ in standings(conn, run_id, 30)][:4]
-    assert top == ["ann", "bob", "cat", "dan"]
-    flags = conn.execute(
-        "SELECT DISTINCT finished FROM tournament_standings WHERE run_id = %s",
-        (run_id,),
-    ).fetchall()
-    assert [r["finished"] for r in flags] == [podium]
-    dates = conn.execute(
-        "SELECT DISTINCT finish_date FROM tournament_records WHERE run_id = %s AND NOT career "
-        "AND tournament = 'International Championship' AND division = 'Grandmaster'",
-        (run_id,),
-    ).fetchall()
-    assert [r["finish_date"] for r in dates] == [finish]
-
-
-@pytest.mark.parametrize(
-    ("playoff", "podium"),
-    [
-        pytest.param(
-            "RL_tb_s09 - Emperor pl.1-2 game 1", False, id="the top division's"
-        ),
-        pytest.param("RL_tb_s09 game 1", False, id="one naming no division"),
-        pytest.param("RL_tb_s09 - Knight 1 game 1", True, id="a lower division's"),
-    ],
-)
-def test_a_royal_league_podium_waits_for_a_playoff_that_could_decide_it(
-    conn, add_match, run_id, playoff, podium
-):
-    for n in range(1, 4):
-        add_match(("ann", 90), ("bob", 80), tournament=rl(n))
-    add_match(("cat", 0), ("dan", 0), tournament=playoff, state="running")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    flags = conn.execute(
-        "SELECT DISTINCT finished FROM tournament_standings WHERE run_id = %s AND series = 'royal_league'",
-        (run_id,),
-    ).fetchall()
-    assert [r["finished"] for r in flags] == [podium]
-
-
-def test_a_season_waits_for_a_game_only_the_catalogue_places(conn, add_match, run_id):
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", 70),
-            ("dan", 60),
-            tournament=gm(n),
-            group="Grandmaster",
-        )
-    add_match(("ann", 0), ("bob", 0), ("cat", 0), ("dan", 0), tournament="International Championship Stage 9 - Grandmaster game 7",
-              placed="international", group="Grandmaster", state="running")  # fmt: skip
-    conn.execute(
-        "UPDATE tournaments se SET label = '30' FROM series t WHERE t.series_id = se.series_id AND t.slug = 'international'"
-    )
-    conn.commit()
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert medals_and_records(conn, run_id) == ({}, {}, 0)
-
-
-def test_a_finished_season_without_a_date_is_dated_by_its_last_game(
-    conn, add_match, run_id
-):
-    for n in range(1, 7):
-        add_match(
-            ("ann", 90),
-            ("bob", 80),
-            ("cat", 70),
-            ("dan", 60),
-            tournament=gm(n),
-            day=date(2024, 1, n),
-        )
-    add_match(
-        ("eve", 90),
-        ("fay", 80),
-        ("gil", 70),
-        tournament="International S30 - Gold game 1",
-        day=date(2024, 2, 9),
-    )
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = conn.execute(
-        "SELECT DISTINCT finish_date FROM tournament_records WHERE run_id = %s AND NOT career "
-        "AND tournament = 'International Championship' AND division = 'Grandmaster'",
-        (run_id,),
-    ).fetchall()
-    assert [r["finish_date"] for r in got] == ["2024-02-09"]
-
-
-@pytest.mark.parametrize(
-    ("source", "recorded", "want"),
-    [
-        ("top_divisions", False, {"ann", "bob", "cat"}),
-        ("recorded", False, set()),
-        ("recorded", True, {"dan", "eve", "fay"}),
-        ("none", True, set()),
-    ],
-)
-def test_a_leagues_podium_source_decides_its_podium(
-    conn, add_match, run_id, place, source, recorded, want
-):
-    podium_from(conn, "international", source)
-    add_match(("ann", 90), ("bob", 80), ("cat", 70), tournament=gm(1))
-    if recorded:
-        place("international", 30, "Grandmaster", "dan", "eve", "fay")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert set(board(conn, run_id)) == want
-
-
-@pytest.mark.parametrize(
-    ("source", "recorded", "want"),
-    [
-        ("final_stage", False, {"bob": 1}),
-        ("final_stage", True, {"dan": 1}),
-        ("recorded", False, {}),
-        ("recorded", True, {"dan": 1}),
-        ("none", True, {}),
-    ],
-)
-def test_the_world_championships_podium_source_decides_its_podium(
-    conn, worlds_game, run_id, place, source, recorded, want
-):
-    podium_from(conn, "worlds", source)
-    a_final(worlds_game)
-    if recorded:
-        place("worlds", 2025, "Final", "dan", "ann", "cat")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert world_titles(conn, run_id) == want
-
-
-def admin_podium(conn, season, *places):
-    for place, name in places:
-        conn.execute(
-            "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id) "
-            "SELECT 'worlds', %s, %s, player_id FROM players WHERE name = %s",
-            (str(season), place, name),
-        )
-    conn.commit()
-
-
-@pytest.mark.parametrize(
-    ("source", "recorded", "admin", "want"),
-    [
-        ("final_stage", (), [(1, "dan")], {"dan": "WC", "cat": "WCS", "ann": "WCB"}),
-        (
-            "recorded",
-            ("dan", "ann", "cat"),
-            [(2, "bob")],
-            {"dan": "WC", "bob": "WCS", "cat": "WCB"},
-        ),
-        (
-            "final_stage",
-            ("dan",),
-            [(3, "bob")],
-            {"dan": "WC", "cat": "WCS", "bob": "WCB"},
-        ),
-    ],
-)
-def test_each_world_championship_place_comes_from_admin_then_recorded_then_the_final(
-    conn, worlds_game, run_id, place, source, recorded, admin, want
-):
-    podium_from(conn, "worlds", source)
-    a_final(worlds_game)
-    if recorded:
-        place("worlds", 2025, "Final", *recorded)
-    admin_podium(conn, 2025, *admin)
+        add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(n), day=date(2025, 6, n))  # fmt: skip
+    add_match(("cat", -5), ("Ann", -5), ("bob", -5), tournament=gm(7), state="never_played")  # fmt: skip
+    add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(1, 29), day=date(2024, 6, 1))  # fmt: skip
+    place("worlds", 2024, "Final", "zed", "Ann")
+    place("worlds", 2025, "Final", "Ann")
+    place("nations_league", 10, "Apple", "Dahlia")
 
     derive_tournaments(conn=conn, run_id=run_id)
     derive_tournament_badges(conn=conn, run_id=run_id)
 
-    medal = {(1, 0, 0): "WC", (0, 1, 0): "WCS", (0, 0, 1): "WCB"}
-    board = {p: medal[b[:3]] for p, b in boards(conn, run_id, "worlds").items()}
-    years = {
-        r["player"]: r["title"]
-        for r in conn.execute(
-            "SELECT name AS player, title FROM player_yearly_titles JOIN players USING (player_id) WHERE run_id = %s AND year = 2025",
-            (run_id,),
-        ).fetchall()
-        if r["title"].startswith("WC")
-    }
-    assert (board, years) == (want, want)
+    def rows(sql):
+        return [tuple(r.values()) for r in conn.execute(sql, (run_id,)).fetchall()]
 
-
-def test_a_shared_place_gives_no_medal_until_a_ruling(conn, add_match, run_id, place):
-    add_match(("ann", 100), ("bob", 90), ("cat", 80), tournament=gm(1))
-    add_match(("bob", 100), ("ann", 90), ("cat", 80), tournament=gm(2))
-
-    derive_tournaments(conn=conn, run_id=run_id)
-    shared = medals_and_records(conn, run_id)[:2]
-    place("international", 30, "Grandmaster", "bob", "ann", "cat")
-    derive_tournaments(conn=conn, run_id=run_id)
-    ruled = medals_and_records(conn, run_id)[:2]
-
-    assert shared == ({"cat": (0, 0, 1)}, {"cat": "bronze"})
-    assert ruled == (
-        {"bob": (1, 0, 0), "ann": (0, 1, 0), "cat": (0, 0, 1)},
-        {"bob": "gold", "ann": "silver", "cat": "bronze"},
-    )
-
-
-def test_a_season_with_official_placements_counts_no_derived_top_division(
-    conn, add_match, run_id, place
-):
-    add_match(
-        ("ann", 90),
-        ("bob", 80),
-        ("cat", 70),
-        tournament="International S30 - Diamond game 1",
-    )
-    place("international", 30, "Grandmaster", "dan", "eve", "fay")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    assert medals_and_records(conn, run_id)[:2] == (
-        {"dan": (1, 0, 0), "eve": (0, 1, 0), "fay": (0, 0, 1)},
-        {"dan": "gold", "eve": "silver", "fay": "bronze"},
-    )
-
-
-@pytest.mark.parametrize(("final", "want"), [(True, "1 / 4"), (False, "1")])
-def test_a_world_championship_record_gives_its_finals_field(
-    conn, worlds_game, run_id, place, final, want
-):
-    if final:
-        a_final(worlds_game)
-    place("worlds", 2025, "Final", "dan", "ann", "cat")
-
-    derive_tournaments(conn=conn, run_id=run_id)
-
-    got = conn.execute(
-        "SELECT placement FROM tournament_records JOIN players USING (player_id) WHERE run_id = %s AND name = 'dan' "
-        "AND tournament = 'World Championship'",
-        (run_id,),
-    ).fetchone()
-    assert got["placement"] == want
+    empty = [t for t in WRITTEN if not rows(f"SELECT 1 FROM {t} WHERE run_id = %s")]
+    assert empty == []
+    # A game never played gives no points, place or game.
+    assert rows(
+        "SELECT name, place, points, games FROM tournament_standings JOIN players USING (player_id) "
+        "WHERE run_id = %s AND season = 30 ORDER BY place"
+    ) == [("cat", 1, 30.0, 6), ("Ann", 2, 12.0, 6), ("bob", 3, 0.0, 6)]
+    # The placements of a series the engine does not derive are left alone.
+    on_a_board = rows("SELECT DISTINCT name FROM tournament_boards JOIN players USING (player_id) WHERE run_id = %s")  # fmt: skip
+    assert sorted(on_a_board) == [("Ann",), ("bob",), ("cat",), ("zed",)]
+    assert rows("SELECT title FROM player_titles JOIN players USING (player_id) WHERE run_id = %s AND name = 'Ann'") == [("WC",)]  # fmt: skip
+    # A World Championship podium holds its title in its year, over the division played that year.
+    assert rows(
+        "SELECT year, title FROM player_yearly_titles JOIN players USING (player_id) "
+        "WHERE run_id = %s AND name = 'Ann' ORDER BY year"
+    ) == [(2024, "WCS"), (2025, "WC")]
+    # A player's records are stored together, so their page reads few blocks.
+    stored = rows("SELECT lower(p.name) FROM tournament_records r JOIN players p USING (player_id) WHERE r.run_id = %s ORDER BY r.ctid")  # fmt: skip
+    assert len(stored) > 3
+    assert stored == sorted(stored)
+    # The tables are analysed, or the titles' query plans for an empty run.
+    assert conn.execute("SELECT reltuples FROM pg_class WHERE relname = 'tournament_games'").fetchone()["reltuples"] >= 1  # fmt: skip

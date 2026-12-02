@@ -28,7 +28,7 @@ func (a *AdminStore) SetBlitzRoundDeadline(ctx context.Context, slug, edition st
 			FROM blitz_matches WHERE round_id = $1`, roundID).Scan(&games, &decided); err != nil {
 			return fmt.Errorf("setting round %d's deadline: %w", roundID, err)
 		}
-		if games > 0 && decided == games {
+		if roundFinished(games, decided) {
 			return ErrBlitzRoundFinished
 		}
 		var moved bool
@@ -46,4 +46,9 @@ func (a *AdminStore) SetBlitzRoundDeadline(ctx context.Context, slug, edition st
 		}
 		return queueRoundThreads(ctx, tx, roundID)
 	})
+}
+
+// roundFinished reports whether a round's games, byes aside, are all decided: none when it has only byes.
+func roundFinished(games, decided int) bool {
+	return games > 0 && decided == games
 }

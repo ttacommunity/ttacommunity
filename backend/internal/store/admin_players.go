@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -47,13 +48,9 @@ func (a *AdminStore) TitleOverrides(ctx context.Context) ([]TitleOverride, error
 
 // SetTitle sets a player's title, used from the next run. It returns ErrNoPlayer or ErrBadTitle.
 func (a *AdminStore) SetTitle(ctx context.Context, o TitleOverride) error {
-	o.Reason = strings.TrimSpace(o.Reason)
-	known := false
-	for _, t := range AdminTitles {
-		known = known || t == o.Title
-	}
-	if !known || o.Reason == "" {
-		return ErrBadTitle
+	o, err := checkTitle(o)
+	if err != nil {
+		return err
 	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO player_title_overrides (player_id, title, reason)
@@ -80,4 +77,13 @@ func (a *AdminStore) ClearTitle(ctx context.Context, name string) error {
 		return ErrNoTitle
 	}
 	return nil
+}
+
+// checkTitle returns o with its reason trimmed, or ErrBadTitle for a title admin does not offer or no reason.
+func checkTitle(o TitleOverride) (TitleOverride, error) {
+	o.Reason = strings.TrimSpace(o.Reason)
+	if !slices.Contains(AdminTitles, o.Title) || o.Reason == "" {
+		return o, ErrBadTitle
+	}
+	return o, nil
 }
