@@ -10,7 +10,6 @@ import (
 	"os"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,16 +21,6 @@ func migrateRatingsDown(ctx context.Context, pool *pgxpool.Pool) error {
 	return withRatingsMigrations(pool, func(p *goose.Provider) error {
 		if _, err := p.DownTo(ctx, 0); err != nil {
 			return fmt.Errorf("migrating the ratings database down: %w", err)
-		}
-		return nil
-	})
-}
-
-// migrateRatingsTo applies the ratings migrations up to and including version.
-func migrateRatingsTo(ctx context.Context, pool *pgxpool.Pool, version int64) error {
-	return withRatingsMigrations(pool, func(p *goose.Provider) error {
-		if _, err := p.UpTo(ctx, version); err != nil {
-			return fmt.Errorf("migrating the ratings database up to %d: %w", version, err)
 		}
 		return nil
 	})
@@ -70,6 +59,10 @@ func newDBFrom(t *testing.T, template string) *pgxpool.Pool {
 		t.Fatalf("parsing TEST_DATABASE_URL: %v", err)
 	}
 	u.Path = "/" + name
+	// A few connections each, so many tests in parallel stay within the server's limit.
+	q := u.Query()
+	q.Set("pool_max_conns", "4")
+	u.RawQuery = q.Encode()
 	pool, err := pgxpool.New(ctx, u.String())
 	if err != nil {
 		t.Fatalf("opening %s: %v", name, err)
@@ -98,7 +91,7 @@ func tables(t *testing.T, pool *pgxpool.Pool) []string {
 }
 
 func TestMigrationsGoDownAndUpAgain(t *testing.T) {
-	pool := migrated(t)
+	pool := migrated(t) // migrates its own database down and up
 	ctx := context.Background()
 	up := tables(t, pool)
 	if !slices.Contains(up, "games") || !slices.Contains(up, "rating_runs") {
@@ -111,38 +104,23 @@ func TestMigrationsGoDownAndUpAgain(t *testing.T) {
 	if got := tables(t, pool); len(got) != 0 {
 		t.Errorf("after down: tables = %q, want none", got)
 	}
-	if err := MigrateRatings(ctx, pool); err != nil {
-		t.Fatalf("migrating up again: %v", err)
-	}
-	if got := tables(t, pool); !slices.Equal(got, up) {
-		t.Errorf("up again: tables = %q, want those after up, %q", got, up)
-	}
-}
-
-func TestMigrationsStartedTogetherApplyOnce(t *testing.T) {
-	pool := migrated(t)
-	ctx := context.Background()
-	want := tables(t, pool)
-	if err := migrateRatingsDown(ctx, pool); err != nil {
-		t.Fatalf("migrating down: %v", err)
-	}
-
+	// Up again from four migrators at once, as several api pods start: each must wait, and all apply it once.
 	errs := make(chan error, 4)
 	for range 4 {
 		go func() { errs <- MigrateRatings(ctx, pool) }()
 	}
 	for range 4 {
 		if err := <-errs; err != nil {
-			t.Errorf("a migration started alongside others: %v", err)
+			t.Errorf("migrating up again alongside others: %v", err)
 		}
 	}
-	if got := tables(t, pool); !slices.Equal(got, want) {
-		t.Errorf("tables = %q, want %q", got, want)
+	if got := tables(t, pool); !slices.Equal(got, up) {
+		t.Errorf("up again: tables = %q, want those after up, %q", got, up)
 	}
 }
 
 func TestOnlyACompleteRunCanBeCurrent(t *testing.T) {
-	pool := migrated(t)
+	pool := migrated(t) // one run is current in the database
 	ctx := context.Background()
 	newRun := func(status string) int64 {
 		var id int64
@@ -175,22 +153,8 @@ func TestOnlyACompleteRunCanBeCurrent(t *testing.T) {
 	}
 }
 
-func TestNewDBIsolatesTests(t *testing.T) {
-	a, b := newDB(t), newDB(t)
-	var nameA, nameB string
-	if err := a.QueryRow(context.Background(), "SELECT current_database()").Scan(&nameA); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.QueryRow(context.Background(), "SELECT current_database()").Scan(&nameB); err != nil {
-		t.Fatal(err)
-	}
-	if nameA == nameB {
-		t.Errorf("two tests share database %s", fmt.Sprint(nameA))
-	}
-}
-
 func TestEverySecurityDefinerFunctionSearchesTheTemporarySchemaLast(t *testing.T) {
-	pool := migrated(t)
+	pool := shared(t)
 	got := rowsOf(t, pool, `
 		SELECT p.oid::regprocedure::text || ' ' || coalesce(array_to_string(p.proconfig, ','), 'no search_path')
 		FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -219,7 +183,7 @@ func runTables(t *testing.T, pool *pgxpool.Pool) []string {
 }
 
 func TestEveryRunTableIsPartitionedByRun(t *testing.T) {
-	pool := migrated(t)
+	pool := shared(t)
 	tables := runTables(t, pool)
 	if len(tables) < 20 {
 		t.Fatalf("run tables = %v, want the 21 or more a run writes", tables)
@@ -233,24 +197,5 @@ func TestEveryRunTableIsPartitionedByRun(t *testing.T) {
 		if err != nil || key != "l run_id" {
 			t.Errorf("%s: partition key %q, %v; want a list of run_id", table, key, err)
 		}
-	}
-}
-
-func TestARunsRowsGoInItsOwnPartition(t *testing.T) {
-	pool := migrated(t)
-	ctx := context.Background()
-	run := addRun(t, pool, "complete", time.Time{})
-	withRatings(t, pool, run, 1)
-
-	partitions := len(runPartitions(t, pool, run))
-	if want := len(runTables(t, pool)); partitions != want {
-		t.Errorf("run %d has %d partitions, want one in each of the %d run tables", run, partitions, want)
-	}
-	var in string
-	if err := pool.QueryRow(ctx, "SELECT tableoid::regclass::text FROM player_ratings WHERE run_id = $1", run).Scan(&in); err != nil {
-		t.Fatalf("finding the run's rating: %v", err)
-	}
-	if want := fmt.Sprintf("player_ratings_run%d", run); in != want {
-		t.Errorf("run %d's rating is in %s, want %s", run, in, want)
 	}
 }

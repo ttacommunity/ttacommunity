@@ -60,10 +60,7 @@ func (a *AdminStore) GameByCode(ctx context.Context, code string) (ChangeableGam
 	if err != nil {
 		return ChangeableGame{}, fmt.Errorf("finding the game coded %s: %w", code, err)
 	}
-	g.Seats = make([]GameSeatEntry, len(players))
-	for i := range players {
-		g.Seats[i] = GameSeatEntry{Player: players[i], Place: places[i], Outcome: outcomes[i], Score: cultures[i]}
-	}
+	g.Seats = seatEntries(players, places, outcomes, cultures)
 	return g, nil
 }
 
@@ -87,10 +84,7 @@ func (a *AdminStore) SeasonGroups(ctx context.Context, slug, season string) ([]S
 	var label string
 	var g SeasonGroup
 	_, err = pgx.ForEachRow(rows, []any{&stage, &label, &g.ID, &g.Name, &g.Games, &g.NextNumber}, func() error {
-		if len(out) == 0 || stage != last {
-			out, last = append(out, SeasonStage{Label: label}), stage
-		}
-		out[len(out)-1].Groups = append(out[len(out)-1].Groups, g)
+		out, last = addSeasonGroup(out, last, stage, label, g)
 		return nil
 	})
 	if err != nil {
@@ -100,4 +94,23 @@ func (a *AdminStore) SeasonGroups(ctx context.Context, slug, season string) ([]S
 		return nil, ErrNoTournament
 	}
 	return out, nil
+}
+
+// seatEntries zips a game's seats from its players, places, outcomes and cultures, read in the same order.
+func seatEntries(players []string, places []int, outcomes []string, cultures []float64) []GameSeatEntry {
+	seats := make([]GameSeatEntry, len(players))
+	for i := range players {
+		seats[i] = GameSeatEntry{Player: players[i], Place: places[i], Outcome: outcomes[i], Score: cultures[i]}
+	}
+	return seats
+}
+
+// addSeasonGroup adds group g of stage (labelled label) to out, starting the stage when it is not last, the
+// previous row's; it returns out and stage as the new last.
+func addSeasonGroup(out []SeasonStage, last, stage int64, label string, g SeasonGroup) ([]SeasonStage, int64) {
+	if len(out) == 0 || stage != last {
+		out = append(out, SeasonStage{Label: label})
+	}
+	out[len(out)-1].Groups = append(out[len(out)-1].Groups, g)
+	return out, stage
 }

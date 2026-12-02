@@ -192,14 +192,8 @@ func (s *RatingsReader) Movies(ctx context.Context, q MoviesQuery) (MoviesFeed, 
 	if err != nil {
 		return MoviesFeed{}, err
 	}
-	feed := MoviesFeed{Creators: creators}
-	for _, c := range creators {
-		if chosen == nil || slices.Contains(chosen, c.ChannelID) {
-			feed.Total += c.Videos
-		}
-	}
-	feed.Pages = max(1, (feed.Total+moviesPerPage-1)/moviesPerPage)
-	feed.Page = min(max(q.Page, 1), feed.Pages)
+	feed := MoviesFeed{Creators: creators, Total: movieTotal(creators, chosen)}
+	feed.Page, feed.Pages = pageOfSize(feed.Total, q.Page, moviesPerPage)
 
 	n := len(args)
 	vRows, err := s.pool.Query(ctx, fmt.Sprintf(`
@@ -249,15 +243,7 @@ func (s *RatingsReader) checkMovieFilters(ctx context.Context, q MoviesQuery) er
 	if err != nil {
 		return fmt.Errorf("checking movie filters: %w", err)
 	}
-	switch {
-	case !place:
-		return ErrTournamentNotFound
-	case !game:
-		return ErrNoGame
-	case players != len(names):
-		return ErrNoPlayer
-	}
-	return nil
+	return movieFilterRefusal(place, game, players, len(names))
 }
 
 // addMovieTagging fills in each video's tags, in VideoTagGroups' order, and game.
@@ -278,12 +264,11 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 	if err != nil {
 		return fmt.Errorf("reading movie tags: %w", err)
 	}
-	every := slices.Concat(VideoTagGroups...)
 	for _, p := range pairs {
 		videos[at[p.Video]].Tags = append(videos[at[p.Video]].Tags, p.Tag)
 	}
 	for i := range videos {
-		slices.SortFunc(videos[i].Tags, func(a, b string) int { return slices.Index(every, a) - slices.Index(every, b) })
+		sortVideoTags(videos[i].Tags)
 	}
 
 	kRows, err := s.pool.Query(ctx, "SELECT video_id, players, coalesce(share_code, '') FROM video_tagging WHERE video_id = ANY($1)", ids)
@@ -403,4 +388,35 @@ func (s *RatingsReader) MovieClassifying(ctx context.Context, channelID string) 
 		return false, nil, fmt.Errorf("reading tournament names: %w", err)
 	}
 	return includeAll, names, nil
+}
+
+// movieFilterRefusal refuses a Movies query whose tournament, season or stage (place) or game was not found, or
+// with fewer of its wanted players found than it names.
+func movieFilterRefusal(place, game bool, players, wanted int) error {
+	switch {
+	case !place:
+		return ErrTournamentNotFound
+	case !game:
+		return ErrNoGame
+	case players != wanted:
+		return ErrNoPlayer
+	}
+	return nil
+}
+
+// movieTotal is how many videos the creators have, of the chosen channels only (nil for every one).
+func movieTotal(creators []MovieCreator, chosen []string) int {
+	total := 0
+	for _, c := range creators {
+		if chosen == nil || slices.Contains(chosen, c.ChannelID) {
+			total += c.Videos
+		}
+	}
+	return total
+}
+
+// sortVideoTags puts tags in the order VideoTagGroups lists them.
+func sortVideoTags(tags []string) {
+	every := slices.Concat(VideoTagGroups...)
+	slices.SortFunc(tags, func(a, b string) int { return slices.Index(every, a) - slices.Index(every, b) })
 }

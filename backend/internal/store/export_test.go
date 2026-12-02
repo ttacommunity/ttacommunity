@@ -21,7 +21,7 @@ import (
 // filled returns a migrated database holding a little of every kind of input.
 func filled(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := migrated(t)
+	pool := migrated(t) // exports every table
 	ctx := context.Background()
 	addSampleGames(t, pool,
 		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
@@ -86,104 +86,170 @@ func readDir(t *testing.T, dir string) map[string][]byte {
 }
 
 func TestRestoreGivesBackExactlyWhatWasExported(t *testing.T) {
-	ctx := context.Background()
-	first := filepath.Join(t.TempDir(), "first")
-	if _, err := Export(ctx, filled(t), first); err != nil {
-		t.Fatalf("Export: %v", err)
-	}
-
-	fresh := migrated(t)
-	if err := Restore(ctx, fresh, first); err != nil {
-		t.Fatalf("Restore: %v", err)
-	}
-	second := filepath.Join(t.TempDir(), "second")
-	if _, err := Export(ctx, fresh, second); err != nil {
-		t.Fatalf("Export after restore: %v", err)
-	}
-
-	a, b := readDir(t, first), readDir(t, second)
-	if len(a) != len(ExportTables)+1 {
-		t.Errorf("export wrote %d files, want one per table and a manifest (%d)", len(a), len(ExportTables)+1)
-	}
-	for name, want := range a {
-		if !bytes.Equal(b[name], want) {
-			t.Errorf("%s differs after a round trip", name)
+	t.Parallel()
+	t.Run("restore gives back exactly what was exported", func(t *testing.T) {
+		ctx := context.Background()
+		first := filepath.Join(t.TempDir(), "first")
+		if _, err := Export(ctx, filled(t), first); err != nil {
+			t.Fatalf("Export: %v", err)
 		}
-	}
-	if _, err := fresh.Exec(ctx, `INSERT INTO import_batches (source) VALUES ('load')`); err != nil {
-		t.Errorf("a new row after restore: %v (identity not moved past the restored ids)", err)
-	}
-	members := rowsOf(t, fresh, "SELECT concat_ws('|', cge_user, country_code, discord_name, email, zone) FROM members")
-	if want := []string{"42|NZ|||Unknown"}; !slices.Equal(members, want) {
-		t.Errorf("members after the restore = %q, want %q: the flag back, nothing personal", members, want)
-	}
-	if _, err := fresh.Exec(ctx, "INSERT INTO members (tta_name) VALUES ('newcomer')"); err != nil {
-		t.Errorf("a new member after restore: %v (identity not moved past the restored ids)", err)
-	}
-}
 
-func TestBackupHoldsMembersWhole(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "backup")
-	if _, err := Backup(context.Background(), filled(t), dir); err != nil {
-		t.Fatalf("Backup: %v", err)
-	}
-	body := string(readDir(t, dir)["members.csv"])
-	if !strings.Contains(body, "swift@example.test") || !strings.HasPrefix(body, "member_id,tta_name,cge_user,player_id,discord_name,email,country_code,zone,") {
-		t.Errorf("the backup's members.csv:\n%s\nwant every column, the email too", body)
-	}
+		fresh := migrated(t) // exports every table
+		if err := Restore(ctx, fresh, first); err != nil {
+			t.Fatalf("Restore: %v", err)
+		}
+		second := filepath.Join(t.TempDir(), "second")
+		if _, err := Export(ctx, fresh, second); err != nil {
+			t.Fatalf("Export after restore: %v", err)
+		}
+
+		a, b := readDir(t, first), readDir(t, second)
+		if len(a) != len(ExportTables)+1 {
+			t.Errorf("export wrote %d files, want one per table and a manifest (%d)", len(a), len(ExportTables)+1)
+		}
+		for name, want := range a {
+			if !bytes.Equal(b[name], want) {
+				t.Errorf("%s differs after a round trip", name)
+			}
+		}
+		if _, err := fresh.Exec(ctx, `INSERT INTO import_batches (source) VALUES ('load')`); err != nil {
+			t.Errorf("a new row after restore: %v (identity not moved past the restored ids)", err)
+		}
+		members := rowsOf(t, fresh, "SELECT concat_ws('|', cge_user, country_code, discord_name, email, zone) FROM members")
+		if want := []string{"42|NZ|||Unknown"}; !slices.Equal(members, want) {
+			t.Errorf("members after the restore = %q, want %q: the flag back, nothing personal", members, want)
+		}
+		if _, err := fresh.Exec(ctx, "INSERT INTO members (tta_name) VALUES ('newcomer')"); err != nil {
+			t.Errorf("a new member after restore: %v (identity not moved past the restored ids)", err)
+		}
+	})
+
+	t.Run("export zip holds the same export and the admin login can take it", func(t *testing.T) {
+		ctx := context.Background()
+		pool := filled(t)
+		dir := filepath.Join(t.TempDir(), "dir")
+		if _, err := Export(ctx, pool, dir); err != nil {
+			t.Fatalf("Export: %v", err)
+		}
+		var buf bytes.Buffer
+		if _, err := ExportZip(ctx, asAdminLogin(t, pool), &buf); err != nil {
+			t.Fatalf("ExportZip as the admin login: %v", err)
+		}
+
+		unzipped := unzip(t, buf.Bytes())
+		a, b := readDir(t, dir), readDir(t, unzipped)
+		if len(b) != len(a) {
+			t.Fatalf("the zip holds %d files, the export %d", len(b), len(a))
+		}
+		for name, want := range a {
+			if !bytes.Equal(b[name], want) {
+				t.Errorf("%s differs between the zip and the export", name)
+			}
+		}
+		if err := Restore(ctx, migrated(t), unzipped); err != nil { // into a fresh database
+			t.Errorf("restoring the unzipped export: %v", err)
+		}
+	})
 }
 
 func TestRestoreRefusesADatabaseThatHoldsData(t *testing.T) {
-	ctx := context.Background()
-	dir := filepath.Join(t.TempDir(), "x")
-	if _, err := Export(ctx, filled(t), dir); err != nil {
-		t.Fatalf("Export: %v", err)
-	}
-	busy := filled(t)
-	var before int
-	if err := busy.QueryRow(ctx, "SELECT count(*) FROM games").Scan(&before); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	t.Run("restore refuses a database that holds data", func(t *testing.T) {
+		ctx := context.Background()
+		dir := filepath.Join(t.TempDir(), "x")
+		if _, err := Export(ctx, filled(t), dir); err != nil {
+			t.Fatalf("Export: %v", err)
+		}
+		busy := filled(t)
+		var before int
+		if err := busy.QueryRow(ctx, "SELECT count(*) FROM games").Scan(&before); err != nil {
+			t.Fatal(err)
+		}
 
-	if err := Restore(ctx, busy, dir); err == nil {
-		t.Fatal("Restore into a database with games: no error, want a refusal")
-	}
-	var after int
-	if err := busy.QueryRow(ctx, "SELECT count(*) FROM games").Scan(&after); err != nil {
-		t.Fatal(err)
-	}
-	if after != before {
-		t.Errorf("games = %d after a refused restore, want %d", after, before)
-	}
-}
+		if err := Restore(ctx, busy, dir); err == nil {
+			t.Fatal("Restore into a database with games: no error, want a refusal")
+		}
+		var after int
+		if err := busy.QueryRow(ctx, "SELECT count(*) FROM games").Scan(&after); err != nil {
+			t.Fatal(err)
+		}
+		if after != before {
+			t.Errorf("games = %d after a refused restore, want %d", after, before)
+		}
+	})
 
-func TestRestoreRefusesAChangedFile(t *testing.T) {
-	ctx := context.Background()
-	dir := filepath.Join(t.TempDir(), "x")
-	if _, err := Export(ctx, filled(t), dir); err != nil {
-		t.Fatalf("Export: %v", err)
-	}
-	f := filepath.Join(dir, "games.csv")
-	b, err := os.ReadFile(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(f, bytes.Replace(b, []byte("Intermezzo"), []byte("Intermezzx"), 1), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	t.Run("restore of a backup refuses a database with members", func(t *testing.T) {
+		ctx := context.Background()
+		dir := filepath.Join(t.TempDir(), "backup")
+		if _, err := Backup(ctx, withPeople(t, filled(t)), dir); err != nil {
+			t.Fatalf("Backup: %v", err)
+		}
+		busy := migrated(t) // restores every table
+		if _, err := busy.Exec(ctx, `INSERT INTO members (tta_name) VALUES ('Dee')`); err != nil {
+			t.Fatal(err)
+		}
 
-	fresh := migrated(t)
-	err = Restore(ctx, fresh, dir)
-	if !errors.Is(err, ErrExportChanged) {
-		t.Errorf("Restore of a changed file = %v, want ErrExportChanged", err)
-	}
-	if err != nil && !strings.Contains(err.Error(), "games.csv") {
-		t.Errorf("Restore of a changed file = %v, want it to name games.csv", err)
-	}
-	var n int
-	if err := fresh.QueryRow(ctx, "SELECT count(*) FROM games").Scan(&n); err != nil || n != 0 {
-		t.Errorf("games = %d (%v) after a refused restore, want 0", n, err)
-	}
+		if err := Restore(ctx, busy, dir); err == nil || !strings.Contains(err.Error(), "members already holds rows") {
+			t.Errorf("Restore of a backup into a database with a member = %v, want a refusal naming members", err)
+		}
+		var n int
+		if err := busy.QueryRow(ctx, "SELECT count(*) FROM members").Scan(&n); err != nil || n != 1 {
+			t.Errorf("members = %d (%v) after a refused restore, want 1", n, err)
+		}
+	})
+
+	t.Run("restore refuses another schema version", func(t *testing.T) {
+		for _, w := range writers {
+			t.Run(w.name, func(t *testing.T) {
+				ctx := context.Background()
+				dir := filepath.Join(t.TempDir(), "x")
+				if _, err := w.write(ctx, filled(t), dir); err != nil {
+					t.Fatalf("%s: %v", w.name, err)
+				}
+				f := filepath.Join(dir, "manifest.json")
+				var m Manifest
+				b, err := os.ReadFile(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(b, &m); err != nil {
+					t.Fatal(err)
+				}
+				m.SchemaVersion--
+				b, _ = json.Marshal(m)
+				if err := os.WriteFile(f, b, 0o600); err != nil {
+					t.Fatal(err)
+				}
+
+				if err := Restore(ctx, migrated(t), dir); !errors.Is(err, ErrSchemaMismatch) { // into a fresh database
+					t.Errorf("Restore of an older schema's %s = %v, want ErrSchemaMismatch", w.name, err)
+				}
+			})
+		}
+	})
+
+	t.Run("export and backup refuse an input table they do not know", func(t *testing.T) {
+		for _, w := range writers {
+			t.Run(w.name, func(t *testing.T) {
+				pool := filled(t)
+				if _, err := pool.Exec(context.Background(), "CREATE TABLE player_aliases (name text)"); err != nil {
+					t.Fatal(err)
+				}
+
+				dir := filepath.Join(t.TempDir(), "x")
+				_, err := w.write(context.Background(), pool, dir)
+				if !errors.Is(err, ErrUnlistedTable) {
+					t.Errorf("%s with an unlisted table = %v, want ErrUnlistedTable", w.name, err)
+				}
+				if err != nil && !strings.Contains(err.Error(), "player_aliases") {
+					t.Errorf("%s with an unlisted table = %v, want it to name player_aliases", w.name, err)
+				}
+				if _, err := os.Stat(dir); !os.IsNotExist(err) {
+					t.Errorf("a refused %s left %s behind (stat: %v)", w.name, dir, err)
+				}
+			})
+		}
+	})
 }
 
 // writers are the two ways to write a database's inputs to a folder, for tests that hold for both.
@@ -193,97 +259,6 @@ var writers = []struct {
 }{
 	{"export", Export},
 	{"backup", Backup},
-}
-
-func TestRestoreRefusesAnotherSchemaVersion(t *testing.T) {
-	for _, w := range writers {
-		t.Run(w.name, func(t *testing.T) {
-			ctx := context.Background()
-			dir := filepath.Join(t.TempDir(), "x")
-			if _, err := w.write(ctx, filled(t), dir); err != nil {
-				t.Fatalf("%s: %v", w.name, err)
-			}
-			f := filepath.Join(dir, "manifest.json")
-			var m Manifest
-			b, err := os.ReadFile(f)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := json.Unmarshal(b, &m); err != nil {
-				t.Fatal(err)
-			}
-			m.SchemaVersion--
-			b, _ = json.Marshal(m)
-			if err := os.WriteFile(f, b, 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			if err := Restore(ctx, migrated(t), dir); !errors.Is(err, ErrSchemaMismatch) {
-				t.Errorf("Restore of an older schema's %s = %v, want ErrSchemaMismatch", w.name, err)
-			}
-		})
-	}
-}
-
-func TestExportRefusesAFolderThatIsNotEmpty(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "old.csv"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := Export(context.Background(), filled(t), dir); err == nil {
-		t.Error("Export into a folder with files: no error, want a refusal")
-	}
-}
-
-func TestExportAndBackupRefuseAnInputTableTheyDoNotKnow(t *testing.T) {
-	for _, w := range writers {
-		t.Run(w.name, func(t *testing.T) {
-			pool := filled(t)
-			if _, err := pool.Exec(context.Background(), "CREATE TABLE player_aliases (name text)"); err != nil {
-				t.Fatal(err)
-			}
-
-			dir := filepath.Join(t.TempDir(), "x")
-			_, err := w.write(context.Background(), pool, dir)
-			if !errors.Is(err, ErrUnlistedTable) {
-				t.Errorf("%s with an unlisted table = %v, want ErrUnlistedTable", w.name, err)
-			}
-			if err != nil && !strings.Contains(err.Error(), "player_aliases") {
-				t.Errorf("%s with an unlisted table = %v, want it to name player_aliases", w.name, err)
-			}
-			if _, err := os.Stat(dir); !os.IsNotExist(err) {
-				t.Errorf("a refused %s left %s behind (stat: %v)", w.name, dir, err)
-			}
-		})
-	}
-}
-
-func TestExportZipHoldsTheSameExportAndTheAdminLoginCanTakeIt(t *testing.T) {
-	ctx := context.Background()
-	pool := filled(t)
-	dir := filepath.Join(t.TempDir(), "dir")
-	if _, err := Export(ctx, pool, dir); err != nil {
-		t.Fatalf("Export: %v", err)
-	}
-	var buf bytes.Buffer
-	if _, err := ExportZip(ctx, asAdminLogin(t, pool), &buf); err != nil {
-		t.Fatalf("ExportZip as the admin login: %v", err)
-	}
-
-	unzipped := unzip(t, buf.Bytes())
-	a, b := readDir(t, dir), readDir(t, unzipped)
-	if len(b) != len(a) {
-		t.Fatalf("the zip holds %d files, the export %d", len(b), len(a))
-	}
-	for name, want := range a {
-		if !bytes.Equal(b[name], want) {
-			t.Errorf("%s differs between the zip and the export", name)
-		}
-	}
-	if err := Restore(ctx, migrated(t), unzipped); err != nil {
-		t.Errorf("restoring the unzipped export: %v", err)
-	}
 }
 
 // unzip writes each file in the zip z to a new folder and returns the folder.

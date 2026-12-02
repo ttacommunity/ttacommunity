@@ -74,11 +74,10 @@ func (a *AdminStore) DeleteRun(ctx context.Context, run int64) error {
 		}
 		return nil
 	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && (pg.Code == "40P01" || pg.Code == "55P03") {
-		return ErrRunBusy
+	if busy := runBusy(err); busy != err {
+		return busy
 	}
-	if errors.Is(err, ErrRunProtected) || errors.Is(err, ErrRunCurrent) {
+	if unmarksRun(err) {
 		if _, uerr := a.pool.Exec(ctx, "UPDATE rating_runs SET deleting = false WHERE run_id = $1", run); uerr != nil {
 			return errors.Join(err, fmt.Errorf("unmarking run %d: %w", run, uerr))
 		}
@@ -111,6 +110,14 @@ func deletable(ctx context.Context, tx pgx.Tx, run int64, engineGoing bool) erro
 		return ErrRunNotFound
 	case err != nil:
 		return fmt.Errorf("checking run %d: %w", run, err)
+	}
+	return deleteRefusal(status, protected, current, engineGoing)
+}
+
+// deleteRefusal refuses deleting a protected run, the current one, or one running while the engine runs (one left
+// running with no engine crashed, and may go).
+func deleteRefusal(status string, protected, current, engineGoing bool) error {
+	switch {
 	case protected:
 		return ErrRunProtected
 	case current:
@@ -119,4 +126,18 @@ func deletable(ctx context.Context, tx pgx.Tx, run int64, engineGoing bool) erro
 		return ErrRunRunning
 	}
 	return nil
+}
+
+// runBusy turns a deadlock or a lock not granted into ErrRunBusy; any other error is returned as it is.
+func runBusy(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && (pg.Code == "40P01" || pg.Code == "55P03") {
+		return ErrRunBusy
+	}
+	return err
+}
+
+// unmarksRun reports whether a deletion refused with err takes the run's mark away: it became protected or current.
+func unmarksRun(err error) bool {
+	return errors.Is(err, ErrRunProtected) || errors.Is(err, ErrRunCurrent)
 }

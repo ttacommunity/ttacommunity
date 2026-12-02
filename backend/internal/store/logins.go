@@ -114,12 +114,7 @@ func (a *AdminStore) Accounts(ctx context.Context) ([]AccountRow, error) {
 		var refusedName, refusedReason *string
 		err := row.Scan(&l.ID, &l.Logins, &l.SignedInAt, &l.MemberID, &l.Member, &l.LinkedHow, &l.AutoLink,
 			&reqID, &reqName, &reqAt, &country, &zone, &refusedName, &refusedReason)
-		if reqID != nil {
-			l.Request = &PendingRequest{ID: *reqID, Name: *reqName, Country: country, Zone: zone, RequestedAt: *reqAt}
-		}
-		if refusedName != nil {
-			l.Refused = &RefusedRequest{Name: *refusedName, Reason: *refusedReason}
-		}
+		l.Request, l.Refused = accountRequests(reqID, reqName, reqAt, country, zone, refusedName, refusedReason)
 		return l, err
 	})
 	if err != nil {
@@ -134,8 +129,7 @@ func (a *AdminStore) Accounts(ctx context.Context) ([]AccountRow, error) {
 			return nil, err
 		}
 		if found {
-			r := l.Request
-			r.Member, r.MemberDiscord, r.MemberEmail, r.MemberCountry, r.MemberZone = m.Name, m.DiscordName, m.Email, m.Country, m.Zone
+			withRequestMember(l.Request, m)
 		}
 	}
 	return got, nil
@@ -241,9 +235,9 @@ func approveLink(ctx context.Context, tx pgx.Tx, request int64, now time.Time) (
 // RefuseLink refuses a pending request at now, with a reason the player sees (may be empty). It returns
 // ErrBadReason or ErrNoRequest.
 func (a *AdminStore) RefuseLink(ctx context.Context, request int64, reason string, now time.Time) error {
-	reason = strings.TrimSpace(reason)
-	if utf8.RuneCountInString(reason) > 500 {
-		return ErrBadReason
+	reason, err := checkRefusalReason(reason)
+	if err != nil {
+		return err
 	}
 	tag, err := a.pool.Exec(ctx, "UPDATE link_requests SET status = 'refused', reason = $2, decided_at = $3 WHERE request_id = $1 AND status = 'pending'",
 		request, reason, now)
@@ -280,4 +274,32 @@ func (a *AdminStore) RemoveAccount(ctx context.Context, account int64) error {
 		return ErrNoAccount
 	}
 	return nil
+}
+
+// accountRequests is an account's pending request (none when reqID is nil) and its last refused one (none when
+// refusedName is nil), from the nullable columns read beside it.
+func accountRequests(reqID *int64, reqName *string, reqAt *time.Time, country, zone string, refusedName, refusedReason *string) (*PendingRequest, *RefusedRequest) {
+	var req *PendingRequest
+	var refused *RefusedRequest
+	if reqID != nil {
+		req = &PendingRequest{ID: *reqID, Name: *reqName, Country: country, Zone: zone, RequestedAt: *reqAt}
+	}
+	if refusedName != nil {
+		refused = &RefusedRequest{Name: *refusedName, Reason: *refusedReason}
+	}
+	return req, refused
+}
+
+// withRequestMember sets the details of m, the member a request's name names, beside the request.
+func withRequestMember(r *PendingRequest, m Member) {
+	r.Member, r.MemberDiscord, r.MemberEmail, r.MemberCountry, r.MemberZone = m.Name, m.DiscordName, m.Email, m.Country, m.Zone
+}
+
+// checkRefusalReason returns a refusal's reason trimmed, or ErrBadReason for one over 500 characters.
+func checkRefusalReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if utf8.RuneCountInString(reason) > 500 {
+		return "", ErrBadReason
+	}
+	return reason, nil
 }

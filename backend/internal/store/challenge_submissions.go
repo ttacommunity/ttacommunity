@@ -24,6 +24,19 @@ var ErrBadProofURL = errors.New("the proof must be a message link in the TtA Dis
 // tokenHash is linked to, at now, and returns how many it saved. It returns ErrNoSession, ErrNotLinked,
 // ErrMemberBanned, ErrBadChallengeEntries or ErrBadProofURL, saving none.
 func (s *PlayerStore) SubmitChallengeEntries(ctx context.Context, tokenHash []byte, entries []challenges.Submission, now time.Time) (int, error) {
+	body, err := entriesBody(entries)
+	if err != nil {
+		return 0, fmt.Errorf("submitting challenge entries: %w", err)
+	}
+	var got string
+	if err := s.pool.QueryRow(ctx, "SELECT submit_challenge_entries($1, $2, $3)", tokenHash, now, body).Scan(&got); err != nil {
+		return 0, fmt.Errorf("submitting challenge entries: %w", err)
+	}
+	return challengeAnswer(got)
+}
+
+// entriesBody is a player's challenge entries as JSON for submit_challenge_entries, with no proof sent as null.
+func entriesBody(entries []challenges.Submission) ([]byte, error) {
 	type entry struct {
 		Challenge  string  `json:"challenge"`
 		Domination int     `json:"domination"`
@@ -36,14 +49,11 @@ func (s *PlayerStore) SubmitChallengeEntries(ctx context.Context, tokenHash []by
 			list[i].ProofURL = &e.ProofURL
 		}
 	}
-	body, err := json.Marshal(list)
-	if err != nil {
-		return 0, fmt.Errorf("submitting challenge entries: %w", err)
-	}
-	var got string
-	if err := s.pool.QueryRow(ctx, "SELECT submit_challenge_entries($1, $2, $3)", tokenHash, now, body).Scan(&got); err != nil {
-		return 0, fmt.Errorf("submitting challenge entries: %w", err)
-	}
+	return json.Marshal(list)
+}
+
+// challengeAnswer reads submit_challenge_entries' answer: the entries saved, or the refusal it names.
+func challengeAnswer(got string) (int, error) {
 	if n, ok := strings.CutPrefix(got, "saved:"); ok {
 		return strconv.Atoi(n)
 	}

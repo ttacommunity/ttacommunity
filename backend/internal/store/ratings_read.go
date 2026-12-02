@@ -144,10 +144,7 @@ func (r *RatingsReader) CheckReadOnly(ctx context.Context) error {
 // CurrentRun returns the run the site shows now, for the given ranking (defaulting to community),
 // with what the engine recorded about it, or ErrNoPublishedRun.
 func (r *RatingsReader) CurrentRun(ctx context.Context, ranking ...string) (PublishedRun, error) {
-	rank := "community"
-	if len(ranking) > 0 && ranking[0] != "" {
-		rank = ranking[0]
-	}
+	rank := rankingOrDefault(ranking)
 	var run PublishedRun
 	err := r.pool.QueryRow(ctx, `
 		SELECT c.run_id, r.published_at, r.engine_version, r.finished_at, r.games, r.players, r.first_game, r.last_game
@@ -234,8 +231,8 @@ var DeltaWindows = []string{"last_update", "month", "quarter", "year"}
 // the window's start; for "last_update", the final board of the latest published run started between the two data
 // loads before the run, dated by the earlier's last game. It returns ErrNoPastBoard when there is no such board.
 func (r *RatingsReader) History(ctx context.Context, run int64, model string, format int, window string) (time.Time, []HistoryRow, error) {
-	if !slices.Contains(DeltaWindows, window) {
-		return time.Time{}, nil, fmt.Errorf("unknown delta window %q", window)
+	if err := checkWindow(window); err != nil {
+		return time.Time{}, nil, err
 	}
 	if err := r.requirePublished(ctx, run); err != nil {
 		return time.Time{}, nil, err
@@ -327,4 +324,23 @@ func titleAndPeak(title *string, count *int, reason, peak *string, peakYear *int
 		k = &Peak{Code: *peak, Year: peakYear}
 	}
 	return t, k
+}
+
+// ErrBadWindow is a history window not in DeltaWindows.
+var ErrBadWindow = errors.New("unknown delta window")
+
+// checkWindow refuses a history window not in DeltaWindows.
+func checkWindow(window string) error {
+	if !slices.Contains(DeltaWindows, window) {
+		return fmt.Errorf("%w %q", ErrBadWindow, window)
+	}
+	return nil
+}
+
+// rankingOrDefault is the ranking asked for, the community ranking when none is.
+func rankingOrDefault(ranking []string) string {
+	if len(ranking) > 0 && ranking[0] != "" {
+		return ranking[0]
+	}
+	return "community"
 }

@@ -114,18 +114,8 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		return PlayerSeatStats{}, fmt.Errorf("reading player %s seat stats in run %d: %w", name, run, err)
 	}
 
-	type rawRow struct {
-		playerCount    int
-		seat           int
-		games          int
-		wins           int
-		draws          int
-		avgCulture     float64
-		p1, p2, p3, p4 int
-	}
-
-	rawList, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (rawRow, error) {
-		var rr rawRow
+	rawList, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seatCount, error) {
+		var rr seatCount
 		err := row.Scan(&rr.playerCount, &rr.seat, &rr.games, &rr.wins, &rr.draws, &rr.avgCulture, &rr.p1, &rr.p2, &rr.p3, &rr.p4)
 		return rr, err
 	})
@@ -133,6 +123,23 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		return PlayerSeatStats{}, fmt.Errorf("reading player %s seat stats in run %d: %w", name, run, err)
 	}
 
+	return seatStats(name, unrated, rawList), nil
+}
+
+// seatCount is a player's games, wins, draws, average culture and places in one seat of games of playerCount players.
+type seatCount struct {
+	playerCount    int
+	seat           int
+	games          int
+	wins           int
+	draws          int
+	avgCulture     float64
+	p1, p2, p3, p4 int
+}
+
+// seatStats works out name's seat statistics from their counts by seat: each group of 2, 3 and 4 players with every
+// seat, rates and culture weighted by games, each seat's win rate against its group's, and the strongest and weakest.
+func seatStats(name string, unrated bool, rawList []seatCount) PlayerSeatStats {
 	stats := PlayerSeatStats{
 		Name:    name,
 		Unrated: unrated,
@@ -166,7 +173,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		}
 
 		for s := 1; s <= pc; s++ {
-			var match *rawRow
+			var match *seatCount
 			for i := range rawList {
 				if rawList[i].playerCount == pc && rawList[i].seat == s {
 					match = &rawList[i]
@@ -242,5 +249,5 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		stats.Overall.WeakestSeat = &worst
 	}
 
-	return stats, nil
+	return stats
 }

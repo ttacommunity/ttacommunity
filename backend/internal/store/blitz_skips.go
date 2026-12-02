@@ -38,13 +38,7 @@ func nextSwissRound(ctx context.Context, tx pgx.Tx, edID int64) (number int, dra
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, fmt.Errorf("finding the next round: %w", err)
 	}
-	switch {
-	case !published && kind == "swiss":
-		return number, true, nil
-	case !published, swissMade >= swissRounds:
-		return 0, false, ErrBlitzSkipNotSwiss
-	}
-	return number + 1, false, nil
+	return nextSkipRound(swissMade, swissRounds, number, kind, published)
 }
 
 // SkipBlitzRound has an entrant sit out the edition's next Swiss round and returns its number. When that round is a
@@ -65,8 +59,9 @@ func (a *AdminStore) SkipBlitzRound(ctx context.Context, slug, edition string, i
 			return ErrNoBlitzEntrant
 		case err != nil:
 			return fmt.Errorf("skipping a round of %s %s: %w", slug, edition, err)
-		case status == "dropped":
-			return ErrBlitzEntrantDropped
+		}
+		if err := skipRefusal(status); err != nil {
+			return err
 		}
 		var draft bool
 		if number, draft, err = nextSwissRound(ctx, tx, edID); err != nil {
@@ -129,10 +124,7 @@ func (a *AdminStore) UnskipBlitzRound(ctx context.Context, slug, edition string,
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM blitz_entries WHERE entry_id = $1 AND tournament_id = $2)", id, edID).Scan(&known); err != nil {
 			return fmt.Errorf("undoing a skip in %s %s: %w", slug, edition, err)
 		}
-		if !known {
-			return ErrNoBlitzEntrant
-		}
-		return ErrBlitzNotSkipping
+		return unskipRefusal(known)
 	})
 }
 
@@ -157,14 +149,56 @@ func blitzSkips(ctx context.Context, db conn, public bool, slug, edition string)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s %s's skips: %w", slug, edition, err)
 	}
-	skips := map[int64][]int{}
-	var id int64
-	var number int
-	if _, err := pgx.ForEachRow(rows, []any{&id, &number}, func() error {
-		skips[id] = append(skips[id], number)
-		return nil
-	}); err != nil {
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (entrySkip, error) {
+		var e entrySkip
+		return e, row.Scan(&e.id, &e.number)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("reading %s %s's skips: %w", slug, edition, err)
 	}
-	return skips, nil
+	return groupSkips(list), nil
+}
+
+// nextSkipRound is the round a skip is for, given the Swiss rounds made and to make, and the last round's number,
+// kind and whether it is published (published with number 0 before round 1): a draft Swiss round (draft true), else
+// the round after a published one, or ErrBlitzSkipNotSwiss when that is not a Swiss round.
+func nextSkipRound(swissMade, swissRounds, last int, kind string, published bool) (number int, draft bool, err error) {
+	switch {
+	case !published && kind == "swiss":
+		return last, true, nil
+	case !published, swissMade >= swissRounds:
+		return 0, false, ErrBlitzSkipNotSwiss
+	}
+	return last + 1, false, nil
+}
+
+// skipRefusal refuses a skip for an entrant who has dropped.
+func skipRefusal(status string) error {
+	if status == "dropped" {
+		return ErrBlitzEntrantDropped
+	}
+	return nil
+}
+
+// unskipRefusal is why a skip could not be undone: an entrant not known, or not skipping.
+func unskipRefusal(known bool) error {
+	if !known {
+		return ErrNoBlitzEntrant
+	}
+	return ErrBlitzNotSkipping
+}
+
+// entrySkip is a round an entrant skips.
+type entrySkip struct {
+	id     int64
+	number int
+}
+
+// groupSkips gives each entrant's skipped rounds, in the order read.
+func groupSkips(list []entrySkip) map[int64][]int {
+	skips := map[int64][]int{}
+	for _, e := range list {
+		skips[e.id] = append(skips[e.id], e.number)
+	}
+	return skips
 }

@@ -163,26 +163,14 @@ func (a *AdminStore) RecordYouTubeCheck(ctx context.Context, ref int64, c YouTub
 		if wasEnded {
 			return nil
 		}
-		started, ended, next := c.StartedAt, c.EndedAt, c.NextCheckAt
-		if ended != nil && started == nil {
-			started = ended
-		}
-		if c.Gone {
-			next = nil
-			if wasStarted {
-				ended = &now
-			}
-		}
+		started, ended, next := youtubeCheckTimes(c, wasStarted, now)
 		if _, err := tx.Exec(ctx, `UPDATE youtube_streams SET title = CASE WHEN $2 = '' THEN title ELSE left($2, 300) END,
 			started_at = coalesce(started_at, $3), ended_at = $4, next_check_at = $5 WHERE youtube_stream_id = $1`,
 			ref, c.Title, started, ended, next); err != nil {
 			return fmt.Errorf("recording a YouTube stream's check: %w", err)
 		}
-		switch {
-		case ended != nil && posted:
-			return queueYouTube(ctx, tx, "youtube_ended", ref, now)
-		case !wasStarted && started != nil && ended == nil && shown && !paused:
-			return queueYouTube(ctx, tx, "youtube_live", ref, now)
+		if notice := youtubeNotice(wasStarted, started, ended, shown, paused, posted); notice != "" {
+			return queueYouTube(ctx, tx, notice, ref, now)
 		}
 		return nil
 	})
@@ -205,4 +193,32 @@ func (a *AdminStore) RecordYouTubePost(ctx context.Context, ref, endpoint int64,
 		return fmt.Errorf("keeping a YouTube post: %w", err)
 	}
 	return nil
+}
+
+// youtubeCheckTimes is what check c records of a stream: when it started (when it ended, if YouTube gives no start),
+// ended (now, when it is gone once started) and is next checked (never, once gone).
+func youtubeCheckTimes(c YouTubeCheck, wasStarted bool, now time.Time) (started, ended, next *time.Time) {
+	started, ended, next = c.StartedAt, c.EndedAt, c.NextCheckAt
+	if ended != nil && started == nil {
+		started = ended
+	}
+	if c.Gone {
+		next = nil
+		if wasStarted {
+			ended = &now
+		}
+	}
+	return started, ended, next
+}
+
+// youtubeNotice is the notice a check queues: youtube_ended when a posted stream ends, youtube_live when one shown on
+// Movies, in an unpaused feed, starts and is still live; "" for none.
+func youtubeNotice(wasStarted bool, started, ended *time.Time, shown, paused, posted bool) string {
+	switch {
+	case ended != nil && posted:
+		return "youtube_ended"
+	case !wasStarted && started != nil && ended == nil && shown && !paused:
+		return "youtube_live"
+	}
+	return ""
 }

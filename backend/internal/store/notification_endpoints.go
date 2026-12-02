@@ -231,10 +231,7 @@ func setFeeds(ctx context.Context, tx pgx.Tx, endpoint int64, feeds []int64, opt
 	e := NotificationEndpoint{Feeds: feeds, FeedOptions: opts}
 	for _, feed := range slices.Compact(slices.Sorted(slices.Values(feeds))) {
 		o, _ := e.options(feed)
-		match := o.Match
-		if match == "" {
-			match = "all"
-		}
+		match := feedMatch(o)
 		if _, err := tx.Exec(ctx, `INSERT INTO notification_feed_subscriptions (endpoint_id, feed_id, categories, keywords, match, was_live)
 			VALUES ($1, $2, $3, $4, $5, $6)`, endpoint, feed, cleanWords(o.Categories), cleanWords(o.Keywords), match, o.WasLive); err != nil {
 			return err
@@ -305,4 +302,12 @@ func (e NotificationEndpoint) WebhookID() string {
 		return ""
 	}
 	return id
+}
+
+// feedMatch is how a feed's categories and keywords combine: any when chosen, else all.
+func feedMatch(o FeedOptions) string {
+	if o.Match == "" {
+		return "all"
+	}
+	return o.Match
 }

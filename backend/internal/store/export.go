@@ -113,8 +113,8 @@ func Backup(ctx context.Context, pool *pgxpool.Pool, dir string) (Manifest, erro
 }
 
 func exportToDir(ctx context.Context, pool *pgxpool.Pool, tables []string, columns map[string][]string, dir string) (Manifest, error) {
-	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
-		return Manifest{}, fmt.Errorf("exporting: %s is not empty", dir)
+	if err := checkEmptyDir(dir); err != nil {
+		return Manifest{}, err
 	}
 	return export(ctx, pool, tables, columns, func(name string) (io.WriteCloser, error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -227,10 +227,10 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string) error {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return fmt.Errorf("restoring: reading the manifest: %w", err)
 	}
-	tables := tableNames(m)
-	if !slices.Equal(tables, ExportTables) && !slices.Equal(tables, BackupTables) {
-		return fmt.Errorf("restoring: the manifest names tables %v, want an export's %v or a backup's %v", tables, ExportTables, BackupTables)
+	if err := checkManifestTables(m); err != nil {
+		return err
 	}
+	tables := tableNames(m)
 	for _, t := range m.Tables {
 		if err := checkFile(dir, t); err != nil {
 			return err
@@ -349,18 +349,7 @@ func checkInputTables(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return fmt.Errorf("listing input tables: %w", err)
 	}
-	var problems []error
-	for _, t := range found {
-		if !slices.Contains(ExportTables, t) && !slices.Contains(NotExported, t) {
-			problems = append(problems, fmt.Errorf("input table %s is in neither ExportTables nor NotExported: %w", t, ErrUnlistedTable))
-		}
-	}
-	for _, t := range append(slices.Clone(ExportTables), NotExported...) {
-		if !slices.Contains(found, t) {
-			problems = append(problems, fmt.Errorf("table %s in ExportTables or NotExported is not in the database: %w", t, ErrUnlistedTable))
-		}
-	}
-	return errors.Join(problems...)
+	return unlistedTables(found)
 }
 
 // checkEmpty refuses a database holding any run or a row in tables, other than the rankings the migrations seed.
@@ -414,4 +403,38 @@ func schemaVersion(ctx context.Context, tx pgx.Tx) (int64, error) {
 		return 0, fmt.Errorf("reading the schema version: %w", err)
 	}
 	return v, nil
+}
+
+// checkEmptyDir refuses exporting into a folder that holds anything; one not made yet is empty.
+func checkEmptyDir(dir string) error {
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return fmt.Errorf("exporting: %s is not empty", dir)
+	}
+	return nil
+}
+
+// checkManifestTables refuses a manifest whose tables are not an export's or a backup's, in order.
+func checkManifestTables(m Manifest) error {
+	tables := tableNames(m)
+	if !slices.Equal(tables, ExportTables) && !slices.Equal(tables, BackupTables) {
+		return fmt.Errorf("restoring: the manifest names tables %v, want an export's %v or a backup's %v", tables, ExportTables, BackupTables)
+	}
+	return nil
+}
+
+// unlistedTables refuses, naming each, an input table found that neither ExportTables nor NotExported lists, and a
+// listed table not found.
+func unlistedTables(found []string) error {
+	var problems []error
+	for _, t := range found {
+		if !slices.Contains(ExportTables, t) && !slices.Contains(NotExported, t) {
+			problems = append(problems, fmt.Errorf("input table %s is in neither ExportTables nor NotExported: %w", t, ErrUnlistedTable))
+		}
+	}
+	for _, t := range append(slices.Clone(ExportTables), NotExported...) {
+		if !slices.Contains(found, t) {
+			problems = append(problems, fmt.Errorf("table %s in ExportTables or NotExported is not in the database: %w", t, ErrUnlistedTable))
+		}
+	}
+	return errors.Join(problems...)
 }

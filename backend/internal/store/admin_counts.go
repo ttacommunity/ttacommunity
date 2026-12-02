@@ -52,19 +52,32 @@ func (a *AdminStore) SeasonCounts(ctx context.Context, slug string) ([]SeasonCou
 		return nil, fmt.Errorf("counting %s's games: %w", slug, err)
 	}
 	var out []SeasonCount
-	var season, stage string
-	var number, games, finished, players, seasonPlayers int
-	if _, err := pgx.ForEachRow(rows, []any{&season, &stage, &number, &games, &finished, &players, &seasonPlayers}, func() error {
-		if len(out) == 0 || out[len(out)-1].Season != season {
-			out = append(out, SeasonCount{Season: season, Players: seasonPlayers, Stages: []StageCount{}})
-		}
-		c := &out[len(out)-1]
-		c.Games += games
-		c.Finished += finished
-		c.Stages = append(c.Stages, StageCount{Stage: stage, Number: number, Games: games, Finished: finished, Players: players})
+	var r stageCountRow
+	if _, err := pgx.ForEachRow(rows, []any{&r.season, &r.stage.Stage, &r.stage.Number, &r.stage.Games, &r.stage.Finished, &r.stage.Players, &r.seasonPlayers}, func() error {
+		out = addStageCount(out, r)
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("counting %s's games: %w", slug, err)
 	}
 	return out, nil
+}
+
+// stageCountRow is one stage's counts, with its season and the season's players.
+type stageCountRow struct {
+	season        string
+	seasonPlayers int
+	stage         StageCount
+}
+
+// addStageCount adds a stage's counts to out, starting its season when it is not the last one there, and adding its
+// games and finished games to the season's.
+func addStageCount(out []SeasonCount, r stageCountRow) []SeasonCount {
+	if len(out) == 0 || out[len(out)-1].Season != r.season {
+		out = append(out, SeasonCount{Season: r.season, Players: r.seasonPlayers, Stages: []StageCount{}})
+	}
+	c := &out[len(out)-1]
+	c.Games += r.stage.Games
+	c.Finished += r.stage.Finished
+	c.Stages = append(c.Stages, r.stage)
+	return out
 }

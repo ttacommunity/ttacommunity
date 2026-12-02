@@ -77,13 +77,10 @@ func (a *AdminStore) AddRSSFeed(ctx context.Context, url string, now time.Time) 
 	var id int64
 	err := a.pool.QueryRow(ctx, "INSERT INTO feeds (kind, source, created_at) VALUES ('rss', $1, $2) RETURNING feed_id",
 		strings.TrimSpace(url), now).Scan(&id)
-	var pg *pgconn.PgError
-	switch {
-	case errors.As(err, &pg) && pg.Code == "23514":
-		return 0, ErrBadRSSFeed
-	case errors.As(err, &pg) && pg.Code == "23505":
-		return 0, ErrRSSFeedExists
-	case err != nil:
+	if refused := rssFeedRefusal(err); refused != err {
+		return 0, refused
+	}
+	if err != nil {
 		return 0, fmt.Errorf("adding an RSS feed: %w", err)
 	}
 	return id, nil
@@ -124,13 +121,11 @@ func (a *AdminStore) RecordRSSItems(ctx context.Context, feed int64, title strin
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE feeds SET display_name = $2 WHERE feed_id = $1", feed, cutRunes(strings.TrimSpace(title), maxFeedTitle)); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE feeds SET display_name = $2 WHERE feed_id = $1", feed, feedTitle(title)); err != nil {
 			return fmt.Errorf("naming an RSS feed: %w", err)
 		}
 		for _, it := range items {
-			if !primed {
-				it = RSSItem{ItemID: it.ItemID, PublishedAt: it.PublishedAt}
-			}
+			it = storedItem(it, primed)
 			var id int64
 			err := tx.QueryRow(ctx, `INSERT INTO rss_items (feed_id, item_id, title, url, summary, image_url, published_at, recorded_at)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (feed_id, item_id) DO NOTHING RETURNING rss_item_id`,
@@ -164,4 +159,31 @@ func cutRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// rssFeedRefusal turns the database's refusal of a feed into ErrBadRSSFeed (its address's check) or ErrRSSFeedExists
+// (a feed already there); any other error is returned as it is.
+func rssFeedRefusal(err error) error {
+	var pg *pgconn.PgError
+	switch {
+	case errors.As(err, &pg) && pg.Code == "23514":
+		return ErrBadRSSFeed
+	case errors.As(err, &pg) && pg.Code == "23505":
+		return ErrRSSFeedExists
+	}
+	return err
+}
+
+// feedTitle is a feed's title as kept: trimmed, and at most maxFeedTitle characters.
+func feedTitle(title string) string {
+	return cutRunes(strings.TrimSpace(title), maxFeedTitle)
+}
+
+// storedItem is what is kept of an item: all of it once the feed is primed, else only its id and date, so a first
+// read posts nothing.
+func storedItem(it RSSItem, primed bool) RSSItem {
+	if !primed {
+		return RSSItem{ItemID: it.ItemID, PublishedAt: it.PublishedAt}
+	}
+	return it
 }

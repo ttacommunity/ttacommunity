@@ -123,8 +123,7 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 		slug, f.Season, f.Stage, f.Player, f.Group, f.Coded, f.State).Scan(&got.Total, &got.Coded); err != nil {
 		return fail("game count", err)
 	}
-	got.Pages = max(1, (got.Total+catalogueGamesPage-1)/catalogueGamesPage)
-	got.Page = min(max(f.Page, 1), got.Pages)
+	got.Page, got.Pages = pageOfSize(got.Total, f.Page, catalogueGamesPage)
 	if f.Game != 0 {
 		err := r.pool.QueryRow(ctx, `
 			SELECT (n - 1) / $9 + 1 FROM (
@@ -172,13 +171,7 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 	if err != nil {
 		return fail("games", err)
 	}
-	var seatNames []*string
-	for i := range got.Games {
-		for j := range got.Games[i].Seats {
-			seatNames = append(seatNames, &got.Games[i].Seats[j].Name)
-		}
-	}
-	if err := r.maskNames(ctx, seatNames); err != nil {
+	if err := r.maskNames(ctx, seatNamesOf(got.Games)); err != nil {
 		return fail("hidden players", err)
 	}
 	return got, nil
@@ -250,4 +243,15 @@ func byPlace(names []string, cultures []float64, places []int16, outcomes []*str
 		seats = append(seats, seat)
 	}
 	return seats
+}
+
+// seatNamesOf points at each seat's name in games, so masking the names changes the seats.
+func seatNamesOf(games []CatalogueGame) []*string {
+	var names []*string
+	for i := range games {
+		for j := range games[i].Seats {
+			names = append(names, &games[i].Seats[j].Name)
+		}
+	}
+	return names
 }

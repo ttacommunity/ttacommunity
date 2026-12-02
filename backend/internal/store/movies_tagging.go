@@ -53,11 +53,8 @@ func (a *AdminStore) SetVideoTagging(ctx context.Context, videoID string, vt Vid
 		if err != nil {
 			return fmt.Errorf("checking video %s and its game: %w", videoID, err)
 		}
-		if !video {
-			return ErrNoVideo
-		}
-		if !game {
-			return ErrNoGame
+		if err := taggingRefusal(video, game); err != nil {
+			return err
 		}
 		players := vt.Players
 		if players == nil {
@@ -71,9 +68,8 @@ func (a *AdminStore) SetVideoTagging(ctx context.Context, videoID string, vt Vid
 			       set_by = EXCLUDED.set_by, note = EXCLUDED.note, set_at = EXCLUDED.set_at
 			 WHERE video_tagging.set_by = 'tagger' OR EXCLUDED.set_by = 'admin'`,
 			videoID, vt.GameID, players, vt.Code, vt.By, vt.Note, now)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.ConstraintName == "video_tagging_share_code_check" {
-			return ErrBadCode
+		if refused := codeRefusal(err); refused != err {
+			return refused
 		}
 		if err != nil {
 			return fmt.Errorf("saving video %s's game: %w", videoID, err)
@@ -176,16 +172,8 @@ func (r *RatingsReader) GameCandidates(ctx context.Context, q GameCandidatesQuer
 	if len(q.Players) == 0 {
 		return nil, nil
 	}
-	asked := make([]string, len(q.Players))
-	for i, n := range q.Players {
-		asked[i] = strings.ToLower(strings.TrimSpace(n))
-	}
-	sorted := slices.Sorted(slices.Values(asked))
-	var near *time.Time
-	if q.Near != nil {
-		d := q.Near.UTC().Truncate(24 * time.Hour)
-		near = &d
-	}
+	asked, sorted := askedPlayers(q.Players)
+	near := nearDay(q.Near)
 	rows, err := r.pool.Query(ctx, `
 		SELECT g.game_id, g.date, coalesce(g.share_code, ''), coalesce(se.slug, ''), coalesce(se.name, ''),
 		       coalesce(s.label, ''), coalesce(st.label, ''), coalesce(gr.name, ''), coalesce(g.game_number, 0)
@@ -242,9 +230,7 @@ func (r *RatingsReader) GameCandidates(ctx context.Context, q GameCandidatesQuer
 		return nil, fmt.Errorf("reading candidate games' seats: %w", err)
 	}
 	for i := range games {
-		games[i].OrderMatches = len(games[i].Seats) == len(asked) && slices.EqualFunc(games[i].Seats, asked, func(s CandidateSeat, n string) bool {
-			return s.Start > 0 && strings.ToLower(s.Name) == n
-		})
+		games[i].OrderMatches = orderMatches(games[i].Seats, asked)
 	}
 	return games, nil
 }
@@ -264,14 +250,13 @@ func (a *AdminStore) addVideoTagging(ctx context.Context, videos []AdminVideo) e
 		return fmt.Errorf("reading admin video tagging: %w", err)
 	}
 	defer rows.Close()
-	every := slices.Concat(VideoTagGroups...)
 	for rows.Next() {
 		var id string
 		var vt VideoTagging
 		if err := rows.Scan(&id, &vt.Tags, &vt.GameID, &vt.Players, &vt.Code, &vt.By, &vt.Note); err != nil {
 			return fmt.Errorf("reading admin video tagging: %w", err)
 		}
-		slices.SortFunc(vt.Tags, func(a, b string) int { return slices.Index(every, a) - slices.Index(every, b) })
+		sortVideoTags(vt.Tags)
 		if i, ok := at[id]; ok {
 			videos[i].Tagging = &vt
 		}
@@ -280,4 +265,49 @@ func (a *AdminStore) addVideoTagging(ctx context.Context, videos []AdminVideo) e
 		return fmt.Errorf("reading admin video tagging: %w", err)
 	}
 	return nil
+}
+
+// taggingRefusal refuses tagging a video that is not held (ErrNoVideo) or naming a game that is not (ErrNoGame).
+func taggingRefusal(video, game bool) error {
+	if !video {
+		return ErrNoVideo
+	}
+	if !game {
+		return ErrNoGame
+	}
+	return nil
+}
+
+// codeRefusal turns the database's refusal of a share code into ErrBadCode; any other error is returned as it is.
+func codeRefusal(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.ConstraintName == "video_tagging_share_code_check" {
+		return ErrBadCode
+	}
+	return err
+}
+
+// askedPlayers is the players asked for, trimmed and in lower case: in the order given, and sorted.
+func askedPlayers(players []string) (asked, sorted []string) {
+	asked = make([]string, len(players))
+	for i, n := range players {
+		asked[i] = strings.ToLower(strings.TrimSpace(n))
+	}
+	return asked, slices.Sorted(slices.Values(asked))
+}
+
+// nearDay is the UTC day of near, or nil for none.
+func nearDay(near *time.Time) *time.Time {
+	if near == nil {
+		return nil
+	}
+	d := near.UTC().Truncate(24 * time.Hour)
+	return &d
+}
+
+// orderMatches reports whether a game's seats, in starting order, are the players asked, in the order asked.
+func orderMatches(seats []CandidateSeat, asked []string) bool {
+	return len(seats) == len(asked) && slices.EqualFunc(seats, asked, func(s CandidateSeat, n string) bool {
+		return s.Start > 0 && strings.ToLower(s.Name) == n
+	})
 }

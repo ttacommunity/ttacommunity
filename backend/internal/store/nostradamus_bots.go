@@ -129,11 +129,7 @@ func roundQuestions(ctx context.Context, tx pgx.Tx, round int64) ([]NostradamusQ
 		if err := rows.Scan(&q.ID, &q.Kind, &q.Picks, &q.AsksLast, &c.Label, &c.Seed, &c.LeaderboardRank); err != nil {
 			return nil, fmt.Errorf("reading a round's questions: %w", err)
 		}
-		if len(questions) == 0 || questions[len(questions)-1].ID != q.ID {
-			questions = append(questions, q)
-		}
-		current := &questions[len(questions)-1]
-		current.Choices = append(current.Choices, c)
+		questions = addQuestionChoice(questions, q, c)
 	}
 	return questions, rows.Err()
 }
@@ -163,4 +159,14 @@ func choiceRatings(ctx context.Context, tx pgx.Tx, round int64) (map[string]floa
 		ratings[name] = r
 	}
 	return ratings, rows.Err()
+}
+
+// addQuestionChoice adds choice c of question q to questions, starting q when it is not the last one there.
+func addQuestionChoice(questions []NostradamusQuestion, q NostradamusQuestion, c NostradamusChoice) []NostradamusQuestion {
+	if len(questions) == 0 || questions[len(questions)-1].ID != q.ID {
+		questions = append(questions, q)
+	}
+	current := &questions[len(questions)-1]
+	current.Choices = append(current.Choices, c)
+	return questions
 }

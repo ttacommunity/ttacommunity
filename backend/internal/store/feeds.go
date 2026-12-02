@@ -37,7 +37,7 @@ func readWell(ctx context.Context, tx pgx.Tx, feed int64, now time.Time) (bool, 
 		failures = 0 WHERE feed_id = $1`, feed, now); err != nil {
 		return false, fmt.Errorf("marking a feed read: %w", err)
 	}
-	if failures >= FeedFailuresNotified {
+	if recoveryTold(failures) {
 		if err := queueFeedNotice(ctx, tx, "feed_recovered", feed, now); err != nil {
 			return false, err
 		}
@@ -59,7 +59,7 @@ func (a *AdminStore) FeedFailed(ctx context.Context, feed int64, msg string, now
 		if err != nil {
 			return fmt.Errorf("recording a feed's failure: %w", err)
 		}
-		if failures != FeedFailuresNotified {
+		if !failingTold(failures) {
 			return nil
 		}
 		return queueFeedNotice(ctx, tx, "feed_failed", feed, now)
@@ -72,4 +72,15 @@ func queueFeedNotice(ctx context.Context, tx pgx.Tx, kind string, feed int64, no
 		return fmt.Errorf("queueing a feed's notice: %w", err)
 	}
 	return nil
+}
+
+// failingTold reports whether a feed's failing is told at this many failures in a row: once, as they reach
+// FeedFailuresNotified.
+func failingTold(failures int) bool {
+	return failures == FeedFailuresNotified
+}
+
+// recoveryTold reports whether a good read after this many failures is told: when their failing was.
+func recoveryTold(failures int) bool {
+	return failures >= FeedFailuresNotified
 }

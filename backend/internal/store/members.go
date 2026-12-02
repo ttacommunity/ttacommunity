@@ -169,13 +169,8 @@ func (a *AdminStore) AddMember(ctx context.Context, m Member) (int64, error) {
 // setMember applies a change to a member, or returns ErrNoMember, ErrBadMember, a *MemberExistsError for a name
 // another member has, ErrNoCGEAccount or ErrCGEAccountTaken.
 func setMember(ctx context.Context, tx pgx.Tx, id int64, c MemberChange) error {
-	probe := Member{Name: "x", Zone: "x"}
-	for field, given := range map[*string]*string{&probe.Name: c.Name, &probe.DiscordName: c.DiscordName, &probe.Email: c.Email, &probe.Country: c.Country, &probe.Zone: c.Zone} {
-		if given != nil {
-			*field = *given
-		}
-	}
-	if !validMember(&probe) {
+	probe, ok := memberChangeProbe(c)
+	if !ok {
 		return ErrBadMember
 	}
 	if c.Name != nil {
@@ -237,9 +232,9 @@ func (a *AdminStore) SetMember(ctx context.Context, id int64, c MemberChange) er
 
 // BanMember bans a member with a reason, or returns ErrBadMember for no reason, or ErrNoMember.
 func (a *AdminStore) BanMember(ctx context.Context, id int64, reason string) error {
-	reason = strings.TrimSpace(reason)
-	if reason == "" || utf8.RuneCountInString(reason) > 1000 {
-		return ErrBadMember
+	reason, err := checkBanReason(reason)
+	if err != nil {
+		return err
 	}
 	tag, err := a.pool.Exec(ctx, "UPDATE members SET banned = true, ban_reason = $2, banned_at = now() WHERE member_id = $1", id, reason)
 	if err != nil {
@@ -267,12 +262,8 @@ func (a *AdminStore) UnbanMember(ctx context.Context, id int64) error {
 // ErrMemberSignedIn for one a sign-in is linked to, or ErrNoMember.
 func (a *AdminStore) RemoveMember(ctx context.Context, id int64) error {
 	tag, err := a.pool.Exec(ctx, "DELETE FROM members WHERE member_id = $1", id)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" { // foreign_key_violation: a sign-in, an entry or an organiser names them
-		if pgErr.ConstraintName == "accounts_member_id_fkey" {
-			return ErrMemberSignedIn
-		}
-		return ErrMemberInUse
+	if refused := removeMemberRefusal(err); refused != err {
+		return refused
 	}
 	if err != nil {
 		return fmt.Errorf("removing a member: %w", err)
@@ -318,4 +309,38 @@ func linkMembers(ctx context.Context, tx pgx.Tx) (Linked, error) {
 		*step.count = int(tag.RowsAffected())
 	}
 	return got, nil
+}
+
+// memberChangeProbe lays c's fields over a member with a name and zone, tidied as validMember tidies them, and
+// reports whether the result is a valid member: so each field c gives is checked, and none it leaves out is needed.
+func memberChangeProbe(c MemberChange) (Member, bool) {
+	probe := Member{Name: "x", Zone: "x"}
+	for field, given := range map[*string]*string{&probe.Name: c.Name, &probe.DiscordName: c.DiscordName, &probe.Email: c.Email, &probe.Country: c.Country, &probe.Zone: c.Zone} {
+		if given != nil {
+			*field = *given
+		}
+	}
+	return probe, validMember(&probe)
+}
+
+// checkBanReason returns a ban's reason trimmed, or ErrBadMember for none or one over 1,000 characters.
+func checkBanReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > 1000 {
+		return "", ErrBadMember
+	}
+	return reason, nil
+}
+
+// removeMemberRefusal turns the database's refusal to remove a member another row names into ErrMemberSignedIn (a
+// sign-in) or ErrMemberInUse (an entry or an organiser); any other error is returned as it is.
+func removeMemberRefusal(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		if pgErr.ConstraintName == "accounts_member_id_fkey" {
+			return ErrMemberSignedIn
+		}
+		return ErrMemberInUse
+	}
+	return err
 }

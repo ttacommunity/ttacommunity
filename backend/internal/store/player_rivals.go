@@ -124,22 +124,7 @@ func (r *RatingsReader) PlayerCareer(ctx context.Context, run int64, asked strin
 	if err != nil {
 		return "", nil, nil, err
 	}
-	for i := range years {
-		if p, ok := yearPeak[years[i].Year]; ok {
-			years[i].PeakRating = &p
-		}
-		if e, ok := yearEnd[years[i].Year]; ok {
-			years[i].YearEnd = &e
-		}
-		prev := CareerYear{}
-		if i > 0 {
-			prev = years[i-1]
-		}
-		years[i].CareerOpponents = prev.CareerOpponents + years[i].Opponents
-		years[i].CareerWins = prev.CareerWins + years[i].Wins
-		years[i].CareerLosses = prev.CareerLosses + years[i].Losses
-		years[i].CareerDraws = prev.CareerDraws + years[i].Draws
-	}
+	withCareerTotals(years, yearPeak, yearEnd)
 	return who.Name, years, peak, nil
 }
 
@@ -155,27 +140,14 @@ func (r *RatingsReader) modelPeaks(ctx context.Context, run int64, player int64,
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading a player's history in run %d: %w", run, err)
 	}
-	yearPeak, yearEnd := map[int]float64{}, map[int]float64{}
-	var peak *CareerPeak
-	var peakC float64
-	for rows.Next() {
-		var date time.Time
-		var rating, c float64
-		if err := rows.Scan(&date, &rating, &c); err != nil {
-			return nil, nil, nil, fmt.Errorf("reading a player's history in run %d: %w", run, err)
-		}
-		rating = round.Tenth(rating)
-		if p, ok := yearPeak[date.Year()]; !ok || rating > p {
-			yearPeak[date.Year()] = rating
-		}
-		yearEnd[date.Year()] = rating
-		if peak == nil || rating > peak.Rating {
-			peak, peakC = &CareerPeak{Rating: rating, Date: date}, c
-		}
-	}
-	if err := rows.Err(); err != nil {
+	points, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (periodRating, error) {
+		var p periodRating
+		return p, row.Scan(&p.date, &p.rating, &p.c)
+	})
+	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading a player's history in run %d: %w", run, err)
 	}
+	yearPeak, yearEnd, peak, peakC := peaksOf(points)
 	if peak == nil {
 		return yearPeak, yearEnd, nil, nil
 	}
@@ -309,4 +281,49 @@ func (r *RatingsReader) PlayerMatrix(ctx context.Context, run int64, asked strin
 		return "", nil, fmt.Errorf("reading a player's matrix in run %d: %w", run, err)
 	}
 	return who.Name, cells, nil
+}
+
+// withCareerTotals gives each of years, oldest first, the career record up to and including it, and its peak and
+// year-end ratings where yearPeak and yearEnd hold one.
+func withCareerTotals(years []CareerYear, yearPeak, yearEnd map[int]float64) {
+	for i := range years {
+		if p, ok := yearPeak[years[i].Year]; ok {
+			years[i].PeakRating = &p
+		}
+		if e, ok := yearEnd[years[i].Year]; ok {
+			years[i].YearEnd = &e
+		}
+		prev := CareerYear{}
+		if i > 0 {
+			prev = years[i-1]
+		}
+		years[i].CareerOpponents = prev.CareerOpponents + years[i].Opponents
+		years[i].CareerWins = prev.CareerWins + years[i].Wins
+		years[i].CareerLosses = prev.CareerLosses + years[i].Losses
+		years[i].CareerDraws = prev.CareerDraws + years[i].Draws
+	}
+}
+
+// periodRating is a player's rating and conservative rating at the end of one period.
+type periodRating struct {
+	date      time.Time
+	rating, c float64
+}
+
+// peaksOf returns, from a player's ratings oldest first, each year's highest and last rating and the career peak
+// (the first period at the highest), all to 0.1, with the peak's conservative rating. The peak is nil without
+// ratings.
+func peaksOf(points []periodRating) (yearPeak, yearEnd map[int]float64, peak *CareerPeak, peakC float64) {
+	yearPeak, yearEnd = map[int]float64{}, map[int]float64{}
+	for _, p := range points {
+		rating := round.Tenth(p.rating)
+		if top, ok := yearPeak[p.date.Year()]; !ok || rating > top {
+			yearPeak[p.date.Year()] = rating
+		}
+		yearEnd[p.date.Year()] = rating
+		if peak == nil || rating > peak.Rating {
+			peak, peakC = &CareerPeak{Rating: rating, Date: p.date}, p.c
+		}
+	}
+	return yearPeak, yearEnd, peak, peakC
 }

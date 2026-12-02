@@ -48,16 +48,12 @@ func groupSlug(name string) string {
 // CreateGroup makes a group holding its members and returns its slug, taken from its name (with _2, _3 … when
 // taken). It returns ErrBadGroup, ErrBadKind or ErrNoTournament for a member that does not exist, making nothing.
 func (a *AdminStore) CreateGroup(ctx context.Context, g Group) (string, error) {
-	g.Name, g.Description = strings.TrimSpace(g.Name), strings.TrimSpace(g.Description)
-	base := groupSlug(g.Name)
-	if base == "" || utf8.RuneCountInString(g.Description) > 2000 {
-		return "", ErrBadGroup
-	}
-	if !slices.Contains(kinds, g.Kind) && !slices.Contains(groupKinds, g.Kind) {
-		return "", ErrBadKind
+	g, base, err := checkNewGroup(g)
+	if err != nil {
+		return "", err
 	}
 	var slug string
-	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		var taken []string
 		rows, err := tx.Query(ctx, "SELECT slug FROM series WHERE slug = $1 OR slug ~ ('^' || $1 || '_[0-9]+$')", base)
 		if err != nil {
@@ -66,10 +62,7 @@ func (a *AdminStore) CreateGroup(ctx context.Context, g Group) (string, error) {
 		if taken, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 			return err
 		}
-		slug = base
-		for n := 2; slices.Contains(taken, slug); n++ {
-			slug = base + "_" + strconv.Itoa(n)
-		}
+		slug = freeSlug(base, taken)
 		var id int64
 		if err := tx.QueryRow(ctx, `INSERT INTO series (slug, name, original_name, kind, description, is_group)
 			VALUES ($1, $2, $2, $3, $4, true) RETURNING series_id`, slug, g.Name, g.Kind, g.Description).Scan(&id); err != nil {
@@ -121,12 +114,8 @@ func (a *AdminStore) SetMembers(ctx context.Context, group string, members []str
 // when slug does not exist, ErrNotAGroup when parent is not a group and ErrGroupCycle when it would be in itself.
 func setParent(ctx context.Context, tx pgx.Tx, slug string, parent *int64) error {
 	tag, err := tx.Exec(ctx, "UPDATE series SET parent_id = $2 WHERE slug = $1", slug, parent)
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.ConstraintName == "series_no_cycle" {
-		return ErrGroupCycle
-	}
-	if errors.As(err, &pg) && pg.ConstraintName == "series_parent_group" {
-		return ErrNotAGroup
+	if refused := parentRefusal(err); refused != err {
+		return refused
 	}
 	if err != nil {
 		return err
@@ -135,4 +124,40 @@ func setParent(ctx context.Context, tx pgx.Tx, slug string, parent *int64) error
 		return ErrNoTournament
 	}
 	return nil
+}
+
+// checkNewGroup returns a new group with its name and description trimmed, and the slug its name gives; or
+// ErrBadGroup for a name with no letter or a description over 2,000 characters, or ErrBadKind for an unknown kind.
+func checkNewGroup(g Group) (Group, string, error) {
+	g.Name, g.Description = strings.TrimSpace(g.Name), strings.TrimSpace(g.Description)
+	base := groupSlug(g.Name)
+	if base == "" || utf8.RuneCountInString(g.Description) > 2000 {
+		return g, "", ErrBadGroup
+	}
+	if !slices.Contains(kinds, g.Kind) && !slices.Contains(groupKinds, g.Kind) {
+		return g, "", ErrBadKind
+	}
+	return g, base, nil
+}
+
+// freeSlug is base, or base_2, base_3 and so on: the first not taken.
+func freeSlug(base string, taken []string) string {
+	slug := base
+	for n := 2; slices.Contains(taken, slug); n++ {
+		slug = base + "_" + strconv.Itoa(n)
+	}
+	return slug
+}
+
+// parentRefusal turns the database's refusal of a parent into ErrGroupCycle (a group inside itself) or ErrNotAGroup
+// (a parent that is not a group); any other error is returned as it is.
+func parentRefusal(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "series_no_cycle" {
+		return ErrGroupCycle
+	}
+	if errors.As(err, &pg) && pg.ConstraintName == "series_parent_group" {
+		return ErrNotAGroup
+	}
+	return err
 }

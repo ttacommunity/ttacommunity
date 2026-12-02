@@ -71,10 +71,8 @@ func draftRound(ctx context.Context, db conn, slug string, round int64) error {
 		return ErrNoNostradamus
 	case err != nil:
 		return fmt.Errorf("reading a Nostradamus round: %w", err)
-	case published:
-		return roundState("the round is published; only a draft's questions change")
 	}
-	return nil
+	return draftRefusal(published)
 }
 
 // NostradamusRoundDraft is what an organiser sets of a round: its label, name, the least and most tokens a player
@@ -247,8 +245,8 @@ func (a *AdminStore) PublishNostradamusRound(ctx context.Context, slug string, r
 	if err := draftRound(ctx, a.pool, slug, round); err != nil {
 		return err
 	}
-	if !closes.After(now) {
-		return roundState("the deadline must be after now")
+	if err := deadlineRefusal(closes, now); err != nil {
+		return err
 	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE nostradamus_rounds SET published_at = $2, closes_at = $3, deadline_zone = $4
@@ -293,12 +291,8 @@ func openRound(ctx context.Context, db conn, slug string, round int64) error {
 		return ErrNoNostradamus
 	case err != nil:
 		return fmt.Errorf("reading a Nostradamus round: %w", err)
-	case !published:
-		return roundState("the round is a draft: its deadline is set on publishing")
-	case closed:
-		return roundState("the round is closed")
 	}
-	return nil
+	return openRefusal(published, closed)
 }
 
 // UnpublishNostradamusRound takes a published round back to a draft, hidden from the site, to fix its questions;
@@ -320,8 +314,8 @@ func (a *AdminStore) SetNostradamusDeadline(ctx context.Context, slug string, ro
 	if err := openRound(ctx, a.pool, slug, round); err != nil {
 		return err
 	}
-	if !closes.After(now) {
-		return roundState("the deadline must be after now")
+	if err := deadlineRefusal(closes, now); err != nil {
+		return err
 	}
 	_, err := a.pool.Exec(ctx, "UPDATE nostradamus_rounds SET closes_at = $2, deadline_zone = $3 WHERE round_id = $1", round, closes, zone)
 	return nostradamusRefusal(err)
@@ -341,10 +335,9 @@ func (a *AdminStore) SetNostradamusOutcome(ctx context.Context, slug string, que
 		return ErrNoNostradamus
 	case err != nil:
 		return fmt.Errorf("reading a Nostradamus question: %w", err)
-	case !published:
-		return roundState("a draft's question has no outcome yet")
-	case closed:
-		return roundState("the round is closed")
+	}
+	if err := outcomeRefusal(published, closed); err != nil {
+		return err
 	}
 	_, err = a.pool.Exec(ctx, "UPDATE nostradamus_questions SET outcome = $2 WHERE question_id = $1", question, nullIfEmpty(outcome))
 	return nostradamusRefusal(err)
@@ -365,14 +358,9 @@ func (a *AdminStore) CloseNostradamusRound(ctx context.Context, slug string, rou
 		return ErrNoNostradamus
 	case err != nil:
 		return fmt.Errorf("reading a Nostradamus round: %w", err)
-	case !published:
-		return roundState("the round is not published")
-	case closed:
-		return roundState("the round is closed already")
-	case now.Before(*closes):
-		return roundState("the deadline has not passed")
-	case missing:
-		return roundState("every question needs its outcome first")
+	}
+	if err := closeRefusal(published, closed, closes, missing, now); err != nil {
+		return err
 	}
 	if _, err := a.pool.Exec(ctx, "UPDATE nostradamus_rounds SET closed_at = $2 WHERE round_id = $1", round, now); err != nil {
 		return fmt.Errorf("closing a Nostradamus round: %w", err)
@@ -444,10 +432,9 @@ func (a *AdminStore) SetNostradamusBotAnswers(ctx context.Context, slug string, 
 		return ErrNoNostradamus
 	case err != nil:
 		return fmt.Errorf("reading a Nostradamus bot: %w", err)
-	case !bot:
-		return roundState("only a bot's answers are given by an organiser")
-	case !open:
-		return roundState("the round is not open for answers")
+	}
+	if err := botAnswersRefusal(bot, open); err != nil {
+		return err
 	}
 	err = pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM nostradamus_answers a USING nostradamus_questions n
@@ -552,4 +539,69 @@ func (a *AdminStore) LinkNostradamusParticipant(ctx context.Context, slug string
 		return nil
 	})
 	return err
+}
+
+// draftRefusal refuses changing a published round's questions.
+func draftRefusal(published bool) error {
+	if published {
+		return roundState("the round is published; only a draft's questions change")
+	}
+	return nil
+}
+
+// openRefusal refuses what only an open round allows: one still a draft, or closed.
+func openRefusal(published, closed bool) error {
+	switch {
+	case !published:
+		return roundState("the round is a draft: its deadline is set on publishing")
+	case closed:
+		return roundState("the round is closed")
+	}
+	return nil
+}
+
+// outcomeRefusal refuses an outcome for a draft's question or a closed round's.
+func outcomeRefusal(published, closed bool) error {
+	switch {
+	case !published:
+		return roundState("a draft's question has no outcome yet")
+	case closed:
+		return roundState("the round is closed")
+	}
+	return nil
+}
+
+// closeRefusal refuses closing a round not published, closed already, before its deadline closes (as of now), or
+// with a question missing its outcome.
+func closeRefusal(published, closed bool, closes *time.Time, missing bool, now time.Time) error {
+	switch {
+	case !published:
+		return roundState("the round is not published")
+	case closed:
+		return roundState("the round is closed already")
+	case now.Before(*closes):
+		return roundState("the deadline has not passed")
+	case missing:
+		return roundState("every question needs its outcome first")
+	}
+	return nil
+}
+
+// botAnswersRefusal refuses an organiser giving a participant's answers who is no bot, or once the round is not open.
+func botAnswersRefusal(bot, open bool) error {
+	switch {
+	case !bot:
+		return roundState("only a bot's answers are given by an organiser")
+	case !open:
+		return roundState("the round is not open for answers")
+	}
+	return nil
+}
+
+// deadlineRefusal refuses a deadline not after now.
+func deadlineRefusal(closes, now time.Time) error {
+	if !closes.After(now) {
+		return roundState("the deadline must be after now")
+	}
+	return nil
 }

@@ -36,16 +36,13 @@ func (a *AdminStore) SetBlitzRoundBestOf(ctx context.Context, slug, edition stri
 		if err != nil {
 			return err
 		}
-		if kind != "knockout" && bestOf != 1 {
-			return ErrBlitzBestOfNotOffered
-		}
 		var agreed bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM blitz_matches WHERE round_id = $1 AND (games > 1 OR proposed_by IS NOT NULL))",
 			roundID).Scan(&agreed); err != nil {
 			return fmt.Errorf("setting round %d's games: %w", roundID, err)
 		}
-		if agreed && bestOf == 1 {
-			return ErrBlitzBestOfAgreed
+		if err := roundBestOfRefusal(kind, agreed, bestOf); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE blitz_rounds SET best_of = $2 WHERE round_id = $1", roundID, bestOf); err != nil {
 			return fmt.Errorf("setting round %d's games: %w", roundID, err)
@@ -72,11 +69,8 @@ func (a *AdminStore) SetBlitzMatchBestOf(ctx context.Context, slug, edition stri
 			FROM blitz_matches m JOIN blitz_rounds r USING (round_id) WHERE m.match_id = $1`, matchID).Scan(&offered, &played); err != nil {
 			return fmt.Errorf("setting match %d's games: %w", matchID, err)
 		}
-		switch {
-		case !offered:
-			return ErrBlitzBestOfNotOffered
-		case played && games == 1:
-			return ErrBlitzBestOfPlayed
+		if err := matchBestOfRefusal(offered, played, games); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE blitz_matches SET games = $2, proposed_by = NULL WHERE match_id = $1", matchID, games); err != nil {
 			return fmt.Errorf("setting match %d's games: %w", matchID, err)
@@ -86,4 +80,27 @@ func (a *AdminStore) SetBlitzMatchBestOf(ctx context.Context, slug, edition stri
 		}
 		return nil
 	})
+}
+
+// roundBestOfRefusal refuses more than one game in a round that is not a knockout, or one game in a round with a
+// match agreed or proposed as best of 3.
+func roundBestOfRefusal(kind string, agreed bool, bestOf int) error {
+	switch {
+	case kind != "knockout" && bestOf != 1:
+		return ErrBlitzBestOfNotOffered
+	case agreed && bestOf == 1:
+		return ErrBlitzBestOfAgreed
+	}
+	return nil
+}
+
+// matchBestOfRefusal refuses best of 3 for a match not offered it, or one game for a match that played a second.
+func matchBestOfRefusal(offered, played bool, games int) error {
+	switch {
+	case !offered:
+		return ErrBlitzBestOfNotOffered
+	case played && games == 1:
+		return ErrBlitzBestOfPlayed
+	}
+	return nil
 }

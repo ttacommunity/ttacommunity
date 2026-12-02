@@ -254,26 +254,7 @@ func (r *RatingsReader) RecentPodiums(ctx context.Context, run int64, played, sh
 	if err != nil {
 		return nil, fmt.Errorf("reading recent podiums: %w", err)
 	}
-	got := []RecentPodium{}
-	for _, slug := range slugs {
-		t, ok := tournaments[slug]
-		if !ok {
-			continue
-		}
-		for _, s := range slices.Backward(t.Seasons) {
-			if len(s.Podium) == 0 {
-				continue
-			}
-			finished := s.Span.Last
-			if s.Span.Games == 0 {
-				finished = s.Podium[0].Finished
-			}
-			got = append(got, RecentPodium{Slug: slug, Name: t.Name, Season: s.Label, SeasonName: t.SeasonName, Finished: finished, Podium: s.Podium})
-			break
-		}
-	}
-	slices.SortStableFunc(got, func(a, b RecentPodium) int { return b.Finished.Compare(a.Finished) })
-	return got[:min(shown, len(got))], nil
+	return latestPodiums(slugs, tournaments, shown), nil
 }
 
 // CatalogueTournament returns a tournament's seasons in order of their first
@@ -297,24 +278,13 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	}
 	got, ids := *t, seasonIDs[slug]
 	got.TopTierWins = []LadderWin{}
-	bySeason := make(map[int64]int, len(ids))
-	byLabel := make(map[string]int, len(ids))
-	for i, id := range ids {
-		bySeason[id], byLabel[got.Seasons[i].Label] = i, i
-	}
 
 	rows, err := r.pool.Query(ctx, `SELECT se.label FROM tournaments se JOIN series t USING (series_id)
 		WHERE t.slug = $1 AND NOT se.in_champions`, slug)
 	if err != nil {
 		return fail("champion seasons", err)
 	}
-	var left string
-	_, err = pgx.ForEachRow(rows, []any{&left}, func() error {
-		if i, ok := byLabel[left]; ok {
-			got.Seasons[i].InChampions = false
-		}
-		return nil
-	})
+	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return fail("champion seasons", err)
 	}
@@ -328,12 +298,9 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err != nil {
 		return fail("stages", err)
 	}
-	var season int64
-	var st CatalogueStage
-	_, err = pgx.ForEachRow(rows, []any{&season, &st.Label, &st.Span.Games, &st.Span.Players, &st.Span.First, &st.Span.Last}, func() error {
-		i := bySeason[season]
-		got.Seasons[i].Stages = append(got.Seasons[i].Stages, st)
-		return nil
+	stages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seasonStage, error) {
+		var s seasonStage
+		return s, row.Scan(&s.season, &s.stage.Label, &s.stage.Span.Games, &s.stage.Span.Players, &s.stage.Span.First, &s.stage.Span.Last)
 	})
 	if err != nil {
 		return fail("stages", err)
@@ -360,13 +327,9 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err != nil {
 		return fail("CGE pages", err)
 	}
-	var label string
-	var link CGELink
-	_, err = pgx.ForEachRow(rows, []any{&label, &link.Tournament, &link.Season}, func() error {
-		if i, ok := byLabel[label]; ok {
-			got.Seasons[i].CGE = append(got.Seasons[i].CGE, link)
-		}
-		return nil
+	links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (labelLink, error) {
+		var l labelLink
+		return l, row.Scan(&l.label, &l.link.Tournament, &l.link.Season)
 	})
 	if err != nil {
 		return fail("CGE pages", err)
@@ -376,22 +339,9 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err != nil {
 		return fail("season notes", err)
 	}
-	var stage, note string
-	_, err = pgx.ForEachRow(rows, []any{&label, &stage, &note}, func() error {
-		i, ok := byLabel[label]
-		if !ok {
-			return nil
-		}
-		if stage == "" {
-			got.Seasons[i].Note = note
-			return nil
-		}
-		for j := range got.Seasons[i].Stages {
-			if got.Seasons[i].Stages[j].Label == stage {
-				got.Seasons[i].Stages[j].Note = note
-			}
-		}
-		return nil
+	notes, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (labelNote, error) {
+		var n labelNote
+		return n, row.Scan(&n.label, &n.stage, &n.note)
 	})
 	if err != nil {
 		return fail("season notes", err)
@@ -404,19 +354,15 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err != nil {
 		return fail("season organisers", err)
 	}
-	var organiser string
-	var organisers []*string
-	_, err = pgx.ForEachRow(rows, []any{&label, &organiser}, func() error {
-		if i, ok := byLabel[label]; ok && organiser != "" {
-			got.Seasons[i].Organiser = organiser
-			organisers = append(organisers, &got.Seasons[i].Organiser)
-		}
-		return nil
+	organisers, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (labelValue, error) {
+		var o labelValue
+		return o, row.Scan(&o.label, &o.value)
 	})
 	if err != nil {
 		return fail("season organisers", err)
 	}
-	if err := r.maskNames(ctx, organisers); err != nil {
+	set := assembleSeasons(got.Seasons, ids, left, stages, links, notes, organisers)
+	if err := r.maskNames(ctx, set); err != nil {
 		return fail("season organisers", err)
 	}
 
@@ -640,15 +586,7 @@ func (r *RatingsReader) seasonsWithPodiums(ctx context.Context, run int64, slugs
 	}
 	_, err = pgx.ForEachRow(rows, []any{&slug, &name, &id, &label}, func() error {
 		t := tournament(slug, name)
-		at := len(t.Seasons)
-		if n, err := strconv.Atoi(leadingNumber.FindString(label)); err == nil {
-			for i, s := range t.Seasons {
-				if m, err := strconv.Atoi(leadingNumber.FindString(s.Label)); err == nil && m > n {
-					at = i
-					break
-				}
-			}
-		}
+		at := seasonSlot(t.Seasons, label)
 		t.Seasons = slices.Insert(t.Seasons, at, newSeason(label, GameSpan{}))
 		ids[slug] = slices.Insert(ids[slug], at, id)
 		return nil
@@ -703,12 +641,7 @@ func (r *RatingsReader) addBrackets(ctx context.Context, slugs []string, got map
 	if err != nil {
 		return fmt.Errorf("reading blitz knockouts: %w", err)
 	}
-	for slug, t := range got {
-		for i := range t.Seasons {
-			s := &t.Seasons[i]
-			s.Bracket = t.Bracket && (s.Span.Games > 0 || knockouts[slug][s.Label])
-		}
-	}
+	markBrackets(got, knockouts)
 	return nil
 }
 
@@ -722,25 +655,6 @@ func newSeason(label string, span GameSpan) CatalogueSeason {
 // replaces any of them.
 // A player with a deleted or banned CGE account is named DeletedPlayer.
 func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []string, got map[string]*CatalogueTournament) error {
-	byLabel := map[string]map[string]int{}
-	byNumber := map[string]map[string]int{}
-	for slug, t := range got {
-		byLabel[slug], byNumber[slug] = map[string]int{}, map[string]int{}
-		for i, s := range t.Seasons {
-			byLabel[slug][s.Label] = i
-			// A league's seasons are numbered; one labelled "2022 (Age A)" is found by its number, a "2023 Play Off" is not.
-			if n := leadingNumber.FindString(s.Label); n != "" && (s.Label == n || strings.HasPrefix(s.Label, n+" (")) {
-				byNumber[slug][n] = i
-			}
-		}
-	}
-	season := func(index map[string]map[string]int, slug, key string) *CatalogueSeason {
-		if i, ok := index[slug][key]; ok {
-			return &got[slug].Seasons[i]
-		}
-		return nil
-	}
-
 	rows, err := r.pool.Query(ctx, `
 		SELECT c.cup, c.season, c.place, p.name, c.final, c.finished, c.source
 		FROM tournament_cup_podiums c JOIN players p USING (player_id)
@@ -748,15 +662,9 @@ func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []strin
 	if err != nil {
 		return fmt.Errorf("reading podiums: %w", err)
 	}
-	var slug, label string
-	var p PodiumPlace
-	cup := map[*CatalogueSeason]bool{}
-	_, err = pgx.ForEachRow(rows, []any{&slug, &label, &p.Place, &p.Name, &p.Final, &p.Finished, &p.Source}, func() error {
-		if s := season(byLabel, slug, label); s != nil {
-			s.Podium = append(s.Podium, p)
-			cup[s] = true
-		}
-		return nil
+	cups, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seasonPodium, error) {
+		var x seasonPodium
+		return x, row.Scan(&x.slug, &x.label, &x.place.Place, &x.place.Name, &x.place.Final, &x.place.Finished, &x.place.Source)
 	})
 	if err != nil {
 		return fmt.Errorf("reading podiums: %w", err)
@@ -778,12 +686,9 @@ func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []strin
 	if err != nil {
 		return fmt.Errorf("reading league podiums: %w", err)
 	}
-	_, err = pgx.ForEachRow(rows, []any{&slug, &label, &p.Place, &p.Name, &p.Source}, func() error {
-		if s := season(byNumber, slug, label); s != nil && !cup[s] {
-			p.Final, p.Finished = "", s.Span.Last
-			s.Podium = append(s.Podium, p)
-		}
-		return nil
+	placements, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seasonPodium, error) {
+		var x seasonPodium
+		return x, row.Scan(&x.slug, &x.label, &x.place.Place, &x.place.Name, &x.place.Source)
 	})
 	if err != nil {
 		return fmt.Errorf("reading league podiums: %w", err)
@@ -796,22 +701,14 @@ func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []strin
 	if err != nil {
 		return fmt.Errorf("reading admin podiums: %w", err)
 	}
-	set := map[*CatalogueSeason]bool{}
-	_, err = pgx.ForEachRow(rows, []any{&slug, &label, &p.Place, &p.Name, &p.Source}, func() error {
-		s := season(byLabel, slug, label)
-		if s == nil {
-			return nil
-		}
-		if !set[s] {
-			s.Podium, set[s] = nil, true
-		}
-		p.Final, p.Finished = "", s.Span.Last
-		s.Podium = append(s.Podium, p)
-		return nil
+	set, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seasonPodium, error) {
+		var x seasonPodium
+		return x, row.Scan(&x.slug, &x.label, &x.place.Place, &x.place.Name, &x.place.Source)
 	})
 	if err != nil {
 		return fmt.Errorf("reading admin podiums: %w", err)
 	}
+	applyPodiums(got, cups, placements, set)
 	var names []*string
 	for _, t := range got {
 		for i := range t.Seasons {
@@ -824,4 +721,178 @@ func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []strin
 		return fmt.Errorf("reading podiums: %w", err)
 	}
 	return nil
+}
+
+// latestPodiums returns, of the tournaments slugs names in order, each one's latest season with a podium, finished
+// on its last game or else its podium's, the latest finished first, shown at most.
+func latestPodiums(slugs []string, tournaments map[string]*CatalogueTournament, shown int) []RecentPodium {
+	got := []RecentPodium{}
+	for _, slug := range slugs {
+		t, ok := tournaments[slug]
+		if !ok {
+			continue
+		}
+		for _, s := range slices.Backward(t.Seasons) {
+			if len(s.Podium) == 0 {
+				continue
+			}
+			finished := s.Span.Last
+			if s.Span.Games == 0 {
+				finished = s.Podium[0].Finished
+			}
+			got = append(got, RecentPodium{Slug: slug, Name: t.Name, Season: s.Label, SeasonName: t.SeasonName, Finished: finished, Podium: s.Podium})
+			break
+		}
+	}
+	slices.SortStableFunc(got, func(a, b RecentPodium) int { return b.Finished.Compare(a.Finished) })
+	return got[:min(shown, len(got))]
+}
+
+// seasonSlot returns where a season with no games, labelled label, goes among seasons: before the first with a
+// higher leading number, or last.
+func seasonSlot(seasons []CatalogueSeason, label string) int {
+	if n, err := strconv.Atoi(leadingNumber.FindString(label)); err == nil {
+		for i, s := range seasons {
+			if m, err := strconv.Atoi(leadingNumber.FindString(s.Label)); err == nil && m > n {
+				return i
+			}
+		}
+	}
+	return len(seasons)
+}
+
+// markBrackets marks each season of a tournament in got shown as a bracket that has one to draw: games, or a
+// knockout knockouts holds for its label.
+func markBrackets(got map[string]*CatalogueTournament, knockouts map[string]map[string]bool) {
+	for slug, t := range got {
+		for i := range t.Seasons {
+			s := &t.Seasons[i]
+			s.Bracket = t.Bracket && (s.Span.Games > 0 || knockouts[slug][s.Label])
+		}
+	}
+}
+
+// seasonPodium is one podium place of a tournament's season, by the season's label (or number, for a league's).
+type seasonPodium struct {
+	slug, label string
+	place       PodiumPlace
+}
+
+// applyPodiums gives the seasons in got their podiums: each cups place on its season; a league's placements by
+// season number (so "2022 (Age A)" is season 2022 and "2023 Play Off" none) where no cup podium is, finished on
+// the season's last game; and a podium set in admin over any other.
+func applyPodiums(got map[string]*CatalogueTournament, cups, placements, set []seasonPodium) {
+	byLabel := map[string]map[string]int{}
+	byNumber := map[string]map[string]int{}
+	for slug, t := range got {
+		byLabel[slug], byNumber[slug] = map[string]int{}, map[string]int{}
+		for i, s := range t.Seasons {
+			byLabel[slug][s.Label] = i
+			if n := leadingNumber.FindString(s.Label); n != "" && (s.Label == n || strings.HasPrefix(s.Label, n+" (")) {
+				byNumber[slug][n] = i
+			}
+		}
+	}
+	season := func(index map[string]map[string]int, slug, key string) *CatalogueSeason {
+		if i, ok := index[slug][key]; ok {
+			return &got[slug].Seasons[i]
+		}
+		return nil
+	}
+	cup := map[*CatalogueSeason]bool{}
+	for _, x := range cups {
+		if s := season(byLabel, x.slug, x.label); s != nil {
+			s.Podium = append(s.Podium, x.place)
+			cup[s] = true
+		}
+	}
+	for _, x := range placements {
+		if s := season(byNumber, x.slug, x.label); s != nil && !cup[s] {
+			x.place.Final, x.place.Finished = "", s.Span.Last
+			s.Podium = append(s.Podium, x.place)
+		}
+	}
+	replaced := map[*CatalogueSeason]bool{}
+	for _, x := range set {
+		s := season(byLabel, x.slug, x.label)
+		if s == nil {
+			continue
+		}
+		if !replaced[s] {
+			s.Podium, replaced[s] = nil, true
+		}
+		x.place.Final, x.place.Finished = "", s.Span.Last
+		s.Podium = append(s.Podium, x.place)
+	}
+}
+
+// seasonStage is a stage and the id of its season.
+type seasonStage struct {
+	season int64
+	stage  CatalogueStage
+}
+
+// labelLink is a CGE page and the label of its season.
+type labelLink struct {
+	label string
+	link  CGELink
+}
+
+// labelNote is a note on a season, or on one of its stages.
+type labelNote struct {
+	label, stage, note string
+}
+
+// labelValue is a value for the season labelled label.
+type labelValue struct {
+	label, value string
+}
+
+// assembleSeasons gives seasons (with ids, in the same order) what was read about them: those left out of the
+// champions, their stages by season id, their CGE pages, their notes and their stages' notes, and their organisers
+// by label (rows for unknown seasons are dropped). It returns the organisers set, for masking.
+func assembleSeasons(seasons []CatalogueSeason, ids []int64, left []string, stages []seasonStage, links []labelLink,
+	notes []labelNote, organisers []labelValue) []*string {
+	bySeason := make(map[int64]int, len(ids))
+	byLabel := make(map[string]int, len(ids))
+	for i, id := range ids {
+		bySeason[id], byLabel[seasons[i].Label] = i, i
+	}
+	for _, l := range left {
+		if i, ok := byLabel[l]; ok {
+			seasons[i].InChampions = false
+		}
+	}
+	for _, st := range stages {
+		i := bySeason[st.season]
+		seasons[i].Stages = append(seasons[i].Stages, st.stage)
+	}
+	for _, l := range links {
+		if i, ok := byLabel[l.label]; ok {
+			seasons[i].CGE = append(seasons[i].CGE, l.link)
+		}
+	}
+	for _, n := range notes {
+		i, ok := byLabel[n.label]
+		if !ok {
+			continue
+		}
+		if n.stage == "" {
+			seasons[i].Note = n.note
+			continue
+		}
+		for j := range seasons[i].Stages {
+			if seasons[i].Stages[j].Label == n.stage {
+				seasons[i].Stages[j].Note = n.note
+			}
+		}
+	}
+	var set []*string
+	for _, o := range organisers {
+		if i, ok := byLabel[o.label]; ok && o.value != "" {
+			seasons[i].Organiser = o.value
+			set = append(set, &seasons[i].Organiser)
+		}
+	}
+	return set
 }

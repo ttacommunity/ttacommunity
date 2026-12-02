@@ -83,7 +83,7 @@ func (s *PlayerStore) NewEmailLink(ctx context.Context, address string, account 
 			address, now.Add(-24*time.Hour)).Scan(&mine, &all); err != nil {
 			return fmt.Errorf("counting links sent: %w", err)
 		}
-		if mine >= linksPerAddress || all >= linksPerDay {
+		if tooManyLinks(mine, all) {
 			return ErrTooManyLinks
 		}
 		if _, err := tx.Exec(ctx, "UPDATE email_links SET expires_at = $2 WHERE address = $1 AND used_at IS NULL AND expires_at > $2", address, now); err != nil {
@@ -134,4 +134,9 @@ func (s *PlayerStore) UseEmailLink(ctx context.Context, linkHash, sessionHash []
 		return autoLink(ctx, tx, *account, id, sessionHash, now)
 	})
 	return out, err
+}
+
+// tooManyLinks reports whether a link may not be sent: the address, or everyone, had their day's links.
+func tooManyLinks(mine, all int) bool {
+	return mine >= linksPerAddress || all >= linksPerDay
 }

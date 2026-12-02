@@ -97,6 +97,98 @@ func (r *RatingsReader) SeasonBracket(ctx context.Context, run int64, slug, seas
 	if err != nil {
 		return fail("bracket", err)
 	}
+	games, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (bracketRow, error) {
+		var b bracketRow
+		return b, row.Scan(&b.stage, &b.group, &b.state, &b.ids, &b.names, &b.places, &b.points, &b.outcomes, &b.hidden)
+	})
+	if err != nil {
+		return fail("bracket", err)
+	}
+	got, ok := bracketFromRows(season, games)
+	if !ok {
+		return SeasonBracket{}, ErrTournamentNotFound
+	}
+	return got, nil
+}
+
+// linkRounds sets each seat's Next to the number of the group its player is in the round after.
+func linkRounds(rounds []BracketRound) {
+	for i := 1; i < len(rounds); i++ {
+		next := map[int]int{}
+		for _, g := range rounds[i].Groups {
+			for _, s := range g.Seats {
+				next[s.Entrant] = g.Number
+			}
+		}
+		for _, g := range rounds[i-1].Groups {
+			for k := range g.Seats {
+				g.Seats[k].Next = next[g.Seats[k].Entrant]
+			}
+		}
+	}
+}
+
+// blitzBracket returns a shown blitz edition's knockout as a bracket, from its published rounds: first its
+// Qualifiers, each player alone in the group of their place in the draw (2k+1 and 2k+2 for match slot k), then each
+// knockout round's matches, as group slot + 1, the winner first once decided (place 1, the loser 2), a best of 3 with
+// each side's points; the third-place match apart, as ThirdPlace. Before the knockout is drawn it has no rounds; an
+// edition not shown is ErrTournamentNotFound.
+func (r *RatingsReader) blitzBracket(ctx context.Context, slug, edition string) (SeasonBracket, error) {
+	ed, err := r.BlitzEdition(ctx, slug, edition)
+	if errors.Is(err, ErrNoBlitzEdition) {
+		return SeasonBracket{}, ErrTournamentNotFound
+	}
+	if err != nil {
+		return SeasonBracket{}, err
+	}
+	return blitzBracketOf(ed, edition), nil
+}
+
+// bestOfPoints returns each side's points from a best-of-3 match's games, a win 1 and a draw ½.
+func bestOfPoints(games []BlitzMatchGame) (a, b *float64) {
+	var pa, pb float64
+	for _, g := range games {
+		switch g.Result {
+		case "a":
+			pa++
+		case "b":
+			pb++
+		case "draw":
+			pa, pb = pa+0.5, pb+0.5
+		}
+	}
+	return &pa, &pb
+}
+
+// valueOr returns what p points to, or 0 for nil.
+func valueOr(p *float64) float64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+// ptrTo returns a pointer to a copy of v.
+func ptrTo(v float64) *float64 { return &v }
+
+// bracketRow is one game of a bracket season as read: its stage and group, its state, and its seats' entrant ids,
+// names, places, points and outcomes, and which are hidden.
+type bracketRow struct {
+	stage, group, state string
+	ids                 []int64
+	names               []string
+	places              []int16
+	points              []*float64
+	outcomes            []*string
+	hidden              []bool
+}
+
+// bracketFromRows draws season's bracket from its games in stage order: each stage a round, each group a box in the
+// state of its least advanced game (games never played aside), each player in it once, named DeletedPlayer when
+// hidden, with the best place, summed points and last outcome of its played games, most points first; groups in
+// order, numbered by the number in their name or their place, players numbered as first seen, and each one's next
+// group. ok is false for a season with no games.
+func bracketFromRows(season string, games []bracketRow) (SeasonBracket, bool) {
 	type seat struct {
 		id      int64
 		name    string
@@ -113,14 +205,9 @@ func (r *RatingsReader) SeasonBracket(ctx context.Context, run int64, slug, seas
 		groups []*group
 	}
 	var rounds []*round
-	var stage, groupName, state string
-	var ids []int64
-	var names []string
-	var places []int16
-	var points []*float64
-	var outcomes []*string
-	var hidden []bool
-	_, err = pgx.ForEachRow(rows, []any{&stage, &groupName, &state, &ids, &names, &places, &points, &outcomes, &hidden}, func() error {
+	for _, row := range games {
+		stage, groupName, state := row.stage, row.group, row.state
+		ids, names, places, points, outcomes, hidden := row.ids, row.names, row.places, row.points, row.outcomes, row.hidden
 		if len(rounds) == 0 || rounds[len(rounds)-1].stage != stage {
 			rounds = append(rounds, &round{stage: stage})
 		}
@@ -158,13 +245,9 @@ func (r *RatingsReader) SeasonBracket(ctx context.Context, run int64, slug, seas
 				s.outcome = *outcomes[k]
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		return fail("bracket", err)
 	}
 	if len(rounds) == 0 {
-		return SeasonBracket{}, ErrTournamentNotFound
+		return SeasonBracket{}, false
 	}
 
 	got := SeasonBracket{Season: season, Rounds: make([]BracketRound, len(rounds))}
@@ -194,39 +277,13 @@ func (r *RatingsReader) SeasonBracket(ctx context.Context, run int64, slug, seas
 		got.Rounds[i] = out
 	}
 	linkRounds(got.Rounds)
-	return got, nil
+	return got, true
 }
 
-// linkRounds sets each seat's Next to the number of the group its player is in the round after.
-func linkRounds(rounds []BracketRound) {
-	for i := 1; i < len(rounds); i++ {
-		next := map[int]int{}
-		for _, g := range rounds[i].Groups {
-			for _, s := range g.Seats {
-				next[s.Entrant] = g.Number
-			}
-		}
-		for _, g := range rounds[i-1].Groups {
-			for k := range g.Seats {
-				g.Seats[k].Next = next[g.Seats[k].Entrant]
-			}
-		}
-	}
-}
-
-// blitzBracket returns a shown blitz edition's knockout as a bracket, from its published rounds: first its
-// Qualifiers, each player alone in the group of their place in the draw (2k+1 and 2k+2 for match slot k), then each
-// knockout round's matches, as group slot + 1, the winner first once decided (place 1, the loser 2), a best of 3 with
-// each side's points; the third-place match apart, as ThirdPlace. Before the knockout is drawn it has no rounds; an
-// edition not shown is ErrTournamentNotFound.
-func (r *RatingsReader) blitzBracket(ctx context.Context, slug, edition string) (SeasonBracket, error) {
-	ed, err := r.BlitzEdition(ctx, slug, edition)
-	if errors.Is(err, ErrNoBlitzEdition) {
-		return SeasonBracket{}, ErrTournamentNotFound
-	}
-	if err != nil {
-		return SeasonBracket{}, err
-	}
+// blitzBracketOf draws a Blitz edition's knockout as a bracket: its qualifiers by seed, then each knockout round's
+// matches by slot, the winner first once decided, a best of three with each side's points, and the third-place
+// match apart. A Swiss round is no part of it.
+func blitzBracketOf(ed BlitzEdition, edition string) SeasonBracket {
 	names := map[int64]string{}
 	for _, e := range ed.Entrants {
 		names[e.ID] = e.Name
@@ -284,32 +341,5 @@ func (r *RatingsReader) blitzBracket(ctx context.Context, slug, edition string) 
 		got.Rounds = append(got.Rounds, out)
 	}
 	linkRounds(got.Rounds)
-	return got, nil
+	return got
 }
-
-// bestOfPoints returns each side's points from a best-of-3 match's games, a win 1 and a draw ½.
-func bestOfPoints(games []BlitzMatchGame) (a, b *float64) {
-	var pa, pb float64
-	for _, g := range games {
-		switch g.Result {
-		case "a":
-			pa++
-		case "b":
-			pb++
-		case "draw":
-			pa, pb = pa+0.5, pb+0.5
-		}
-	}
-	return &pa, &pb
-}
-
-// valueOr returns what p points to, or 0 for nil.
-func valueOr(p *float64) float64 {
-	if p == nil {
-		return 0
-	}
-	return *p
-}
-
-// ptrTo returns a pointer to a copy of v.
-func ptrTo(v float64) *float64 { return &v }

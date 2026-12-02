@@ -72,16 +72,11 @@ func (a *AdminStore) DiscordCommands(ctx context.Context) ([]CommandSettings, er
 
 // SetDiscordCommand saves a command's settings, or returns ErrBadCommandSetting.
 func (a *AdminStore) SetDiscordCommand(ctx context.Context, c CommandSettings) error {
-	var results *int
-	if c.Results != 0 {
-		results = &c.Results
-	}
 	_, err := a.pool.Exec(ctx, `INSERT INTO discord_commands (name, enabled, reply, format, results) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (name) DO UPDATE SET enabled = EXCLUDED.enabled, reply = EXCLUDED.reply, format = EXCLUDED.format, results = EXCLUDED.results`,
-		c.Name, c.On, c.Reply, c.Format, results)
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23514" {
-		return ErrBadCommandSetting
+		c.Name, c.On, c.Reply, c.Format, commandResults(c))
+	if refused := commandRefusal(err); refused != err {
+		return refused
 	}
 	if err != nil {
 		return fmt.Errorf("saving a Discord command's settings: %w", err)
@@ -106,4 +101,22 @@ func (a *AdminStore) RecordCommandsRegistered(ctx context.Context, names []strin
 		return fmt.Errorf("recording the Discord bot's commands: %w", err)
 	}
 	return nil
+}
+
+// commandResults is how many rows a command shows, nil when it is not given.
+func commandResults(c CommandSettings) *int {
+	if c.Results == 0 {
+		return nil
+	}
+	return &c.Results
+}
+
+// commandRefusal turns the database's refusal of a command's settings into ErrBadCommandSetting; any other error is
+// returned as it is.
+func commandRefusal(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23514" {
+		return ErrBadCommandSetting
+	}
+	return err
 }

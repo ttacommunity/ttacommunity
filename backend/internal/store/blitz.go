@@ -310,8 +310,8 @@ func blitzEditionID(ctx context.Context, tx pgx.Tx, slug, edition string) (int64
 // final round has been paired. It returns ErrBadBlitzFormat, ErrBlitzFormatLocked, ErrBlitzThirdPlaceLocked or
 // ErrNoBlitzEdition.
 func (a *AdminStore) SetBlitzFormat(ctx context.Context, slug, edition string, f BlitzFormat) error {
-	if f.SwissRounds < 1 || f.SwissRounds > 30 || !slices.Contains([]int{0, 2, 4, 8, 16, 32}, f.KnockoutSize) {
-		return ErrBadBlitzFormat
+	if err := checkBlitzFormat(f); err != nil {
+		return err
 	}
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, id int64) error {
 		var was BlitzFormat
@@ -324,13 +324,12 @@ func (a *AdminStore) SetBlitzFormat(ctx context.Context, slug, edition string, f
 			id, was.SwissRounds+blitz.KnockoutRounds(was.KnockoutSize)).Scan(&final); err != nil {
 			return fmt.Errorf("setting %s %s's format: %w", slug, edition, err)
 		}
-		switch started, err := knockoutStarted(ctx, tx, id); {
-		case err != nil:
+		started, err := knockoutStarted(ctx, tx, id)
+		if err != nil {
 			return fmt.Errorf("setting %s %s's format: %w", slug, edition, err)
-		case started && (f.SwissRounds != was.SwissRounds || f.KnockoutSize != was.KnockoutSize):
-			return ErrBlitzFormatLocked
-		case final && f.ThirdPlace != was.ThirdPlace:
-			return ErrBlitzThirdPlaceLocked
+		}
+		if err := formatLock(was, f, started, final); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE blitz_editions SET swiss_rounds = $2, knockout_size = $3, third_place = $4 WHERE tournament_id = $1",
 			id, f.SwissRounds, f.KnockoutSize, f.ThirdPlace); err != nil {
@@ -371,19 +370,16 @@ func (a *AdminStore) SetBlitzPoints(ctx context.Context, slug, edition string, s
 // starting ranks an order may only be what fixed them or random; or returns ErrBadBlitzPairing, ErrBlitzRanksFixed
 // or ErrNoBlitzEdition.
 func (a *AdminStore) SetBlitzPairing(ctx context.Context, slug, edition string, p BlitzPairing) error {
-	if !slices.Contains(BlitzFirstMethods, p.First) || !slices.Contains(BlitzLaterMethods, p.Later) ||
-		!slices.Contains(BlitzOrders, p.FirstOrder) || !slices.Contains(BlitzOrders, p.LaterOrder) {
-		return ErrBadBlitzPairing
+	if err := checkBlitzPairing(p); err != nil {
+		return err
 	}
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, id int64) error {
 		var fixedBy string
 		if err := tx.QueryRow(ctx, "SELECT coalesce(ranks_fixed_by, '') FROM blitz_editions WHERE tournament_id = $1", id).Scan(&fixedBy); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("setting %s %s's pairing: %w", slug, edition, err)
 		}
-		for _, o := range []string{p.FirstOrder, p.LaterOrder} {
-			if fixedBy != "" && o != "random" && o != fixedBy {
-				return fmt.Errorf("%w: by %s, when round 1 was paired, so an order is %s or random; delete the edition's rounds to fix them again", ErrBlitzRanksFixed, fixedBy, fixedBy)
-			}
+		if err := pairingClash(p, fixedBy); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE blitz_editions SET pairing_first = $2, pairing_later = $3, pairing_first_order = $4, pairing_later_order = $5
@@ -460,11 +456,8 @@ func entrantMember(ctx context.Context, tx pgx.Tx, e BlitzEntrant) (id int64, na
 // names a member by id or by name; an unknown name makes a member with the entrant's details. A member already in
 // the edition, or twice in the list, is a *BlitzEntrantExistsError naming each; a banned one is ErrMemberBanned.
 func (a *AdminStore) AddBlitzEntrants(ctx context.Context, slug, edition string, entrants []BlitzEntrant) ([]int64, error) {
-	for i := range entrants {
-		entrants[i].Name = strings.TrimSpace(entrants[i].Name)
-		if entrants[i].MemberID <= 0 && entrants[i].Name == "" {
-			return nil, ErrBadBlitzEntrant
-		}
+	if err := cleanEntrants(entrants); err != nil {
+		return nil, err
 	}
 	ids := make([]int64, 0, len(entrants))
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
@@ -582,8 +575,8 @@ func (a *AdminStore) BlitzCandidates(ctx context.Context, slug, edition, q strin
 // for someone with no result and no bye in a published round and ErrBlitzEntrantSkipping for someone skipping the
 // next round.
 func (a *AdminStore) SetBlitzEntrant(ctx context.Context, slug, edition string, id int64, c BlitzEntrantChange) error {
-	if c.Status != nil && !slices.Contains(blitzStatuses, *c.Status) {
-		return ErrBadBlitzStatus
+	if err := checkBlitzStatus(c.Status); err != nil {
+		return err
 	}
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, edID int64) error {
 		if c.Status != nil && *c.Status == "dropped" {
@@ -651,13 +644,11 @@ func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition strin
 			return ErrNoBlitzEntrant
 		}
 		played, err := blitzEntrantPlayed(ctx, tx, edID, id)
-		switch {
-		case err != nil:
+		if err != nil {
 			return err
-		case played:
-			return ErrBlitzEntrantPlayed
-		case knockout:
-			return ErrBlitzEntrantInKnockout
+		}
+		if err := removalRefusal(known, played, knockout); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM blitz_matches m USING blitz_rounds r
@@ -669,4 +660,77 @@ func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition strin
 		}
 		return nil
 	})
+}
+
+// checkBlitzFormat refuses a format of fewer than 1 or more than 30 Swiss rounds, or a knockout of a size not 0
+// (none), 2, 4, 8, 16 or 32.
+func checkBlitzFormat(f BlitzFormat) error {
+	if f.SwissRounds < 1 || f.SwissRounds > 30 || !slices.Contains([]int{0, 2, 4, 8, 16, 32}, f.KnockoutSize) {
+		return ErrBadBlitzFormat
+	}
+	return nil
+}
+
+// formatLock refuses changing was to f: the rounds or knockout size once the knockout started, the third place
+// match once the final is paired.
+func formatLock(was, f BlitzFormat, started, final bool) error {
+	switch {
+	case started && (f.SwissRounds != was.SwissRounds || f.KnockoutSize != was.KnockoutSize):
+		return ErrBlitzFormatLocked
+	case final && f.ThirdPlace != was.ThirdPlace:
+		return ErrBlitzThirdPlaceLocked
+	}
+	return nil
+}
+
+// checkBlitzPairing refuses a pairing with a method or order not offered.
+func checkBlitzPairing(p BlitzPairing) error {
+	if !slices.Contains(BlitzFirstMethods, p.First) || !slices.Contains(BlitzLaterMethods, p.Later) ||
+		!slices.Contains(BlitzOrders, p.FirstOrder) || !slices.Contains(BlitzOrders, p.LaterOrder) {
+		return ErrBadBlitzPairing
+	}
+	return nil
+}
+
+// pairingClash refuses an order other than the one that fixed the starting ranks (fixedBy, "" while unfixed) or
+// random.
+func pairingClash(p BlitzPairing, fixedBy string) error {
+	for _, o := range []string{p.FirstOrder, p.LaterOrder} {
+		if fixedBy != "" && o != "random" && o != fixedBy {
+			return fmt.Errorf("%w: by %s, when round 1 was paired, so an order is %s or random; delete the edition's rounds to fix them again", ErrBlitzRanksFixed, fixedBy, fixedBy)
+		}
+	}
+	return nil
+}
+
+// cleanEntrants trims entrants' names in place and refuses one with neither a member nor a name.
+func cleanEntrants(entrants []BlitzEntrant) error {
+	for i := range entrants {
+		entrants[i].Name = strings.TrimSpace(entrants[i].Name)
+		if entrants[i].MemberID <= 0 && entrants[i].Name == "" {
+			return ErrBadBlitzEntrant
+		}
+	}
+	return nil
+}
+
+// removalRefusal refuses removing an entrant who is unknown, has played, or is in a knockout match, in that order.
+func removalRefusal(known, played, knockout bool) error {
+	switch {
+	case !known:
+		return ErrNoBlitzEntrant
+	case played:
+		return ErrBlitzEntrantPlayed
+	case knockout:
+		return ErrBlitzEntrantInKnockout
+	}
+	return nil
+}
+
+// checkBlitzStatus refuses an entrant status other than active or dropped; nil leaves it unchanged.
+func checkBlitzStatus(status *string) error {
+	if status != nil && !slices.Contains(blitzStatuses, *status) {
+		return ErrBadBlitzStatus
+	}
+	return nil
 }

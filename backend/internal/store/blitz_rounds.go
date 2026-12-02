@@ -160,27 +160,7 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 	if _, err := pgx.ForEachRow(matches, []any{&roundID, &m.ID, &m.A, &m.B, &m.Slot, &m.SeedA, &m.SeedB, &m.ThirdPlace, &m.Result, &m.Ruling, &m.DecidedAt,
 		&m.BestOf, &m.ProposedBy}, func() error {
 		i := slices.IndexFunc(rounds, func(r BlitzRound) bool { return r.ID == roundID })
-		got := BlitzMatch{ID: m.ID, A: m.A, ThirdPlace: m.ThirdPlace, Result: m.Result, Ruling: m.Ruling, BestOf: m.BestOf, Games: games[m.ID]}
-		if got.Games == nil {
-			got.Games = []BlitzMatchGame{}
-		}
-		if m.B != nil {
-			got.B = new(*m.B)
-		}
-		if m.Slot != nil {
-			got.Slot, got.SeedA, got.SeedB = new(*m.Slot), new(*m.SeedA), new(*m.SeedB)
-		}
-		if m.ProposedBy != nil {
-			got.ProposedBy = new(*m.ProposedBy)
-		}
-		if m.DecidedAt != nil {
-			got.DecidedAt = new(*m.DecidedAt)
-		}
-		if len(got.Games) > 0 && got.Games[0].Number == 1 {
-			first := got.Games[0]
-			got.GameID, got.Game, got.ReportedBy, got.Report, got.FlagReason = new(first.GameID), new(first.Game), first.ReportedBy, first.Report, first.FlagReason
-		}
-		rounds[i].Matches = append(rounds[i].Matches, got)
+		rounds[i].Matches = append(rounds[i].Matches, matchWithGames(m, games[m.ID]))
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("reading %s %s's matches: %w", slug, edition, err)
@@ -275,23 +255,6 @@ func checkBlitzMatches(ctx context.Context, tx pgx.Tx, edID, roundID int64, numb
 	if err != nil {
 		return fmt.Errorf("checking a round: %w", err)
 	}
-	who := func(id int64) string {
-		if n, ok := names[id]; ok {
-			return n
-		}
-		return fmt.Sprintf("entrant %d", id)
-	}
-	seen := map[int64]bool{}
-	take := func(id int64) error {
-		if !active[id] {
-			return fmt.Errorf("%w: %s", ErrBadBlitzMatch, who(id))
-		}
-		if seen[id] {
-			return fmt.Errorf("%w: %s twice", ErrBadBlitzMatch, who(id))
-		}
-		seen[id] = true
-		return nil
-	}
 	met := map[[2]int64]bool{}
 	pairs, err := tx.Query(ctx, `
 		SELECT least(entry_a, entry_b), greatest(entry_a, entry_b) FROM blitz_matches m JOIN blitz_rounds r USING (round_id)
@@ -306,36 +269,7 @@ func checkBlitzMatches(ctx context.Context, tx pgx.Tx, edID, roundID int64, numb
 	}); err != nil {
 		return fmt.Errorf("checking a round: %w", err)
 	}
-	for _, m := range matches {
-		if err := take(m.A); err != nil {
-			return err
-		}
-		if knockout && (m.B == nil || m.Slot == nil || m.SeedA == nil || m.SeedB == nil) {
-			return fmt.Errorf("%w: a knockout match needs two players, a slot and their seeds: %s", ErrBadBlitzMatch, who(m.A))
-		}
-		if m.B == nil {
-			continue
-		}
-		if err := take(*m.B); err != nil {
-			return err
-		}
-		if !knockout && met[[2]int64{min(m.A, *m.B), max(m.A, *m.B)}] {
-			return fmt.Errorf("%w: %s and %s", ErrBlitzRepeat, who(m.A), who(*m.B))
-		}
-	}
-	if complete && !knockout {
-		var missing []string
-		for id, on := range active {
-			if on && !seen[id] {
-				missing = append(missing, names[id])
-			}
-		}
-		if len(missing) > 0 {
-			slices.Sort(missing)
-			return fmt.Errorf("%w: %s", ErrBlitzRoundIncomplete, strings.Join(missing, ", "))
-		}
-	}
-	return nil
+	return checkMatches(matches, knockout, complete, names, active, met)
 }
 
 // insertBlitzMatches adds matches to a round and returns them with their ids.
@@ -443,29 +377,16 @@ func (a *AdminStore) SetBlitzRoundMatches(ctx context.Context, slug, edition str
 		if err != nil {
 			return fmt.Errorf("replacing round %d's matches: %w", roundID, err)
 		}
-		given := map[[2]int64]bool{}
-		for _, m := range matches {
-			given[matchKey(m)] = true
-		}
-		kept := map[[2]int64]bool{}
-		for _, m := range decided {
-			if !given[matchKey(m)] {
-				names, _, err := blitzEntrantsOf(ctx, tx, edID, 0)
-				if err != nil {
-					return err
-				}
-				return fmt.Errorf("%w: %s and %s", ErrBlitzMatchDecided, names[m.A], names[*m.B])
+		fresh, lost := freshMatches(matches, decided)
+		if lost != nil {
+			names, _, err := blitzEntrantsOf(ctx, tx, edID, 0)
+			if err != nil {
+				return err
 			}
-			kept[matchKey(m)] = true
+			return fmt.Errorf("%w: %s and %s", ErrBlitzMatchDecided, names[lost.A], names[*lost.B])
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM blitz_matches WHERE round_id = $1 AND result IS NULL", roundID); err != nil {
 			return fmt.Errorf("replacing round %d's matches: %w", roundID, err)
-		}
-		var fresh []BlitzMatch
-		for _, m := range matches {
-			if !kept[matchKey(m)] {
-				fresh = append(fresh, m)
-			}
 		}
 		_, err = insertBlitzMatches(ctx, tx, roundID, fresh)
 		return err
@@ -598,31 +519,22 @@ func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition strin
 		if kind != "knockout" {
 			return ErrBlitzNotKnockout
 		}
-		var entryA int64
-		var entryB *int64
-		var result *string
-		var played bool
+		var m replaceable
 		err = tx.QueryRow(ctx, `SELECT entry_a, entry_b, result, EXISTS (SELECT 1 FROM blitz_match_games g WHERE g.match_id = m.match_id)
 			FROM blitz_matches m WHERE match_id = $1 AND round_id = $2 FOR UPDATE OF m`,
-			matchID, roundID).Scan(&entryA, &entryB, &result, &played)
+			matchID, roundID).Scan(&m.a, &m.b, &m.result, &m.played)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoBlitzMatch
 		}
 		if err != nil {
 			return fmt.Errorf("replacing a player of match %d: %w", matchID, err)
 		}
-		if result != nil || played {
-			return ErrBlitzMatchDecided
-		}
-		if out != entryA && (entryB == nil || out != *entryB) {
-			return fmt.Errorf("%w: the player replaced is not in the match", ErrBadBlitzMatch)
-		}
 		var outStatus string
 		if err := tx.QueryRow(ctx, "SELECT status FROM blitz_entries WHERE entry_id = $1", out).Scan(&outStatus); err != nil {
 			return fmt.Errorf("replacing a player of match %d: %w", matchID, err)
 		}
-		if outStatus != "dropped" {
-			return ErrBlitzNotDropped
+		if err := replacementRefusal(m, out, outStatus); err != nil {
+			return err
 		}
 		var name string
 		var takes bool
@@ -647,4 +559,128 @@ func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition strin
 		}
 		return nil
 	})
+}
+
+// matchWithGames returns the match read as m with its games, the first game also as the match's own GameID, Game and
+// report, every pointer its own copy (m's are reused for the next row).
+func matchWithGames(m BlitzMatch, games []BlitzMatchGame) BlitzMatch {
+	got := BlitzMatch{ID: m.ID, A: m.A, ThirdPlace: m.ThirdPlace, Result: m.Result, Ruling: m.Ruling, BestOf: m.BestOf, Games: games}
+	if got.Games == nil {
+		got.Games = []BlitzMatchGame{}
+	}
+	if m.B != nil {
+		got.B = new(*m.B)
+	}
+	if m.Slot != nil {
+		got.Slot, got.SeedA, got.SeedB = new(*m.Slot), new(*m.SeedA), new(*m.SeedB)
+	}
+	if m.ProposedBy != nil {
+		got.ProposedBy = new(*m.ProposedBy)
+	}
+	if m.DecidedAt != nil {
+		got.DecidedAt = new(*m.DecidedAt)
+	}
+	if len(got.Games) > 0 && got.Games[0].Number == 1 {
+		first := got.Games[0]
+		got.GameID, got.Game, got.ReportedBy, got.Report, got.FlagReason = new(first.GameID), new(first.Game), first.ReportedBy, first.Report, first.FlagReason
+	}
+	return got
+}
+
+// checkMatches refuses matches that name anyone but an entrant who plays the round (plays), or one twice; a
+// Swiss round's pair that met in another round (met, by lower id first) and, when complete, a player left out; a
+// knockout match without two players, a slot and both seeds. names names entrants in the errors.
+func checkMatches(matches []BlitzMatch, knockout, complete bool, names map[int64]string, plays map[int64]bool, met map[[2]int64]bool) error {
+	who := func(id int64) string {
+		if n, ok := names[id]; ok {
+			return n
+		}
+		return fmt.Sprintf("entrant %d", id)
+	}
+	seen := map[int64]bool{}
+	take := func(id int64) error {
+		if !plays[id] {
+			return fmt.Errorf("%w: %s", ErrBadBlitzMatch, who(id))
+		}
+		if seen[id] {
+			return fmt.Errorf("%w: %s twice", ErrBadBlitzMatch, who(id))
+		}
+		seen[id] = true
+		return nil
+	}
+	for _, m := range matches {
+		if err := take(m.A); err != nil {
+			return err
+		}
+		if knockout && (m.B == nil || m.Slot == nil || m.SeedA == nil || m.SeedB == nil) {
+			return fmt.Errorf("%w: a knockout match needs two players, a slot and their seeds: %s", ErrBadBlitzMatch, who(m.A))
+		}
+		if m.B == nil {
+			continue
+		}
+		if err := take(*m.B); err != nil {
+			return err
+		}
+		if !knockout && met[[2]int64{min(m.A, *m.B), max(m.A, *m.B)}] {
+			return fmt.Errorf("%w: %s and %s", ErrBlitzRepeat, who(m.A), who(*m.B))
+		}
+	}
+	if complete && !knockout {
+		var missing []string
+		for id, on := range plays {
+			if on && !seen[id] {
+				missing = append(missing, names[id])
+			}
+		}
+		if len(missing) > 0 {
+			slices.Sort(missing)
+			return fmt.Errorf("%w: %s", ErrBlitzRoundIncomplete, strings.Join(missing, ", "))
+		}
+	}
+	return nil
+}
+
+// freshMatches returns the matches given that are not already decided, to add; and a decided match the given
+// matches leave out (nil when they keep every one), which may not be replaced.
+func freshMatches(given, decided []BlitzMatch) (fresh []BlitzMatch, lost *BlitzMatch) {
+	asked := map[[2]int64]bool{}
+	for _, m := range given {
+		asked[matchKey(m)] = true
+	}
+	kept := map[[2]int64]bool{}
+	for i, m := range decided {
+		if !asked[matchKey(m)] {
+			return nil, &decided[i]
+		}
+		kept[matchKey(m)] = true
+	}
+	for _, m := range given {
+		if !kept[matchKey(m)] {
+			fresh = append(fresh, m)
+		}
+	}
+	return fresh, nil
+}
+
+// replaceable is a knockout match a dropped player may be replaced in: its sides, result and whether it has a game.
+type replaceable struct {
+	a      int64
+	b      *int64
+	result *string
+	played bool
+}
+
+// replacementRefusal refuses replacing out in m when m has a result or a game, out is not in it, or out (whose
+// entry is outStatus) has not dropped.
+func replacementRefusal(m replaceable, out int64, outStatus string) error {
+	if m.result != nil || m.played {
+		return ErrBlitzMatchDecided
+	}
+	if out != m.a && (m.b == nil || out != *m.b) {
+		return fmt.Errorf("%w: the player replaced is not in the match", ErrBadBlitzMatch)
+	}
+	if outStatus != "dropped" {
+		return ErrBlitzNotDropped
+	}
+	return nil
 }

@@ -138,36 +138,7 @@ func (a *AdminStore) SetCommunityEdition(ctx context.Context, slug string, c Com
 		return fmt.Errorf("reading edition %s: %w", slug, err)
 	}
 
-	if c.Name != nil {
-		current.Name = *c.Name
-	}
-	if c.Title != nil {
-		current.Title = *c.Title
-	}
-	if c.ShortName != nil {
-		current.ShortName = *c.ShortName
-	}
-	if c.Badge != nil {
-		current.Badge = *c.Badge
-	}
-	if c.Maintainer != nil {
-		current.Maintainer = *c.Maintainer
-	}
-	if c.MaintainerNote != nil {
-		current.MaintainerNote = *c.MaintainerNote
-	}
-	if c.Year != nil {
-		current.Year = *c.Year
-	}
-	if c.CountingEvents != nil {
-		current.CountingEvents = *c.CountingEvents
-	}
-	if c.Visible != nil {
-		current.Visible = *c.Visible
-	}
-	if c.SortOrder != nil {
-		current.SortOrder = *c.SortOrder
-	}
+	current = applyEditionChange(current, c)
 
 	_, err = a.pool.Exec(ctx, `
 		UPDATE community_editions
@@ -184,16 +155,11 @@ func (a *AdminStore) SetCommunityEdition(ctx context.Context, slug string, c Com
 
 // CreateCommunityEdition creates a new edition in admin.
 func (a *AdminStore) CreateCommunityEdition(ctx context.Context, e CommunityEdition) error {
-	if strings.TrimSpace(e.Slug) == "" {
-		return errors.New("edition slug is required")
+	e, err := checkNewEdition(e)
+	if err != nil {
+		return err
 	}
-	if strings.TrimSpace(e.Name) == "" {
-		return errors.New("edition name is required")
-	}
-	if e.CountingEvents <= 0 {
-		e.CountingEvents = 8
-	}
-	_, err := a.pool.Exec(ctx, `
+	_, err = a.pool.Exec(ctx, `
 		INSERT INTO community_editions (slug, name, title, short_name, badge, maintainer, maintainer_note, year, counting_events, visible, sort_order)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		e.Slug, e.Name, e.Title, e.ShortName, e.Badge, e.Maintainer, e.MaintainerNote, e.Year, e.CountingEvents, e.Visible, e.SortOrder)
@@ -222,22 +188,12 @@ func (r *RatingsReader) CommunityLeaderboardLayout(ctx context.Context, run int6
 		return layout, fmt.Errorf("reading edition config %s: %w", slug, err)
 	}
 
-	layout.CountingEvents = ed.CountingEvents
-	layout.Info = CommunityEditionInfo{
-		ID:             ed.Slug,
-		Name:           ed.Name,
-		Title:          ed.Title,
-		Short:          ed.ShortName,
-		Badge:          ed.Badge,
-		Year:           ed.Year,
-		Maintainer:     ed.Maintainer,
-		MaintainerNote: ed.MaintainerNote,
-	}
-	if layout.Info.WC, layout.Info.WCDesc, err = r.editionChampion(ctx, run, ed.Year); err != nil {
+	wc, wcDesc, err := r.editionChampion(ctx, run, ed.Year)
+	if err != nil {
 		return layout, fmt.Errorf("reading edition %s's champion: %w", ed.Slug, err)
 	}
 
-	// 1. The events its rows have points in, each with the most its points table gives.
+	// The events its rows have points in, and the points tables that give each its maximum.
 	rows, err := r.pool.Query(ctx, "SELECT DISTINCT event FROM community_scores WHERE edition = $1", ed.Slug)
 	if err != nil {
 		return layout, fmt.Errorf("reading events for edition %s: %w", ed.Slug, err)
@@ -257,12 +213,34 @@ func (r *RatingsReader) CommunityLeaderboardLayout(ctx context.Context, run int6
 	if err != nil {
 		return layout, fmt.Errorf("reading the points tables: %w", err)
 	}
+	return editionLayout(ed, wc, wcDesc, presentEvents, tables), nil
+}
+
+// editionLayout lays out edition ed: its info with champion wc (described wcDesc), a column for each of events in
+// the sheet's order under its category, with the most its points table in tables gives in ed's year, and a
+// summary per tournament summing its columns' maxima (none when one column has none).
+func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tables []pointsTable) CommunityEditionLayout {
+	var layout CommunityEditionLayout
+	presentEvents := slices.Clone(events)
+	layout.CountingEvents = ed.CountingEvents
+	layout.Info = CommunityEditionInfo{
+		ID:             ed.Slug,
+		Name:           ed.Name,
+		Title:          ed.Title,
+		Short:          ed.ShortName,
+		Badge:          ed.Badge,
+		Year:           ed.Year,
+		Maintainer:     ed.Maintainer,
+		MaintainerNote: ed.MaintainerNote,
+	}
+	layout.Info.WC, layout.Info.WCDesc = wc, wcDesc
+
 	eventMax := map[string]*int{}
 	for _, ev := range presentEvents {
 		eventMax[ev] = eventMaximum(ev, ed.Year, tables)
 	}
 
-	// 2. Order events by the canonical sheet order:
+	// Order events by the canonical sheet order:
 	columnsOrder := []string{"wrld", "ic", "im", "rl", "wmbl", "aus", "surv", "snail", "sl", "ml", "eif", "qd", "ldrb"}
 	sheetColRank := func(code string) (int, int, string) {
 		kind, rest, _ := strings.Cut(code, "_")
@@ -288,7 +266,7 @@ func (r *RatingsReader) CommunityLeaderboardLayout(ctx context.Context, run int6
 
 	layout.SheetOrder = presentEvents
 
-	// 3. Assemble Categories and Columns
+	// Assemble Categories and Columns
 	categoryBuilders := []struct {
 		category   string
 		badgeClass string
@@ -414,7 +392,7 @@ func (r *RatingsReader) CommunityLeaderboardLayout(ctx context.Context, run int6
 		}
 	}
 
-	// 4. Build Summary list (Standard View)
+	// Build Summary list (Standard View)
 	summaryGroups := []struct {
 		id         string
 		name       string
@@ -471,7 +449,7 @@ func (r *RatingsReader) CommunityLeaderboardLayout(ctx context.Context, run int6
 		}
 	}
 
-	return layout, nil
+	return layout
 }
 
 // editionChampion returns the World Champion reigning in year and what they are: the run's latest gold up to
@@ -583,4 +561,54 @@ func seasonsDesc(cols []string) string {
 		return fmt.Sprintf("Season %d", nums[0])
 	}
 	return fmt.Sprintf("Sum of %d seasons, %d–%d", len(nums), nums[0], nums[len(nums)-1])
+}
+
+// applyEditionChange returns current with the fields c gives changed.
+func applyEditionChange(current CommunityEdition, c CommunityEditionChange) CommunityEdition {
+	if c.Name != nil {
+		current.Name = *c.Name
+	}
+	if c.Title != nil {
+		current.Title = *c.Title
+	}
+	if c.ShortName != nil {
+		current.ShortName = *c.ShortName
+	}
+	if c.Badge != nil {
+		current.Badge = *c.Badge
+	}
+	if c.Maintainer != nil {
+		current.Maintainer = *c.Maintainer
+	}
+	if c.MaintainerNote != nil {
+		current.MaintainerNote = *c.MaintainerNote
+	}
+	if c.Year != nil {
+		current.Year = *c.Year
+	}
+	if c.CountingEvents != nil {
+		current.CountingEvents = *c.CountingEvents
+	}
+	if c.Visible != nil {
+		current.Visible = *c.Visible
+	}
+	if c.SortOrder != nil {
+		current.SortOrder = *c.SortOrder
+	}
+	return current
+}
+
+// checkNewEdition returns e ready to create, counting 8 events when it gives none, or an error for a missing slug
+// or name.
+func checkNewEdition(e CommunityEdition) (CommunityEdition, error) {
+	if strings.TrimSpace(e.Slug) == "" {
+		return e, errors.New("edition slug is required")
+	}
+	if strings.TrimSpace(e.Name) == "" {
+		return e, errors.New("edition name is required")
+	}
+	if e.CountingEvents <= 0 {
+		e.CountingEvents = 8
+	}
+	return e, nil
 }

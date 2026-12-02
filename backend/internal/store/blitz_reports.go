@@ -114,17 +114,10 @@ func (s *PlayerStore) ReportBlitzGame(ctx context.Context, tokenHash []byte, slu
 
 // reportBlitzGame records a player's report through report_blitz_game on q, returning ReportBlitzGame's errors.
 func reportBlitzGame(ctx context.Context, q conn, tokenHash []byte, slug, edition string, matchID int64, number int, g BlitzGame, now time.Time) error {
-	if strings.TrimSpace(g.ShareCode) == "" {
-		return ErrBlitzShareCodeNeeded
+	if err := checkReport(&g); err != nil {
+		return err
 	}
-	if !validBlitzGame(&g) {
-		return ErrBadBlitzGame
-	}
-	result, a, b, placeA, placeB := blitzOutcome(g)
-	sides, err := json.Marshal([]map[string]any{
-		{"outcome": a.Outcome, "culture": a.Culture, "place": placeA, "position": a.Turn - 1},
-		{"outcome": b.Outcome, "culture": b.Culture, "place": placeB, "position": b.Turn - 1},
-	})
+	result, sides, err := reportSides(g)
 	if err != nil {
 		return fmt.Errorf("reporting a game: %w", err)
 	}
@@ -147,8 +140,8 @@ func (s *PlayerStore) ConfirmBlitzResult(ctx context.Context, tokenHash []byte, 
 // whose session hashes to tokenHash, at now: players can no longer change it, and an organiser resolves it. It returns
 // ErrBadBlitzFlag, ErrNoBlitzGame, or ReportBlitzGame's errors for the session and match.
 func (s *PlayerStore) FlagBlitzResult(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, number int, reason string, now time.Time) error {
-	if strings.TrimSpace(reason) == "" {
-		return ErrBadBlitzFlag
+	if err := checkFlag(reason); err != nil {
+		return err
 	}
 	return s.answerBlitzReport(ctx, tokenHash, slug, edition, matchID, number, "flagged", reason, now)
 }
@@ -196,4 +189,35 @@ func (a *AdminStore) KeepBlitzReport(ctx context.Context, slug, edition string, 
 		}
 		return nil
 	})
+}
+
+// checkReport refuses a reported game without a share code (ErrBlitzShareCodeNeeded) or not a valid game
+// (ErrBadBlitzGame); it tidies g as validBlitzGame does.
+func checkReport(g *BlitzGame) error {
+	if strings.TrimSpace(g.ShareCode) == "" {
+		return ErrBlitzShareCodeNeeded
+	}
+	if !validBlitzGame(g) {
+		return ErrBadBlitzGame
+	}
+	return nil
+}
+
+// reportSides is a reported game's result and its two sides as JSON for report_blitz_game: each side's outcome,
+// culture, place and starting position, counted from 0.
+func reportSides(g BlitzGame) (string, []byte, error) {
+	result, a, b, placeA, placeB := blitzOutcome(g)
+	sides, err := json.Marshal([]map[string]any{
+		{"outcome": a.Outcome, "culture": a.Culture, "place": placeA, "position": a.Turn - 1},
+		{"outcome": b.Outcome, "culture": b.Culture, "place": placeB, "position": b.Turn - 1},
+	})
+	return result, sides, err
+}
+
+// checkFlag refuses a flag that says nothing.
+func checkFlag(reason string) error {
+	if strings.TrimSpace(reason) == "" {
+		return ErrBadBlitzFlag
+	}
+	return nil
 }

@@ -34,3 +34,20 @@ func TestBotAnswerFollowsItsRule(t *testing.T) {
 		})
 	}
 }
+
+func TestAddQuestionChoice(t *testing.T) {
+	var qs []NostradamusQuestion
+	for _, r := range []struct {
+		q NostradamusQuestion
+		c NostradamusChoice
+	}{
+		{NostradamusQuestion{ID: 1, Kind: "pick"}, NostradamusChoice{Label: "Ann", Seed: 1}},
+		{NostradamusQuestion{ID: 1, Kind: "pick"}, NostradamusChoice{Label: "Bob", Seed: 2}},
+		{NostradamusQuestion{ID: 2, Kind: "set"}, NostradamusChoice{Label: "Cy"}},
+	} {
+		qs = addQuestionChoice(qs, r.q, r.c)
+	}
+	if len(qs) != 2 || len(qs[0].Choices) != 2 || qs[0].Choices[1].Label != "Bob" || len(qs[1].Choices) != 1 || qs[1].Kind != "set" {
+		t.Errorf("questions = %+v, want question 1 with Ann and Bob, question 2 with Cy", qs)
+	}
+}

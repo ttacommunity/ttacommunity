@@ -169,9 +169,8 @@ func (a *AdminStore) recordDeliveries(ctx context.Context, deliveries []delivery
 		if d.err == nil {
 			_, err = a.pool.Exec(ctx, "UPDATE notification_endpoints SET last_sent_at = $2, last_error = NULL, last_error_at = NULL WHERE endpoint_id = $1", d.endpoint, now)
 		} else {
-			msg := []rune(d.err.Error())
 			_, err = a.pool.Exec(ctx, "UPDATE notification_endpoints SET last_error = $2, last_error_at = $3 WHERE endpoint_id = $1",
-				d.endpoint, string(msg[:min(len(msg), maxFeedError)]), now)
+				d.endpoint, deliveryError(d.err), now)
 		}
 		if err != nil {
 			return fmt.Errorf("recording how a notification went: %w", err)
@@ -356,7 +355,7 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 		// A repeat of a notification in this batch tells nothing more, being read from the same data.
 		seen := map[string]bool{}
 		for _, d := range all {
-			key := fmt.Sprint(d.n.Kind, d.ref, d.n.ForEndpoint)
+			key := dueKey(d.n, d.ref)
 			if seen[key] {
 				if _, err := tx.Exec(ctx, "DELETE FROM notification_outbox WHERE notification_id = $1", d.n.ID); err != nil {
 					return fmt.Errorf("deleting a repeated notification: %w", err)
@@ -364,38 +363,21 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 				continue
 			}
 			seen[key] = true
-			failed, putOff := false, true
-			for _, e := range endpoints {
-				if !d.open || e.Paused || !e.takes(d.n) || slices.Contains(d.sentTo, e.ID) {
-					continue
-				}
-				sendErr := send(ctx, d.n, e)
-				deliveries = append(deliveries, delivery{e.ID, sendErr})
-				if sendErr != nil {
-					failed = true
-					putOff = putOff && errors.Is(sendErr, ErrPutOff)
-					continue
-				}
-				d.sentTo = append(d.sentTo, e.ID)
-			}
+			var pass []delivery
+			var failed, putOff bool
+			d.sentTo, pass, failed, putOff = deliver(ctx, d.n, d.open, d.sentTo, endpoints, send)
+			deliveries = append(deliveries, pass...)
 			attempts := d.attempts + 1
-			if failed && putOff {
-				done.Failed++
+			tallyPass(&done, failed, putOff, d.open, len(d.sentTo), attempts)
+			fate := fateOf(failed, putOff, attempts)
+			if fate == fatePutOff {
 				if _, err := tx.Exec(ctx, "UPDATE notification_outbox SET next_at = $2, sent_to = $3 WHERE notification_id = $1",
 					d.n.ID, now.Add(NotificationPutOff), d.sentTo); err != nil {
 					return fmt.Errorf("putting a notification off: %w", err)
 				}
 				continue
 			}
-			if failed {
-				done.Failed++
-			} else if d.open && len(d.sentTo) > 0 {
-				done.Sent++
-			}
-			if failed && attempts >= MaxNotificationAttempts {
-				done.GaveUp++
-			}
-			if !failed || attempts >= MaxNotificationAttempts {
+			if fate == fateDone {
 				if !failed && d.open && d.n.Kind == "blitz_round" && len(d.sentTo) > 0 {
 					if err := keepRoundPost(ctx, tx, d.n.ID); err != nil {
 						return err
@@ -420,4 +402,75 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 		return NotificationsSent{}, err
 	}
 	return done, a.recordDeliveries(ctx, deliveries, now)
+}
+
+// dueKey tells a notification from its twins: the same kind, about the same thing, for the same endpoint.
+func dueKey(n Notification, ref int64) string {
+	return fmt.Sprint(n.Kind, ref, n.ForEndpoint)
+}
+
+// deliver sends n, while open, to each endpoint not paused that takes it and is not in sentTo. It returns sentTo
+// with the endpoints it reached, each delivery, whether any failed, and whether every failure was ErrPutOff.
+func deliver(ctx context.Context, n Notification, open bool, sentTo []int64, endpoints []NotificationEndpoint,
+	send func(context.Context, Notification, NotificationEndpoint) error) ([]int64, []delivery, bool, bool) {
+	var deliveries []delivery
+	failed, putOff := false, true
+	for _, e := range endpoints {
+		if !open || e.Paused || !e.takes(n) || slices.Contains(sentTo, e.ID) {
+			continue
+		}
+		sendErr := send(ctx, n, e)
+		deliveries = append(deliveries, delivery{e.ID, sendErr})
+		if sendErr != nil {
+			failed = true
+			putOff = putOff && errors.Is(sendErr, ErrPutOff)
+			continue
+		}
+		sentTo = append(sentTo, e.ID)
+	}
+	return sentTo, deliveries, failed, putOff
+}
+
+// dueFate is what becomes of a notification after a pass.
+type dueFate int
+
+const (
+	// fatePutOff tries it again after NotificationPutOff, its attempts unchanged.
+	fatePutOff dueFate = iota
+	// fateRetry tries it again after notificationRetry.
+	fateRetry
+	// fateDone takes it out of the outbox: sent, or given up.
+	fateDone
+)
+
+// fateOf decides a notification's fate after attempt attempts: put off when every failure was, done when nothing
+// failed or it has run out of attempts, else tried again.
+func fateOf(failed, putOff bool, attempts int) dueFate {
+	switch {
+	case failed && putOff:
+		return fatePutOff
+	case !failed || attempts >= MaxNotificationAttempts:
+		return fateDone
+	}
+	return fateRetry
+}
+
+// tallyPass counts a pass in done: a failure, a notification sent (open, to at least one endpoint), or given up (a
+// failure, not put off, on its last attempt).
+func tallyPass(done *NotificationsSent, failed, putOff, open bool, sent, attempts int) {
+	switch {
+	case failed:
+		done.Failed++
+	case open && sent > 0:
+		done.Sent++
+	}
+	if failed && !putOff && attempts >= MaxNotificationAttempts {
+		done.GaveUp++
+	}
+}
+
+// deliveryError is a failed delivery's error as an endpoint keeps it, cut to maxFeedError characters.
+func deliveryError(err error) string {
+	msg := []rune(err.Error())
+	return string(msg[:min(len(msg), maxFeedError)])
 }

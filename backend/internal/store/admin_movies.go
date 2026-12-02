@@ -107,9 +107,9 @@ func (a *AdminStore) AdminMovies(ctx context.Context) (AdminMoviesState, error) 
 
 // AddMovieChannel stores a new YouTube creator channel, optionally linked to a player by name.
 func (a *AdminStore) AddMovieChannel(ctx context.Context, channelID, name string, player *string, includeAll bool, now time.Time) (AdminVideoChannel, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return AdminVideoChannel{}, errors.New("creator name is required")
+	name, err := cleanChannelName(name)
+	if err != nil {
+		return AdminVideoChannel{}, err
 	}
 	tx, err := a.pool.Begin(ctx)
 	if err != nil {
@@ -127,11 +127,10 @@ func (a *AdminStore) AddMovieChannel(ctx context.Context, channelID, name string
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING channel_id, name, include_all, created_at`,
 		channelID, name, playerID, includeAll, now).Scan(&ch.ChannelID, &ch.Name, &ch.IncludeAll, &ch.CreatedAt)
+	if refused := channelRefusal(err); refused != err {
+		return AdminVideoChannel{}, refused
+	}
 	if err != nil {
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == "23505" {
-			return AdminVideoChannel{}, ErrChannelExists
-		}
 		return AdminVideoChannel{}, fmt.Errorf("adding video channel: %w", err)
 	}
 	ch.Player = resolvedName
@@ -148,19 +147,15 @@ func (a *AdminStore) UpdateMovieChannel(ctx context.Context, channelID string, n
 
 	var playerID *int64
 	updatePlayer := clearPlayer || player != nil
-	if player != nil && strings.TrimSpace(*player) != "" {
+	if _, ok := askedPlayer(player); ok {
 		playerID, _, err = resolveOptionalPlayer(ctx, tx, player)
 		if err != nil {
 			return err
 		}
 	}
-	var trimmedName *string
-	if name != nil {
-		t := strings.TrimSpace(*name)
-		if t == "" {
-			return errors.New("creator name cannot be empty")
-		}
-		trimmedName = &t
+	trimmedName, err := channelNameChange(name)
+	if err != nil {
+		return err
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE video_channels
@@ -204,12 +199,13 @@ func (a *AdminStore) SetMovieVideoOverride(ctx context.Context, videoID string, 
 }
 
 func resolveOptionalPlayer(ctx context.Context, tx pgx.Tx, player *string) (*int64, *string, error) {
-	if player == nil || strings.TrimSpace(*player) == "" {
+	asked, ok := askedPlayer(player)
+	if !ok {
 		return nil, nil, nil
 	}
 	var id int64
 	var name string
-	err := tx.QueryRow(ctx, "SELECT player_id, name FROM players WHERE lower(name) = lower($1)", strings.TrimSpace(*player)).Scan(&id, &name)
+	err := tx.QueryRow(ctx, "SELECT player_id, name FROM players WHERE lower(name) = lower($1)", asked).Scan(&id, &name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, ErrNoPlayerName
 	}
@@ -217,4 +213,44 @@ func resolveOptionalPlayer(ctx context.Context, tx pgx.Tx, player *string) (*int
 		return nil, nil, fmt.Errorf("looking up player: %w", err)
 	}
 	return &id, &name, nil
+}
+
+// cleanChannelName returns a new channel's creator name trimmed, refusing an empty one.
+func cleanChannelName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", errors.New("creator name is required")
+	}
+	return name, nil
+}
+
+// channelNameChange returns a channel's new creator name trimmed, nil when name is nil (no change), refusing an
+// empty one.
+func channelNameChange(name *string) (*string, error) {
+	if name == nil {
+		return nil, nil
+	}
+	t := strings.TrimSpace(*name)
+	if t == "" {
+		return nil, errors.New("creator name cannot be empty")
+	}
+	return &t, nil
+}
+
+// askedPlayer is the player a channel is given, trimmed, and whether one is: nil or blank gives none.
+func askedPlayer(player *string) (string, bool) {
+	if player == nil || strings.TrimSpace(*player) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(*player), true
+}
+
+// channelRefusal turns the database's refusal of a channel already added into ErrChannelExists; any other error is
+// returned as it is.
+func channelRefusal(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return ErrChannelExists
+	}
+	return err
 }

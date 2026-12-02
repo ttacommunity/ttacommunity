@@ -51,28 +51,13 @@ func PlanCGEExtract(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extrac
 	if err != nil {
 		return CGEPlan{}, fmt.Errorf("reading the CGE tournaments run on this site: %w", err)
 	}
-	for _, g := range cgeextract.Games(x.Seats) {
-		if slices.Contains(here, g.TournamentID) {
-			plan.RunHere++
-			continue
-		}
-		plan.Games = append(plan.Games, g)
-	}
+	plan.Games, plan.RunHere = splitRunHere(cgeextract.Games(x.Seats), here)
 	if err := completeGames(ctx, pool, x, &plan); err != nil {
 		return CGEPlan{}, fmt.Errorf("completing the games the delivery holds some seats of: %w", err)
 	}
-	addName := func(name string, account int) {
-		k := strings.ToLower(name)
-		for _, a := range plan.Names[k] {
-			if a == account {
-				return
-			}
-		}
-		plan.Names[k] = append(plan.Names[k], account)
-	}
 	for _, s := range x.Seats {
 		if s.PlayerID != 0 {
-			addName(s.PlayerName, s.PlayerID)
+			addName(plan.Names, s.PlayerName, s.PlayerID)
 		}
 	}
 	rows, err = pool.Query(ctx, `
@@ -87,7 +72,7 @@ func PlanCGEExtract(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extrac
 		if err := rows.Scan(&name, &account); err != nil {
 			return CGEPlan{}, fmt.Errorf("reading the names accounts played under: %w", err)
 		}
-		addName(name, account)
+		addName(plan.Names, name, account)
 	}
 	if err := rows.Err(); err != nil {
 		return CGEPlan{}, fmt.Errorf("reading the names accounts played under: %w", err)
@@ -124,23 +109,19 @@ func PlanCGEExtract(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extrac
 	if err != nil {
 		return CGEPlan{}, fmt.Errorf("reading our games: %w", err)
 	}
-	var ours []cgeextract.OurGame
+	var seats []ourSeatRow
 	for rows.Next() {
-		var g cgeextract.OurGame
-		var s cgeextract.OurSeat
-		if err := rows.Scan(&g.ID, &g.Session, &g.Series, &g.ShareCode, &s.Seat, &s.Name, &s.Account, &s.Score); err != nil {
+		var r ourSeatRow
+		if err := rows.Scan(&r.game.ID, &r.game.Session, &r.game.Series, &r.game.ShareCode, &r.seat.Seat, &r.seat.Name, &r.seat.Account, &r.seat.Score); err != nil {
 			return CGEPlan{}, fmt.Errorf("reading our games: %w", err)
 		}
-		if n := len(ours); n == 0 || ours[n-1].ID != g.ID {
-			ours = append(ours, g)
-		}
-		ours[len(ours)-1].Seats = append(ours[len(ours)-1].Seats, s)
+		seats = append(seats, r)
 	}
 	if err := rows.Err(); err != nil {
 		return CGEPlan{}, fmt.Errorf("reading our games: %w", err)
 	}
-	plan.Ours = ours
-	plan.Matching = cgeextract.Match(plan.Games, ours, plan.Names, plan.Series, confirmed)
+	plan.Ours = groupOurs(seats)
+	plan.Matching = cgeextract.Match(plan.Games, plan.Ours, plan.Names, plan.Series, confirmed)
 	if err := planRemoved(ctx, pool, x, here, &plan); err != nil {
 		return CGEPlan{}, fmt.Errorf("reading the games CGE removed: %w", err)
 	}
@@ -190,26 +171,7 @@ func completeGames(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extract
 	}); err != nil {
 		return err
 	}
-	games := plan.Games[:0]
-	for _, g := range plan.Games {
-		if len(g.Seats) < g.PlayersInGame {
-			if len(held[g.SessionID]) == 0 {
-				plan.Partial++
-				continue
-			}
-			for _, h := range held[g.SessionID] {
-				if removed[[2]int{g.SessionID, h.PlayerID}] || slices.ContainsFunc(g.Seats, func(p cgeextract.Seat) bool { return p.PlayerID == h.PlayerID }) {
-					continue
-				}
-				c := g.Seats[0]
-				c.PlayerID, c.PlayerName, c.Banned, c.StartingPosition = h.PlayerID, h.PlayerName, false, h.StartingPosition
-				c.Standing, c.Score, c.FinishStatus = h.Standing, h.Score, h.FinishStatus
-				g.Seats = append(g.Seats, c)
-			}
-		}
-		games = append(games, g)
-	}
-	plan.Games = games
+	plan.Games, plan.Partial = completeFromHeld(plan.Games, held, removed)
 	return nil
 }
 
@@ -217,17 +179,8 @@ func completeGames(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extract
 // run on this site (here), matched to none of the extract's games, and not changed in admin. With a full extract it
 // lists in Missing our games of a tournament it holds that it lacks, which are kept.
 func planRemoved(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extract, here []int, plan *CGEPlan) error {
-	present, removed := map[int]bool{}, map[int]bool{}
-	for _, s := range x.Seats {
-		present[s.SessionID] = true
-	}
-	for _, s := range x.Removed {
-		if !present[s.SessionID] {
-			removed[s.SessionID] = true
-		} else if s.PlayerID != 0 {
-			plan.SeatsGone = append(plan.SeatsGone, [2]int{s.SessionID, s.PlayerID})
-		}
-	}
+	present, removed, gone := removedSessions(x)
+	plan.SeatsGone = append(plan.SeatsGone, gone...)
 	tournaments := slices.Collect(maps.Keys(x.Tournaments))
 	if !x.Full {
 		tournaments = []int{}
@@ -243,23 +196,16 @@ func planRemoved(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extract, 
 	if err != nil {
 		return err
 	}
-	var id int64
-	var played, gone, changed bool
-	_, err = pgx.ForEachRow(rows, []any{&id, &played, &gone, &changed}, func() error {
-		switch _, matched := plan.Matching.Matched[id]; {
-		case matched, changed:
-		case gone:
-			plan.Removed = append(plan.Removed, id)
-			if played {
-				plan.RemovedPlayed++
-			}
-		default:
-			plan.Missing = append(plan.Missing, id)
-		}
-		return nil
+	states, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ourGameState, error) {
+		var g ourGameState
+		return g, row.Scan(&g.id, &g.played, &g.gone, &g.changed)
 	})
-	if err != nil || len(plan.Removed) == 0 {
+	if err != nil {
 		return err
+	}
+	plan.Removed, plan.RemovedPlayed, plan.Missing = classifyOurs(states, plan.Matching.Matched)
+	if len(plan.Removed) == 0 {
+		return nil
 	}
 	rows, err = pool.Query(ctx, `
 		SELECT coalesce(gr.cge_tournament, st.cge_tournament) FROM games g
@@ -273,4 +219,114 @@ func planRemoved(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extract, 
 	}
 	plan.TournamentsEmptied, err = pgx.CollectRows(rows, pgx.RowTo[int])
 	return err
+}
+
+// splitRunHere returns games without those of a CGE tournament in here (linked to a season run on this site), and
+// how many it left out.
+func splitRunHere(games []cgeextract.Game, here []int) ([]cgeextract.Game, int) {
+	var kept []cgeextract.Game
+	left := 0
+	for _, g := range games {
+		if slices.Contains(here, g.TournamentID) {
+			left++
+			continue
+		}
+		kept = append(kept, g)
+	}
+	return kept, left
+}
+
+// addName records that account went by name, under the name in lower case, once.
+func addName(names map[string][]int, name string, account int) {
+	k := strings.ToLower(name)
+	if !slices.Contains(names[k], account) {
+		names[k] = append(names[k], account)
+	}
+}
+
+// ourSeatRow is one seat of one of our games, as read with its game.
+type ourSeatRow struct {
+	game cgeextract.OurGame
+	seat cgeextract.OurSeat
+}
+
+// groupOurs returns our games from their seats, read game by game.
+func groupOurs(rows []ourSeatRow) []cgeextract.OurGame {
+	var ours []cgeextract.OurGame
+	for _, r := range rows {
+		if n := len(ours); n == 0 || ours[n-1].ID != r.game.ID {
+			ours = append(ours, r.game)
+		}
+		ours[len(ours)-1].Seats = append(ours[len(ours)-1].Seats, r.seat)
+	}
+	return ours
+}
+
+// completeFromHeld gives each game the delivery holds fewer seats of than it has the seats held for its session, as
+// an earlier load recorded them, but a seat removed (by session and account) or a player it already seats. A
+// partial game with none held is left out and counted.
+func completeFromHeld(games []cgeextract.Game, held map[int][]cgeextract.Seat, removed map[[2]int]bool) ([]cgeextract.Game, int) {
+	var out []cgeextract.Game
+	partial := 0
+	for _, g := range games {
+		if len(g.Seats) < g.PlayersInGame {
+			if len(held[g.SessionID]) == 0 {
+				partial++
+				continue
+			}
+			for _, h := range held[g.SessionID] {
+				if removed[[2]int{g.SessionID, h.PlayerID}] || slices.ContainsFunc(g.Seats, func(p cgeextract.Seat) bool { return p.PlayerID == h.PlayerID }) {
+					continue
+				}
+				c := g.Seats[0]
+				c.PlayerID, c.PlayerName, c.Banned, c.StartingPosition = h.PlayerID, h.PlayerName, false, h.StartingPosition
+				c.Standing, c.Score, c.FinishStatus = h.Standing, h.Score, h.FinishStatus
+				g.Seats = append(g.Seats, c)
+			}
+		}
+		out = append(out, g)
+	}
+	return out, partial
+}
+
+// removedSessions returns the sessions the delivery holds seats of, those it removes and holds none of, and the
+// seats it removes from a session it still holds, by session and account (none for a seat with no player).
+func removedSessions(x cgeextract.Extract) (present, removed map[int]bool, gone [][2]int) {
+	present, removed = map[int]bool{}, map[int]bool{}
+	for _, s := range x.Seats {
+		present[s.SessionID] = true
+	}
+	for _, s := range x.Removed {
+		if !present[s.SessionID] {
+			removed[s.SessionID] = true
+		} else if s.PlayerID != 0 {
+			gone = append(gone, [2]int{s.SessionID, s.PlayerID})
+		}
+	}
+	return present, removed, gone
+}
+
+// ourGameState is one of our games a delivery may remove: whether it was played, whether the delivery removed its
+// session (else lacks it), and whether admin changed it.
+type ourGameState struct {
+	id                    int64
+	played, gone, changed bool
+}
+
+// classifyOurs sorts games: one matched to the extract or changed in admin is kept; one whose session was removed
+// is removed (counting the played); the rest are missing from the extract, and kept.
+func classifyOurs(games []ourGameState, matched map[int64]int) (removed []int64, removedPlayed int, missing []int64) {
+	for _, g := range games {
+		switch _, ok := matched[g.id]; {
+		case ok, g.changed:
+		case g.gone:
+			removed = append(removed, g.id)
+			if g.played {
+				removedPlayed++
+			}
+		default:
+			missing = append(missing, g.id)
+		}
+	}
+	return removed, removedPlayed, missing
 }

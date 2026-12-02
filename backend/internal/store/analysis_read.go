@@ -348,11 +348,7 @@ func (r *RatingsReader) SeatAnalysis(ctx context.Context, run int64, format int,
 	if err != nil {
 		return nil, err
 	}
-	counts, ok := tiers[tier]
-	if !ok {
-		counts = tiers["all"]
-	}
-	return seatGroups(counts, format), nil
+	return seatGroups(seatTier(tiers, tier), format), nil
 }
 
 // readSeatCounts reads the seat counts run recorded, for every tier in seatTiers.
@@ -364,31 +360,14 @@ func (r *RatingsReader) readSeatCounts(ctx context.Context, run int64) (map[stri
 		return nil, fmt.Errorf("reading run %d's seat analysis: %w", run, err)
 	}
 
-	tiers := make(map[string]seatCounts, len(seatTiers))
-	for _, t := range seatTiers {
-		tiers[t] = seatCounts{
-			places:    map[[3]int]int{},
-			wins:      map[[2]int]int{},
-			draws:     map[[2]int]int{},
-			winShares: map[[2]int]float64{},
-		}
-	}
-	var tier string
-	var pc, seat, place, count, outrightWins, draws int
-	var winShares float64
-	_, err = pgx.ForEachRow(rows, []any{&tier, &pc, &seat, &place, &count, &outrightWins, &draws, &winShares}, func() error {
-		for _, c := range []seatCounts{tiers[tier], tiers["all"]} {
-			c.places[[3]int{pc, seat, place}] += count
-			c.wins[[2]int{pc, seat}] += outrightWins
-			c.draws[[2]int{pc, seat}] += draws
-			c.winShares[[2]int{pc, seat}] += winShares
-		}
-		return nil
+	counted, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seatCountRow, error) {
+		var c seatCountRow
+		return c, row.Scan(&c.tier, &c.players, &c.seat, &c.place, &c.count, &c.wins, &c.draws, &c.winShares)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading run %d's seat analysis: %w", run, err)
 	}
-	return tiers, nil
+	return tallySeatCounts(counted), nil
 }
 
 // seatGroups returns counts' groups for format: one per player count, or that format's alone.
@@ -447,4 +426,42 @@ func seatGroups(c seatCounts, format int) []SeatStatsGroup {
 		groups = append(groups, group)
 	}
 	return groups
+}
+
+// seatCountRow is one row of a run's seat statistics: in a tier, of games of players players, the games seat ended
+// in place, its outright wins, draws and win shares.
+type seatCountRow struct {
+	tier                                     string
+	players, seat, place, count, wins, draws int
+	winShares                                float64
+}
+
+// tallySeatCounts adds each row's counts to its tier's and to all tiers', every tier present even without rows.
+func tallySeatCounts(rows []seatCountRow) map[string]seatCounts {
+	tiers := make(map[string]seatCounts, len(seatTiers))
+	for _, t := range seatTiers {
+		tiers[t] = seatCounts{
+			places:    map[[3]int]int{},
+			wins:      map[[2]int]int{},
+			draws:     map[[2]int]int{},
+			winShares: map[[2]int]float64{},
+		}
+	}
+	for _, r := range rows {
+		for _, c := range []seatCounts{tiers[r.tier], tiers["all"]} {
+			c.places[[3]int{r.players, r.seat, r.place}] += r.count
+			c.wins[[2]int{r.players, r.seat}] += r.wins
+			c.draws[[2]int{r.players, r.seat}] += r.draws
+			c.winShares[[2]int{r.players, r.seat}] += r.winShares
+		}
+	}
+	return tiers
+}
+
+// seatTier returns tier's counts, or all tiers' for a tier there is none of.
+func seatTier(tiers map[string]seatCounts, tier string) seatCounts {
+	if c, ok := tiers[tier]; ok {
+		return c
+	}
+	return tiers["all"]
 }
