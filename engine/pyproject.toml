@@ -22,6 +22,8 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tests/builders.py, which the test files import.
+pythonpath = ["tests"]
 addopts = ["--import-mode=importlib"]
 strict = true
 markers = ["slow: convergence sweeps; CI runs them on main only"]

@@ -11,6 +11,7 @@ from importlib import metadata
 from pathlib import Path
 
 import pytest
+from builders import golden_season
 
 from tta_ratings_engine import run as runner
 from tta_ratings_engine.data.db import connect
@@ -912,51 +913,6 @@ def test_a_failed_run_records_the_rows_it_left(conn, add_match, monkeypatch):
 
 
 GOLDEN = Path(__file__).with_name("golden.json")
-
-
-def golden_season(add_match):
-    """Seven months of invented games in every format, with a timeout and a resignation."""
-    months = [
-        (2021, 10),
-        (2021, 11),
-        (2021, 12),
-        (2022, 1),
-        (2022, 2),
-        (2022, 3),
-        (2022, 4),
-    ]
-    for i, (year, month) in enumerate(months):
-        swing = (i * 17) % 40
-        add_match(
-            ("Ann", 120 - swing),
-            ("Bob", 95 + swing),
-            day=date(year, month, 2),
-            tournament="RL_s01 - Emperor",
-        )
-        add_match(
-            ("Cat", 88 + swing),
-            ("Dan", 101),
-            day=date(year, month, 5),
-            tournament="RL_s01 - Emperor",
-        )
-        add_match(
-            ("Eve", 110),
-            ("Fay", 70 + swing),
-            ("Ann", 99),
-            day=date(year, month, 9),
-            tournament="Cup",
-        )
-        add_match(("Bob", 130 - swing), ("Cat", 125), ("Dan", -1), ("Eve", 80 + swing),
-                  day=date(year, month, 14), tournament="Cup")  # fmt: skip
-        add_match(("Fay", 90), ("Dan", -2), day=date(year, month, 20), tournament="Cup")
-    add_match(("Ann", 105), ("Cat", 97), day=date(2022, 4, 25), tournament="Royal League Stage 1 - Emperor",
-              placed="royal_league", group="Emperor")  # fmt: skip
-    for day, players in (
-        (26, (("Eve", 90), ("Fay", 80))),
-        (27, (("Fay", 90), ("Eve", 70))),
-    ):
-        add_match(*players, day=date(2022, 4, day), tournament="RL_s01 - Duke 1", placed="royal_league",
-                  group="Duke 1")  # fmt: skip
 
 
 def stable(value):
