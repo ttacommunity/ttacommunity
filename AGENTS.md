@@ -377,6 +377,13 @@ agent runs them itself.
 
 - pnpm through corepack: `corepack pnpm install`, `corepack pnpm test`,
   `corepack pnpm lint`, `corepack pnpm check`, `corepack pnpm build`
+- **`check` is two checks a site**: `tsc` for the TypeScript, which reaches
+  `shared` through the site's imports and rechecks only what changed, and
+  `astro check` for the `.astro` files (`tsconfig.astro.json`). eslint keeps
+  a cache too (`node_modules/.cache`); delete it to lint every file again
+- **The tests' files share one module registry** (`isolate: false` in
+  `vitest.config.ts`): a test that stubs a global puts it back
+  (`vi.unstubAllGlobals()` in `afterEach`)
 - **Static by default**: every page is prerendered. A page rendered on
   request needs the maintainers' agreement first
 - `.astro` for layout and static content; React only where something is
