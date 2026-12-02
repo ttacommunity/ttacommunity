@@ -359,6 +359,32 @@ func TestTheModelsTheSiteNamesAreTheOnesTheEngineComputes(t *testing.T) {
 	}
 }
 
+func TestEachHandlerAnswersFromItsOwnStores(t *testing.T) {
+	at := time.Date(2026, 9, 27, 4, 0, 0, 0, time.UTC)
+	apis := []struct {
+		name    string
+		ratings *fakeRatings
+		want    string
+	}{
+		{"the first made", &fakeRatings{run: store.PublishedRun{ID: 5, PublishedAt: at}}, "5"},
+		{"the second made", &fakeRatings{run: store.PublishedRun{ID: 6, PublishedAt: at}}, "6"},
+	}
+	handlers := make([]http.Handler, len(apis))
+	for i, api := range apis {
+		handlers[i] = newMux(api.ratings, nil, slog.New(slog.DiscardHandler))
+	}
+	for i, api := range apis {
+		t.Run(api.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handlers[i].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/runs/current", nil))
+			wantJSON(t, rec.Body.Bytes(), "run_id", api.want)
+			if api.ratings.calls != 1 {
+				t.Errorf("its store was asked %d times, want once", api.ratings.calls)
+			}
+		})
+	}
+}
+
 func TestHealthz(t *testing.T) {
 	tests := []struct {
 		name      string
