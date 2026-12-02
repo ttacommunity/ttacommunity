@@ -71,3 +71,20 @@ def test_load_pairs_gives_a_formats_eligible_pairs_of_one_run_in_order(conn, add
         "match_id", "date", "tournament", "player_a", "player_b", "outcome_a", "weight", "player_count",
     }  # fmt: skip
     assert [len(load_pairs(conn, run_id, n)) for n in (2, 3)] == [2, 3]
+
+
+def test_load_pairs_puts_an_earlier_date_before_a_lower_pair_number(conn, add_match, run_id, name_of):  # fmt: skip
+    add_match(("A", 1), ("B", 2), day=date(2024, 1, 1))
+    add_match(("C", 1), ("D", 2), day=date(2024, 2, 1))
+    expand_pairwise(conn, run_id)
+    # Pairs are numbered in date order as they are written, so the later pair is given the earlier date here.
+    conn.execute(
+        "UPDATE pairwise_matches SET date = '2023-12-01' WHERE run_id = %s AND date = '2024-02-01'", (run_id,)
+    )  # fmt: skip
+
+    rows = load_pairs(conn, run_id, 0)
+
+    assert [(r["date"], name_of(r["player_a"])) for r in rows] == [
+        ("2023-12-01", "C"),
+        ("2024-01-01", "A"),
+    ]
