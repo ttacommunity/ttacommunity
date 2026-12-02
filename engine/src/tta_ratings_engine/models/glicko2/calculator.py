@@ -574,6 +574,70 @@ class SecondPass:
             self.ratings[p_name] = rate(self.rating(p_name), enc_list, self.weighted)
 
 
+def rate_pairs(
+    rows: list[dict[str, Any]],
+    last_game: str | None,
+    engine: str = "glicko2_std",
+    reset_mode: str = "continuous",
+    player_count: int = 0,
+) -> tuple[dict[str, Rating], list[tuple], list[tuple]]:
+    """Returns the model's ratings after rows, its history rows (a point per player per month played) and its
+    delta windows' rows. Reads nothing else.
+
+    rows are a format's pairs in order (load_pairs) and last_game the date the windows reach back from
+    ('YYYY-MM-DD', None for no windows). engine, reset_mode and player_count are as for compute_glicko2_ratings.
+    Raises ValueError for an unknown engine or reset mode.
+    """
+    model_type = model_name(engine, reset_mode)
+    # DANeo Gold Standard is inherently retro-calibrated and multiplayer-weighted
+    retro_calibrated = weighted = engine == "glicko2_daneo"
+    softer = reset_mode != "continuous"
+    months = by_month(rows)
+
+    thresholds: dict[str, int] = {}
+    priors: dict[str, Rating] = {}
+    if retro_calibrated:
+        thresholds = compute_player_thresholds(
+            rows, standard_threshold=CALIBRATION_THRESHOLD
+        )
+        priors = calibrated_priors(months, thresholds, weighted, softer, player_count)  # fmt: skip
+
+    model = SecondPass(priors, thresholds, weighted, retro_calibrated, player_count)  # fmt: skip
+    periods = [matches[-1]["date"][:10] for _, matches in months]
+    starts = window_starts(periods, last_game) if last_game else {}
+    history_records = []
+    window_records = []
+    played: set[str] = set()
+    previous = None
+    for i, (month, matches) in enumerate(months):
+        if softer and new_year(previous, month):
+            model.season_reset()
+        previous = month
+        period_date_str = matches[-1]["date"][:10]
+        rated = model.rate_month(matches)
+        played.update(rated)
+        for window in (w for w, start in starts.items() if start == i):
+            board = {p: model.ratings[p] for p in played}
+            window_records += _window_rows(
+                model_type, player_count, window, period_date_str, board
+            )
+        for p_name in rated:
+            curr = model.ratings[p_name]
+            history_records.append(
+                (
+                    model_type,
+                    player_count,
+                    p_name,
+                    period_date_str,
+                    round(curr.rating, 2),
+                    round(curr.rd, 2),
+                    round(curr.conservative_rating, 2),
+                )
+            )
+
+    return model.ratings, history_records, window_records
+
+
 def compute_glicko2_ratings(
     engine: str = "glicko2_std",
     reset_mode: str = "continuous",
@@ -596,57 +660,14 @@ def compute_glicko2_ratings(
     Raises ValueError for an unknown engine or reset mode.
     """
     model_type = model_name(engine, reset_mode)
-    # DANeo Gold Standard is inherently retro-calibrated and multiplayer-weighted
-    retro_calibrated = weighted = engine == "glicko2_daneo"
-    softer = reset_mode != "continuous"
-
     with conn.transaction():
-        rows = load_pairs(conn, run_id, player_count)
-        months = by_month(rows)
-
-        thresholds: dict[str, int] = {}
-        priors: dict[str, Rating] = {}
-        if retro_calibrated:
-            thresholds = compute_player_thresholds(
-                rows, standard_threshold=CALIBRATION_THRESHOLD
-            )
-            priors = calibrated_priors(months, thresholds, weighted, softer, player_count)  # fmt: skip
-
-        model = SecondPass(priors, thresholds, weighted, retro_calibrated, player_count)  # fmt: skip
-        last_game = run_last_game(conn, run_id)
-        periods = [matches[-1]["date"][:10] for _, matches in months]
-        starts = window_starts(periods, last_game) if last_game else {}
-        history_records = []
-        window_records = []
-        played: set[str] = set()
-        previous = None
-        for i, (month, matches) in enumerate(months):
-            if softer and new_year(previous, month):
-                model.season_reset()
-            previous = month
-            period_date_str = matches[-1]["date"][:10]
-            rated = model.rate_month(matches)
-            played.update(rated)
-            for window in (w for w, start in starts.items() if start == i):
-                board = {p: model.ratings[p] for p in played}
-                window_records += _window_rows(
-                    model_type, player_count, window, period_date_str, board
-                )
-            for p_name in rated:
-                curr = model.ratings[p_name]
-                history_records.append(
-                    (
-                        model_type,
-                        player_count,
-                        p_name,
-                        period_date_str,
-                        round(curr.rating, 2),
-                        round(curr.rd, 2),
-                        round(curr.conservative_rating, 2),
-                    )
-                )
-
-        ratings = model.ratings
+        ratings, history_records, window_records = rate_pairs(
+            load_pairs(conn, run_id, player_count),
+            run_last_game(conn, run_id),
+            engine,
+            reset_mode,
+            player_count,
+        )
         rating_rows = _rating_rows(
             model_type, player_count, ratings, _player_stats(conn, run_id, player_count)
         )
