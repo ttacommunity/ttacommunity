@@ -133,7 +133,7 @@ on the same terms, and when a Discord app is set.
 
 ```bash
 scripts/test.sh    # every test: Go, the engine, web, on the local dev Postgres (else a throwaway one)
-scripts/ci.sh      # everything CI runs, in the same order
+scripts/ci.sh      # everything CI runs, its four areas at once (--serial: one at a time)
 ```
 
 ```powershell

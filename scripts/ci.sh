@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Run everything CI runs, in CI's order. CI calls this script unchanged.
+# Run everything CI runs: its four areas at once, each as CI's job for it runs it (--only).
 # Ends by listing what it did not cover.
 #
 # Usage: scripts/ci.sh              every step
+#        scripts/ci.sh --serial     one area at a time, printing as it goes
 #        scripts/ci.sh --tests-only only the tests (what scripts/test.sh runs)
 #        scripts/ci.sh --slow       also the engine's slow tests (on in CI on main)
 #        scripts/ci.sh --only <area> one area: go, engine, web or checks (one CI job each)
@@ -13,12 +14,14 @@ ROOT=$PWD
 
 TESTS_ONLY=0
 SLOW=0
+SERIAL=0
 ONLY=""
 [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF_NAME:-}" = main ] && SLOW=1
 while [ $# -gt 0 ]; do
   case $1 in
     --tests-only) TESTS_ONLY=1 ;;
     --slow) SLOW=1 ;;
+    --serial) SERIAL=1 ;;
     --only)
       ONLY=${2:-}
       shift
@@ -34,7 +37,7 @@ done
 
 PG_IMAGE=docker.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
 PG_NAME=ttac-ci-pg
-failures=0
+failed=()
 not_covered=()
 
 # How long each step took, with its commands of 5 s or more beneath it: printed at the end.
@@ -52,7 +55,7 @@ step() {
   step_name=$1 step_started=$SECONDS
   printf '\n\033[1m== %s\033[0m\n' "$1"
 }
-fail() { echo "FAILED: $1" >&2; failures=$((failures + 1)); }
+fail() { echo "FAILED: $1" >&2; failed+=("${step_name:+$step_name: }$1"); }
 run() {
   local started=$SECONDS
   "$@" || fail "$*"
@@ -64,7 +67,6 @@ need() {
   return 1
 }
 full() { [ "$TESTS_ONLY" = 0 ]; }
-area() { [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]; }
 stop_pg() { command -v podman >/dev/null 2>&1 && podman rm -f "$PG_NAME" >/dev/null 2>&1; }
 
 # dev_test_db sets TEST_DATABASE_URL to a ttac_test database on .env's local dev server, as scripts\test.ps1
@@ -85,8 +87,12 @@ SQL
 }
 
 # start_test_db sets TEST_DATABASE_URL: CI's, else the local dev server's, else a throwaway Postgres.
+# It tries once: the areas after a failure fail without starting another.
+db_tried=0
 start_test_db() {
   [ -n "${TEST_DATABASE_URL:-}" ] && return 0
+  [ "$db_tried" = 0 ] || return 1
+  db_tried=1
   dev_test_db && return 0
   need podman "a throwaway Postgres for integration tests" || return 1
   stop_pg
@@ -105,124 +111,129 @@ start_test_db() {
 }
 trap stop_pg EXIT
 
-if area go; then
-step "go"
-if need go "the backend"; then
-  cd "$ROOT/backend" || exit 1
-  if full; then
-    # A missing gofmt prints no file names, so it must be found and must succeed.
-    if need gofmt "Go formatting"; then
-      unformatted=$(gofmt -l .) || fail "gofmt -l"
-      [ -z "$unformatted" ] || fail "not gofmt-clean: $unformatted"
+# area_go checks and tests the backend, and that the generated Go is the spec's.
+area_go() {
+  step "go"
+  if need go "the backend"; then
+    cd "$ROOT/backend" || exit 1
+    if full; then
+      # A missing gofmt prints no file names, so it must be found and must succeed.
+      if need gofmt "Go formatting"; then
+        unformatted=$(gofmt -l .) || fail "gofmt -l"
+        [ -z "$unformatted" ] || fail "not gofmt-clean: $unformatted"
+      fi
+      # With the tag every file is built, until a file says it is built only without it.
+      git grep --untracked -qE '^//go:build .*!integration' -- '*.go' &&
+        fail "a file is built only without -tags=integration: vet and staticcheck below would skip it"
+      run go vet -tags=integration ./...
+      run go tool staticcheck -tags=integration ./...
     fi
-    # With the tag every file is built, until a file says it is built only without it.
-    git grep --untracked -qE '^//go:build .*!integration' -- '*.go' &&
-      fail "a file is built only without -tags=integration: vet and staticcheck below would skip it"
-    run go vet -tags=integration ./...
-    run go tool staticcheck -tags=integration ./...
+    # Coverage is reported, never enforced: each package's is on its "ok" line, the total below.
+    # A package unchanged since it last passed is not run again: its line says "(cached)".
+    cover=$(mktemp)
+    run go test -race -coverprofile="$cover" ./...
+    total=$(go tool cover -func="$cover" | tail -1 | awk '{print $NF}')
+    echo "  unit tests' total coverage: $total"
+    [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "Go unit tests' coverage: $total (reported, never enforced)" >>"$GITHUB_STEP_SUMMARY"
+    rm -f "$cover"
+    # The unit tests above already ran; only the packages with integration-tagged files run again.
+    mapfile -t integration < <(git grep --untracked -l '^//go:build integration' -- '*.go' | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
+    if [ "${STORE_TESTS:-true}" = false ]; then
+      not_covered+=("go: the store's integration tests (this change touches neither internal/store, the migrations nor go.mod; CI runs them on main and dev)")
+    elif [ "${#integration[@]}" = 0 ]; then
+      fail "integration tests: no file has //go:build integration"
+    elif start_test_db; then
+      # The store tests wait on Postgres, not the CPU: 16 at once measured fastest; more run it out of connections.
+      run go test -tags=integration -count=1 -shuffle=on -parallel 16 "${integration[@]}"
+    else
+      fail "integration tests: no database"
+    fi
+    full && run go build -o /dev/null ./...
+    cd "$ROOT" || exit 1
   fi
-  # Coverage is reported, never enforced: each package's is on its "ok" line, the total below.
-  # A package unchanged since it last passed is not run again: its line says "(cached)".
-  cover=$(mktemp)
-  run go test -race -coverprofile="$cover" ./...
-  total=$(go tool cover -func="$cover" | tail -1 | awk '{print $NF}')
-  echo "  unit tests' total coverage: $total"
-  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "Go unit tests' coverage: $total (reported, never enforced)" >>"$GITHUB_STEP_SUMMARY"
-  rm -f "$cover"
-  # The unit tests above already ran; only the packages with integration-tagged files run again.
-  mapfile -t integration < <(git grep --untracked -l '^//go:build integration' -- '*.go' | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
-  if [ "${STORE_TESTS:-true}" = false ]; then
-    not_covered+=("go: the store's integration tests (this change touches neither internal/store, the migrations nor go.mod; CI runs them on main and dev)")
-  elif [ "${#integration[@]}" = 0 ]; then
-    fail "integration tests: no file has //go:build integration"
-  elif start_test_db; then
-    # The store tests wait on Postgres, not the CPU: 16 at once measured fastest; more run it out of connections.
-    run go test -tags=integration -count=1 -shuffle=on -parallel 16 "${integration[@]}"
-  else
-    fail "integration tests: no database"
-  fi
-  full && run go build -o /dev/null ./...
-  cd "$ROOT" || exit 1
-fi
 
-if full; then
-  step "spec"
-  # Routes against the spec: TestRoutesMatchTheSpec, in the Go tests above.
-  # The generated Go must be what the committed spec produces.
-  (cd backend && go generate ./internal/httpapi) || fail "generating Go from the spec"
-  git diff --quiet -- backend/internal/httpapi/api.gen.go ||
-    fail "backend/internal/httpapi/api.gen.go differs from the spec: run go generate ./internal/httpapi and commit it"
-fi
-fi
-
-if area engine; then
-step "engine"
-if need uv "the engine"; then
-  cd "$ROOT/engine" || exit 1
-  run uv sync --frozen --quiet
   if full; then
-    run uv run --frozen ruff check .
-    run uv run --frozen ruff format --check .
-    run uv run --frozen mypy
+    step "spec"
+    # Routes against the spec: TestRoutesMatchTheSpec, in the Go tests above.
+    # The generated Go must be what the committed spec produces.
+    (cd backend && go generate ./internal/httpapi) || fail "generating Go from the spec"
+    git diff --quiet -- backend/internal/httpapi/api.gen.go ||
+      fail "backend/internal/httpapi/api.gen.go differs from the spec: run go generate ./internal/httpapi and commit it"
   fi
-  # No skip without a database: the tests fail on a missing TEST_DATABASE_URL.
-  start_test_db || fail "engine tests: no database"
-  if [ "$SLOW" = 1 ]; then
-    run uv run --frozen pytest -q
-  else
-    run uv run --frozen pytest -q -m "not slow"
-    not_covered+=("engine: slow tests (run with --slow; CI runs them on main)")
-  fi
-  cd "$ROOT" || exit 1
-fi
-fi
+}
 
-if area web; then
-step "web"
-if need corepack "the web workspace"; then
-  cd "$ROOT/web" || exit 1
-  export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-  # The workspace scripts call pnpm by name, so it must be on PATH, not only `corepack pnpm`.
-  shims=$(mktemp -d)
-  corepack enable --install-directory "$shims" pnpm && export PATH="$shims:$PATH"
-  run corepack pnpm install --frozen-lockfile --silent
-  if full; then
-    run corepack pnpm --filter @ttac/shared gen:api
-    git diff --quiet -- shared/api ||
-      fail "web/shared/api differs from the spec: run pnpm --filter @ttac/shared gen:api and commit it"
-    run corepack pnpm lint
-    run corepack pnpm check
-    # A page restyling a shared piece is a warning for the person to decide on (AGENTS.md, Web); it never fails.
-    run bash "$ROOT/checks/shared-look.test.sh"
-    node "$ROOT/checks/shared-look.mjs" "$ROOT/web"
+# area_engine checks and tests the rating engine.
+area_engine() {
+  step "engine"
+  if need uv "the engine"; then
+    cd "$ROOT/engine" || exit 1
+    run uv sync --frozen --quiet
+    if full; then
+      run uv run --frozen ruff check .
+      run uv run --frozen ruff format --check .
+      run uv run --frozen mypy
+    fi
+    # No skip without a database: the tests fail on a missing TEST_DATABASE_URL.
+    start_test_db || fail "engine tests: no database"
+    if [ "$SLOW" = 1 ]; then
+      run uv run --frozen pytest -q
+    else
+      run uv run --frozen pytest -q -m "not slow"
+      not_covered+=("engine: slow tests (run with --slow; CI runs them on main)")
+    fi
+    cd "$ROOT" || exit 1
   fi
-  run corepack pnpm test
-  if full; then
-    run corepack pnpm build
-    for site in site admin; do
-      [ -f "$site/dist/index.html" ] || fail "$site: the build produced no dist/index.html"
-      [ -f "$site/dist/_headers" ] || fail "$site: _headers did not reach the output root"
-      grep -q '^  Content-Security-Policy:' "$site/dist/_headers" 2>/dev/null || fail "$site: _headers sets no CSP"
-      grep -q 'csp-inline\.mjs dist' "$site/package.json" || fail "$site: its build no longer runs checks/csp-inline.mjs"
-      want=$(cat "$site/.node-version" 2>/dev/null)
-      have=$(node --version | sed 's/^v\([0-9]*\).*/\1/')
-      [ "$want" = "$have" ] || fail "$site/.node-version says '$want' but this is Node $have"
-    done
-  fi
-  # The Access OIDC worker has its own npm lockfile; wrangler is dev-only.
-  cd "$ROOT/infra/access-oidc" || exit 1
-  run npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent
-  run npm test
-  # The build notifier's and the mail forwarder's tests need nothing installed.
-  cd "$ROOT/infra/build-notifier" || exit 1
-  run npm test
-  cd "$ROOT/infra/mail-forward" || exit 1
-  run npm test
-  cd "$ROOT" || exit 1
-fi
-fi
+}
 
-if full && area checks; then
+# area_web checks, tests and builds the sites, and tests the workers in infra/.
+area_web() {
+  step "web"
+  if need corepack "the web workspace"; then
+    cd "$ROOT/web" || exit 1
+    export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+    # The workspace scripts call pnpm by name, so it must be on PATH, not only `corepack pnpm`.
+    shims=$(mktemp -d)
+    corepack enable --install-directory "$shims" pnpm && export PATH="$shims:$PATH"
+    run corepack pnpm install --frozen-lockfile --silent
+    if full; then
+      run corepack pnpm --filter @ttac/shared gen:api
+      git diff --quiet -- shared/api ||
+        fail "web/shared/api differs from the spec: run pnpm --filter @ttac/shared gen:api and commit it"
+      run corepack pnpm lint
+      run corepack pnpm check
+      # A page restyling a shared piece is a warning for the person to decide on (AGENTS.md, Web); it never fails.
+      run bash "$ROOT/checks/shared-look.test.sh"
+      node "$ROOT/checks/shared-look.mjs" "$ROOT/web"
+    fi
+    run corepack pnpm test
+    if full; then
+      run corepack pnpm build
+      for site in site admin; do
+        [ -f "$site/dist/index.html" ] || fail "$site: the build produced no dist/index.html"
+        [ -f "$site/dist/_headers" ] || fail "$site: _headers did not reach the output root"
+        grep -q '^  Content-Security-Policy:' "$site/dist/_headers" 2>/dev/null || fail "$site: _headers sets no CSP"
+        grep -q 'csp-inline\.mjs dist' "$site/package.json" || fail "$site: its build no longer runs checks/csp-inline.mjs"
+        want=$(cat "$site/.node-version" 2>/dev/null)
+        have=$(node --version | sed 's/^v\([0-9]*\).*/\1/')
+        [ "$want" = "$have" ] || fail "$site/.node-version says '$want' but this is Node $have"
+      done
+    fi
+    # The Access OIDC worker has its own npm lockfile; wrangler is dev-only.
+    cd "$ROOT/infra/access-oidc" || exit 1
+    run npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent
+    run npm test
+    # The build notifier's and the mail forwarder's tests need nothing installed.
+    cd "$ROOT/infra/build-notifier" || exit 1
+    run npm test
+    cd "$ROOT/infra/mail-forward" || exit 1
+    run npm test
+    cd "$ROOT" || exit 1
+  fi
+}
+
+# area_checks runs the repo checks in checks/ and the linters of workflows and scripts.
+area_checks() {
+  full || return 0
   step "checks"
   run bash checks/comment-density.sh
   run bash checks/no-raw-html.sh
@@ -304,12 +315,74 @@ if full && area checks; then
       fail "git hooks are not enabled: git config core.hooksPath .githooks"
     fi
   fi
+}
+
+# save writes its items to a file, a NUL after each: an item can span lines.
+save() {
+  local file=$1
+  shift
+  : >"$file"
+  [ $# = 0 ] || printf '%s\0' "$@" >>"$file"
+}
+
+# alone runs one area in a shell of its own and saves its three lists in $results.
+alone() {
+  failed=() not_covered=()
+  "area_$1"
+  end_step
+  save "$results/$1.timings" "${timings[@]}"
+  save "$results/$1.not-covered" "${not_covered[@]}"
+  save "$results/$1.failed" "${failed[@]}"
+}
+
+# stop_areas stops every area still running, and all it started: first as Ctrl-C would, so tests clean up.
+stop_areas() {
+  local pid
+  for pid in "${pids[@]}"; do kill -INT -- "-$pid" 2>/dev/null; done
+  sleep 2
+  for pid in "${pids[@]}"; do kill -- "-$pid" 2>/dev/null; done
+}
+
+areas=(go engine web checks)
+[ -n "$ONLY" ] && areas=("$ONLY")
+at_once=""
+if [ "$SERIAL" = 1 ] || [ -n "$ONLY" ]; then
+  for a in "${areas[@]}"; do "area_$a"; done
+  end_step
+else
+  # Each area runs in a shell of its own, which leaves its output and its three lists in $results.
+  at_once=" (the areas ran at once)"
+  results=$(mktemp -d)
+  # The Go and engine tests share one Postgres, started before either asks for it.
+  start_test_db || true
+  printf '\033[1mrunning %s at once:\033[0m the output of each follows when it has finished\n' "${areas[*]}"
+  pids=()
+  trap 'stop_areas; exit 130' INT TERM
+  # With job control each area is a process group of its own, which stop_areas can stop whole.
+  set -m
+  for a in "${areas[@]}"; do
+    alone "$a" >"$results/$a.log" 2>&1 </dev/null &
+    pids+=($!)
+  done
+  set +m
+  for i in "${!areas[@]}"; do
+    a=${areas[$i]}
+    wait "${pids[$i]}"
+    cat "$results/$a.log"
+    if [ -f "$results/$a.failed" ]; then
+      mapfile -d '' -t -O "${#timings[@]}" timings <"$results/$a.timings"
+      mapfile -d '' -t -O "${#not_covered[@]}" not_covered <"$results/$a.not-covered"
+      mapfile -d '' -t -O "${#failed[@]}" failed <"$results/$a.failed"
+    else
+      fail "$a: stopped before its end"
+    fi
+  done
+  rm -rf "$results"
 fi
 
-end_step
 printf '\n\033[1mTime:\033[0m\n'
 printf '%s\n' "${timings[@]}"
-printf '%4ds  in all\n' "$SECONDS"
+printf '%4ds  in all%s\n' "$SECONDS" "$at_once"
 
 [ -n "$ONLY" ] && not_covered+=("every area but '$ONLY': each runs in its own CI job")
 printf '\n\033[1mNot covered here:\033[0m\n'
@@ -320,8 +393,9 @@ for item in "${not_covered[@]}" \
   echo "  - $item"
 done
 
-if [ "$failures" -gt 0 ]; then
-  printf '\n\033[31m%d step(s) FAILED\033[0m\n' "$failures"
+if [ "${#failed[@]}" -gt 0 ]; then
+  printf '\n\033[31m%d step(s) FAILED:\033[0m\n' "${#failed[@]}"
+  printf '  - %s\n' "${failed[@]}"
   exit 1
 fi
 printf '\n\033[32mall steps passed\033[0m\n'

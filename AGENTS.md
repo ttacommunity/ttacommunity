@@ -44,7 +44,7 @@ mise install
 scripts/ratings-db.sh --native ../ttac-ratings-data/baseline
 scripts/dev.sh --native
 scripts/test.sh
-scripts/ci.sh            # everything CI runs, in CI's order
+scripts/ci.sh            # everything CI runs, its four areas at once
 ```
 
 - **Tool versions live in `mise.toml`** (Go, Node, uv, …) and pnpm's in
