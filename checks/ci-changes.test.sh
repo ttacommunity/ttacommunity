@@ -19,6 +19,8 @@ cases=(
   "engine-code|engine/src/x.py|engine"
   "web-code|web/site/src/x.ts|web"
   "the-csp-check|checks/csp-inline.mjs|web"
+  "the-shared-look-check|checks/shared-look.mjs|web"
+  "the-shared-look-checks-test|checks/shared-look.test.sh|web"
   "a-worker|infra/mail-forward/x.js|web"
   "tool-versions|mise.toml|go engine web store"
   "ci-itself|scripts/ci.sh|go engine web store"
