@@ -5,6 +5,7 @@ years of rated games. The API turns these and the players' ratings into each pla
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import product
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -393,109 +394,45 @@ def fit_form_params(
     return best_params
 
 
-def derive_winchance_form(*, conn: DictConnection, run_id: int) -> None:
-    """Computes and stores each player's 60-day recent form and fitted (beta, k) per model and format.
-    Runs after fit_winchance_exponents. Raises RunNotRunning."""
-    require_running(conn, run_id)
-    last_row = conn.execute(
-        "SELECT max(date) AS last_date FROM pairwise_matches WHERE run_id = %s AND glicko_eligible",
-        (run_id,),
-    ).fetchone()
-    last_date = last_row["last_date"] if last_row else None
-    if last_date is None:
-        return
+@dataclass
+class FormFacts:
+    """What the form step reads for one model and format: its eligible pairs in date then game order, each with
+    both players' last rating before the game's date (pair_rows); the seats of its games of the last FIT_YEARS,
+    with the same ratings (seat_rows); the format's seat offsets and the model's place exponents."""
 
-    param_rows: list[tuple[str, int, float, float]] = []
-    player_rows: list[tuple[str, int, int, float, float]] = []
-
-    for model in MODELS:
-        for n in (2, 3, 4):
-            pair_rows = conn.execute(
-                """
-                SELECT pm.date, pm.match_id AS game_id, pm.player_a, pm.player_b, pm.outcome_a,
-                       ha.rating AS ra, ha.rd AS rda, hb.rating AS rb, hb.rd AS rdb
-                FROM pairwise_matches pm
-                LEFT JOIN LATERAL (
-                    SELECT rating, rd FROM rating_history h
-                    WHERE h.run_id = %(run)s AND h.model_type = %(model)s AND h.player_count = %(n)s
-                      AND h.player_id = pm.player_a AND h.period_date < pm.date
-                    ORDER BY h.period_date DESC LIMIT 1
-                ) ha ON true
-                LEFT JOIN LATERAL (
-                    SELECT rating, rd FROM rating_history h
-                    WHERE h.run_id = %(run)s AND h.model_type = %(model)s AND h.player_count = %(n)s
-                      AND h.player_id = pm.player_b AND h.period_date < pm.date
-                    ORDER BY h.period_date DESC LIMIT 1
-                ) hb ON true
-                WHERE pm.run_id = %(run)s AND pm.player_count = %(n)s AND pm.glicko_eligible
-                ORDER BY pm.date, pm.match_id
-                """,
-                {"run": run_id, "n": n, "model": model},
-            ).fetchall()
-
-            clean_pairs = [
-                (
-                    r["date"],
-                    r["game_id"],
-                    r["player_a"],
-                    r["player_b"],
-                    float(r["outcome_a"]),
-                    (float(r["ra"]) - 1500.0) / GLICKO_SCALE,
-                    float(r["rda"]) / GLICKO_SCALE,
-                    (float(r["rb"]) - 1500.0) / GLICKO_SCALE,
-                    float(r["rdb"]) / GLICKO_SCALE,
-                )
-                for r in pair_rows
-                if r["ra"] is not None and r["rb"] is not None
-            ]
-            final_forms, before_game = compute_player_forms(clean_pairs, last_date)
-            for pid, (fsum, fw) in final_forms.items():
-                player_rows.append((model, n, pid, fsum, fw))
-
-            seat_row = conn.execute(
-                "SELECT seat_offsets FROM winchance_seats WHERE run_id = %s AND player_count = %s",
-                (run_id, n),
-            ).fetchone()
-            offsets = seat_row["seat_offsets"] if seat_row else [0.0] * n
-            exp_row = conn.execute(
-                "SELECT exponents FROM winchance_exponents WHERE run_id = %s AND model_type = %s AND player_count = %s",
-                (run_id, model, n),
-            ).fetchone()
-            exponents = exp_row["exponents"] if exp_row else [1.0] * (n - 1)
-
-            mu, phi, order, fsums, fweights = _rated_games_with_form(
-                conn, run_id, model, n, before_game
-            )
-            beta, k = fit_form_params(
-                mu, phi, order, fsums, fweights, offsets, exponents
-            )
-            param_rows.append((model, n, beta, k))
-
-    with conn.transaction():
-        conn.execute("DELETE FROM winchance_form_params WHERE run_id = %s", (run_id,))
-        conn.execute("DELETE FROM player_winchance_form WHERE run_id = %s", (run_id,))
-        for model, n, beta, k in param_rows:
-            conn.execute(
-                "INSERT INTO winchance_form_params (run_id, model_type, player_count, beta, k) VALUES (%s, %s, %s, %s, %s)",
-                (run_id, model, n, beta, k),
-            )
-        if player_rows:
-            with conn.cursor().copy(
-                "COPY player_winchance_form (run_id, model_type, player_count, player_id, form_sum, form_weight) FROM STDIN"
-            ) as copy:
-                for model, n, pid, fsum, fw in player_rows:
-                    copy.write_row((run_id, model, n, pid, fsum, fw))
+    pair_rows: list[dict[str, Any]]
+    seat_rows: list[dict[str, Any]]
+    offsets: list[float]
+    exponents: list[float]
 
 
-def _rated_games_with_form(
-    conn: DictConnection,
-    run_id: int,
-    model: str,
-    n: int,
-    before_game: dict[tuple[int, int], tuple[float, float]],
-) -> tuple[Floats, Floats, npt.NDArray[np.int_], Floats, Floats]:
-    """Same as _rated_games, plus each seat's pre-game (form_sum, form_weight)."""
-    rows = conn.execute(
+def _load_form_facts(
+    conn: DictConnection, run_id: int, model: str, n: int
+) -> FormFacts:
+    """Reads what the form step reads for one model and n-player format (FormFacts)."""
+    pair_rows = conn.execute(
+        """
+        SELECT pm.date, pm.match_id AS game_id, pm.player_a, pm.player_b, pm.outcome_a,
+               ha.rating AS ra, ha.rd AS rda, hb.rating AS rb, hb.rd AS rdb
+        FROM pairwise_matches pm
+        LEFT JOIN LATERAL (
+            SELECT rating, rd FROM rating_history h
+            WHERE h.run_id = %(run)s AND h.model_type = %(model)s AND h.player_count = %(n)s
+              AND h.player_id = pm.player_a AND h.period_date < pm.date
+            ORDER BY h.period_date DESC LIMIT 1
+        ) ha ON true
+        LEFT JOIN LATERAL (
+            SELECT rating, rd FROM rating_history h
+            WHERE h.run_id = %(run)s AND h.model_type = %(model)s AND h.player_count = %(n)s
+              AND h.player_id = pm.player_b AND h.period_date < pm.date
+            ORDER BY h.period_date DESC LIMIT 1
+        ) hb ON true
+        WHERE pm.run_id = %(run)s AND pm.player_count = %(n)s AND pm.glicko_eligible
+        ORDER BY pm.date, pm.match_id
+        """,
+        {"run": run_id, "n": n, "model": model},
+    ).fetchall()
+    seat_rows = conn.execute(
         """
         WITH g AS (
             SELECT DISTINCT ON (match_id) match_id AS game_id, date FROM pairwise_matches
@@ -515,6 +452,98 @@ def _rated_games_with_form(
         """,
         {"run": run_id, "n": n, "model": model, "years": FIT_YEARS},
     ).fetchall()
+    seat_row = conn.execute(
+        "SELECT seat_offsets FROM winchance_seats WHERE run_id = %s AND player_count = %s",
+        (run_id, n),
+    ).fetchone()
+    exp_row = conn.execute(
+        "SELECT exponents FROM winchance_exponents WHERE run_id = %s AND model_type = %s AND player_count = %s",
+        (run_id, model, n),
+    ).fetchone()
+    return FormFacts(
+        pair_rows,
+        seat_rows,
+        seat_row["seat_offsets"] if seat_row else [0.0] * n,
+        exp_row["exponents"] if exp_row else [1.0] * (n - 1),
+    )
+
+
+def winchance_form(
+    facts: FormFacts, n: int, last_date: object
+) -> tuple[dict[int, tuple[float, float]], tuple[float, float]]:
+    """Returns each player's (form_sum, form_weight) at last_date and the fitted (beta, k), for one model and
+    n-player format, from the facts. Reads nothing else. A pair with a player not yet rated is left out."""
+    pairs = [
+        (
+            r["date"],
+            r["game_id"],
+            r["player_a"],
+            r["player_b"],
+            float(r["outcome_a"]),
+            (float(r["ra"]) - 1500.0) / GLICKO_SCALE,
+            float(r["rda"]) / GLICKO_SCALE,
+            (float(r["rb"]) - 1500.0) / GLICKO_SCALE,
+            float(r["rdb"]) / GLICKO_SCALE,
+        )
+        for r in facts.pair_rows
+        if r["ra"] is not None and r["rb"] is not None
+    ]
+    forms, before_game = compute_player_forms(pairs, last_date)
+    mu, phi, order, fsums, fweights = _games_with_form(facts.seat_rows, n, before_game)
+    params = fit_form_params(
+        mu, phi, order, fsums, fweights, facts.offsets, facts.exponents
+    )
+    return forms, params
+
+
+def derive_winchance_form(*, conn: DictConnection, run_id: int) -> None:
+    """Computes and stores each player's 60-day recent form and fitted (beta, k) per model and format.
+    Runs after fit_winchance_exponents. Raises RunNotRunning."""
+    require_running(conn, run_id)
+    last_row = conn.execute(
+        "SELECT max(date) AS last_date FROM pairwise_matches WHERE run_id = %s AND glicko_eligible",
+        (run_id,),
+    ).fetchone()
+    last_date = last_row["last_date"] if last_row else None
+    if last_date is None:
+        return
+
+    param_rows: list[tuple[str, int, float, float]] = []
+    player_rows: list[tuple[str, int, int, float, float]] = []
+
+    for model in MODELS:
+        for n in (2, 3, 4):
+            forms, (beta, k) = winchance_form(
+                _load_form_facts(conn, run_id, model, n), n, last_date
+            )
+            for pid, (fsum, fw) in forms.items():
+                player_rows.append((model, n, pid, fsum, fw))
+            param_rows.append((model, n, beta, k))
+
+    with conn.transaction():
+        conn.execute("DELETE FROM winchance_form_params WHERE run_id = %s", (run_id,))
+        conn.execute("DELETE FROM player_winchance_form WHERE run_id = %s", (run_id,))
+        for model, n, beta, k in param_rows:
+            conn.execute(
+                "INSERT INTO winchance_form_params (run_id, model_type, player_count, beta, k) VALUES (%s, %s, %s, %s, %s)",
+                (run_id, model, n, beta, k),
+            )
+        if player_rows:
+            with conn.cursor().copy(
+                "COPY player_winchance_form (run_id, model_type, player_count, player_id, form_sum, form_weight) FROM STDIN"
+            ) as copy:
+                for model, n, pid, fsum, fw in player_rows:
+                    copy.write_row((run_id, model, n, pid, fsum, fw))
+
+
+def _games_with_form(
+    rows: Sequence[dict[str, Any]],
+    n: int,
+    before_game: dict[tuple[int, int], tuple[float, float]],
+) -> tuple[Floats, Floats, npt.NDArray[np.int_], Floats, Floats]:
+    """Returns the n-player games in rows (a game's seats, each with its rating before the game), as _rated_games
+    gives them, plus each seat's (form_sum, form_weight) before the game. A game with a tie, a seat missing or
+    a seat unrated is left out."""
     games: dict[int, list] = {}
     for r in rows:
         games.setdefault(r["game_id"], []).append(r)
