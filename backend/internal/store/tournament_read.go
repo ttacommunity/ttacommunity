@@ -152,6 +152,7 @@ func (r *RatingsReader) TournamentSeries(ctx context.Context, run int64, series 
 		SELECT l.name, l.date, l.players, l.cultures, l.places
 		FROM tournament_games g JOIN game_lines l ON l.game_id = g.match_id
 		WHERE g.run_id = $1 AND g.series = $2 AND g.in_records
+		  AND l.game_id = ANY(ARRAY(SELECT match_id FROM tournament_games WHERE run_id = $1 AND series = $2 AND in_records))
 		ORDER BY (SELECT max(c) FROM unnest(l.cultures) c) DESC, l.game_id
 		LIMIT $3`, run, series, recordsShown)
 	if err != nil {

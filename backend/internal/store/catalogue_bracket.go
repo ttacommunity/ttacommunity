@@ -82,15 +82,17 @@ func (r *RatingsReader) SeasonBracket(ctx context.Context, run int64, slug, seas
 	fail := func(what string, err error) (SeasonBracket, error) {
 		return SeasonBracket{}, fmt.Errorf("reading %s %s's %s: %w", slug, season, what, err)
 	}
+	// The season's id comes first: filtering game_lines through joins builds it for every game.
 	rows, err := r.pool.Query(ctx, `
 		SELECT st.label, m.group_name, m.state, m.player_ids, m.players, m.places, m.game_points, m.outcomes,
 		       array(SELECT `+hiddenName("n")+` FROM unnest(m.players) n)
 		FROM game_lines m
 		JOIN stages st USING (stage_id)
-		JOIN tournaments s ON s.tournament_id = st.tournament_id
-		JOIN series t ON t.series_id = s.series_id
-		WHERE t.slug = $1 AND s.label = $2 AND `+shownAsBracket+` AND m.state NOT IN ('replaced', 'removed')
-		  AND (t.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = t.series_id))
+		WHERE m.tournament_id = (
+		    SELECT s.tournament_id FROM tournaments s JOIN series t ON t.series_id = s.series_id
+		    WHERE t.slug = $1 AND s.label = $2 AND `+shownAsBracket+`
+		      AND (t.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = t.series_id)))
+		  AND m.state NOT IN ('replaced', 'removed')
 		ORDER BY min(m.date) OVER (PARTITION BY st.stage_id), st.label, m.game_number NULLS LAST, m.game_id`, slug, season)
 	if err != nil {
 		return fail("bracket", err)
