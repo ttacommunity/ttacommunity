@@ -7,7 +7,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content",
     "check": "pnpm --recursive --workspace-concurrency=1 --if-present check",
     "test": "vitest run",
     "build": "pnpm --recursive --workspace-concurrency=1 --if-present build"
