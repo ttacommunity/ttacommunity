@@ -197,6 +197,30 @@ Both private to the `ttacommunity` organisation; ask a maintainer for access.
   from builders that write rows with SQL (`internal/store`'s
   `builders_test.go`, `sample_games_test.go`), so removing a feature
   removes its tests and breaks no other
+- **Each test builds its own data; no shared fixtures.** Nothing a test
+  relies on is made by `TestMain`, another test or a file-wide setup.
+  A builder takes only the values the test depends on and defaults the
+  rest ([test data builders](https://blog.ploeh.dk/2017/08/15/test-data-builders-in-c/)),
+  and every value a test checks appears in the test itself
+- **A store test earns its database.** Logic with inputs and outputs is a
+  unit test with no database. A store test is for what only Postgres
+  shows: a query, a constraint, a permission or a lock that a library or
+  Postgres update, a migration or another feature could break without
+  anyone looking. One test per rule; a rule about every page (a hidden
+  player, a published run) is one table over the readers, not a test
+  per page
+- **Builders make names and ids unique** (from the test's name or a
+  counter), and a test checks only the rows it made, never a count over
+  a whole table, so tests share one database (`shared(t)`). The store's
+  tests run in parallel and in random order (`-shuffle=on`) to catch
+  tests that lean on each other
+- **Helpers set up; tests check.** A helper calls `t.Helper()`, cleans up
+  with `t.Cleanup`, and asserts nothing about the code under test.
+  Repetition that keeps a test readable is fine
+  ([DAMP, not DRY](https://testing.googleblog.com/2019/12/testing-on-toilet-tests-too-dry-make.html))
+- **A test that needs a database to itself** (migrations, backup,
+  restore, anything that reads or changes every row of a table) takes a
+  private copy (`alone(t)` or `migrated(t)`) and says why in one line
 - **Never loosen a test to make it pass.** Dropping an assertion, a
   status code or a "refused requests never reach the store" check
   changes what is tested: name it in the PR
@@ -272,8 +296,11 @@ agent runs them itself.
   `backend/migrations/<db>/`. `00001_schema.sql` is the ratings schema at
   its start; a change is the next number after it. One that has reached
   `main` is never edited; fix forward. Write the `-- +goose Down`, or mark it
-  `-- irreversible` with why, and test it: a test migrates down past it and
-  back up (`internal/store/catalogue_test.go` shows how). The schema's shape:
+  `-- irreversible` with why. `TestMigrationsGoDownAndUpAgain` runs every
+  Down. A migration that moves data gets its own test, that the data
+  survives down and up, while its pull request is open; delete that test
+  before the merge, since a migration on `main` never goes down again
+  (`internal/store/ratings_test.go` shows how to migrate). The schema's shape:
   `docs/architecture.md#the-ratings-database`
 - Errors: wrap with `%w` and context. An error crossing a trust boundary is
   rewritten, not wrapped (a database error can carry hosts and users)
