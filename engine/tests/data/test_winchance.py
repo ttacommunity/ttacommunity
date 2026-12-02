@@ -50,25 +50,23 @@ def simulated_games(seed, games, players, exponents):
 
 
 @pytest.mark.parametrize(
-    ("name", "players", "exponents"),
+    ("name", "exponents"),
     [
-        ("plain 3-player", 3, [1.0, 1.0]),
-        ("later place blunted, 3-player", 3, [1.0, 0.6]),
-        ("later places blunted, 4-player", 4, [1.0, 0.8, 0.5]),
+        ("plain", [1.0, 1.0]),
+        ("later place blunted", [1.0, 0.6]),
     ],
 )
-def test_the_fit_recovers_the_exponents_games_were_made_with(name, players, exponents):
-    mu, phi, order = simulated_games(7, 4000, players, exponents)
+def test_the_fit_recovers_the_exponents_games_were_made_with(name, exponents):
+    mu, phi, order = simulated_games(7, 1500, 3, exponents)
 
-    fit = choose_exponents(mu, phi, order, [0.0] * players)
+    fit = choose_exponents(mu, phi, order, [0.0] * 3)
 
     assert fit.exponents == pytest.approx(exponents, abs=0.12), name
-    assert fit.fit_games == 4000
-    assert fit.held_out_games == 1200
+    assert (fit.fit_games, fit.held_out_games) == (1500, 450)
 
 
 def test_the_held_out_games_pick_the_form():
-    mu, phi, order = simulated_games(11, 4000, 3, [1.6, 0.6])
+    mu, phi, order = simulated_games(11, 1000, 3, [1.6, 0.6])
 
     fit = choose_exponents(mu, phi, order, [0.0, 0.0, 0.0])
 
@@ -76,14 +74,14 @@ def test_the_held_out_games_pick_the_form():
     assert fit.loss_free < fit.loss_winner_fixed < fit.loss_plain
 
 
-def test_four_players_fit_the_winners_exponent_freely():
-    mu, phi, order = simulated_games(13, 4000, 4, [1.6, 0.8, 0.5])
+def test_four_players_fit_every_exponent_freely():
+    exponents = [1.6, 0.8, 0.5]
+    mu, phi, order = simulated_games(13, 2000, 4, exponents)
 
     fit = choose_exponents(mu, phi, order, [0.0] * 4)
 
     assert fit.form == "free"
-    assert fit.exponents[0] > 1.2
-    assert fit.loss_free is not None
+    assert fit.exponents == pytest.approx(exponents, abs=0.12)
     assert fit.loss_free < fit.loss_winner_fixed
 
 
