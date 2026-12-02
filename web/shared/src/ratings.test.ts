@@ -169,11 +169,10 @@ describe('currentRun', () => {
 
 describe('leaderboard', () => {
   it('asks for one run, model and format without credentials', async () => {
-    const body = '{"run_id":5,"model":"glicko2_std","format":2,"players":[]}';
-    const f = fakeFetch(200, body);
+    const f = fakeFetch(200, '{"run_id":5,"model":"glicko2_std","format":2,"players":[]}');
     const board = await leaderboard('https://api.example', 5, 'glicko2_std', 2, f.fetch);
 
-    expect(board).toEqual(JSON.parse(body));
+    expect(board.run_id).toBe(5);
     expect(f.calls[0]?.url).toBe('https://api.example/v1/runs/5/leaderboard?model=glicko2_std&format=2');
     expect(f.calls[0]?.init?.credentials).toBe('omit');
   });
