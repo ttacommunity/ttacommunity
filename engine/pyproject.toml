@@ -47,6 +47,19 @@ files = [
     "src/tta_ratings_engine/progress.py",
     "src/tta_ratings_engine/run.py",
 ]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_return_any = true
+
+# The modules annotated throughout: a new function there states its types.
+[[tool.mypy.overrides]]
+module = [
+    "tta_ratings_engine.run",
+    "tta_ratings_engine.progress",
+    "tta_ratings_engine.data.db",
+    "tta_ratings_engine.data.community",
+]
+disallow_untyped_defs = true
 
 # models/ is upstream's calculation (engine.md): read for its types, but its
 # own errors are not fixed here, so a type checker never edits the math.

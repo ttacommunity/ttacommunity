@@ -213,7 +213,8 @@ def _stage(ordered: Floats, k: int, lam: float) -> Floats:
     choice sharpened by lam."""
     x = [lam * ordered[j] for j in range(k, len(ordered))]
     top = np.maximum.reduce(x)
-    return x[0] - top - np.log(sum(np.exp(xj - top) for xj in x))
+    stage: Floats = x[0] - top - np.log(sum(np.exp(xj - top) for xj in x))
+    return stage
 
 
 def _mean_loss(log_p: Floats, weights: Floats) -> float:

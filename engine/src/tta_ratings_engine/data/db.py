@@ -5,8 +5,10 @@ goose migrations in backend/migrations/ratings.
 """
 
 import os
+from collections.abc import Iterable
 
 import psycopg
+from psycopg.abc import Params, QueryNoTemplate
 from psycopg.rows import DictRow, dict_row
 
 # DictConnection is a connection whose rows are dicts, as connect opens them.
@@ -26,11 +28,24 @@ def connect(url: str | None = None) -> DictConnection:
     return psycopg.connect(url, row_factory=dict_row, autocommit=True)
 
 
+def one_row(
+    conn: DictConnection, query: QueryNoTemplate, params: Params | None = None
+) -> DictRow:
+    """Returns the row of a query that always gives one, such as an aggregate or a RETURNING.
+
+    Raises LookupError if it gives none.
+    """
+    row = conn.execute(query, params).fetchone()
+    if row is None:
+        raise LookupError("a query that always gives a row gave none")
+    return row
+
+
 class RunNotRunning(Exception):
     """Raised on a write into a rating run that is missing or no longer running."""
 
 
-def require_running(conn, run_id):
+def require_running(conn: DictConnection, run_id: int) -> None:
     """Raises RunNotRunning unless the run exists and is running.
 
     Holds a share lock on the run until the transaction ends, so it cannot
@@ -45,7 +60,9 @@ def require_running(conn, run_id):
         raise RunNotRunning(f"run {run_id} is {row['status']}, not running")
 
 
-def load_pairs(conn, run_id, player_count):
+def load_pairs(
+    conn: DictConnection, run_id: int, player_count: int | None
+) -> list[DictRow]:
     """Returns the run's eligible pairs for a format (0 for all), in date then pair order.
 
     Dates come back as 'YYYY-MM-DD' strings, the form the models parse.
@@ -73,17 +90,25 @@ HISTORY_COLUMNS = (
 WINDOW_COLUMNS = "model_type, player_count, delta_window, period_date, player_id, rating, rd, c_rating, rank"
 
 
-def run_last_game(conn, run_id):
+def run_last_game(conn: DictConnection, run_id: int) -> str | None:
     """Returns the date of the run's last pair as 'YYYY-MM-DD', the date its delta windows reach back from, or None."""
-    return conn.execute(
+    last: str | None = one_row(
+        conn,
         "SELECT to_char(max(date), 'YYYY-MM-DD') AS last FROM pairwise_matches WHERE run_id = %s",
         (run_id,),
-    ).fetchone()["last"]
+    )["last"]
+    return last
 
 
 def save_model_results(
-    conn, run_id, model_type, player_count, rating_rows, history_rows, window_rows
-):
+    conn: DictConnection,
+    run_id: int,
+    model_type: str,
+    player_count: int,
+    rating_rows: Iterable[tuple],
+    history_rows: Iterable[tuple],
+    window_rows: Iterable[tuple],
+) -> None:
     """Replaces one model and format's ratings, history and delta window boards in a run.
 
     Rows are tuples in RATING_COLUMNS, HISTORY_COLUMNS and WINDOW_COLUMNS order,

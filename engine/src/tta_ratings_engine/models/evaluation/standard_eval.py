@@ -8,10 +8,9 @@ standard Glicko-2) across formats (All, 2P, 3P, 4P).
 from collections import defaultdict
 from typing import Any
 
-import psycopg
 from psycopg.types.json import Jsonb
 
-from tta_ratings_engine.data.db import load_pairs, require_running
+from tta_ratings_engine.data.db import DictConnection, load_pairs, require_running
 from tta_ratings_engine.models.evaluation.walk_forward import (
     compute_metrics_from_preds,
     favourite,
@@ -40,7 +39,7 @@ def evaluate_standard_glicko2(
     reset_mode: str = "continuous",
     player_count: int = 0,
     *,
-    conn: psycopg.Connection,
+    conn: DictConnection,
     run_id: int,
 ) -> dict[str, Any]:
     """Runs sequential step-by-step match-time prediction evaluation for Glicko-2 on the run's pairs.
@@ -137,7 +136,7 @@ def run_standard_calibration_all(
     model_filter: list[str] | None = None,
     formats: list[int] | None = None,
     *,
-    conn: psycopg.Connection,
+    conn: DictConnection,
     run_id: int,
 ) -> dict[str, Any]:
     """Computes and saves standard calibration metrics for all model configurations across formats.

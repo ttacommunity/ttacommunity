@@ -7,9 +7,12 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-import psycopg
-
-from tta_ratings_engine.data.db import load_pairs, run_last_game, save_model_results
+from tta_ratings_engine.data.db import (
+    DictConnection,
+    load_pairs,
+    run_last_game,
+    save_model_results,
+)
 from tta_ratings_engine.models.glicko2.engine import (
     GLICKO2_SCALE,
     Rating,
@@ -643,7 +646,7 @@ def compute_glicko2_ratings(
     reset_mode: str = "continuous",
     player_count: int = 0,
     *,
-    conn: psycopg.Connection,
+    conn: DictConnection,
     run_id: int,
 ) -> dict[str, Rating]:
     """Runs chronological monthly Glicko-2 updates for matches.
@@ -689,7 +692,7 @@ def compute_glicko2_ratings(
 
 
 def _player_stats(
-    conn: psycopg.Connection, run_id: int, player_count: int
+    conn: DictConnection, run_id: int, player_count: int
 ) -> dict[str, Any]:
     """Returns each player's pairs, wins, losses, draws and last game in the run's format, by player id."""
     if player_count and player_count > 0:

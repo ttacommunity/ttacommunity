@@ -428,7 +428,8 @@ def _super_gm(records, cutoff_date, super_gm):
     """Returns the Super GM wins in the records: each player's latest within the
     active window, and their latest ever, with its year and badge reason.
     """
-    active, career = {}, {}
+    active: dict[Player, dict[str, Any]] = {}
+    career: dict[Player, dict[str, Any]] = {}
     for r in records:
         if not _is_super_gm_win(r, super_gm):
             continue
