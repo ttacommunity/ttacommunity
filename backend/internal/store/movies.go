@@ -237,7 +237,7 @@ func (s *RatingsReader) checkMovieFilters(ctx context.Context, q MoviesQuery) er
 		                          LEFT JOIN tournaments s ON s.series_id = se.series_id
 		                          LEFT JOIN stages st ON st.tournament_id = s.tournament_id
 		                          WHERE se.slug = $1 AND ($2 = '' OR s.label = $2) AND ($3 = '' OR st.label = $3)),
-		       $4 = 0 OR EXISTS (SELECT 1 FROM games WHERE game_id = $4),
+		       $4::bigint = 0 OR EXISTS (SELECT 1 FROM games WHERE game_id = $4::bigint),
 		       (SELECT count(DISTINCT lower(p.name)) FROM players p WHERE lower(p.name) = ANY($5) AND `+notHiddenPlayer+`)`,
 		q.Tournament, q.Season, q.Stage, q.Game, names).Scan(&place, &game, &players)
 	if err != nil {

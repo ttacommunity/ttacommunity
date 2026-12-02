@@ -4,7 +4,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -138,5 +140,12 @@ func TestStorePushedVideoLeavesAnotherChannelsVideo(t *testing.T) {
 	}
 	if got, want := shownTitles(t, r, ids), []string{"Through the Ages final"}; !slices.Equal(got, want) {
 		t.Errorf("shown = %q, want %q", got, want)
+	}
+}
+
+func TestMoviesTakesAGameIDPastEveryGamesAsUnknown(t *testing.T) {
+	r := NewRatingsReader(asReader(t, shared(t)))
+	if _, err := r.Movies(context.Background(), MoviesQuery{Game: math.MaxInt32 + 1}); !errors.Is(err, ErrNoGame) {
+		t.Errorf("Movies(game past int4) = %v, want ErrNoGame", err)
 	}
 }
