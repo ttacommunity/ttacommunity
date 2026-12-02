@@ -161,11 +161,24 @@ def conn(db_url):
 
 
 @pytest.fixture(scope="module")
-def module_db_url(copies):
-    """One database for a module's tests that only read what the module's own fixtures made in it."""
-    name = copies.take()
-    yield url_for(name)
-    copies.drop_later(name)
+def module_database(copies):
+    """Returns a function that gives a module another database of its own, for the tests that only read what the
+    module's fixtures made in it. Each is dropped when the module ends."""
+    names = []
+
+    def take():
+        names.append(copies.take())
+        return url_for(names[-1])
+
+    yield take
+    for name in names:
+        copies.drop_later(name)
+
+
+@pytest.fixture(scope="module")
+def module_db_url(module_database):
+    """The module's database, for most modules the only one."""
+    return module_database()
 
 
 @pytest.fixture(scope="module")

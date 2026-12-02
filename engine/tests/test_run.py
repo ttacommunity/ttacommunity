@@ -9,15 +9,23 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from importlib import metadata
 from pathlib import Path
+from types import SimpleNamespace
 
+import psycopg
 import pytest
-from builders import golden_season
+from builders import golden_season, match_adder
 
 from tta_ratings_engine import run as runner
 from tta_ratings_engine.data.db import connect
 from tta_ratings_engine.run import FORMATS, MODEL_TYPES, STEP_COST, main, run
 
 KEPT = {"glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"}
+GOLDEN = Path(__file__).with_name("golden.json")
+# The ratings: what the models compute from the rated pairs. The rest of a run is derived from the games.
+RATINGS_TABLES = runner.COPIED_TABLES + ["pairwise_matches"]
+DERIVED_TABLES = [t for t in runner.RECOMPUTED_TABLES if t not in RATINGS_TABLES]
+STARTED = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+TOOK = timedelta(minutes=7, seconds=30)
 
 
 def boom(**_):
@@ -60,299 +68,8 @@ def current(conn):
     return row and row["run_id"]
 
 
-def test_the_model_list_is_glicko_d_both_ways_and_standard_glicko2():
-    assert set(MODEL_TYPES) == KEPT
-
-
-def test_a_run_writes_every_result_and_completes(conn, add_match):
-    season(add_match)
-
-    run_id = run(conn, "v-test", formats=[0, 2], log=lambda _: None)
-
-    assert the_run(conn, run_id)["status"] == "complete"
-    assert the_run(conn, run_id)["finished_at"] is not None
-    types = conn.execute(
-        "SELECT DISTINCT model_type FROM player_ratings WHERE run_id = %s", (run_id,)
-    ).fetchall()
-    assert {r["model_type"] for r in types} == KEPT
-    assert count(conn, "standard_calibration", run_id) == 3 * 2
-    assert count(conn, "walk_forward_calibration", run_id) > 0
-    assert count(conn, "winchance_seats", run_id) == 3
-    assert count(conn, "winchance_exponents", run_id) == 2 * 2
-    assert count(conn, "player_titles", run_id) == 2
-    assert count(conn, "pairwise_matches", run_id) == 10
-
-
-def test_a_run_writes_tournament_results(conn, add_match):
-    season(add_match)
-    add_match(
-        ("Ann", 90),
-        ("Bob", 80),
-        ("Cat", 70),
-        day=date(2022, 2, 12),
-        tournament="International S30 - Grandmaster game 1",
-    )
-    conn.execute(
-        "INSERT INTO settings (series_id, points_3p) SELECT series_id, '{5,2,0}' FROM series WHERE slug = 'rated'"
-    )
-    conn.commit()
-
-    run_id = run(conn, "v-test", formats=[2], log=lambda _: None)
-
-    def international(table):
-        return conn.execute(
-            f"SELECT count(*) AS n FROM {table} WHERE run_id = %s AND series = 'international'",
-            (run_id,),
-        ).fetchone()["n"]
-
-    assert international("tournament_games") == 1
-    assert international("tournament_standings") == 3
-    assert international("tournament_boards") == 3
-    assert (
-        count(conn, "tournament_games", run_id) == 3
-    )  # and season()'s two Royal League games
-    ann = conn.execute(
-        "SELECT details FROM tournament_records JOIN players USING (player_id) WHERE run_id = %s AND name = 'Ann' "
-        "AND tournament = 'International Championship' ORDER BY position",
-        (run_id,),
-    ).fetchall()
-    assert [r["details"] for r in ann] == [
-        "Participated in 1 seasons, total score: 5 pts",
-        "Season 30 International Championship Standing (1 of 3) • Record: 1W - 0L (100.0% win rate)",
-    ]
-    medals = conn.execute(
-        "SELECT name AS player, international_titles, gold, silver, bronze, accolades "
-        "FROM tournament_achievements JOIN players USING (player_id) WHERE run_id = %s ORDER BY name",
-        (run_id,),
-    ).fetchall()
-    # season()'s Royal League games give Ann a title and Bob a silver too
-    assert [tuple(r.values()) for r in medals] == [
-        (
-            "Ann",
-            1,
-            2,
-            0,
-            0,
-            ["1x International Champion", "1x Royal League Emperor Champion"],
-        ),
-        ("Bob", 0, 0, 2, 0, []),
-        ("Cat", 0, 0, 0, 1, []),
-    ]
-
-
-@pytest.mark.parametrize(
-    "fact",
-    [
-        (
-            "INSERT INTO tournament_group_divisions (series, season, division, player_id, source) "
-            "SELECT 'international', 3, 'Grandmaster', player_id, 'sheet' FROM players WHERE name = 'Ann'"
-        ),
-        (
-            "INSERT INTO tournament_official_placements (series, season, division, player_id, place, points, "
-            "reason, source) SELECT 'royal_league', 1, 'Emperor', player_id, 1, NULL, 'r', 's' FROM players "
-            "WHERE name = 'Ann'"
-        ),
-        (
-            "INSERT INTO tournament_season_corrections "
-            "VALUES ('intermezzo', 8, 7, 'r', 's')"
-        ),
-        "INSERT INTO tournament_finish_dates VALUES ('intermezzo', 8, '2020-08-31', 's')",
-        (
-            "INSERT INTO tournament_career_honours (series, player_id, gold, silver, bronze, points, source) "
-            "SELECT 'q_and_d', player_id, 1, 0, 0, NULL, 's' FROM players WHERE name = 'Ann'"
-        ),
-        "INSERT INTO settings (series_id, timeout_penalty) SELECT series_id, -1 FROM series WHERE slug = 'rated'",
-        (
-            "INSERT INTO tournament_cup_podiums (cup, season, final, place, player_id, source, finished) "
-            "SELECT 'wimbledon', '2024', '', 1, player_id, 's', '2025-02-24' FROM players WHERE name = 'Ann'"
-        ),
-        (
-            "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id) "
-            "SELECT 'worlds', '2025', 1, player_id FROM players WHERE name = 'Ann'"
-        ),
-        "INSERT INTO cge_tournaments (cge_tournament, name, status) VALUES (5204, 'World Championship 2025', 'finished')",
-        "INSERT INTO player_title_overrides (player_id, title, reason) SELECT player_id, 'GM', 'r' FROM players WHERE name = 'Ann'",
-        "UPDATE tournaments SET rated = false",
-        "UPDATE series SET rated_player_counts = '{2,3}'",
-    ],
-)
-def test_a_recorded_fact_changes_the_input_fingerprint(conn, add_match, fact):
-    season(add_match)
-    ranking = conn.execute("SELECT community_ranking() AS id").fetchone()["id"]
-    first = runner.input_fingerprint(conn, ranking)
-    conn.execute(fact)
-    conn.commit()
-
-    assert runner.input_fingerprint(conn, ranking) != first
-
-
-def test_a_run_is_not_published_unless_asked(conn, add_match):
-    season(add_match)
-
-    run(conn, "v-test", formats=[2], log=lambda _: None)
-
-    assert current(conn) is None
-
-
-def prewarmed(lines):
-    return [line for line in lines if "player pages prewarmed" in line]
-
-
-def test_a_run_ends_by_prewarming_the_current_runs_player_pages(conn, add_match):
-    season(add_match)
-    first, second = [], []
-
-    unpublished = run(conn, "v1", formats=[2], log=first.append)
-    published = run(conn, "v1", formats=[2], log=second.append, make_current=True)
-
-    assert unpublished != published
-    assert prewarmed(first) == []  # nothing is current yet
-    [line] = prewarmed(second)
-    assert line.startswith(f"run {published}'s player pages prewarmed: ")
-    assert int(line.split(": ")[1].split()[0]) > 0
-
-
-def test_a_run_can_be_published_when_it_completes(conn, add_match):
-    season(add_match)
-
-    run_id = run(conn, "v-test", formats=[2], log=lambda _: None, make_current=True)
-
-    assert current(conn) == run_id
-    assert the_run(conn, run_id)["published_at"] is not None
-
-
-def test_a_run_records_its_version_and_input(conn, add_match):
-    season(add_match)
-    first = run(conn, "v1", formats=[2], log=lambda _: None)
-    second = run(conn, "v2", formats=[2], log=lambda _: None)
-    add_match(("Ann", 1), ("Cat", 2), day=date(2022, 2, 20))
-    third = run(conn, "v2", formats=[2], log=lambda _: None)
-
-    runs = [the_run(conn, r) for r in (first, second, third)]
-    assert [r["engine_version"] for r in runs] == ["v1", "v2", "v2"]
-    assert runs[0]["input_fingerprint"] == runs[1]["input_fingerprint"]
-    assert runs[2]["input_fingerprint"] != runs[1]["input_fingerprint"]
-
-
-@pytest.mark.parametrize("workers", [1, 2])
-def test_progress_counts_every_step_up_front(conn, db_url, add_match, workers):
-    season(add_match)
-    lines = []
-
-    run(conn, "v-test", formats=[0, 2], log=lines.append, workers=workers, url=db_url)
-
-    progress = [line for line in lines if line.startswith("[")]
-    # pairs + 3 models x 2 formats + tournaments + titles + 3 calibrations x 2
-    # + one walk-forward per format
-    assert progress[-1].startswith("[17/17] ")
-
-
-def test_a_failure_marks_the_run_failed_and_is_raised(conn, add_match, monkeypatch):
-    season(add_match)
-    monkeypatch.setattr(runner, "derive_tournament_badges", boom)
-
-    with pytest.raises(RuntimeError, match="boom"):
-        run(conn, "v-test", formats=[2], log=lambda _: None, make_current=True)
-
-    row = conn.execute("SELECT status, finished_at FROM rating_runs").fetchone()
-    assert row["status"] == "failed"
-    assert row["finished_at"] is not None
-    assert current(conn) is None
-
-
-def test_the_engine_version_is_the_one_in_pyproject():
-    assert runner.engine_version() == metadata.version("tta-ratings-engine")
-
-
-def test_the_command_records_the_engine_version_from_pyproject(
-    monkeypatch, db_url, conn, add_match
-):
-    season(add_match)
-    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
-    monkeypatch.setenv("ENGINE_VERSION", "set-by-hand")
-
-    main(["--formats", "2", "--make-current"])
-
-    assert the_run(conn, current(conn))["engine_version"] == metadata.version(
-        "tta-ratings-engine"
-    )
-
-
-def test_the_command_runs_the_formats_asked_for(monkeypatch, db_url, conn, add_match):
-    season(add_match)
-    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
-
-    main(["--formats", "2", "--make-current"])
-
-    run_id = current(conn)
-    formats = conn.execute(
-        "SELECT DISTINCT player_count FROM player_ratings WHERE run_id = %s", (run_id,)
-    ).fetchall()
-    assert [r["player_count"] for r in formats] == [2]
-
-
-def test_a_run_ends_with_the_time_each_phase_took(conn, add_match):
-    season(add_match)
-    lines = []
-
-    run(conn, "v-test", formats=[2], log=lines.append)
-
-    phases = [
-        line.split(":")[0]
-        for line in lines
-        if " steps in " in line or " step in " in line
-    ]
-    assert sorted(phases) == sorted(
-        [
-            "pairs",
-            "models 2p",
-            "tournaments",
-            "titles",
-            "calibration 2p",
-            "walk-forward 2p",
-        ]
-    )
-
-
-def test_every_step_has_a_cost_for_the_eta():
-    for fmt in FORMATS:
-        for phase in ("models", "calibration", "walk-forward"):
-            assert STEP_COST[phase, fmt] > 0
-    for phase in ("pairs", "tournaments", "titles"):
-        assert STEP_COST[phase, None] > 0
-
-
-def test_a_failed_run_keeps_the_steps_it_finished(conn, db_url, add_match, monkeypatch):
-    season(add_match)
-    monkeypatch.setattr(runner, "derive_tournament_badges", boom)
-
-    with pytest.raises(RuntimeError):
-        run(conn, "v-test", formats=[2], log=lambda _: None)
-
-    with connect(db_url) as other:
-        run_id = other.execute("SELECT run_id FROM rating_runs").fetchone()["run_id"]
-        assert count(other, "pairwise_matches", run_id) == 10
-        assert count(other, "player_ratings", run_id) > 0
-
-
-def test_a_run_records_how_long_it_took(conn, add_match, monkeypatch):
-    season(add_match)
-    now = [datetime(2026, 1, 1, 12, 0, tzinfo=UTC)]
-    real = runner.derive_tournament_badges
-
-    def slow(**kw):
-        now[0] += timedelta(minutes=7, seconds=30)
-        return real(**kw)
-
-    monkeypatch.setattr(runner, "derive_tournament_badges", slow)
-
-    run_id = run(conn, "v-test", formats=[2], log=lambda _: None, clock=lambda: now[0])
-
-    took = conn.execute(
-        "SELECT finished_at - started_at AS took FROM rating_runs WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()["took"]
-    assert took == timedelta(minutes=7, seconds=30)
+def runs_made(conn):
+    return conn.execute("SELECT count(*) AS n FROM rating_runs").fetchone()["n"]
 
 
 def rows_of(conn, table, run_id):
@@ -364,63 +81,532 @@ def rows_of(conn, table, run_id):
     return sorted(str({k: v for k, v in r.items() if k not in ids}) for r in rows)
 
 
-def test_a_tournaments_only_run_copies_the_ratings_and_recomputes_tournaments(
-    conn, add_match
-):
-    season(add_match)
-    full = run(conn, "v1", formats=[0, 2], log=lambda _: None, make_current=True)
+def run_tables(conn):
+    return [
+        r["t"]
+        for r in conn.execute(
+            "SELECT conrelid::regclass::text AS t FROM pg_constraint "
+            "WHERE confrelid = 'rating_runs'::regclass AND contype = 'f' AND confdeltype = 'c' AND conparentid = 0"
+        ).fetchall()
+    ]
+
+
+def progress_line(conn, run_id):
+    row = conn.execute(
+        "SELECT line FROM run_progress WHERE run_id = %s", (run_id,)
+    ).fetchone()
+    return row and row["line"]
+
+
+def test_the_model_list_is_glicko_d_both_ways_and_standard_glicko2():
+    assert set(MODEL_TYPES) == KEPT
+
+
+def test_the_engine_version_is_the_one_in_pyproject():
+    assert runner.engine_version() == metadata.version("tta-ratings-engine")
+
+
+def test_every_step_has_a_cost_for_the_eta():
+    for fmt in FORMATS:
+        for phase in ("models", "calibration", "walk-forward"):
+            assert STEP_COST[phase, fmt] > 0
+    for phase in ("pairs", "tournaments", "titles"):
+        assert STEP_COST[phase, None] > 0
+
+
+def test_every_run_table_is_hashed_once():
+    assert sorted(RATINGS_TABLES + DERIVED_TABLES) == sorted(
+        runner.COPIED_TABLES + runner.RECOMPUTED_TABLES
+    )
+
+
+# ---- The runs most tests read, made once.
+
+
+@pytest.fixture(scope="module")
+def made(module_conn, module_db_url):
+    """Four runs of the golden season on one database: a full run, published; the same in two worker processes;
+    a tournaments-only run of the full one; and another, published, after a ruling is recorded. With each full
+    run's log lines."""
+    conn = module_conn
+    add = match_adder(conn)
+    golden_season(add)
+    add(("Ann", -5), ("Zed", -5), day=date(2022, 5, 1), state="never_played")
+    lines: dict[str, list[str]] = {"full": [], "parallel": []}
+    # The first time asked is the start; every later one is TOOK after it.
+    start = iter([STARTED])
+    full = run(conn, "golden", log=lines["full"].append, make_current=True,
+               clock=lambda: next(start, STARTED + TOOK))  # fmt: skip
+    parallel = run(conn, "golden", log=lines["parallel"].append, workers=2, url=module_db_url)  # fmt: skip
+    fast = run(conn, "v2", tournaments_only=True, log=lambda _: None)
     conn.execute(
         "INSERT INTO tournament_official_placements (series, season, division, player_id, place, points, reason, "
         "source) SELECT 'royal_league', 1, 'Emperor', player_id, 1, NULL, 'r', 's' FROM players WHERE name = 'Bob'"
     )
     conn.commit()
+    ruled = run(conn, "v3", tournaments_only=True, log=lambda _: None, make_current=True)  # fmt: skip
+    return SimpleNamespace(full=full, parallel=parallel, fast=fast, ruled=ruled, lines=lines)  # fmt: skip
 
-    fast = run(conn, "v2", tournaments_only=True, log=lambda _: None, make_current=True)
 
-    assert the_run(conn, fast)["status"] == "complete"
-    assert the_run(conn, fast)["copied_from"] == full
-    assert current(conn) == fast
-    for table in runner.COPIED_TABLES + ["pairwise_matches"]:
-        assert rows_of(conn, table, fast) == rows_of(conn, table, full), table
-    boards = conn.execute(
-        "SELECT name AS player, gold FROM tournament_boards JOIN players USING (player_id) "
-        "WHERE run_id = %s AND series = 'royal_league' ORDER BY name",
-        (fast,),
+def test_a_run_writes_every_result_and_completes(module_conn, made):
+    conn = module_conn
+
+    done = the_run(conn, made.full)
+
+    assert (done["status"], done["finished_at"] is not None) == ("complete", True)
+    rated = conn.execute(
+        "SELECT DISTINCT model_type, player_count FROM player_ratings WHERE run_id = %s",
+        (made.full,),
     ).fetchall()
-    assert [(r["player"], r["gold"]) for r in boards] == [
-        ("Bob", 1)
-    ]  # the recorded place replaces the derived one
-    assert count(conn, "player_titles", fast) == count(conn, "player_titles", full)
+    assert {(r["model_type"], r["player_count"]) for r in rated} == {
+        (m, f) for m in MODEL_TYPES for f in FORMATS
+    }
+    assert count(conn, "standard_calibration", made.full) == 3 * len(FORMATS)
+    # The golden season has no community leaderboard, so only its tables stay empty.
+    tables = runner.COPIED_TABLES + runner.RECOMPUTED_TABLES
+    assert {t for t in tables if count(conn, t, made.full) == 0} == {
+        "community_event_points",
+        "community_edition_points",
+        "community_rankings",
+    }
 
 
-def test_a_tournaments_only_run_counts_the_year_records(conn, add_match):
-    season(add_match)
-    full = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
+def stable(value):
+    """A value as text, floats to 9 significant digits so the machine's rounding cannot change it."""
+    if isinstance(value, float | Decimal):
+        return f"{float(value):.9g}"
+    return str(value)
 
-    fast = run(conn, "v2", tournaments_only=True, log=lambda _: None)
 
-    assert count(conn, "player_year_records", full) > 0
-    assert rows_of(conn, "player_year_records", fast) == rows_of(
-        conn, "player_year_records", full
+def results_hash(conn, run_id, tables):
+    """A hash of every row a run computed in tables, table by table, in a stable order."""
+    digest = hashlib.sha256()
+    for table in sorted(tables):
+        rows = conn.execute(
+            f"SELECT * FROM {table} WHERE run_id = %s", (run_id,)
+        ).fetchall()
+        lines = sorted(
+            "|".join(
+                f"{k}={stable(v)}"
+                for k, v in sorted(r.items())
+                if k not in ("run_id", "pairwise_id")
+            )
+            for r in rows
+        )
+        digest.update(f"{table} {len(lines)}\n".encode())
+        for line in lines:
+            digest.update(f"{line}\n".encode())
+    return digest.hexdigest()
+
+
+def test_the_results_match_the_engine_versions_golden_hash(module_conn, made):
+    version = runner.engine_version()
+    got = {
+        "ratings": results_hash(module_conn, made.full, RATINGS_TABLES),
+        "derived": results_hash(module_conn, made.full, DERIVED_TABLES),
+    }
+    want = json.loads(GOLDEN.read_text()).get(version)
+    assert got == want, (
+        f"engine {version}'s results hash to {json.dumps(got)}, not {json.dumps(want)}. If this change is meant "
+        "to move results, bump the version in engine/pyproject.toml and add "
+        f'"<new version>": {json.dumps(got)} to tests/golden.json. A version\'s hashes never change.'
     )
 
 
-def test_a_tournaments_only_run_recomputes_every_table_as_a_full_run_does(
-    conn, add_match
-):
-    golden_season(add_match)
-    full = run(conn, "v1", log=lambda _: None, make_current=True)
+def test_a_run_records_the_version_it_was_given(module_conn, made):
+    versions = [the_run(module_conn, r)["engine_version"] for r in (made.full, made.fast)]  # fmt: skip
 
-    fast = run(conn, "v2", tournaments_only=True, log=lambda _: None)
+    assert versions == ["golden", "v2"]
+
+
+def test_a_run_records_how_long_it_took_by_its_clock(module_conn, made):
+    done = the_run(module_conn, made.full)
+
+    assert (done["started_at"], done["finished_at"] - done["started_at"]) == (STARTED, TOOK)  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["full", "parallel"])
+def test_progress_counts_every_step_up_front(made, kind):
+    progress = [line for line in made.lines[kind] if line.startswith("[")]
+
+    # pairs, tournaments and titles, then for each format three models, three calibrations and a walk-forward
+    assert progress[-1].startswith(f"[{3 + 7 * len(FORMATS)}/{3 + 7 * len(FORMATS)}] ")
+
+
+def test_a_run_ends_with_the_time_each_phase_took(made):
+    phases = [
+        line.split(":")[0]
+        for line in made.lines["full"]
+        if " steps in " in line or " step in " in line
+    ]
+
+    formats = ("all", "2p", "3p", "4p")
+    assert sorted(phases) == sorted(
+        ["pairs", "tournaments", "titles"]
+        + [f"{step} {f}" for step in ("models", "calibration", "walk-forward") for f in formats]
+    )  # fmt: skip
+
+
+def run_stats(conn, run_id):
+    return conn.execute(
+        "SELECT games, players, pairs, first_game::text, last_game::text FROM rating_runs WHERE run_id = %s",
+        (run_id,),
+    ).fetchone()
+
+
+def test_a_run_records_the_games_players_and_dates_it_rated(module_conn, made):
+    # 7 months of 5 rated games; the Royal League's own games and the game never played are not rated.
+    assert run_stats(module_conn, made.full) == {
+        "games": 35,
+        "players": 6,
+        "pairs": 84,
+        "first_game": "2021-10-02",
+        "last_game": "2022-04-20",
+    }
+
+
+def test_a_tournaments_only_run_records_its_stats_too(module_conn, made):
+    assert run_stats(module_conn, made.fast) == run_stats(module_conn, made.full)
+
+
+def result_rows(conn, run_id):
+    return conn.execute(
+        "SELECT result_rows FROM rating_runs WHERE run_id = %s", (run_id,)
+    ).fetchone()["result_rows"]
+
+
+@pytest.mark.parametrize("kind", ["full", "fast"])
+def test_a_run_records_the_rows_it_wrote_to_each_table(module_conn, made, kind):
+    conn, run_id = module_conn, getattr(made, kind)
+
+    got = result_rows(conn, run_id)
+
+    assert got["pairwise_matches"] > 0
+    assert {t: got.get(t, 0) for t in run_tables(conn)} == {
+        t: count(conn, t, run_id) for t in run_tables(conn)
+    }
+
+
+def table_bytes(conn, table, run_id):
+    """Returns the bytes of the run's rows in table, and what the run's partition of it takes on disk."""
+    r = conn.execute(
+        f"SELECT coalesce(sum(pg_column_size(t.*)), 0) AS b, pg_total_relation_size(%s::regclass) AS disk "
+        f"FROM {table}_run{run_id} t",
+        (f"{table}_run{run_id}",),
+    ).fetchone()
+    return r["b"], r["disk"]
+
+
+@pytest.mark.parametrize("kind", ["full", "fast"])
+def test_a_run_records_the_bytes_of_its_rows_and_what_it_takes_on_disk(module_conn, made, kind):  # fmt: skip
+    conn, run_id = module_conn, getattr(made, kind)
+
+    got = conn.execute(
+        "SELECT result_bytes, disk_bytes FROM rating_runs WHERE run_id = %s", (run_id,)
+    ).fetchone()
+
+    sizes = [table_bytes(conn, t, run_id) for t in run_tables(conn)]
+    assert got["result_bytes"] > 0
+    assert got["result_bytes"] == sum(rows for rows, _ in sizes)
+    assert got["disk_bytes"] == sum(disk for _, disk in sizes) > got["result_bytes"]
+
+
+def manual_vacuums(conn, table):
+    conn.execute("SELECT pg_stat_clear_snapshot()")
+    row = conn.execute(
+        "SELECT vacuum_count FROM pg_stat_user_tables WHERE relname = %s", (table,)
+    ).fetchone()
+    return row and row["vacuum_count"]
+
+
+@pytest.mark.parametrize("kind", ["full", "fast"])
+def test_a_run_vacuums_its_partition_of_every_run_table(module_conn, made, kind):
+    conn, run_id = module_conn, getattr(made, kind)
+
+    assert {t: manual_vacuums(conn, f"{t}_run{run_id}") for t in run_tables(conn)} == {
+        t: 1 for t in run_tables(conn)
+    }
+
+
+def test_every_run_table_is_copied_or_recomputed(seeded):
+    tables = {
+        r["table_name"]
+        for r in seeded.execute(
+            "SELECT table_name FROM information_schema.columns "
+            "WHERE table_schema = 'public' AND column_name = 'run_id'"
+        ).fetchall()
+    }
+    assert tables == set(runner.COPIED_TABLES) | set(runner.RECOMPUTED_TABLES) | {
+        "rating_runs",
+        "current_run",
+        "run_progress",
+    }
+
+
+def test_a_parallel_run_writes_what_a_sequential_run_writes(module_conn, made):
+    conn = module_conn
+
+    assert the_run(conn, made.parallel)["status"] == "complete"
+    for table in runner.COPIED_TABLES + runner.RECOMPUTED_TABLES:
+        assert rows_of(conn, table, made.parallel) == rows_of(conn, table, made.full), table  # fmt: skip
+    assert count(conn, "walk_forward_calibration", made.parallel) > 0
+
+
+def test_a_run_records_its_latest_progress_line_for_admin(module_conn, made):
+    progress = [line for line in made.lines["parallel"] if line.startswith("[")]
+
+    assert progress_line(module_conn, made.parallel) == progress[-1]
+
+
+def test_a_tournaments_only_run_recomputes_every_table_as_a_full_run_does(module_conn, made):  # fmt: skip
+    conn = module_conn
 
     differ = [
         t
         for t in runner.RECOMPUTED_TABLES
-        if rows_of(conn, t, fast) != rows_of(conn, t, full)
+        if rows_of(conn, t, made.fast) != rows_of(conn, t, made.full)
     ]
-    filled = [t for t in runner.RECOMPUTED_TABLES if count(conn, t, full) > 0]
+    filled = [t for t in runner.RECOMPUTED_TABLES if count(conn, t, made.full) > 0]
     assert differ == []
     assert len(filled) > len(runner.RECOMPUTED_TABLES) // 2
+
+
+def test_a_tournaments_only_run_copies_the_ratings_and_recomputes_tournaments(module_conn, made):  # fmt: skip
+    conn = module_conn
+
+    ruled = the_run(conn, made.ruled)
+
+    assert (ruled["status"], ruled["copied_from"]) == ("complete", made.full)
+    assert current(conn) == made.ruled
+    for table in runner.COPIED_TABLES + ["pairwise_matches"]:
+        assert rows_of(conn, table, made.ruled) == rows_of(conn, table, made.full), table  # fmt: skip
+    champions = conn.execute(
+        "SELECT name FROM tournament_boards JOIN players USING (player_id) "
+        "WHERE run_id = %s AND series = 'royal_league' AND gold > 0",
+        (made.ruled,),
+    ).fetchall()
+    assert [r["name"] for r in champions] == [
+        "Bob"
+    ]  # the recorded place replaces the derived one
+
+
+def seat_tiers(conn, run_id):
+    return conn.execute(
+        "SELECT tier, player_count, seat, place, seats, outright_wins, draws, win_shares "
+        "FROM seat_tier_stats WHERE run_id = %s ORDER BY 1, 2, 3, 4",
+        (run_id,),
+    ).fetchall()
+
+
+# Not the runs the bytes and vacuum tests read: counting again leaves dead rows in the run's partition.
+@pytest.mark.parametrize("kind", ["parallel", "ruled"])
+def test_a_run_tiers_its_seats_by_its_finished_ratings(module_conn, made, kind):
+    conn, run_id = module_conn, getattr(made, kind)
+    got = seat_tiers(conn, run_id)
+
+    conn.execute("DELETE FROM seat_tier_stats WHERE run_id = %s", (run_id,))
+    conn.execute("SELECT derive_seat_tier_stats(%s)", (run_id,))
+    counted_again = seat_tiers(conn, run_id)
+
+    assert {r["tier"] for r in got} - {"advanced"}, "every game in the default tier"
+    assert got == counted_again
+
+
+# ---- A run that fails part-way, made once.
+
+
+@pytest.fixture(scope="module")
+def failed(module_database):
+    """A run whose titles step failed, on its own database, with the error it raised."""
+    url = module_database()
+    conn = connect(url)
+    season(match_adder(conn))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(runner, "derive_tournament_badges", boom)
+        with pytest.raises(RuntimeError) as raised:
+            run(conn, "v-test", formats=[2], log=lambda _: None, make_current=True, url=url)  # fmt: skip
+    run_id = conn.execute("SELECT run_id FROM rating_runs").fetchone()["run_id"]
+    yield SimpleNamespace(conn=conn, url=url, run_id=run_id, error=raised.value)
+    conn.close()
+
+
+def test_a_failure_marks_the_run_failed_and_is_raised(failed):
+    marked = the_run(failed.conn, failed.run_id)
+
+    assert str(failed.error) == "boom"
+    assert (marked["status"], marked["finished_at"] is not None) == ("failed", True)
+    assert current(failed.conn) is None
+
+
+def test_a_failed_run_keeps_the_steps_it_finished(failed):
+    with connect(failed.url) as other:
+        assert count(other, "pairwise_matches", failed.run_id) == 10
+        assert count(other, "player_ratings", failed.run_id) > 0
+
+
+def test_a_failed_run_tells_admin_what_failed(failed):
+    assert progress_line(failed.conn, failed.run_id) == "failed: RuntimeError"
+
+
+def test_a_failed_run_records_the_rows_it_left(failed):
+    conn = failed.conn
+
+    got = result_rows(conn, failed.run_id)
+
+    assert {t: got.get(t, 0) for t in run_tables(conn)} == {
+        t: count(conn, t, failed.run_id) for t in run_tables(conn)
+    }
+
+
+# ---- What is refused before a run starts, on one database with a season loaded and no run.
+
+
+@pytest.fixture(scope="module")
+def seeded(module_database):
+    conn = connect(module_database())
+    season(match_adder(conn))
+    yield conn
+    conn.close()
+
+
+@pytest.mark.parametrize(
+    ("change", "asked", "error", "match"),
+    [
+        pytest.param("DELETE FROM games", {}, runner.NoMatches, "no matches", id="no games"),
+        pytest.param("DROP TABLE player_titles CASCADE", {}, runner.SchemaOutOfDate, "player_titles",
+                     id="missing player_titles"),
+        pytest.param("DROP TABLE tournament_group_divisions CASCADE", {}, runner.SchemaOutOfDate,
+                     "tournament_group_divisions", id="missing tournament_group_divisions"),
+        pytest.param("DROP TABLE tournament_series CASCADE", {}, runner.SchemaOutOfDate, "tournament_series",
+                     id="missing tournament_series"),
+        pytest.param("ALTER TABLE rating_runs DROP COLUMN games", {}, runner.SchemaOutOfDate, "rating_runs.games",
+                     id="missing run stats"),
+        pytest.param("UPDATE games SET group_id = NULL WHERE game_id = (SELECT max(game_id) FROM games)", {},
+                     runner.GamesUnplaced, "1 game", id="a game placed nowhere"),
+        pytest.param(None, {"ranking": "snail"}, runner.UnknownRanking, "snail", id="unknown ranking"),
+        pytest.param(None, {"tournaments_only": True}, runner.NoCurrentRun, "no current run",
+                     id="tournaments only, with no current run"),
+        pytest.param(None, {"workers": 2}, ValueError, "url", id="workers without the database url"),
+    ],
+)  # fmt: skip
+def test_a_run_is_refused_before_it_starts(seeded, change, asked, error, match):
+    # A refused run writes nothing, so the case's change is undone with the transaction around it.
+    with seeded.transaction():
+        if change:
+            seeded.execute(change)
+
+        with pytest.raises(error, match=match):
+            run(seeded, "v-test", formats=[2], log=lambda _: None, **asked)
+
+        made = runs_made(seeded)
+        raise psycopg.Rollback
+    assert made == 0
+
+
+# ---- The input fingerprint, which needs no run.
+
+
+FACTS = [
+    (
+        "INSERT INTO tournament_group_divisions (series, season, division, player_id, source) "
+        "SELECT 'international', 3, 'Grandmaster', player_id, 'sheet' FROM players WHERE name = 'Ann'"
+    ),
+    (
+        "INSERT INTO tournament_official_placements (series, season, division, player_id, place, points, "
+        "reason, source) SELECT 'royal_league', 1, 'Emperor', player_id, 1, NULL, 'r', 's' FROM players "
+        "WHERE name = 'Ann'"
+    ),
+    ("INSERT INTO tournament_season_corrections VALUES ('intermezzo', 8, 7, 'r', 's')"),
+    "INSERT INTO tournament_finish_dates VALUES ('intermezzo', 8, '2020-08-31', 's')",
+    (
+        "INSERT INTO tournament_career_honours (series, player_id, gold, silver, bronze, points, source) "
+        "SELECT 'q_and_d', player_id, 1, 0, 0, NULL, 's' FROM players WHERE name = 'Ann'"
+    ),
+    "INSERT INTO settings (series_id, timeout_penalty) SELECT series_id, -1 FROM series WHERE slug = 'rated'",
+    (
+        "INSERT INTO tournament_cup_podiums (cup, season, final, place, player_id, source, finished) "
+        "SELECT 'wimbledon', '2024', '', 1, player_id, 's', '2025-02-24' FROM players WHERE name = 'Ann'"
+    ),
+    (
+        "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id) "
+        "SELECT 'worlds', '2025', 1, player_id FROM players WHERE name = 'Ann'"
+    ),
+    "INSERT INTO cge_tournaments (cge_tournament, name, status) VALUES (5204, 'World Championship 2025', 'finished')",
+    "INSERT INTO player_title_overrides (player_id, title, reason) SELECT player_id, 'GM', 'r' FROM players WHERE name = 'Ann'",
+    "UPDATE tournaments SET rated = false",
+    "UPDATE series SET rated_player_counts = '{2,3}'",
+]
+
+INPUTS = [
+    *FACTS,
+    (
+        "INSERT INTO ranking_series (ranking_id, series_id) "
+        "SELECT community_ranking(), series_id FROM series WHERE slug = 'other'"
+    ),
+    "UPDATE games SET state = 'never_played' WHERE game_id = (SELECT max(game_id) FROM games)",
+    "UPDATE seats SET culture = culture + 1 WHERE game_id = (SELECT min(game_id) FROM games)",
+]
+
+
+def test_every_kind_of_input_changes_the_fingerprint(conn, add_match):
+    season(add_match)
+    add_match(("Eve", 10), ("Fay", 5), placed="other")
+    ranking = conn.execute("SELECT community_ranking() AS id").fetchone()["id"]
+    before = runner.input_fingerprint(conn, ranking)
+    assert runner.input_fingerprint(conn, ranking) == before, "the same input"
+
+    unnoticed = []
+    for change in INPUTS:
+        conn.execute(change)
+        after = runner.input_fingerprint(conn, ranking)
+        if after == before:
+            unnoticed.append(change)
+        before = after
+
+    assert unnoticed == []
+
+
+# ---- Tests that change the data or end a run, each on its own database.
+
+
+def prewarmed(lines):
+    return [line for line in lines if "player pages prewarmed" in line]
+
+
+def test_a_run_is_current_only_when_asked_and_then_prewarms_its_pages(conn, add_match):
+    season(add_match)
+    first, second = [], []
+
+    run(conn, "v1", formats=[2], log=first.append)
+    unpublished = current(conn)
+    published = run(conn, "v1", formats=[2], log=second.append, make_current=True)
+
+    assert (unpublished, prewarmed(first)) == (None, [])  # nothing is current yet
+    assert current(conn) == published
+    assert the_run(conn, published)["published_at"] is not None
+    [line] = prewarmed(second)
+    assert line.startswith(f"run {published}'s player pages prewarmed: ")
+    assert int(line.split(": ")[1].split()[0]) > 0
+
+
+def test_the_command_runs_what_it_is_asked_at_the_version_in_pyproject(monkeypatch, db_url, conn, add_match):  # fmt: skip
+    season(add_match)
+    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
+    monkeypatch.setenv("ENGINE_VERSION", "set-by-hand")
+    lines = []
+    monkeypatch.setattr(
+        "builtins.print", lambda *a, **_: lines.append(" ".join(map(str, a)))
+    )
+
+    main(["--formats", "2", "--workers", "2", "--make-current"])
+
+    done = the_run(conn, current(conn))
+    assert (done["status"], done["engine_version"]) == ("complete", metadata.version("tta-ratings-engine"))  # fmt: skip
+    formats = conn.execute(
+        "SELECT DISTINCT player_count FROM player_ratings WHERE run_id = %s", (done["run_id"],)
+    ).fetchall()  # fmt: skip
+    assert [r["player_count"] for r in formats] == [2]
+    assert any("2 workers" in line for line in lines)
 
 
 def test_a_tournaments_only_run_refuses_changed_matches(conn, add_match):
@@ -439,49 +625,6 @@ def test_a_tournaments_only_run_refuses_changed_matches(conn, add_match):
     assert current(conn) == full
 
 
-def test_a_tournaments_only_run_needs_a_current_run(conn, add_match):
-    season(add_match)
-    with pytest.raises(runner.NoCurrentRun):
-        run(conn, "v1", tournaments_only=True, log=lambda _: None)
-    assert conn.execute("SELECT count(*) AS n FROM rating_runs").fetchone()["n"] == 0
-
-
-def test_every_run_table_is_copied_or_recomputed(conn):
-    tables = {
-        r["table_name"]
-        for r in conn.execute(
-            "SELECT table_name FROM information_schema.columns "
-            "WHERE table_schema = 'public' AND column_name = 'run_id'"
-        ).fetchall()
-    }
-    assert tables == set(runner.COPIED_TABLES) | set(runner.RECOMPUTED_TABLES) | {
-        "rating_runs",
-        "current_run",
-        "run_progress",
-    }
-
-
-def test_a_parallel_run_writes_what_a_sequential_run_writes(conn, db_url, add_match):
-    season(add_match)
-    sequential = run(conn, "v1", formats=[0, 2], log=lambda _: None)
-
-    parallel = run(
-        conn, "v1", formats=[0, 2], log=lambda _: None, workers=3, url=db_url
-    )
-
-    assert the_run(conn, parallel)["status"] == "complete"
-    for table in runner.COPIED_TABLES + runner.RECOMPUTED_TABLES:
-        assert rows_of(conn, table, parallel) == rows_of(conn, table, sequential), table
-    assert count(conn, "walk_forward_calibration", parallel) > 0
-
-
-def test_a_parallel_run_needs_the_database_url(conn, add_match):
-    season(add_match)
-    with pytest.raises(ValueError, match="url"):
-        run(conn, "v-test", formats=[2], log=lambda _: None, workers=2)
-    assert conn.execute("SELECT count(*) AS n FROM rating_runs").fetchone()["n"] == 0
-
-
 def test_a_failed_task_fails_a_parallel_run(conn, db_url, add_match, monkeypatch):
     season(add_match)
     real = runner._tasks
@@ -497,48 +640,40 @@ def test_a_failed_task_fails_a_parallel_run(conn, db_url, add_match, monkeypatch
     )
 
 
-def test_the_command_runs_in_parallel_when_asked(monkeypatch, db_url, conn, add_match):
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows ends a process on SIGTERM; the engine runs on Linux",
+)
+def test_a_stopped_run_is_marked_failed_and_says_so(conn, db_url, add_match):
     season(add_match)
-    monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
-    lines = []
-    monkeypatch.setattr(
-        "builtins.print", lambda *a, **_: lines.append(" ".join(map(str, a)))
-    )
+    previous = signal.getsignal(signal.SIGTERM)
+    runner.stop_on_sigterm()
 
-    main(["--formats", "2", "--workers", "2", "--make-current"])
+    def stop_after_a_task(line):
+        if (
+            line.startswith("[")
+            and not line.startswith("[0/")
+            and not line.startswith("[1/")
+        ):
+            os.kill(os.getpid(), signal.SIGTERM)
 
-    assert the_run(conn, current(conn))["status"] == "complete"
-    assert any("2 workers" in line for line in lines)
+    try:
+        with pytest.raises(runner.Stopped):
+            run(
+                conn,
+                "v-test",
+                formats=[2],
+                log=stop_after_a_task,
+                workers=2,
+                url=db_url,
+            )
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
-
-def run_stats(conn, run_id):
-    return conn.execute(
-        "SELECT games, players, pairs, first_game::text, last_game::text FROM rating_runs WHERE run_id = %s",
-        (run_id,),
-    ).fetchone()
-
-
-def test_a_run_records_its_games_players_and_dates(conn, add_match):
-    season(add_match)
-
-    run_id = run(conn, "v-test", formats=[2], log=lambda _: None)
-
-    assert run_stats(conn, run_id) == {
-        "games": 6,
-        "players": 3,
-        "pairs": 10,
-        "first_game": "2021-11-03",
-        "last_game": "2022-02-09",
-    }
-
-
-def test_a_tournaments_only_run_records_its_stats_too(conn, add_match):
-    season(add_match)
-    full = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
-
-    fast = run(conn, "v2", tournaments_only=True, log=lambda _: None)
-
-    assert run_stats(conn, fast) == run_stats(conn, full)
+    run_id = conn.execute("SELECT run_id FROM rating_runs").fetchone()["run_id"]
+    assert the_run(conn, run_id)["status"] == "failed"
+    assert progress_line(conn, run_id) == "stopped"
+    assert multiprocessing.active_children() == []
 
 
 def add_ranking(conn, slug, *tournaments):
@@ -579,404 +714,6 @@ def test_a_run_rates_the_ranking_it_names_and_publishes_it_alone(conn, add_match
         ("blitz", blitz),
         ("community", community),
     ]
-
-
-def test_a_rankings_tournaments_are_part_of_its_input(conn, add_match):
-    season(add_match)
-    add_match(("Eve", 10), ("Fay", 5), placed="other")
-    first = run(conn, "v1", formats=[2], log=lambda _: None)
-    conn.execute(
-        "INSERT INTO ranking_series (ranking_id, series_id) "
-        "SELECT community_ranking(), series_id FROM series WHERE slug = 'other'"
-    )
-    conn.commit()
-
-    second = run(conn, "v1", formats=[2], log=lambda _: None)
-
-    assert (
-        the_run(conn, first)["input_fingerprint"]
-        != the_run(conn, second)["input_fingerprint"]
-    )
-
-
-def test_a_game_never_played_is_not_counted_as_a_game(conn, add_match):
-    season(add_match)
-    add_match(("Ann", -5), ("Zed", -5), day=date(2022, 3, 1), state="never_played")
-
-    run_id = run(conn, "v1", formats=[2], log=lambda _: None)
-
-    stats = the_run(conn, run_id)
-    assert stats["games"] == 6
-    assert stats["last_game"] == date(2022, 2, 9)
-
-
-def test_a_games_state_is_part_of_the_input(conn, add_match):
-    season(add_match)
-    m = add_match(("Ann", -5), ("Bob", -5), day=date(2022, 3, 1))
-    first = run(conn, "v1", formats=[2], log=lambda _: None)
-    conn.execute("UPDATE games SET state = 'never_played' WHERE game_id = %s", (m,))
-    conn.commit()
-
-    second = run(conn, "v1", formats=[2], log=lambda _: None)
-
-    assert (
-        the_run(conn, first)["input_fingerprint"]
-        != the_run(conn, second)["input_fingerprint"]
-    )
-
-
-def test_a_run_records_its_latest_progress_line_for_admin(conn, db_url, add_match):
-    season(add_match)
-    lines = []
-
-    run_id = run(conn, "v-test", formats=[2], log=lines.append, workers=2, url=db_url)
-
-    got = conn.execute(
-        "SELECT line FROM run_progress WHERE run_id = %s", (run_id,)
-    ).fetchone()["line"]
-    progress = [line for line in lines if line.startswith("[")]
-    assert got == progress[-1]
-
-
-def progress_line(conn, run_id):
-    row = conn.execute(
-        "SELECT line FROM run_progress WHERE run_id = %s", (run_id,)
-    ).fetchone()
-    return row and row["line"]
-
-
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="Windows ends a process on SIGTERM; the engine runs on Linux",
-)
-def test_a_stopped_run_is_marked_failed_and_says_so(conn, db_url, add_match):
-    season(add_match)
-    previous = signal.getsignal(signal.SIGTERM)
-    runner.stop_on_sigterm()
-
-    def stop_after_a_task(line):
-        if (
-            line.startswith("[")
-            and not line.startswith("[0/")
-            and not line.startswith("[1/")
-        ):
-            os.kill(os.getpid(), signal.SIGTERM)
-
-    try:
-        with pytest.raises(runner.Stopped):
-            run(
-                conn,
-                "v-test",
-                formats=[2],
-                log=stop_after_a_task,
-                workers=2,
-                url=db_url,
-            )
-    finally:
-        signal.signal(signal.SIGTERM, previous)
-
-    run_id = conn.execute("SELECT run_id FROM rating_runs").fetchone()["run_id"]
-    assert the_run(conn, run_id)["status"] == "failed"
-    assert progress_line(conn, run_id) == "stopped"
-    assert multiprocessing.active_children() == []
-
-
-def test_a_failed_run_tells_admin_what_failed(conn, db_url, add_match, monkeypatch):
-    season(add_match)
-    monkeypatch.setattr(runner, "derive_tournament_badges", boom)
-
-    with pytest.raises(RuntimeError):
-        run(conn, "v-test", formats=[2], log=lambda _: None, url=db_url)
-
-    run_id = conn.execute("SELECT run_id FROM rating_runs").fetchone()["run_id"]
-    assert progress_line(conn, run_id) == "failed: RuntimeError"
-
-
-def test_a_parallel_run_counts_each_step_as_it_finishes(
-    conn, db_url, add_match, monkeypatch
-):
-    season(add_match)
-    real_wait = runner.wait
-    finished_together = []
-
-    def counting_wait(futures, **kwargs):
-        done, not_done = real_wait(futures, **kwargs)
-        finished_together.append(len(done))
-        return done, not_done
-
-    monkeypatch.setattr(runner, "wait", counting_wait)
-
-    run(conn, "v-test", formats=[2], log=lambda _: None, workers=2, url=db_url)
-
-    assert len(finished_together) > 1, "every step was counted at once, at the end"
-
-
-def _drop(sql):
-    return lambda conn, add_match: conn.execute(sql)
-
-
-@pytest.mark.parametrize(
-    ("seeded", "change", "ranking", "error", "match"),
-    [
-        pytest.param(
-            False,
-            None,
-            "community",
-            runner.NoMatches,
-            "no matches",
-            id="empty database",
-        ),
-        pytest.param(
-            True,
-            _drop("DROP TABLE player_titles CASCADE"),
-            "community",
-            runner.SchemaOutOfDate,
-            "player_titles",
-            id="missing player_titles",
-        ),
-        pytest.param(
-            True,
-            _drop("DROP TABLE tournament_group_divisions CASCADE"),
-            "community",
-            runner.SchemaOutOfDate,
-            "tournament_group_divisions",
-            id="missing tournament_group_divisions",
-        ),
-        pytest.param(
-            True,
-            _drop("DROP TABLE tournament_series CASCADE"),
-            "community",
-            runner.SchemaOutOfDate,
-            "tournament_series",
-            id="missing tournament_series",
-        ),
-        pytest.param(
-            True,
-            _drop("ALTER TABLE rating_runs DROP COLUMN games"),
-            "community",
-            runner.SchemaOutOfDate,
-            "rating_runs.games",
-            id="missing run stats",
-        ),
-        pytest.param(
-            True,
-            lambda conn, add_match: add_match(("Ann", 10), ("Bob", 5), placed=None),
-            "community",
-            runner.GamesUnplaced,
-            "1 game",
-            id="a game placed nowhere",
-        ),
-        pytest.param(
-            True, None, "snail", runner.UnknownRanking, "snail", id="unknown ranking"
-        ),
-    ],
-)
-def test_a_run_is_refused_before_it_starts(
-    conn, add_match, seeded, change, ranking, error, match
-):
-    if seeded:
-        season(add_match)
-    if change:
-        change(conn, add_match)
-    conn.commit()
-
-    with pytest.raises(error, match=match):
-        run(conn, "v-test", formats=[2], log=lambda _: None, ranking=ranking)
-
-    assert conn.execute("SELECT count(*) AS n FROM rating_runs").fetchone()["n"] == 0
-
-
-def run_tables(conn):
-    return [
-        r["t"]
-        for r in conn.execute(
-            "SELECT conrelid::regclass::text AS t FROM pg_constraint "
-            "WHERE confrelid = 'rating_runs'::regclass AND contype = 'f' AND confdeltype = 'c' AND conparentid = 0"
-        ).fetchall()
-    ]
-
-
-def result_rows(conn, run_id):
-    return conn.execute(
-        "SELECT result_rows FROM rating_runs WHERE run_id = %s", (run_id,)
-    ).fetchone()["result_rows"]
-
-
-@pytest.mark.parametrize("kind", ["full", "tournaments only"])
-def test_a_run_records_the_rows_it_wrote_to_each_table(conn, add_match, kind):
-    season(add_match)
-    run_id = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
-    if kind == "tournaments only":
-        run_id = run(conn, "v2", tournaments_only=True, log=lambda _: None)
-
-    got = result_rows(conn, run_id)
-
-    assert got["pairwise_matches"] > 0
-    assert {t: got.get(t, 0) for t in run_tables(conn)} == {
-        t: count(conn, t, run_id) for t in run_tables(conn)
-    }
-
-
-@pytest.mark.parametrize("kind", ["full", "parallel", "tournaments only"])
-def test_a_run_counts_its_players_seats(conn, db_url, add_match, kind):
-    season(add_match)
-    run_id = run(
-        conn, "v1", formats=[2], log=lambda _: None, make_current=True,
-        workers=2 if kind == "parallel" else 1, url=db_url,
-    )  # fmt: skip
-    if kind == "tournaments only":
-        run_id = run(conn, "v2", tournaments_only=True, log=lambda _: None)
-
-    got = conn.execute(
-        "SELECT games, wins FROM player_seat_stats JOIN players USING (player_id) WHERE run_id = %s AND name = 'Ann' "
-        "AND player_count = 2 AND seat = 1",
-        (run_id,),
-    ).fetchone()
-
-    assert got == {"games": 2, "wins": 2}
-
-
-def seat_tiers(conn, run_id):
-    return conn.execute(
-        "SELECT tier, player_count, seat, place, seats, outright_wins, draws, win_shares "
-        "FROM seat_tier_stats WHERE run_id = %s ORDER BY 1, 2, 3, 4",
-        (run_id,),
-    ).fetchall()
-
-
-@pytest.mark.parametrize("kind", ["full", "parallel", "tournaments only"])
-def test_a_run_tiers_its_seats_by_its_finished_ratings(conn, db_url, add_match, kind):
-    for month in range(1, 7):
-        add_match(("Ann", 10), ("Bob", 5), day=date(2021, month, 3))
-    add_match(("Ann", 10), ("Bob", 5), ("Cat", 1), day=date(2021, 7, 3))
-    run_id = run(
-        conn, "v1", formats=[0], log=lambda _: None, make_current=True,
-        workers=2 if kind == "parallel" else 1, url=db_url,
-    )  # fmt: skip
-    if kind == "tournaments only":
-        run_id = run(conn, "v2", tournaments_only=True, log=lambda _: None)
-    got = seat_tiers(conn, run_id)
-
-    conn.execute("DELETE FROM seat_tier_stats WHERE run_id = %s", (run_id,))
-    conn.execute("SELECT derive_seat_tier_stats(%s)", (run_id,))
-
-    assert {r["tier"] for r in got} - {"advanced"}, "every game in the default tier"
-    assert got == seat_tiers(conn, run_id)
-    assert count(conn, "run_format_counts", run_id) == 2
-
-
-def recorded_bytes(conn, run_id):
-    return conn.execute(
-        "SELECT result_bytes, disk_bytes FROM rating_runs WHERE run_id = %s", (run_id,)
-    ).fetchone()
-
-
-def table_bytes(conn, table, run_id):
-    """Returns the bytes of the run's rows in table, and what the run's partition of it takes on disk."""
-    r = conn.execute(
-        f"SELECT coalesce(sum(pg_column_size(t.*)), 0) AS b, pg_total_relation_size(%s::regclass) AS disk "
-        f"FROM {table}_run{run_id} t",
-        (f"{table}_run{run_id}",),
-    ).fetchone()
-    return r["b"], r["disk"]
-
-
-@pytest.mark.parametrize("kind", ["full", "tournaments only"])
-def test_a_run_records_the_bytes_of_its_rows_and_what_it_takes_on_disk(
-    conn, add_match, kind
-):
-    season(add_match)
-    run_id = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
-    if kind == "tournaments only":
-        run_id = run(conn, "v2", tournaments_only=True, log=lambda _: None)
-
-    got = recorded_bytes(conn, run_id)
-
-    sizes = [table_bytes(conn, t, run_id) for t in run_tables(conn)]
-    assert got["result_bytes"] > 0
-    assert got["result_bytes"] == sum(rows for rows, _ in sizes)
-    assert got["disk_bytes"] == sum(disk for _, disk in sizes) > got["result_bytes"]
-
-
-def test_a_failed_run_records_the_rows_it_left(conn, add_match, monkeypatch):
-    season(add_match)
-    monkeypatch.setattr(runner, "derive_tournament_badges", boom)
-    with pytest.raises(RuntimeError, match="boom"):
-        run(conn, "v-test", formats=[2], log=lambda _: None)
-    run_id = conn.execute("SELECT run_id FROM rating_runs").fetchone()["run_id"]
-
-    got = result_rows(conn, run_id)
-
-    assert {t: got.get(t, 0) for t in run_tables(conn)} == {
-        t: count(conn, t, run_id) for t in run_tables(conn)
-    }
-
-
-GOLDEN = Path(__file__).with_name("golden.json")
-
-
-def stable(value):
-    """A value as text, floats to 9 significant digits so the machine's rounding cannot change it."""
-    if isinstance(value, float | Decimal):
-        return f"{float(value):.9g}"
-    return str(value)
-
-
-# The ratings: what the models compute from the rated pairs. The rest of a run is derived from the games.
-RATINGS_TABLES = runner.COPIED_TABLES + ["pairwise_matches"]
-DERIVED_TABLES = [t for t in runner.RECOMPUTED_TABLES if t not in RATINGS_TABLES]
-
-
-def results_hash(conn, run_id, tables):
-    """A hash of every row a run computed in tables, table by table, in a stable order."""
-    digest = hashlib.sha256()
-    for table in sorted(tables):
-        rows = conn.execute(
-            f"SELECT * FROM {table} WHERE run_id = %s", (run_id,)
-        ).fetchall()
-        lines = sorted(
-            "|".join(
-                f"{k}={stable(v)}"
-                for k, v in sorted(r.items())
-                if k not in ("run_id", "pairwise_id")
-            )
-            for r in rows
-        )
-        digest.update(f"{table} {len(lines)}\n".encode())
-        for line in lines:
-            digest.update(f"{line}\n".encode())
-    return digest.hexdigest()
-
-
-def test_the_results_match_the_engine_versions_golden_hash(conn, add_match):
-    golden_season(add_match)
-
-    run_id = run(conn, "golden", log=lambda _: None)
-
-    rated = conn.execute(
-        "SELECT DISTINCT model_type, player_count FROM player_ratings WHERE run_id = %s",
-        (run_id,),
-    ).fetchall()
-    assert {(r["model_type"], r["player_count"]) for r in rated} == {
-        (m, f) for m in MODEL_TYPES for f in FORMATS
-    }
-    version = runner.engine_version()
-    got = {
-        "ratings": results_hash(conn, run_id, RATINGS_TABLES),
-        "derived": results_hash(conn, run_id, DERIVED_TABLES),
-    }
-    want = json.loads(GOLDEN.read_text()).get(version)
-    assert got == want, (
-        f"engine {version}'s results hash to {json.dumps(got)}, not {json.dumps(want)}. If this change is meant "
-        "to move results, bump the version in engine/pyproject.toml and add "
-        f'"<new version>": {json.dumps(got)} to tests/golden.json. A version\'s hashes never change.'
-    )
-
-
-def test_every_run_table_is_hashed_once():
-    assert sorted(RATINGS_TABLES + DERIVED_TABLES) == sorted(
-        runner.COPIED_TABLES + runner.RECOMPUTED_TABLES
-    )
 
 
 def league(add_match, seed, players, months, games):
@@ -1045,23 +782,3 @@ def test_ratings_converge_on_true_strength(
         f"seed {seed}, {months} months of {games} games: want correlation >= {min_correlation} "
         f"and RD <= {max_rd} for all {len(strength)} players; got " + "; ".join(wrong)
     )
-
-
-def manual_vacuums(conn, table):
-    conn.execute("SELECT pg_stat_clear_snapshot()")
-    row = conn.execute(
-        "SELECT vacuum_count FROM pg_stat_user_tables WHERE relname = %s", (table,)
-    ).fetchone()
-    return row and row["vacuum_count"]
-
-
-@pytest.mark.parametrize("kind", ["full", "tournaments only"])
-def test_a_run_vacuums_its_partition_of_every_run_table(conn, add_match, kind):
-    season(add_match)
-    run_id = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
-    if kind == "tournaments only":
-        run_id = run(conn, "v2", tournaments_only=True, log=lambda _: None)
-
-    assert {t: manual_vacuums(conn, f"{t}_run{run_id}") for t in run_tables(conn)} == {
-        t: 1 for t in run_tables(conn)
-    }

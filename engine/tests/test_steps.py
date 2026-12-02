@@ -100,13 +100,6 @@ def runs(module_conn):
     return {"run": run, "other": other, "finished": finished, "once": rows_of(conn, run), "alone": alone}  # fmt: skip
 
 
-@pytest.fixture(autouse=True)
-def _left_clean(module_conn):
-    """Ends whatever transaction a test left open, so one failure cannot fail the tests after it."""
-    yield
-    module_conn.rollback()
-
-
 @pytest.mark.parametrize("name", STEPS)
 def test_a_step_refuses_a_run_that_is_not_running(module_conn, runs, name):
     step, _ = STEPS[name]
@@ -114,7 +107,6 @@ def test_a_step_refuses_a_run_that_is_not_running(module_conn, runs, name):
 
     with pytest.raises(RunNotRunning):
         step(module_conn, runs["finished"])
-    module_conn.rollback()
 
     assert rows_of(module_conn, runs["finished"]) == before
 
