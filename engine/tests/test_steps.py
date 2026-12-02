@@ -78,11 +78,6 @@ def rows_of(conn, run_id):
     return out
 
 
-# The steps that replace their run's rows when taken again. The others record their rows once: a second take is
-# refused by the tables' keys. Community writes nothing for this season; its own test takes it twice.
-REPLACING = ["pairs", "ratings", "calibration", "walk-forward", "tournaments", "titles"]
-
-
 @pytest.fixture(scope="module")
 def runs(module_conn):
     """Three runs of one season: two running, every step taken once on each, and one with its pairs, finished."""
@@ -118,7 +113,7 @@ def test_a_step_writes_its_tables(module_conn, runs, name):
     assert [t for t in tables if not runs["once"][t]] == []
 
 
-@pytest.mark.parametrize("name", REPLACING)
+@pytest.mark.parametrize("name", STEPS)
 def test_a_step_taken_again_replaces_its_runs_rows(module_conn, runs, name):
     step, _ = STEPS[name]
 

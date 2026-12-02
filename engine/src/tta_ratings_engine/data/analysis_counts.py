@@ -9,5 +9,9 @@ def derive_analysis_counts(*, conn: DictConnection, run_id: int) -> None:
     derive_seat_tier_stats and derive_run_format_counts. A game's tier comes from the run's Glicko-D history, so
     this runs after the models. Raises RunNotRunning."""
     require_running(conn, run_id)
-    conn.execute("SELECT derive_seat_tier_stats(%s)", (run_id,))
-    conn.execute("SELECT derive_run_format_counts(%s)", (run_id,))
+    # A step taken again replaces its run's rows.
+    with conn.transaction():
+        conn.execute("DELETE FROM seat_tier_stats WHERE run_id = %s", (run_id,))
+        conn.execute("DELETE FROM run_format_counts WHERE run_id = %s", (run_id,))
+        conn.execute("SELECT derive_seat_tier_stats(%s)", (run_id,))
+        conn.execute("SELECT derive_run_format_counts(%s)", (run_id,))

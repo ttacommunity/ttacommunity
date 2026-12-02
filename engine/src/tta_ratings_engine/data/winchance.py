@@ -68,6 +68,7 @@ def derive_winchance_seats(*, conn: DictConnection, run_id: int) -> None:
     ).fetchall()
     rates = {(r["player_count"], r["seat"]): r["rate"] for r in rows}
     with conn.transaction():
+        conn.execute("DELETE FROM winchance_seats WHERE run_id = %s", (run_id,))
         for n in (2, 3, 4):
             offsets = seat_offsets([rates.get((n, s)) for s in range(1, n + 1)])
             conn.execute(
@@ -91,6 +92,7 @@ def fit_winchance_exponents(*, conn: DictConnection, run_id: int) -> None:
             mu, phi, order = _rated_games(conn, run_id, model, n)
             fits.append((model, n, choose_exponents(mu, phi, order, offsets)))
     with conn.transaction():
+        conn.execute("DELETE FROM winchance_exponents WHERE run_id = %s", (run_id,))
         for model, n, f in fits:
             conn.execute(
                 "INSERT INTO winchance_exponents (run_id, model_type, player_count, form, exponents, fit_games, "
@@ -469,6 +471,8 @@ def derive_winchance_form(*, conn: DictConnection, run_id: int) -> None:
             param_rows.append((model, n, beta, k))
 
     with conn.transaction():
+        conn.execute("DELETE FROM winchance_form_params WHERE run_id = %s", (run_id,))
+        conn.execute("DELETE FROM player_winchance_form WHERE run_id = %s", (run_id,))
         for model, n, beta, k in param_rows:
             conn.execute(
                 "INSERT INTO winchance_form_params (run_id, model_type, player_count, beta, k) VALUES (%s, %s, %s, %s, %s)",
