@@ -34,9 +34,11 @@ cases=(
   "server-error-twice|502 502 200|1|2"
 )
 
+# Each run keeps its record of confirmed references in a file of the test's own, away from the user's.
+export VERIFIED_DIGESTS=$work/verified
 for c in "${cases[@]}"; do
   IFS='|' read -r name codes want calls <<<"$c"
-  rm -f "$work/calls"
+  rm -f "$work/calls" "$VERIFIED_DIGESTS"
   out=$(cd "$dir" && PATH="$work/bin:$PATH" CODES=$codes CALLS=$work/calls GITHUB_TOKEN=unused bash checks/verify-digests.sh 2>&1)
   got=$?
   made=$(cat "$work/calls" 2>/dev/null || echo 0)
@@ -46,6 +48,28 @@ for c in "${cases[@]}"; do
     fail "$name: requests = $made, want $calls; output: $out"
   fi
 done
+
+# A reference its registry confirmed is not asked for again within a week; a missing one always is, and CI
+# keeps no record. case: name, the record's age in days before the second run ("" to leave it), CI, the first
+# run's statuses, the requests the second run should make.
+ref="registry.example.invalid/team/app@sha256:$(printf '%064d' 0)"
+again=(
+  "confirmed-is-remembered|||200|0"
+  "confirmed-eight-days-ago-is-asked-again|8||200|1"
+  "missing-is-asked-again|||404|1"
+  "ci-keeps-no-record||1|200|1"
+)
+for c in "${again[@]}"; do
+  IFS='|' read -r name age ci codes calls <<<"$c"
+  rm -f "$VERIFIED_DIGESTS"
+  (cd "$dir" && PATH="$work/bin:$PATH" CODES=$codes CALLS=$work/calls CI=$ci GITHUB_TOKEN=unused bash checks/verify-digests.sh >/dev/null 2>&1)
+  [ -z "$age" ] || echo "$(($(date +%s) - age * 86400)) $ref" >"$VERIFIED_DIGESTS"
+  rm -f "$work/calls"
+  out=$(cd "$dir" && PATH="$work/bin:$PATH" CODES=$codes CALLS=$work/calls CI=$ci GITHUB_TOKEN=unused bash checks/verify-digests.sh 2>&1)
+  made=$(cat "$work/calls" 2>/dev/null || echo 0)
+  [ "$made" -eq "$calls" ] || fail "$name: the second run made $made requests, want $calls; output: $out"
+done
+rm -f "$VERIFIED_DIGESTS"
 
 # A pin set in a kustomization's images, with the tag and digest on lines of their own, is checked as rendered.
 ln -s "$(mise which kustomize 2>/dev/null || command -v kustomize)" "$work/bin/kustomize"
