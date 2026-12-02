@@ -2,7 +2,7 @@
 // styles define, or a form control, setting more than layout. Prints each with its file and line for a person to decide on.
 // Usage: node checks/shared-look.mjs [web root]   (default: web/)
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 const root = process.argv[2] ?? 'web';
 
@@ -66,7 +66,7 @@ const seen = new Set();
 for (const f of [...files(join(root, 'site/src'), ['.css', '.astro']), ...files(join(root, 'admin/src'), ['.css', '.astro'])]) {
   let css = readFileSync(f, 'utf8');
   if (f.endsWith('.astro')) css = [...css.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
-  const file = relative(root, f);
+  const file = relative(root, f).split(sep).join('/');
   for (const r of rules(css)) {
     const look = [...r.decls.keys()].filter((p) => !LAYOUT.has(p) && !p.startsWith('--'));
     if (look.length === 0) continue;
