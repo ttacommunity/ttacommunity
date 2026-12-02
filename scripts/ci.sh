@@ -37,9 +37,27 @@ PG_NAME=ttac-ci-pg
 failures=0
 not_covered=()
 
-step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
+# How long each step took, with its commands of 5 s or more beneath it: printed at the end.
+timings=()
+slow=()
+step_name=""
+step_started=0
+end_step() {
+  [ -n "$step_name" ] || return 0
+  timings+=("$(printf '%4ds  %s' $((SECONDS - step_started)) "$step_name")" "${slow[@]}")
+  step_name="" slow=()
+}
+step() {
+  end_step
+  step_name=$1 step_started=$SECONDS
+  printf '\n\033[1m== %s\033[0m\n' "$1"
+}
 fail() { echo "FAILED: $1" >&2; failures=$((failures + 1)); }
-run() { "$@" || fail "$*"; }
+run() {
+  local started=$SECONDS
+  "$@" || fail "$*"
+  [ $((SECONDS - started)) -lt 5 ] || slow+=("$(printf '%4ds      %s' $((SECONDS - started)) "$*")")
+}
 need() {
   command -v "$1" >/dev/null 2>&1 && return 0
   fail "$1 is not installed (needed for: $2)"
@@ -286,6 +304,11 @@ if full && area checks; then
     fi
   fi
 fi
+
+end_step
+printf '\n\033[1mTime:\033[0m\n'
+printf '%s\n' "${timings[@]}"
+printf '%4ds  in all\n' "$SECONDS"
 
 [ -n "$ONLY" ] && not_covered+=("every area but '$ONLY': each runs in its own CI job")
 printf '\n\033[1mNot covered here:\033[0m\n'

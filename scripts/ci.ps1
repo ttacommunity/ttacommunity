@@ -10,9 +10,20 @@ $bash = if ($onWindows) { Join-Path $env:ProgramFiles 'Git\bin\bash.exe' } else 
 $devNull = if ($onWindows) { 'NUL' } else { '/dev/null' }
 $notCovered = [System.Collections.Generic.List[string]]::new()
 
-# Run-Step runs a native command in $Dir and records a failure by its exit code.
+# How long the steps of 5 s or more took: printed at the end.
+$timings = [System.Collections.Generic.List[string]]::new()
+$started = Get-Date
+
+# Timed records how long $Name took since $Since, when it is 5 s or more.
+function Timed($Name, $Since) {
+    $seconds = [int]((Get-Date) - $Since).TotalSeconds
+    if ($seconds -ge 5) { $timings.Add(('{0,4}s  {1}' -f $seconds, $Name)) }
+}
+
+# Run-Step runs a native command in $Dir and records a failure by its exit code, and how long it took.
 function Run-Step($Dir, $Name, [scriptblock]$Command) {
     Write-Host "`n== $Name"
+    $since = Get-Date
     Push-Location (Join-Path $root $Dir)
     try {
         $global:LASTEXITCODE = 0
@@ -20,6 +31,7 @@ function Run-Step($Dir, $Name, [scriptblock]$Command) {
         if ($LASTEXITCODE -ne 0) { $failures.Add($Name) }
     } finally {
         Pop-Location
+        Timed $Name $since
     }
 }
 
@@ -37,6 +49,7 @@ function Unchanged($Name, $Path) {
 
 & "$PSScriptRoot\test.ps1"
 if ($LASTEXITCODE -ne 0) { $failures.Add('tests (scripts\test.ps1)') }
+Timed 'tests (scripts\test.ps1)' $started
 
 Run-Step . 'go: gofmt' { & $bash checks/gofmt.sh origin/main }
 # With the tag every file is built, until a file says it is built only without it.
@@ -120,6 +133,10 @@ $notCovered.AddRange([string[]]@(
     'container images: built by the CI image jobs, not by this script'
     'gitleaks and semgrep: steps of CI''s checks job, after scripts/ci.sh'
 ))
+Write-Host "`nTime:"
+foreach ($line in $timings) { Write-Host $line }
+Write-Host ('{0,4}s  in all' -f [int]((Get-Date) - $started).TotalSeconds)
+
 Write-Host "`nNot covered here:"
 foreach ($item in $notCovered) { Write-Host "  - $item" }
 if ($failures.Count -gt 0) {
