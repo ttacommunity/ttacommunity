@@ -122,8 +122,9 @@ if need go "the backend"; then
     run go tool staticcheck -tags=integration ./...
   fi
   # Coverage is reported, never enforced: each package's is on its "ok" line, the total below.
+  # A package unchanged since it last passed is not run again: its line says "(cached)".
   cover=$(mktemp)
-  run go test -race -count=1 -coverprofile="$cover" ./...
+  run go test -race -coverprofile="$cover" ./...
   total=$(go tool cover -func="$cover" | tail -1 | awk '{print $NF}')
   echo "  unit tests' total coverage: $total"
   [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "Go unit tests' coverage: $total (reported, never enforced)" >>"$GITHUB_STEP_SUMMARY"

@@ -307,7 +307,9 @@ agent runs them itself.
 - `slog`, JSON to stdout. A type holding a secret gets a redacting `String()`
 - Tests: table tests with `name` and `t.Run`; messages read
   `got = %q, want %q`. Integration tests sit behind `//go:build integration`.
-  Tests touching shared tables live in `internal/store`
+  Tests touching shared tables live in `internal/store`. The scripts reuse
+  a unit test package's result until its code or the files it reads change
+  (Go's test cache); `go test -count=1 ./...` runs them all
 - Times are `timestamptz` in UTC plus an IANA zone name per player, never an
   offset. Test a DST change in both hemispheres
 - `gofmt`, `go vet` and `go tool staticcheck ./...` must be clean;
