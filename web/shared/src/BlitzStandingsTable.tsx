@@ -1,6 +1,7 @@
 /** BlitzStandingsTable is the head and body of a blitz edition's standings, sortable by any column, for the site and admin alike; each puts its own table around it. */
 import type { ReactNode } from 'react';
 import SortHeader, { useSort } from './SortHeader';
+import Tip from './Tip';
 import { STANDING_COLUMNS, drawLabel, gamesCount, gamesNote, pointsNote, resultsLabel, startLabel } from './blitz';
 import type { BlitzStanding } from './game-form';
 
@@ -29,11 +30,11 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
           <SortHeader col="points" sort={sort} onSort={sortBy} align="end">
             Points
           </SortHeader>
-          <SortHeader col="played" sort={sort} onSort={sortBy} align="end">
-            <span data-tooltip="Games played and forfeits">Games</span>
+          <SortHeader col="played" sort={sort} onSort={sortBy} align="end" hint="Games played and forfeits">
+            Games
           </SortHeader>
-          <SortHeader col="results" sort={sort} onSort={sortBy} align="end">
-            <span data-tooltip="Win–Loss–Tie">Results</span>
+          <SortHeader col="results" sort={sort} onSort={sortBy} align="end" hint="Win–Loss–Tie">
+            Results
           </SortHeader>
           <SortHeader col="byes" sort={sort} onSort={sortBy} align="end">
             Byes
@@ -75,20 +76,20 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
               </th>
               <td className="num">
                 {note !== null ? (
-                  <span data-tooltip={note}>
+                  <Tip note={note}>
                     {s.points}
                     <span className="blitz-draw">*</span>
-                  </span>
+                  </Tip>
                 ) : (
                   s.points
                 )}
               </td>
               <td className="num">
                 {gNote !== null ? (
-                  <span data-tooltip={gNote}>
+                  <Tip note={gNote}>
                     {gamesCount(s)}
                     <span className="blitz-draw">*</span>
-                  </span>
+                  </Tip>
                 ) : (
                   gamesCount(s)
                 )}

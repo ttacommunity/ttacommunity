@@ -124,10 +124,6 @@
   color: var(--text-muted);
 }
 
-.game-delta[data-tooltip] {
-  cursor: help;
-}
-
 .game-delta.up {
   font-weight: 700;
   color: var(--win);

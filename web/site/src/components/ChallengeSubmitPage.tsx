@@ -222,6 +222,7 @@ function Review({ name, list, chosen, mine, entries, records }: ReviewProps) {
       </p>
       <ScrollTable label="Your entries">
         <table className="leaderboard-table">
+          <caption className="visually-hidden">The entries you are about to save</caption>
           <thead>
             <tr>
               <th scope="col">Challenge</th>

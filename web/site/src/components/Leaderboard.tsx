@@ -58,6 +58,7 @@ import {
   type View,
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
+import Tip, { useTip } from '@ttac/shared/Tip';
 import { remember } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
 import './Leaderboard.css';
@@ -395,22 +396,47 @@ interface TableProps {
 
 /** Change shows one rating change beside its value, as upstream's delta badge. */
 function Change({ value, what }: { value: number | undefined; what: string }) {
+  const tip = useTip(`${what} change in selected timeframe`);
   if (value === undefined) return null;
   const d = show.delta(value);
   return (
-    <span className={`delta-badge ${d.kind}`} data-tooltip={`${what} change in selected timeframe`}>
+    <span className={`delta-badge ${d.kind}`} {...tip.props}>
       {d.text}
+      {tip.note}
     </span>
   );
 }
 
 /** RankChange shows how many places a player moved over the chosen window beside their rank, as upstream's badge. */
 function RankChange({ delta, rank }: { delta: Delta | undefined; rank: number | null }) {
+  const tip = useTip('Rank change over selected timeframe');
   const n = rankChange(delta, rank);
   if (n === 0) return null;
   return (
-    <span className={`delta-badge ${n > 0 ? 'delta-pos' : 'delta-neg'}`} data-tooltip="Rank change over selected timeframe">
+    <span className={`delta-badge ${n > 0 ? 'delta-pos' : 'delta-neg'}`} {...tip.props}>
       {n > 0 ? `↑+${n}` : `↓${n}`}
+      {tip.note}
+    </span>
+  );
+}
+
+/** Calibrating marks a player still calibrating, with how many opponents they have faced. */
+function Calibrating({ opponents }: { opponents: number }) {
+  const tip = useTip(`Provisional / Prior Calibration (${opponents}/15 opponents faced)`);
+  return (
+    <span className="calibrating-badge" {...tip.props}>
+      ⏳{tip.note}
+    </span>
+  );
+}
+
+/** Retired marks a player with no competitive match in over 12 months. */
+function Retired() {
+  const tip = useTip('Inactive / Retired (no competitive match in > 12 months)');
+  return (
+    <span className="status" {...tip.props}>
+      Retired
+      {tip.note}
     </span>
   );
 }
@@ -432,7 +458,7 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
             {headers.map(([key, name, tip], i) => (
               <th key={name} scope="col" className={i === 0 ? 'col-pinned' : undefined} aria-sort={key === null ? undefined : sortWay(view, key)}>
                 {key === null ? (
-                  <span data-tooltip={name === 'W-L-D' ? wldTip(view) : tip}>{name === 'W-L-D' ? wldName(view) : name}</span>
+                  <Tip note={name === 'W-L-D' ? wldTip(view) : tip}>{name === 'W-L-D' ? wldName(view) : name}</Tip>
                 ) : (
                   <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={tip}>
                     {name}
@@ -458,14 +484,10 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
                     <PlayerLink name={p.name} ranking={view.ranking} />
                     <VideosLink name={p.name} hasVideos={p.has_videos} />
                     {p.provisional && (
-                      <span className="calibrating-badge" data-tooltip={`Provisional / Prior Calibration (${p.opponents}/15 opponents faced)`}>
-                        ⏳
-                      </span>
+                      <Calibrating opponents={p.opponents} />
                     )}
                     {!p.active && view.status === 'all' && (
-                      <span className="status" data-tooltip="Inactive / Retired (no competitive match in > 12 months)">
-                        Retired
-                      </span>
+                      <Retired />
                     )}
                   </span>
                   {view.search !== '' && onExclude && (

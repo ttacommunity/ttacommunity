@@ -1,5 +1,5 @@
 /** A player's page for the current run, as upstream's: ratings by model, history chart, games and rivals. */
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import {
   currentRun,
   player as fetchPlayer,
@@ -41,6 +41,7 @@ import {
   seatDeltaClass,
   visibleRivals,
   type ChartCurve,
+  type FormatCard,
   type ChartMode,
   type ChartScale,
   type ChartTiers,
@@ -68,6 +69,7 @@ import { counted, ordinal, score } from '@ttac/shared/numbers';
 import Message from './Message';
 import PlayerHeader from './PlayerHeader';
 import { SortButton } from '@ttac/shared/SortHeader';
+import { TipNote, tipProps, useTip } from '@ttac/shared/Tip';
 import { nextSort } from '@ttac/shared/sort';
 import { useAddressView, type Address } from './useAddressView';
 import { OptionsToggle } from './SideDrawer';
@@ -251,6 +253,7 @@ function Header({
   gamesInFormat: number;
 }) {
   const board = new URLSearchParams({ model: view.engine, format: String(view.format) });
+  const tip = useTip(provisional ? `Provisional / Calibrating Prior: ${gamesInFormat}/15 opponents faced` : undefined);
   return (
     <PlayerHeader
       player={player}
@@ -259,8 +262,8 @@ function Header({
         provisional && (
           <>
             {' '}
-            <span className="profile-calibrating" data-tooltip={`Provisional / Calibrating Prior: ${gamesInFormat}/15 opponents faced`}>
-              ⏳
+            <span className="profile-calibrating" {...tip.props}>
+              ⏳{tip.note}
             </span>
           </>
         )
@@ -268,6 +271,17 @@ function Header({
       page="profile"
       hrefs={{ profile: playerHref(player.name), achievements: achievementsHref(player.name), years: matrixHref(player.name, view) }}
     />
+  );
+}
+
+/** RankBadge shows a format card's rank, or Unranked with why. */
+function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
+  const tip = useTip(rating && rating.rank === null ? (rating.opponents < 30 ? 'Unranked: fewer than 30 opponents' : 'Unranked: inactive in the last 12 months') : undefined);
+  return (
+    <span className="badge badge-rank" {...tip.props}>
+      {rating && rating.rank !== null ? `#${rating.rank}` : 'Unranked'}
+      {tip.note}
+    </span>
   );
 }
 
@@ -284,12 +298,7 @@ function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerVie
               <span>
                 {c.icon} {c.label}
               </span>
-              <span
-                className="badge badge-rank"
-                data-tooltip={r && r.rank === null ? (r.opponents < 30 ? 'Unranked: fewer than 30 opponents' : 'Unranked: inactive in the last 12 months') : undefined}
-              >
-                {r && r.rank !== null ? `#${r.rank}` : 'Unranked'}
-              </span>
+              <RankBadge rating={r} />
             </h3>
             <div className="rating-number">
               {r ? (
@@ -337,6 +346,9 @@ function Games({
 }) {
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
+  const deltaTip = useId();
+  const deltaNote =
+    'Estimated Game Rating Delta: An approximate standalone Glicko update against pre-month baseline ratings. Does not represent the actual monthly batch rating change (see FAQ).';
   return (
     <Panel
       id="game-history"
@@ -367,9 +379,10 @@ function Games({
               <th>Tournament</th>
               <th>Type</th>
               <th>Place</th>
-              <th scope="col" data-tooltip="Estimated Game Rating Delta: An approximate standalone Glicko update against pre-month baseline ratings. Does not represent the actual monthly batch rating change (see FAQ).">
-                <a href="/ratings/faq/#game-deltas" className="th-link">
+              <th scope="col">
+                <a href="/ratings/faq/#game-deltas" className="th-link" {...tipProps(deltaTip, deltaNote)}>
                   ΔR <span className="delta-info-icon" aria-hidden="true">ⓘ</span>
+                  <TipNote id={deltaTip} note={deltaNote} />
                 </a>
               </th>
               <th>Replay</th>
@@ -439,9 +452,11 @@ function GameDelta({ value }: { value: number | null }) {
     value === null
       ? 'Unrated match or insufficient opponent rating data'
       : `Estimated standalone impact: ${signedDelta(value)} against opponents' current ratings today (see FAQ for why this differs from monthly batch ratings)`;
+  const note = useTip(tip);
   return (
-    <span className={`game-delta${kind}`} data-tooltip={tip}>
+    <span className={`game-delta${kind}`} {...note.props}>
       {signedDelta(value)}
+      {note.note}
     </span>
   );
 }

@@ -199,6 +199,7 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
     <Panel label="Community leaderboard" size={standard ? 'full' : 'screen'}>
       <ScrollTable label="Community leaderboard">
         <table className="leaderboard-table comm-table">
+          <caption className="visually-hidden">Community leaderboard: each player's points by tournament category</caption>
           <thead>
             <tr className="super-header">
               <th colSpan={5} className="comm-super-left">

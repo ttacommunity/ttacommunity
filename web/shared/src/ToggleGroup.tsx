@@ -1,5 +1,7 @@
 /** A row of buttons each turning one value on or off, as Segmented's choice look; an optional first button turns them all on or off. */
+import { useId } from 'react';
 import type { Option } from './Segmented';
+import { TipNote, tipProps } from './Tip';
 import { allButton, toggledSet } from './toggle';
 
 interface Props<T> {
@@ -15,6 +17,7 @@ interface Props<T> {
 
 /** ToggleGroup shows each option as a button, pressed while its value is chosen. */
 export default function ToggleGroup<T extends string | number>({ label, options, chosen, all, noneMeansAll = false, onChange }: Props<T>) {
+  const id = useId();
   const everyOne = allButton(chosen, options.map((o) => o.value), noneMeansAll);
   return (
     <div role="group" aria-label={label} className="format-bar-group">
@@ -23,17 +26,18 @@ export default function ToggleGroup<T extends string | number>({ label, options,
           {all}
         </button>
       )}
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           className={chosen.has(o.value) ? 'format-btn active' : 'format-btn'}
           aria-pressed={chosen.has(o.value)}
-          data-tooltip={o.tooltip}
+          {...tipProps(`${id}-${i}`, o.tooltip)}
           title={o.title}
           onClick={() => onChange(toggledSet(chosen, o.value))}
         >
           {o.label}
+          <TipNote id={`${id}-${i}`} note={o.tooltip} />
         </button>
       ))}
     </div>

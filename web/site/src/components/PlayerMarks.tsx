@@ -1,5 +1,6 @@
 /** A player's title badge, admin's badges, country flag and link to their videos, and a game's link to its videos, as every page draws them. */
 import type { LeaderboardRow, TitleCode } from '@ttac/shared/ratings';
+import { useTip } from '@ttac/shared/Tip';
 import { badgeHover, flagSrc, titleBadge } from '../lib/leaderboard-display';
 import { gameVideosLabel, moviesGameHref, moviesHref } from '../lib/movies';
 
@@ -14,14 +15,27 @@ export function TitleBadge({ title, long = false }: { title: { code: TitleCode; 
   );
 }
 
+/** ExtraBadge is one badge admin gave a player, its description in the page's tooltip. */
+function ExtraBadge({ label, hover }: { label: string; hover: string }) {
+  const tip = useTip(hover);
+  return (
+    <span className="badge badge-extra" {...tip.props}>
+      {label}
+      {tip.note}
+    </span>
+  );
+}
+
 /** ExtraBadges shows the badges admin gave a player, each with its description on hover (the page's tooltip when tooltip). */
 export function ExtraBadges({ badges, tooltip = false }: { badges: LeaderboardRow['badges']; tooltip?: boolean }) {
   return (
     <>
       {(badges ?? []).map((b) => {
         const hover = badgeHover(b);
-        return (
-          <span key={b.label} className="badge badge-extra" {...(tooltip ? { 'data-tooltip': hover } : { title: hover })}>
+        return tooltip ? (
+          <ExtraBadge key={b.label} label={b.label} hover={hover} />
+        ) : (
+          <span key={b.label} className="badge badge-extra" title={hover}>
             {b.label}
           </span>
         );
