@@ -109,8 +109,10 @@ scripts/ci.sh --only engine          # starts one in a container, from the repo 
 TEST_DATABASE_URL=postgres://user:password@host:port/db uv run pytest   # your own
 ```
 
-Each test gets a fresh database with the ratings migrations applied, and drops
-it afterwards. No match data is needed, and none is kept in this repository.
+Most tests take no database: a rule is tested on rows passed to the function
+that works it out. A test that needs one gets a fresh database with the
+ratings migrations applied, its own or one its module's tests share, dropped
+afterwards. No match data is needed, and none is kept in this repository.
 
 **The suite stays quick: seconds, not minutes.** Tests use a few synthetic
 matches. A full run on real data is never part of CI.

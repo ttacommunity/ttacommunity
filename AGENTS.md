@@ -342,6 +342,17 @@ agent runs them itself.
   Tests that touch the database require `TEST_DATABASE_URL` (which `scripts/test.ps1`
   and `scripts/test.sh` set automatically); without it, those tests fail
 - `tests/` mirrors the package: one `test_<module>.py` per module
+- **A rule is tested on rows passed in.** A step loads its rows, works them
+  out in a function that reads nothing (`tournament_results`,
+  `community_points`, `rate_pairs`, `walk_forward`), and writes the result:
+  test the rule on that function, with rows from the builders in its test
+  file. A test takes a database only for what a query, a view or a write
+  decides (which games count, a filter, a join), and puts all of one
+  query's cases in one database
+- **A rule about every step is one table over the steps**
+  (`tests/test_steps.py`): add a new step there. Tests that only read what
+  a run wrote share runs made once (`made` in `test_run.py`, `counted`,
+  `rated`); `tests/builders.py` holds what several files load
 - **Coverage, by hand.** `--with` adds pytest-cov for this run only; it is
   not in `uv.lock`. The database is the tests' own, made by `install.ps1` or
   the first `scripts/test.sh` (use your `.env`'s port if it is not 55432):
