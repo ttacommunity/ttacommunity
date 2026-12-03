@@ -21,5 +21,5 @@ images:
     newTag: sha-e2440b6b
     digest: sha256:b48c72d9c0ee44c8c6cffa3eef884770978f93cd8d457165ca37cb1cbb2da621
   - name: ghcr.io/ttacommunity/ttacommunity/engine
-    newTag: sha-e2440b6b
-    digest: sha256:1cd347b68fab2324ff923fc0bf3d7313cc0b58d917d1dbf1a7ccc1083a8740a1
+    newTag: sha-1f616cc7
+    digest: sha256:4253596d46260c483b9b14052bb7dff4f8669a2b89dd3b88fc43a19ed3ea8415
