@@ -301,7 +301,7 @@ func TestTheNextRoundIsPairedOnPoints(t *testing.T) {
 }
 
 func TestBlitzRoundChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
-	const site, owner = "https://ttac-admin.example", "111111111111111111"
+	const site, owner, org = "https://ttac-admin.example", "111111111111111111", "222222222222222222"
 	draft := func(f *fakeAdmins) {
 		fourEntered(f)
 		f.rounds = []store.BlitzRound{{ID: 101, Number: 1, Kind: "swiss", Method: "timezone", Seed: 1}}
@@ -317,34 +317,45 @@ func TestBlitzRoundChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 		at := time.Date(2026, 10, 15, 9, 0, 0, 0, time.UTC)
 		f.rounds[0].Matches[0].Result, f.rounds[0].Matches[0].DecidedAt, f.rounds[0].Matches[0].Ruling = "a", &at, "ruled"
 	}
+	shortOfPlayers := func(f *fakeAdmins) {
+		swissDone(f)
+		f.entrants[2].Status, f.entrants[3].Status = "dropped", "dropped"
+	}
 	tests := []struct {
 		name                       string
+		who                        string
 		setup                      func(*fakeAdmins)
 		method, path, origin, body string
 		want                       int
 	}{
-		{"pairing one entrant", nil, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusBadRequest},
-		{"pairing while a draft exists", draft, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusConflict},
-		{"pairing an unknown edition", fourEntered, http.MethodPost, "/v1/admin/blitz/us_open/2027/rounds", site, `{}`, http.StatusNotFound},
-		{"pairing from another site", fourEntered, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", "https://evil.example", `{}`, http.StatusForbidden},
-		{"a match naming nobody", draft, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/matches", site, `{"matches": [{"a": 99, "b": 7}]}`, http.StatusBadRequest},
-		{"matches for an unknown round", draft, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/5/matches", site, `{"matches": []}`, http.StatusNotFound},
-		{"publishing an empty round", draft, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/publish", site, "", http.StatusConflict},
-		{"publishing while the tournament is hidden", func(f *fakeAdmins) { roundOnePublished(f); f.rounds[0].PublishedAt = nil; f.blitzHidden = true },
+		{"pairing one entrant", owner, nil, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusBadRequest},
+		{"pairing while a draft exists", owner, draft, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusConflict},
+		{"pairing an unknown edition", owner, fourEntered, http.MethodPost, "/v1/admin/blitz/us_open/2027/rounds", site, `{}`, http.StatusNotFound},
+		{"pairing from another site", owner, fourEntered, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", "https://evil.example", `{}`, http.StatusForbidden},
+		{"a match naming nobody", owner, draft, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/matches", site, `{"matches": [{"a": 99, "b": 7}]}`, http.StatusBadRequest},
+		{"matches for an unknown round", owner, draft, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/5/matches", site, `{"matches": []}`, http.StatusNotFound},
+		{"publishing an empty round", owner, draft, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/publish", site, "", http.StatusConflict},
+		{"publishing while the tournament is hidden", owner, func(f *fakeAdmins) { roundOnePublished(f); f.rounds[0].PublishedAt = nil; f.blitzHidden = true },
 			http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/publish", site, "", http.StatusConflict},
-		{"publishing an unknown round", draft, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/5/publish", site, "", http.StatusNotFound},
-		{"deleting a round behind a later one", twoRounds, http.MethodDelete, "/v1/admin/blitz/us_open/2026/rounds/101", site, "", http.StatusConflict},
-		{"deleting an unknown round", draft, http.MethodDelete, "/v1/admin/blitz/us_open/2026/rounds/5", site, "", http.StatusNotFound},
-		{"pairing while a result is missing", oneDecided, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusConflict},
-		{"leaving out a decided match", oneDecided, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/matches", site, `{"matches": [{"a": 9, "b": 10}]}`, http.StatusBadRequest},
-		{"leaving someone out of a published round", roundOnePublished, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/matches", site, `{"matches": [{"a": 7, "b": 9}]}`, http.StatusBadRequest},
-		{"removing an entrant who has played", swissDone, http.MethodDelete, "/v1/admin/blitz/us_open/2026/entrants/7", site, "", http.StatusConflict},
-		{"removing a wildcard in a knockout match", wildcardInFinal, http.MethodDelete, "/v1/admin/blitz/us_open/2026/entrants/11", site, "", http.StatusConflict},
-		{"deleting a round with a result", oneDecided, http.MethodDelete, "/v1/admin/blitz/us_open/2026/rounds/101", site, "", http.StatusConflict},
-		{"keeping an unknown entrant", roundOnePublished, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 99, "b": 7}]}`, http.StatusBadRequest},
-		{"keeping a dropped entrant", func(f *fakeAdmins) { roundOnePublished(f); f.entrants[3].Status = "dropped" }, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 9, "b": 10}]}`, http.StatusBadRequest},
-		{"keeping someone twice", roundOnePublished, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 7, "b": 8}, {"a": 8}]}`, http.StatusBadRequest},
-		{"keeping a player of a decided match elsewhere", oneDecided, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 7, "b": 9}]}`, http.StatusBadRequest},
+		{"publishing an unknown round", owner, draft, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/5/publish", site, "", http.StatusNotFound},
+		{"deleting a round behind a later one", owner, twoRounds, http.MethodDelete, "/v1/admin/blitz/us_open/2026/rounds/101", site, "", http.StatusConflict},
+		{"deleting an unknown round", owner, draft, http.MethodDelete, "/v1/admin/blitz/us_open/2026/rounds/5", site, "", http.StatusNotFound},
+		{"pairing while a result is missing", owner, oneDecided, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusConflict},
+		{"leaving out a decided match", owner, oneDecided, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/matches", site, `{"matches": [{"a": 9, "b": 10}]}`, http.StatusBadRequest},
+		{"leaving someone out of a published round", owner, roundOnePublished, http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/matches", site, `{"matches": [{"a": 7, "b": 9}]}`, http.StatusBadRequest},
+		{"removing an entrant who has played", owner, swissDone, http.MethodDelete, "/v1/admin/blitz/us_open/2026/entrants/7", site, "", http.StatusConflict},
+		{"removing a wildcard in a knockout match", owner, wildcardInFinal, http.MethodDelete, "/v1/admin/blitz/us_open/2026/entrants/11", site, "", http.StatusConflict},
+		{"deleting a round with a result", owner, oneDecided, http.MethodDelete, "/v1/admin/blitz/us_open/2026/rounds/101", site, "", http.StatusConflict},
+		{"keeping an unknown entrant", owner, roundOnePublished, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 99, "b": 7}]}`, http.StatusBadRequest},
+		{"keeping a dropped entrant", owner, func(f *fakeAdmins) { roundOnePublished(f); f.entrants[3].Status = "dropped" }, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 9, "b": 10}]}`, http.StatusBadRequest},
+		{"keeping someone twice", owner, roundOnePublished, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 7, "b": 8}, {"a": 8}]}`, http.StatusBadRequest},
+		{"keeping a player of a decided match elsewhere", owner, oneDecided, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/101/pairing", site, `{"keep": [{"a": 7, "b": 9}]}`, http.StatusBadRequest},
+		{"a knockout short of players", org, shortOfPlayers, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusConflict},
+		{"the next round while a knockout match is drawn", org, semisPublished("a", "draw"), http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", site, `{}`, http.StatusConflict},
+		{"a fresh pairing of a knockout round", org, semisPublished("", ""), http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/102/pairing", site, `{}`, http.StatusConflict},
+		{"changing a knockout round by hand", org, semisPublished("", ""), http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/102/matches", site, `{"matches": [{"a": 7, "b": 9}, {"a": 8, "b": 10}]}`, http.StatusConflict},
+		{"a knockout ruling with no winner", org, semisPublished("", ""), http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/102/matches/1020/ruling", site, `{"result": "draw", "reason": "agreed"}`, http.StatusBadRequest},
+		{"the format once the knockout started", org, semisPublished("", ""), http.MethodPatch, "/v1/admin/blitz/us_open/2026", site, `{"swiss_rounds": 2, "knockout_size": 4}`, http.StatusConflict},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -352,7 +363,7 @@ func TestBlitzRoundChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 			if tt.setup != nil {
 				tt.setup(f)
 			}
-			rec := adminDoAs(t, f, owner, tt.method, tt.path, tt.origin, tt.body)
+			rec := adminDoWith(t, &fakeRatings{run: store.PublishedRun{ID: 7}}, f, tt.who, tt.method, tt.path, tt.origin, tt.body)
 			if rec.Code != tt.want {
 				t.Errorf("%s %s = %d %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
 			}
