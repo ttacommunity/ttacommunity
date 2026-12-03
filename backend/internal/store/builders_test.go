@@ -148,6 +148,100 @@ func addCommunityStandings(t *testing.T, pool *pgxpool.Pool, rows ...communitySt
 		editions, sheetRows, ranks, players, points, events, sources)
 }
 
+// member is a member to add. Only Name is needed: the rest is empty, and the zone Unknown, when left out.
+type member struct {
+	Name, DiscordName, Email, Country, Zone string
+	// CGEUser links the member to that CGE account and its player; 0 for none.
+	CGEUser int64
+}
+
+// insertMember adds a member, as addMembers does, for a test that checks the insert itself.
+func insertMember(ctx context.Context, pool *pgxpool.Pool, m member) error {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO members (tta_name, discord_name, email, country_code, zone, cge_user, player_id)
+		SELECT $1::text, $2::text, $3::text, nullif($4::text, ''), coalesce(nullif($5::text, ''), 'Unknown'), a.cge_user, a.player_id
+		FROM (SELECT 1) one LEFT JOIN player_accounts a ON a.cge_user = nullif($6::int, 0)`,
+		m.Name, m.DiscordName, m.Email, m.Country, m.Zone, m.CGEUser)
+	return err
+}
+
+// addMembers adds members.
+func addMembers(t *testing.T, pool *pgxpool.Pool, members ...member) {
+	t.Helper()
+	for _, m := range members {
+		if err := insertMember(context.Background(), pool, m); err != nil {
+			t.Fatalf("adding member %s: %v", m.Name, err)
+		}
+	}
+}
+
+// cgeAccount is a CGE account to add for the player named Player. Name is CGE's spelling of them, the player's
+// own name when left out.
+type cgeAccount struct {
+	CGEUser         int64
+	Player, Name    string
+	Deleted, Banned bool
+}
+
+// addAccounts adds CGE accounts, each for a player already added.
+func addAccounts(t *testing.T, pool *pgxpool.Pool, accounts ...cgeAccount) {
+	t.Helper()
+	for _, a := range accounts {
+		tag, err := pool.Exec(context.Background(), `
+			INSERT INTO player_accounts (cge_user, player_id, name, deleted, banned)
+			SELECT $1::int, player_id, coalesce(nullif($3::text, ''), name), $4::bool, $5::bool FROM players WHERE name = $2`,
+			a.CGEUser, a.Player, a.Name, a.Deleted, a.Banned)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("adding CGE account %d for %s: %v (%d rows)", a.CGEUser, a.Player, err, tag.RowsAffected())
+		}
+	}
+}
+
+// challengeRow is a challenge to add: a two-player one of the original set's classic group, first in its list.
+type challengeRow struct {
+	ID, Name           string
+	Description, Rules []string
+	// Opponents is JSON; none when left out.
+	Opponents string
+}
+
+// addChallenges adds challenges.
+func addChallenges(t *testing.T, pool *pgxpool.Pool, challenges ...challengeRow) {
+	t.Helper()
+	for _, c := range challenges {
+		exec(t, pool, "adding challenge "+c.ID, `
+			INSERT INTO challenges (challenge_id, position, challenge_set, challenge_group, slot, difficulty, players, name,
+			                        description, rules, opponents)
+			VALUES ($1, 0, 'original', 'classic', 0, 1, 2, $2, coalesce($3::text[], '{}'), coalesce($4::text[], '{}'), coalesce(nullif($5, ''), '[]')::jsonb)`,
+			c.ID, c.Name, c.Description, c.Rules, c.Opponents)
+	}
+}
+
+// challengeEntryRow is an entry to add to a challenge. Member is the TTA name of the member it is linked to, and
+// ProofURL its proof: neither when left out.
+type challengeEntryRow struct {
+	Challenge, Member, Name string
+	Domination              int
+	ProofURL                string
+	At                      time.Time
+	Source                  string
+	Hidden                  bool
+	HiddenReason            string
+	Checked                 bool
+}
+
+// addChallengeEntries adds entries to challenges already added.
+func addChallengeEntries(t *testing.T, pool *pgxpool.Pool, entries ...challengeEntryRow) {
+	t.Helper()
+	for _, e := range entries {
+		exec(t, pool, "adding "+e.Name+"'s entry to challenge "+e.Challenge, `
+			INSERT INTO challenge_entries (challenge_id, member_id, name, domination, proof_url, created_at, source, hidden,
+			                               hidden_reason, checked)
+			VALUES ($1, (SELECT member_id FROM members WHERE tta_name = nullif($2, '')), $3, $4, nullif($5, ''), $6, $7, $8, $9, $10)`,
+			e.Challenge, e.Member, e.Name, e.Domination, e.ProofURL, e.At, e.Source, e.Hidden, e.HiddenReason, e.Checked)
+	}
+}
+
 // exec runs one statement of a builder, failing the test with what it was doing.
 func exec(t *testing.T, pool *pgxpool.Pool, doing, q string, args ...any) {
 	t.Helper()

@@ -424,9 +424,10 @@ func linkedToCGE(t *testing.T, a *AdminStore, name string, cgeUser int64) {
 	if _, err := owner.Exec(ctx, "INSERT INTO players (name) SELECT $1 WHERE NOT EXISTS (SELECT FROM players WHERE name = $1)", name); err != nil {
 		t.Fatalf("adding player %s: %v", name, err)
 	}
+	addAccounts(t, owner, cgeAccount{CGEUser: cgeUser, Player: name})
 	if _, err := owner.Exec(ctx, `
-		WITH acc AS (INSERT INTO player_accounts (cge_user, player_id, name) SELECT $2, player_id, $1 FROM players WHERE name = $1 RETURNING cge_user, player_id)
-		UPDATE members m SET cge_user = acc.cge_user, player_id = acc.player_id FROM acc WHERE m.tta_name = $1`, name, cgeUser); err != nil {
+		UPDATE members m SET cge_user = acc.cge_user, player_id = acc.player_id FROM player_accounts acc
+		WHERE m.tta_name = $1 AND acc.cge_user = $2`, name, cgeUser); err != nil {
 		t.Fatalf("linking %s to CGE account %d: %v", name, cgeUser, err)
 	}
 }

@@ -133,10 +133,7 @@ func TestEveryPageMasksAHiddenPlayer(t *testing.T) {
 			{"heron", heron, heron, false, false}, {"heron's old", heron, b.n("Quiet_Heron_old"), false, true},
 		} {
 			account[a.key] = cgeUser()
-			if _, err := pool.Exec(ctx, `INSERT INTO player_accounts (cge_user, player_id, name, deleted, banned)
-				SELECT $1, player_id, $3, $4, $5 FROM players WHERE name = $2`, account[a.key], a.player, a.name, a.deleted, a.banned); err != nil {
-				t.Fatalf("adding the %s account: %v", a.key, err)
-			}
+			addAccounts(t, pool, cgeAccount{CGEUser: account[a.key], Player: a.player, Name: a.name, Deleted: a.deleted, Banned: a.banned})
 		}
 		tests := []struct {
 			name      string
@@ -509,11 +506,7 @@ func TestEveryPageMasksAHiddenPlayer(t *testing.T) {
 	t.Run("movies masks adeleted player of avideos game", func(t *testing.T) {
 		pub, owner := moviesFixtureAndOwner(t)
 		s4, _, _ := tagMovies(t, owner)
-		if _, err := owner.Exec(context.Background(), `
-			INSERT INTO player_accounts (cge_user, player_id, name, deleted)
-			SELECT 900001, player_id, name, true FROM players WHERE name = 'bob'`); err != nil {
-			t.Fatalf("deleting bob's account: %v", err)
-		}
+		addAccounts(t, owner, cgeAccount{CGEUser: 900001, Player: "bob", Deleted: true})
 		feed, err := pub.Movies(context.Background(), MoviesQuery{Game: s4})
 		if err != nil || len(feed.Videos) != 1 || feed.Videos[0].Game == nil {
 			t.Fatalf("Movies(game %d): %v", s4, err)
@@ -531,10 +524,7 @@ func TestEveryPageMasksAHiddenPlayer(t *testing.T) {
 		a := NewAdminStore(asAdminLogin(t, owner))
 		ctx := context.Background()
 		addPlayers(t, owner, "eve")
-		if _, err := owner.Exec(ctx, `INSERT INTO player_accounts (cge_user, player_id, name, banned)
-			SELECT 900002, player_id, name, true FROM players WHERE name = 'eve'`); err != nil {
-			t.Fatalf("banning eve: %v", err)
-		}
+		addAccounts(t, owner, cgeAccount{CGEUser: 900002, Player: "eve", Banned: true})
 		if err := a.SetVideoTagging(ctx, "alice000030", VideoTagging{Players: []string{"ann", "EVE"}, By: "tagger"}, time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)); err != nil {
 			t.Fatalf("SetVideoTagging: %v", err)
 		}

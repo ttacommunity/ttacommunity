@@ -59,14 +59,8 @@ func TestLinkMembersAttachesAccountsAndFollowsRenames(t *testing.T) {
 		t.Fatalf("AddMember(eve): %v", err)
 	}
 	// A load brings Dee's first game: a player and a CGE account under the name as CGE spells it.
-	for _, q := range []string{
-		"INSERT INTO players (name) VALUES ('Dee')",
-		"INSERT INTO player_accounts (cge_user, player_id, name) SELECT 503, player_id, 'Dee' FROM players WHERE name = 'Dee'",
-	} {
-		if _, err := pool.Exec(ctx, q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	addPlayers(t, pool, "Dee")
+	addAccounts(t, pool, cgeAccount{CGEUser: 503, Player: "Dee"})
 	link := func() (got Linked, err error) {
 		err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			got, err = linkMembers(ctx, tx)

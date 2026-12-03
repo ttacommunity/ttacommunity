@@ -455,13 +455,7 @@ func addPlayers(t *testing.T, pool *pgxpool.Pool, names ...string) {
 // hideAccount gives the player name a CGE account marked how, "deleted" or "banned", which hides them on the site.
 func hideAccount(t *testing.T, pool *pgxpool.Pool, name, how string) {
 	t.Helper()
-	tag, err := pool.Exec(context.Background(), `
-		INSERT INTO player_accounts (cge_user, player_id, name, deleted, banned)
-		SELECT $3, player_id, name, $2 = 'deleted', $2 = 'banned'
-		FROM players WHERE name = $1`, name, how, cgeUser())
-	if err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("marking %s's account %s: %v (%d rows)", name, how, err, tag.RowsAffected())
-	}
+	addAccounts(t, pool, cgeAccount{CGEUser: cgeUser(), Player: name, Deleted: how == "deleted", Banned: how == "banned"})
 }
 
 // playerID returns the id of the player named name, adding the player first when there is none, as a run's rows
