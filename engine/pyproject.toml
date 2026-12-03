@@ -6,7 +6,6 @@ requires-python = "==3.12.*"
 dependencies = [
     "numpy>=1.26",
     "psycopg[binary]>=3.3",
-    "python-dateutil>=2.9",
 ]
 
 [dependency-groups]
@@ -37,7 +36,7 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["PT"]
+extend-select = ["PT", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -61,13 +60,8 @@ module = [
 ]
 disallow_untyped_defs = true
 
-# models/ is upstream's calculation (engine.md): read for its types, but its
+# models/ is upstream's calculation (AGENTS.md, Engine): read for its types, but its
 # own errors are not fixed here, so a type checker never edits the math.
 [[tool.mypy.overrides]]
 module = ["tta_ratings_engine.models", "tta_ratings_engine.models.*"]
 follow_imports = "silent"
-
-# python-dateutil ships no types; its stubs would be one more dependency for one import.
-[[tool.mypy.overrides]]
-module = ["dateutil", "dateutil.*"]
-ignore_missing_imports = true

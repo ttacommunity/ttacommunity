@@ -114,5 +114,5 @@ def test_go_port_cases_match_the_engine():
             c for c in INPUTS if c["name"] == case["name"]
         )
         got = compute(case)
-        for g, w in zip(got, case["want"]):
+        for g, w in zip(got, case["want"], strict=True):
             assert abs(g - w) < 1e-9, f"{case['name']}: got {got}, want {case['want']}"

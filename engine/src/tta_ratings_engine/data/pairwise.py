@@ -83,7 +83,7 @@ def pairs_of(players, places, cultures, outcomes=None):
     """
     if outcomes is None:
         outcomes = [None] * len(players)
-    seats = list(zip(players, places, cultures, outcomes))
+    seats = list(zip(players, places, cultures, outcomes, strict=True))
     if len(seats) < 2:
         return []
     weight = 1.0 / float(len(seats) - 1)

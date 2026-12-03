@@ -251,7 +251,10 @@ def _fit(
             )
             terms[k] = _stage(ordered, k, lam[k])
         span = NEAR
-        if max((abs(a - b) for a, b in zip(lam, before)), default=0) < TOLERANCE:
+        if (
+            max((abs(a - b) for a, b in zip(lam, before, strict=True)), default=0)
+            < TOLERANCE
+        ):
             break
     return lam
 

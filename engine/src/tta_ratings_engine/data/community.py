@@ -602,7 +602,7 @@ def _ladder_rounds(conn: DictConnection) -> dict[str, Ladder]:
                WHERE t.slug = %s AND t.in_community_leaderboard AND s.in_community AND m.state = 'played'""",
             (slug,),
         ):
-            seats = list(zip(players_of(r), r["places"]))
+            seats = list(zip(players_of(r), r["places"], strict=True))
             rounds[r["label"]].append((r["group_label"], seats))
             finished[r["label"]] = max(finished.get(r["label"], r["date"]), r["date"])
         got[slug] = (

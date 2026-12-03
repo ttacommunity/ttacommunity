@@ -1,8 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
-from tta_ratings_engine.data.badges import Leagues, Titles, badge_titles
+from tta_ratings_engine.data.badges import (
+    Leagues,
+    Titles,
+    a_year_before,
+    badge_titles,
+)
 from tta_ratings_engine.data.players import Player
 
 # The rules, on the games, records and overrides the run reads.
@@ -15,6 +20,18 @@ IDS: dict[str, int] = {}
 def player(name):
     """An invented player with this name."""
     return Player(name, IDS.setdefault(name, len(IDS) + 1))
+
+
+@pytest.mark.parametrize(
+    ("day", "want"),
+    [
+        pytest.param(date(2024, 6, 1), date(2023, 6, 1), id="the same day"),
+        pytest.param(date(2024, 2, 29), date(2023, 2, 28), id="29 February gives the 28th"),
+        pytest.param(date(2025, 2, 28), date(2024, 2, 28), id="28 February after a leap year"),
+    ],
+)  # fmt: skip
+def test_a_year_before_is_the_same_day_of_the_year_before(day, want):
+    assert a_year_before(day) == want
 
 
 def rl(season, division):
@@ -78,9 +95,9 @@ CHAMPIONSHIP = (
 )
 LEAGUES = Leagues(
     tiers={
-        **{(s, d): t for s in ("international", "intermezzo") for d, t in zip(CHAMPIONSHIP, (1, 1, 2, 3, 4, 5, 6, 7))},
+        **{(s, d): t for s in ("international", "intermezzo") for d, t in zip(CHAMPIONSHIP, (1, 1, 2, 3, 4, 5, 6, 7), strict=True)},
         **{("royal_league", d): t for d, t in zip(("Emperor", "King", "Prince", "Duke", "Marquess", "Count", "Viscount",
-                                                   "Baron", "Knight"), (1, 2, 3, 4, 5, 6, 7, 7, 7))},
+                                                   "Baron", "Knight"), (1, 2, 3, 4, 5, 6, 7, 7, 7), strict=True)},
     },
     super_gm={"international": frozenset({"Grandmaster", "Diamond"}), "intermezzo": frozenset({"Grandmaster", "Diamond"}),
               "royal_league": frozenset({"Emperor"})},

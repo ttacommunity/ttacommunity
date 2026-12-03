@@ -40,6 +40,7 @@ def seats_of(row: dict[str, Any]) -> list[Seat]:
             row["cultures"],
             row["outcomes"],
             row["game_points"],
+            strict=True,
         )
     ]
 
