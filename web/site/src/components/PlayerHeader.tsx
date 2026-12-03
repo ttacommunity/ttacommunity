@@ -1,5 +1,6 @@
 /** A player's header, the centred page header on each of their pages: the back link, the title they hold now, their name, a gold bar with flag and peak, the page's own line, then buttons to their other pages. */
 import type { ReactNode } from 'react';
+import { useTip } from '@ttac/shared/Tip';
 import PageHeader from '@ttac/shared/PageHeader';
 import type { Player } from '@ttac/shared/ratings';
 import { headerPeak, headerTitle, otherPlayerPages, type PlayerPage } from '../lib/player-header';
@@ -28,6 +29,7 @@ const PAGE_LINKS: Record<PlayerPage, { icon: string; label: string }> = {
 /** PlayerHeader shows player in the centred page header, with buttons to their other pages; the title is the one held now, a past world title shows as the peak. */
 export default function PlayerHeader({ player, back, page, hrefs, nameExtra, subtitle }: Props) {
   const title = headerTitle(player.title);
+  const tip = useTip(title?.hover);
   const peak = headerPeak(player.peak);
   return (
     <PageHeader
@@ -36,8 +38,9 @@ export default function PlayerHeader({ player, back, page, hrefs, nameExtra, sub
       above={
         <div className="player-header-badges">
           {title !== null && (
-            <span className={`badge badge-${title.code.toLowerCase()}`} data-tooltip={title.hover}>
+            <span className={`badge badge-${title.code.toLowerCase()}`} {...tip.props}>
               {title.text}
+              {tip.note}
             </span>
           )}
           <ExtraBadges badges={player.badges} tooltip />

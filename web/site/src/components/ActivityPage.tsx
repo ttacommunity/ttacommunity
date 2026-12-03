@@ -91,8 +91,8 @@ export default function ActivityPage({ apiUrl }: { apiUrl: string }) {
             <thead>
               <tr>
                 {COLUMNS.map((c) => (
-                  <SortHeader key={c.col} col={c.col} sort={sort} onSort={sortBy} align={c.col === 'country' ? 'start' : undefined}>
-                    <span data-tooltip={c.tip}>{c.label}</span>
+                  <SortHeader key={c.col} col={c.col} sort={sort} onSort={sortBy} align={c.col === 'country' ? 'start' : undefined} hint={c.tip}>
+                    {c.label}
                   </SortHeader>
                 ))}
               </tr>

@@ -2,7 +2,7 @@
 import { count, signed } from '@ttac/shared/numbers';
 import { titleName } from './leaderboard-display';
 import type { SortColumns } from '@ttac/shared/sort';
-import type { Activity, CalibrationRow, CountryRatings, Format, SeatStatsGroup, TitleCode } from '@ttac/shared/ratings';
+import type { Activity, CalibrationRow, CountryRatings, Format, SeatStatsGroup, SeatTierBand, TitleCode } from '@ttac/shared/ratings';
 
 export type { CountryRatings };
 
@@ -188,22 +188,26 @@ export const COUNTRY_COLUMNS: SortColumns<CountryRatings & { rank: number }, Cou
   all: { value: (r) => r.all, first: 'asc' },
 };
 
-export type SeatTier = 'all' | 'grandmaster' | 'master' | 'advanced' | 'intermediate' | 'beginner';
-
 export interface SeatTierOption {
-  value: SeatTier;
+  value: string;
   label: string;
   tooltip: string;
 }
 
-export const SEAT_TIERS: readonly SeatTierOption[] = [
-  { value: 'all', label: 'All Skill Levels', tooltip: 'All matches regardless of rating' },
-  { value: 'grandmaster', label: '👑 Grandmaster', tooltip: 'Elite tables (Table Glicko-D avg ≥ 1750)' },
-  { value: 'master', label: '🎖️ Master', tooltip: 'Master tables (Table Glicko-D avg 1625–1749)' },
-  { value: 'advanced', label: '⚔️ Advanced', tooltip: 'Advanced tables (Table Glicko-D avg 1500–1624)' },
-  { value: 'intermediate', label: '🛡️ Intermediate', tooltip: 'Intermediate tables (Table Glicko-D avg 1375–1499)' },
-  { value: 'beginner', label: '🌱 Beginner', tooltip: 'Beginner tables (Table Glicko-D avg < 1375)' },
-];
+/** seatTierOptions is the seat analysis' tier choice: every skill level, then each of tiers in the order given, named with its icon and the table averages it holds. */
+export function seatTierOptions(tiers: readonly SeatTierBand[]): SeatTierOption[] {
+  return [
+    { value: 'all', label: 'All Skill Levels', tooltip: 'All matches regardless of rating' },
+    ...tiers.map((t) => ({ value: t.tier, label: `${t.icon} ${t.name}`, tooltip: `${t.name} tables (Table Glicko-D avg ${tierRange(t)})` })),
+  ];
+}
+
+/** tierRange is the table averages a tier holds, as "≥ 1750", "1625–1749", "< 1375", or "any" for the only tier. */
+function tierRange(t: SeatTierBand): string {
+  if (t.min_rating === null) return t.below_rating === null ? 'any' : `< ${t.below_rating}`;
+  if (t.below_rating === null) return `≥ ${t.min_rating}`;
+  return `${t.min_rating}–${t.below_rating - 1}`;
+}
 
 /** seatDelta returns the seat advantage delta in percentage points relative to equal probability (100 / playerCount). */
 export function seatDelta(winRate: number, playerCount: number): number {

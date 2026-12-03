@@ -1,5 +1,6 @@
 /** A row of buttons choosing one value, in one of the site's three looks: a choice, tabs or a filter. */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { TipNote, tipProps } from './Tip';
 import { buttonClass, groupClass, type Look } from './segmented-look';
 
 export interface Option<T> {
@@ -7,7 +8,7 @@ export interface Option<T> {
   label: ReactNode;
   /** A shorter label, shown in its place on a phone. */
   short?: string;
-  /** Shown on hover through the site's tooltip. */
+  /** Shown on hover and keyboard focus through the site's tooltip, and read by screen readers. */
   tooltip?: string;
   title?: string;
 }
@@ -32,10 +33,13 @@ interface Props<T> {
 
 /** Segmented shows each option as a button or link, with the chosen one pressed. */
 export default function Segmented<T extends string | number>({ label, options, value, look = 'choice', stacked = false, fill = false, prefix, link, onChange }: Props<T>) {
+  const id = useId();
   return (
     <div role="group" aria-label={label} className={groupClass(look, stacked, fill)}>
       {prefix}
-      {options.map((o) => {
+      {options.map((o, i) => {
+        const tipId = `${id}-${i}`;
+        const note = <TipNote id={tipId} note={o.tooltip} />;
         const chosen = o.value === value;
         const className = buttonClass(look, chosen);
         const label =
@@ -48,8 +52,9 @@ export default function Segmented<T extends string | number>({ label, options, v
             </>
           );
         return link !== undefined ? (
-          <a key={o.value} {...link(o.value)} className={className} aria-current={chosen ? 'true' : undefined} data-tooltip={o.tooltip} title={o.title}>
+          <a key={o.value} {...link(o.value)} className={className} aria-current={chosen ? 'true' : undefined} {...tipProps(tipId, o.tooltip)} title={o.title}>
             {label}
+            {note}
           </a>
         ) : (
           <button
@@ -57,11 +62,12 @@ export default function Segmented<T extends string | number>({ label, options, v
             type="button"
             className={className}
             aria-pressed={chosen}
-            data-tooltip={o.tooltip}
+            {...tipProps(tipId, o.tooltip)}
             title={o.title}
             onClick={() => onChange?.(o.value)}
           >
             {label}
+            {note}
           </button>
         );
       })}

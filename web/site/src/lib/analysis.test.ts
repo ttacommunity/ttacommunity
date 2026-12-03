@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
-import type { CalibrationRow } from '@ttac/shared/ratings';
+import type { CalibrationRow, SeatTierBand } from '@ttac/shared/ratings';
 import {
   MODELS,
   activeModels,
@@ -19,7 +19,7 @@ import {
   seatDelta,
   seatDeltaText,
   seatSpread,
-  SEAT_TIERS,
+  seatTierOptions,
 } from './analysis';
 import { sortRows } from '@ttac/shared/sort';
 
@@ -219,16 +219,22 @@ describe('seat helpers', () => {
     expect(seatSpread(group)).toBe(want);
   });
 
-  it('provides the 6 expected skill tiers', () => {
-    expect(SEAT_TIERS).toHaveLength(6);
-    expect(SEAT_TIERS.map((t) => t.value)).toEqual([
-      'all',
-      'grandmaster',
-      'master',
-      'advanced',
-      'intermediate',
-      'beginner',
-    ]);
+  const band = (tier: string, min_rating: number | null, below_rating: number | null): SeatTierBand => ({ tier, name: `${tier} name`, icon: `${tier} icon`, min_rating, below_rating });
+
+  it('offers every skill level first, then each tier in the order sent, named with its icon', () => {
+    const options = seatTierOptions([band('top', 1750, null), band('low', null, 1750)]);
+    expect(options.map((o) => o.value)).toEqual(['all', 'top', 'low']);
+    expect(options[1].label).toContain('top icon');
+    expect(options[1].label).toContain('top name');
+  });
+
+  it.each([
+    ['the highest tier from its lowest average', band('top', 1750, null), '≥ 1750'],
+    ['a middle tier from its lowest average to below the next', band('mid', 1625, 1750), '1625–1749'],
+    ['the lowest tier below the next', band('low', null, 1375), '< 1375'],
+    ['the only tier as any average', band('one', null, null), 'any'],
+  ])('gives %s', (_name, tier, range) => {
+    expect(seatTierOptions([tier])[1].tooltip).toContain(range);
   });
 });
 

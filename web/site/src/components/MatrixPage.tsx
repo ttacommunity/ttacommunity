@@ -1,5 +1,6 @@
 /** A player's career years and historical performance page: every reset mode, and the year-by-year career. */
 import { useEffect } from 'react';
+import { useTip } from '@ttac/shared/Tip';
 import {
   currentRun,
   player as fetchPlayer,
@@ -35,6 +36,18 @@ const ADDRESS: Address<MatrixView> = {
 };
 
 /** Shows the player's career years and peak season evaluation. */
+/** ScoreInfo explains the Score Index column. */
+function ScoreInfo() {
+  const tip = useTip(
+    'Composite Performance Index: Evaluates career seasons balancing win rate (wr × 2.0), match volume (wins × 1.5), peak rating bonus, and World Championship title prestige to objectively rank peak performance.',
+  );
+  return (
+    <span className="score-info" {...tip.props}>
+      ℹ️{tip.note}
+    </span>
+  );
+}
+
 export default function MatrixPage({ apiUrl }: { apiUrl: string }) {
   const { view, linkTo } = useAddressView(ADDRESS);
   const run = useLoad('run', () => currentRun(apiUrl).then((r) => r.run_id));
@@ -120,12 +133,7 @@ export default function MatrixPage({ apiUrl }: { apiUrl: string }) {
                   <th>Career Win %</th>
                   <th>
                     Score Index
-                    <span
-                      className="score-info"
-                      data-tooltip="Composite Performance Index: Evaluates career seasons balancing win rate (wr × 2.0), match volume (wins × 1.5), peak rating bonus, and World Championship title prestige to objectively rank peak performance."
-                    >
-                      ℹ️
-                    </span>
+                    <ScoreInfo />
                   </th>
                   <th>Status</th>
                 </tr>

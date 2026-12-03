@@ -66,6 +66,7 @@ function Board({ board, verifiedOnly, day }: { board: ChallengeBoard; verifiedOn
         ) : (
           <ScrollTable label="Leaderboard">
             <table className="leaderboard-table">
+              <caption className="visually-hidden">The challenge's ranking: each player's best entry</caption>
               <thead>
                 <tr>
                   <SortHeader col="rank" sort={rankingSort} onSort={onRankingSort} align="end">
@@ -74,8 +75,8 @@ function Board({ board, verifiedOnly, day }: { board: ChallengeBoard; verifiedOn
                   <SortHeader col="player" sort={rankingSort} onSort={onRankingSort}>
                     Player
                   </SortHeader>
-                  <SortHeader col="domination" sort={rankingSort} onSort={onRankingSort} align="end">
-                    <span data-tooltip="Your final score minus the second-place player's score">Domination</span>
+                  <SortHeader col="domination" sort={rankingSort} onSort={onRankingSort} align="end" hint="Your final score minus the second-place player's score">
+                    Domination
                   </SortHeader>
                   <th scope="col">Proof</th>
                   <SortHeader col="date" sort={rankingSort} onSort={onRankingSort}>
@@ -244,6 +245,7 @@ function RecordHistory({ steps, day }: { steps: ChallengeRecordStep[]; day: (ins
       )}
       <ScrollTable label="Entries">
         <table className="leaderboard-table">
+          <caption className="visually-hidden">How the challenge's record improved, entry by entry</caption>
           <thead>
             <tr>
               <SortHeader col="date" sort={sort} onSort={onSort}>

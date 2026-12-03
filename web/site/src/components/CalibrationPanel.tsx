@@ -1,5 +1,6 @@
 /** Upstream's calibration diagram and ranked model table, with the format in a ViewBar and the other choices in an options drawer. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTip } from '@ttac/shared/Tip';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import { CategoryScale, Chart, Legend, LineController, LineElement, LinearScale, PointElement, Tooltip } from 'chart.js';
@@ -36,6 +37,17 @@ const ALL_ENGINES: Family[] = ['glicko2_daneo', 'glicko2_std'];
 const BIN_LABELS = ['50-55%', '55-60%', '60-65%', '65-70%', '70-75%', '75-80%', '80-85%', '85-90%', '90-95%', '95-100%'];
 
 /** CalibrationPanel loads the current run's calibration and lets the reader choose which models to compare. */
+/** NoteHeader is a column header explained in the page's tooltip. */
+function NoteHeader({ note, children }: { note: string; children: ReactNode }) {
+  const tip = useTip(note);
+  return (
+    <th scope="col" {...tip.props}>
+      {children}
+      {tip.note}
+    </th>
+  );
+}
+
 export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
   const [initial] = useState(() => parseAnalysisParams(new URLSearchParams(window.location.search), recall(browserStorage())));
   const [mode, setMode] = useState<EvalMode>(initial.mode);
@@ -206,25 +218,26 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
       >
         <ScrollTable label="Calibration">
           <table className="leaderboard-table ranked-table">
+            <caption className="visually-hidden">Rating models ranked by Composite Predictive Score</caption>
             <thead>
               <tr>
                 <th scope="col">Rank</th>
                 <th scope="col">Rating Model &amp; Season Mode</th>
-                <th scope="col" data-tooltip="Expected Calibration Error: Mean percentage gap between predicted win chance & actual outcome. Lower is better.">
+                <NoteHeader note="Expected Calibration Error: Mean percentage gap between predicted win chance & actual outcome. Lower is better.">
                   ECE ↓
-                </th>
-                <th scope="col" data-tooltip="Brier Score (Mean Squared Error): Overall probabilistic forecast loss. Lower is better (0.0 = perfect, 0.25 = random).">
+                </NoteHeader>
+                <NoteHeader note="Brier Score (Mean Squared Error): Overall probabilistic forecast loss. Lower is better (0.0 = perfect, 0.25 = random).">
                   Brier ↓
-                </th>
-                <th scope="col" data-tooltip="Log Loss (Cross-Entropy): Information-theoretic penalty for confident mispredictions. Lower is better.">
+                </NoteHeader>
+                <NoteHeader note="Log Loss (Cross-Entropy): Information-theoretic penalty for confident mispredictions. Lower is better.">
                   Log Loss ↓
-                </th>
-                <th scope="col" data-tooltip="Accuracy & Actual vs. Expected: Compares the favorite's actual win rate (Actual) with their average predicted win probability (Expected).">
+                </NoteHeader>
+                <NoteHeader note="Accuracy & Actual vs. Expected: Compares the favorite's actual win rate (Actual) with their average predicted win probability (Expected).">
                   Favorite Win% (Actual vs. Expected) ↑
-                </th>
-                <th scope="col" data-tooltip="Composite Predictive Score (0–100): Weighted index of predictive quality = Brier Score MSE (35%) + Expected Calibration Error ECE (35%) + Log Loss Cross-Entropy (15%) + Favorite Accuracy (15%). Higher is better.">
+                </NoteHeader>
+                <NoteHeader note="Composite Predictive Score (0–100): Weighted index of predictive quality = Brier Score MSE (35%) + Expected Calibration Error ECE (35%) + Log Loss Cross-Entropy (15%) + Favorite Accuracy (15%). Higher is better.">
                   Score ⓘ
-                </th>
+                </NoteHeader>
               </tr>
             </thead>
             <tbody>

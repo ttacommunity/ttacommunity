@@ -13,7 +13,7 @@ func TestWriteInputTablesListsTheStoresInputTables(t *testing.T) {
 	var b strings.Builder
 	writeInputTables(&b)
 	got := strings.Fields(b.String())
-	want := append(slices.Clone(store.ExportTables), store.NotExported...)
+	want := slices.Concat(store.ExportTables, store.NotExported, store.SchemaTables)
 	if !slices.Equal(got, want) {
 		t.Errorf("got = %q, want %q", got, want)
 	}

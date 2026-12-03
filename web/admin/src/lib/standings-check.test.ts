@@ -62,10 +62,11 @@ describe('differenceRows', () => {
     ]);
   });
 
-  it("names a stage by CGE's tournament, or its number when CGE's catalogue lacks it", () => {
-    const stages = differenceRows(check, DEFAULT_KINDS).map((r) => r.stage);
-    expect(stages).toContain('Intermezzo Championship (19), stage 4');
-    expect(stages).toContain('CGE tournament 4127, stage 6');
+  it.each([
+    ["by CGE's tournament", 'zed', 'Intermezzo Championship (19), stage 4'],
+    ["by its number when CGE's catalogue lacks it", 'cy', 'CGE tournament 4127, stage 6'],
+  ])('names a stage %s', (_name, player, want) => {
+    expect(differenceRows(check, DEFAULT_KINDS).find((r) => r.player === player)?.stage).toBe(want);
   });
 
   it('says how many held games no one played', () => {
@@ -78,11 +79,10 @@ describe('differenceRows', () => {
 });
 
 describe('placesText', () => {
-  it('lists each size of game played, firsts first', () => {
-    expect(placesText({ p2: [1, 0], p3: null, p4: [0, 0, 1, 2] })).toBe('2p: 1 0 · 4p: 0 0 1 2');
-  });
-
-  it('says so when no game was placed', () => {
-    expect(placesText(none)).toBe('no places');
+  it.each([
+    ['lists each size of game played, firsts first', { p2: [1, 0], p3: null, p4: [0, 0, 1, 2] }, '2p: 1 0 · 4p: 0 0 1 2'],
+    ['says so when no game was placed', none, 'no places'],
+  ])('%s', (_name, places, want) => {
+    expect(placesText(places)).toBe(want);
   });
 });

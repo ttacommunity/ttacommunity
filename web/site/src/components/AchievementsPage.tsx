@@ -243,6 +243,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
           <div>
             <ScrollTable label="Tournaments">
               <table className="leaderboard-table records-table">
+                <caption className="visually-hidden">Tournaments the player has played, with their results</caption>
                 <thead>
                   <tr>
                     {TOURNAMENT_HEADS.map((head, col) => (
@@ -380,6 +381,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
 
             <ScrollTable label="Seasons">
               <table className="leaderboard-table records-table">
+                <caption className="visually-hidden">The player's editions of the chosen tournament</caption>
                 <thead>
                   <tr>
                     {DRILLDOWN_HEADS.map((head, col) => (
@@ -438,6 +440,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
           <ScrollTable label="Highlights">
             {highlightMode === 'hof' ? (
               <table className="leaderboard-table records-table">
+                <caption className="visually-hidden">The player's all-time career totals by tournament</caption>
                 <thead>
                   <tr>
                     {CAREER_HEADS.map((head, col) => (
@@ -472,6 +475,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
               </table>
             ) : highlightMode === 'promotions' ? (
               <table className="leaderboard-table records-table">
+                <caption className="visually-hidden">The player's promotions and group wins</caption>
                 <thead>
                   <tr>
                     <th>Date of Finish</th>
@@ -512,6 +516,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
               </table>
             ) : highlightMode === 'best' ? (
               <table className="leaderboard-table records-table">
+                <caption className="visually-hidden">The player's best result in each tournament</caption>
                 <thead>
                   <tr>
                     {BEST_HEADS.map((head) => (
@@ -548,6 +553,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
               </table>
             ) : (
               <table className="leaderboard-table records-table">
+                <caption className="visually-hidden">The player's major medals</caption>
                 <thead>
                   <tr>
                     {SEASON_HEADS.map((head) => (

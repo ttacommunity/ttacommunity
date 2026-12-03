@@ -1,8 +1,8 @@
 /** Turn order and starting seat advantage page: win rates and placement rates by player count and skill tier. */
 import { useState } from 'react';
 import { currentRun, seatAnalysis, type Format, type SeatAnalysisTier, type SeatStatsGroup, type SeatWinrateRow, type SeatPlaceRate } from '@ttac/shared/ratings';
-import Segmented, { type Option } from '@ttac/shared/Segmented';
-import { SEAT_TIERS, seatDelta, seatDeltaText, seatSpread } from '../lib/analysis';
+import Segmented from '@ttac/shared/Segmented';
+import { seatDelta, seatDeltaText, seatSpread, seatTierOptions } from '../lib/analysis';
 import MetricCard, { MetricGrid } from './MetricCard';
 import ScrollTable from './ScrollTable';
 import Waiting from './Waiting';
@@ -12,12 +12,6 @@ import Panel from './Panel';
 import Panels from './Panels';
 import { OptionsPanel, OptionsSection, OptionsToggle } from './SideDrawer';
 import ViewBar, { FormatPick } from './ViewBar';
-
-const TIER_OPTIONS: Option<SeatAnalysisTier>[] = SEAT_TIERS.map((t) => ({
-  value: t.value,
-  label: t.label,
-  tooltip: t.tooltip,
-}));
 
 const SEAT_NAMES: Record<number, string> = {
   1: 'Seat 1 (Starting Player)',
@@ -33,6 +27,7 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
   const [optionsOpen, setOptionsOpen] = useState(false);
 
   const load = useKeptLoad(`${tier}/${format}`, () => currentRun(apiUrl).then((r) => seatAnalysis(apiUrl, r.run_id, tier, format)));
+  const tierOptions = seatTierOptions(load.kind === 'ready' ? load.data.tiers : []);
 
   const bar = (
     <>
@@ -42,7 +37,7 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
       {optionsOpen && (
         <OptionsPanel label="Seat analysis options" onClose={() => setOptionsOpen(false)} reset={() => setTier('all')}>
           <OptionsSection icon="⚔️" title="Skill Tier" tip="Glicko-D average of the table">
-            <Segmented label="Skill tier" options={TIER_OPTIONS} value={tier} onChange={setTier} />
+            <Segmented label="Skill tier" options={tierOptions} value={tier} onChange={setTier} />
           </OptionsSection>
         </OptionsPanel>
       )}

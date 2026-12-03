@@ -3,7 +3,8 @@
   position: relative;
 }
 
-span[data-tooltip] {
+span[data-tooltip],
+[data-tooltip] > .tip-text {
   border-bottom: 1px dotted var(--accent-wash-strong);
   cursor: help;
 }

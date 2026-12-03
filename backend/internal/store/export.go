@@ -27,7 +27,7 @@ var ErrExportChanged = errors.New("the export has changed since it was written")
 // ErrSchemaMismatch means an export and the database are at different schema versions.
 var ErrSchemaMismatch = errors.New("the export and the database are at different schema versions")
 
-// ErrUnlistedTable means an input table is in neither ExportTables nor NotExported, or a listed table is missing.
+// ErrUnlistedTable means an input table is in neither ExportTables, NotExported nor SchemaTables, or a listed table is missing.
 var ErrUnlistedTable = errors.New("the input tables differ from the export's list")
 
 // ExportTables are the tables that hold inputs, in an order a restore can
@@ -71,6 +71,10 @@ var exportColumns = map[string][]string{
 // commands. A backup restores them in this order, after ExportTables.
 var NotExported = []string{"refused_rows", "admins", "admin_audit", "blitz_editions", "blitz_entries", "blitz_organisers", "blitz_thread_texts", "blitz_rounds", "blitz_matches", "blitz_match_games", "blitz_discord_threads", "blitz_skips",
 	"blitz_round_posts", "accounts", "logins", "link_requests", "tournament_sign_ups", "player_sessions", "email_links", "notification_endpoints", "blitz_reminders", "feeds", "notification_feed_subscriptions", "twitch_subscriptions", "twitch_streams", "twitch_posts", "twitch_messages", "rss_items", "notification_outbox", "video_channels", "videos", "video_tagging", "video_tags", "youtube_streams", "youtube_posts", "discord_bot", "discord_commands"}
+
+// SchemaTables are the tables a migration fills, the same in every database at one schema version, so neither an
+// export nor a backup holds them: the seat analysis' skill tiers.
+var SchemaTables = []string{"seat_tiers"}
 
 // NotBackedUp are the input tables a backup leaves out: short-lived sign-in secrets, notifications waiting
 // seconds to be sent, and Twitch's push messages, kept a day to spot repeats. Players sign in again after a restore.
@@ -333,8 +337,8 @@ func restoreTable(ctx context.Context, tx pgx.Tx, dir string, t ExportedTable) e
 }
 
 // checkInputTables refuses a database whose input tables (those without a
-// run_id, other than goose's and rating_runs) are not exactly ExportTables
-// and NotExported. It reads the catalog, which lists tables the login cannot read too.
+// run_id, other than goose's and rating_runs) are not exactly ExportTables,
+// NotExported and SchemaTables. It reads the catalog, which lists tables the login cannot read too.
 func checkInputTables(ctx context.Context, tx pgx.Tx) error {
 	rows, err := tx.Query(ctx, `
 		SELECT c.relname::text FROM pg_class c
@@ -422,18 +426,19 @@ func checkManifestTables(m Manifest) error {
 	return nil
 }
 
-// unlistedTables refuses, naming each, an input table found that neither ExportTables nor NotExported lists, and a
-// listed table not found.
+// unlistedTables refuses, naming each, an input table found that neither ExportTables, NotExported nor
+// SchemaTables lists, and a listed table not found.
 func unlistedTables(found []string) error {
+	listed := slices.Concat(ExportTables, NotExported, SchemaTables)
 	var problems []error
 	for _, t := range found {
-		if !slices.Contains(ExportTables, t) && !slices.Contains(NotExported, t) {
-			problems = append(problems, fmt.Errorf("input table %s is in neither ExportTables nor NotExported: %w", t, ErrUnlistedTable))
+		if !slices.Contains(listed, t) {
+			problems = append(problems, fmt.Errorf("input table %s is in neither ExportTables, NotExported nor SchemaTables: %w", t, ErrUnlistedTable))
 		}
 	}
-	for _, t := range append(slices.Clone(ExportTables), NotExported...) {
+	for _, t := range listed {
 		if !slices.Contains(found, t) {
-			problems = append(problems, fmt.Errorf("table %s in ExportTables or NotExported is not in the database: %w", t, ErrUnlistedTable))
+			problems = append(problems, fmt.Errorf("table %s in ExportTables, NotExported or SchemaTables is not in the database: %w", t, ErrUnlistedTable))
 		}
 	}
 	return errors.Join(problems...)

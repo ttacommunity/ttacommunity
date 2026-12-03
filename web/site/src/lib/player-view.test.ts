@@ -43,9 +43,14 @@ describe('playerHref', () => {
     expect(playerHref(name)).toBe(want);
   });
 
-  it('includes ranking in playerHref and parsePlayerView/playerParams when not community', () => {
-    expect(playerHref('alder440', 'superblitz')).toBe('/ratings/player/?name=alder440&ranking=superblitz');
-    expect(playerHref('alder440', 'community')).toBe('/ratings/player/?name=alder440');
+  it.each([
+    ['names another ranking', 'superblitz', '/ratings/player/?name=alder440&ranking=superblitz'],
+    ['leaves out the community ranking', 'community', '/ratings/player/?name=alder440'],
+  ] as const)('%s', (_name, ranking, want) => {
+    expect(playerHref('alder440', ranking)).toBe(want);
+  });
+
+  it('reads and writes a ranking other than community in the page address', () => {
     const v = parsePlayerView(new URLSearchParams('name=alder440&ranking=superblitz'), {});
     expect(v.ranking).toBe('superblitz');
     expect(playerParams(v).get('ranking')).toBe('superblitz');
@@ -104,10 +109,8 @@ describe('parsePlayerView', () => {
     });
   });
 
-  it('ignores a games page that is not a whole number from 1', () => {
-    for (const bad of ['0', '-2', 'x', '1.5']) {
-      expect(parsePlayerView(new URLSearchParams(`name=a&match_page=${bad}`), {}).matchPage).toBe(1);
-    }
+  it.each(['0', '-2', 'x', '1.5'])('ignores games page %s, not a whole number from 1', (bad) => {
+    expect(parsePlayerView(new URLSearchParams(`name=a&match_page=${bad}`), {}).matchPage).toBe(1);
   });
 
   it('gives an empty name when none is asked for', () => {
@@ -573,35 +576,40 @@ describe('visibleRivals', () => {
 });
 
 describe('matrix page address', () => {
-  it('reads the name, model, reset mode, format and year, falling back to the remembered choices', () => {
-    expect(parseMatrixView(new URLSearchParams('name=Ann&model=glicko2_std&format=3&reset_mode=softer&year=2024'), {})).toEqual({
-      name: 'Ann',
-      engine: 'glicko2_std',
-      reset: 'softer',
-      format: 3,
-      year: 2024,
-    });
-    expect(parseMatrixView(new URLSearchParams('name=Ann'), { format: 2, reset: 'softer' })).toEqual({
-      name: 'Ann',
-      engine: 'glicko2_daneo',
-      reset: 'softer',
-      format: 2,
-      year: null,
-    });
+  it.each([
+    [
+      'reads the name, model, reset mode, format and year',
+      'name=Ann&model=glicko2_std&format=3&reset_mode=softer&year=2024',
+      {},
+      { name: 'Ann', engine: 'glicko2_std', reset: 'softer', format: 3, year: 2024 },
+    ],
+    [
+      'falls back to the remembered choices',
+      'name=Ann',
+      { format: 2, reset: 'softer' },
+      { name: 'Ann', engine: 'glicko2_daneo', reset: 'softer', format: 2, year: null },
+    ],
+  ] as const)('%s', (_name, query, remembered, want) => {
+    expect(parseMatrixView(new URLSearchParams(query), remembered)).toEqual(want);
   });
 
-  it('ignores a year that is not a whole number from 2000 to 2100', () => {
-    for (const bad of ['1999', '2101', 'x', '2024.5']) {
-      expect(parseMatrixView(new URLSearchParams(`name=a&year=${bad}`), {}).year).toBeNull();
-    }
+  it.each(['1999', '2101', 'x', '2024.5'])('ignores year %s, not a whole number from 2000 to 2100', (bad) => {
+    expect(parseMatrixView(new URLSearchParams(`name=a&year=${bad}`), {}).year).toBeNull();
   });
 
-  it('writes the model, format and reset mode always and the year when chosen', () => {
-    const view = { name: 'Ann B', engine: 'glicko2_daneo', reset: 'continuous', format: 0, year: null } as const;
-    expect(matrixParams(view).toString()).toBe('name=Ann+B&model=glicko2_daneo&format=0&reset_mode=continuous');
-    expect(matrixParams({ ...view, name: 'Ann', format: 4, year: 2019 }).toString()).toBe(
+  it.each([
+    [
+      'writes the model, format and reset mode always',
+      { name: 'Ann B', engine: 'glicko2_daneo', reset: 'continuous', format: 0, year: null },
+      'name=Ann+B&model=glicko2_daneo&format=0&reset_mode=continuous',
+    ],
+    [
+      'writes the year when chosen',
+      { name: 'Ann', engine: 'glicko2_daneo', reset: 'continuous', format: 4, year: 2019 },
       'name=Ann&model=glicko2_daneo&format=4&reset_mode=continuous&year=2019',
-    );
+    ],
+  ] as const)('%s', (_name, view, want) => {
+    expect(matrixParams(view).toString()).toBe(want);
   });
 
   it("links to the matrix in the player page's model, reset mode and format", () => {
@@ -622,29 +630,32 @@ describe('matrix page address', () => {
 });
 
 describe('runYears', () => {
-  it('gives the years of the first and last games', () => {
-    expect(runYears('2017-03-04', '2026-08-31')).toEqual([2017, 2026]);
-  });
-
-  it('gives nothing when a date is missing', () => {
-    expect(runYears(null, '2026-08-31')).toBeNull();
-    expect(runYears('2017-03-04', null)).toBeNull();
+  it.each([
+    ['the years of the first and last games', '2017-03-04', '2026-08-31', [2017, 2026]],
+    ['nothing when the first date is missing', null, '2026-08-31', null],
+    ['nothing when the last date is missing', '2017-03-04', null, null],
+  ])('gives %s', (_name, first, last, want) => {
+    expect(runYears(first, last)).toEqual(want);
   });
 });
 
 describe('seat helpers', () => {
-  it('formats seat labels clearly', () => {
-    expect(seatName(1)).toBe('Seat 1 (Starting)');
-    expect(seatName(2)).toBe('Seat 2');
-    expect(seatName(3)).toBe('Seat 3');
-    expect(seatName(4)).toBe('Seat 4');
-    expect(seatName(5)).toBe('Seat 5');
+  it.each([
+    [1, 'Seat 1 (Starting)'],
+    [2, 'Seat 2'],
+    [3, 'Seat 3'],
+    [4, 'Seat 4'],
+    [5, 'Seat 5'],
+  ])('names seat %i %s', (seat, want) => {
+    expect(seatName(seat)).toBe(want);
   });
 
-  it('classifies seat delta', () => {
-    expect(seatDeltaClass(3.5)).toBe('delta-pos');
-    expect(seatDeltaClass(-2.1)).toBe('delta-neg');
-    expect(seatDeltaClass(0)).toBe('delta-zero');
+  it.each([
+    [3.5, 'delta-pos'],
+    [-2.1, 'delta-neg'],
+    [0, 'delta-zero'],
+  ])('classes a seat delta of %d as %s', (delta, want) => {
+    expect(seatDeltaClass(delta)).toBe(want);
   });
 });
 

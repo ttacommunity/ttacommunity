@@ -157,8 +157,8 @@ func (f *fakeRatings) Activity(context.Context, int64, time.Time) (store.Activit
 	return store.Activity{}, nil
 }
 
-func (f *fakeRatings) SeatAnalysis(context.Context, int64, int, string) ([]store.SeatStatsGroup, error) {
-	return nil, nil
+func (f *fakeRatings) SeatAnalysis(context.Context, int64, int, string) (store.SeatStats, error) {
+	return store.SeatStats{}, nil
 }
 
 func (f *fakeRatings) WinChanceInputs(context.Context, int64, string, int) (store.WinChanceInputs, error) {

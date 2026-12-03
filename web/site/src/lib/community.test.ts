@@ -56,15 +56,15 @@ describe('parseCommunityView', () => {
 });
 
 describe('countingColumns', () => {
-  it("keeps a player's 8 best, ties in the sheet's column order", () => {
-    const scores = { a: 10, b: 50, c: 50, d: 1, e: 2, f: 3, g: 4, h: 5, i: 6, j: 0 };
-    expect(countingColumns(scores, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'])).toEqual(['b', 'c', 'a', 'i', 'h', 'g', 'f', 'e']);
-    expect(countingColumns({ x: 500, y: 500 }, ['y', 'x'])).toEqual(['y', 'x']);
-  });
+  const scores = { a: 10, b: 50, c: 50, d: 1, e: 2, f: 3, g: 4, h: 5, i: 6, j: 0 };
+  const sheet = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
 
-  it("respects a custom counting count (e.g. best 6 for Race 26)", () => {
-    const scores = { a: 10, b: 50, c: 50, d: 1, e: 2, f: 3, g: 4, h: 5, i: 6, j: 0 };
-    expect(countingColumns(scores, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], 6)).toEqual(['b', 'c', 'a', 'i', 'h', 'g']);
+  it.each([
+    ["a player's 8 best", scores, sheet, 8, ['b', 'c', 'a', 'i', 'h', 'g', 'f', 'e']],
+    ["a player's 6 best, for an edition counting 6", scores, sheet, 6, ['b', 'c', 'a', 'i', 'h', 'g']],
+    ["equal scores in the sheet's column order", { x: 500, y: 500 }, ['y', 'x'], 8, ['y', 'x']],
+  ])('keeps %s', (_name, s, order, count, want) => {
+    expect(countingColumns(s, order, count)).toEqual(want);
   });
 });
 
@@ -90,7 +90,11 @@ describe('titleMark', () => {
 
 describe('editionFacts', () => {
   it("counts event slots, tiers and tournaments", () => {
-    expect(editionFacts(sampleLayout)).toMatchObject({ counting: 8, slots: 7, tiers: 3, tournaments: 3 });
+    expect(editionFacts(sampleLayout)).toMatchObject({ slots: 7, tiers: 3, tournaments: 3 });
+  });
+
+  it('counts the events the edition counts', () => {
+    expect(editionFacts({ ...sampleLayout, counting_events: 6 }).counting).toBe(6);
   });
 
   it("lists each tier with its own columns and points", () => {

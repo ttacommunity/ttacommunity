@@ -92,7 +92,7 @@ type AnalysisReads interface {
 	ComparedPlayers(ctx context.Context, run int64, format int, terms []string) ([]store.ComparedPlayer, error)
 	PlayerNamesLike(ctx context.Context, run int64, term string, limit int) ([]string, error)
 	Activity(ctx context.Context, run int64, inactiveOnOrBefore time.Time) (store.Activity, error)
-	SeatAnalysis(ctx context.Context, run int64, format int, tier string) ([]store.SeatStatsGroup, error)
+	SeatAnalysis(ctx context.Context, run int64, format int, tier string) (store.SeatStats, error)
 	WinChanceInputs(ctx context.Context, run int64, model string, format int) (store.WinChanceInputs, error)
 	SharedGames(ctx context.Context, run int64, names []string) (store.SharedGames, error)
 	PairwiseRecords(ctx context.Context, run int64, names []string) ([]store.PairwiseRecord, error)

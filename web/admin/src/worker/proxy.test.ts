@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { adminApiPath, apiOriginFor, keyCache, verifyAccessToken, type Jwk } from './proxy';
 
 const TEAM = 'https://team.cloudflareaccess.com';
@@ -51,45 +51,47 @@ describe('adminApiPath', () => {
     expect(adminApiPath(new URL(`https://a.example${path}`))).toBe(want);
   });
 
-  it('refuses anything that is not a plain admin path', () => {
-    for (const p of ['/api', '/api/', '/me', '/api/%2e%2e/runs', '/api/a%2Fb', '/api/a%5Cb', '/api//me', '/api/a%00b', '/api/a%zzb', '/api/me/']) {
-      expect(adminApiPath(new URL(`https://a.example${p}`)), p).toBeNull();
-    }
-  });
+  it.each(['/api', '/api/', '/me', '/api/%2e%2e/runs', '/api/a%2Fb', '/api/a%5Cb', '/api//me', '/api/a%00b', '/api/a%zzb', '/api/me/'])(
+    'refuses %s, not a plain admin path',
+    (path) => {
+      expect(adminApiPath(new URL(`https://a.example${path}`))).toBeNull();
+    },
+  );
 });
 
 describe('verifyAccessToken', () => {
+  let key: Awaited<ReturnType<typeof keyPair>>;
+  let other: Awaited<ReturnType<typeof keyPair>>;
+  beforeAll(async () => {
+    [key, other] = await Promise.all([keyPair(), keyPair()]);
+  });
+  const keys = async () => [key.jwk];
+
   it('accepts a valid token from the team for the admin app', async () => {
-    const { pair, jwk } = await keyPair();
-    expect(await verifyAccessToken(await token(pair, good), TEAM, AUD, NOW, async () => [jwk])).toBe(true);
+    expect(await verifyAccessToken(await token(key.pair, good), TEAM, AUD, NOW, keys)).toBe(true);
   });
 
-  it('refuses a token that is wrong in any way', async () => {
-    const { pair, jwk } = await keyPair();
-    const other = await keyPair();
-    const cases: [string, string][] = [
-      ['empty', ''],
-      ['not a token', 'a.b.c'],
-      ['another audience', await token(pair, { ...good, aud: ['another-app'] })],
-      ['another issuer', await token(pair, { ...good, iss: 'https://evil.example' })],
-      ['expired', await token(pair, { ...good, exp: NOW - 1 })],
-      ['not yet valid', await token(pair, { ...good, nbf: NOW + 60 })],
-      ['signed by another key', await token(other.pair, good)],
-      ['another algorithm', await token(pair, good, { alg: 'HS256' })],
-      ['unknown key id', await token(pair, good, { kid: 'key-2' })],
-      ['a service token', await token(pair, { ...good, type: 'org' })],
-      ['no Discord id', await token(pair, { ...good, custom: {} })],
-    ];
-    for (const [name, t] of cases) {
-      expect(await verifyAccessToken(t, TEAM, AUD, NOW, async () => [jwk]), name).toBe(false);
-    }
+  it.each<[string, () => Promise<string>]>([
+    ['empty', async () => ''],
+    ['not a token', async () => 'a.b.c'],
+    ['another audience', () => token(key.pair, { ...good, aud: ['another-app'] })],
+    ['another issuer', () => token(key.pair, { ...good, iss: 'https://evil.example' })],
+    ['expired', () => token(key.pair, { ...good, exp: NOW - 1 })],
+    ['not yet valid', () => token(key.pair, { ...good, nbf: NOW + 60 })],
+    ['signed by another key', () => token(other.pair, good)],
+    ['another algorithm', () => token(key.pair, good, { alg: 'HS256' })],
+    ['unknown key id', () => token(key.pair, good, { kid: 'key-2' })],
+    ['a service token', () => token(key.pair, { ...good, type: 'org' })],
+    ['no Discord id', () => token(key.pair, { ...good, custom: {} })],
+  ])('refuses a token: %s', async (_name, make) => {
+    expect(await verifyAccessToken(await make(), TEAM, AUD, NOW, keys)).toBe(false);
   });
 
-  it('refuses everything when the audience or team is not set', async () => {
-    const { pair, jwk } = await keyPair();
-    const t = await token(pair, good);
-    expect(await verifyAccessToken(t, TEAM, '', NOW, async () => [jwk])).toBe(false);
-    expect(await verifyAccessToken(t, '', AUD, NOW, async () => [jwk])).toBe(false);
+  it.each([
+    ['the audience', TEAM, ''],
+    ['the team', '', AUD],
+  ])('refuses everything when %s is not set', async (_name, team, aud) => {
+    expect(await verifyAccessToken(await token(key.pair, good), team, aud, NOW, keys)).toBe(false);
   });
 });
 

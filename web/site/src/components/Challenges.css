@@ -260,9 +260,6 @@
 .challenges-chart g:focus .marker {
   fill: var(--text-accent);
 }
-.challenges-chart g:focus {
-  outline: none;
-}
 .challenges-chart .chart-tip rect {
   fill: var(--surface-well);
   stroke: var(--text-accent);

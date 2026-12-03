@@ -45,6 +45,7 @@ export type SeatStatsGroup = components['schemas']['SeatStatsGroup'];
 export type SeatWinrateRow = components['schemas']['SeatWinrateRow'];
 export type SeatPlaceRate = components['schemas']['SeatPlaceRate'];
 export type SeatAnalysisTier = components['schemas']['SeatAnalysis']['tier'];
+export type SeatTierBand = components['schemas']['SeatTierBand'];
 export type PlayerSeatStats = components['schemas']['PlayerSeatStats'];
 export type PlayerSeatGroup = components['schemas']['PlayerSeatGroup'];
 export type PlayerSeatRow = components['schemas']['PlayerSeatRow'];

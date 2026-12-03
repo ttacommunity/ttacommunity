@@ -3,11 +3,13 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"ttacommunity/backend/internal/analysis"
 	"ttacommunity/backend/internal/leaderboardview"
 	"ttacommunity/backend/internal/round"
+	"ttacommunity/backend/internal/store"
 )
 
 // GetCalibration returns how well each model predicted games, in every mode and format.
@@ -200,13 +202,13 @@ func (s *server) GetSeatAnalysis(ctx context.Context, req GetSeatAnalysisRequest
 	}
 	tier := "all"
 	if req.Params.Tier != nil {
-		if !req.Params.Tier.Valid() {
-			return GetSeatAnalysis400JSONResponse{badRequestBody("bad parameter: tier")}, nil
-		}
-		tier = string(*req.Params.Tier)
+		tier = *req.Params.Tier
 	}
 
-	groups, err := s.ratings.SeatAnalysis(ctx, req.Run, int(format), tier)
+	stats, err := s.ratings.SeatAnalysis(ctx, req.Run, int(format), tier)
+	if errors.Is(err, store.ErrUnknownTier) {
+		return GetSeatAnalysis400JSONResponse{badRequestBody("bad parameter: tier")}, nil
+	}
 	if nf, ok := notFound(err); ok {
 		return GetSeatAnalysis404JSONResponse{nf}, nil
 	}
@@ -216,10 +218,14 @@ func (s *server) GetSeatAnalysis(ctx context.Context, req GetSeatAnalysisRequest
 
 	body := SeatAnalysis{
 		RunId:  req.Run,
-		Tier:   SeatTier(tier),
-		Groups: make([]SeatStatsGroup, 0, len(groups)),
+		Tier:   tier,
+		Tiers:  make([]SeatTierBand, 0, len(stats.Tiers)),
+		Groups: make([]SeatStatsGroup, 0, len(stats.Groups)),
 	}
-	for _, g := range groups {
+	for _, b := range stats.Tiers {
+		body.Tiers = append(body.Tiers, SeatTierBand{Tier: b.Tier, Name: b.Name, Icon: b.Icon, MinRating: b.MinRating, BelowRating: b.BelowRating})
+	}
+	for _, g := range stats.Groups {
 		sg := SeatStatsGroup{
 			PlayerCount: g.PlayerCount,
 			TotalGames:  g.TotalGames,
