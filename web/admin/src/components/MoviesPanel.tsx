@@ -33,7 +33,7 @@ import {
 import { statusClass } from '@ttac/shared/status';
 import { outcomeOf, refused, shownAt, succeeded, type Outcome } from '../lib/outcome';
 import { playerChoices } from '../lib/person-form';
-import Notice, { LoadNotice } from './Notice';
+import Notice, { Loading } from './Notice';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
 import NewerOlder from '@ttac/shared/NewerOlder';
@@ -236,8 +236,7 @@ export default function MoviesPanel() {
         </Inset>
       </div>
 
-      {state.kind === 'loading' && <p className="muted">Loading creators…</p>}
-      {state.kind === 'error' && <LoadNotice message={state.message} />}
+      <Loading load={state} what="creators" />
       {state.kind === 'ready' && (
         <div className="movies-sections">
           <div>
