@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -328,8 +329,18 @@ type SeatPlaceRate struct {
 	Rate  float64
 }
 
-// seatTiers are the skill tiers SeatAnalysis filters by, "all" first.
-var seatTiers = []string{"all", "grandmaster", "master", "advanced", "intermediate", "beginner"}
+// SeatTierBand is one of the seat analysis' skill tiers: its id, name and icon, and the table averages it holds,
+// from MinRating (none for the lowest tier) to below BelowRating (none for the highest).
+type SeatTierBand struct {
+	Tier, Name, Icon       string
+	MinRating, BelowRating *int
+}
+
+// SeatStats is a run's seat statistics for one tier and format, with every tier, highest first.
+type SeatStats struct {
+	Tiers  []SeatTierBand
+	Groups []SeatStatsGroup
+}
 
 // seatCounts is one tier's games by player count, seat and place, its outright wins and draws, and its fractional win shares.
 type seatCounts struct {
@@ -338,21 +349,45 @@ type seatCounts struct {
 	winShares   map[[2]int]float64
 }
 
-// SeatAnalysis returns seat statistics grouped by player count (2P, 3P, 4P) and filtered by skill tier
-// (an unknown tier counts as "all").
-func (r *RatingsReader) SeatAnalysis(ctx context.Context, run int64, format int, tier string) ([]SeatStatsGroup, error) {
-	if err := r.requirePublished(ctx, run); err != nil {
-		return nil, err
-	}
-	tiers, err := r.readSeatCounts(ctx, run)
+// SeatAnalysis returns every skill tier, and seat statistics grouped by player count (2P, 3P, 4P) for tier ("all"
+// for every tier). It returns ErrUnknownTier for a tier there is none of.
+func (r *RatingsReader) SeatAnalysis(ctx context.Context, run int64, format int, tier string) (SeatStats, error) {
+	bands, err := r.seatTiers(ctx)
 	if err != nil {
-		return nil, err
+		return SeatStats{}, err
 	}
-	return seatGroups(seatTier(tiers, tier), format), nil
+	if tier != "all" && !slices.ContainsFunc(bands, func(b SeatTierBand) bool { return b.Tier == tier }) {
+		return SeatStats{}, ErrUnknownTier
+	}
+	if err := r.requirePublished(ctx, run); err != nil {
+		return SeatStats{}, err
+	}
+	tiers, err := r.readSeatCounts(ctx, run, bands)
+	if err != nil {
+		return SeatStats{}, err
+	}
+	return SeatStats{Tiers: bands, Groups: seatGroups(tiers[tier], format)}, nil
 }
 
-// readSeatCounts reads the seat counts run recorded, for every tier in seatTiers.
-func (r *RatingsReader) readSeatCounts(ctx context.Context, run int64) (map[string]seatCounts, error) {
+// seatTiers reads the skill tiers, highest first, each to below the lowest rating of the one above.
+func (r *RatingsReader) seatTiers(ctx context.Context) ([]SeatTierBand, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT tier, name, icon, min_rating, below_rating FROM seat_tier_bands ORDER BY min_rating DESC NULLS LAST`)
+	if err != nil {
+		return nil, fmt.Errorf("reading the seat tiers: %w", err)
+	}
+	bands, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (SeatTierBand, error) {
+		var b SeatTierBand
+		return b, row.Scan(&b.Tier, &b.Name, &b.Icon, &b.MinRating, &b.BelowRating)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading the seat tiers: %w", err)
+	}
+	return bands, nil
+}
+
+// readSeatCounts reads the seat counts run recorded, for each of bands and for "all".
+func (r *RatingsReader) readSeatCounts(ctx context.Context, run int64, bands []SeatTierBand) (map[string]seatCounts, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT tier, player_count, seat, place, seats, outright_wins, draws, win_shares
 		FROM seat_tier_stats WHERE run_id = $1`, run)
@@ -367,7 +402,11 @@ func (r *RatingsReader) readSeatCounts(ctx context.Context, run int64) (map[stri
 	if err != nil {
 		return nil, fmt.Errorf("reading run %d's seat analysis: %w", run, err)
 	}
-	return tallySeatCounts(counted), nil
+	names := make([]string, 0, len(bands))
+	for _, b := range bands {
+		names = append(names, b.Tier)
+	}
+	return tallySeatCounts(names, counted), nil
 }
 
 // seatGroups returns counts' groups for format: one per player count, or that format's alone.
@@ -436,10 +475,10 @@ type seatCountRow struct {
 	winShares                                float64
 }
 
-// tallySeatCounts adds each row's counts to its tier's and to all tiers', every tier present even without rows.
-func tallySeatCounts(rows []seatCountRow) map[string]seatCounts {
-	tiers := make(map[string]seatCounts, len(seatTiers))
-	for _, t := range seatTiers {
+// tallySeatCounts adds each row's counts to its tier's and to "all"'s, each of names and "all" present even without rows.
+func tallySeatCounts(names []string, rows []seatCountRow) map[string]seatCounts {
+	tiers := make(map[string]seatCounts, len(names)+1)
+	for _, t := range append([]string{"all"}, names...) {
 		tiers[t] = seatCounts{
 			places:    map[[3]int]int{},
 			wins:      map[[2]int]int{},
@@ -456,12 +495,4 @@ func tallySeatCounts(rows []seatCountRow) map[string]seatCounts {
 		}
 	}
 	return tiers
-}
-
-// seatTier returns tier's counts, or all tiers' for a tier there is none of.
-func seatTier(tiers map[string]seatCounts, tier string) seatCounts {
-	if c, ok := tiers[tier]; ok {
-		return c
-	}
-	return tiers["all"]
 }

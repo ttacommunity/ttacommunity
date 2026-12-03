@@ -1168,36 +1168,6 @@ func (e SeatOutcome) Valid() bool {
 	}
 }
 
-// Defines values for SeatTier.
-const (
-	SeatTierAdvanced     SeatTier = "advanced"
-	SeatTierAll          SeatTier = "all"
-	SeatTierBeginner     SeatTier = "beginner"
-	SeatTierGrandmaster  SeatTier = "grandmaster"
-	SeatTierIntermediate SeatTier = "intermediate"
-	SeatTierMaster       SeatTier = "master"
-)
-
-// Valid indicates whether the value is a known member of the SeatTier enum.
-func (e SeatTier) Valid() bool {
-	switch e {
-	case SeatTierAdvanced:
-		return true
-	case SeatTierAll:
-		return true
-	case SeatTierBeginner:
-		return true
-	case SeatTierGrandmaster:
-		return true
-	case SeatTierIntermediate:
-		return true
-	case SeatTierMaster:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for Series.
 const (
 	GrandSlams    Series = "grand_slams"
@@ -5941,8 +5911,11 @@ type SeatAnalysis struct {
 	Groups []SeatStatsGroup `json:"groups"`
 	RunId  int64            `json:"run_id"`
 
-	// Tier A seat analysis' group of players, by rating
+	// Tier A seat analysis' group of tables by their players' average rating, one of SeatAnalysis' tiers, or all
 	Tier SeatTier `json:"tier"`
+
+	// Tiers Every skill tier, highest first
+	Tiers []SeatTierBand `json:"tiers"`
 }
 
 // SeatOutcome How a player's game ended
@@ -5966,8 +5939,24 @@ type SeatStatsGroup struct {
 	TotalGames  int              `json:"total_games"`
 }
 
-// SeatTier A seat analysis' group of players, by rating
-type SeatTier string
+// SeatTier A seat analysis' group of tables by their players' average rating, one of SeatAnalysis' tiers, or all
+type SeatTier = string
+
+// SeatTierBand A seat analysis' skill tier and the table averages it holds
+type SeatTierBand struct {
+	// BelowRating The tier holds table averages below this, the next tier's lowest; none for the highest tier
+	BelowRating *int `json:"below_rating"`
+
+	// Icon An emoji for the tier, shown beside its name or left out
+	Icon string `json:"icon"`
+
+	// MinRating The lowest table average in the tier; none for the lowest tier
+	MinRating *int   `json:"min_rating"`
+	Name      string `json:"name"`
+
+	// Tier A seat analysis' group of tables by their players' average rating, one of SeatAnalysis' tiers, or all
+	Tier SeatTier `json:"tier"`
+}
 
 // SeatWinrateRow defines model for SeatWinrateRow.
 type SeatWinrateRow struct {
@@ -6996,7 +6985,7 @@ type GetComparedPlayersParams struct {
 
 // GetSeatAnalysisParams defines parameters for GetSeatAnalysis.
 type GetSeatAnalysisParams struct {
-	// Tier Skill tier of the table based on average Glicko-D rating when played
+	// Tier Skill tier of the table based on average Glicko-D rating when played; an unknown tier is refused
 	Tier *SeatTier `form:"tier,omitempty" json:"tier,omitempty"`
 
 	// Format Player count format (0 for all formats, or 2, 3, 4)

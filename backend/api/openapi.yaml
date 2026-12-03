@@ -816,14 +816,14 @@ paths:
       description: |
         Empirical win rates and placement distributions per starting seat
         (turn order) across 2-player, 3-player, and 4-player games, filterable
-        by Glicko-D skill tier (grandmaster, master, advanced, intermediate,
-        beginner, or all). Cached for five minutes.
+        by Glicko-D skill tier (one of the response's tiers, or all), with
+        every tier and the table averages it holds. Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
         - name: tier
           in: query
           required: false
-          description: Skill tier of the table based on average Glicko-D rating when played
+          description: Skill tier of the table based on average Glicko-D rating when played; an unknown tier is refused
           schema:
             allOf:
               - $ref: "#/components/schemas/SeatTier"
@@ -10658,9 +10658,8 @@ components:
       type: string
       enum: [played, never_played, unconfirmed, running, prepared, replaced, removed]
     SeatTier:
-      description: A seat analysis' group of players, by rating
+      description: A seat analysis' group of tables by their players' average rating, one of SeatAnalysis' tiers, or all
       type: string
-      enum: [all, grandmaster, master, advanced, intermediate, beginner]
     MatchSide:
       description: A side of a blitz match
       type: string
@@ -11709,18 +11708,43 @@ components:
           format: double
     SeatAnalysis:
       type: object
-      required: [run_id, tier, groups]
+      required: [run_id, tier, tiers, groups]
       properties:
         run_id:
           type: integer
           format: int64
         tier:
           $ref: "#/components/schemas/SeatTier"
+        tiers:
+          description: Every skill tier, highest first
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatTierBand"
         groups:
           description: Seat statistics grouped by player count (2P, 3P, 4P)
           type: array
           items:
             $ref: "#/components/schemas/SeatStatsGroup"
+    SeatTierBand:
+      description: A seat analysis' skill tier and the table averages it holds
+      type: object
+      required: [tier, name, icon, min_rating, below_rating]
+      properties:
+        tier:
+          $ref: "#/components/schemas/SeatTier"
+        name:
+          type: string
+        icon:
+          description: An emoji for the tier, shown beside its name or left out
+          type: string
+        min_rating:
+          description: The lowest table average in the tier; none for the lowest tier
+          type: integer
+          nullable: true
+        below_rating:
+          description: The tier holds table averages below this, the next tier's lowest; none for the highest tier
+          type: integer
+          nullable: true
     SeatStatsGroup:
       type: object
       required: [player_count, total_games, seats]

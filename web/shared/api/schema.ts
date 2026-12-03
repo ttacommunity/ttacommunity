@@ -566,8 +566,8 @@ export interface paths {
          * Win rates and placement per seat by player count and skill tier
          * @description Empirical win rates and placement distributions per starting seat
          *     (turn order) across 2-player, 3-player, and 4-player games, filterable
-         *     by Glicko-D skill tier (grandmaster, master, advanced, intermediate,
-         *     beginner, or all). Cached for five minutes.
+         *     by Glicko-D skill tier (one of the response's tiers, or all), with
+         *     every tier and the table averages it holds. Cached for five minutes.
          */
         get: operations["getSeatAnalysis"];
         put?: never;
@@ -6453,11 +6453,8 @@ export interface components {
          * @enum {string}
          */
         GameState: "played" | "never_played" | "unconfirmed" | "running" | "prepared" | "replaced" | "removed";
-        /**
-         * @description A seat analysis' group of players, by rating
-         * @enum {string}
-         */
-        SeatTier: "all" | "grandmaster" | "master" | "advanced" | "intermediate" | "beginner";
+        /** @description A seat analysis' group of tables by their players' average rating, one of SeatAnalysis' tiers, or all */
+        SeatTier: string;
         /**
          * @description A side of a blitz match
          * @enum {string}
@@ -7067,8 +7064,21 @@ export interface components {
             /** Format: int64 */
             run_id: number;
             tier: components["schemas"]["SeatTier"];
+            /** @description Every skill tier, highest first */
+            tiers: components["schemas"]["SeatTierBand"][];
             /** @description Seat statistics grouped by player count (2P, 3P, 4P) */
             groups: components["schemas"]["SeatStatsGroup"][];
+        };
+        /** @description A seat analysis' skill tier and the table averages it holds */
+        SeatTierBand: {
+            tier: components["schemas"]["SeatTier"];
+            name: string;
+            /** @description An emoji for the tier, shown beside its name or left out */
+            icon: string;
+            /** @description The lowest table average in the tier; none for the lowest tier */
+            min_rating: number | null;
+            /** @description The tier holds table averages below this, the next tier's lowest; none for the highest tier */
+            below_rating: number | null;
         };
         SeatStatsGroup: {
             player_count: number;
@@ -9478,7 +9488,7 @@ export interface operations {
     getSeatAnalysis: {
         parameters: {
             query?: {
-                /** @description Skill tier of the table based on average Glicko-D rating when played */
+                /** @description Skill tier of the table based on average Glicko-D rating when played; an unknown tier is refused */
                 tier?: components["schemas"]["SeatTier"];
                 /** @description Player count format (0 for all formats, or 2, 3, 4) */
                 format?: components["schemas"]["Format"];
@@ -15092,7 +15102,6 @@ export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["s
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
 export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "recorded", "none"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
-export const seatTierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeatTier"]> = ["all", "grandmaster", "master", "advanced", "intermediate", "beginner"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
 export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["pending", "approved", "refused"];
 export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved"];

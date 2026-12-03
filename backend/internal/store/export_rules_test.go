@@ -57,9 +57,12 @@ func TestCheckManifestTables(t *testing.T) {
 }
 
 func TestUnlistedTables(t *testing.T) {
-	every := append(slices.Clone(ExportTables), NotExported...)
+	every := slices.Concat(ExportTables, NotExported, SchemaTables)
 	if err := unlistedTables(every); err != nil {
 		t.Errorf("exactly the listed tables = %v, want nil", err)
+	}
+	if err := unlistedTables(every[:len(every)-1]); !errors.Is(err, ErrUnlistedTable) || !strings.Contains(err.Error(), every[len(every)-1]) {
+		t.Errorf("a table a migration fills missing = %v, want ErrUnlistedTable naming it", err)
 	}
 	if err := unlistedTables(append(slices.Clone(every), "new_table")); !errors.Is(err, ErrUnlistedTable) || !strings.Contains(err.Error(), "new_table") {
 		t.Errorf("a table no list holds = %v, want ErrUnlistedTable naming it", err)

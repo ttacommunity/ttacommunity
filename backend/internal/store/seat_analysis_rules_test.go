@@ -4,7 +4,7 @@ package store
 import "testing"
 
 func TestTallySeatCounts(t *testing.T) {
-	tiers := tallySeatCounts([]seatCountRow{
+	tiers := tallySeatCounts([]string{"grandmaster", "master", "beginner"}, []seatCountRow{
 		{tier: "grandmaster", players: 2, seat: 1, place: 1, count: 3, wins: 3, winShares: 3},
 		{tier: "master", players: 2, seat: 1, place: 1, count: 2, wins: 1, draws: 1, winShares: 1.5},
 		{tier: "master", players: 2, seat: 1, place: 2, count: 4},
@@ -24,18 +24,8 @@ func TestTallySeatCounts(t *testing.T) {
 	}
 }
 
-func TestSeatTier(t *testing.T) {
-	tiers := tallySeatCounts([]seatCountRow{{tier: "master", players: 2, seat: 1, place: 1, count: 1}})
-	if got := seatTier(tiers, "master").places[[3]int{2, 1, 1}]; got != 1 {
-		t.Errorf("seatTier(master) firsts = %d, want master's", got)
-	}
-	if got := seatTier(tiers, "legend").places[[3]int{2, 1, 1}]; got != 1 {
-		t.Errorf("seatTier(an unknown tier) firsts = %d, want all tiers'", got)
-	}
-}
-
 func TestSeatGroups(t *testing.T) {
-	c := tallySeatCounts([]seatCountRow{
+	c := tallySeatCounts([]string{"master"}, []seatCountRow{
 		{tier: "master", players: 2, seat: 1, place: 1, count: 1, wins: 1, winShares: 1},
 		{tier: "master", players: 2, seat: 1, place: 2, count: 2, winShares: 0},
 		{tier: "master", players: 2, seat: 2, place: 1, count: 2, wins: 2, winShares: 2},

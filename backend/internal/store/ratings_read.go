@@ -21,6 +21,7 @@ var (
 	ErrCanWrite        = errors.New("the ratings reader's database role can write")
 	ErrNoHistory       = errors.New("this run has no rating history for this model and format")
 	ErrNoPastBoard     = errors.New("this run has no past board to compare with for this window, model and format")
+	ErrUnknownTier     = errors.New("no skill tier has that name")
 )
 
 // PublishedRun is a run visitors can read.

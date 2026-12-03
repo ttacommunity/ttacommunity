@@ -346,10 +346,10 @@ func withRatings(fn func(context.Context, *pgxpool.Pool) error) error {
 	})
 }
 
-// writeInputTables writes the tables that hold inputs, one per line: store.ExportTables, then store.NotExported.
-// Every other table but goose's holds a run's results.
+// writeInputTables writes the tables that hold inputs, one per line: store.ExportTables, store.NotExported, then
+// store.SchemaTables. Every other table but goose's holds a run's results.
 func writeInputTables(w io.Writer) {
-	for _, t := range append(slices.Clone(store.ExportTables), store.NotExported...) {
+	for _, t := range slices.Concat(store.ExportTables, store.NotExported, store.SchemaTables) {
 		fmt.Fprintln(w, t)
 	}
 }

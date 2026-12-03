@@ -16,14 +16,14 @@ import (
 
 type fakeAnalysis struct {
 	fakeRatings
-	calib      []store.CalibrationRow
-	ratings    []store.ModelRating
-	active     map[string]bool
-	compared   []store.ComparedPlayer
-	activity   store.Activity
-	seatGroups []store.SeatStatsGroup
-	err        error
-	published  error
+	calib     []store.CalibrationRow
+	ratings   []store.ModelRating
+	active    map[string]bool
+	compared  []store.ComparedPlayer
+	activity  store.Activity
+	seatStats store.SeatStats
+	err       error
+	published error
 
 	ratingReads int
 	gotTerms    []string
@@ -70,10 +70,10 @@ func (f *fakeAnalysis) ActivePlayers(_ context.Context, run int64) (map[string]b
 	return f.active, f.err
 }
 
-func (f *fakeAnalysis) SeatAnalysis(_ context.Context, run int64, format int, tier string) ([]store.SeatStatsGroup, error) {
+func (f *fakeAnalysis) SeatAnalysis(_ context.Context, run int64, format int, tier string) (store.SeatStats, error) {
 	f.calls++
 	f.gotRun, f.gotFmt, f.gotTier = run, format, tier
-	return f.seatGroups, f.err
+	return f.seatStats, f.err
 }
 
 func TestCalibrationParsesEachRowsBins(t *testing.T) {
@@ -247,7 +247,8 @@ func TestComparedPlayersAndActivityRefuse(t *testing.T) {
 }
 
 func TestSeatAnalysisReturnsStatsAndCacheControl(t *testing.T) {
-	f := &fakeAnalysis{seatGroups: []store.SeatStatsGroup{{
+	top := 1750
+	f := &fakeAnalysis{seatStats: store.SeatStats{Tiers: []store.SeatTierBand{{Tier: "grandmaster", Name: "Grandmaster", Icon: "👑", MinRating: &top}}, Groups: []store.SeatStatsGroup{{
 		PlayerCount: 2,
 		TotalGames:  10,
 		Seats: []store.SeatWinrateRow{{
@@ -260,7 +261,7 @@ func TestSeatAnalysisReturnsStatsAndCacheControl(t *testing.T) {
 				{Place: 2, Count: 4, Rate: 40.0},
 			},
 		}},
-	}}}
+	}}}}
 	rec, _ := serve(t, f, "/v1/runs/7/analysis/seats?tier=grandmaster&format=2")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/runs/7/analysis/seats: %d, want 200", rec.Code)
@@ -268,7 +269,7 @@ func TestSeatAnalysisReturnsStatsAndCacheControl(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != cacheRun {
 		t.Errorf("Cache-Control = %q, want %q", got, cacheRun)
 	}
-	want := `{"groups":[{"player_count":2,"seats":[{"draws":0,"games":10,"places":[{"count":6,"place":1,"rate":60},{"count":4,"place":2,"rate":40}],"seat":1,"win_rate":60,"wins":6}],"total_games":10}],"run_id":7,"tier":"grandmaster"}`
+	want := `{"groups":[{"player_count":2,"seats":[{"draws":0,"games":10,"places":[{"count":6,"place":1,"rate":60},{"count":4,"place":2,"rate":40}],"seat":1,"win_rate":60,"wins":6}],"total_games":10}],"run_id":7,"tier":"grandmaster","tiers":[{"below_rating":null,"icon":"👑","min_rating":1750,"name":"Grandmaster","tier":"grandmaster"}]}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("GET /v1/runs/7/analysis/seats = %s\nwant %s", got, want)
 	}
@@ -279,9 +280,8 @@ func TestSeatAnalysisReturnsStatsAndCacheControl(t *testing.T) {
 
 func TestSeatAnalysisRefuse(t *testing.T) {
 	for path, msg := range map[string]string{
-		"/v1/runs/0/analysis/seats":                   "bad parameter: run",
-		"/v1/runs/7/analysis/seats?format=5":          "unknown format",
-		"/v1/runs/7/analysis/seats?tier=unknown_tier": "bad parameter: tier",
+		"/v1/runs/0/analysis/seats":          "bad parameter: run",
+		"/v1/runs/7/analysis/seats?format=5": "unknown format",
 	} {
 		f := &fakeAnalysis{}
 		rec, _ := serve(t, f, path)
@@ -292,5 +292,10 @@ func TestSeatAnalysisRefuse(t *testing.T) {
 	rec, _ := serve(t, &fakeAnalysis{err: store.ErrRunNotFound}, "/v1/runs/9/analysis/seats")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("GET /v1/runs/9/analysis/seats for an unknown run: %d, want 404", rec.Code)
+	}
+	f := &fakeAnalysis{err: store.ErrUnknownTier}
+	rec, _ = serve(t, f, "/v1/runs/7/analysis/seats?tier=legend")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "bad parameter: tier") || f.gotTier != "legend" {
+		t.Errorf("GET /v1/runs/7/analysis/seats?tier=legend, a tier there is none of: %d %s (store asked for %q), want 400 \"bad parameter: tier\"", rec.Code, rec.Body.String(), f.gotTier)
 	}
 }
