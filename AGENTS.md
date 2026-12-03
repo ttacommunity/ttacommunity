@@ -333,7 +333,9 @@ agent runs them itself.
   (the golden test's failure prints them): `ratings` for the ratings,
   `derived` for tournament results and titles, so a version shows which it
   moved. CI fails a change that moves results without a new version, and a
-  version's hashes never change. Every run records the version
+  version's hashes never change. A change to the invented season the hashes
+  are taken on (`golden_season`, `golden_facts`) is a version too, with a
+  `note` beside its hashes saying no real result moved. Every run records the version
 - The engine reads only the database: no web code, scraping, CSV or
   spreadsheet parsing. Loading and checking data is the Go load job's work
 - **Runs, not overwrites**: each computation writes a new run; publishing is

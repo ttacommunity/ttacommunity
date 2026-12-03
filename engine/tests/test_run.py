@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import psycopg
 import pytest
-from builders import golden_season, match_adder, results_series
+from builders import golden_facts, golden_season, match_adder, results_series
 
 from tta_ratings_engine import run as runner
 from tta_ratings_engine.data.db import connect
@@ -134,6 +134,7 @@ def made(module_conn, module_db_url):
     results_series(conn)
     add = match_adder(conn)
     golden_season(add)
+    golden_facts(conn, add)
     add(("Ann", -5), ("Zed", -5), day=date(2022, 5, 1), state="never_played")
     lines: dict[str, list[str]] = {"full": [], "parallel": []}
     # The first time asked is the start; every later one is TOOK after it.
@@ -165,13 +166,8 @@ def test_a_run_writes_every_result_and_completes(module_conn, made):
         (m, f) for m in MODEL_TYPES for f in FORMATS
     }
     assert count(conn, "standard_calibration", made.full) == 3 * len(FORMATS)
-    # The golden season has no community leaderboard, so only its tables stay empty.
     tables = runner.COPIED_TABLES + runner.RECOMPUTED_TABLES
-    assert {t for t in tables if count(conn, t, made.full) == 0} == {
-        "community_event_points",
-        "community_edition_points",
-        "community_rankings",
-    }
+    assert {t for t in tables if count(conn, t, made.full) == 0} == set()
 
 
 def stable(value):
@@ -208,7 +204,8 @@ def test_the_results_match_the_engine_versions_golden_hash(module_conn, made):
         "ratings": results_hash(module_conn, made.full, RATINGS_TABLES),
         "derived": results_hash(module_conn, made.full, DERIVED_TABLES),
     }
-    want = json.loads(GOLDEN.read_text()).get(version)
+    recorded = json.loads(GOLDEN.read_text()).get(version) or {}
+    want = {part: recorded.get(part) for part in got}
     assert got == want, (
         f"engine {version}'s results hash to {json.dumps(got)}, not {json.dumps(want)}. If this change is meant "
         "to move results, bump the version in engine/pyproject.toml and add "
@@ -258,11 +255,12 @@ def run_stats(conn, run_id):
 
 
 def test_a_run_records_the_games_players_and_dates_it_rated(module_conn, made):
-    # 7 months of 5 rated games; the Royal League's own games and the game never played are not rated.
+    # 7 months of 5 rated games and one not eligible for ratings, whose pair is kept; the result series' own
+    # games and the game never played are not rated.
     assert run_stats(module_conn, made.full) == {
-        "games": 35,
+        "games": 36,
         "players": 6,
-        "pairs": 84,
+        "pairs": 85,
         "first_game": "2021-10-02",
         "last_game": "2022-04-20",
     }

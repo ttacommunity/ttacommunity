@@ -7,6 +7,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import builders
 import psycopg
 import pytest
 from builders import match_adder, new_run
@@ -225,26 +226,5 @@ def place(conn):
 
 @pytest.fixture
 def move_last_game(conn):
-    """Returns a function that moves the newest game into a group of series slug's stage (that stage of that
-    tournament label, where named, else its only one), creating the group, and optionally sets CGE's finish date."""
-
-    def move(slug, group="", label=None, stage=None, cge_finished=None):
-        conn.execute(
-            "WITH st AS (SELECT x.stage_id FROM stages x JOIN tournaments s USING (tournament_id) "
-            "JOIN series t USING (series_id) WHERE t.slug = %(slug)s AND (%(label)s::text IS NULL OR s.label = %(label)s) "
-            "AND (%(stage)s::text IS NULL OR x.label = %(stage)s)), "
-            "gr AS (INSERT INTO groups (stage_id, name) SELECT stage_id, %(group)s FROM st "
-            "ON CONFLICT (stage_id, name, cge_tournament, cge_stage_number, cge_group) DO UPDATE SET name = excluded.name "
-            "RETURNING group_id) "
-            "UPDATE games SET group_id = (SELECT group_id FROM gr), cge_finished = coalesce(%(finished)s, cge_finished) "
-            "WHERE game_id = (SELECT max(game_id) FROM games)",
-            {
-                "slug": slug,
-                "group": group,
-                "label": label,
-                "stage": stage,
-                "finished": cge_finished,
-            },
-        )
-
-    return move
+    """move_last_game on the test's own database."""
+    return lambda slug, group="", **where: builders.move_last_game(conn, slug, group, **where)  # fmt: skip
