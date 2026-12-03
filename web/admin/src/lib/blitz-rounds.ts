@@ -2,6 +2,8 @@
 import type { components } from '@ttac/shared/api';
 import type { MatchResultView, PairingMethod, PairingMethods, PairingOrder } from '@ttac/shared/blitz';
 import type { SortColumns } from '@ttac/shared/sort';
+import { emptyGameForm, type GameForm } from '@ttac/shared/game-form';
+import { clockIn, type Region } from './zones';
 
 type Schemas = components['schemas'];
 export type AdminBlitzRound = Schemas['AdminBlitzRound'];
@@ -206,6 +208,25 @@ export function matchView(m: AdminBlitzMatch, nameOf: (id: number) => string): M
 export function gameView(m: AdminBlitzMatch, g: AdminBlitzMatchGame, nameOf: (id: number) => string): MatchResultView {
   const one = m.best_of === 1;
   return { a: nameOf(m.a), b: m.b === null ? null : nameOf(m.b), result: one ? m.result : g.result, game: g.game, ruled: one && m.ruling !== '' };
+}
+
+/** gameFormOf fills the game form from game number of a match, its finish on the clocks of zone, for a correction; else, for a game not yet recorded, the empty form in zone, with the day now is on its clocks. */
+export function gameFormOf(m: AdminBlitzMatch, number: number, zone: string, regions: readonly Region[], now: string): GameForm {
+  const g = m.games.find((x) => x.number === number)?.game;
+  if (g === undefined) return emptyGameForm(clockIn(regions, zone, now).day, zone);
+  const { day, clock } = clockIn(regions, zone, g.finished_at);
+  return {
+    share_code: g.share_code,
+    a_culture: String(g.a_culture),
+    a_outcome: g.a_outcome,
+    a_turn: g.a_turn,
+    b_culture: String(g.b_culture),
+    b_outcome: g.b_outcome,
+    b_turn: g.b_turn,
+    finished_on: day,
+    finished_time: clock,
+    zone,
+  };
 }
 
 /** resetsOf is what can be reset in rounds: the latest round (its id), when it has a result, and its matches with one; nothing otherwise. */

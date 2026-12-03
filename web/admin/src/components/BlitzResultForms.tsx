@@ -4,11 +4,11 @@ import Segmented from '@ttac/shared/Segmented';
 import { seededName } from '@ttac/shared/blitz';
 import { type AdminBlitzEdition, type BlitzEntrantIds } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
-import { emptyGameForm, gameRecordFrom, type GameForm } from '@ttac/shared/game-form';
+import { gameRecordFrom, type GameForm } from '@ttac/shared/game-form';
 import { entrantToAdd, wildcardChoices, type PersonChoice } from '../lib/person-form';
-import { clockIn, type Region } from '../lib/zones';
+import { type Region } from '../lib/zones';
 import { refused, type Outcome } from '../lib/outcome';
-import { gameChoices, rulingChoices, rulingLabel, type AdminBlitzMatch, type AdminBlitzRound } from '../lib/blitz-rounds';
+import { gameFormOf, gameChoices, rulingChoices, rulingLabel, type AdminBlitzMatch, type AdminBlitzRound } from '../lib/blitz-rounds';
 import Notice from './Notice';
 import PickBox from './PickBox';
 import usePeopleSearch from './usePeopleSearch';
@@ -16,25 +16,6 @@ import ZonePick from './ZonePick';
 import GameCodeField from '@ttac/shared/GameCodeField';
 import GameSeatFields from '@ttac/shared/GameSeatFields';
 import { type Edition } from './BlitzEditionProps';
-
-/** formFromGame fills the game form from game number of a match, its finish on the clocks of zone, for a correction; else, for a game not yet recorded, the empty form in zone, today on its clocks. */
-function formFromGame(m: AdminBlitzMatch, number: number, zone: string, regions: readonly Region[]): GameForm {
-  const g = m.games.find((x) => x.number === number)?.game;
-  if (g === undefined) return emptyGameForm(clockIn(regions, zone, new Date().toISOString()).day, zone);
-  const { day, clock } = clockIn(regions, zone, g.finished_at);
-  return {
-    share_code: g.share_code,
-    a_culture: String(g.a_culture),
-    a_outcome: g.a_outcome,
-    a_turn: g.a_turn,
-    b_culture: String(g.b_culture),
-    b_outcome: g.b_outcome,
-    b_turn: g.b_turn,
-    finished_on: day,
-    finished_time: clock,
-    zone,
-  };
-}
 
 type ResultFormProps = {
   at: Edition;
@@ -57,10 +38,10 @@ export function ResultForm({ at, round, match, start, nameOf, regions, zone, onZ
   const [kind, setKind] = useState<'game' | 'ruling'>(match.ruling !== '' ? 'ruling' : 'game');
   const numbers = gameChoices(match);
   const [number, setNumber] = useState(start ?? numbers[numbers.length - 1]);
-  const [game, setGame] = useState<GameForm>(() => formFromGame(match, number, zone, regions));
+  const [game, setGame] = useState<GameForm>(() => gameFormOf(match, number, zone, regions, new Date().toISOString()));
   const pickGame = (n: number) => {
     setNumber(n);
-    setGame(formFromGame(match, n, zone, regions));
+    setGame(gameFormOf(match, n, zone, regions, new Date().toISOString()));
   };
   const choices = rulingChoices(round.kind);
   const [ruling, setRuling] = useState({ result: match.result !== null && choices.includes(match.result) ? match.result : 'a', reason: match.ruling });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, flaggedColumns, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, flaggedGames, gameChoices, reportNote, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
+import { gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, flaggedColumns, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, flaggedGames, gameChoices, reportNote, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
 import { sortRows } from '@ttac/shared/sort';
 
 const round = (id: number, number: number, published: boolean, matches: AdminBlitzRound['matches']): AdminBlitzRound => ({
@@ -518,5 +518,23 @@ describe('matchView and gameView', () => {
     ['the game\'s own result in a best of 3, never ruled', { ...match(1, 1, 2, 'a'), best_of: 3, games: [played, lost] }, lost, { a: 'Ann', b: 'Bob', result: 'b', game: lost.game, ruled: false }],
   ])('gameView gives %s', (_name, m, g, want) => {
     expect(gameView(m, g, nameOf)).toEqual(want);
+  });
+});
+
+describe('gameFormOf', () => {
+  const recorded = { ...match(1, 1, 2, 'a'), games: [gameOf(1)] };
+  const empty = { share_code: '', a_culture: '', a_outcome: 'finished', a_turn: null, b_culture: '', b_outcome: 'finished', b_turn: null, finished_time: '' };
+  it.each([
+    [
+      'a recorded game, its finish on the zone\'s clocks',
+      recorded,
+      1,
+      'Asia/Tokyo',
+      { share_code: '', a_culture: '50', a_outcome: 'finished', a_turn: 1, b_culture: '40', b_outcome: 'finished', b_turn: 2, finished_on: '2026-10-15', finished_time: '05:00', zone: 'Asia/Tokyo' },
+    ],
+    ['the empty form, today in the zone, for a game not recorded', recorded, 2, 'Asia/Tokyo', { ...empty, finished_on: '2026-11-02', zone: 'Asia/Tokyo' }],
+    ['the empty form for a match with no game', match(1, 1, 2), 1, 'UTC', { ...empty, finished_on: '2026-11-01', zone: 'UTC' }],
+  ])('gives %s', (_name, m, number, zone, want) => {
+    expect(gameFormOf(m, number, zone, [], '2026-11-01T20:00:00Z')).toEqual(want);
   });
 });
