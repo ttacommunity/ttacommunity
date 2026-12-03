@@ -36,6 +36,7 @@ import Waiting from './Waiting';
 import Pager from './Pager';
 import ScrollTable from './ScrollTable';
 import { count } from '@ttac/shared/numbers';
+import { pageOf } from '../lib/games-table';
 import { useLoad } from './useLoad';
 import PageHeader from '@ttac/shared/PageHeader';
 import { isTopThree, rank } from '../lib/leaderboard-display';
@@ -313,9 +314,7 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
 
   const data = state.data.board;
   const found = view.search ? data.rows.filter((r) => matchesSearch(r.name, view.search)) : data.rows;
-  const total = Math.max(1, Math.ceil(found.length / view.perPage));
-  const page = Math.min(view.page, total);
-  const shown = found.slice((page - 1) * view.perPage, page * view.perPage);
+  const { rows: shown, page, pages: total } = pageOf(found, view.page, view.perPage);
   const onPage = { ...view, page, edition: data.edition };
 
   return (

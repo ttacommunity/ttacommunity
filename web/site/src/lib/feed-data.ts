@@ -83,6 +83,13 @@ export const PREMIER_DIVISIONS: Record<string, string[]> = {
   intermezzo: ['Grandmaster', 'Diamond', 'Platinum', 'Gold', 'Silver', 'Bronze'],
 };
 
+/** nextDivision gives the division a new row of tournament slug starts on: the first of its divisions (those loaded, else its premier ones) that no row of it has yet, else its first premier division, else all divisions (''). */
+export function nextDivision(slug: string, rows: readonly TournamentFeedFilter[], divisions: Readonly<Record<string, string[]>>): string {
+  const used = new Set(rows.filter((t) => t.slug === slug).map((t) => t.division ?? ''));
+  const known = divisions[slug] || PREMIER_DIVISIONS[slug] || [];
+  return known.find((d) => !used.has(d)) ?? PREMIER_DIVISIONS[slug]?.[0] ?? '';
+}
+
 /** divisionsToFetch returns the tournaments whose divisions are still to be asked for: each slug once, in order, none in asked. */
 export function divisionsToFetch(tournaments: readonly TournamentFeedFilter[], asked: ReadonlySet<string>): string[] {
   return [...new Set(tournaments.map((t) => t.slug))].filter((slug) => !asked.has(slug));

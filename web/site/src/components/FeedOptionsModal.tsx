@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Load } from '@ttac/shared/load';
 import type { FeedSettings, TournamentFeedFilter } from '../lib/feed-settings';
 import { DEFAULT_FEED_SETTINGS, namedFromList, withPlayer, withTournamentRow, withoutPlayer } from '../lib/feed-settings';
-import { divisionsToFetch, fetchTournamentDivisions, PREMIER_DIVISIONS } from '../lib/feed-data';
+import { divisionsToFetch, fetchTournamentDivisions, nextDivision, PREMIER_DIVISIONS } from '../lib/feed-data';
 import { waitingText } from '../lib/waiting';
 import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
@@ -71,14 +71,10 @@ export default function FeedOptionsModal({
     const tourney = tournamentList.find((t) => t.slug === slug);
     if (!tourney) return;
 
-    // Pick the first unused division or premier division default
-    const used = new Set(staged.tournaments.filter((t) => t.slug === slug).map((t) => t.division ?? ''));
-    const divisions = divisionsMap[slug] || PREMIER_DIVISIONS[slug] || [];
-    const defaultDiv = divisions.find((d) => !used.has(d)) ?? PREMIER_DIVISIONS[slug]?.[0] ?? '';
     const newEntry: TournamentFeedFilter = {
       slug: tourney.slug,
       name: tourney.name,
-      division: defaultDiv,
+      division: nextDivision(slug, staged.tournaments, divisionsMap),
     };
 
     setStaged((prev) => ({
@@ -170,7 +166,7 @@ export default function FeedOptionsModal({
                 const state = divisionsState[t.slug];
 
                 return (
-                  <Inset key={`${t.slug}-${t.division || 'all'}-${idx}`} form="row">
+                  <Inset key={`${t.slug}-${idx}`} form="row">
                     <span className="feed-tourney-name" title={t.name}>
                       {t.name}
                     </span>

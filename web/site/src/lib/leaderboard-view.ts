@@ -1,6 +1,6 @@
 /** Upstream's leaderboard view: its options and filters, ranking, search, sort and paging, all in the browser. */
 import type { Load } from '@ttac/shared/load';
-import type { DeltaWindow as PastWindow, Format, History, LeaderboardRow, Model, TitleCode, YearLeaderboard } from '@ttac/shared/ratings';
+import type { DeltaWindow as PastWindow, Format, History, Leaderboard, LeaderboardRow, Model, TitleCode, YearLeaderboard } from '@ttac/shared/ratings';
 import { TRACKS, type Track } from '@ttac/shared/tracks';
 
 /** Upstream's fixed cutoff, kept for a run that recorded no last game. */
@@ -481,6 +481,11 @@ export function csvUrl(api: string, run: number, view: View, everyone: boolean):
     q.set('stats_view', view.stats);
   }
   return `${api.replace(/\/+$/, '')}/v1/runs/${run}/leaderboard.csv?${q}`;
+}
+
+/** boardOfYear gives the board a year's archive is shown as: the year's run with the chosen model and format, and no live players, as its rows come from the year (yearRows). */
+export function boardOfYear(year: YearLeaderboard, model: Model, format: Format): Leaderboard {
+  return { run_id: year.run_id, model, format, players: [] };
 }
 
 /**

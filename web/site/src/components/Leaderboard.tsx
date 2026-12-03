@@ -38,6 +38,7 @@ import {
   sortWay,
   page,
   parseSearch,
+  boardOfYear,
   excludePlayer,
   includePlayer,
   parseView,
@@ -91,7 +92,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
     const run = await currentRun(apiUrl, view.ranking);
     if (view.year === null) return { board: await leaderboard(apiUrl, run.run_id, model, view.format), year: null, lastGame: run.last_game };
     const year = await yearLeaderboard(apiUrl, run.run_id, view.year, model, view.format);
-    return { board: { run_id: year.run_id, model, format: view.format, players: [] }, year, lastGame: run.last_game };
+    return { board: boardOfYear(year, model, view.format), year, lastGame: run.last_game };
   });
   const state = loaded.kind === 'ready' ? { kind: 'ready' as const, ...loaded.data } : loaded;
 

@@ -1,6 +1,6 @@
 /** Admin Movies panel: manage YouTube creator channels and see their subscriptions, and override a video's
  * verdict. */
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import * as req from '../lib/admin-requests';
 import { useDialog } from '@ttac/shared/Dialog';
 import type { Load } from '@ttac/shared/load';
@@ -33,7 +33,7 @@ import {
 import { statusClass } from '@ttac/shared/status';
 import { outcomeOf, refused, shownAt, succeeded, type Outcome } from '../lib/outcome';
 import { playerChoices } from '../lib/person-form';
-import Notice, { LoadNotice } from './Notice';
+import Notice, { Loading, NoticeRow } from './Notice';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
 import NewerOlder from '@ttac/shared/NewerOlder';
@@ -174,6 +174,7 @@ export default function MoviesPanel() {
     await reload();
   };
 
+  const close = () => setOutcome(null);
   const zone = viewerZone();
   const at = (iso: string) => formatInstant(iso, zone);
   const shownVideos =
@@ -198,7 +199,7 @@ export default function MoviesPanel() {
         {running && <span className="muted">This page refreshes until it ends.</span>}
       </div>
 
-      <Notice outcome={shownAt(outcome, outcome?.at ?? '')} onClose={() => setOutcome(null)} />
+      <Notice outcome={shownAt(outcome, 'movies-run')} onClose={close} />
 
       <div className="movies-add">
         <Inset>
@@ -233,15 +234,16 @@ export default function MoviesPanel() {
               </button>
             </div>
           </form>
+          <Notice outcome={shownAt(outcome, 'movies-add')} onClose={close} />
         </Inset>
       </div>
 
-      {state.kind === 'loading' && <p className="muted">Loading creators…</p>}
-      {state.kind === 'error' && <LoadNotice message={state.message} />}
+      <Loading load={state} what="creators" />
       {state.kind === 'ready' && (
         <div className="movies-sections">
           <div>
             <h3 className="movies-subheading">Creators ({state.data.channels.length})</h3>
+            <Notice outcome={shownAt(outcome, 'movies-list')} onClose={close} />
             {state.data.channels.length === 0 ? (
               <p className="muted">No creators added yet. Add a YouTube channel above to start indexing videos.</p>
             ) : (
@@ -261,7 +263,8 @@ export default function MoviesPanel() {
                   {state.data.channels.map((c) => {
                     const status = channelStatus(c, new Date(), at);
                     return (
-                    <tr key={c.channel_id}>
+                    <Fragment key={c.channel_id}>
+                    <tr>
                       <td className="movies-creator-name">{c.name}</td>
                       <td>
                         <a
@@ -311,6 +314,8 @@ export default function MoviesPanel() {
                         </button>
                       </td>
                     </tr>
+                    <NoticeRow outcome={shownAt(outcome, `channel-${c.channel_id}`)} columns={7} onClose={close} />
+                    </Fragment>
                     );
                   })}
                 </tbody>
@@ -328,6 +333,7 @@ export default function MoviesPanel() {
               </button>{' '}
               <span className="muted">Ties each video waiting for its game, by share code or by its players in starting order, to a game now in our data.</span>
             </p>
+            <Notice outcome={shownAt(outcome, 'movies-recheck')} onClose={close} />
             {state.data.videos.length > 0 && (
               <div className="movies-filter-bar">
                 <label>
@@ -390,7 +396,8 @@ export default function MoviesPanel() {
                   {shownPage.rows.map((v) => {
                     const status = videoStatus(v);
                     return (
-                    <tr key={v.video_id}>
+                    <Fragment key={v.video_id}>
+                    <tr>
                       <td>
                         <div className="movies-video-cell">
                           <img
@@ -439,6 +446,8 @@ export default function MoviesPanel() {
                         </button>
                       </td>
                     </tr>
+                    <NoticeRow outcome={shownAt(outcome, `video-${v.video_id}`)} columns={6} onClose={close} />
+                    </Fragment>
                     );
                   })}
                 </tbody>

@@ -4,6 +4,7 @@ import {
   divisionsToFetch,
   fetchFeedMatches,
   fetchTournamentDivisions,
+  nextDivision,
   playerMatchToFeedMatch,
   mergeFeedMatches,
   type FeedMatch,
@@ -255,5 +256,21 @@ describe('fetchTournamentDivisions', () => {
   it('fails when the API fails, rather than give a fixed list', async () => {
     const { fetchFn } = api(['1'], {}, true);
     await expect(fetchTournamentDivisions('https://api.example', 5, 'royal_league', fetchFn)).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+describe('nextDivision', () => {
+  const row = (slug: string, division?: string) => ({ slug, name: slug, division });
+  it.each([
+    ['the first division with no row yet', 'international', [], { international: ['Grandmaster', 'Master'] }, 'Grandmaster'],
+    ['the next one once the first has a row', 'international', [row('international', 'Grandmaster')], { international: ['Grandmaster', 'Master'] }, 'Master'],
+    ['another tournament\'s rows aside', 'international', [row('intermezzo', 'Grandmaster')], { international: ['Grandmaster', 'Master'] }, 'Grandmaster'],
+    ['a row for all divisions uses none up', 'international', [row('international', ''), row('international')], { international: ['Grandmaster'] }, 'Grandmaster'],
+    ['the premier list before the divisions have loaded', 'royal_league', [row('royal_league', 'Emperor')], {}, 'King 1'],
+    ['the first premier division once every division has a row', 'intermezzo', [row('intermezzo', 'Gold')], { intermezzo: ['Gold'] }, 'Grandmaster'],
+    ['all divisions for a tournament with none', 'snail_cup', [], { snail_cup: [] }, ''],
+    ['all divisions for a tournament not loaded and not premier', 'snail_cup', [], {}, ''],
+  ])('gives %s', (_name, slug, rows, divisions, want) => {
+    expect(nextDivision(slug, rows, divisions)).toBe(want);
   });
 });
