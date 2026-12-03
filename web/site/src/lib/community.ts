@@ -46,8 +46,8 @@ export function editionToShow(asked: string, editions: readonly Pick<CommunityEd
   return asked || (editions[0]?.slug ?? null);
 }
 
-/** countingColumns returns a player's best events, equal scores in the sheet's column order. */
-export function countingColumns(scores: Record<string, number>, sheetOrder: readonly string[], count = 8): string[] {
+/** countingColumns returns a player's count best events, equal scores in the sheet's column order. */
+export function countingColumns(scores: Record<string, number>, sheetOrder: readonly string[], count: number): string[] {
   return sheetOrder
     .filter((c) => scores[c] !== undefined)
     .sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0))
@@ -110,7 +110,7 @@ export function editionLabel(e: Pick<CommunityEditionItem, 'name' | 'short_name'
  * points (null when a column's is unknown). */
 export function editionFacts(data: Pick<CommunityLeaderboard, 'categories' | 'summary' | 'counting_events'>) {
   return {
-    counting: data.counting_events ?? 8,
+    counting: data.counting_events,
     slots: data.categories.reduce((n, c) => n + c.columns.length, 0),
     tiers: data.categories.length,
     tournaments: data.summary.length,

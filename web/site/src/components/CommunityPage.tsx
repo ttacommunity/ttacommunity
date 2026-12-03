@@ -192,7 +192,7 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
   const columns = data.categories.flatMap((c) => c.columns);
   const sheetOrder = columns.map((c) => c.id);
   const standard = view.view === 'standard';
-  const count = data.counting_events ?? 8;
+  const count = data.counting_events;
   const wcName = data.info.wc;
 
   return (
