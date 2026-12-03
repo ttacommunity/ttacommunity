@@ -1,7 +1,7 @@
 """Rules every step of a run keeps: it writes only to a running run, and replaces only its own run's rows."""
 
 import pytest
-from builders import golden_season, match_adder, new_run
+from builders import golden_season, match_adder, new_run, results_series
 
 from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.badges import derive_tournament_badges
@@ -82,6 +82,7 @@ def rows_of(conn, run_id):
 def runs(module_conn):
     """Three runs of one season: two running, every step taken once on each, and one with its pairs, finished."""
     conn = module_conn
+    results_series(conn)
     golden_season(match_adder(conn))
     run, other, finished = new_run(conn), new_run(conn), new_run(conn)
     for step, _ in STEPS.values():

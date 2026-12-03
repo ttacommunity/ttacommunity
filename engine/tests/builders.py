@@ -34,6 +34,36 @@ def group_in(conn, slug, group="", stage=""):
     ).fetchone()["group_id"]
 
 
+def results_series(conn):
+    """Adds the four series a run derives results for, with the divisions, points and rules it scores them by."""
+    conn.execute(
+        "INSERT INTO series (slug, name, top_divisions, results_rules, podium_source) VALUES "
+        "('international', 'International', '{Grandmaster,Diamond}', 'international', 'top_divisions'), "
+        "('intermezzo', 'Intermezzo', '{Grandmaster,Diamond}', 'intermezzo', 'top_divisions'), "
+        "('royal_league', 'Royal League', '{Emperor}', 'royal_league', 'top_divisions'), "
+        "('worlds', 'World Championship', '{Final}', 'worlds', 'recorded')"
+    )
+    conn.execute(
+        "UPDATE series SET divisions = '{Grandmaster,Diamond,Master,Platinum,Gold,Silver,Bronze,Wood}', "
+        "division_tiers = '{1,1,2,3,4,5,6,7}', super_gm = true, record_min_games = 6 "
+        "WHERE slug IN ('international', 'intermezzo')"
+    )
+    conn.execute(
+        "UPDATE series SET divisions = '{Emperor,King,Prince,Duke,Marquess,Count,Viscount,Baron,Knight}', "
+        "division_tiers = '{1,2,3,4,5,6,7,7,7}', super_gm = true, record_min_games = 5 "
+        "WHERE slug = 'royal_league'"
+    )
+    conn.execute(
+        "INSERT INTO settings (series_id, points_2p, points_3p, points_4p) "
+        "SELECT series_id, p2, p3, p4 FROM series JOIN (VALUES "
+        "('international', NULL, '{5,2,0}'::float8[], '{6,3,1,0}'::float8[]), "
+        "('intermezzo', NULL, '{5,2,0}', NULL), "
+        "('royal_league', '{2,0}'::float8[], NULL, NULL), "
+        "('worlds', '{4,0}', '{5,2,0}', '{6,3,1,0}')) AS v(slug, p2, p3, p4) USING (slug)"
+    )
+    conn.commit()
+
+
 def match_adder(conn):
     """Returns a function that loads one match on conn, as the load job would, placed
     in test tournament `placed` ("rated" by default; None for no tournament)."""

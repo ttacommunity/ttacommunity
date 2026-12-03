@@ -73,32 +73,6 @@ def template_db():
         with psycopg.connect(url_for(name)) as c:
             for f in files:
                 c.execute(up_sql(f))
-            # The series the engine derives, with the settings the load job gives them when first seen.
-            c.execute(
-                "INSERT INTO series (slug, name, top_divisions, results_rules, podium_source) VALUES "
-                "('international', 'International', '{Grandmaster,Diamond}', 'international', 'top_divisions'), "
-                "('intermezzo', 'Intermezzo', '{Grandmaster,Diamond}', 'intermezzo', 'top_divisions'), "
-                "('royal_league', 'Royal League', '{Emperor}', 'royal_league', 'top_divisions'), "
-                "('worlds', 'World Championship', '{Final}', 'worlds', 'recorded')"
-            )
-            c.execute(
-                "UPDATE series SET divisions = '{Grandmaster,Diamond,Master,Platinum,Gold,Silver,Bronze,Wood}', "
-                "division_tiers = '{1,1,2,3,4,5,6,7}', super_gm = true, record_min_games = 6 "
-                "WHERE slug IN ('international', 'intermezzo')"
-            )
-            c.execute(
-                "UPDATE series SET divisions = '{Emperor,King,Prince,Duke,Marquess,Count,Viscount,Baron,Knight}', "
-                "division_tiers = '{1,2,3,4,5,6,7,7,7}', super_gm = true, record_min_games = 5 "
-                "WHERE slug = 'royal_league'"
-            )
-            c.execute(
-                "INSERT INTO settings (series_id, points_2p, points_3p, points_4p) "
-                "SELECT series_id, p2, p3, p4 FROM series JOIN (VALUES "
-                "('international', NULL, '{5,2,0}'::float8[], '{6,3,1,0}'::float8[]), "
-                "('intermezzo', NULL, '{5,2,0}', NULL), "
-                "('royal_league', '{2,0}'::float8[], NULL, NULL), "
-                "('worlds', '{4,0}', '{5,2,0}', '{6,3,1,0}')) AS v(slug, p2, p3, p4) USING (slug)"
-            )
         yield name
     finally:
         drop_database(name)
