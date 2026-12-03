@@ -12,9 +12,11 @@ import os
 import signal
 import time
 import tomllib
+from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from datetime import UTC, datetime
 from pathlib import Path
+from types import FrameType
 
 import psycopg
 from psycopg import sql
@@ -24,7 +26,7 @@ from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.badges import derive_tournament_badges
 from tta_ratings_engine.data.catalogue import derive_catalogue
 from tta_ratings_engine.data.community import derive_community
-from tta_ratings_engine.data.db import connect
+from tta_ratings_engine.data.db import DictConnection, connect, one_row
 from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.tournaments import derive_tournaments
@@ -49,7 +51,7 @@ WALK_FORWARD_START = "2022-01"
 # Seconds per step, by phase and format, from a full run on 2026-09 data. Only
 # the ratios matter: the ETA scales them to this machine as the run goes.
 # Retune from the phase summary a run logs at the end.
-STEP_COST = {
+STEP_COST: dict[tuple[str, int | None], float] = {
     ("pairs", None): 18.2,
     ("tournaments", None): 2.5,
     ("titles", None): 0.1,
@@ -59,6 +61,11 @@ STEP_COST = {
 }  # fmt: skip
 
 MODEL_TYPES = list(MODELS)
+
+# Log takes one line of a run's log.
+Log = Callable[[str], object]
+# Task is a step after the pairs: its kind, its format and its model, None where it has none.
+Task = tuple[str, int | None, str | None]
 
 
 # A run's partition of each run table (the trigger on rating_runs adds them), as t, and the table, as parent.
@@ -122,21 +129,18 @@ class SchemaOutOfDate(Exception):
     """Raised when a table the run writes is missing: the migrations are behind."""
 
 
-def check_schema(conn):
+def check_schema(conn: DictConnection) -> None:
     """Raises SchemaOutOfDate naming every input and run table, every RUN_STATS column, run_progress, the
     seasons' rated column and the games' player ids, that does not exist."""
     missing = [
         t
         for t in INPUT_TABLES + COPIED_TABLES + RECOMPUTED_TABLES
-        if conn.execute("SELECT to_regclass(%s) AS t", (t,)).fetchone()["t"] is None
+        if one_row(conn, "SELECT to_regclass(%s) AS t", (t,))["t"] is None
     ]
     if not missing:
         have = set(_columns(conn, "rating_runs"))
         missing = [f"rating_runs.{c}" for c in RUN_STATS if c not in have]
-        if (
-            conn.execute("SELECT to_regclass('run_progress') AS t").fetchone()["t"]
-            is None
-        ):
+        if one_row(conn, "SELECT to_regclass('run_progress') AS t")["t"] is None:
             missing.append("run_progress")
         if "rated" not in _columns(conn, "tournaments", leave_out=()):
             missing.append("tournaments.rated")
@@ -148,7 +152,7 @@ def check_schema(conn):
         )
 
 
-def input_fingerprint(conn, ranking_id):
+def input_fingerprint(conn: DictConnection, ranking_id: int) -> str | None:
     """Returns an md5 of a run's input, or None with no matches.
 
     That is every match's content and placement in load order, the ranking's
@@ -157,7 +161,8 @@ def input_fingerprint(conn, ranking_id):
     CGE has finished each tournament (a finished World Championship's final is
     derived).
     """
-    return conn.execute(
+    fingerprint: str | None = one_row(
+        conn,
         """
         WITH m AS (
             SELECT md5(string_agg(
@@ -186,23 +191,26 @@ def input_fingerprint(conn, ranking_id):
         FROM m, f
         """,
         (ranking_id,),
-    ).fetchone()["fingerprint"]
+    )["fingerprint"]
+    return fingerprint
 
 
-def eval_months(conn, run_id, player_count):
+def eval_months(conn: DictConnection, run_id: int, player_count: int) -> int:
     """Returns how many months walk-forward will evaluate for a format."""
     fmt = "AND player_count = %(fmt)s" if player_count else ""
-    return conn.execute(
+    months: int = one_row(
+        conn,
         f"""
         SELECT count(DISTINCT to_char(date, 'YYYY-MM')) AS n FROM pairwise_matches
         WHERE run_id = %(run)s AND glicko_eligible
           AND to_char(date, 'YYYY-MM') >= %(start)s {fmt}
         """,
         {"run": run_id, "fmt": player_count, "start": WALK_FORWARD_START},
-    ).fetchone()["n"]
+    )["n"]
+    return months
 
 
-def _label(fmt):
+def _label(fmt: int | None) -> str:
     return f"{fmt}p" if fmt else "all"
 
 
@@ -210,11 +218,11 @@ class Stopped(Exception):
     """Raised in a run when the engine is asked to stop, as Kubernetes does when its Job is deleted."""
 
 
-def stop_on_sigterm():
+def stop_on_sigterm() -> None:
     """Makes SIGTERM raise Stopped, so a stopped run is marked failed before the process ends. A second
     SIGTERM ends it at once."""
 
-    def stop(signum, frame):
+    def stop(signum: int, frame: FrameType | None) -> None:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         raise Stopped("the engine was asked to stop")
 
@@ -222,9 +230,18 @@ def stop_on_sigterm():
 
 
 def run(
-    conn, engine_version, *, formats=FORMATS, log=print, make_current=False, tournaments_only=False,
-    workers=1, url=None, ranking="community", clock=lambda: datetime.now(UTC),
-):  # fmt: skip
+    conn: DictConnection,
+    engine_version: str,
+    *,
+    formats: Sequence[int] = FORMATS,
+    log: Log = print,
+    make_current: bool = False,
+    tournaments_only: bool = False,
+    workers: int = 1,
+    url: str | None = None,
+    ranking: str = "community",
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> int:
     """Computes a run of a ranking (its tournaments' games) and returns its run_id.
 
     The run records when it started, finished and was published from clock.
@@ -251,9 +268,9 @@ def run(
         if row is None:
             raise UnknownRanking(f"no ranking is called {ranking!r}")
         ranking_id = row["ranking_id"]
-        unplaced = conn.execute(
-            "SELECT count(*) AS n FROM games WHERE group_id IS NULL"
-        ).fetchone()["n"]
+        unplaced = one_row(
+            conn, "SELECT count(*) AS n FROM games WHERE group_id IS NULL"
+        )["n"]
         if unplaced:
             raise GamesUnplaced(
                 f"{unplaced} game{'s' if unplaced != 1 else ''} placed in no tournament: run the load job's classify"
@@ -261,7 +278,7 @@ def run(
         fingerprint = input_fingerprint(conn, ranking_id)
         if fingerprint is None:
             raise NoMatches("no matches are loaded: nothing to rate")
-        source = None
+        source: int | None = None
         if tournaments_only:
             row = conn.execute(
                 "SELECT run_id FROM current_run WHERE ranking_id = %s", (ranking_id,)
@@ -271,11 +288,12 @@ def run(
                     f"{ranking} has no current run to copy the ratings from"
                 )
             source = row["run_id"]
-        run_id = conn.execute(
+        run_id: int = one_row(
+            conn,
             "INSERT INTO rating_runs (engine_version, input_fingerprint, copied_from, ranking_id, started_at) "
             "VALUES (%s, %s, %s, %s, %s) RETURNING run_id",
             (engine_version, fingerprint, source, ranking_id, clock()),
-        ).fetchone()["run_id"]
+        )["run_id"]
     if source is None:
         log(
             f"run {run_id}: {ranking}, engine {engine_version}, input {fingerprint}, formats {formats}"
@@ -310,30 +328,32 @@ def run(
         _finish(conn, run_id, "complete", clock())
         if make_current:
             _publish(conn, run_id, clock())
-    close_progress()
+    close_progress(None)
     log(f"run {run_id}: complete" + (", and now current" if make_current else ""))
     _prewarm_current(conn, ranking_id, log)
     return run_id
 
 
-def _progress_to_run(log, run_id, url):
+def _progress_to_run(
+    log: Log, run_id: int, url: str | None
+) -> tuple[Log, Callable[[str | None], None]]:
     """Returns a log that also writes each progress line ("[done/total] ...") to run_progress, for admin to
     show, on its own connection, and a function that closes it, writing a last line first when given one.
     Without a url it is log unchanged. A failed write (a lock held over 2s, say) is logged once and the run
     goes on: the log still has every line.
     """
     if not url:
-        return log, lambda last=None: None
+        return log, lambda last: None
     progress_conn = connect(url)
     progress_conn.execute("SET lock_timeout = '2s'")
-    failed = []
+    failed: list[psycopg.Error] = []
 
-    def record(line):
+    def record(line: str) -> None:
         log(line)
         if line.startswith("["):
             write(line)
 
-    def write(line):
+    def write(line: str) -> None:
         if failed:
             return
         try:
@@ -348,7 +368,7 @@ def _progress_to_run(log, run_id, url):
                 f"run {run_id}: progress is no longer recorded for admin ({type(e).__name__})"
             )
 
-    def close(last=None):
+    def close(last: str | None) -> None:
         if last is not None:
             write(last)
         progress_conn.close()
@@ -356,7 +376,14 @@ def _progress_to_run(log, run_id, url):
     return record, close
 
 
-def _compute(conn, run_id, formats, log, workers, url):
+def _compute(
+    conn: DictConnection,
+    run_id: int,
+    formats: Sequence[int],
+    log: Log,
+    workers: int,
+    url: str | None,
+) -> None:
     """Expands the run's pairs, then runs the steps after them (_tasks).
 
     With one worker the steps run here, one after another; with more, in
@@ -396,47 +423,53 @@ def _compute(conn, run_id, formats, log, workers, url):
     progress.summary()
 
 
-def _tasks(formats):
+def _tasks(formats: Sequence[int]) -> list[Task]:
     """Returns the steps after the pairs as (kind, format, model), longest first.
 
     Each reads only the run's pairs and the loaded data, never another
     step's results, so they can run in any order.
     """
-    tasks = [("walk-forward", fmt, None) for fmt in formats]
+    tasks: list[Task] = [("walk-forward", fmt, None) for fmt in formats]
     tasks += [("calibration", fmt, name) for fmt in formats for name in MODEL_TYPES]
     tasks += [("models", fmt, name) for fmt in formats for name in MODEL_TYPES]
     return tasks + [("tournaments", None, None)]
 
 
-def _timed_task(conn, run_id, kind, fmt, name):
+def _timed_task(
+    conn: DictConnection, run_id: int, kind: str, fmt: int | None, name: str | None
+) -> float:
     """Runs one task from _tasks on conn and returns the seconds it took."""
     start = time.monotonic()
-    on_run = {"conn": conn, "run_id": run_id}
-    if kind == "models":
+    if kind == "models" and fmt is not None and name is not None:
         engine, reset_mode = MODELS[name]
         compute_glicko2_ratings(
-            engine=engine, reset_mode=reset_mode, player_count=fmt, **on_run
-        )
-    elif kind == "calibration":
+            engine=engine, reset_mode=reset_mode, player_count=fmt, run_id=run_id,
+            conn=conn,
+        )  # fmt: skip
+    elif kind == "calibration" and fmt is not None and name is not None:
         run_standard_calibration_all(
-            verbose=False, model_filter=[name], formats=[fmt], **on_run
-        )
-    elif kind == "walk-forward":
+            verbose=False, model_filter=[name], formats=[fmt], run_id=run_id,
+            conn=conn,
+        )  # fmt: skip
+    elif kind == "walk-forward" and fmt is not None:
         run_walk_forward_evaluation(
-            player_count=fmt, start_eval_month=WALK_FORWARD_START, verbose=False, **on_run
+            player_count=fmt, start_eval_month=WALK_FORWARD_START, verbose=False, run_id=run_id,
+            conn=conn,
         )  # fmt: skip
     elif kind == "tournaments":
-        derive_tournaments(**on_run)
-        derive_community(**on_run)
-        derive_catalogue(**on_run)
-        derive_year_records(**on_run)
-        derive_tournament_badges(**on_run)
+        derive_tournaments(conn=conn, run_id=run_id)
+        derive_community(conn=conn, run_id=run_id)
+        derive_catalogue(conn=conn, run_id=run_id)
+        derive_year_records(conn=conn, run_id=run_id)
+        derive_tournament_badges(conn=conn, run_id=run_id)
     else:
         raise ValueError(f"unknown engine task: {kind}")
     return time.monotonic() - start
 
 
-def _run_task(url, run_id, kind, fmt, name):
+def _run_task(
+    url: str | None, run_id: int, kind: str, fmt: int | None, name: str | None
+) -> float:
     """Runs one task from _tasks in a worker process, on its own connection to url.
 
     Returns the seconds it took.
@@ -445,7 +478,14 @@ def _run_task(url, run_id, kind, fmt, name):
         return _timed_task(conn, run_id, kind, fmt, name)
 
 
-def _run_in_workers(progress, months, run_id, tasks, workers, url):
+def _run_in_workers(
+    progress: Progress,
+    months: dict[int, int],
+    run_id: int,
+    tasks: list[Task],
+    workers: int,
+    url: str | None,
+) -> None:
     """Runs tasks in that many worker processes, reporting each as it finishes."""
     progress.working_on(f"{len(tasks)} steps in {workers} workers")
     # spawn, not fork: a forked child would share the parent's database socket.
@@ -464,7 +504,7 @@ def _run_in_workers(progress, months, run_id, tasks, workers, url):
         pool.shutdown(cancel_futures=True)
 
 
-def _terminate_workers(pool):
+def _terminate_workers(pool: ProcessPoolExecutor) -> None:
     """Ends the pool's worker processes now, so their database locks on the run go with them."""
     if hasattr(pool, "terminate_workers"):  # Python 3.14+
         pool.terminate_workers()
@@ -475,7 +515,7 @@ def _terminate_workers(pool):
         process.join(5)
 
 
-def _step_label(kind, fmt, name):
+def _step_label(kind: str, fmt: int | None, name: str | None) -> str:
     """Returns how progress names a task from _tasks."""
     if kind == "tournaments":
         return "tournaments"
@@ -485,13 +525,20 @@ def _step_label(kind, fmt, name):
     return f"{label} {_label(fmt)}"
 
 
-def _report(progress, months, kind, fmt, name, seconds):
+def _report(
+    progress: Progress,
+    months: dict[int, int],
+    kind: str,
+    fmt: int | None,
+    name: str | None,
+    seconds: float,
+) -> None:
     """Advances progress for one finished task from _tasks that took seconds."""
     if kind == "tournaments":
         cost = STEP_COST["tournaments", None]
         progress.advance("tournaments", cost, "tournaments", seconds=seconds)
         progress.advance("titles", STEP_COST["titles", None], "titles", seconds=0.0)
-    elif kind == "walk-forward":
+    elif kind == "walk-forward" and fmt is not None:
         label = _step_label(kind, fmt, name)
         cost = months[fmt] * STEP_COST["walk-forward", fmt]
         progress.advance(label, cost, label, seconds=seconds)
@@ -504,7 +551,9 @@ def _report(progress, months, kind, fmt, name, seconds):
         )
 
 
-def _columns(conn, table, leave_out=("run_id",)):
+def _columns(
+    conn: DictConnection, table: str, leave_out: Sequence[str] = ("run_id",)
+) -> list[str]:
     return [
         r["column_name"]
         for r in conn.execute(
@@ -516,16 +565,20 @@ def _columns(conn, table, leave_out=("run_id",)):
     ]
 
 
-def _pairs_md5(conn, run_id, columns):
+def _pairs_md5(conn: DictConnection, run_id: int, columns: Sequence[str]) -> str | None:
     cols = ", ".join(columns)
-    return conn.execute(
+    md5: str | None = one_row(
+        conn,
         f"SELECT md5(string_agg(row({cols})::text, E'\\n' ORDER BY pairwise_id)) AS md5 "
         "FROM pairwise_matches WHERE run_id = %s",
         (run_id,),
-    ).fetchone()["md5"]
+    )["md5"]
+    return md5
 
 
-def _recompute_tournaments(conn, run_id, source, log):
+def _recompute_tournaments(
+    conn: DictConnection, run_id: int, source: int, log: Log
+) -> None:
     """Copies the source run's ratings and calibration into the run, then
     derives its tournament results and titles. The run's pairs must equal the
     source's, or the copied ratings would not be the matches' ratings.
@@ -549,29 +602,28 @@ def _recompute_tournaments(conn, run_id, source, log):
             )
     progress.advance("copy", 1, "copy")
 
-    on_run = {"conn": conn, "run_id": run_id}
     progress.working_on("tournaments")
-    derive_tournaments(**on_run)
-    derive_community(**on_run)
-    derive_catalogue(**on_run)
-    derive_year_records(**on_run)
-    derive_analysis_counts(**on_run)
-    derive_winchance_seats(**on_run)
+    derive_tournaments(conn=conn, run_id=run_id)
+    derive_community(conn=conn, run_id=run_id)
+    derive_catalogue(conn=conn, run_id=run_id)
+    derive_year_records(conn=conn, run_id=run_id)
+    derive_analysis_counts(conn=conn, run_id=run_id)
+    derive_winchance_seats(conn=conn, run_id=run_id)
     progress.advance("tournaments", 1, "tournaments")
     progress.working_on("titles")
-    derive_tournament_badges(**on_run)
+    derive_tournament_badges(conn=conn, run_id=run_id)
     progress.advance("titles", 1, "titles")
     progress.summary()
 
 
-def _vacuum_run(conn, run_id):
+def _vacuum_run(conn: DictConnection, run_id: int) -> None:
     """Vacuums and analyses the run's partition of each run table, so player pages read its rows from their
     indexes alone, planned with fresh statistics, before the run can be published. Runs outside a transaction."""
     for r in conn.execute(RUN_PARTITIONS, (run_id,)).fetchall():
         conn.execute(sql.SQL("VACUUM (ANALYZE) {}").format(sql.Identifier(r["t"])))
 
 
-def _prewarm_current(conn, ranking_id, log):
+def _prewarm_current(conn: DictConnection, ranking_id: int, log: Log) -> None:
     """Loads the ranking's current run's player pages into the database's memory, which a run's writes evict."""
     row = conn.execute(
         "SELECT run_id, prewarm_player_pages(run_id) AS blocks FROM current_run WHERE ranking_id = %s",
@@ -581,7 +633,7 @@ def _prewarm_current(conn, ranking_id, log):
         log(f"run {row['run_id']}'s player pages prewarmed: {row['blocks']} blocks")
 
 
-def _record_stats(conn, run_id):
+def _record_stats(conn: DictConnection, run_id: int) -> None:
     """Records the run's games, players and pairs, and its first and last games' dates, from its pairs."""
     conn.execute(
         """
@@ -598,17 +650,18 @@ def _record_stats(conn, run_id):
     )
 
 
-def _record_rows(conn, run_id):
+def _record_rows(conn: DictConnection, run_id: int) -> None:
     """Records the run's rows in each run table, their bytes, and what its partitions take on disk with their
     indexes, for admin's sizes."""
     sizes = {
-        p["parent"]: conn.execute(
+        p["parent"]: one_row(
+            conn,
             sql.SQL(
                 "SELECT count(*) AS n, coalesce(sum(pg_column_size(t.*)), 0) AS b, "
                 "pg_total_relation_size(%s::regclass) AS disk FROM {} t"
             ).format(sql.Identifier(p["t"])),
             (p["t"],),
-        ).fetchone()
+        )
         for p in conn.execute(RUN_PARTITIONS, (run_id,)).fetchall()
     }
     conn.execute(
@@ -623,14 +676,14 @@ def _record_rows(conn, run_id):
     )
 
 
-def _finish(conn, run_id, status, at):
+def _finish(conn: DictConnection, run_id: int, status: str, at: datetime) -> None:
     conn.execute(
         "UPDATE rating_runs SET status = %s, finished_at = %s WHERE run_id = %s",
         (status, at, run_id),
     )
 
 
-def _publish(conn, run_id, at):
+def _publish(conn: DictConnection, run_id: int, at: datetime) -> None:
     conn.execute(
         "INSERT INTO current_run (ranking_id, run_id) "
         "SELECT ranking_id, run_id FROM rating_runs WHERE run_id = %s "
@@ -642,13 +695,14 @@ def _publish(conn, run_id, at):
     )
 
 
-def engine_version():
+def engine_version() -> str:
     """Returns the engine's version from engine/pyproject.toml; a new version is a change that moves ratings."""
     with open(Path(__file__).parents[2] / "pyproject.toml", "rb") as f:
-        return tomllib.load(f)["project"]["version"]
+        version: str = tomllib.load(f)["project"]["version"]
+    return version
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> None:
     """Runs the engine from the command line. Needs RATINGS_DATABASE_URL."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(

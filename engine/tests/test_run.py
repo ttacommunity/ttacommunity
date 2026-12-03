@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import psycopg
 import pytest
-from builders import golden_season, match_adder
+from builders import golden_facts, golden_season, match_adder, results_series
 
 from tta_ratings_engine import run as runner
 from tta_ratings_engine.data.db import connect
@@ -32,7 +32,9 @@ def boom(**_):
     raise RuntimeError("boom")
 
 
-def season(add_match):
+def season(conn, add_match):
+    """Loads the series a run scores and a short season of games in the rated series."""
+    results_series(conn)
     for month in (11, 12):
         add_match(
             ("Ann", 10),
@@ -129,8 +131,10 @@ def made(module_conn, module_db_url):
     a tournaments-only run of the full one; and another, published, after a ruling is recorded. With each full
     run's log lines."""
     conn = module_conn
+    results_series(conn)
     add = match_adder(conn)
     golden_season(add)
+    golden_facts(conn, add)
     add(("Ann", -5), ("Zed", -5), day=date(2022, 5, 1), state="never_played")
     lines: dict[str, list[str]] = {"full": [], "parallel": []}
     # The first time asked is the start; every later one is TOOK after it.
@@ -162,13 +166,8 @@ def test_a_run_writes_every_result_and_completes(module_conn, made):
         (m, f) for m in MODEL_TYPES for f in FORMATS
     }
     assert count(conn, "standard_calibration", made.full) == 3 * len(FORMATS)
-    # The golden season has no community leaderboard, so only its tables stay empty.
     tables = runner.COPIED_TABLES + runner.RECOMPUTED_TABLES
-    assert {t for t in tables if count(conn, t, made.full) == 0} == {
-        "community_event_points",
-        "community_edition_points",
-        "community_rankings",
-    }
+    assert {t for t in tables if count(conn, t, made.full) == 0} == set()
 
 
 def stable(value):
@@ -205,7 +204,8 @@ def test_the_results_match_the_engine_versions_golden_hash(module_conn, made):
         "ratings": results_hash(module_conn, made.full, RATINGS_TABLES),
         "derived": results_hash(module_conn, made.full, DERIVED_TABLES),
     }
-    want = json.loads(GOLDEN.read_text()).get(version)
+    recorded = json.loads(GOLDEN.read_text()).get(version) or {}
+    want = {part: recorded.get(part) for part in got}
     assert got == want, (
         f"engine {version}'s results hash to {json.dumps(got)}, not {json.dumps(want)}. If this change is meant "
         "to move results, bump the version in engine/pyproject.toml and add "
@@ -255,11 +255,12 @@ def run_stats(conn, run_id):
 
 
 def test_a_run_records_the_games_players_and_dates_it_rated(module_conn, made):
-    # 7 months of 5 rated games; the Royal League's own games and the game never played are not rated.
+    # 7 months of 5 rated games and one not eligible for ratings, whose pair is kept; the result series' own
+    # games and the game never played are not rated.
     assert run_stats(module_conn, made.full) == {
-        "games": 35,
+        "games": 36,
         "players": 6,
-        "pairs": 84,
+        "pairs": 85,
         "first_game": "2021-10-02",
         "last_game": "2022-04-20",
     }
@@ -420,7 +421,7 @@ def failed(module_database):
     """A run whose titles step failed, on its own database, with the error it raised."""
     url = module_database()
     conn = connect(url)
-    season(match_adder(conn))
+    season(conn, match_adder(conn))
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(runner, "derive_tournament_badges", boom)
         with pytest.raises(RuntimeError) as raised:
@@ -464,7 +465,7 @@ def test_a_failed_run_records_the_rows_it_left(failed):
 @pytest.fixture(scope="module")
 def seeded(module_database):
     conn = connect(module_database())
-    season(match_adder(conn))
+    season(conn, match_adder(conn))
     yield conn
     conn.close()
 
@@ -549,7 +550,7 @@ INPUTS = [
 
 
 def test_every_kind_of_input_changes_the_fingerprint(conn, add_match):
-    season(add_match)
+    season(conn, add_match)
     add_match(("Eve", 10), ("Fay", 5), placed="other")
     ranking = conn.execute("SELECT community_ranking() AS id").fetchone()["id"]
     before = runner.input_fingerprint(conn, ranking)
@@ -574,7 +575,7 @@ def prewarmed(lines):
 
 
 def test_a_run_is_current_only_when_asked_and_then_prewarms_its_pages(conn, add_match):
-    season(add_match)
+    season(conn, add_match)
     first, second = [], []
 
     run(conn, "v1", formats=[2], log=first.append)
@@ -590,7 +591,7 @@ def test_a_run_is_current_only_when_asked_and_then_prewarms_its_pages(conn, add_
 
 
 def test_the_command_runs_what_it_is_asked_at_the_version_in_pyproject(monkeypatch, db_url, conn, add_match):  # fmt: skip
-    season(add_match)
+    season(conn, add_match)
     monkeypatch.setenv("RATINGS_DATABASE_URL", db_url)
     monkeypatch.setenv("ENGINE_VERSION", "set-by-hand")
     lines = []
@@ -610,7 +611,7 @@ def test_the_command_runs_what_it_is_asked_at_the_version_in_pyproject(monkeypat
 
 
 def test_a_tournaments_only_run_refuses_changed_matches(conn, add_match):
-    season(add_match)
+    season(conn, add_match)
     full = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
     add_match(("Ann", 10), ("Cat", 5), day=date(2022, 3, 1), tournament="Cup")
 
@@ -626,7 +627,7 @@ def test_a_tournaments_only_run_refuses_changed_matches(conn, add_match):
 
 
 def test_a_failed_task_fails_a_parallel_run(conn, db_url, add_match, monkeypatch):
-    season(add_match)
+    season(conn, add_match)
     real = runner._tasks
     monkeypatch.setattr(
         runner, "_tasks", lambda formats: real(formats) + [("no-such-task", 2, None)]
@@ -645,7 +646,7 @@ def test_a_failed_task_fails_a_parallel_run(conn, db_url, add_match, monkeypatch
     reason="Windows ends a process on SIGTERM; the engine runs on Linux",
 )
 def test_a_stopped_run_is_marked_failed_and_says_so(conn, db_url, add_match):
-    season(add_match)
+    season(conn, add_match)
     previous = signal.getsignal(signal.SIGTERM)
     runner.stop_on_sigterm()
 
@@ -692,7 +693,7 @@ def add_ranking(conn, slug, *tournaments):
 
 
 def test_a_run_rates_the_ranking_it_names_and_publishes_it_alone(conn, add_match):
-    season(add_match)
+    season(conn, add_match)
     community = run(conn, "v1", formats=[2], log=lambda _: None, make_current=True)
     for month in (3, 4):
         add_match(("Eve", 10), ("Fay", 5), day=date(2022, month, 1), placed="blitz_cup")
@@ -759,6 +760,7 @@ def rank_correlation(xs, ys):
 def test_ratings_converge_on_true_strength(
     conn, add_match, seed, months, games, min_correlation, max_rd
 ):
+    results_series(conn)
     strength = league(add_match, seed, players=24, months=months, games=games)
 
     run_id = run(conn, "v-sweep", formats=[2], log=lambda _: None)

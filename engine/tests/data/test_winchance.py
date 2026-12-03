@@ -8,10 +8,14 @@ from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.data.winchance import (
     MODELS,
+    FormFacts,
     choose_exponents,
+    compute_player_forms,
+    derive_winchance_form,
     derive_winchance_seats,
     fit_winchance_exponents,
     seat_offsets,
+    winchance_form,
 )
 
 LN2 = math.log(2)
@@ -110,13 +114,13 @@ def test_a_run_records_each_formats_seat_offsets(counted):
     assert (got[3], got[4]) == ([0.0] * 3, [0.0] * 4)
 
 
-def rate_before(conn, run_id, name, day):
-    """Gives name a 3-player rating, in every fitted model, from before day."""
+def rate_before(conn, run_id, name, day, players=3, rating=1500):
+    """Gives name a rating in the players-player format, in every fitted model, from before day."""
     for model in MODELS:
         conn.execute(
             "INSERT INTO rating_history (run_id, model_type, player_count, period_date, rating, rd, c_rating, "
-            "player_id) SELECT %s, %s, 3, %s, 1500, 80, 1340, player_id FROM players WHERE name = %s",
-            (run_id, model, day, name),
+            "player_id) SELECT %s, %s, %s, %s, %s, 80, 1340, player_id FROM players WHERE name = %s",
+            (run_id, model, players, day, rating, name),
         )
 
 
@@ -155,8 +159,6 @@ def test_the_fit_reads_only_the_last_two_years_of_fully_rated_untied_games(
 
 
 def test_compute_player_forms_decays_with_60_day_half_life():
-    from tta_ratings_engine.data.winchance import compute_player_forms
-
     d0 = date(2026, 1, 1)
     d60 = date(2026, 3, 2)  # 60 days later
     # Equal-rated players (mu=0, phi=0.3): expected=0.5, player 1 wins (+0.5 residual).
@@ -168,3 +170,57 @@ def test_compute_player_forms_decays_with_60_day_half_life():
     assert final[1][0] == pytest.approx(0.25, rel=1e-6)
     assert final[1][1] == pytest.approx(0.5, rel=1e-6)
     assert final[2][0] == pytest.approx(-0.25, rel=1e-6)
+
+
+def pair_row(game_id, player_a, player_b, ra=1500, rb=1500):
+    """A pair player_a won on 1 January 2026, as the form step reads it, with each player's rating before it."""
+    return {"date": date(2026, 1, 1), "game_id": game_id, "player_a": player_a, "player_b": player_b,
+            "outcome_a": 1.0, "ra": ra, "rda": 80, "rb": rb, "rdb": 80}  # fmt: skip
+
+
+def test_form_leaves_out_a_pair_with_a_player_not_yet_rated():
+    facts = FormFacts(
+        pair_rows=[pair_row(1, 1, 2), pair_row(2, 1, 3, rb=None)],
+        seat_rows=[],
+        offsets=[0.0, 0.0],
+        exponents=[1.0],
+    )
+
+    forms, params = winchance_form(facts, 2, date(2026, 1, 1))
+
+    # Equally rated, player 1 was expected half a win of the one pair that counts.
+    assert {p: s for p, (s, _) in forms.items()} == pytest.approx({1: 0.5, 2: -0.5})
+    assert {p: w for p, (_, w) in forms.items()} == {1: 1.0, 2: 1.0}
+    # Too few games to fit: form changes no chance.
+    assert params == (0.0, 10.0)
+
+
+def form_sums(conn, run_id):
+    rows = conn.execute(
+        "SELECT f.model_type, f.player_count, p.name, f.form_sum FROM player_winchance_form f "
+        "JOIN players p USING (player_id) WHERE f.run_id = %s",
+        (run_id,),
+    ).fetchall()
+    return {(r["model_type"], r["player_count"], r["name"]): r["form_sum"] for r in rows}  # fmt: skip
+
+
+def test_the_form_reads_a_formats_eligible_pairs_with_the_ratings_from_before_each_game(
+    conn, add_match, run_id
+):
+    day = date(2025, 6, 1)
+    add_match(("Ann", 9), ("Bob", 2), day=day)
+    add_match(("Cat", 9), ("Dan", 2), day=day, eligible=False)
+    add_match(("Ann", 9), ("Bob", 2), ("Eve", 1), day=day)
+    for name in ("Ann", "Bob", "Cat", "Dan", "Eve"):
+        rate_before(conn, run_id, name, date(2025, 5, 1), players=2)
+    # Neither is Ann's two-player rating before the game: one is from the game's own day, one another format's.
+    rate_before(conn, run_id, "Ann", day, players=2, rating=1900)
+    rate_before(conn, run_id, "Ann", date(2025, 5, 15), players=3, rating=1900)
+    expand_pairwise(conn, run_id)
+
+    derive_winchance_form(conn=conn, run_id=run_id)
+
+    # Rated equal before their game, Ann was expected half a win and took one. Cat and Dan's game is not
+    # eligible, and the three-player game is another format's, where only Ann is rated.
+    want = {(m, 2, name): s for m in MODELS for name, s in (("Ann", 0.5), ("Bob", -0.5))}  # fmt: skip
+    assert form_sums(conn, run_id) == pytest.approx(want)

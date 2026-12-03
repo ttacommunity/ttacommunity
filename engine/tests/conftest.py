@@ -2,10 +2,12 @@
 
 import os
 import secrets
+import subprocess
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import builders
 import psycopg
 import pytest
 from builders import match_adder, new_run
@@ -13,13 +15,26 @@ from psycopg import conninfo, sql
 
 from tta_ratings_engine.data.db import connect
 
-MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations" / "ratings"
+BACKEND = Path(__file__).resolve().parents[2] / "backend"
 
 
-def up_sql(path):
-    """Returns the goose Up section of a migration file."""
-    text = path.read_text(encoding="utf-8")
-    return text.split("-- +goose Up", 1)[1].split("-- +goose Down", 1)[0]
+def migrate(url):
+    """Applies the ratings migrations to the database at url with goose, through the load job as production does."""
+    try:
+        done = subprocess.run(
+            ["go", "run", "./cmd/load", "migrate"],
+            cwd=BACKEND,
+            env={**os.environ, "RATINGS_DATABASE_URL": url},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        pytest.fail(
+            "go is not on PATH: the engine tests apply the migrations with the load job"
+        )
+    if done.returncode != 0:
+        pytest.fail(f"applying the ratings migrations failed:\n{done.stderr}")
 
 
 def server_url():
@@ -68,37 +83,7 @@ def template_db():
     name = "engine_template_" + secrets.token_hex(6)
     create_database(name)
     try:
-        files = sorted(MIGRATIONS.glob("*.sql"))
-        assert files, f"no migrations in {MIGRATIONS}"
-        with psycopg.connect(url_for(name)) as c:
-            for f in files:
-                c.execute(up_sql(f))
-            # The series the engine derives, with the settings the load job gives them when first seen.
-            c.execute(
-                "INSERT INTO series (slug, name, top_divisions, results_rules, podium_source) VALUES "
-                "('international', 'International', '{Grandmaster,Diamond}', 'international', 'top_divisions'), "
-                "('intermezzo', 'Intermezzo', '{Grandmaster,Diamond}', 'intermezzo', 'top_divisions'), "
-                "('royal_league', 'Royal League', '{Emperor}', 'royal_league', 'top_divisions'), "
-                "('worlds', 'World Championship', '{Final}', 'worlds', 'recorded')"
-            )
-            c.execute(
-                "UPDATE series SET divisions = '{Grandmaster,Diamond,Master,Platinum,Gold,Silver,Bronze,Wood}', "
-                "division_tiers = '{1,1,2,3,4,5,6,7}', super_gm = true, record_min_games = 6 "
-                "WHERE slug IN ('international', 'intermezzo')"
-            )
-            c.execute(
-                "UPDATE series SET divisions = '{Emperor,King,Prince,Duke,Marquess,Count,Viscount,Baron,Knight}', "
-                "division_tiers = '{1,2,3,4,5,6,7,7,7}', super_gm = true, record_min_games = 5 "
-                "WHERE slug = 'royal_league'"
-            )
-            c.execute(
-                "INSERT INTO settings (series_id, points_2p, points_3p, points_4p) "
-                "SELECT series_id, p2, p3, p4 FROM series JOIN (VALUES "
-                "('international', NULL, '{5,2,0}'::float8[], '{6,3,1,0}'::float8[]), "
-                "('intermezzo', NULL, '{5,2,0}', NULL), "
-                "('royal_league', '{2,0}'::float8[], NULL, NULL), "
-                "('worlds', '{4,0}', '{5,2,0}', '{6,3,1,0}')) AS v(slug, p2, p3, p4) USING (slug)"
-            )
+        migrate(url_for(name))
         yield name
     finally:
         drop_database(name)
@@ -241,26 +226,5 @@ def place(conn):
 
 @pytest.fixture
 def move_last_game(conn):
-    """Returns a function that moves the newest game into a group of series slug's stage (that stage of that
-    tournament label, where named, else its only one), creating the group, and optionally sets CGE's finish date."""
-
-    def move(slug, group="", label=None, stage=None, cge_finished=None):
-        conn.execute(
-            "WITH st AS (SELECT x.stage_id FROM stages x JOIN tournaments s USING (tournament_id) "
-            "JOIN series t USING (series_id) WHERE t.slug = %(slug)s AND (%(label)s::text IS NULL OR s.label = %(label)s) "
-            "AND (%(stage)s::text IS NULL OR x.label = %(stage)s)), "
-            "gr AS (INSERT INTO groups (stage_id, name) SELECT stage_id, %(group)s FROM st "
-            "ON CONFLICT (stage_id, name, cge_tournament, cge_stage_number, cge_group) DO UPDATE SET name = excluded.name "
-            "RETURNING group_id) "
-            "UPDATE games SET group_id = (SELECT group_id FROM gr), cge_finished = coalesce(%(finished)s, cge_finished) "
-            "WHERE game_id = (SELECT max(game_id) FROM games)",
-            {
-                "slug": slug,
-                "group": group,
-                "label": label,
-                "stage": stage,
-                "finished": cge_finished,
-            },
-        )
-
-    return move
+    """move_last_game on the test's own database."""
+    return lambda slug, group="", **where: builders.move_last_game(conn, slug, group, **where)  # fmt: skip

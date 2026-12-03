@@ -20,8 +20,6 @@ Implements the official badge award rules:
 from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
-from dateutil.relativedelta import relativedelta
-
 from tta_ratings_engine.data.db import DictConnection, require_running
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.seats import players_of
@@ -88,6 +86,14 @@ def world_champions(conn, run_id) -> list[tuple[Player, int]]:
     return [(p, yr) for p, yr, pl in world_podiums(conn, run_id) if pl == 1]
 
 
+def a_year_before(day: date) -> date:
+    """Returns the same day of the year before; 29 February gives the 28th."""
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, day=28)
+
+
 class Leagues(NamedTuple):
     """The league settings titles read: each (series, division)'s tier, 1 the highest, and the top divisions whose
     win makes a Super GM, by series."""
@@ -142,7 +148,7 @@ def derive_tournament_badges(*, conn: DictConnection, run_id: int) -> dict[Playe
         if not max_row or not max_row["max_date"]:
             return {}
         max_date = date.fromisoformat(max_row["max_date"])
-        cutoff_date = (max_date - relativedelta(years=1)).strftime("%Y-%m-%d")
+        cutoff_date = a_year_before(max_date).strftime("%Y-%m-%d")
 
         # All played games, with the series, division and season the run recorded
         rows = conn.execute(
@@ -428,7 +434,8 @@ def _super_gm(records, cutoff_date, super_gm):
     """Returns the Super GM wins in the records: each player's latest within the
     active window, and their latest ever, with its year and badge reason.
     """
-    active, career = {}, {}
+    active: dict[Player, dict[str, Any]] = {}
+    career: dict[Player, dict[str, Any]] = {}
     for r in records:
         if not _is_super_gm_win(r, super_gm):
             continue

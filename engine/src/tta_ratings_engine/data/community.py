@@ -10,9 +10,10 @@ stage, a cup's round, the Eiffel Tower's floor.
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, TypedDict
 
 from tta_ratings_engine.data.db import DictConnection, require_running
 from tta_ratings_engine.data.players import Player
@@ -30,8 +31,32 @@ class CommunityCodeMissing(Exception):
 ROUNDS = {256: "R256", 128: "R128", 64: "R64", 32: "R32", 16: "QF", 8: "SF", 4: "Final"}
 FLOORS = {"The Top", "The Elevator", "2nd Floor", "The Stairs"}
 
+# What each (group, place) of a tournament earns, and every tournament's tables by (tournament, from_edition).
+PointsTable = dict[tuple[str, int], int]
+PointsTables = Mapping[tuple[str, int], PointsTable]
+# A (year, quarter), and an event: a player's points under an event code.
+Quarter = tuple[int, int]
+Event = tuple[Player, str]
+# A season's event points row: run_id, tournament, season, player, points.
+EventRow = tuple[int, str, str, Player, int]
 
-def table_for(points, tournament, edition):
+
+class LadderRule(TypedDict):
+    """How a ladder's rounds score from an edition on (community_ladders)."""
+
+    ratio: float
+    half_steps_from: int | None
+    shares: list[float]
+
+
+# A ladder game: its group and each (player, place). A round: its label, the day it finished, its games (None
+# when it cannot be scored) and its year. A ladder: its rules by from_edition, its rounds a year, its rounds.
+LadderGame = tuple[str, list[tuple[Player, int]]]
+LadderRound = tuple[str, date, list[LadderGame] | None, int]
+Ladder = tuple[dict[int, LadderRule], int, list[LadderRound]]
+
+
+def table_for(points: PointsTables, tournament: str, edition: int) -> PointsTable:
     """Returns a tournament's points table for an edition: the latest from or before it, else the earliest.
 
     points maps (tournament, from_edition) to {(group, place): points}.
@@ -43,12 +68,16 @@ def table_for(points, tournament, edition):
     return points[(tournament, before[-1] if before else editions[0])]
 
 
-def place_points(table, group, place, upper=False):
-    """Returns what a place in a group earns.
+def place_points(
+    table: PointsTable, group: str | None, place: int, upper: bool = False
+) -> int:
+    """Returns what a place in a group earns; nothing in a group with no name (an odd cup stage).
 
     A player leaving from an Upper group takes the group's "0" row where it
     has one; a place the table does not list takes the next place it does.
     """
+    if group is None:
+        return 0
     listed = sorted(p for g, p in table if g == group)
     if upper and 0 in listed:
         return table[(group, 0)]
@@ -56,17 +85,17 @@ def place_points(table, group, place, upper=False):
     return 0 if nxt is None else table[(group, nxt)]
 
 
-def division(group):
+def division(group: str) -> str:
     """Returns a league group's division: its name without a group number ("Bronze 12" is Bronze)."""
     return re.sub(r"\s+\d+$", "", group)
 
 
-def round_name(players):
+def round_name(players: int) -> str | None:
     """Returns a cup round's name by how many players its stage holds, or None for an odd stage."""
     return ROUNDS.get(players)
 
 
-def wimbledon_round(stage, stages):
+def wimbledon_round(stage: int, stages: Iterable[int]) -> str:
     """Returns a Wimbledon stage's round: the last is the Final, the one before the SF, the rest R and their number."""
     last = sorted(stages)
     if stage == last[-1]:
@@ -76,7 +105,7 @@ def wimbledon_round(stage, stages):
     return f"R{stage}"
 
 
-def eiffel_floor(group):
+def eiffel_floor(group: str) -> str:
     """Returns an Eiffel Tower group's floor in the points table: its own name, or Other for the lower floors."""
     return group if group in FLOORS else "Other"
 
@@ -90,12 +119,12 @@ SHEET_EDITIONS = {
 }
 
 
-def event_code(code, season):
+def event_code(code: str, season: str) -> str:
     """Returns the organisers' code for a season from its series' code: ic_{} gives ic_30, wrld stays wrld."""
     return code.format(int(season)) if "{" in code else code
 
 
-def code_of(codes, slug):
+def code_of(codes: Mapping[str, str], slug: str) -> str:
     """Returns slug's code from series_codes, or raises CommunityCodeMissing naming it."""
     if slug not in codes:
         raise CommunityCodeMissing(
@@ -104,7 +133,7 @@ def code_of(codes, slug):
     return codes[slug]
 
 
-def series_codes(conn):
+def series_codes(conn: DictConnection) -> dict[str, str]:
     """Returns each series' code in the organisers' sheet, by slug, for those that have one."""
     return {
         r["slug"]: r["community_code"]
@@ -114,7 +143,7 @@ def series_codes(conn):
     }
 
 
-def editions(first, latest):
+def editions(first: Quarter, latest: date) -> dict[str, set[Quarter]]:
     """Returns {edition: set of (year, quarter)}: every calendar year from the first event's to the latest
     game's, and the four quarters to each quarter that is over, from the first event's quarter on."""
     got = {
@@ -131,7 +160,7 @@ def editions(first, latest):
     return got
 
 
-def best_eight(events):
+def best_eight(events: Mapping[str, float]) -> tuple[float, int]:
     """Returns a player's total, their eight best events' points, and how many events scored."""
     scores = sorted(events.values(), reverse=True)
     return sum(scores[:8]), sum(1 for x in scores if x > 0)
@@ -156,35 +185,34 @@ COLUMNS = [
 ]
 
 
-def sheet_column(code):
+def sheet_column(code: str) -> tuple[int, int, str]:
     """Returns where an event's column sits in the organisers' sheet: kind, then season."""
     kind, _, season = code.partition("_")
     place = COLUMNS.index(kind) if kind in COLUMNS else len(COLUMNS)
     return (place, int(season) if season.isdigit() else 0, code)
 
 
-def counted(events):
+def counted(events: Mapping[str, float]) -> set[str]:
     """Returns the codes of a player's eight best events, ties going to the sheet's earlier column."""
     return set(sorted(events, key=lambda c: (-events[c], sheet_column(c)))[:8])
 
 
-def ranked(totals):
+def ranked(totals: Mapping[Player, float]) -> list[tuple[int, Player]]:
     """Returns [(rank, player)] by total, highest first; equal totals share a rank."""
     order = sorted(totals, key=lambda p: (-totals[p], p.name.lower()))
-    got = []
+    got: list[tuple[int, Player]] = []
     for i, p in enumerate(order, start=1):
         got.append((got[-1][0] if got and totals[p] == totals[got[-1][1]] else i, p))
     return got
 
 
-def rungs(groups):
+def rungs(groups: Sequence[str]) -> dict[str, int]:
     """Returns {group: rung}: the top tier (a group without a number) first, then element numbers from the highest.
 
     Every group of one element shares its rung.
     """
-    numbered = {
-        g: int(re.match(r"-?\d+", g).group(0)) for g in groups if re.match(r"-?\d+", g)
-    }
+    numbers = {g: re.match(r"-?\d+", g) for g in groups}
+    numbered = {g: int(m.group(0)) for g, m in numbers.items() if m}
     top = [g for g in groups if g not in numbered]
     order = sorted(set(numbered.values()), reverse=True)
     got = {g: 1 for g in top}
@@ -193,21 +221,21 @@ def rungs(groups):
     return got
 
 
-def rung_value(rung, rule):
+def rung_value(rung: int, rule: LadderRule) -> float:
     """Returns what a rung's winner earns before rounding: 1000 × ratio^steps, half a step a rung after half_steps_from."""
     half = rule["half_steps_from"]
     steps = rung - 1 if not half or rung <= half else half - 1 + (rung - half) / 2
     return 1000 * rule["ratio"] ** steps
 
 
-def round_points(games, rule):
+def round_points(games: Sequence[LadderGame], rule: LadderRule) -> dict[Player, int]:
     """Returns {player: points} for one ladder round: games are (group, [(player, place)]).
 
     Each place earns its share of the rung's value, rounded; tied players average their places' unrounded shares.
     """
     rung = rungs([g for g, _ in games])
     shares = rule["shares"]
-    got = {}
+    got: dict[Player, int] = {}
     for group, seats in games:
         value = rung_value(rung[group], rule)
         for player, place in seats:
@@ -224,7 +252,9 @@ def round_points(games, rule):
     return got
 
 
-def scored(kind, lines, table):
+def scored(
+    kind: str, lines: Sequence[dict[str, Any]], table: PointsTable
+) -> dict[Player, int]:
     """Returns {player: points} for one season's lines (stage, group, place, player, and points for floors), by its
     kind, from table's points by (group, place)."""
     if kind == "league":
@@ -232,7 +262,7 @@ def scored(kind, lines, table):
             ln["player"]: place_points(table, division(ln["group"]), ln["place"])
             for ln in lines
         }
-    last = {}
+    last: dict[Player, dict[str, Any]] = {}
     for ln in sorted(lines, key=lambda ln: ln["stage"]):
         last[ln["player"]] = ln
     if kind == "worlds":
@@ -243,7 +273,7 @@ def scored(kind, lines, table):
             for n, ln in last.items()
         }
     if kind == "rounds":
-        players = Counter()
+        players: Counter[int] = Counter()
         for ln in lines:
             players[ln["stage"]] += 1
         return {
@@ -274,22 +304,20 @@ class Facts:
     date; each season's recorded quarter and its last game's date; the ladders' rules and rounds (_ladder_rounds);
     and the organisers' sheet points by edition."""
 
-    points: dict[tuple[str, Any], dict[tuple[str, Any], Any]] = field(
-        default_factory=dict
-    )
-    seasons: list[dict] = field(default_factory=list)
+    points: PointsTables = field(default_factory=dict)
+    seasons: list[dict[str, Any]] = field(default_factory=list)
     codes: dict[str, str] = field(default_factory=dict)
     latest: date | None = None
-    quarters: dict[tuple, tuple] = field(default_factory=dict)
-    finished: dict[tuple, date] = field(default_factory=dict)
-    ladders: dict[str, tuple] = field(default_factory=dict)
-    sheet: dict[str, dict] = field(default_factory=dict)
+    quarters: dict[tuple[str, str], Quarter] = field(default_factory=dict)
+    finished: dict[tuple[str, str], date] = field(default_factory=dict)
+    ladders: dict[str, Ladder] = field(default_factory=dict)
+    sheet: dict[str, dict[Event, float]] = field(default_factory=dict)
 
 
 def _load_facts(conn: DictConnection, run_id: int) -> Facts:
     """Reads everything derive_community reads (Facts); run_id's own standings stand in for a league season CGE's
     tables lack."""
-    points: defaultdict[tuple[str, Any], dict[tuple[str, Any], Any]] = defaultdict(dict)
+    points: defaultdict[tuple[str, int], PointsTable] = defaultdict(dict)
     for r in conn.execute(
         "SELECT tournament, from_edition, group_name, place, points FROM community_points"
     ):
@@ -361,7 +389,9 @@ def _load_facts(conn: DictConnection, run_id: int) -> Facts:
     )  # fmt: skip
 
 
-def community_points(facts: Facts, run_id: int) -> tuple[list, list, list]:
+def community_points(
+    facts: Facts, run_id: int
+) -> tuple[list[EventRow], list[tuple], list[tuple]]:
     """Returns the rows the facts give run_id: each season's event points, then each edition's points (each
     player's events in it, their best eight counted) and its ranking. Reads nothing else.
 
@@ -369,7 +399,7 @@ def community_points(facts: Facts, run_id: int) -> tuple[list, list, list]:
     CommunitySeasonUndated for a season with nothing to date it by, and CommunityCodeMissing for a series without
     its sheet code.
     """
-    rows = []
+    rows: list[EventRow] = []
     for s in facts.seasons:
         if not s["lines"]:
             continue
@@ -435,16 +465,20 @@ def derive_community(*, conn: DictConnection, run_id: int) -> None:
             )
 
 
-def _quarter_events(rows, codes, quarters, finished):
+def _quarter_events(
+    rows: Iterable[EventRow],
+    codes: Mapping[str, str],
+    quarters: Mapping[tuple[str, str], Quarter],
+    finished: Mapping[tuple[str, str], date],
+) -> dict[Quarter, dict[Event, int]]:
     """Returns each quarter's event points, {(year, quarter): {(player, event code): points}}, from the seasons'
     event point rows, their recorded quarters and their last games' dates.
 
     A season counts in its recorded quarter, else the one it finished in.
     """
-    events = defaultdict(dict)  # (year, quarter) -> {(player, code): points}
-    chosen = defaultdict(
-        dict
-    )  # (year, quarter) -> {(player, code): the season's finish and label}
+    events: defaultdict[Quarter, dict[Event, int]] = defaultdict(dict)
+    # Each event's season: its finish and label.
+    chosen: defaultdict[Quarter, dict[Event, tuple[date, str]]] = defaultdict(dict)
     for _, slug, season, player, pts in rows:
         q = quarters.get((slug, season))
         if q is None and finished.get((slug, season)):
@@ -461,9 +495,9 @@ def _quarter_events(rows, codes, quarters, finished):
     return events
 
 
-def _sheet_scores(conn):
+def _sheet_scores(conn: DictConnection) -> dict[str, dict[Event, float]]:
     """Returns the organisers' sheet points by edition, {edition: {(player, event code): score}}."""
-    sheet = defaultdict(dict)
+    sheet: defaultdict[str, dict[Event, float]] = defaultdict(dict)
     for r in conn.execute(
         "SELECT c.edition, c.player_id, p.name, c.event, c.score FROM community_scores c JOIN players p USING (player_id)"
     ):
@@ -473,11 +507,21 @@ def _sheet_scores(conn):
     return sheet
 
 
-def _edition_rows(run_id, edition, in_it, events, ladders, points, codes, sheet):
+def _edition_rows(
+    run_id: int,
+    edition: str,
+    in_it: set[Quarter],
+    events: Mapping[Quarter, dict[Event, int]],
+    ladders: Mapping[str, Ladder],
+    points: PointsTables,
+    codes: Mapping[str, str],
+    sheet: Mapping[str, dict[Event, float]],
+) -> tuple[list[tuple], list[tuple]]:
     """Returns one edition's event point rows and ranking rows; in_it are its quarters."""
-    point_rows = []
-    scored = defaultdict(dict)
-    sources = {}
+    point_rows: list[tuple] = []
+    scored: defaultdict[Player, dict[str, float]] = defaultdict(dict)
+    sources: dict[Event, str] = {}
+    pts: float
     for q in in_it:
         for (player, code), pts in events.get(q, {}).items():
             scored[player][code] = pts
@@ -492,7 +536,8 @@ def _edition_rows(run_id, edition, in_it, events, ladders, points, codes, sheet)
         if code not in computed:
             scored[player][code] = pts
             sources[(player, code)] = "sheet"
-    totals, counts = {}, {}
+    totals: dict[Player, float] = {}
+    counts: dict[Player, int] = {}
     for player, evs in scored.items():
         totals[player], counts[player] = best_eight(evs)
         best = counted(evs)
@@ -514,8 +559,8 @@ def _edition_rows(run_id, edition, in_it, events, ladders, points, codes, sheet)
     return point_rows, rank_rows
 
 
-def _ladder_rounds(conn):
-    """Returns each ladder's rule and rounds: {slug: (rules by from_edition, [(round, finished, games or None, year)])}.
+def _ladder_rounds(conn: DictConnection) -> dict[str, Ladder]:
+    """Returns each ladder's rules, rounds a year and rounds (Ladder), by slug.
 
     A round's year is the one the organisers recorded for it (community_quarters), else the year it finished.
 
@@ -523,7 +568,7 @@ def _ladder_rounds(conn):
     games are (group, [(player, score)]) of the round's played games, or None
     when any lacks a group name, so the round cannot be scored.
     """
-    rules = defaultdict(dict)
+    rules: defaultdict[str, dict[int, LadderRule]] = defaultdict(dict)
     for r in conn.execute(
         "SELECT tournament, from_edition, ratio, half_steps_from, shares FROM community_ladders"
     ):
@@ -538,7 +583,7 @@ def _ladder_rounds(conn):
             "SELECT DISTINCT ON (tournament) tournament, rounds FROM community_ladders ORDER BY tournament, from_edition DESC"
         )
     }
-    got = {}
+    got: dict[str, Ladder] = {}
     for slug in rules:
         years = {
             r["season"]: r["year"]
@@ -547,8 +592,8 @@ def _ladder_rounds(conn):
                 (slug,),
             )
         }
-        rounds = defaultdict(list)
-        finished = {}
+        rounds: defaultdict[str, list[LadderGame]] = defaultdict(list)
+        finished: dict[str, date] = {}
         for r in conn.execute(
             """SELECT s.label, coalesce(m.cge_finished, m.date) AS date, m.group_name AS group_label, m.players,
                       m.player_ids, m.places
@@ -557,7 +602,7 @@ def _ladder_rounds(conn):
                WHERE t.slug = %s AND t.in_community_leaderboard AND s.in_community AND m.state = 'played'""",
             (slug,),
         ):
-            seats = list(zip(players_of(r), r["places"]))
+            seats = list(zip(players_of(r), r["places"], strict=True))
             rounds[r["label"]].append((r["group_label"], seats))
             finished[r["label"]] = max(finished.get(r["label"], r["date"]), r["date"])
         got[slug] = (
@@ -578,7 +623,13 @@ def _ladder_rounds(conn):
     return got
 
 
-def _ladder_points(ladders, edition, quarters, points, codes):
+def _ladder_points(
+    ladders: Mapping[str, Ladder],
+    edition: str,
+    quarters: set[Quarter],
+    points: PointsTables,
+    codes: Mapping[str, str],
+) -> dict[Event, int]:
     """Returns {(player, code): points} for each ladder an edition can score, code being its series' (codes).
 
     A calendar year sums its rounds (by their year); a rolling year the latest
@@ -591,21 +642,22 @@ def _ladder_points(ladders, edition, quarters, points, codes):
     end = date(
         last[0] + last[1] // 4, last[1] % 4 * 3 + 1, 1
     )  # the day after the edition
-    got = {}
+    got: dict[Event, int] = {}
     for slug, (rules, size, rounds) in ladders.items():
         done = [r for r in rounds if r[1] < end]
         window = (
             [r for r in done if r[3] == last[0]] if edition.isdigit() else done[-size:]
         )
-        if not window or any(games is None for _, _, games, _ in window):
+        scorable = [games for _, _, games, _ in window if games is not None]
+        if not window or len(scorable) < len(window):
             continue
         year = last[0]
         known = [e for e in rules if e <= year]
         if not known:
             continue  # scored by a rule not recorded: the sheet's points stand
         rule = rules[max(known)]
-        totals = Counter()
-        for _, _, games, _ in window:
+        totals: Counter[Player] = Counter()
+        for games in scorable:
             totals.update(round_points(games, rule))
         table = table_for(points, slug, year)
         for rank, player in ranked({n: t for n, t in totals.items() if t > 0}):

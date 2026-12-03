@@ -22,7 +22,7 @@ def expand_pairwise(conn: DictConnection, run_id: int) -> int:
         return _expand(conn, run_id)
 
 
-def _expand(conn, run_id):
+def _expand(conn: DictConnection, run_id: int) -> int:
     require_running(conn, run_id)
     # Only played games whose tournament is in the run's ranking.
     rows = conn.execute(
@@ -83,7 +83,7 @@ def pairs_of(players, places, cultures, outcomes=None):
     """
     if outcomes is None:
         outcomes = [None] * len(players)
-    seats = list(zip(players, places, cultures, outcomes))
+    seats = list(zip(players, places, cultures, outcomes, strict=True))
     if len(seats) < 2:
         return []
     weight = 1.0 / float(len(seats) - 1)

@@ -7,10 +7,9 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-import psycopg
 from psycopg.types.json import Jsonb
 
-from tta_ratings_engine.data.db import load_pairs, require_running
+from tta_ratings_engine.data.db import DictConnection, load_pairs, require_running
 from tta_ratings_engine.models.glicko2.calculator import (
     MODELS,
     PlayerThresholds,
@@ -362,7 +361,7 @@ def run_walk_forward_evaluation(
     verbose: bool = True,
     models_filter: list[str] | None = None,
     *,
-    conn: psycopg.Connection,
+    conn: DictConnection,
     run_id: int,
     on_month: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
@@ -408,7 +407,7 @@ def run_walk_forward_evaluation(
 
 
 def _save(
-    conn: psycopg.Connection,
+    conn: DictConnection,
     run_id: int,
     player_count: int,
     models_filter: list[str] | None,

@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date
 
 import pytest
+from builders import results_series
 
 from tta_ratings_engine.data.badges import derive_tournament_badges
 from tta_ratings_engine.data.players import Player
@@ -775,6 +776,18 @@ def test_official_placements_replace_the_derived_podium_on_the_board():
     assert standings(r, 30) == [("ann", 1, 5.0), ("bob", 2, 2.0), ("cat", 3, 0.0)]
 
 
+def test_official_placements_without_points_count_their_medals_and_no_points():
+    r = results(
+        official=placements("intermezzo", 30, "Grandmaster", "ann", "bob", "cat")
+    )
+
+    assert board(r, "intermezzo") == {
+        "ann": (1, 0, 0, 0.0),
+        "bob": (0, 1, 0, 0.0),
+        "cat": (0, 0, 1, 0.0),
+    }
+
+
 def test_royal_league_boards_score_medals_and_order_by_first_medal():
     r = results(
         official=[
@@ -1120,6 +1133,7 @@ def of_series(slug):
 
 
 def test_series_rules_reads_each_series_settings(conn):
+    results_series(conn)
     conn.execute(f"UPDATE settings SET points_3p = '{{9,1,0}}' WHERE series_id = {of_series('international')}")  # fmt: skip
     conn.execute("UPDATE series SET top_divisions = '{Gold}', record_min_games = 7 WHERE slug = 'international'")  # fmt: skip
     conn.execute(f"UPDATE settings SET points_2p = '{{1,0}}' WHERE series_id = {of_series('worlds')}")  # fmt: skip
@@ -1139,6 +1153,7 @@ def test_series_rules_reads_each_series_settings(conn):
 
 
 def test_a_series_without_a_settings_row_has_no_points(conn):
+    results_series(conn)
     conn.execute(f"DELETE FROM settings WHERE series_id = {of_series('intermezzo')}")
 
     with pytest.raises(SeriesRulesMissing, match="intermezzo has no points"):
@@ -1148,6 +1163,7 @@ def test_a_series_without_a_settings_row_has_no_points(conn):
 @pytest.fixture
 def worlds_game(conn, add_match, move_last_game):
     """Returns a function that adds a game to a World Championship season's stage, its CGE tournament in status."""
+    results_series(conn)
 
     def add(season, stage, cge_season, status, *players):
         cge = 9000 + season
@@ -1193,6 +1209,7 @@ def test_worlds_finals_gives_only_a_finished_championships_last_stage(
 
 
 def test_game_lines_gives_each_seat_its_game_points(conn, add_match):
+    results_series(conn)
     conn.execute(f"UPDATE settings SET points_3p = '{{9,1,0}}' WHERE series_id = {of_series('international')}")  # fmt: skip
     add_match(("ann", 90), ("bob", 80), ("cat", -5), tournament=gm(1))
     add_match(("ann", 90), ("bob", 80), tournament=im(1, 23, "Platinum 1"))
@@ -1232,6 +1249,7 @@ WRITTEN = (
 def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
     conn, add_match, run_id, place
 ):
+    results_series(conn)
     for n in range(1, 7):
         add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(n), day=date(2025, 6, n))  # fmt: skip
     add_match(("cat", -5), ("Ann", -5), ("bob", -5), tournament=gm(7), state="never_played")  # fmt: skip

@@ -317,7 +317,7 @@ def _sheet_rows(series, top, standings, official, boards, dates):
                 season_recs[(name, season)] = rec
                 season_points[(name, season)] = points
 
-    career = defaultdict(
+    career: defaultdict[Player, dict[str, float]] = defaultdict(
         lambda: {"gold": 0, "silver": 0, "bronze": 0, "points": 0.0, "seasons": 0}
     )
     for name, season in season_recs:
@@ -413,7 +413,7 @@ def _campaign_rows(rows, keys, dates, group_of, group_standings, division_of):
     division (division_of maps a match id to its series and division) says which. An official row keeps its own
     division, which its standings gave it, whatever the games' names say.
     """
-    groups = {}
+    groups: dict[tuple[str, str, str], dict[str, Any]] = {}
     for r in rows:
         key = record_key(r)
         g = groups.setdefault(key, {"matches": [], "players": set()})
@@ -423,13 +423,14 @@ def _campaign_rows(rows, keys, dates, group_of, group_standings, division_of):
             {"id": r["match_id"], "date": str(r["date"]), "count": r["player_count"], "players": players}
         )  # fmt: skip
 
-    out, added = [], {}
+    out: list[dict[str, Any]] = []
+    added: dict[tuple[Player, str, str], tuple[str, str]] = {}
     for (tournament, season, division), g in groups.items():
         size = len(g["players"])
         ladder = any(
             w in tournament.lower() or w in division.lower() for w in LADDER_WORDS
         )
-        played = {}
+        played: dict[Player, dict[str, Any]] = {}
         for m in g["matches"]:
             for rank, (p, score, place) in enumerate(m["players"], start=1):
                 pc = played.setdefault(
@@ -579,7 +580,8 @@ def _one_row_per_cup(records):
     As upstream: ranked by the furthest stage, then the place there, then (Survivors Cup) total points;
     the top three take the medals, out of everyone who played.
     """
-    cups, out = {}, []
+    cups: dict[tuple[str, str], dict[Player, list[dict[str, Any]]]] = {}
+    out: list[dict[str, Any]] = []
     for r in records:
         if _cup_round(r):
             cups.setdefault((r["tournament"], r["season"]), {}).setdefault(

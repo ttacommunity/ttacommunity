@@ -89,7 +89,8 @@ time: if the estimates drift, update `STEP_COST` from those lines.
 
 Every run records the engine's version, from `pyproject.toml`. A change that
 moves results is a new version: bump it, and add the new version's hashes to
-`tests/golden.json`. `test_the_results_match_the_engine_versions_golden_hash`
+`tests/golden.json`. So is a change to the invented season itself: its
+version says so in a `note` beside the hashes. `test_the_results_match_the_engine_versions_golden_hash`
 rates a small invented season in every format and hashes every result in two
 parts: `ratings` (the rated pairs, ratings, history and calibration) and
 `derived` (tournament results, titles and the other tables derived from the
@@ -101,8 +102,10 @@ change once it is on `main` (`checks/engine-golden.sh`). Versions before
 
 ## Running the tests
 
-The tests need a Postgres server to create throwaway databases on. They
-**fail, never skip,** without one:
+The tests need a Postgres server to create throwaway databases on, and Go:
+they apply the migrations with goose, through the load job
+(`go run ./cmd/load migrate`), as production does. They **fail, never
+skip,** without either:
 
 ```sh
 scripts/ci.sh --only engine          # starts one in a container, from the repo root

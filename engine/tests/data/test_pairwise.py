@@ -6,12 +6,13 @@ from tta_ratings_engine.data.pairwise import expand_pairwise, pairs_of
 
 
 @pytest.mark.parametrize(
-    ("players", "places", "cultures", "want"),
+    ("players", "places", "cultures", "outcomes", "want"),
     [
         pytest.param(
             ["Alice", "Bob"],
             [1, 2],
             [120, 90],
+            None,
             [("Alice", "Bob", 120, 90, 1.0, 1.0)],
             id="two players",
         ),
@@ -19,6 +20,7 @@ from tta_ratings_engine.data.pairwise import expand_pairwise, pairs_of
             ["A", "B", "C"],
             [3, 2, 1],
             [10, 20, 30],
+            None,
             [
                 ("A", "B", 10, 20, 0.0, 0.5),
                 ("A", "C", 10, 30, 0.0, 0.5),
@@ -30,6 +32,7 @@ from tta_ratings_engine.data.pairwise import expand_pairwise, pairs_of
             ["A", "B", "C", "D"],
             [2, 3, 3, 1],
             [40, 30, 30, 50],
+            None,
             [
                 ("A", "B", 40, 30, 1.0, 0.333333333),
                 ("A", "C", 40, 30, 1.0, 0.333333333),
@@ -40,11 +43,12 @@ from tta_ratings_engine.data.pairwise import expand_pairwise, pairs_of
             ],
             id="four players, a shared place draws",
         ),
-        pytest.param(["A"], [1], [10], [], id="one player, no pairs"),
+        pytest.param(["A"], [1], [10], None, [], id="one player, no pairs"),
         pytest.param(
             ["A", "Unknown player", "B"],
             [1, 3, 2],
             [50, 0, 40],
+            None,
             [
                 ("A", "Unknown player", 50, 0, 1.0, 0.5),
                 ("A", "B", 50, 40, 1.0, 0.5),
@@ -52,37 +56,30 @@ from tta_ratings_engine.data.pairwise import expand_pairwise, pairs_of
             ],
             id="no name is reserved: Unknown player is a player like any other",
         ),
+        pytest.param(
+            ["A", "B", "C", "D"],
+            [1, 2, 3, 3],
+            [50, 40, 0, 0],
+            ["finished", "finished", "timed_out", "timed_out"],
+            [
+                ("A", "B", 50, 40, 1.0, 0.333333333),
+                ("A", "C", 50, 0, 1.0, 0.333333333),
+                ("A", "D", 50, 0, 1.0, 0.333333333),
+                ("B", "C", 40, 0, 1.0, 0.333333333),
+                ("B", "D", 40, 0, 1.0, 0.333333333),
+            ],
+            id="two players who both timed out make no pair",
+        ),
     ],
 )
 def test_a_game_is_a_pair_for_each_two_seats_weighted_by_its_size(
-    players, places, cultures, want
+    players, places, cultures, outcomes, want
 ):
-    got = [
-        (a, b, sa, sb, out, round(w, 9))
-        for a, b, sa, sb, out, w in pairs_of(players, places, cultures)
-    ]
-
-    assert got == want
-
-
-def test_mutual_timeout_pairs_are_omitted():
-    players = ["A", "B", "C", "D"]
-    places = [1, 2, 3, 3]
-    cultures = [50, 40, 0, 0]
-    outcomes = ["finished", "finished", "timed_out", "timed_out"]
-
     got = [
         (a, b, sa, sb, out, round(w, 9))
         for a, b, sa, sb, out, w in pairs_of(players, places, cultures, outcomes)
     ]
 
-    want = [
-        ("A", "B", 50, 40, 1.0, 0.333333333),
-        ("A", "C", 50, 0, 1.0, 0.333333333),
-        ("A", "D", 50, 0, 1.0, 0.333333333),
-        ("B", "C", 40, 0, 1.0, 0.333333333),
-        ("B", "D", 40, 0, 1.0, 0.333333333),
-    ]
     assert got == want
 
 

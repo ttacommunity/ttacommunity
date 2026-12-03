@@ -46,5 +46,10 @@
   "1.18.0": {
     "ratings": "96d44e409d41126664c5121c548da6c2c7f3a2a07dbec28f29a4d9976d9da913",
     "derived": "5c51671e0c5fd5aad3e135d4747ae748bd4e18d603b1fb35f8ded7e71ae81c76"
+  },
+  "1.19.0": {
+    "ratings": "a86c93835c7a4a929155dd36ebb7cc2943b3433416e6075f3de6bc4b50ff1e51",
+    "derived": "9f2a2e29ed459016c3c922b58c12fc0c34695048f79f9be64a5fccc9333bb254",
+    "note": "fixture only: the invented season gained recorded facts, a community leaderboard and a game not eligible for ratings; no result of real games moved"
   }
 }

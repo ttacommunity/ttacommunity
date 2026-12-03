@@ -1,12 +1,11 @@
 [project]
 name = "tta-ratings-engine"
-version = "1.18.0"
+version = "1.19.0"
 description = "The ttacommunity rating engine: DANeo's Glicko rating math, run against Postgres"
 requires-python = "==3.12.*"
 dependencies = [
     "numpy>=1.26",
     "psycopg[binary]>=3.3",
-    "python-dateutil>=2.9",
 ]
 
 [dependency-groups]
@@ -37,7 +36,7 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["PT"]
+extend-select = ["PT", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -47,14 +46,22 @@ files = [
     "src/tta_ratings_engine/progress.py",
     "src/tta_ratings_engine/run.py",
 ]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_return_any = true
 
-# models/ is upstream's calculation (engine.md): read for its types, but its
+# The modules annotated throughout: a new function there states its types.
+[[tool.mypy.overrides]]
+module = [
+    "tta_ratings_engine.run",
+    "tta_ratings_engine.progress",
+    "tta_ratings_engine.data.db",
+    "tta_ratings_engine.data.community",
+]
+disallow_untyped_defs = true
+
+# models/ is upstream's calculation (AGENTS.md, Engine): read for its types, but its
 # own errors are not fixed here, so a type checker never edits the math.
 [[tool.mypy.overrides]]
 module = ["tta_ratings_engine.models", "tta_ratings_engine.models.*"]
 follow_imports = "silent"
-
-# python-dateutil ships no types; its stubs would be one more dependency for one import.
-[[tool.mypy.overrides]]
-module = ["dateutil", "dateutil.*"]
-ignore_missing_imports = true

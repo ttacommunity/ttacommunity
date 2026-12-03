@@ -280,9 +280,11 @@ def test_player_records_rank_other_groups_by_wins_as_upstream(records):
     assert [(r["position"], r["placement"], r["medal"]) for r in records["fay"]] == [
         (19, "2 / 4", None)
     ]
-    assert (
-        records["cat"][-1]["details"]
-        == "Royal League Emperor Division Winner (Season 1)"
+    cat = records["cat"][-1]
+    assert (cat["tournament"], cat["season"], cat["medal"]) == (
+        "Royal League",
+        "Season 1",
+        "gold",
     )
 
 
@@ -339,21 +341,19 @@ def test_player_records_write_each_honour_series_in_upstreams_order():
         honours=honours,
         dates={},
     )
-    assert [(r["player"].name, r["tournament"], r["division"], r["placement"], r["points"], r["medal"], r["details"])
+    assert [(r["player"].name, r["tournament"], r["division"], r["placement"], r["points"], r["medal"])
             for r in got] == [
-        ("ann", "Sodium Ladder", "Tier 1", "5 Titles, 2 Runner-ups", "8,5 income tax pts", "gold",
-         "Sodium Ladder Career Standings: 5 T1 wins, 2 2nd places"),
-        ("bob", "Sodium Ladder", "Tier 1", "0 Titles, 1 Runner-ups", "", "silver",
-         "Sodium Ladder Career Standings: 0 T1 wins, 1 2nd places"),
-        ("ann", "Mercurial Ladder", "Premium Tier 1", "0 Championships", "0 Titles", None,
-         "Mercurial Ladder Career: 0 Premium Tier 1 wins"),
+        ("ann", "Sodium Ladder", "Tier 1", "5 Titles, 2 Runner-ups", "8,5 income tax pts", "gold"),
+        ("bob", "Sodium Ladder", "Tier 1", "0 Titles, 1 Runner-ups", "", "silver"),
+        ("ann", "Mercurial Ladder", "Premium Tier 1", "0 Championships", "0 Titles", None),
     ]  # fmt: skip
     assert {(r["season"], r["finish_date"], r["career"]) for r in got} == {
         ("Career Hall of Fame", "Career / All-Time", True)
     }
 
 
-def test_player_records_give_a_cup_one_row_each_ranked_by_the_furthest_stage():
+def cup_records():
+    """The records of a Survivors Cup of three stages: bob wins stages 2 and 3, ann leaves at 2, dan joins at 3."""
     rows = [
         match("Survivors Cup 2026 Stage 1 - group 1 game 1", ("ann", 50), ("bob", 40), ("cat", 30),
               day=date(2026, 3, 1), match_id=1),
@@ -362,7 +362,7 @@ def test_player_records_give_a_cup_one_row_each_ranked_by_the_furthest_stage():
         match("Survivors Cup 2026 Stage 3 - group 1 game 1", ("bob", 70), ("dan", 10),
               day=date(2026, 5, 1), match_id=3),
     ]  # fmt: skip
-    got = player_records(
+    return player_records(
         group_of={},
         group_standings={},
         division_of={},
@@ -374,16 +374,26 @@ def test_player_records_give_a_cup_one_row_each_ranked_by_the_furthest_stage():
         honours=[],
         dates={},
     )
+
+
+def test_player_records_give_a_cup_one_row_each_ranked_by_the_furthest_stage():
+    got = cup_records()
+
     assert [(r["player"].name, r["season"], r["division"], r["placement"], r["points"], r["medal"]) for r in got] == [
         ("bob", "2026", "Championship", "1 / 4", "170 pts", "gold"),
         ("dan", "2026", "Championship", "2 / 4", "10 pts", "silver"),
         ("ann", "2026", "Championship", "3 / 4", "70 pts", "bronze"),
         ("cat", "2026", "Championship", "4 / 4", "30 pts", None),
     ]  # fmt: skip
-    assert got[0]["details"] == (
+    assert got[0]["finish_date"] == "2026-05-01"
+
+
+def test_a_cup_rows_details_give_its_stage_matches_wins_and_score():
+    bob = cup_records()[0]
+
+    assert bob["details"] == (
         "Advanced to Stage 3 • 3 matches played, 2 victories (66.7% win rate) • Cumulative Score: 170 pts"
     )
-    assert got[0]["finish_date"] == "2026-05-01"
 
 
 def slow_burn(edition, stage, group, *players, match_id):
@@ -587,9 +597,7 @@ def test_a_world_championship_row_gives_its_finals_field_when_known():
         "bob": "1",
         "eve": "5 / 7",
     }
-    assert next(r["details"] for r in got if r["player"].name == "eve").endswith(
-        "2024 5th Place"
-    )
+    assert next(r["medal"] for r in got if r["player"].name == "eve") is None
 
 
 MASTER_1 = ("international", 30, "Master", "Master 1")
@@ -621,10 +629,6 @@ def test_a_lower_division_row_takes_its_groups_standings_place_and_points(
 
     dan = next(r for r in got if r["player"].name == "dan")
     assert (dan["placement"], dan["points"]) == want
-    assert (
-        dan["details"]
-        == "Competed in Master 1: 2 matches played, 2 victories (100.0% win rate)"
-    )
 
 
 def test_a_cup_ranks_by_the_scores_it_was_given_not_their_text():

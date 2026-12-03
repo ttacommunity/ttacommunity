@@ -177,6 +177,7 @@ area_engine() {
     fi
     # No skip without a database: the tests fail on a missing TEST_DATABASE_URL.
     start_test_db || fail "engine tests: no database"
+    need go "the engine tests' database: the load job applies its migrations"
     if [ "$SLOW" = 1 ]; then
       run uv run --frozen pytest -q
     else

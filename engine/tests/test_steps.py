@@ -1,7 +1,13 @@
 """Rules every step of a run keeps: it writes only to a running run, and replaces only its own run's rows."""
 
 import pytest
-from builders import golden_season, match_adder, new_run
+from builders import (
+    golden_facts,
+    golden_season,
+    match_adder,
+    new_run,
+    results_series,
+)
 
 from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.badges import derive_tournament_badges
@@ -54,7 +60,7 @@ STEPS = {
     "calibration": (calibration, ["standard_calibration"]),
     "walk-forward": (walk_forward, ["walk_forward_calibration"]),
     "tournaments": (on_run(derive_tournaments), ["tournament_games", "tournament_standings", "tournament_records"]),
-    "community": (on_run(derive_community), []),
+    "community": (on_run(derive_community), ["community_event_points", "community_edition_points", "community_rankings"]),
     "catalogue": (on_run(derive_catalogue), ["catalogue_spans"]),
     "year records": (on_run(derive_year_records), ["player_year_records"]),
     "titles": (on_run(derive_tournament_badges), ["player_titles", "player_peak_titles", "player_yearly_titles"]),
@@ -82,7 +88,10 @@ def rows_of(conn, run_id):
 def runs(module_conn):
     """Three runs of one season: two running, every step taken once on each, and one with its pairs, finished."""
     conn = module_conn
-    golden_season(match_adder(conn))
+    results_series(conn)
+    add = match_adder(conn)
+    golden_season(add)
+    golden_facts(conn, add)
     run, other, finished = new_run(conn), new_run(conn), new_run(conn)
     for step, _ in STEPS.values():
         step(conn, other)

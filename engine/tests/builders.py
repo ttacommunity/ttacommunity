@@ -34,6 +34,36 @@ def group_in(conn, slug, group="", stage=""):
     ).fetchone()["group_id"]
 
 
+def results_series(conn):
+    """Adds the four series a run derives results for, with the divisions, points and rules it scores them by."""
+    conn.execute(
+        "INSERT INTO series (slug, name, top_divisions, results_rules, podium_source) VALUES "
+        "('international', 'International', '{Grandmaster,Diamond}', 'international', 'top_divisions'), "
+        "('intermezzo', 'Intermezzo', '{Grandmaster,Diamond}', 'intermezzo', 'top_divisions'), "
+        "('royal_league', 'Royal League', '{Emperor}', 'royal_league', 'top_divisions'), "
+        "('worlds', 'World Championship', '{Final}', 'worlds', 'recorded')"
+    )
+    conn.execute(
+        "UPDATE series SET divisions = '{Grandmaster,Diamond,Master,Platinum,Gold,Silver,Bronze,Wood}', "
+        "division_tiers = '{1,1,2,3,4,5,6,7}', super_gm = true, record_min_games = 6 "
+        "WHERE slug IN ('international', 'intermezzo')"
+    )
+    conn.execute(
+        "UPDATE series SET divisions = '{Emperor,King,Prince,Duke,Marquess,Count,Viscount,Baron,Knight}', "
+        "division_tiers = '{1,2,3,4,5,6,7,7,7}', super_gm = true, record_min_games = 5 "
+        "WHERE slug = 'royal_league'"
+    )
+    conn.execute(
+        "INSERT INTO settings (series_id, points_2p, points_3p, points_4p) "
+        "SELECT series_id, p2, p3, p4 FROM series JOIN (VALUES "
+        "('international', NULL, '{5,2,0}'::float8[], '{6,3,1,0}'::float8[]), "
+        "('intermezzo', NULL, '{5,2,0}', NULL), "
+        "('royal_league', '{2,0}'::float8[], NULL, NULL), "
+        "('worlds', '{4,0}', '{5,2,0}', '{6,3,1,0}')) AS v(slug, p2, p3, p4) USING (slug)"
+    )
+    conn.commit()
+
+
 def match_adder(conn):
     """Returns a function that loads one match on conn, as the load job would, placed
     in test tournament `placed` ("rated" by default; None for no tournament)."""
@@ -141,3 +171,104 @@ def golden_season(add_match):
     ):
         add_match(*players, day=date(2022, 4, day), tournament="RL_s01 - Duke 1", placed="royal_league",
                   group="Duke 1")  # fmt: skip
+
+
+def move_last_game(conn, slug, group="", label=None, stage=None, cge_finished=None):
+    """Moves the newest game into a group of series slug's stage (that stage of that tournament label, where
+    named, else its only one), creating the group, and optionally sets CGE's finish date."""
+    conn.execute(
+        "WITH st AS (SELECT x.stage_id FROM stages x JOIN tournaments s USING (tournament_id) "
+        "JOIN series t USING (series_id) WHERE t.slug = %(slug)s AND (%(label)s::text IS NULL OR s.label = %(label)s) "
+        "AND (%(stage)s::text IS NULL OR x.label = %(stage)s)), "
+        "gr AS (INSERT INTO groups (stage_id, name) SELECT stage_id, %(group)s FROM st "
+        "ON CONFLICT (stage_id, name, cge_tournament, cge_stage_number, cge_group) DO UPDATE SET name = excluded.name "
+        "RETURNING group_id) "
+        "UPDATE games SET group_id = (SELECT group_id FROM gr), cge_finished = coalesce(%(finished)s, cge_finished) "
+        "WHERE game_id = (SELECT max(game_id) FROM games)",
+        {"slug": slug, "group": group, "label": label, "stage": stage, "finished": cge_finished},
+    )  # fmt: skip
+
+
+def _season(conn, slug, label, stage="", cge=None, cge_stage=None):
+    """Adds season label of series slug with one stage, linked to a CGE tournament's stage where given."""
+    t = conn.execute(
+        "INSERT INTO tournaments (series_id, label) SELECT series_id, %s FROM series WHERE slug = %s "
+        "RETURNING tournament_id",
+        (label, slug),
+    ).fetchone()["tournament_id"]
+    conn.execute(
+        "INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) VALUES (%s, %s, %s, %s)",
+        (t, stage, cge, cge_stage),
+    )
+
+
+def _placed(conn, series, season, division, *players):
+    """Records a season's official placements in a division: (name, points) in place order."""
+    for place, (name, points) in enumerate(players, start=1):
+        conn.execute(
+            "INSERT INTO tournament_official_placements (series, season, division, player_id, place, points, "
+            "reason, source) SELECT %s, %s, %s, player_id, %s, %s, 'test', 'sheet' FROM players WHERE name = %s",
+            (series, season, division, place, points, name),
+        )
+
+
+def golden_facts(conn, add_match):
+    """What a run reads besides its rated games, for the golden season's players and the result series: a World
+    Championship CGE finished, its podium recorded and its final played by four; an Intermezzo season the
+    organisers placed; an International season with its number corrected, its divisions and finish date
+    recorded, in the community leaderboard by CGE's standings; a career honour; and a rated game that is not
+    eligible for ratings."""
+    add_match(("Dan", 111), ("Ann", 100), day=date(2022, 2, 22), tournament="Cup", eligible=False)  # fmt: skip
+    _placed(conn, "worlds", 2021, "Final", ("Cat", None), ("Ann", None), ("Bob", None))
+    conn.execute(
+        "INSERT INTO cge_tournaments (cge_tournament, name, status) VALUES (9021, 'World Championship 2021', 'finished')"
+    )
+    _season(conn, "worlds", "2021", "Stage 2", cge=9021, cge_stage=2)
+    add_match(("Cat", 150), ("Ann", 140), ("Bob", 130), ("Dan", 120), day=date(2021, 12, 20),
+              tournament="Worlds 2021 Stage 2 - Final", placed=None)  # fmt: skip
+    move_last_game(conn, "worlds", label="2021", stage="Stage 2")
+
+    _placed(conn, "intermezzo", 5, "Grandmaster", ("Eve", 21), ("Fay", 17), ("Dan", 15))
+
+    for n, scores in enumerate(((90, 80, 70), (60, 85, 75)), start=1):
+        add_match(*zip(("Ann", "Bob", "Cat"), scores, strict=True), day=date(2022, 3, 20 + n),
+                  tournament=f"International S19 g{n}", placed="international")  # fmt: skip
+    conn.execute(
+        "INSERT INTO tournament_season_corrections (series, name_season, season, reason, source) "
+        "VALUES ('international', 19, 20, 'test', 'sheet')"
+    )
+    conn.execute(
+        "INSERT INTO tournament_group_divisions (series, season, division, source, player_id) "
+        "SELECT 'international', 20, 'Grandmaster', 'sheet', player_id FROM players WHERE name IN ('Ann', 'Bob', 'Cat')"
+    )
+    conn.execute(
+        "INSERT INTO tournament_finish_dates (series, season, finish_date, source) "
+        "VALUES ('international', 20, '2022-03-30', 'sheet')"
+    )
+    conn.execute(
+        "INSERT INTO tournament_career_honours (series, gold, silver, bronze, points, source, player_id) "
+        "SELECT 'q_and_d', 2, 0, 1, NULL, 'sheet', player_id FROM players WHERE name = 'Fay'"
+    )
+
+    conn.execute(
+        "UPDATE series SET in_community_leaderboard = true, community_scoring = 'league', kind = 'league', "
+        "community_code = 'ic_{}' WHERE slug = 'international'"
+    )
+    _season(conn, "international", "20", cge=9120, cge_stage=20)
+    conn.execute("INSERT INTO community_quarters VALUES ('international', '20', 2022, 1, 'tab')")  # fmt: skip
+    conn.execute(
+        "INSERT INTO community_points VALUES ('international', 2022, 'Grandmaster', 1, 1000, 'sheet'), "
+        "('international', 2022, 'Grandmaster', 2, 700, 'sheet')"
+    )
+    for place, name in enumerate(("Bob", "Ann"), start=1):
+        conn.execute(
+            "INSERT INTO player_accounts (cge_user, player_id, name) SELECT %s, player_id, name FROM players "
+            "WHERE name = %s",
+            (100 + place, name),
+        )
+        conn.execute(
+            "INSERT INTO cge_standings (cge_tournament, cge_season, group_name, row_number, place, cge_user, "
+            "banned, games, points, source) VALUES (9120, 20, 'Grandmaster', %s, %s, %s, false, 6, 10, 'CGE')",
+            (place, place, 100 + place),
+        )
+    conn.commit()

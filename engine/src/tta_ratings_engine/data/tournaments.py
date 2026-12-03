@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
 from tta_ratings_engine.data.achievements import player_achievements, player_records
-from tta_ratings_engine.data.db import DictConnection, require_running
+from tta_ratings_engine.data.db import DictConnection, one_row, require_running
 from tta_ratings_engine.data.match_order import match_order
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.seats import (
@@ -241,11 +241,12 @@ def rules_from(settings: list[dict]) -> tuple[dict[str, Series], Series]:
     return rules, final
 
 
-def holder(conn, name) -> str:
-    """Returns the slug of the series holding the rule set name."""
-    return conn.execute(
-        "SELECT slug FROM series WHERE results_rules = %s", (name,)
-    ).fetchone()["slug"]
+def holder(conn: DictConnection, name: str) -> str:
+    """Returns the slug of the series holding the rule set name. Raises LookupError if none does."""
+    slug: str = one_row(
+        conn, "SELECT slug FROM series WHERE results_rules = %s", (name,)
+    )["slug"]
+    return slug
 
 
 def worlds_finals(conn) -> dict[int, list[list[Seat]]]:
@@ -289,7 +290,7 @@ def _tally(games):
 
     games are each game's seats; points are the seats' game points (a timed-out seat's are its penalty).
     """
-    t = {
+    t: dict[str, Any] = {
         "points": defaultdict(float),
         "games": defaultdict(int),
         "placings": defaultdict(lambda: [0, 0, 0, 0]),
@@ -441,7 +442,7 @@ def rank_group(
 
 def _components(games):
     """Returns the groups of players who played each other, each as a set, oldest game first."""
-    parent = {}
+    parent: dict[Player, Player] = {}
 
     def find(p):
         while parent.setdefault(p, p) != p:
@@ -453,7 +454,7 @@ def _components(games):
         for p in players[1:]:
             parent[find(p)] = find(players[0])
         find(players[0])
-    groups = {}
+    groups: dict[Player, set[Player]] = {}
     for players in games:
         groups.setdefault(find(players[0]), set()).update(players)
     return list(groups.values())
@@ -614,7 +615,7 @@ def _league_boards(standings, official, series_rules):
     points (league points, or in Royal League upstream's medal points), then
     the season of the first medal and name.
     """
-    medals = defaultdict(
+    medals: defaultdict[tuple[str, Player], dict[str, Any]] = defaultdict(
         lambda: {"gold": 0, "silver": 0, "bronze": 0, "points": 0.0, "first": None}
     )
     seasons = top_division_seasons(standings, official, series_rules)
