@@ -1,6 +1,6 @@
 /** The rounds card's decisions: when a round can be paired, which round may still change, who is unpaired, the matches a change by hand produces, and the rounds the standings order by. */
 import type { components } from '@ttac/shared/api';
-import type { PairingMethod, PairingMethods, PairingOrder } from '@ttac/shared/blitz';
+import type { MatchResultView, PairingMethod, PairingMethods, PairingOrder } from '@ttac/shared/blitz';
 import type { SortColumns } from '@ttac/shared/sort';
 
 type Schemas = components['schemas'];
@@ -185,6 +185,27 @@ export type EntrantActions = { action: 'remove' | 'drop' | 'reinstate'; skip: nu
 export function entrantActions(e: Entrant, ed: Omit<Edition, 'entrants'>): EntrantActions {
   if (e.status === 'dropped' || skippingRound(e, ed.rounds) !== null) return { action: 'reinstate', skip: null };
   return { action: hasPlayed(e.id, ed.rounds) ? 'drop' : 'remove', skip: skippableRound(ed) };
+}
+
+/** pairName names a match by its players, "Ann v Bob"; a bye by its one player. */
+export function pairName(m: Pick<AdminBlitzMatch, 'a' | 'b'>, nameOf: (id: number) => string): string {
+  return m.b === null ? nameOf(m.a) : `${nameOf(m.a)} v ${nameOf(m.b)}`;
+}
+
+/** gameName names a game of a match: the pair, and in a best of 3 the game's number too. */
+export function gameName(m: Pick<AdminBlitzMatch, 'a' | 'b' | 'best_of'>, g: Pick<AdminBlitzMatchGame, 'number'>, nameOf: (id: number) => string): string {
+  return m.best_of === 3 ? `${pairName(m, nameOf)}, game ${g.number}` : pairName(m, nameOf);
+}
+
+/** matchView is a match's result as a result line reads it: names for the sides, and its one game, for a one-game match. */
+export function matchView(m: AdminBlitzMatch, nameOf: (id: number) => string): MatchResultView {
+  return { a: nameOf(m.a), b: m.b === null ? null : nameOf(m.b), result: m.result, game: m.best_of === 1 ? (m.games[0]?.game ?? null) : null, ruled: m.ruling !== '' };
+}
+
+/** gameView is one game of a match as a result line reads it: in a one-game match the match's result, in a best of 3 the game's own. */
+export function gameView(m: AdminBlitzMatch, g: AdminBlitzMatchGame, nameOf: (id: number) => string): MatchResultView {
+  const one = m.best_of === 1;
+  return { a: nameOf(m.a), b: m.b === null ? null : nameOf(m.b), result: one ? m.result : g.result, game: g.game, ruled: one && m.ruling !== '' };
 }
 
 /** resetsOf is what can be reset in rounds: the latest round (its id), when it has a result, and its matches with one; nothing otherwise. */

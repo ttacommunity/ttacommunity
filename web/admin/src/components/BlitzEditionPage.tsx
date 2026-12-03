@@ -18,7 +18,7 @@ import { entrantToAdd, wildcardChoices, type PersonChoice, type PersonDetails } 
 import { countryNames, type Country } from '@ttac/shared/countries';
 import { clockIn, type Region } from '../lib/zones';
 import { loadFailure, outcomeOf, refused, shownAt, succeeded, type Outcome } from '../lib/outcome';
-import { asChanges, byeTakers, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, flaggedColumns, matchColumns, nextPairing, type MatchColumn, resetsOf, entrantActions, entrantState, leftUnpaired, newestFirst, openRound, flaggedGames, gameChoices, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, reportNote, rulingChoices, rulingLabel, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzMatchGame, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
+import { asChanges, byeTakers, gameName, gameView, matchView, pairName, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, flaggedColumns, matchColumns, nextPairing, type MatchColumn, resetsOf, entrantActions, entrantState, leftUnpaired, newestFirst, openRound, flaggedGames, gameChoices, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, reportNote, rulingChoices, rulingLabel, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzMatchGame, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
 import AdminPage from './AdminPage';
 import CountryPick from './CountryPick';
 import InfoTip from './InfoTip';
@@ -116,24 +116,21 @@ function FlaggedResults({ at, ed, regions, onReload, outcome, say }: Omit<Props,
   const resets = resetsOf(ed.rounds);
   const byId = new Map(ed.entrants.map((e) => [e.id, e]));
   const nameOf = (id: number) => byId.get(id)?.name ?? `entrant ${id}`;
-  const pairOf = (m: AdminBlitzMatch) => `${nameOf(m.a)} v ${nameOf(m.b as number)}`;
-  const view = (m: AdminBlitzMatch, g: AdminBlitzMatchGame) => gameView(m, g, nameOf);
   const [flaggedRows, flaggedSort, sortFlagged] = useSort(flagged, flaggedColumns(nameOf));
-  const gameOf = (m: AdminBlitzMatch, g: AdminBlitzMatchGame) => (m.best_of === 3 ? `${pairOf(m)}, game ${g.number}` : pairOf(m));
   const run = async (r: req.Request, done: string) => {
     say(outcomeOf(await req.send(r), done, 'flagged'));
     await onReload();
   };
   const keep = async (r: AdminBlitzRound, m: AdminBlitzMatch, g: AdminBlitzMatchGame, opener: HTMLElement) => {
     const sure = await dialog.confirm(
-      { heading: `Keep the reported result of ${gameOf(m, g)}?`, text: 'The flag is resolved and the result stays as reported. Players still cannot change it; Reset opens it to them again.', action: 'Keep result' },
+      { heading: `Keep the reported result of ${gameName(m, g, nameOf)}?`, text: 'The flag is resolved and the result stays as reported. Players still cannot change it; Reset opens it to them again.', action: 'Keep result' },
       opener,
     );
-    if (sure) await run(req.keepBlitzReport(at.slug, at.edition, r.id, m.id, g.number), `${gameOf(m, g)}: report kept.`);
+    if (sure) await run(req.keepBlitzReport(at.slug, at.edition, r.id, m.id, g.number), `${gameName(m, g, nameOf)}: report kept.`);
   };
   const reset = async (r: AdminBlitzRound, m: AdminBlitzMatch, opener: HTMLElement) => {
-    const sure = await dialog.confirm({ heading: `Reset ${pairOf(m)}?`, text: 'Its result and game go, as if never played; the players can report it again.', action: 'Reset game', final: true }, opener);
-    if (sure) await run(req.resetBlitzResult(at.slug, at.edition, r.id, m.id), `${pairOf(m)} reset: the players can report it again.`);
+    const sure = await dialog.confirm({ heading: `Reset ${pairName(m, nameOf)}?`, text: 'Its result and game go, as if never played; the players can report it again.', action: 'Reset game', final: true }, opener);
+    if (sure) await run(req.resetBlitzResult(at.slug, at.edition, r.id, m.id), `${pairName(m, nameOf)} reset: the players can report it again.`);
   };
   return (
     <AdminCard
@@ -171,10 +168,10 @@ function FlaggedResults({ at, ed, regions, onReload, outcome, say }: Omit<Props,
               <Fragment key={`${m.id}-${g.number}`}>
                 <tr>
                   <td>{roundTitle(r.number, ed.format)}</td>
-                  <th scope="row">{gameOf(m, g)}</th>
+                  <th scope="row">{gameName(m, g, nameOf)}</th>
                   <td>
-                    {resultSummary(view(m, g))}
-                    {turnOrder(view(m, g)) !== '' && <span className="row-detail muted">{turnOrder(view(m, g))}</span>}
+                    {resultSummary(gameView(m, g, nameOf))}
+                    {turnOrder(gameView(m, g, nameOf)) !== '' && <span className="row-detail muted">{turnOrder(gameView(m, g, nameOf))}</span>}
                     <span className="row-detail row-flagged">{reportNote(m, g, nameOf)}</span>
                   </td>
                   <td className="run-buttons">
@@ -275,7 +272,6 @@ function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) {
   const [zone] = useState(viewerZone);
   const byId = new Map(ed.entrants.map((e) => [e.id, e]));
   const nameOf = (id: number) => byId.get(id)?.name ?? `entrant ${id}`;
-  const view = (m: AdminBlitzMatch) => matchView(m, nameOf);
   const ratingOf = (id: number) => {
     const r = byId.get(id)?.rating ?? null;
     return r === null ? '–' : String(Math.round(r));
@@ -581,10 +577,10 @@ function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) {
                             ) : m.b !== null && m.result === null ? (
                               <span className="muted">not yet</span>
                             ) : (
-                              resultSummary(view(m))
+                              resultSummary(matchView(m, nameOf))
                             )}
                             {m.best_of === 3 && m.games.length === 0 && <span className="row-detail muted">Best of 3</span>}
-                            {m.best_of === 1 && turnOrder(view(m)) !== '' && <span className="row-detail muted">{turnOrder(view(m))}</span>}
+                            {m.best_of === 1 && turnOrder(matchView(m, nameOf)) !== '' && <span className="row-detail muted">{turnOrder(matchView(m, nameOf))}</span>}
                             {m.best_of === 3 &&
                               m.games.map((g) => (
                                 <span key={g.number} className="row-detail muted">
@@ -1105,17 +1101,6 @@ function ThreadTextPanel({ at, ed, onReload, outcome, say }: Props) {
       <Notice outcome={shownAt(outcome, 'thread text')} onClose={() => say(null)} />
     </>
   );
-}
-
-/** matchView is a match's result as a result line reads it: names for the sides, and its one game, for a one-game match. */
-function matchView(m: AdminBlitzMatch, nameOf: (id: number) => string) {
-  return { a: nameOf(m.a), b: m.b === null ? null : nameOf(m.b), result: m.result, game: m.best_of === 1 ? (m.games[0]?.game ?? null) : null, ruled: m.ruling !== '' };
-}
-
-/** gameView is one game of a match as a result line reads it: in a one-game match the match's result, in a best of 3 the game's own. */
-function gameView(m: AdminBlitzMatch, g: AdminBlitzMatchGame, nameOf: (id: number) => string) {
-  const one = m.best_of === 1;
-  return { a: nameOf(m.a), b: m.b === null ? null : nameOf(m.b), result: one ? m.result : g.result, game: g.game, ruled: one && m.ruling !== '' };
 }
 
 /** RoundBestOf sets whether a knockout round's matches are one game, or may be best of 3 as their players agree. */

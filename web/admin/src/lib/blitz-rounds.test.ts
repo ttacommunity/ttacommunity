@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byeTakers, canDeleteRound, hiddenNote, nextPairing, flaggedColumns, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, flaggedGames, gameChoices, reportNote, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
+import { gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, flaggedColumns, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, flaggedGames, gameChoices, reportNote, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
 import { sortRows } from '@ttac/shared/sort';
 
 const round = (id: number, number: number, published: boolean, matches: AdminBlitzRound['matches']): AdminBlitzRound => ({
@@ -479,5 +479,44 @@ describe('flaggedColumns', () => {
     ['the result, the latest decided first', { col: 'result', desc: true }, [10, 20]],
   ] as const)('sorts the flagged reports by %s', (_name, sort, want) => {
     expect(sortRows(rows, columns, sort).map((r) => r.match.id)).toEqual(want);
+  });
+});
+
+describe('pairName and gameName', () => {
+  const nameOf = (id: number) => ({ 1: 'Ann', 2: 'Bob' })[id] ?? `entrant ${id}`;
+  it.each([
+    ['both players of a match', match(1, 1, 2), 'Ann v Bob'],
+    ['an entrant it does not know by its id', match(1, 1, 9), 'Ann v entrant 9'],
+    ['the one player of a bye', match(1, 2, null), 'Bob'],
+  ])('pairName gives %s', (_name, m, want) => {
+    expect(pairName(m, nameOf)).toBe(want);
+  });
+
+  it.each([
+    ['the pair alone for a one-game match', match(1, 1, 2), 1, 'Ann v Bob'],
+    ['the game\'s number in a best of 3', { ...match(1, 1, 2), best_of: 3 }, 2, 'Ann v Bob, game 2'],
+  ])('gameName gives %s', (_name, m, number, want) => {
+    expect(gameName(m, gameOf(number), nameOf)).toBe(want);
+  });
+});
+
+describe('matchView and gameView', () => {
+  const nameOf = (id: number) => ({ 1: 'Ann', 2: 'Bob' })[id] ?? '?';
+  const played = gameOf(1);
+  const lost = gameOf(2, { result: 'b' });
+  it.each([
+    ['a one-game match with its game', { ...match(1, 1, 2, 'a'), games: [played] }, { a: 'Ann', b: 'Bob', result: 'a', game: played.game, ruled: true }],
+    ['a match not played', match(1, 1, 2), { a: 'Ann', b: 'Bob', result: null, game: null, ruled: false }],
+    ['a bye', match(1, 1, null, 'a'), { a: 'Ann', b: null, result: 'a', game: null, ruled: true }],
+    ['a best of 3 without one game to show', { ...match(1, 1, 2, 'a'), best_of: 3, games: [played, lost] }, { a: 'Ann', b: 'Bob', result: 'a', game: null, ruled: true }],
+  ])('matchView gives %s', (_name, m, want) => {
+    expect(matchView(m, nameOf)).toEqual(want);
+  });
+
+  it.each([
+    ['the match\'s result and ruling in a one-game match', { ...match(1, 1, 2, 'b'), games: [played] }, played, { a: 'Ann', b: 'Bob', result: 'b', game: played.game, ruled: true }],
+    ['the game\'s own result in a best of 3, never ruled', { ...match(1, 1, 2, 'a'), best_of: 3, games: [played, lost] }, lost, { a: 'Ann', b: 'Bob', result: 'b', game: lost.game, ruled: false }],
+  ])('gameView gives %s', (_name, m, g, want) => {
+    expect(gameView(m, g, nameOf)).toEqual(want);
   });
 });
