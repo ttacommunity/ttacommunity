@@ -26,6 +26,7 @@ import {
   withRanking,
   defaultMinOpps,
   yearDeltas,
+  boardOfYear,
   yearRows,
   shownChanges,
   parseSearch,
@@ -567,5 +568,15 @@ describe('ranking tracks', () => {
     expect(back).toMatchObject({ ranking: 'community', minOpps: 30, page: 1 });
     const combined = withRanking(sb, 'community_superblitz');
     expect(combined).toMatchObject({ ranking: 'community_superblitz', minOpps: 30, page: 1 });
+  });
+});
+
+describe('boardOfYear', () => {
+  it.each([
+    ['Glicko-D, all formats', 'glicko2_daneo' as const, 0 as const],
+    ['the Season Reset model, three players', 'glicko2_daneo_softer' as const, 3 as const],
+  ])('names the year\'s run with the chosen model and format, and no live players: %s', (_name, model, format) => {
+    const year = { run_id: 7, year: 2024, snapshot: '2024-12-31', rows: [{ name: 'ann' }] } as unknown as YearLeaderboard;
+    expect(boardOfYear(year, model, format)).toEqual({ run_id: 7, model, format, players: [] });
   });
 });

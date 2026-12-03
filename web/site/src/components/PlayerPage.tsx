@@ -49,6 +49,7 @@ import {
   type RivalKey,
   type RivalsView,
 } from '../lib/player-view';
+import { seatGroupsFor } from '../lib/seat-tables';
 import { achievementsHref } from '../lib/achievements';
 import './PlayerPage.css';
 import PlayerLink from './PlayerLink';
@@ -606,7 +607,7 @@ function PositionSeatStats({
   onToggleUnrated: (next: boolean) => void;
 }) {
   const data = state.kind === 'ready' ? state.data : null;
-  const groups = data ? (format === 0 ? data.groups : data.groups.filter((g) => g.player_count === format)) : [];
+  const groups = data ? seatGroupsFor(data.groups, format) : [];
   const overall = data?.overall;
 
   return (

@@ -1,6 +1,6 @@
 /** Turn order and starting seat advantage page: win rates and placement rates by player count and skill tier. */
 import { useState } from 'react';
-import { currentRun, seatAnalysis, type Format, type SeatAnalysisTier, type SeatStatsGroup, type SeatWinrateRow, type SeatPlaceRate } from '@ttac/shared/ratings';
+import { currentRun, seatAnalysis, type Format, type SeatAnalysisTier, type SeatStatsGroup, type SeatWinrateRow } from '@ttac/shared/ratings';
 import Segmented from '@ttac/shared/Segmented';
 import { seatDelta, seatDeltaText, seatSpread, seatTierOptions } from '../lib/analysis';
 import MetricCard, { MetricGrid } from './MetricCard';
@@ -12,6 +12,8 @@ import Panel from './Panel';
 import Panels from './Panels';
 import { OptionsPanel, OptionsSection, OptionsToggle } from './SideDrawer';
 import ViewBar, { FormatPick } from './ViewBar';
+import { seatDeltaClass } from '../lib/player-view';
+import { seatPlace } from '../lib/seat-tables';
 
 const SEAT_NAMES: Record<number, string> = {
   1: 'Seat 1 (Starting Player)',
@@ -108,7 +110,7 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
                   <tbody>
                     {group.seats.map((s: SeatWinrateRow) => {
                       const delta = seatDelta(s.win_rate, pc);
-                      const deltaClass = delta > 0 ? 'delta-pos' : delta < 0 ? 'delta-neg' : 'delta-zero';
+                      const deltaClass = seatDeltaClass(delta);
                       return (
                         <tr key={s.seat}>
                           <td className="seat-cell-order">{SEAT_NAMES[s.seat] ?? `Seat ${s.seat}`}</td>
@@ -123,13 +125,11 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
                           </td>
                           {Array.from({ length: pc }, (_, idx) => {
                             const placeNum = idx + 1;
-                            const p = s.places.find((pl: SeatPlaceRate) => pl.place === placeNum);
-                            const rate = p ? p.rate.toFixed(2) : '0.00';
-                            const pCount = p ? count(p.count) : '0';
+                            const taken = seatPlace(s.places, placeNum);
                             return (
                               <td key={placeNum} className="seat-col-num">
-                                <span>{rate}%</span>{' '}
-                                <span className="seat-place-count">({pCount})</span>
+                                <span>{taken.rate}%</span>{' '}
+                                <span className="seat-place-count">({count(taken.count)})</span>
                               </td>
                             );
                           })}
