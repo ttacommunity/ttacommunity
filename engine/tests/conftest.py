@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import subprocess
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -13,13 +14,26 @@ from psycopg import conninfo, sql
 
 from tta_ratings_engine.data.db import connect
 
-MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations" / "ratings"
+BACKEND = Path(__file__).resolve().parents[2] / "backend"
 
 
-def up_sql(path):
-    """Returns the goose Up section of a migration file."""
-    text = path.read_text(encoding="utf-8")
-    return text.split("-- +goose Up", 1)[1].split("-- +goose Down", 1)[0]
+def migrate(url):
+    """Applies the ratings migrations to the database at url with goose, through the load job as production does."""
+    try:
+        done = subprocess.run(
+            ["go", "run", "./cmd/load", "migrate"],
+            cwd=BACKEND,
+            env={**os.environ, "RATINGS_DATABASE_URL": url},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        pytest.fail(
+            "go is not on PATH: the engine tests apply the migrations with the load job"
+        )
+    if done.returncode != 0:
+        pytest.fail(f"applying the ratings migrations failed:\n{done.stderr}")
 
 
 def server_url():
@@ -68,11 +82,7 @@ def template_db():
     name = "engine_template_" + secrets.token_hex(6)
     create_database(name)
     try:
-        files = sorted(MIGRATIONS.glob("*.sql"))
-        assert files, f"no migrations in {MIGRATIONS}"
-        with psycopg.connect(url_for(name)) as c:
-            for f in files:
-                c.execute(up_sql(f))
+        migrate(url_for(name))
         yield name
     finally:
         drop_database(name)

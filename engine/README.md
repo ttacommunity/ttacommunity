@@ -101,8 +101,10 @@ change once it is on `main` (`checks/engine-golden.sh`). Versions before
 
 ## Running the tests
 
-The tests need a Postgres server to create throwaway databases on. They
-**fail, never skip,** without one:
+The tests need a Postgres server to create throwaway databases on, and Go:
+they apply the migrations with goose, through the load job
+(`go run ./cmd/load migrate`), as production does. They **fail, never
+skip,** without either:
 
 ```sh
 scripts/ci.sh --only engine          # starts one in a container, from the repo root

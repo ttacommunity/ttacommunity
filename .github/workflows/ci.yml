@@ -107,16 +107,26 @@ jobs:
       TEST_DATABASE_URL: postgres://ttac:ci-only-not-a-real-secret@postgres:5432/ttac_test?sslmode=disable
       # The service is thrown away with the job, so the tests turn off its flushes to disk.
       TEST_DATABASE_THROWAWAY: '1'
+      GOCACHE: /github/home/.cache/go-build
+      GOMODCACHE: /github/home/go/pkg/mod
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The tests apply the migrations with the load job: without the cache each run compiles it from cold.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /github/home/.cache/go-build
+            /github/home/go/pkg/mod
+          key: go-load-${{ runner.os }}-${{ hashFiles('mise.toml', 'backend/go.sum') }}-${{ github.sha }}
+          restore-keys: go-load-${{ runner.os }}-${{ hashFiles('mise.toml', 'backend/go.sum') }}-
       - name: tools
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           scripts/install-mise.sh /usr/local/bin
-          mise trust && mise install uv
+          mise trust && mise install uv go
       - run: PATH="$HOME/.local/share/mise/shims:$PATH" bash scripts/ci.sh --only engine
 
   web:
