@@ -17,6 +17,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"ttacommunity/backend/internal/oauthtest"
 	"ttacommunity/backend/internal/openid"
 )
 
@@ -86,23 +87,11 @@ func stub(t *testing.T, pr provider, idToken func(base string) string) *httptest
 	t.Helper()
 	mux := http.NewServeMux()
 	var s *httptest.Server
-	mux.HandleFunc("POST "+pr.tokenPath, func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			t.Errorf("token request form: %v", err)
-		}
-		want := map[string]string{"grant_type": "authorization_code", "code": "good-code", "code_verifier": "the-verifier",
-			"client_id": clientID, "client_secret": "test-secret", "redirect_uri": redirect}
-		for k, v := range want {
-			if r.PostForm.Get(k) != v {
-				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-1", "token_type": "Bearer", "expires_in": 3600,
-			"id_token": idToken(s.URL)})
-	})
+	want := map[string]string{"grant_type": "authorization_code", "code": "good-code", "code_verifier": "the-verifier",
+		"client_id": clientID, "client_secret": "test-secret", "redirect_uri": redirect}
+	mux.HandleFunc("POST "+pr.tokenPath, oauthtest.TokenHandler(t, want, func() any {
+		return map[string]any{"access_token": "access-1", "token_type": "Bearer", "expires_in": 3600, "id_token": idToken(s.URL)}
+	}))
 	mux.HandleFunc("GET "+pr.keysPath, func(w http.ResponseWriter, r *http.Request) {
 		pub := signingKey.PublicKey
 		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
