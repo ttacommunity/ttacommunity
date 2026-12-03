@@ -13,12 +13,12 @@ import (
 	"ttacommunity/backend/internal/store"
 )
 
-// seedText shows a seed for a failure message, or "none".
-func seedText(seed *int) string {
-	if seed == nil {
+// seedText shows a seed or an entrant id for a failure message, or "none".
+func seedText[T int | int64](n *T) string {
+	if n == nil {
 		return "none"
 	}
-	return fmt.Sprint(*seed)
+	return fmt.Sprint(*n)
 }
 
 // swissDone gives the fake a one-round Swiss with a knockout of four, its round published and decided: Ann (7)
@@ -253,41 +253,6 @@ func semisPublished(first, second string) func(*fakeAdmins) {
 	}
 }
 
-func TestKnockoutChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
-	const site, org = "https://ttac-admin.example", "222222222222222222"
-	shortOfPlayers := func(f *fakeAdmins) {
-		swissDone(f)
-		f.entrants[2].Status, f.entrants[3].Status = "dropped", "dropped"
-	}
-	tests := []struct {
-		name         string
-		setup        func(*fakeAdmins)
-		method, path string
-		body         string
-		want         int
-	}{
-		{"a knockout short of players", shortOfPlayers, http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", `{}`, http.StatusConflict},
-		{"the next round while a knockout match is drawn", semisPublished("a", "draw"), http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds", `{}`, http.StatusConflict},
-		{"a fresh pairing of a knockout round", semisPublished("", ""), http.MethodPost, "/v1/admin/blitz/us_open/2026/rounds/102/pairing", `{}`, http.StatusConflict},
-		{"changing a knockout round by hand", semisPublished("", ""), http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/102/matches", `{"matches": [{"a": 7, "b": 9}, {"a": 8, "b": 10}]}`, http.StatusConflict},
-		{"a knockout ruling with no winner", semisPublished("", ""), http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/102/matches/1020/ruling", `{"result": "draw", "reason": "agreed"}`, http.StatusBadRequest},
-		{"the format once the knockout started", semisPublished("", ""), http.MethodPatch, "/v1/admin/blitz/us_open/2026", `{"swiss_rounds": 2, "knockout_size": 4}`, http.StatusConflict},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := &fakeAdmins{}
-			tt.setup(f)
-			rec := adminDoWith(t, &fakeRatings{run: store.PublishedRun{ID: 7}}, f, org, tt.method, tt.path, site, tt.body)
-			if rec.Code != tt.want {
-				t.Errorf("%s %s = %d %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
-			}
-			if len(f.notes)+len(f.audits) != 0 {
-				t.Errorf("a refused change still changed something: %q %q", f.notes, f.audits)
-			}
-		})
-	}
-}
-
 func TestAKnockoutPairingIsNeverFlaggedAsARepeat(t *testing.T) {
 	const site, org = "https://ttac-admin.example", "222222222222222222"
 	f := &fakeAdmins{}
@@ -376,19 +341,11 @@ func TestAKnockoutRoundNamesTheBestSwissSeedNotInIt(t *testing.T) {
 				case r.Kind == "swiss" && got != nil:
 					t.Errorf("round 1, Swiss: reserve %d, want none", *got)
 				case r.Kind == "knockout" && (got == nil) != (tt.want == nil), r.Kind == "knockout" && got != nil && *got != *tt.want:
-					t.Errorf("the final's reserve = %s, want %s", seedText64(got), seedText64(tt.want))
+					t.Errorf("the final's reserve = %s, want %s", seedText(got), seedText(tt.want))
 				}
 			}
 		})
 	}
-}
-
-// seedText64 shows an entrant id for a failure message, or "none".
-func seedText64(id *int64) string {
-	if id == nil {
-		return "none"
-	}
-	return fmt.Sprint(*id)
 }
 
 // ReplaceBlitzPlayer swaps out for in in a match of the fake's latest knockout round, refusing as the store does

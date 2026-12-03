@@ -127,10 +127,20 @@ func TestPlayerRoutesRefuseBeforeTheStore(t *testing.T) {
 		{"matches page", "/v1/runs/7/players/ann/matches?page=0", "bad parameter: page"},
 		{"rivals format", "/v1/runs/7/players/ann/rivals?format=9", "unknown format"},
 		{"rivals long name", "/v1/runs/7/players/" + long + "/rivals", "bad parameter: name"},
+		{"career format", "/v1/runs/7/players/ann/career?format=5", "unknown format"},
+		{"career bad run", "/v1/runs/0/players/ann/career", "bad parameter: run"},
+		{"career model of another engine", "/v1/runs/7/players/ann/career?model=whr_retro", "unknown model"},
+		{"career retro model", "/v1/runs/7/players/ann/career?model=glicko2_std_retro", "unknown model"},
+		{"versus long other name", "/v1/runs/7/players/ann/versus/" + long, "bad parameter: other"},
+		{"versus long name", "/v1/runs/7/players/" + long + "/versus/b", "bad parameter: name"},
+		{"matrix year too early", "/v1/runs/7/players/ann/matrix?year=1999", "bad parameter: year"},
+		{"matrix year not a number", "/v1/runs/7/players/ann/matrix?year=x", "bad parameter: year"},
+		{"matrix format", "/v1/runs/7/players/ann/matrix?format=5", "unknown format"},
+		{"seats bad run", "/v1/runs/0/players/ann/seats", "bad parameter: run"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := &fakePlayers{}
+			f := &fakeCareer{}
 			rec, _ := serve(t, f, tt.path)
 			if rec.Code != http.StatusBadRequest || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Errorf("GET %s: %d, %q; want 400, no-store", tt.path, rec.Code, rec.Header().Get("Cache-Control"))
@@ -146,17 +156,33 @@ func TestPlayerRoutesRefuseBeforeTheStore(t *testing.T) {
 }
 
 func TestPlayerRoutesAnswerNotFound(t *testing.T) {
-	for _, suffix := range []string{"", "/history", "/matches", "/rivals"} {
-		for _, err := range []error{store.ErrPlayerNotFound, store.ErrRunNotFound} {
-			path := "/v1/runs/7/players/zed" + suffix
-			rec, _ := serve(t, &fakePlayers{err: err}, path)
+	tests := []struct {
+		path string
+		err  error
+	}{
+		{"/v1/runs/7/players/zed", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/zed", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/history", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/zed/history", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/matches", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/zed/matches", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/rivals", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/zed/rivals", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/career", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/ann/versus/zed", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/zed/matrix", store.ErrPlayerNotFound},
+		{"/v1/runs/7/players/ghost/seats", store.ErrPlayerNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+" "+tt.err.Error(), func(t *testing.T) {
+			rec, _ := serve(t, &fakeCareer{fakePlayers: fakePlayers{err: tt.err}}, tt.path)
 			if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
-				t.Errorf("GET %s with %v: %d, %q; want 404, no-store", path, err, rec.Code, rec.Header().Get("Cache-Control"))
+				t.Errorf("GET %s with %v: %d, %q; want 404, no-store", tt.path, tt.err, rec.Code, rec.Header().Get("Cache-Control"))
 			}
-			if got := strings.TrimSpace(rec.Body.String()); got != `{"error":"`+err.Error()+`"}` {
-				t.Errorf("GET %s: body = %s, want %q", path, got, err.Error())
+			if got := strings.TrimSpace(rec.Body.String()); got != `{"error":"`+tt.err.Error()+`"}` {
+				t.Errorf("GET %s: body = %s, want %q", tt.path, got, tt.err.Error())
 			}
-		}
+		})
 	}
 }
 
@@ -362,7 +388,7 @@ func TestPlayerRivalsGivesWinRates(t *testing.T) {
 	}
 }
 
-func TestPlayerMatchesPassesRatedAndUnrated(t *testing.T) {
+func TestPlayerRoutesPassRatedAndUnrated(t *testing.T) {
 	tests := []struct {
 		name        string
 		query       string
@@ -374,37 +400,16 @@ func TestPlayerMatchesPassesRatedAndUnrated(t *testing.T) {
 		{"unrated only", "?unrated=true&rated=false", false, true},
 		{"neither", "?rated=false", false, false},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := &fakePlayers{}
-			rec, _ := serve(t, f, "/v1/runs/7/players/ann/matches"+tt.query)
-			if rec.Code != http.StatusOK || f.askedRated != tt.wantRated || f.unrated != tt.wantUnrated {
-				t.Errorf("GET matches%s = %d (rated=%t, unrated=%t); want 200 (%t, %t)", tt.query, rec.Code, f.askedRated, f.unrated, tt.wantRated, tt.wantUnrated)
-			}
-		})
-	}
-}
-
-func TestPlayerRivalsPassesRatedAndUnrated(t *testing.T) {
-	tests := []struct {
-		name        string
-		query       string
-		wantRated   bool
-		wantUnrated bool
-	}{
-		{"default", "", true, false},
-		{"both", "?unrated=true", true, true},
-		{"unrated only", "?unrated=true&rated=false", false, true},
-		{"neither", "?rated=false", false, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := &fakePlayers{}
-			rec, _ := serve(t, f, "/v1/runs/7/players/ann/rivals"+tt.query)
-			if rec.Code != http.StatusOK || f.askedRated != tt.wantRated || f.unrated != tt.wantUnrated {
-				t.Errorf("GET rivals%s = %d (rated=%t, unrated=%t); want 200 (%t, %t)", tt.query, rec.Code, f.askedRated, f.unrated, tt.wantRated, tt.wantUnrated)
-			}
-		})
+	for _, route := range []string{"matches", "rivals", "versus/bob"} {
+		for _, tt := range tests {
+			t.Run(route+" "+tt.name, func(t *testing.T) {
+				f := &fakeCareer{}
+				rec, _ := serve(t, f, "/v1/runs/7/players/ann/"+route+tt.query)
+				if rec.Code != http.StatusOK || f.askedRated != tt.wantRated || f.unrated != tt.wantUnrated {
+					t.Errorf("GET %s%s = %d (rated=%t, unrated=%t); want 200 (%t, %t)", route, tt.query, rec.Code, f.askedRated, f.unrated, tt.wantRated, tt.wantUnrated)
+				}
+			})
+		}
 	}
 }
 
@@ -463,9 +468,11 @@ func TestPlayerCareer(t *testing.T) {
 		t.Errorf("GET career: Cache-Control %q, asked %q format %d model %q; want five minutes, ann, 3, glicko2_daneo_softer",
 			rec.Header().Get("Cache-Control"), f.asked, f.format, f.model)
 	}
+}
 
+func TestPlayerCareerDefaultsToGlickoDAndHasNoPeakWithoutOne(t *testing.T) {
 	plain := &fakeCareer{}
-	rec, _ = serve(t, plain, "/v1/runs/7/players/ann/career")
+	rec, _ := serve(t, plain, "/v1/runs/7/players/ann/career")
 	if got := strings.TrimSpace(rec.Body.String()); plain.model != "glicko2_daneo" || !strings.Contains(got, `"model":"glicko2_daneo","name":"Ann","peak":null`) {
 		t.Errorf("GET career without a model: asked the store for %q, got %s; want glicko2_daneo and no peak", plain.model, got)
 	}
@@ -490,56 +497,17 @@ func TestPlayerVersusPlacesBothPlayers(t *testing.T) {
 	}
 }
 
-func TestPlayerVersusAsksForUnratedGamesAndMarksThem(t *testing.T) {
-	tests := []struct {
-		name        string
-		query       string
-		wantRated   bool
-		wantUnrated bool
-	}{
-		{"not asked", "", true, false},
-		{"both", "?unrated=true", true, true},
-		{"unrated only", "?unrated=true&rated=false", false, true},
-		{"neither", "?rated=false", false, false},
+func TestPlayerVersusMarksAnUnratedGame(t *testing.T) {
+	f := &fakeCareer{shared: []store.PlayerMatch{
+		{ID: 2, PlayerCount: 2, Seats: []store.Seat{{Name: "Ann", Score: 3}, {Name: "Bob", Score: 4}}},
+	}}
+	rec, _ := serve(t, f, "/v1/runs/7/players/ann/versus/bob?unrated=true")
+	var got PlayerVersus
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Matches) != 1 {
+		t.Fatalf("GET versus: %d %s", rec.Code, rec.Body)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := &fakeCareer{shared: []store.PlayerMatch{
-				{ID: 2, PlayerCount: 2, Seats: []store.Seat{{Name: "Ann", Score: 3}, {Name: "Bob", Score: 4}}},
-			}}
-			rec, _ := serve(t, f, "/v1/runs/7/players/ann/versus/bob"+tt.query)
-			var got PlayerVersus
-			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Matches) != 1 {
-				t.Fatalf("GET versus%s: %d %s", tt.query, rec.Code, rec.Body)
-			}
-			if f.askedRated != tt.wantRated || f.unrated != tt.wantUnrated || got.Matches[0].Rated {
-				t.Errorf("GET versus%s: store asked rated %t unrated %t, game rated %t; want %t %t, false", tt.query, f.askedRated, f.unrated, got.Matches[0].Rated, tt.wantRated, tt.wantUnrated)
-			}
-		})
-	}
-}
-
-func TestCareerAndVersusRefuseAndAnswerNotFound(t *testing.T) {
-	long := strings.Repeat("b", 201)
-	for path, want := range map[string]string{
-		"/v1/runs/7/players/ann/career?format=5":                "unknown format",
-		"/v1/runs/0/players/ann/career":                         "bad parameter: run",
-		"/v1/runs/7/players/ann/career?model=whr_retro":         "unknown model",
-		"/v1/runs/7/players/ann/career?model=glicko2_std_retro": "unknown model",
-		"/v1/runs/7/players/ann/versus/" + long:                 "bad parameter: other",
-		"/v1/runs/7/players/" + long + "/versus/b":              "bad parameter: name",
-	} {
-		f := &fakeCareer{}
-		rec, _ := serve(t, f, path)
-		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != `{"error":"`+want+`"}` || f.calls != 0 {
-			t.Errorf("GET %s: %d %s (store calls %d); want 400 %q before the store", path, rec.Code, got, f.calls, want)
-		}
-	}
-	for _, path := range []string{"/v1/runs/7/players/zed/career", "/v1/runs/7/players/ann/versus/zed"} {
-		rec, _ := serve(t, &fakeCareer{fakePlayers: fakePlayers{err: store.ErrPlayerNotFound}}, path)
-		if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("GET %s: %d %q; want 404 no-store", path, rec.Code, rec.Header().Get("Cache-Control"))
-		}
+	if got.Matches[0].Rated {
+		t.Errorf("GET versus: an unrated game came back rated")
 	}
 }
 
@@ -557,27 +525,13 @@ func TestPlayerMatrix(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "public, max-age=300" || f.year == nil || *f.year != 2024 || f.format != 2 {
 		t.Errorf("GET matrix: Cache-Control %q, year %v, format %d", rec.Header().Get("Cache-Control"), f.year, f.format)
 	}
+}
 
+func TestPlayerMatrixWithoutAYearGivesTheLiveCells(t *testing.T) {
 	live := &fakeCareer{}
-	rec, _ = serve(t, live, "/v1/runs/7/players/ann/matrix")
+	rec, _ := serve(t, live, "/v1/runs/7/players/ann/matrix")
 	if got := strings.TrimSpace(rec.Body.String()); got != `{"cells":[],"format":0,"name":"Ann","run_id":7,"year":null}` || live.year != nil {
 		t.Errorf("GET matrix without a year = %s (year asked %v); want the live cells", got, live.year)
-	}
-
-	for path, msg := range map[string]string{
-		"/v1/runs/7/players/ann/matrix?year=1999": "bad parameter: year",
-		"/v1/runs/7/players/ann/matrix?year=x":    "bad parameter: year",
-		"/v1/runs/7/players/ann/matrix?format=5":  "unknown format",
-	} {
-		f := &fakeCareer{}
-		rec, _ := serve(t, f, path)
-		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != `{"error":"`+msg+`"}` || f.calls != 0 {
-			t.Errorf("GET %s: %d %s; want 400 %q before the store", path, rec.Code, got, msg)
-		}
-	}
-	rec, _ = serve(t, &fakeCareer{fakePlayers: fakePlayers{err: store.ErrPlayerNotFound}}, "/v1/runs/7/players/zed/matrix")
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("GET matrix of an unknown player: %d, want 404", rec.Code)
 	}
 }
 
@@ -623,25 +577,12 @@ func TestPlayerSeats(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"strongest_seat":{"delta_win_rate":10,"player_count":2,"seat":1,"win_rate":60}`) {
 		t.Errorf("body missing strongest seat: %s", rec.Body.String())
 	}
+}
 
-	// With unrated=true
-	rec, _ = serve(t, f, "/v1/runs/7/players/ann/seats?unrated=true")
-	if rec.Code != http.StatusOK {
-		t.Errorf("GET seats unrated: %d", rec.Code)
-	}
-	if f.unrated != true {
-		t.Errorf("store asked unrated = %v, want true", f.unrated)
-	}
-
-	// 404 for unknown player
-	rec, _ = serve(t, &fakePlayers{err: store.ErrPlayerNotFound}, "/v1/runs/7/players/ghost/seats")
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("GET seats unknown player = %d, want 404", rec.Code)
-	}
-
-	// 400 for bad run
-	rec, _ = serve(t, f, "/v1/runs/0/players/ann/seats")
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("GET seats bad run = %d, want 400", rec.Code)
+func TestPlayerSeatsAsksForUnratedGamesWhenAsked(t *testing.T) {
+	f := &fakePlayers{}
+	rec, _ := serve(t, f, "/v1/runs/7/players/ann/seats?unrated=true")
+	if rec.Code != http.StatusOK || !f.unrated {
+		t.Errorf("GET seats?unrated=true = %d, store asked unrated %t; want 200, true", rec.Code, f.unrated)
 	}
 }

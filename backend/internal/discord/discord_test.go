@@ -11,28 +11,18 @@ import (
 	"testing"
 
 	"ttacommunity/backend/internal/discord"
+	"ttacommunity/backend/internal/oauthtest"
 )
 
 // stub is a Discord that accepts one code and verifier for the test's client, and answers /users/@me with user.
 func stub(t *testing.T, user map[string]any, meStatus int) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/oauth2/token", func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			t.Errorf("token request form: %v", err)
-		}
-		want := map[string]string{"grant_type": "authorization_code", "code": "good-code", "code_verifier": "the-verifier",
-			"client_id": "100000000000000099", "client_secret": "test-secret", "redirect_uri": "https://api.example.test/v1/auth/discord/callback"}
-		for k, v := range want {
-			if r.PostForm.Get(k) != v {
-				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
-				return
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"access_token":"access-1","token_type":"Bearer","expires_in":604800,"scope":"identify"}`))
-	})
+	want := map[string]string{"grant_type": "authorization_code", "code": "good-code", "code_verifier": "the-verifier",
+		"client_id": "100000000000000099", "client_secret": "test-secret", "redirect_uri": "https://api.example.test/v1/auth/discord/callback"}
+	mux.HandleFunc("POST /api/oauth2/token", oauthtest.TokenHandler(t, want, func() any {
+		return map[string]any{"access_token": "access-1", "token_type": "Bearer", "expires_in": 604800, "scope": "identify"}
+	}))
 	mux.HandleFunc("GET /api/users/@me", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer access-1" || meStatus != http.StatusOK {
 			w.WriteHeader(http.StatusUnauthorized)

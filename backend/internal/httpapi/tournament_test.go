@@ -10,17 +10,60 @@ import (
 	"ttacommunity/backend/internal/store"
 )
 
+// fakeTournaments is the store behind this file's routes: a series' page, the Hall of Fame, a player's
+// achievements and the community leaderboard. Each read fails with err when it is set.
 type fakeTournaments struct {
 	fakeRatings
-	series    store.TournamentSeries
-	err       error
-	gotSeries string
+	series   store.TournamentSeries
+	hof      store.HallOfFame
+	summary  *store.AchievementSummary
+	records  []store.TournamentRecord
+	rows     []store.CommunityRow
+	layout   store.CommunityEditionLayout
+	editions []store.CommunityEdition
+	err      error
+
+	gotSeries, asked, edition string
 }
 
 func (f *fakeTournaments) TournamentSeries(_ context.Context, run int64, series string) (store.TournamentSeries, error) {
 	f.calls++
 	f.gotRun, f.gotSeries = run, series
 	return f.series, f.err
+}
+
+func (f *fakeTournaments) HallOfFame(_ context.Context, run int64) (store.HallOfFame, error) {
+	f.calls++
+	f.gotRun = run
+	return f.hof, f.err
+}
+
+func (f *fakeTournaments) PlayerAchievements(_ context.Context, run int64, name string) (string, *store.AchievementSummary, []store.TournamentRecord, error) {
+	f.calls++
+	f.gotRun, f.asked = run, name
+	return "Ann", f.summary, f.records, f.err
+}
+
+func (f *fakeTournaments) CommunityLeaderboard(_ context.Context, run int64, edition string) ([]store.CommunityRow, error) {
+	f.calls++
+	f.gotRun, f.edition = run, edition
+	return f.rows, f.err
+}
+
+// CommunityLeaderboardLayout knows every edition but 2019.
+func (f *fakeTournaments) CommunityLeaderboardLayout(_ context.Context, run int64, edition string) (store.CommunityEditionLayout, error) {
+	if f.err != nil {
+		return store.CommunityEditionLayout{}, f.err
+	}
+	if edition == "2019" {
+		return store.CommunityEditionLayout{}, store.ErrNoCommunityEdition
+	}
+	f.gotRun, f.edition = run, edition
+	return f.layout, nil
+}
+
+func (f *fakeTournaments) CommunityEditions(_ context.Context) ([]store.CommunityEdition, error) {
+	return f.editions, f.err
 }
 
 func TestTournamentSeries(t *testing.T) {
@@ -80,9 +123,11 @@ func TestTournamentSeriesWithoutPageTextLeavesItEmpty(t *testing.T) {
 	wantJSON(t, body, "first_game", `null`)
 	wantJSON(t, body, "stories", `[]`)
 	wantJSON(t, body, "members", `[]`)
+}
 
+func TestTournamentSeriesLeavesOutAMembersFormatWhenItHasNone(t *testing.T) {
 	f := &fakeTournaments{series: store.TournamentSeries{Members: []store.SeriesMember{{Slug: "sodium_ladder", Name: "Sodium Ladder"}}}}
-	rec, _ = serve(t, f, "/v1/runs/7/tournaments/ladders")
+	rec, _ := serve(t, f, "/v1/runs/7/tournaments/ladders")
 	if strings.Contains(rec.Body.String(), `"format"`) {
 		t.Errorf("GET series whose member has no format in brief: %s, want no format key", rec.Body.String())
 	}
@@ -90,7 +135,7 @@ func TestTournamentSeriesWithoutPageTextLeavesItEmpty(t *testing.T) {
 
 func TestHallOfFameGivesEachCircuitsCard(t *testing.T) {
 	first := time.Date(2017, 9, 25, 0, 0, 0, 0, time.UTC)
-	f := &fakeHallOfFame{hof: store.HallOfFame{Circuits: []store.Circuit{
+	f := &fakeTournaments{hof: store.HallOfFame{Circuits: []store.Circuit{
 		{Slug: "grand_slams", Name: "Grand Slams", Card: store.Card{Icon: "🎾"}},
 		{Slug: "ladders", Name: "Ladders", FirstGame: &first},
 	}}}
@@ -102,11 +147,13 @@ func TestHallOfFameGivesEachCircuitsCard(t *testing.T) {
 
 func TestTournamentSeriesKnowsEachSeries(t *testing.T) {
 	for _, series := range []string{"international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"} {
-		f := &fakeTournaments{}
-		rec, _ := serve(t, f, "/v1/runs/7/tournaments/"+series)
-		if rec.Code != http.StatusOK || f.gotSeries != series {
-			t.Errorf("GET %s: %d, asked for %q", series, rec.Code, f.gotSeries)
-		}
+		t.Run(series, func(t *testing.T) {
+			f := &fakeTournaments{}
+			rec, _ := serve(t, f, "/v1/runs/7/tournaments/"+series)
+			if rec.Code != http.StatusOK || f.gotSeries != series {
+				t.Errorf("GET %s: %d, asked for %q", series, rec.Code, f.gotSeries)
+			}
+		})
 	}
 }
 
@@ -119,39 +166,59 @@ func TestTournamentSeriesEmptyListsAreArrays(t *testing.T) {
 	}
 }
 
-func TestTournamentSeriesRefusals(t *testing.T) {
-	for path, msg := range map[string]string{
-		"/v1/runs/7/tournaments/snail_cup":     "unknown series",
-		"/v1/runs/7/tournaments/International": "unknown series",
-		"/v1/runs/0/tournaments/international": "bad parameter: run",
-	} {
-		f := &fakeTournaments{}
-		rec, _ := serve(t, f, path)
-		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != `{"error":"`+msg+`"}` || f.calls != 0 {
-			t.Errorf("GET %s: %d %s; want 400 %q before the store", path, rec.Code, got, msg)
-		}
+func TestTournamentRoutesRefuseWithoutReadingResults(t *testing.T) {
+	tests := []struct {
+		name, path string
+		code       int
+		msg        string
+	}{
+		{"an unknown series", "/v1/runs/7/tournaments/snail_cup", http.StatusBadRequest, "unknown series"},
+		{"a series in capitals", "/v1/runs/7/tournaments/International", http.StatusBadRequest, "unknown series"},
+		{"a series of a bad run", "/v1/runs/0/tournaments/international", http.StatusBadRequest, "bad parameter: run"},
+		{"the Hall of Fame of a bad run", "/v1/runs/0/tournaments", http.StatusBadRequest, "bad parameter: run"},
+		{"achievements of a bad run", "/v1/runs/0/players/ann/achievements", http.StatusBadRequest, "bad parameter: run"},
+		{"achievements of a long name", "/v1/runs/7/players/" + strings.Repeat("a", 201) + "/achievements", http.StatusBadRequest, "bad parameter: name"},
+		{"a leaderboard of a bad run", "/v1/runs/0/community/2024", http.StatusBadRequest, "bad parameter: run"},
+		{"an unknown leaderboard edition", "/v1/runs/7/community/2019", http.StatusNotFound, "no such community edition"},
 	}
-	rec, _ := serve(t, &fakeTournaments{err: store.ErrRunNotFound}, "/v1/runs/9/tournaments/international")
-	if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("GET series of an unknown run: %d %q, want 404 no-store", rec.Code, rec.Header().Get("Cache-Control"))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeTournaments{}
+			rec, _ := serve(t, f, tt.path)
+			if got := strings.TrimSpace(rec.Body.String()); rec.Code != tt.code || got != `{"error":"`+tt.msg+`"}` {
+				t.Errorf("GET %s: %d %s, want %d %q", tt.path, rec.Code, got, tt.code, tt.msg)
+			}
+			if f.calls != 0 {
+				t.Errorf("GET %s read results %d times, want none", tt.path, f.calls)
+			}
+		})
 	}
 }
 
-type fakeHallOfFame struct {
-	fakeRatings
-	hof store.HallOfFame
-	err error
-}
-
-func (f *fakeHallOfFame) HallOfFame(_ context.Context, run int64) (store.HallOfFame, error) {
-	f.calls++
-	f.gotRun = run
-	return f.hof, f.err
+func TestTournamentRoutesAnswerNotFound(t *testing.T) {
+	tests := []struct {
+		path string
+		err  error
+	}{
+		{"/v1/runs/9/tournaments/international", store.ErrRunNotFound},
+		{"/v1/runs/9/tournaments", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/achievements", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/achievements", store.ErrPlayerNotFound},
+		{"/v1/runs/9/community/2024", store.ErrRunNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+" "+tt.err.Error(), func(t *testing.T) {
+			rec, _ := serve(t, &fakeTournaments{err: tt.err}, tt.path)
+			if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("GET %s with %v: %d %q, want 404 no-store", tt.path, tt.err, rec.Code, rec.Header().Get("Cache-Control"))
+			}
+		})
+	}
 }
 
 func TestHallOfFame(t *testing.T) {
 	one, cup := 1, "2025 Wimbledon TTA Champion"
-	f := &fakeHallOfFame{hof: store.HallOfFame{
+	f := &fakeTournaments{hof: store.HallOfFame{
 		Series:     []store.SeriesCount{{Series: "worlds", Games: 31121, Seasons: 5}},
 		Legends:    []store.Legend{{Name: "ann", WorldChampion: true, WorldTitles: 1, InternationalTitles: 6, Gold: 7, Silver: 2}},
 		GrandSlams: []store.TrophyRow{{Name: "bob", Gold: &one, Silver: &one, Bronze: &one, Details: &cup}},
@@ -169,35 +236,9 @@ func TestHallOfFame(t *testing.T) {
 	}
 }
 
-func TestHallOfFameRefusals(t *testing.T) {
-	f := &fakeHallOfFame{}
-	rec, _ := serve(t, f, "/v1/runs/0/tournaments")
-	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != `{"error":"bad parameter: run"}` || f.calls != 0 {
-		t.Errorf("GET run 0: %d %s", rec.Code, got)
-	}
-	rec, _ = serve(t, &fakeHallOfFame{err: store.ErrRunNotFound}, "/v1/runs/9/tournaments")
-	if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("GET an unknown run: %d %q, want 404 no-store", rec.Code, rec.Header().Get("Cache-Control"))
-	}
-}
-
-type fakeAchievements struct {
-	fakeRatings
-	summary *store.AchievementSummary
-	records []store.TournamentRecord
-	err     error
-	asked   string
-}
-
-func (f *fakeAchievements) PlayerAchievements(_ context.Context, run int64, name string) (string, *store.AchievementSummary, []store.TournamentRecord, error) {
-	f.calls++
-	f.gotRun, f.asked = run, name
-	return "Ann", f.summary, f.records, f.err
-}
-
 func TestPlayerAchievements(t *testing.T) {
 	gold := "gold"
-	f := &fakeAchievements{
+	f := &fakeTournaments{
 		summary: &store.AchievementSummary{WorldTitles: 1, Gold: 2, Silver: 1, Accolades: []string{"2024 World Champion"}},
 		records: []store.TournamentRecord{
 			{Tournament: "Quick and Dirty (Q&D)", Season: "Career Trophy Hall of Fame", Division: "Championship",
@@ -221,63 +262,15 @@ func TestPlayerAchievements(t *testing.T) {
 }
 
 func TestPlayerAchievementsWithoutMedalsOrRecords(t *testing.T) {
-	rec, _ := serve(t, &fakeAchievements{}, "/v1/runs/7/players/ann/achievements")
+	rec, _ := serve(t, &fakeTournaments{}, "/v1/runs/7/players/ann/achievements")
 	if got, want := strings.TrimSpace(rec.Body.String()), `{"name":"Ann","records":[],"run_id":7,"summary":null}`; rec.Code != http.StatusOK || got != want {
 		t.Errorf("GET achievements of a player with none: %d %s, want 200 %s", rec.Code, got, want)
 	}
 }
 
-func TestPlayerAchievementsRefusals(t *testing.T) {
-	f := &fakeAchievements{}
-	rec, _ := serve(t, f, "/v1/runs/0/players/ann/achievements")
-	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != `{"error":"bad parameter: run"}` || f.calls != 0 {
-		t.Errorf("GET run 0: %d %s", rec.Code, got)
-	}
-	rec, _ = serve(t, f, "/v1/runs/7/players/"+strings.Repeat("a", 201)+"/achievements")
-	if rec.Code != http.StatusBadRequest || f.calls != 0 {
-		t.Errorf("GET a long name: %d, want 400 and no read", rec.Code)
-	}
-	for _, err := range []error{store.ErrRunNotFound, store.ErrPlayerNotFound} {
-		rec, _ = serve(t, &fakeAchievements{err: err}, "/v1/runs/7/players/zed/achievements")
-		if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
-			t.Errorf("GET with %v: %d %q, want 404 no-store", err, rec.Code, rec.Header().Get("Cache-Control"))
-		}
-	}
-}
-
-type fakeCommunity struct {
-	fakeRatings
-	rows     []store.CommunityRow
-	layout   store.CommunityEditionLayout
-	editions []store.CommunityEdition
-	err      error
-	edition  string
-}
-
-func (f *fakeCommunity) CommunityLeaderboard(_ context.Context, run int64, edition string) ([]store.CommunityRow, error) {
-	f.calls++
-	f.gotRun, f.edition = run, edition
-	return f.rows, f.err
-}
-
-func (f *fakeCommunity) CommunityLeaderboardLayout(_ context.Context, run int64, edition string) (store.CommunityEditionLayout, error) {
-	if f.err != nil {
-		return store.CommunityEditionLayout{}, f.err
-	}
-	if edition == "2019" {
-		return store.CommunityEditionLayout{}, store.ErrNoCommunityEdition
-	}
-	f.gotRun, f.edition = run, edition
-	return f.layout, nil
-}
-
-func (f *fakeCommunity) CommunityEditions(_ context.Context) ([]store.CommunityEdition, error) {
-	return f.editions, f.err
-}
-
 func TestCommunityLeaderboard(t *testing.T) {
 	pl, gm, most := "PL", "SGM", 1600
-	f := &fakeCommunity{
+	f := &fakeTournaments{
 		layout: store.CommunityEditionLayout{
 			Info: store.CommunityEditionInfo{
 				ID: "race26", Name: "Race to 2026", Title: "Race to 2026 Title", Short: "Race26",
@@ -309,7 +302,7 @@ func TestCommunityLeaderboard(t *testing.T) {
 }
 
 func TestCommunityEditions(t *testing.T) {
-	f := &fakeCommunity{
+	f := &fakeTournaments{
 		editions: []store.CommunityEdition{{
 			Slug: "race26", Name: "Race to 2026", Title: "Race to 2026 Title", ShortName: "Race26",
 			Badge: "⭐ Community", Maintainer: "dee", MaintainerNote: "Note", Year: 2026,
@@ -323,31 +316,5 @@ func TestCommunityEditions(t *testing.T) {
 	}
 	if rec.Header().Get("Cache-Control") != "public, max-age=60" {
 		t.Errorf("GET /v1/community/editions: Cache-Control %q", rec.Header().Get("Cache-Control"))
-	}
-}
-
-func TestCommunityLeaderboardRefusals(t *testing.T) {
-	tests := []struct {
-		name, path, msg string
-		code            int
-	}{
-		{"a bad run", "/v1/runs/0/community/2024", "bad parameter: run", http.StatusBadRequest},
-		{"an unknown edition", "/v1/runs/7/community/2019", "no such community edition", http.StatusNotFound},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := &fakeCommunity{}
-			rec, _ := serve(t, f, tt.path)
-			if got := strings.TrimSpace(rec.Body.String()); rec.Code != tt.code || !strings.Contains(got, tt.msg) {
-				t.Errorf("GET %s: %d %s, want %d %q", tt.path, rec.Code, got, tt.code, tt.msg)
-			}
-			if f.calls != 0 {
-				t.Errorf("GET %s read the leaderboard %d times, want none", tt.path, f.calls)
-			}
-		})
-	}
-	rec, _ := serve(t, &fakeCommunity{err: store.ErrRunNotFound}, "/v1/runs/9/community/2024")
-	if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("GET an unknown run: %d %q, want 404 no-store", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 }

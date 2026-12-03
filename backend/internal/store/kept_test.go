@@ -171,9 +171,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 		pool, a, p, b := playersFixture(t)
 		ctx := context.Background()
 		cge := int(cgeUser())
-		if _, err := pool.Exec(ctx, "INSERT INTO player_accounts (cge_user, player_id, name) SELECT $1, player_id, name FROM players WHERE name = $2", cge, b.n("Bob")); err != nil {
-			t.Fatalf("adding a CGE account: %v", err)
-		}
+		addAccounts(t, pool, cgeAccount{CGEUser: int64(cge), Player: b.n("Bob")})
 		bob, err := a.AddMember(ctx, Member{Name: b.n("bob"), Email: b.n("bob@example.test"), Country: "US", Zone: "America/New_York"})
 		if err != nil {
 			t.Fatalf("AddMember(bob): %v", err)

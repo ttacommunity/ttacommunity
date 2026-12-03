@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -27,13 +28,21 @@ func filled(t *testing.T) *pgxpool.Pool {
 		game{"Intermezzo S24 - Bronze 1 game 1", "intermezzo", "24", "", "Bronze 1", 1, day("2024-01-02")},
 		game{"Wimbledon 2024 Stage 7 - Final game 1", "wimbledon", "2024", "Stage 7", "Final", 1, day("2025-02-24")},
 	)
+	firstSeat := rowsOf(t, pool, "SELECT p.name FROM seats s JOIN players p USING (player_id) ORDER BY s.game_id, s.seat LIMIT 1")[0]
+	ensurePlayers(t, pool, "Dahlia", "swift")
+	addAccounts(t, pool, cgeAccount{CGEUser: 42, Player: firstSeat}, cgeAccount{CGEUser: 65877, Player: "swift"})
+	addMembers(t, pool, member{Name: "swift", CGEUser: 42, DiscordName: "swift#2222", Email: "swift@example.test", Country: "NZ", Zone: "Pacific/Auckland"})
+	addChallenges(t, pool, challengeRow{ID: "2ai", Name: "Second", Description: []string{"A line"}, Rules: []string{"No wonders"}})
+	addChallengeEntries(t, pool,
+		challengeEntryRow{Challenge: "2ai", Member: "swift", Name: "swift", Domination: 120, ProofURL: "https://discord.com/channels/1/2/3",
+			At: time.Date(2025, 3, 1, 10, 0, 0, 0, time.UTC), Source: "sheet", Checked: true},
+		challengeEntryRow{Challenge: "2ai", Name: `Old, "quoted"`, Domination: 80, At: time.Date(2025, 3, 2, 10, 0, 0, 0, time.UTC),
+			Source: "web", Hidden: true, HiddenReason: "Duplicate of an earlier entry"},
+	)
 	for _, q := range []string{
-		`INSERT INTO player_accounts (cge_user, player_id, name) SELECT 42, s.player_id, p.name FROM seats s JOIN players p USING (player_id) ORDER BY s.game_id, s.seat LIMIT 1`,
 		`UPDATE seats SET cge_user = 42, outcome = 'finished' WHERE (game_id, seat) = (SELECT game_id, seat FROM seats ORDER BY game_id, seat LIMIT 1)`,
-		`INSERT INTO players (name) VALUES ('Dahlia'), ('swift') ON CONFLICT (name) DO NOTHING`,
 		`INSERT INTO tournament_official_placements (series, season, division, player_id, place, points, reason, source)
 		 SELECT 'nations_league', 10, 'Apple', player_id, 1, 36, 'r', 's, with a comma and "quotes"' FROM players WHERE name = 'Dahlia'`,
-		`INSERT INTO player_accounts (cge_user, player_id, name) SELECT 65877, player_id, name FROM players WHERE name = 'swift'`,
 		`INSERT INTO cge_standings (cge_tournament, cge_season, group_name, row_number, place, cge_user,
 		                           banned, games, points, places_2p, places_3p, places_4p, source)
 		 VALUES (4760, 2, '2024 group 1', 4, NULL, 65877, true, 3, -1.5, '{1,0}', NULL, '{0,0,0,2}', 'CGE page')`,
@@ -45,13 +54,6 @@ func filled(t *testing.T) *pgxpool.Pool {
 		`INSERT INTO tournament_season_notes (tournament, season, stage, note, source)
 		 VALUES ('worlds', '2023 Play Off', '', 'A line
 		 and another', 's')`,
-		`INSERT INTO members (tta_name, cge_user, player_id, discord_name, email, country_code, zone)
-		 SELECT 'swift', cge_user, player_id, 'swift#2222', 'swift@example.test', 'NZ', 'Pacific/Auckland' FROM player_accounts WHERE cge_user = 42`,
-		`INSERT INTO challenges (challenge_id, position, challenge_set, challenge_group, slot, difficulty, players, name, description, rules)
-		 VALUES ('2ai', 0, 'original', 'classic', 0, 1, 2, 'Second', '{"A line"}', '{"No wonders"}')`,
-		`INSERT INTO challenge_entries (challenge_id, member_id, name, domination, proof_url, created_at, source, hidden, hidden_reason, checked)
-		 VALUES ('2ai', (SELECT member_id FROM members WHERE tta_name = 'swift'), 'swift', 120, 'https://discord.com/channels/1/2/3', '2025-03-01T10:00:00Z', 'sheet', false, '', true),
-		        ('2ai', NULL, 'Old, "quoted"', 80, NULL, '2025-03-02T10:00:00Z', 'web', true, 'Duplicate of an earlier entry', false)`,
 		`INSERT INTO challenge_weeks (week, week_of, challenge_id) VALUES (1, '2024-09-22', '2ai')`,
 		`INSERT INTO challenge_week_places (week, place, position, name, domination) VALUES (1, 'winner', 0, 'swift', 90), (1, 'runner_up', 0, 'Old', 70)`,
 	} {
@@ -119,7 +121,7 @@ func TestRestoreGivesBackExactlyWhatWasExported(t *testing.T) {
 		if want := []string{"42|NZ|||Unknown"}; !slices.Equal(members, want) {
 			t.Errorf("members after the restore = %q, want %q: the flag back, nothing personal", members, want)
 		}
-		if _, err := fresh.Exec(ctx, "INSERT INTO members (tta_name) VALUES ('newcomer')"); err != nil {
+		if err := insertMember(ctx, fresh, member{Name: "newcomer"}); err != nil {
 			t.Errorf("a new member after restore: %v (identity not moved past the restored ids)", err)
 		}
 	})
@@ -185,9 +187,7 @@ func TestRestoreRefusesADatabaseThatHoldsData(t *testing.T) {
 			t.Fatalf("Backup: %v", err)
 		}
 		busy := migrated(t) // restores every table
-		if _, err := busy.Exec(ctx, `INSERT INTO members (tta_name) VALUES ('Dee')`); err != nil {
-			t.Fatal(err)
-		}
+		addMembers(t, busy, member{Name: "Dee"})
 
 		if err := Restore(ctx, busy, dir); err == nil || !strings.Contains(err.Error(), "members already holds rows") {
 			t.Errorf("Restore of a backup into a database with a member = %v, want a refusal naming members", err)
@@ -294,13 +294,13 @@ var personalColumns = []string{"discord_id", "discord_name", "email", "ip", "ip_
 func TestExportHoldsNoPersonalDataOrLoadHistory(t *testing.T) {
 	ctx := context.Background()
 	pool := filled(t)
+	addMembers(t, pool, member{Name: "Ann", DiscordName: "ann#1111", Email: "ann@example.test"})
 	for _, q := range []string{
 		`INSERT INTO admins (discord_id, name, role) VALUES ('111111111111111111', 'An Admin', 'admin')`,
 		`INSERT INTO admin_audit (discord_id, action, target) VALUES ('111111111111111111', 'run.start', 'community')`,
 		`INSERT INTO refused_rows (batch_id, source_file, source_line, reason, fields)
 		 SELECT batch_id, 'm.csv', 9, 'standings_row', '{"a refused line"}' FROM import_batches LIMIT 1`,
 		`INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size) SELECT tournament_id, 8, 8 FROM tournaments LIMIT 1`,
-		`INSERT INTO members (tta_name, discord_name, email) VALUES ('Ann', 'ann#1111', 'ann@example.test')`,
 		`INSERT INTO blitz_entries (tournament_id, member_id) SELECT tournament_id, (SELECT member_id FROM members WHERE tta_name = 'Ann') FROM blitz_editions`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {

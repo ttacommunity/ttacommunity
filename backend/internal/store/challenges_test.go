@@ -46,9 +46,8 @@ func TestImportChallengeEntriesLinksMembersByNameAddingTheNewOnes(t *testing.T) 
 		alone(t) // the challenges and their entries are one list for everyone
 		pool, b := catalogue(t)
 		ctx := context.Background()
-		if _, err := pool.Exec(ctx, "INSERT INTO members (tta_name) VALUES ('Ann'); INSERT INTO players (name) VALUES ('Pat')"); err != nil {
-			t.Fatalf("adding Ann and the player Pat: %v", err)
-		}
+		addMembers(t, pool, member{Name: "Ann"})
+		addPlayers(t, pool, "Pat")
 		unknown := imported(5, "Cy", 10, 5)
 		unknown.Challenge = "9ai"
 		got := withChallengeEntries(t, pool, imported(1, b.n("ann"), 50, 1), imported(2, "Zed", 40, 2), imported(3, "zed", 45, 3), imported(4, "pat", 30, 4), unknown)

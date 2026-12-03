@@ -18,12 +18,12 @@ import (
 func withPeople(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
+	addMembers(t, pool, member{Name: "Ann", DiscordName: "ann#1111", Email: "ann@example.test"}, member{Name: "Bea", DiscordName: "bea#2222"})
 	for _, q := range []string{
 		`INSERT INTO admins (discord_id, name, role) VALUES ('100000000000000001', 'An Admin', 'admin')`,
 		`INSERT INTO admin_audit (discord_id, action, target) VALUES ('100000000000000001', 'run.start', 'community')`,
 		`INSERT INTO refused_rows (batch_id, source_file, source_line, reason, fields)
 		 SELECT batch_id, 'm.csv', 9, 'standings_row', '{"a refused line"}' FROM import_batches LIMIT 1`,
-		`INSERT INTO members (tta_name, discord_name, email) VALUES ('Ann', 'ann#1111', 'ann@example.test'), ('Bea', 'bea#2222', '')`,
 		`INSERT INTO accounts (created_at) VALUES (now())`,
 		`INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id)
 		 SELECT 'discord', '100000000000000002', 'ann', now(), now(), account_id FROM accounts`,
@@ -39,11 +39,6 @@ func withPeople(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
 		`INSERT INTO blitz_matches (round_id, entry_a, entry_b)
 		 SELECT round_id, min(entry_id), max(entry_id) FROM blitz_rounds, blitz_entries GROUP BY round_id`,
 		`INSERT INTO blitz_skips (entry_id, number) SELECT min(entry_id), 2 FROM blitz_entries`,
-		`INSERT INTO challenges (challenge_id, position, challenge_set, challenge_group, slot, difficulty, players, name, rules, opponents)
-		 VALUES ('1ai', 0, 'original', 'classic', 0, 1, 2, 'First', '{"Win."}', '[{"level": "easy"}]')`,
-		`INSERT INTO challenge_entries (challenge_id, member_id, name, account_id, domination, proof_url, created_at, source, hidden, hidden_reason)
-		 SELECT '1ai', min(member_id), 'ann', (SELECT min(account_id) FROM accounts), 50, 'https://discord.com/channels/1/2/3', now(), 'web', true, 'a duplicate'
-		 FROM members`,
 		`INSERT INTO nostradamus_editions (slug, name, tournament_id) SELECT 'wc', 'Nostradamus', min(tournament_id) FROM tournaments`,
 		`INSERT INTO nostradamus_rounds (edition_id, position, label, name, tokens_max, token_points, closes_at)
 		 SELECT edition_id, 0, 'S1', 'Stage 1', 3, 10, now() FROM nostradamus_editions`,
@@ -57,6 +52,10 @@ func withPeople(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
 			t.Fatalf("filling %q: %v", q, err)
 		}
 	}
+	addChallenges(t, pool, challengeRow{ID: "1ai", Name: "First", Rules: []string{"Win."}, Opponents: `[{"level": "easy"}]`})
+	addChallengeEntries(t, pool, challengeEntryRow{Challenge: "1ai", Member: "Ann", Name: "ann", Domination: 50,
+		ProofURL: "https://discord.com/channels/1/2/3", At: day("2025-03-01"), Source: "web", Hidden: true, HiddenReason: "a duplicate"})
+	exec(t, pool, "linking the entry to the sign-in account", "UPDATE challenge_entries SET account_id = (SELECT min(account_id) FROM accounts)")
 	return pool
 }
 
@@ -87,8 +86,10 @@ func TestRestoreGivesBackExactlyWhatWasBackedUp(t *testing.T) {
 				t.Errorf("%s differs after a round trip", name)
 			}
 		}
+		if err := insertMember(ctx, fresh, member{Name: "Cid"}); err != nil {
+			t.Errorf("a new member after restore: %v (identity not moved past the restored ids)", err)
+		}
 		for _, q := range []string{
-			`INSERT INTO members (tta_name) VALUES ('Cid')`,
 			`INSERT INTO accounts (created_at) VALUES (now())`,
 			`INSERT INTO blitz_rounds (tournament_id, number, method, pairing_order, seed) SELECT tournament_id, 2, 'dutch', 'rating', 7 FROM blitz_editions`,
 		} {
