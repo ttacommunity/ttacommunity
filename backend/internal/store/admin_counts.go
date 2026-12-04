@@ -38,10 +38,14 @@ func (a *AdminStore) SeasonCounts(ctx context.Context, slug string) ([]SeasonCou
 		WITH st AS (SELECT s.stage_id, s.label, t.label AS season, t.tournament_id,
 		                   coalesce(s.cge_stage_number, substring(s.label FROM '([0-9]+)[^0-9]*$')::int, 0) AS number
 		            FROM stages s JOIN tournaments t USING (tournament_id) WHERE t.series_id = $1),
-		sp AS (SELECT DISTINCT st.stage_id, s.player_id FROM st JOIN groups gr USING (stage_id)
-		       JOIN games g USING (group_id) JOIN seats s USING (game_id)),
-		gc AS (SELECT gr.stage_id, count(*)::int AS games, (count(*) FILTER (WHERE g.state = 'played'))::int AS finished
-		       FROM st JOIN groups gr USING (stage_id) JOIN games g USING (group_id) GROUP BY gr.stage_id),
+		-- Each stage's games, then each game's seats, by index (OFFSET 0 keeps them so): joined plainly, a series of
+		-- many small seasons has every game and seat read.
+		g AS MATERIALIZED (SELECT st.stage_id, x.game_id, x.state FROM st CROSS JOIN LATERAL
+		      (SELECT g.game_id, g.state FROM groups gr JOIN games g USING (group_id) WHERE gr.stage_id = st.stage_id OFFSET 0) x),
+		sp AS (SELECT DISTINCT g.stage_id, x.player_id FROM g CROSS JOIN LATERAL
+		       (SELECT s.player_id FROM seats s WHERE s.game_id = g.game_id OFFSET 0) x),
+		gc AS (SELECT stage_id, count(*)::int AS games, (count(*) FILTER (WHERE state = 'played'))::int AS finished
+		       FROM g GROUP BY stage_id),
 		pc AS (SELECT stage_id, count(*)::int AS players FROM sp GROUP BY stage_id),
 		season AS (SELECT st.tournament_id, count(DISTINCT sp.player_id)::int AS players FROM sp JOIN st USING (stage_id) GROUP BY 1)
 		SELECT st.season, st.label, st.number, coalesce(gc.games, 0), coalesce(gc.finished, 0), coalesce(pc.players, 0),
