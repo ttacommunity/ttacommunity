@@ -162,6 +162,7 @@ describe('the changes sheet', () => {
     ['a section changed', { ...still, sections: [counted] }, ['Summary', 'Ratings', 'Counts (25)']],
     ['tournament results changed', { ...still, sections: [none, { section: 'results' as const, total: 3, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Tournament results (3)']],
     ['titles changed', { ...still, sections: [none, { section: 'titles' as const, total: 2, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Titles (2)']],
+    ['the community leaderboard changed', { ...still, sections: [none, { section: 'community_leaderboard' as const, total: 4, rows: [] }] }, ['Summary', 'Ratings', 'Counts', 'Community leaderboard (4)']],
   ])('names a tab for the summary, ratings and each section, with its count when %s', (_name, c, labels) => {
     expect(changesTabs(c).map((t) => t.label)).toEqual(labels);
   });

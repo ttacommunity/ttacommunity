@@ -100,7 +100,7 @@ type Compared = Changes & { sections: Section[] };
 /** A tab of the changes sheet: the summary, ratings, or a section. */
 export type ChangesTab = 'summary' | 'ratings' | Section['section'];
 
-const SECTION_NAMES: Record<Section['section'], string> = { counts: 'Counts', results: 'Tournament results', titles: 'Titles' };
+const SECTION_NAMES: Record<Section['section'], string> = { counts: 'Counts', results: 'Tournament results', titles: 'Titles', community_leaderboard: 'Community leaderboard' };
 
 function changes(n: number): string {
   return `${count(n)} change${n === 1 ? '' : 's'}`;

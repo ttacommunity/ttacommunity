@@ -7173,9 +7173,10 @@ components:
           description: >-
             counts: games and players in each format. results: each player's places and points in a season's
             standings, row of a series' medal board, and achievements. titles: each player's current title, title in
-            each year, and peak title
+            each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard
+            edition, and each event's points there
           type: string
-          enum: [counts, results, titles]
+          enum: [counts, results, titles, community_leaderboard]
         total:
           description: How many values changed; 0 when none did
           type: integer

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -184,7 +185,7 @@ func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChan
 		return RunChanges{}, fmt.Errorf("comparing runs %d and %d: %w", run, before, err)
 	}
 	for _, s := range runSections {
-		section, err := a.runSection(ctx, s.section, s.query, run, before)
+		section, err := a.runSection(ctx, s.section, s.query, s.name, run, before)
 		if err != nil {
 			return RunChanges{}, err
 		}
@@ -197,12 +198,50 @@ func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChan
 const sectionRows = 20
 
 // runSections are the sections a comparison shows, in order. Each query takes @run, @against, @rows and @model,
-// and returns the total, then player (or NULL), where, what, before and after of each value the runs differ in.
-var runSections = []struct{ section, query string }{
-	{"counts", countsChanged},
-	{"results", resultsChanged},
-	{"titles", titlesChanged},
+// and returns the total, then player (or NULL), where, what, before and after of each value the runs differ in;
+// name, when set, names in Go what the query gives by code.
+var runSections = []struct {
+	section, query string
+	name           func(*RunChange)
+}{
+	{"counts", countsChanged, nil},
+	{"results", resultsChanged, nil},
+	{"titles", titlesChanged, nil},
+	{"community_leaderboard", communityChanged, nameCommunityEvent},
 }
+
+// nameCommunityEvent names the event at the end of an event's place, "Community 2024, ic_26", as the leaderboard
+// does: "Community 2024, International Season 26". A place with no event is left as it is.
+func nameCommunityEvent(c *RunChange) {
+	if i := strings.LastIndex(c.Where, ", "); i >= 0 {
+		c.Where = c.Where[:i+2] + communityEventName(c.Where[i+2:])
+	}
+}
+
+// communityChanged compares the community leaderboard: each player's rank, points and events counted in each
+// edition, then the points each event gave them there, whether it counted, and where they came from.
+const communityChanged = `
+	WITH ra AS (SELECT edition, player_id, rank, points, events FROM community_rankings WHERE run_id = @run),
+	     rb AS (SELECT edition, player_id, rank, points, events FROM community_rankings WHERE run_id = @against),
+	     ea AS (SELECT edition, player_id, event, points, counted, source FROM community_edition_points WHERE run_id = @run),
+	     eb AS (SELECT edition, player_id, event, points, counted, source FROM community_edition_points WHERE run_id = @against),
+	changed AS (
+		SELECT player_id, 1 AS kind, edition, '' AS event, v.*, 'Community ' || edition AS place_in
+		FROM ra FULL JOIN rb USING (edition, player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'rank', rb.rank::text, ra.rank::text), (2, 'points', rb.points::text, ra.points::text),
+			(3, 'events', rb.events::text, ra.events::text)) v(n, what, before, after)
+		WHERE (ra.rank, ra.points, ra.events) IS DISTINCT FROM (rb.rank, rb.points, rb.events) AND v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 2, edition, event, v.*, 'Community ' || edition || ', ' || event
+		FROM ea FULL JOIN eb USING (edition, player_id, event)
+		CROSS JOIN LATERAL (VALUES (1, 'points', eb.points::text, ea.points::text),
+			(2, 'counted', CASE eb.counted WHEN true THEN 'yes' WHEN false THEN 'no' END, CASE ea.counted WHEN true THEN 'yes' WHEN false THEN 'no' END),
+			(3, 'source', eb.source, ea.source)) v(n, what, before, after)
+		WHERE (ea.points, ea.counted, ea.source) IS DISTINCT FROM (eb.points, eb.counted, eb.source) AND v.before IS DISTINCT FROM v.after
+	)
+	SELECT count(*) OVER (), p.name, c.place_in, c.what, c.before, c.after
+	FROM changed c JOIN players p USING (player_id)
+	ORDER BY c.kind, c.edition, p.name, c.event, c.n LIMIT @rows`
 
 // titlesChanged compares each player's titles: their current one, with its count and badge's reason, their title in
 // each year, and their peak one and its year.
@@ -291,8 +330,8 @@ const countsChanged = `
 	       what, before, after
 	FROM changed ORDER BY player_count, what LIMIT @rows`
 
-// runSection reads one section of a comparison of run with before.
-func (a *AdminStore) runSection(ctx context.Context, section, query string, run, before int64) (RunSection, error) {
+// runSection reads one section of a comparison of run with before, each row named by name when it is set.
+func (a *AdminStore) runSection(ctx context.Context, section, query string, name func(*RunChange), run, before int64) (RunSection, error) {
 	s := RunSection{Section: section, Rows: []RunChange{}}
 	rows, err := a.pool.Query(ctx, query, pgx.NamedArgs{"run": run, "against": before, "rows": sectionRows, "model": changesModel})
 	if err != nil {
@@ -309,6 +348,11 @@ func (a *AdminStore) runSection(ctx context.Context, section, query string, run,
 	})
 	if err != nil {
 		return RunSection{}, fmt.Errorf("comparing runs %d and %d's %s: %w", run, before, section, err)
+	}
+	if name != nil {
+		for i := range s.Rows {
+			name(&s.Rows[i])
+		}
 	}
 	return s, nil
 }

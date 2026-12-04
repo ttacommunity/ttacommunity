@@ -54,6 +54,20 @@ func addTitle(t *testing.T, pool *pgxpool.Pool, run int64, name, title, reason s
 		run, title, reason, playerID(t, pool, name))
 }
 
+// addCommunityRank ranks a player in a community leaderboard edition, with points from 2 events.
+func addCommunityRank(t *testing.T, pool *pgxpool.Pool, run int64, name, edition string, rank int, points float64) {
+	t.Helper()
+	exec(t, pool, "adding a community rank", `INSERT INTO community_rankings (run_id, edition, rank, points, events, player_id) VALUES ($1, $2, $3, $4, 2, $5)`,
+		run, edition, rank, points, playerID(t, pool, name))
+}
+
+// addEditionPoints gives a player an event's points in a community edition, counted or not, as the engine computed them.
+func addEditionPoints(t *testing.T, pool *pgxpool.Pool, run int64, name, edition, event string, points float64, counted bool) {
+	t.Helper()
+	exec(t, pool, "adding an event's community points", `INSERT INTO community_edition_points (run_id, edition, event, points, source, counted, player_id)
+		VALUES ($1, $2, $3, $4, 'computed', $5, $6)`, run, edition, event, points, counted, playerID(t, pool, name))
+}
+
 func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 	pool := shared(t)
 	tests := []struct {
@@ -193,6 +207,36 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "a player's rank and points in an edition",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addCommunityRank(t, pool, before, name("Ann"), "2024", 3, 100)
+				addCommunityRank(t, pool, after, name("Ann"), "2024", 2, 120)
+			},
+			section: "community_leaderboard",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Ann"), Where: "Community 2024", What: "rank", Before: ptr("3"), After: ptr("2")},
+					{Player: name("Ann"), Where: "Community 2024", What: "points", Before: ptr("100"), After: ptr("120")},
+				}
+			},
+		},
+		{
+			name: "an event's points behind a player's edition, and whether it counted",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addEditionPoints(t, pool, before, name("Ann"), "rolling 2025 Q3", "ic_33", 40, true)
+				addEditionPoints(t, pool, after, name("Ann"), "rolling 2025 Q3", "ic_33", 60, true)
+				addEditionPoints(t, pool, before, name("Ann"), "rolling 2025 Q3", "im_29", 42, false)
+				addEditionPoints(t, pool, after, name("Ann"), "rolling 2025 Q3", "im_29", 42, true)
+			},
+			section: "community_leaderboard",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Ann"), Where: "Community rolling 2025 Q3, International Season 33", What: "points", Before: ptr("40"), After: ptr("60")},
+					{Player: name("Ann"), Where: "Community rolling 2025 Q3, Intermezzo Season 29", What: "counted", Before: ptr("no"), After: ptr("yes")},
+				}
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -238,6 +282,8 @@ func TestARunComparedWithItselfChangesNothing(t *testing.T) {
 	addTitle(t, pool, run, name("Ann"), "G", "Played in Gold Season 3")
 	addYearlyTitle(t, pool, run, name("Ann"), 2024, "G")
 	addPeakTitle(t, pool, run, name("Ann"), "G", 2024)
+	addCommunityRank(t, pool, run, name("Ann"), "2024", 3, 100)
+	addEditionPoints(t, pool, run, name("Ann"), "2024", "ic_33", 40, true)
 
 	c, err := NewAdminStore(asAdminLogin(t, pool)).RunChanges(context.Background(), run, run)
 	if err != nil {
