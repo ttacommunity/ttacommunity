@@ -66,6 +66,23 @@ app.get('/authorize/:scopemode', async (c) => {
 	return c.redirect('https://discord.com/oauth2/authorize?' + params)
 })
 
+const snowflake = /^[0-9]{17,20}$/
+
+// memberRoles returns the ids of the roles the user holds in the server, asked as the bot, or null when they
+// are not in it or Discord gives no clear answer. A sign-in then carries no roles claim for that server.
+async function memberRoles(botToken, guildId, userId) {
+	try {
+		const res = await fetch(`https://discord.com/api/v10/guilds/${guildId}/members/${userId}`, {
+			headers: { 'Authorization': 'Bot ' + botToken }
+		})
+		if (res.status !== 200) return null
+		const roles = (await res.json()).roles
+		return Array.isArray(roles) && roles.every(id => typeof id === 'string' && snowflake.test(id)) ? roles : null
+	} catch {
+		return null
+	}
+}
+
 async function digest(text) {
 	return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
 }
@@ -140,22 +157,10 @@ app.post('/token', async (c) => {
 	let roleClaims = {}
 
 	if (c.env.DISCORD_TOKEN && c.env.ROLE_SERVERS) {
-		await Promise.all(c.env.ROLE_SERVERS.split(',').map(async guildId => {
-			if (servers.includes(guildId)) {
-				let memberPromise = fetch(`https://discord.com/api/v10/guilds/${guildId}/members/${userInfo['id']}`, {
-					headers: {
-						'Authorization': 'Bot ' + c.env.DISCORD_TOKEN
-					}
-				})
-				// i had issues doing this any other way?
-				const memberResp = await memberPromise
-				const memberJson = await memberResp.json()
-
-				roleClaims[`roles:${guildId}`] = memberJson.roles
-			}
-
-		}
-		))
+		await Promise.all(c.env.ROLE_SERVERS.split(',').filter(id => snowflake.test(id)).map(async guildId => {
+			const roles = await memberRoles(c.env.DISCORD_TOKEN, guildId, userInfo['id'])
+			if (roles) roleClaims[`roles:${guildId}`] = roles
+		}))
 	}
 
 	let preferred_username = userInfo['username']

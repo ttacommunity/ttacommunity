@@ -859,8 +859,12 @@ that route, and each Preview build also publishes `<version>.<route host>`.
 `ttacommunity.org` blocks every other host, Preview version hosts included.
 A new public hostname is added to that rule first.
 
-`ttac-auth` needs one runtime secret, `DISCORD_CLIENT_SECRET`, set under the
-Worker's Variables and Secrets (not its build variables).
+`ttac-auth` has two runtime secrets, set under the Worker's Variables and
+Secrets (not its build variables): `DISCORD_CLIENT_SECRET`, which it needs,
+and `DISCORD_TOKEN`, the token of the same Discord application's bot. With
+the token and `ROLE_SERVERS` in its `wrangler.jsonc`, a sign-in carries the
+person's roles in that Discord server, for Access policies to allow by role.
+The bot must be in the server and needs no permission there.
 
 `ttac-mail-forward` (`infra/mail-forward`) is the Email Worker that Email
 Routing's rules for support@, privacy@ and accounts@ (the shared login for

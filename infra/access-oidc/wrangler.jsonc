@@ -1,6 +1,7 @@
 // The Discord OIDC provider that Cloudflare Access signs admins in with, at
 // auth.ttacommunity.org only. Workers Builds deploys it from main.
-// DISCORD_CLIENT_SECRET is a Worker secret, never here.
+// DISCORD_CLIENT_SECRET and DISCORD_TOKEN (the app's bot) are Worker secrets,
+// never here. ROLE_SERVERS is the Discord server whose roles a sign-in carries.
 {
   "name": "ttac-auth",
   "main": "worker.js",
@@ -8,7 +9,8 @@
   "kv_namespaces": [{ "binding": "KV", "id": "ffb505e5a4ef4f5c9c10819a4dec9782" }],
   "vars": {
     "CLIENT_ID": "1553758975940370573",
-    "REDIRECT_URL": "https://ttacommunitydev.cloudflareaccess.com/cdn-cgi/access/callback"
+    "REDIRECT_URL": "https://ttacommunitydev.cloudflareaccess.com/cdn-cgi/access/callback",
+    "ROLE_SERVERS": "1557725087753437314"
   },
   "workers_dev": false,
   "preview_urls": false,

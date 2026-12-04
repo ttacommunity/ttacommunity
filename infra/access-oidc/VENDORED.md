@@ -14,3 +14,11 @@ Where this differs from upstream's `README.md`: there is no `config.json`.
 namespace, the hostname), `DISCORD_CLIENT_SECRET` is a Worker secret, and
 Workers Builds deploys it from `main`. The token endpoint also requires the
 client's id and secret, and `npm test` runs the tests in `test/`.
+
+Roles: with the secret `DISCORD_TOKEN` (a bot's token) and `ROLE_SERVERS`
+(server ids, comma-separated) set, a sign-in carries a `roles:<server id>`
+claim listing the person's role ids in each server. Unlike upstream, the
+Worker asks Discord as the bot without the person's list of servers, so the
+auth URL stays `/authorize/email`. The bot must be in each server and needs
+no permission there. Someone who is not in a server, or any unclear answer
+from Discord, gives no claim for it, and the sign-in goes on without.
