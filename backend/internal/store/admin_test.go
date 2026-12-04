@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestAdminFindsAnAddedAdminAndNoOneElse(t *testing.T) {
@@ -23,6 +25,80 @@ func TestAdminFindsAnAddedAdminAndNoOneElse(t *testing.T) {
 	}
 	if _, err := a.Admin(ctx, snowflake()); !errors.Is(err, ErrNotAdmin) {
 		t.Errorf("Admin(stranger) error = %v, want ErrNotAdmin", err)
+	}
+}
+
+func TestAPersonKnownOnlyByTheirDiscordRoleIsNotListed(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	a := NewAdminStore(asAdminLogin(t, pool))
+	byRole := Admin{DiscordID: snowflake(), Name: "By Role", Role: RoleOrganiser}
+	listed := Admin{DiscordID: snowflake(), Name: "Listed", Role: RoleOrganiser}
+	if err := AddAdmin(ctx, pool, listed); err != nil {
+		t.Fatalf("AddAdmin: %v", err)
+	}
+
+	for _, seen := range []Admin{
+		byRole,
+		{DiscordID: byRole.DiscordID, Name: "By Role Renamed", Role: RoleAdmin},
+		{DiscordID: listed.DiscordID, Name: "Their Discord Name", Role: RoleAdmin},
+	} {
+		if err := a.SeenByRole(ctx, seen); err != nil {
+			t.Fatalf("SeenByRole(%+v): %v", seen, err)
+		}
+	}
+
+	if _, err := a.Admin(ctx, byRole.DiscordID); !errors.Is(err, ErrNotAdmin) {
+		t.Errorf("Admin(known by role) error = %v, want ErrNotAdmin: the row alone lets nobody in", err)
+	}
+	if got, err := a.Admin(ctx, listed.DiscordID); err != nil || got != listed {
+		t.Errorf("Admin(listed) = %+v, %v; want their listed row, untouched by their Discord role", got, err)
+	}
+	all, err := a.Admins(ctx)
+	if err != nil {
+		t.Fatalf("Admins: %v", err)
+	}
+	for _, x := range all {
+		if x.DiscordID == byRole.DiscordID {
+			t.Error("Admins lists a person known only by their Discord role")
+		}
+	}
+	if err := a.RemoveAdmin(ctx, byRole.DiscordID); !errors.Is(err, ErrNotAdmin) {
+		t.Errorf("RemoveAdmin(known by role) error = %v, want ErrNotAdmin", err)
+	}
+	var name string
+	if err := pool.QueryRow(ctx, "SELECT name FROM admins WHERE discord_id = $1", byRole.DiscordID).Scan(&name); err != nil || name != "By Role Renamed" {
+		t.Errorf("their row's name = %q, %v; want it kept for the audit log", name, err)
+	}
+
+	for _, id := range []string{byRole.DiscordID, listed.DiscordID} {
+		if err := a.ForgetRole(ctx, id); err != nil {
+			t.Fatalf("ForgetRole: %v", err)
+		}
+	}
+	var left []string
+	rows, err := pool.Query(ctx, "SELECT name FROM admins WHERE discord_id = ANY($1)", []string{byRole.DiscordID, listed.DiscordID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || len(left) != 1 || left[0] != "Listed" {
+		t.Errorf("after ForgetRole the rows left are %v, %v; want only the listed person", left, err)
+	}
+}
+
+func TestAddingAPersonKnownByRoleListsThem(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	a := NewAdminStore(asAdminLogin(t, pool))
+	x := Admin{DiscordID: snowflake(), Name: "By Role", Role: RoleOrganiser}
+	if err := a.SeenByRole(ctx, x); err != nil {
+		t.Fatalf("SeenByRole: %v", err)
+	}
+	if err := a.SetAdmin(ctx, x); err != nil {
+		t.Fatalf("SetAdmin: %v", err)
+	}
+	if got, err := a.Admin(ctx, x.DiscordID); err != nil || got != x {
+		t.Errorf("Admin after SetAdmin = %+v, %v; want them listed", got, err)
 	}
 }
 

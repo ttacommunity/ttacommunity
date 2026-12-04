@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"ttacommunity/backend/internal/access"
+	"ttacommunity/backend/internal/adminroles"
 	"ttacommunity/backend/internal/discord"
 	"ttacommunity/backend/internal/discordbot"
 	"ttacommunity/backend/internal/discordcommands"
@@ -224,6 +225,16 @@ type adminDeps struct {
 	appID string
 	// twitch is Twitch as set up here; zero when it is not.
 	twitch twitchSetup
+	// roles is the Discord server whose roles let people into admin; nil when only the list does.
+	roles *adminroles.Roles
+}
+
+// ServerRoles is the Discord server whose roles let people into admin, or nil when only the list does.
+func (d adminDeps) ServerRoles() httpapi.ServerRoles {
+	if d.roles == nil {
+		return nil
+	}
+	return d.roles
 }
 
 // DiscordAppID is the Discord application's id, or "" when none is set up here.
@@ -293,6 +304,7 @@ func (d adminDeps) EngineGoing(ctx context.Context) (bool, error) {
 // ENGINE_CRONJOB, when set, names the CronJob admin starts runs from, in the pod's namespace.
 // MOVIES_CRONJOB, when set, names the CronJob admin starts Movies jobs from, in the same namespace.
 // ADMIN_DEV_USER, when set, bypasses Access for local development; addr must then be 127.0.0.1.
+// The DISCORD_ROLES settings, when set, let people in by their role in a Discord server (openRoles).
 // It returns admin and its pool, for the caller to close and report on.
 func openAdmin(ctx context.Context, addr string) (adminDeps, *pgxpool.Pool, error) {
 	team, aud, url := os.Getenv("ACCESS_TEAM"), os.Getenv("ACCESS_AUD"), os.Getenv("RATINGS_ADMIN_DATABASE_URL")
@@ -312,6 +324,10 @@ func openAdmin(ctx context.Context, addr string) (adminDeps, *pgxpool.Pool, erro
 		ListenAddr:   addr,
 		InKubernetes: os.Getenv("KUBERNETES_SERVICE_HOST") != "",
 	}, &http.Client{Timeout: 10 * time.Second}, time.Now)
+	if err != nil {
+		return adminDeps{}, nil, err
+	}
+	roles, err := openRoles(os.Getenv, &http.Client{Timeout: 5 * time.Second}, notify.DiscordAPI, time.Now)
 	if err != nil {
 		return adminDeps{}, nil, err
 	}
@@ -341,7 +357,7 @@ func openAdmin(ctx context.Context, addr string) (adminDeps, *pgxpool.Pool, erro
 	if token := os.Getenv("DISCORD_BOT_TOKEN"); token != "" {
 		bot = notify.NewBot(&http.Client{Timeout: 10 * time.Second}, notify.DiscordAPI, token)
 	}
-	return adminDeps{v, a, origin, starter, notify.NewDiscord(&http.Client{Timeout: 10 * time.Second}), bot, nil, movieStarter, os.Getenv("DISCORD_APP_ID"), twitchSetup{}}, pool, nil
+	return adminDeps{v, a, origin, starter, notify.NewDiscord(&http.Client{Timeout: 10 * time.Second}), bot, nil, movieStarter, os.Getenv("DISCORD_APP_ID"), twitchSetup{}, roles}, pool, nil
 }
 
 // discordSignIn starts and finishes sign-ins with Discord, or with devDiscord standing in for it.

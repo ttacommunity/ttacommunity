@@ -1979,7 +1979,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everyone in admin, with their role (admins only) */
+        /**
+         * Everyone in admin, with their role (admins only)
+         * @description Where Discord roles let people in (`roles_from_discord` of `/v1/admin/me`), the people a role in the Discord server makes an admin or an organiser, read from Discord and kept for a minute; elsewhere, admin's own list.
+         */
         get: operations["getAdminAdmins"];
         put?: never;
         post?: never;
@@ -5273,6 +5276,8 @@ export interface components {
         AdminMe: {
             name: string;
             role: components["schemas"]["Role"];
+            /** @description Whether a role in the community's Discord server is what makes someone an admin or an organiser here. Admin's own list is then not used, and cannot be changed */
+            roles_from_discord: boolean;
         };
         Health: {
             status: string;
@@ -11269,6 +11274,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
         };
     };
     putAdminAdmin: {

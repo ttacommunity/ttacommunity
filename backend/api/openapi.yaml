@@ -2870,6 +2870,7 @@ paths:
       operationId: getAdminAdmins
       tags: [admin]
       summary: Everyone in admin, with their role (admins only)
+      description: Where Discord roles let people in (`roles_from_discord` of `/v1/admin/me`), the people a role in the Discord server makes an admin or an organiser, read from Discord and kept for a minute; elsewhere, admin's own list.
       responses:
         "200":
           description: The admins and organisers, by name
@@ -2886,6 +2887,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/admin/admins/{discord_id}:
     put:
       operationId: putAdminAdmin
@@ -8645,12 +8648,15 @@ components:
         minimum: 0
     AdminMe:
       type: object
-      required: [name, role]
+      required: [name, role, roles_from_discord]
       properties:
         name:
           type: string
         role:
           $ref: "#/components/schemas/Role"
+        roles_from_discord:
+          description: Whether a role in the community's Discord server is what makes someone an admin or an organiser here. Admin's own list is then not used, and cannot be changed
+          type: boolean
     Health:
       type: object
       required: [status]
