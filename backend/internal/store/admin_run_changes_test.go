@@ -25,13 +25,35 @@ func setRunGames(t *testing.T, pool *pgxpool.Pool, run int64, games int, formats
 	}
 }
 
+// addStanding places a player in a season's group of a series, in the group's division (its first word).
+func addStanding(t *testing.T, pool *pgxpool.Pool, run int64, name, series string, season int, group string, place int, points float64) {
+	t.Helper()
+	exec(t, pool, "adding a standing", `INSERT INTO tournament_standings (run_id, series, season, division, group_label, place, points, games, placings, player_id)
+		VALUES ($1, $2, $3, split_part($4, ' ', 1), $4, $5, $6, 6, '{}', $7)`, run, series, season, group, place, points, playerID(t, pool, name))
+}
+
+// addBoard puts a player on a series' medal board with gold medals and points.
+func addBoard(t *testing.T, pool *pgxpool.Pool, run int64, name, series string, gold int, points float64) {
+	t.Helper()
+	exec(t, pool, "adding a board's row", `INSERT INTO tournament_boards (run_id, series, gold, silver, bronze, points, position, player_id)
+		VALUES ($1, $2, $3, 0, 1, $4, 7, $5)`, run, series, gold, points, playerID(t, pool, name))
+}
+
+// addAchievements gives a player gold medals and accolades, and no titles.
+func addAchievements(t *testing.T, pool *pgxpool.Pool, run int64, name string, gold int, accolades ...string) {
+	t.Helper()
+	exec(t, pool, "adding achievements", `INSERT INTO tournament_achievements (run_id, world_titles, international_titles, intermezzo_titles,
+		royal_league_titles, gold, silver, bronze, accolades, player_id) VALUES ($1, 0, 0, 0, 0, $2, 0, 0, $3, $4)`,
+		run, gold, accolades, playerID(t, pool, name))
+}
+
 func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 	pool := shared(t)
 	tests := []struct {
 		name    string
 		differ  func(t *testing.T, before, after int64, name func(string) string)
 		section string
-		want    []RunChange
+		want    func(name func(string) string) []RunChange
 	}{
 		{
 			name: "a format's games",
@@ -40,7 +62,9 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 				setRunGames(t, pool, after, 30, map[int]int{2: 10, 3: 21})
 			},
 			section: "counts",
-			want:    []RunChange{{Where: "3-Player", What: "games", Before: ptr("20"), After: ptr("21")}},
+			want: func(func(string) string) []RunChange {
+				return []RunChange{{Where: "3-Player", What: "games", Before: ptr("20"), After: ptr("21")}}
+			},
 		},
 		{
 			name: "the games of all formats",
@@ -49,7 +73,9 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 				setRunGames(t, pool, after, 31, nil)
 			},
 			section: "counts",
-			want:    []RunChange{{Where: "All Formats", What: "games", Before: ptr("30"), After: ptr("31")}},
+			want: func(func(string) string) []RunChange {
+				return []RunChange{{Where: "All Formats", What: "games", Before: ptr("30"), After: ptr("31")}}
+			},
 		},
 		{
 			name: "a format's players, and one rated in a format only one run has",
@@ -61,16 +87,72 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 				addRating(t, pool, after, changesModel, 4, name("Bea"), nil, 1500)
 			},
 			section: "counts",
-			want: []RunChange{
-				{Where: "2-Player (Duel)", What: "players", Before: ptr("1"), After: ptr("2")},
-				{Where: "4-Player", What: "players", After: ptr("1")},
+			want: func(func(string) string) []RunChange {
+				return []RunChange{
+					{Where: "2-Player (Duel)", What: "players", Before: ptr("1"), After: ptr("2")},
+					{Where: "4-Player", What: "players", After: ptr("1")},
+				}
+			},
+		},
+		{
+			name: "a player's place and points in a season's group",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addStanding(t, pool, before, name("Ann"), "international", 10, "Gold 1", 2, 10)
+				addStanding(t, pool, after, name("Ann"), "international", 10, "Gold 1", 1, 12)
+			},
+			section: "results",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Ann"), Where: "International season 10, Gold 1", What: "place", Before: ptr("2"), After: ptr("1")},
+					{Player: name("Ann"), Where: "International season 10, Gold 1", What: "points", Before: ptr("10"), After: ptr("12")},
+				}
+			},
+		},
+		{
+			name: "a standing only one run has",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addStanding(t, pool, after, name("Bea"), "royal_league", 2, "Prince 2", 3, 9.5)
+			},
+			section: "results",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Bea"), Where: "Royal League season 2, Prince 2", What: "place", After: ptr("3")},
+					{Player: name("Bea"), Where: "Royal League season 2, Prince 2", What: "points", After: ptr("9.5")},
+				}
+			},
+		},
+		{
+			name: "a series board's medals",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addBoard(t, pool, before, name("Ann"), "intermezzo", 1, 33)
+				addBoard(t, pool, after, name("Ann"), "intermezzo", 2, 33)
+			},
+			section: "results",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{{Player: name("Ann"), Where: "Intermezzo board", What: "gold", Before: ptr("1"), After: ptr("2")}}
+			},
+		},
+		{
+			name: "a player's achievements",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addAchievements(t, pool, before, name("Ann"), 1, "1x International Champion")
+				addAchievements(t, pool, after, name("Ann"), 1, "2025 World Champion", "1x International Champion")
+			},
+			section: "results",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{{
+					Player: name("Ann"), Where: "Achievements", What: "accolades",
+					Before: ptr("1x International Champion"), After: ptr("2025 World Champion; 1x International Champion"),
+				}}
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			before, after := twoRuns(t, pool)
-			tt.differ(t, before, after, names())
+			name := names()
+			tt.differ(t, before, after, name)
+			want := tt.want(name)
 			c, err := NewAdminStore(asAdminLogin(t, pool)).RunChanges(context.Background(), after, before)
 			if err != nil {
 				t.Fatalf("RunChanges(%d, %d): %v", after, before, err)
@@ -84,8 +166,8 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 					continue
 				}
 				found = true
-				if s.Total != len(tt.want) || !sameChanges(s.Rows, tt.want) {
-					t.Errorf("section %s = %d changes %s, want %s", s.Section, s.Total, showChanges(s.Rows), showChanges(tt.want))
+				if s.Total != len(want) || !sameChanges(s.Rows, want) {
+					t.Errorf("section %s = %d changes %s, want %s", s.Section, s.Total, showChanges(s.Rows), showChanges(want))
 				}
 			}
 			if !found {
@@ -103,6 +185,9 @@ func TestARunComparedWithItselfChangesNothing(t *testing.T) {
 	ensurePlayers(t, pool, name("Ann"))
 	addRating(t, pool, run, changesModel, 0, name("Ann"), nil, 1500)
 	addRating(t, pool, run, changesModel, 2, name("Ann"), nil, 1500)
+	addStanding(t, pool, run, name("Ann"), "international", 10, "Gold 1", 1, 12)
+	addBoard(t, pool, run, name("Ann"), "international", 1, 33)
+	addAchievements(t, pool, run, name("Ann"), 1, "1x International Champion")
 
 	c, err := NewAdminStore(asAdminLogin(t, pool)).RunChanges(context.Background(), run, run)
 	if err != nil {

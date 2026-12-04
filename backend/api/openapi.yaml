@@ -7170,9 +7170,11 @@ components:
       required: [section, total, rows]
       properties:
         section:
-          description: "counts: games and players in each format"
+          description: >-
+            counts: games and players in each format. results: each player's places and points in a season's
+            standings, row of a series' medal board, and achievements
           type: string
-          enum: [counts]
+          enum: [counts, results]
         total:
           description: How many values changed; 0 when none did
           type: integer

@@ -200,7 +200,46 @@ const sectionRows = 20
 // and returns the total, then player (or NULL), where, what, before and after of each value the runs differ in.
 var runSections = []struct{ section, query string }{
 	{"counts", countsChanged},
+	{"results", resultsChanged},
 }
+
+// resultsChanged compares each player's tournament results: places and points in a season's standings, which also
+// make its podium, their row of each series' medal board, and their achievements.
+const resultsChanged = `
+	WITH a AS (SELECT * FROM tournament_standings WHERE run_id = @run),
+	     b AS (SELECT * FROM tournament_standings WHERE run_id = @against),
+	     ab AS (SELECT * FROM tournament_boards WHERE run_id = @run),
+	     bb AS (SELECT * FROM tournament_boards WHERE run_id = @against),
+	     aa AS (SELECT * FROM tournament_achievements WHERE run_id = @run),
+	     ba AS (SELECT * FROM tournament_achievements WHERE run_id = @against),
+	changed AS (
+		SELECT player_id, 1 AS kind, series, season, group_label AS grp, v.*,
+		       initcap(replace(series, '_', ' ')) || ' season ' || season || ', ' || group_label AS place_in
+		FROM a FULL JOIN b USING (series, season, group_label, player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'place', b.place::text, a.place::text), (2, 'points', b.points::text, a.points::text)) v(n, what, before, after)
+		WHERE (a.place, a.points) IS DISTINCT FROM (b.place, b.points) AND v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 2, series, 0, '', v.*, initcap(replace(series, '_', ' ')) || ' board'
+		FROM ab FULL JOIN bb USING (series, player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'gold', bb.gold::text, ab.gold::text), (2, 'silver', bb.silver::text, ab.silver::text),
+			(3, 'bronze', bb.bronze::text, ab.bronze::text), (4, 'points', bb.points::text, ab.points::text),
+			(5, 'title', bb.title, ab.title), (6, 'position', bb.position::text, ab.position::text)) v(n, what, before, after)
+		WHERE v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 3, '', 0, '', v.*, 'Achievements'
+		FROM aa FULL JOIN ba USING (player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'world titles', ba.world_titles::text, aa.world_titles::text),
+			(2, 'international titles', ba.international_titles::text, aa.international_titles::text),
+			(3, 'intermezzo titles', ba.intermezzo_titles::text, aa.intermezzo_titles::text),
+			(4, 'royal league titles', ba.royal_league_titles::text, aa.royal_league_titles::text),
+			(5, 'gold', ba.gold::text, aa.gold::text), (6, 'silver', ba.silver::text, aa.silver::text),
+			(7, 'bronze', ba.bronze::text, aa.bronze::text),
+			(8, 'accolades', array_to_string(ba.accolades, '; '), array_to_string(aa.accolades, '; '))) v(n, what, before, after)
+		WHERE v.before IS DISTINCT FROM v.after
+	)
+	SELECT count(*) OVER (), p.name, c.place_in, c.what, c.before, c.after
+	FROM changed c JOIN players p USING (player_id)
+	ORDER BY c.kind, c.series, c.season, c.grp, p.name, c.n LIMIT @rows`
 
 // countsChanged compares the games and players of each format, as the run's header and the analysis page show them.
 const countsChanged = `

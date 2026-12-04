@@ -1149,13 +1149,16 @@ func (e RoundKind) Valid() bool {
 
 // Defines values for RunChangeSectionSection.
 const (
-	Counts RunChangeSectionSection = "counts"
+	Counts  RunChangeSectionSection = "counts"
+	Results RunChangeSectionSection = "results"
 )
 
 // Valid indicates whether the value is a known member of the RunChangeSectionSection enum.
 func (e RunChangeSectionSection) Valid() bool {
 	switch e {
 	case Counts:
+		return true
+	case Results:
 		return true
 	default:
 		return false
@@ -5810,14 +5813,14 @@ type RunChangeSection struct {
 	// Rows The first 20 values that changed
 	Rows []RunChange `json:"rows"`
 
-	// Section counts: games and players in each format
+	// Section counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements
 	Section RunChangeSectionSection `json:"section"`
 
 	// Total How many values changed; 0 when none did
 	Total int `json:"total"`
 }
 
-// RunChangeSectionSection counts: games and players in each format
+// RunChangeSectionSection counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements
 type RunChangeSectionSection string
 
 // RunChanges defines model for RunChanges.
