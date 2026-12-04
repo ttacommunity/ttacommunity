@@ -85,6 +85,30 @@ func TestSeasonsDesc(t *testing.T) {
 	}
 }
 
+func TestCommunityEventName(t *testing.T) {
+	tests := []struct{ code, want string }{
+		{"wrld", "World Championship"},
+		{"ic_33", "International Season 33"},
+		{"im_09", "Intermezzo Season 9"},
+		{"rl_05", "Royal League Season 5"},
+		{"wmbl", "Wimbledon Open"},
+		{"aus", "Australian Open"},
+		{"snail", "Snail Cup"},
+		{"sl", "Sodium Ladder"},
+		{"ml", "Mercurial Ladder"},
+		{"eif", "Eiffel Tower Cup"},
+		{"qd", "Quick & Dirty (Swiss)"},
+		{"ldrb", "Leaderboard Trophy"},
+		{"surv", "Survivors Cup"},
+		{"zz", "zz"},
+	}
+	for _, tt := range tests {
+		if got := communityEventName(tt.code); got != tt.want {
+			t.Errorf("communityEventName(%q) = %q, want %q", tt.code, got, tt.want)
+		}
+	}
+}
+
 func TestEditionLayoutNamesAndOrdersItsColumns(t *testing.T) {
 	ed := CommunityEdition{Slug: "e25", Name: "Race", Year: 2025, CountingEvents: 6}
 	got := editionLayout(ed, "", "", []string{"qd", "rl_05", "ic_31", "wrld", "ic_30", "zz"}, nil)

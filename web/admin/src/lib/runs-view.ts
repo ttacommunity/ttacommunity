@@ -1,6 +1,7 @@
 /** How the admin page reads a rating run's progress line from the engine. */
 import type { StatusTone } from '@ttac/shared/status';
-import { sizeText } from '@ttac/shared/numbers';
+import { count, sizeText } from '@ttac/shared/numbers';
+import type { components } from '@ttac/shared/api';
 
 /** Progress is one engine step line, "[done/total] label | elapsed 2m00s | eta 1h03m00s". */
 export type Progress = { done: number; total: number; label: string; elapsed: string; eta: string };
@@ -90,4 +91,58 @@ export function changesSummary(c: Changes): { same: true; line: string } | { sam
     { points: 100, count: c.moved_100 },
   ];
   return { same: false, thresholds: counts.filter((t) => t.count > 0) };
+}
+
+type Section = components['schemas']['RunChangeSection'];
+type Row = components['schemas']['RunChange'];
+type Compared = Changes & { sections: Section[] };
+
+/** A tab of the changes sheet: the summary, ratings, or a section. */
+export type ChangesTab = 'summary' | 'ratings' | Section['section'];
+
+const SECTION_NAMES: Record<Section['section'], string> = { counts: 'Counts', results: 'Tournament results', titles: 'Titles', community_leaderboard: 'Community leaderboard', records: 'Records' };
+
+function changes(n: number): string {
+  return `${count(n)} change${n === 1 ? '' : 's'}`;
+}
+
+/** changesTabs names the sheet's tabs: the summary, ratings, then each section, with its count when it has changes. */
+export function changesTabs(c: Compared): { value: ChangesTab; label: string }[] {
+  return [
+    { value: 'summary', label: 'Summary' },
+    { value: 'ratings', label: 'Ratings' },
+    ...c.sections.map((s) => ({ value: s.section, label: s.total === 0 ? SECTION_NAMES[s.section] : `${SECTION_NAMES[s.section]} (${count(s.total)})` })),
+  ];
+}
+
+/** ratingsLine says in a few words how ratings moved, or that they did not. */
+function ratingsLine(c: Changes): { changed: boolean; line: string } {
+  if (changesSummary(c).same) return { changed: false, line: 'No changes' };
+  const parts = [
+    c.moved_1 > 0 ? `${count(c.moved_1)} moved more than 1 point` : '',
+    c.new > 0 ? `${count(c.new)} new` : '',
+    c.gone > 0 ? `${count(c.gone)} gone` : '',
+  ].filter((p) => p !== '');
+  return { changed: true, line: parts.length === 0 ? 'Moved less than 1 point' : parts.join(', ') };
+}
+
+/** summaryLines gives the summary one line for each tab after it: its name, whether it has changes to open, and how many. */
+export function summaryLines(c: Compared): { tab: ChangesTab; name: string; changed: boolean; line: string }[] {
+  return [
+    { tab: 'ratings', name: 'Ratings', ...ratingsLine(c) },
+    ...c.sections.map((s) => ({ tab: s.section, name: SECTION_NAMES[s.section], changed: s.total > 0, line: s.total === 0 ? 'No changes' : changes(s.total) })),
+  ];
+}
+
+/** sectionView is a section's tab: one line when it has no changes, else its rows, how many more there are, and
+ * whether any row is a player's. */
+export function sectionView(s: Section): { none: true; line: string } | { none: false; caption: string; rows: Row[]; more: number; players: boolean } {
+  if (s.total === 0) return { none: true, line: 'No changes.' };
+  return {
+    none: false,
+    caption: `${SECTION_NAMES[s.section]}: ${changes(s.total)}`,
+    rows: s.rows,
+    more: s.total - s.rows.length,
+    players: s.rows.some((r) => r.player !== undefined),
+  };
 }

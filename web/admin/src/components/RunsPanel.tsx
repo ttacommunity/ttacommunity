@@ -1,17 +1,18 @@
 /** Rating runs, for admins: start one, watch its progress, compare and publish it, and protect or delete old ones. */
 import { Fragment, useEffect, useState } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
-import { count, signed } from '@ttac/shared/numbers';
+import { count } from '@ttac/shared/numbers';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import * as req from '../lib/admin-requests';
-import { type AdminRun, type RankingTrack, type RunChanges, type StartedRun } from '../lib/admin-api';
+import { type AdminRun, type RankingTrack, type StartedRun } from '../lib/admin-api';
 import { loadFailure, outcomeOf, refusalOf, refused, shownAt, succeeded, type Outcome } from '../lib/outcome';
-import Notice, { LoadNotice, NoticeRow } from './Notice';
-import { awaitStartedRun, canDelete, changesSummary, keepPolling, parseProgress, publishVerb, runGoing, runLabel, runSize, runTone, shownRuns } from '../lib/runs-view';
+import Notice, { NoticeRow } from './Notice';
+import { awaitStartedRun, canDelete, keepPolling, parseProgress, publishVerb, runGoing, runLabel, runSize, runTone, shownRuns } from '../lib/runs-view';
 import { statusClass } from '@ttac/shared/status';
 import { TRACKS, trackName } from '@ttac/shared/tracks';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
+import RunChangesSheet from './RunChangesSheet';
 
 const POLL_MS = 5000;
 const ZONE = viewerZone();
@@ -37,58 +38,6 @@ function ProgressCell({ run }: { run: AdminRun }) {
   );
 }
 
-function Changes({ run }: { run: number }) {
-  const [c, setC] = useState<RunChanges | null>(null);
-  const [message, setMessage] = useState('');
-  useEffect(() => {
-    void req.send<RunChanges>(req.runChanges(run)).then((r) => (r.ok ? setC(r.data) : setMessage(r.message)));
-  }, [run]);
-  if (message !== '') return <LoadNotice message={message} />;
-  if (c === null) return <p className="muted">Comparing…</p>;
-  const summary = changesSummary(c);
-  if (summary.same) {
-    return (
-      <div className="run-changes">
-        <p>{summary.line}</p>
-      </div>
-    );
-  }
-  return (
-    <div className="run-changes">
-      <h3>
-        Run {c.run} against run {c.against}
-      </h3>
-      <p>
-        {c.ratings} ratings (was {c.ratings_before}), {c.new} new, {c.gone} gone.
-        {summary.thresholds.length > 0 &&
-          ` Moved more than ${summary.thresholds.map((t) => `${t.points} point${t.points === 1 ? '' : 's'}: ${t.count}`).join('; ')}.`}
-      </p>
-      {c.biggest.length > 0 && (
-        <AdminTable caption="Biggest moves, overall conservative rating" captionShown>
-          <thead>
-            <tr>
-              <th scope="col">Player</th>
-              <th scope="col">Before</th>
-              <th scope="col">After</th>
-              <th scope="col">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.biggest.map((m) => (
-              <tr key={m.name}>
-                <th scope="row">{m.name}</th>
-                <td>{m.before.toFixed(0)}</td>
-                <td>{m.after.toFixed(0)}</td>
-                <td>{signed(m.change, 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </AdminTable>
-      )}
-    </div>
-  );
-}
-
 /** RunsPanel lists the runs and polls while one is going, or just after one was started. */
 export default function RunsPanel() {
   const [runs, setRuns] = useState<AdminRun[] | null>(null);
@@ -96,7 +45,7 @@ export default function RunsPanel() {
   const close = () => setOutcome(null);
   const dialog = useDialog();
   const [waitingUntil, setWaitingUntil] = useState(0);
-  const [comparing, setComparing] = useState<number | null>(null);
+  const [comparing, setComparing] = useState<{ run: number; opener: HTMLElement } | null>(null);
   const [all, setAll] = useState(false);
   const [track, setTrack] = useState<RankingTrack>('community');
 
@@ -232,8 +181,7 @@ export default function RunsPanel() {
               <Fragment key={r.id}>
                 <RunRow
                   run={r}
-                  comparing={comparing === r.id}
-                  onCompare={() => setComparing(comparing === r.id ? null : r.id)}
+                  onCompare={(opener) => setComparing({ run: r.id, opener })}
                   onPublish={(opener) => void publish(r, opener)}
                   onProtect={(on) => void protect(r, on)}
                   onDelete={(opener) => void remove(r, opener)}
@@ -244,11 +192,7 @@ export default function RunsPanel() {
           </tbody>
         </AdminTable>
       )}
-      {comparing !== null && (
-        <div className="run-block">
-          <Changes run={comparing} />
-        </div>
-      )}
+      {comparing !== null && <RunChangesSheet run={comparing.run} opener={comparing.opener} onClose={() => setComparing(null)} />}
       {runs !== null && runs.length > SHOWN && (
         <button type="button" className="btn-antique" onClick={() => setAll(!all)}>
           {all ? `Show the latest ${SHOWN}` : `Show all ${runs.length}`}
@@ -260,15 +204,13 @@ export default function RunsPanel() {
 
 function RunRow({
   run,
-  comparing,
   onCompare,
   onPublish,
   onProtect,
   onDelete,
 }: {
   run: AdminRun;
-  comparing: boolean;
-  onCompare: () => void;
+  onCompare: (opener: HTMLElement) => void;
   onPublish: (opener: HTMLElement) => void;
   onProtect: (on: boolean) => void;
   onDelete: (opener: HTMLElement) => void;
@@ -303,8 +245,8 @@ function RunRow({
         )}
         {run.status === 'complete' && !run.deleting && (
           <div className="run-buttons">
-            <button type="button" className="btn-antique" aria-expanded={comparing} onClick={onCompare}>
-              Changes {comparing ? '▾' : '▸'}
+            <button type="button" className="btn-antique" onClick={(e) => onCompare(e.currentTarget)}>
+              Changes
             </button>
             {!run.current && (
               <button type="button" className="btn-antique" onClick={(e) => onPublish(e.currentTarget)}>

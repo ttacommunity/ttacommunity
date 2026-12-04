@@ -150,9 +150,20 @@ func (s *server) GetAdminRunChanges(ctx context.Context, req GetAdminRunChangesR
 	for i, m := range c.Biggest {
 		biggest[i] = RunMove{Name: m.Name, Before: m.Before, After: m.After, Change: m.Change}
 	}
+	sections := make([]RunChangeSection, len(c.Sections))
+	for i, sec := range c.Sections {
+		rows := make([]RunChange, len(sec.Rows))
+		for j, r := range sec.Rows {
+			rows[j] = RunChange{Where: r.Where, What: r.What, Before: r.Before, After: r.After}
+			if r.Player != "" {
+				rows[j].Player = &r.Player
+			}
+		}
+		sections[i] = RunChangeSection{Section: RunChangeSectionSection(sec.Section), Total: sec.Total, Rows: rows}
+	}
 	return GetAdminRunChanges200JSONResponse{Body: RunChanges{
 		Run: req.Run, Against: against, Ratings: c.Ratings, RatingsBefore: c.RatingsBefore, New: c.New, Gone: c.Gone,
-		Moved1: c.Moved1, Moved10: c.Moved10, Moved50: c.Moved50, Moved100: c.Moved100, Biggest: biggest,
+		Moved1: c.Moved1, Moved10: c.Moved10, Moved50: c.Moved50, Moved100: c.Moved100, Biggest: biggest, Sections: sections,
 	}, Headers: GetAdminRunChanges200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 

@@ -5543,11 +5543,12 @@ paths:
     get:
       operationId: getAdminRunChanges
       tags: [admin]
-      summary: How far ratings moved from another run, by default the one the site showed before it (admins only)
+      summary: What a run changes on the site against another run, by default the one the site showed before it (admins only)
       description: >
         For a run never published, that is the published run; for a published
-        run, the run first published most recently before it. Compares
-        conservative ratings of the default model, in every format.
+        run, the run first published most recently before it. Ratings
+        compare conservative ratings of the default model, in every format;
+        each section lists the values that changed.
       parameters:
         - $ref: "#/components/parameters/AdminRunId"
         - name: against
@@ -7128,7 +7129,7 @@ components:
           type: string
     RunChanges:
       type: object
-      required: [run, against, ratings, ratings_before, new, gone, moved_1, moved_10, moved_50, moved_100, biggest]
+      required: [run, against, ratings, ratings_before, new, gone, moved_1, moved_10, moved_50, moved_100, biggest, sections]
       properties:
         run:
           type: integer
@@ -7159,6 +7160,52 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RunMove"
+        sections:
+          description: What else the site would show differently, one section per kind of change, in the order shown
+          type: array
+          items:
+            $ref: "#/components/schemas/RunChangeSection"
+    RunChangeSection:
+      type: object
+      required: [section, total, rows]
+      properties:
+        section:
+          description: >-
+            counts: games and players in each format. results: each player's places and points in a season's
+            standings, row of a series' medal board, and achievements. titles: each player's current title, title in
+            each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard
+            edition, and each event's points there. records: each player's tournament records (matched by tournament, season
+            and division, not position), season records, records of each year in a format, and row of the legends
+          type: string
+          enum: [counts, results, titles, community_leaderboard, records]
+        total:
+          description: How many values changed; 0 when none did
+          type: integer
+        rows:
+          description: The first 20 values that changed
+          type: array
+          items:
+            $ref: "#/components/schemas/RunChange"
+    RunChange:
+      description: One value the site shows that two runs differ in
+      type: object
+      required: [where, what]
+      properties:
+        player:
+          description: Whose value it is; left out when it is no player's
+          type: string
+        where:
+          description: Where the site shows it, such as a format or a tournament's season
+          type: string
+        what:
+          description: Which value it is, such as games or place
+          type: string
+        before:
+          description: The value in the run compared against; left out when that run has none
+          type: string
+        after:
+          description: The value in this run; left out when this run has none
+          type: string
     RunMove:
       type: object
       required: [name, before, after, change]

@@ -278,7 +278,7 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			badgeClass: "badge-wc",
 			prefix:     "wrld",
 			nameFmt: func(code string) (string, string, string) {
-				return "World Championship", "Worlds", worldsDesc(layout.Info.WC)
+				return communityEventName(code), "Worlds", worldsDesc(layout.Info.WC)
 			},
 		},
 		{
@@ -287,7 +287,7 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			prefix:     "ic",
 			nameFmt: func(code string) (string, string, string) {
 				s := seasonNumber(code)
-				return fmt.Sprintf("International Season %s", s), fmt.Sprintf("IC %s", s), ""
+				return communityEventName(code), fmt.Sprintf("IC %s", s), ""
 			},
 		},
 		{
@@ -296,7 +296,7 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			prefix:     "im",
 			nameFmt: func(code string) (string, string, string) {
 				s := seasonNumber(code)
-				return fmt.Sprintf("Intermezzo Season %s", s), fmt.Sprintf("IM %s", s), ""
+				return communityEventName(code), fmt.Sprintf("IM %s", s), ""
 			},
 		},
 		{
@@ -305,7 +305,7 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			prefix:     "rl",
 			nameFmt: func(code string) (string, string, string) {
 				s := seasonNumber(code)
-				return fmt.Sprintf("Royal League Season %s", s), fmt.Sprintf("RL %s", s), ""
+				return communityEventName(code), fmt.Sprintf("RL %s", s), ""
 			},
 		},
 		{
@@ -315,11 +315,11 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			nameFmt: func(code string) (string, string, string) {
 				switch code {
 				case "wmbl":
-					return "Wimbledon Open", "Wimbledon", ""
+					return communityEventName(code), "Wimbledon", ""
 				case "aus":
-					return "Australian Open", "Aussie Open", ""
+					return communityEventName(code), "Aussie Open", ""
 				case "snail":
-					return "Snail Cup", "Snail Cup", ""
+					return communityEventName(code), "Snail Cup", ""
 				default:
 					return code, code, ""
 				}
@@ -332,9 +332,9 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			nameFmt: func(code string) (string, string, string) {
 				switch code {
 				case "sl":
-					return "Sodium Ladder", "Sodium", ""
+					return communityEventName(code), "Sodium", ""
 				case "ml":
-					return "Mercurial Ladder", "Mercurial", ""
+					return communityEventName(code), "Mercurial", ""
 				default:
 					return code, code, ""
 				}
@@ -347,13 +347,13 @@ func editionLayout(ed CommunityEdition, wc, wcDesc string, events []string, tabl
 			nameFmt: func(code string) (string, string, string) {
 				switch code {
 				case "eif":
-					return "Eiffel Tower Cup", "Eiffel", ""
+					return communityEventName(code), "Eiffel", ""
 				case "qd":
-					return "Quick & Dirty (Swiss)", "Q&D", ""
+					return communityEventName(code), "Q&D", ""
 				case "ldrb":
-					return "Leaderboard Trophy", "Trophy", ""
+					return communityEventName(code), "Trophy", ""
 				case "surv":
-					return "Survivors Cup", "Survivors", ""
+					return communityEventName(code), "Survivors", ""
 				default:
 					return code, code, ""
 				}
@@ -531,6 +531,31 @@ func codeMatches(code, event string) bool {
 	season, ok := strings.CutPrefix(event, prefix+"_")
 	_, err := strconv.Atoi(season)
 	return ok && season != "" && err == nil
+}
+
+// communityEventName is an event's name on the community leaderboard, from its code: "International Season 33"
+// for ic_33, "Wimbledon Open" for wmbl, or the code itself for one it does not know.
+func communityEventName(code string) string {
+	switch kind, _, _ := strings.Cut(code, "_"); kind {
+	case "wrld":
+		return "World Championship"
+	case "ic":
+		return "International Season " + seasonNumber(code)
+	case "im":
+		return "Intermezzo Season " + seasonNumber(code)
+	case "rl":
+		return "Royal League Season " + seasonNumber(code)
+	}
+	if name, ok := communityEventNames[code]; ok {
+		return name
+	}
+	return code
+}
+
+// communityEventNames are the names of the events with no seasons, by code.
+var communityEventNames = map[string]string{
+	"wmbl": "Wimbledon Open", "aus": "Australian Open", "snail": "Snail Cup", "sl": "Sodium Ladder", "ml": "Mercurial Ladder",
+	"eif": "Eiffel Tower Cup", "qd": "Quick & Dirty (Swiss)", "ldrb": "Leaderboard Trophy", "surv": "Survivors Cup",
 }
 
 // seasonNumber is the season in an event code such as "rl_05", without leading zeros ("5").

@@ -1147,6 +1147,33 @@ func (e RoundKind) Valid() bool {
 	}
 }
 
+// Defines values for RunChangeSectionSection.
+const (
+	RunChangeSectionSectionCommunityLeaderboard RunChangeSectionSection = "community_leaderboard"
+	RunChangeSectionSectionCounts               RunChangeSectionSection = "counts"
+	RunChangeSectionSectionRecords              RunChangeSectionSection = "records"
+	RunChangeSectionSectionResults              RunChangeSectionSection = "results"
+	RunChangeSectionSectionTitles               RunChangeSectionSection = "titles"
+)
+
+// Valid indicates whether the value is a known member of the RunChangeSectionSection enum.
+func (e RunChangeSectionSection) Valid() bool {
+	switch e {
+	case RunChangeSectionSectionCommunityLeaderboard:
+		return true
+	case RunChangeSectionSectionCounts:
+		return true
+	case RunChangeSectionSectionRecords:
+		return true
+	case RunChangeSectionSectionResults:
+		return true
+	case RunChangeSectionSectionTitles:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SeatOutcome.
 const (
 	Finished SeatOutcome = "finished"
@@ -5772,6 +5799,39 @@ type Run struct {
 	RunId       int64     `json:"run_id"`
 }
 
+// RunChange One value the site shows that two runs differ in
+type RunChange struct {
+	// After The value in this run; left out when this run has none
+	After *string `json:"after,omitempty"`
+
+	// Before The value in the run compared against; left out when that run has none
+	Before *string `json:"before,omitempty"`
+
+	// Player Whose value it is; left out when it is no player's
+	Player *string `json:"player,omitempty"`
+
+	// What Which value it is, such as games or place
+	What string `json:"what"`
+
+	// Where Where the site shows it, such as a format or a tournament's season
+	Where string `json:"where"`
+}
+
+// RunChangeSection defines model for RunChangeSection.
+type RunChangeSection struct {
+	// Rows The first 20 values that changed
+	Rows []RunChange `json:"rows"`
+
+	// Section counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements. titles: each player's current title, title in each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard edition, and each event's points there. records: each player's tournament records (matched by tournament, season and division, not position), season records, records of each year in a format, and row of the legends
+	Section RunChangeSectionSection `json:"section"`
+
+	// Total How many values changed; 0 when none did
+	Total int `json:"total"`
+}
+
+// RunChangeSectionSection counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements. titles: each player's current title, title in each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard edition, and each event's points there. records: each player's tournament records (matched by tournament, season and division, not position), season records, records of each year in a format, and row of the legends
+type RunChangeSectionSection string
+
 // RunChanges defines model for RunChanges.
 type RunChanges struct {
 	Against int64 `json:"against"`
@@ -5791,6 +5851,9 @@ type RunChanges struct {
 	Ratings       int   `json:"ratings"`
 	RatingsBefore int   `json:"ratings_before"`
 	Run           int64 `json:"run"`
+
+	// Sections What else the site would show differently, one section per kind of change, in the order shown
+	Sections []RunChangeSection `json:"sections"`
 }
 
 // RunMove defines model for RunMove.
@@ -7736,7 +7799,7 @@ type ServerInterface interface {
 	// PatchAdminRun Protect a run from deletion, or stop protecting it (admins only)
 	// (PATCH /v1/admin/runs/{run})
 	PatchAdminRun(w http.ResponseWriter, r *http.Request, run AdminRunId)
-	// GetAdminRunChanges How far ratings moved from another run, by default the one the site showed before it (admins only)
+	// GetAdminRunChanges What a run changes on the site against another run, by default the one the site showed before it (admins only)
 	// (GET /v1/admin/runs/{run}/changes)
 	GetAdminRunChanges(w http.ResponseWriter, r *http.Request, run AdminRunId, params GetAdminRunChangesParams)
 	// PostAdminRunPublish Make a complete run the one the site shows, or roll back to an older one (admins only)
@@ -32412,7 +32475,7 @@ type StrictServerInterface interface {
 	// PatchAdminRun Protect a run from deletion, or stop protecting it (admins only)
 	// (PATCH /v1/admin/runs/{run})
 	PatchAdminRun(ctx context.Context, request PatchAdminRunRequestObject) (PatchAdminRunResponseObject, error)
-	// GetAdminRunChanges How far ratings moved from another run, by default the one the site showed before it (admins only)
+	// GetAdminRunChanges What a run changes on the site against another run, by default the one the site showed before it (admins only)
 	// (GET /v1/admin/runs/{run}/changes)
 	GetAdminRunChanges(ctx context.Context, request GetAdminRunChangesRequestObject) (GetAdminRunChangesResponseObject, error)
 	// PostAdminRunPublish Make a complete run the one the site shows, or roll back to an older one (admins only)
