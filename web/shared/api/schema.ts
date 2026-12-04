@@ -3593,8 +3593,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * How far ratings moved from another run, by default the one the site showed before it (admins only)
-         * @description For a run never published, that is the published run; for a published run, the run first published most recently before it. Compares conservative ratings of the default model, in every format.
+         * What a run changes on the site against another run, by default the one the site showed before it (admins only)
+         * @description For a run never published, that is the published run; for a published run, the run first published most recently before it. Ratings compare conservative ratings of the default model, in every format; each section lists the values that changed.
          */
         get: operations["getAdminRunChanges"];
         put?: never;
@@ -4447,6 +4447,32 @@ export interface components {
             moved_100: number;
             /** @description The 20 biggest moves in the overall format, of players who moved at all */
             biggest: components["schemas"]["RunMove"][];
+            /** @description What else the site would show differently, one section per kind of change, in the order shown */
+            sections: components["schemas"]["RunChangeSection"][];
+        };
+        RunChangeSection: {
+            /**
+             * @description counts: games and players in each format
+             * @enum {string}
+             */
+            section: "counts";
+            /** @description How many values changed; 0 when none did */
+            total: number;
+            /** @description The first 20 values that changed */
+            rows: components["schemas"]["RunChange"][];
+        };
+        /** @description One value the site shows that two runs differ in */
+        RunChange: {
+            /** @description Whose value it is; left out when it is no player's */
+            player?: string;
+            /** @description Where the site shows it, such as a format or a tournament's season */
+            where: string;
+            /** @description Which value it is, such as games or place */
+            what: string;
+            /** @description The value in the run compared against; left out when that run has none */
+            before?: string;
+            /** @description The value in this run; left out when this run has none */
+            after?: string;
         };
         RunMove: {
             name: string;
@@ -15068,6 +15094,7 @@ export const pathsV1RunsRunAnalysisPercentilesGetParametersQueryBin_widthValues:
 export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/twitch/eventsub"]["post"]["parameters"]["header"]["Twitch-Eventsub-Message-Type"]> = ["notification", "webhook_callback_verification", "revocation"];
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
+export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "link_request", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];

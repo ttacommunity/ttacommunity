@@ -139,6 +139,31 @@ func TestRunChangesCompareWithThePublishedRunUnlessAsked(t *testing.T) {
 	}
 }
 
+func TestRunChangesSendEachSectionsChangesAndLeaveOutWhatIsNone(t *testing.T) {
+	rec := adminDoAs(t, &fakeAdmins{}, "111111111111111111", http.MethodGet, "/v1/admin/runs/9/changes", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET changes = %d %s, want 200", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "sections", `[{"section": "counts", "total": 2, "rows": [
+		{"where": "3-Player", "what": "games", "before": "20", "after": "21"},
+		{"player": "ann", "where": "2-Player (Duel)", "what": "players", "after": "20"}]}]`)
+	var got struct {
+		Sections []struct{ Rows []map[string]any }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Sections) != 1 || len(got.Sections[0].Rows) != 2 {
+		t.Fatalf("sections = %s, want one with two rows", rec.Body)
+	}
+	if _, ok := got.Sections[0].Rows[0]["player"]; ok {
+		t.Errorf("a count's row = %v, want no player", got.Sections[0].Rows[0])
+	}
+	if _, ok := got.Sections[0].Rows[1]["before"]; ok {
+		t.Errorf("a row new in this run = %v, want no before", got.Sections[0].Rows[1])
+	}
+}
+
 func TestAnAdminStopsTheRunThatIsGoing(t *testing.T) {
 	const owner = "111111111111111111"
 	f := &fakeAdmins{}

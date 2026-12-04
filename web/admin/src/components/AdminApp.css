@@ -201,22 +201,13 @@
 .run-progress progress {
   width: 100%;
 }
-.run-changes p {
-  margin: 0 0 0.5rem;
-}
-.run-changes caption {
-  text-align: left;
-  color: var(--text-soft);
-  font-size: 0.85rem;
-}
 .run-buttons button {
   white-space: nowrap;
 }
 .run-block {
   margin-block: 1rem;
 }
-.run-block h3,
-.run-changes h3 {
+.run-block h3 {
   margin: 0 0 0.5rem;
   font-family: var(--font-heading);
   font-size: 1rem;

@@ -125,7 +125,12 @@ func (*fakeAdmins) RunChanges(_ context.Context, run, before int64) (store.RunCh
 	if run < 4 || run > 9 || before < 4 || before > 9 {
 		return store.RunChanges{}, store.ErrRunNotFound
 	}
-	return store.RunChanges{Ratings: int(run), RatingsBefore: int(before), Biggest: []store.RunMove{{Name: "dan", Before: 1500, After: 1380, Change: -120}}}, nil
+	twenty, more := "20", "21"
+	return store.RunChanges{Ratings: int(run), RatingsBefore: int(before), Biggest: []store.RunMove{{Name: "dan", Before: 1500, After: 1380, Change: -120}},
+		Sections: []store.RunSection{{Section: "counts", Total: 2, Rows: []store.RunChange{
+			{Where: "3-Player", What: "games", Before: &twenty, After: &more},
+			{Player: "ann", Where: "2-Player (Duel)", What: "players", After: &twenty},
+		}}}}, nil
 }
 
 func (f *fakeAdmins) StopRun(context.Context) ([]string, error) {

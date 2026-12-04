@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitStartedRun, canDelete, changesSummary, keepPolling, parseProgress, publishVerb, runGoing, runLabel, runSize, runTone, shownRuns } from './runs-view';
+import { awaitStartedRun, canDelete, changesSummary, changesTabs, keepPolling, parseProgress, publishVerb, runGoing, runLabel, runSize, runTone, sectionView, shownRuns, summaryLines } from './runs-view';
 
 describe('parseProgress', () => {
   it('reads the step, label, time taken and time left from an engine line', () => {
@@ -148,5 +148,44 @@ describe('changesSummary', () => {
     ],
   ])('lists only the thresholds someone crossed after %s', (_name, c, thresholds) => {
     expect(changesSummary(c)).toEqual({ same: false, thresholds });
+  });
+});
+
+describe('the changes sheet', () => {
+  const still = { run: 45, against: 44, new: 0, gone: 0, moved_1: 0, moved_10: 0, moved_50: 0, moved_100: 0, biggest: [] };
+  const none = { section: 'counts' as const, total: 0, rows: [] };
+  const games = { where: '3-Player', what: 'games', before: '20', after: '21' };
+  const counted = { section: 'counts' as const, total: 25, rows: Array.from({ length: 20 }, () => games) };
+
+  it.each([
+    ['nothing changed', { ...still, sections: [none] }, ['Summary', 'Ratings', 'Counts']],
+    ['a section changed', { ...still, sections: [counted] }, ['Summary', 'Ratings', 'Counts (25)']],
+  ])('names a tab for the summary, ratings and each section, with its count when %s', (_name, c, labels) => {
+    expect(changesTabs(c).map((t) => t.label)).toEqual(labels);
+  });
+
+  it.each([
+    ['nothing changed', { ...still, sections: [none] }, [false, 'No changes'], [false, 'No changes']],
+    ['ratings moved', { ...still, moved_1: 3, new: 1, biggest: [{ change: 5 }], sections: [none] }, [true, '3 moved more than 1 point, 1 new'], [false, 'No changes']],
+    ['a rating moved under a point', { ...still, biggest: [{ change: 0.4 }], sections: [none] }, [true, 'Moved less than 1 point'], [false, 'No changes']],
+    ['a player gone', { ...still, gone: 2, sections: [none] }, [true, '2 gone'], [false, 'No changes']],
+    ['a section changed', { ...still, sections: [counted] }, [false, 'No changes'], [true, '25 changes']],
+  ])('sums up each tab in one line when %s', (_name, c, ratings, counts) => {
+    expect(summaryLines(c).map((l) => [l.name, l.changed, l.line])).toEqual([
+      ['Ratings', ...ratings],
+      ['Counts', ...counts],
+    ]);
+  });
+
+  it('says in one line that a section has no changes', () => {
+    expect(sectionView(none)).toEqual({ none: true, line: 'No changes.' });
+  });
+
+  it.each([
+    ['a value of no player', { section: 'counts' as const, total: 1, rows: [games] }, { caption: 'Counts: 1 change', more: 0, players: false }],
+    ['more than it shows', counted, { caption: 'Counts: 25 changes', more: 5, players: false }],
+    ['a player\'s value', { section: 'counts' as const, total: 1, rows: [{ ...games, player: 'Ann' }] }, { caption: 'Counts: 1 change', more: 0, players: true }],
+  ])('lists a section\'s changes, with how many more there are, for %s', (_name, s, want) => {
+    expect(sectionView(s)).toMatchObject({ none: false, rows: s.rows, ...want });
   });
 });

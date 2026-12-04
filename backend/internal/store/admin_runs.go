@@ -111,26 +111,46 @@ type RunMove struct {
 	Change        float64
 }
 
-// RunChanges compares one run's ratings with another's, in the main model and all formats.
+// RunChanges compares one run with another: its ratings, in the main model and all formats, and each section
+// of what else the site shows.
 type RunChanges struct {
 	Ratings, RatingsBefore             int
 	New, Gone                          int
 	Moved1, Moved10, Moved50, Moved100 int
 	Biggest                            []RunMove
+	Sections                           []RunSection
+}
+
+// RunSection is one kind of value the site shows: how many of them two runs differ in, and the first few.
+type RunSection struct {
+	Section string
+	Total   int
+	Rows    []RunChange
+}
+
+// RunChange is one value two runs differ in. Player is empty for a value that is no player's; Before or After
+// is nil where that run has none.
+type RunChange struct {
+	Player, Where, What string
+	Before, After       *string
 }
 
 // changesModel is the model whose conservative rating the comparison uses: the leaderboard's default.
 const changesModel = "glicko2_daneo"
 
-// RunChanges compares run's ratings with before's: how many moved by more than 1, 10, 50 and 100 points, who
-// is new or gone, and the 20 biggest moves, of players who moved at all. It returns ErrRunNotFound when either
-// run does not exist.
+// RunChanges compares run with before: how many ratings moved by more than 1, 10, 50 and 100 points, who is new
+// or gone, the 20 biggest moves, of players who moved at all, and each section's changes. A run compared with
+// itself changes nothing. It returns ErrRunNotFound when either run does not exist.
 func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChanges, error) {
 	var found int
 	if err := a.pool.QueryRow(ctx, "SELECT count(*) FROM rating_runs WHERE run_id IN ($1, $2)", run, before).Scan(&found); err != nil {
 		return RunChanges{}, fmt.Errorf("comparing runs %d and %d: %w", run, before, err)
 	}
-	if found != 2 {
+	want := 2
+	if run == before {
+		want = 1
+	}
+	if found != want {
 		return RunChanges{}, ErrRunNotFound
 	}
 	var c RunChanges
@@ -163,7 +183,64 @@ func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChan
 	if err != nil {
 		return RunChanges{}, fmt.Errorf("comparing runs %d and %d: %w", run, before, err)
 	}
+	for _, s := range runSections {
+		section, err := a.runSection(ctx, s.section, s.query, run, before)
+		if err != nil {
+			return RunChanges{}, err
+		}
+		c.Sections = append(c.Sections, section)
+	}
 	return c, nil
+}
+
+// sectionRows is how many of a section's changes a comparison returns.
+const sectionRows = 20
+
+// runSections are the sections a comparison shows, in order. Each query takes @run, @against, @rows and @model,
+// and returns the total, then player (or NULL), where, what, before and after of each value the runs differ in.
+var runSections = []struct{ section, query string }{
+	{"counts", countsChanged},
+}
+
+// countsChanged compares the games and players of each format, as the run's header and the analysis page show them.
+const countsChanged = `
+	WITH counts AS (
+		SELECT run_id, 0 AS player_count, 'games' AS what, games::text AS value FROM rating_runs WHERE run_id IN (@run, @against)
+		UNION ALL
+		SELECT run_id, player_count, 'games', games::text FROM run_format_counts WHERE run_id IN (@run, @against)
+		UNION ALL
+		SELECT run_id, player_count, 'players', count(*)::text FROM player_ratings
+		WHERE run_id IN (@run, @against) AND model_type = @model GROUP BY run_id, player_count
+	), changed AS (
+		SELECT player_count, what, b.value AS before, a.value AS after
+		FROM (SELECT * FROM counts WHERE run_id = @run) a FULL JOIN (SELECT * FROM counts WHERE run_id = @against) b USING (player_count, what)
+		WHERE a.value IS DISTINCT FROM b.value
+	)
+	SELECT count(*) OVER (), NULL,
+	       CASE player_count WHEN 0 THEN 'All Formats' WHEN 2 THEN '2-Player (Duel)' ELSE player_count || '-Player' END,
+	       what, before, after
+	FROM changed ORDER BY player_count, what LIMIT @rows`
+
+// runSection reads one section of a comparison of run with before.
+func (a *AdminStore) runSection(ctx context.Context, section, query string, run, before int64) (RunSection, error) {
+	s := RunSection{Section: section, Rows: []RunChange{}}
+	rows, err := a.pool.Query(ctx, query, pgx.NamedArgs{"run": run, "against": before, "rows": sectionRows, "model": changesModel})
+	if err != nil {
+		return RunSection{}, fmt.Errorf("comparing runs %d and %d's %s: %w", run, before, section, err)
+	}
+	s.Rows, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (RunChange, error) {
+		var c RunChange
+		var player *string
+		err := row.Scan(&s.Total, &player, &c.Where, &c.What, &c.Before, &c.After)
+		if player != nil {
+			c.Player = *player
+		}
+		return c, err
+	})
+	if err != nil {
+		return RunSection{}, fmt.Errorf("comparing runs %d and %d's %s: %w", run, before, section, err)
+	}
+	return s, nil
 }
 
 // publishNotices is the news a run's publishing queues: none unless it is published for the first time and is a
