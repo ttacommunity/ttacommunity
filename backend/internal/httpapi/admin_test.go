@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/access"
+	"ttacommunity/backend/internal/adminroles"
 	"ttacommunity/backend/internal/blitz"
 	"ttacommunity/backend/internal/enginejob"
 	"ttacommunity/backend/internal/store"
@@ -23,6 +25,8 @@ import (
 // fakeAdmins accepts the token "good-<id>" for Discord id <id>, and knows one admin and one organiser.
 // It records each tournament change and audit, and knows one tournament, worlds.
 type fakeAdmins struct {
+	// serverRoles, when set, is the Discord server whose roles let people in.
+	serverRoles *fakeServerRoles
 	// blitzHidden hides the blitz series on the site: its rounds are not published.
 	blitzHidden bool
 	// nostradamusErr, when set, is what every Nostradamus change answers (nostradamus_test.go).
@@ -595,6 +599,56 @@ func (*fakeAdmins) Verify(_ context.Context, token string) (access.Identity, err
 	return access.Identity{}, errors.New("bad token")
 }
 
+// fakeServerRoles is a Discord server: its members as its roles make them (Role "" for neither), err when it
+// cannot be asked, and listErr when only its list of members cannot.
+type fakeServerRoles struct {
+	members []adminroles.Person
+	err     error
+	listErr error
+}
+
+func (s fakeServerRoles) Of(_ context.Context, id string) (adminroles.Person, bool, error) {
+	if s.err != nil {
+		return adminroles.Person{}, false, s.err
+	}
+	for _, m := range s.members {
+		if m.DiscordID == id {
+			return m, true, nil
+		}
+	}
+	return adminroles.Person{}, false, nil
+}
+
+func (s fakeServerRoles) Everyone(context.Context) ([]adminroles.Person, error) {
+	if err := cmp.Or(s.err, s.listErr); err != nil {
+		return nil, err
+	}
+	var let []adminroles.Person
+	for _, m := range s.members {
+		if m.Role != "" {
+			let = append(let, m)
+		}
+	}
+	return let, nil
+}
+
+func (f *fakeAdmins) ServerRoles() ServerRoles {
+	if f.serverRoles == nil {
+		return nil
+	}
+	return *f.serverRoles
+}
+
+func (f *fakeAdmins) SeenByRole(_ context.Context, a store.Admin) error {
+	f.notes = append(f.notes, "seen "+a.DiscordID+" "+a.Name+" "+a.Role)
+	return nil
+}
+
+func (f *fakeAdmins) ForgetRole(_ context.Context, id string) error {
+	f.notes = append(f.notes, "forgot "+id)
+	return nil
+}
+
 func (*fakeAdmins) Admin(_ context.Context, id string) (store.Admin, error) {
 	switch id {
 	case "111111111111111111":
@@ -648,8 +702,8 @@ func TestAdminMeNamesTheSignedInAdminAndTheirRole(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
 			t.Fatalf("GET /v1/admin/me as %s = %d %s", tt.name, rec.Code, rec.Body)
 		}
-		if got.Name != tt.name || string(got.Role) != tt.role {
-			t.Errorf("me = %+v, want %s as %s", got, tt.name, tt.role)
+		if got.Name != tt.name || string(got.Role) != tt.role || got.RolesFromDiscord {
+			t.Errorf("me = %+v, want %s as %s, let in by the list alone", got, tt.name, tt.role)
 		}
 		if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Access-Control-Allow-Origin") != "" {
 			t.Errorf("headers = %v, want no-store and no CORS", rec.Header())
@@ -677,6 +731,102 @@ func TestAdminRoutesRefuseWithoutAVerifiedAdmin(t *testing.T) {
 			}
 			if rec.Header().Get("Cache-Control") != "no-store" {
 				t.Errorf("Cache-Control = %q, want no-store", rec.Header().Get("Cache-Control"))
+			}
+		})
+	}
+}
+
+func TestWhereDiscordRolesLetPeopleInTheListIsNoWayRound(t *testing.T) {
+	// 111… is on admin's list as an admin and 222… as an organiser (fakeAdmins.Admin); 333… and 444… are on no list.
+	const listedAdmin, listedOrganiser, unlisted, unnamed = "111111111111111111", "222222222222222222", "333333333333333333", "444444444444444444"
+	down := fakeServerRoles{err: errors.New("calling Discord: timeout")}
+	in := func(id, name, role string) fakeServerRoles {
+		return fakeServerRoles{members: []adminroles.Person{{DiscordID: id, Name: name, Role: role}}}
+	}
+	tests := []struct {
+		name     string
+		server   fakeServerRoles
+		id       string
+		want     int
+		wantMe   AdminMe
+		wantNote string
+	}{
+		{name: "an unlisted person holding the admin role", server: in(unlisted, "Their Server Name", "admin"), id: unlisted,
+			want: http.StatusOK, wantMe: AdminMe{Name: "Their Server Name", Role: "admin"}, wantNote: "seen " + unlisted + " Their Server Name admin"},
+		{name: "a role holder Discord gives no name", server: in(unnamed, "", "organiser"), id: unnamed,
+			want: http.StatusOK, wantMe: AdminMe{Name: "Discord " + unnamed, Role: "organiser"}, wantNote: "seen " + unnamed + " Discord " + unnamed + " organiser"},
+		{name: "a listed admin holding only the organiser role", server: in(listedAdmin, "Their Server Name", "organiser"), id: listedAdmin,
+			want: http.StatusOK, wantMe: AdminMe{Name: "Their Server Name", Role: "organiser"}},
+		{name: "a listed admin in the server with no role", server: in(listedAdmin, "Their Server Name", ""), id: listedAdmin,
+			want: http.StatusForbidden, wantNote: "forgot " + listedAdmin},
+		{name: "a listed organiser outside the server", server: fakeServerRoles{}, id: listedOrganiser,
+			want: http.StatusForbidden, wantNote: "forgot " + listedOrganiser},
+		{name: "an unlisted person outside the server", server: fakeServerRoles{}, id: unlisted,
+			want: http.StatusForbidden, wantNote: "forgot " + unlisted},
+		{name: "a listed admin while Discord does not answer", server: down, id: listedAdmin, want: http.StatusServiceUnavailable},
+		{name: "an unlisted person while Discord does not answer", server: down, id: unlisted, want: http.StatusServiceUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeAdmins{serverRoles: &tt.server}
+			rec := adminGet(t, f, "good-"+tt.id)
+			if rec.Code != tt.want {
+				t.Fatalf("GET /v1/admin/me = %d %s, want %d", rec.Code, rec.Body, tt.want)
+			}
+			if tt.want == http.StatusOK {
+				var got AdminMe
+				tt.wantMe.RolesFromDiscord = true
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got != tt.wantMe {
+					t.Errorf("me = %+v, %v; want %+v", got, err, tt.wantMe)
+				}
+			}
+			if tt.wantNote != "" && !slices.Contains(f.notes, tt.wantNote) {
+				t.Errorf("the store was told %v, want %q among it", f.notes, tt.wantNote)
+			}
+			if tt.want != http.StatusOK && slices.ContainsFunc(f.notes, func(n string) bool { return strings.HasPrefix(n, "seen ") }) {
+				t.Errorf("the store was told %v: a refused person must not be recorded as let in", f.notes)
+			}
+		})
+	}
+}
+
+func TestWhereDiscordRolesLetPeopleInTheAdminsListIsTheirsAndCannotBeChanged(t *testing.T) {
+	const site, admin = "https://ttac-admin.example", "333333333333333333"
+	server := fakeServerRoles{members: []adminroles.Person{
+		{DiscordID: admin, Name: "Ada", Role: "admin"},
+		{DiscordID: "444444444444444444", Name: "Bo", Role: "organiser"},
+		{DiscordID: "555555555555555555", Name: "No Role"},
+	}}
+	t.Run("the list is everyone a role lets in", func(t *testing.T) {
+		rec := adminDoAs(t, &fakeAdmins{serverRoles: &server}, admin, http.MethodGet, "/v1/admin/admins", "", "")
+		var got []AdminPerson
+		want := []AdminPerson{{DiscordId: admin, Name: "Ada", Role: "admin"}, {DiscordId: "444444444444444444", Name: "Bo", Role: "organiser"}}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || !slices.Equal(got, want) {
+			t.Errorf("GET /v1/admin/admins = %d %s, want Discord's two role holders and nobody from admin's list", rec.Code, rec.Body)
+		}
+	})
+	t.Run("Discord not listing its members is a 503, never admin's list", func(t *testing.T) {
+		failing := server
+		failing.listErr = errors.New("calling Discord: timeout")
+		rec := adminDoAs(t, &fakeAdmins{serverRoles: &failing}, admin, http.MethodGet, "/v1/admin/admins", "", "")
+		if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "Owner") {
+			t.Errorf("GET /v1/admin/admins = %d %s, want 503 and nobody listed", rec.Code, rec.Body)
+		}
+	})
+	changes := []struct{ name, method, path, body string }{
+		{"adding someone", http.MethodPut, "/v1/admin/admins/666666666666666666", `{"name": "X", "role": "admin"}`},
+		{"changing a role holder", http.MethodPut, "/v1/admin/admins/444444444444444444", `{"name": "Bo", "role": "admin"}`},
+		{"removing someone", http.MethodDelete, "/v1/admin/admins/444444444444444444", ""},
+	}
+	for _, tt := range changes {
+		t.Run(tt.name+" is refused", func(t *testing.T) {
+			f := &fakeAdmins{serverRoles: &server}
+			rec := adminDoAs(t, f, admin, tt.method, tt.path, site, tt.body)
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "Discord") {
+				t.Errorf("%s %s = %d %s, want 403 saying Discord's roles decide", tt.method, tt.path, rec.Code, rec.Body)
+			}
+			if len(f.audits) != 0 || slices.ContainsFunc(f.notes, func(n string) bool { return strings.HasPrefix(n, "set ") || strings.HasPrefix(n, "remove ") }) {
+				t.Errorf("a refused change still changed something: %q %q", f.notes, f.audits)
 			}
 		})
 	}

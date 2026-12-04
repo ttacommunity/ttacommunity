@@ -19,18 +19,26 @@ function memoryKV() {
 
 const realFetch = globalThis.fetch
 let discordCalls
+let memberAuth
 
-function fakeDiscord({ token = { access_token: 'discord-access', token_type: 'Bearer' }, user = { id: '100000000000000001', username: 'someone', global_name: 'Someone', verified: true, email: 'someone@example.com' } } = {}) {
-	globalThis.fetch = async (url) => {
+// fakeDiscord stands in for Discord. member answers a look-up of the user in a server, as a function of the
+// server's id returning a Response; without it a look-up is an unexpected fetch.
+function fakeDiscord({ token = { access_token: 'discord-access', token_type: 'Bearer' }, user = { id: '100000000000000001', username: 'someone', global_name: 'Someone', verified: true, email: 'someone@example.com' }, member } = {}) {
+	globalThis.fetch = async (url, init) => {
 		discordCalls.push(String(url))
 		if (String(url).endsWith('/oauth2/token')) return Response.json(token)
 		if (String(url).endsWith('/users/@me')) return Response.json(user)
-		if (String(url).endsWith('/users/@me/guilds')) return Response.json([])
+		if (String(url).endsWith('/users/@me/guilds')) return new Response('', { status: 401 })
+		const m = String(url).match(/\/guilds\/(\d+)\/members\/100000000000000001$/)
+		if (m && member) {
+			memberAuth.push(init?.headers?.Authorization)
+			return member(m[1])
+		}
 		throw new Error(`unexpected fetch ${url}`)
 	}
 }
 
-beforeEach(() => { discordCalls = [] })
+beforeEach(() => { discordCalls = []; memberAuth = [] })
 afterEach(() => { globalThis.fetch = realFetch })
 
 function tokenRequest({ auth, body = {} } = {}) {
@@ -121,3 +129,56 @@ test('every route refuses to work without its settings', async () => {
 	assert.equal(token.status, 500)
 	assert.deepEqual(discordCalls, [])
 })
+
+// idClaims signs in with env added to the settings and returns the ID token's claims.
+async function idClaims(extra) {
+	const kv = memoryKV()
+	const res = await app.request('/token', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + btoa('1234:discord-secret') },
+		body: new URLSearchParams({ grant_type: 'authorization_code', code: 'abc' }).toString(),
+	}, { ...env, ...extra, KV: kv })
+	assert.equal(res.status, 200)
+	return jose.decodeJwt((await res.json()).id_token)
+}
+
+const roleSettings = { DISCORD_TOKEN: 'bot-token', ROLE_SERVERS: '200000000000000001' }
+
+for (const c of [
+	{ name: 'a member with roles', member: () => Response.json({ roles: ['300000000000000001', '300000000000000002'] }), want: ['300000000000000001', '300000000000000002'] },
+	{ name: 'a member with no roles', member: () => Response.json({ roles: [] }), want: [] },
+	{ name: 'someone who is not in the server', member: () => Response.json({ message: 'Unknown Member' }, { status: 404 }), want: undefined },
+	{ name: 'an error from Discord', member: () => Response.json({ roles: ['300000000000000001'] }, { status: 500 }), want: undefined },
+	{ name: 'a reply that is not JSON', member: () => new Response('<html>', { status: 200 }), want: undefined },
+	{ name: 'roles that are not a list of ids', member: () => Response.json({ roles: 'admin' }), want: undefined },
+	{ name: 'a role that is not an id', member: () => Response.json({ roles: ['300000000000000001', { id: 1 }] }), want: undefined },
+	{ name: 'Discord not answering', member: () => { throw new Error('connection reset') }, want: undefined },
+]) {
+	test(`token gives the roles claim of ${c.name} as ${JSON.stringify(c.want)}`, async () => {
+		fakeDiscord({ member: c.member })
+		const claims = await idClaims(roleSettings)
+		assert.deepEqual(claims['roles:200000000000000001'], c.want)
+		assert.equal(claims.id, '100000000000000001', 'sign-in itself must still work')
+	})
+}
+
+test('token reads roles as the bot, in every server named, without the list of the person\'s servers', async () => {
+	fakeDiscord({ member: (server) => Response.json({ roles: [server === '200000000000000001' ? '300000000000000001' : '300000000000000009'] }) })
+	const claims = await idClaims({ DISCORD_TOKEN: 'bot-token', ROLE_SERVERS: '200000000000000001,200000000000000002' })
+	assert.deepEqual(claims['roles:200000000000000001'], ['300000000000000001'])
+	assert.deepEqual(claims['roles:200000000000000002'], ['300000000000000009'])
+	assert.deepEqual(memberAuth, ['Bot bot-token', 'Bot bot-token'])
+})
+
+for (const c of [
+	{ name: 'without the bot\'s token', settings: { ROLE_SERVERS: '200000000000000001' } },
+	{ name: 'without a server to read', settings: { DISCORD_TOKEN: 'bot-token' } },
+	{ name: 'in a server whose id is not a number', settings: { DISCORD_TOKEN: 'bot-token', ROLE_SERVERS: '../users/@me' } },
+]) {
+	test(`token looks no roles up ${c.name}`, async () => {
+		fakeDiscord({ member: () => Response.json({ roles: ['300000000000000001'] }) })
+		const claims = await idClaims(c.settings)
+		assert.deepEqual(Object.keys(claims).filter((k) => k.startsWith('roles:')), [])
+		assert.deepEqual(discordCalls.filter((u) => u.includes('/members/')), [])
+	})
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -303,5 +304,77 @@ func TestTheBotPingsEachPersonOnce(t *testing.T) {
 	want := map[string]any{"parse": []any{}, "users": []any{"100000000000000001", "100000000000000002"}}
 	if len(got) != 1 || !equalJSON(got[0].Body["allowed_mentions"].(map[string]any), want) {
 		t.Errorf("sent %+v, want each user once: Discord refuses a repeat", got)
+	}
+}
+
+func TestTheBotReadsAMemberOfAServer(t *testing.T) {
+	var got []request
+	bot := fakeDiscord(t, map[string]string{
+		"GET /guilds/400000000000000001/members/100000000000000001": `{"nick":" Nick Here ","user":{"id":"100000000000000001","username":"user1","global_name":"Global One"},"roles":["600000000000000001","600000000000000002"]}`,
+		"GET /guilds/400000000000000001/members/100000000000000002": `{"nick":null,"user":{"id":"100000000000000002","username":"user2","global_name":"Global Two"},"roles":[]}`,
+		"GET /guilds/400000000000000001/members/100000000000000003": `{"user":{"id":"100000000000000003","username":"user3","global_name":null},"roles":[]}`,
+		"GET /guilds/400000000000000001/members/100000000000000004": `{"user":{"id":"100000000000000004","username":"user4"}}`,
+	}, &got)
+	tests := []struct {
+		name, user string
+		want       notify.GuildMember
+		wantIn     bool
+		wantErr    bool
+	}{
+		{name: "a member with a nickname and roles", user: "100000000000000001", wantIn: true,
+			want: notify.GuildMember{ID: "100000000000000001", Name: "Nick Here", Roles: []string{"600000000000000001", "600000000000000002"}}},
+		{name: "a member with no nickname or roles", user: "100000000000000002", wantIn: true, want: notify.GuildMember{ID: "100000000000000002", Name: "Global Two"}},
+		{name: "a member with only a username", user: "100000000000000003", wantIn: true, want: notify.GuildMember{ID: "100000000000000003", Name: "user3"}},
+		{name: "an answer with no roles at all", user: "100000000000000004", wantErr: true},
+		{name: "someone outside the server", user: "100000000000000009"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, in, err := bot.Member(context.Background(), "400000000000000001", tt.user)
+			if (err != nil) != tt.wantErr || in != tt.wantIn || m.ID != tt.want.ID || m.Name != tt.want.Name || !slices.Equal(m.Roles, tt.want.Roles) {
+				t.Errorf("Member(%s) = %+v, %t, %v; want %+v, %t, error %t", tt.user, m, in, err, tt.want, tt.wantIn, tt.wantErr)
+			}
+		})
+	}
+	down := notify.NewBot(http.DefaultClient, "http://127.0.0.1:1", "test-token")
+	if m, in, err := down.Member(context.Background(), "400000000000000001", "100000000000000001"); err == nil || in || m.Roles != nil {
+		t.Errorf("Member with Discord down = %+v, %t, %v; want an error and no answer", m, in, err)
+	}
+}
+
+func TestTheBotListsEveryMemberOfAServerPageByPage(t *testing.T) {
+	var asked []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if r.URL.Path != "/guilds/400000000000000001/members" || r.URL.Query().Get("limit") != "1000" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		switch r.URL.Query().Get("after") {
+		case "":
+			var page []string
+			for i := 1; i <= 1000; i++ {
+				page = append(page, fmt.Sprintf(`{"user":{"id":"1000000000000%05d","username":"user%d","bot":%t},"roles":["600000000000000001"]}`, i, i, i == 2))
+			}
+			_, _ = io.WriteString(w, "["+strings.Join(page, ",")+"]")
+		case "100000000000001000":
+			_, _ = io.WriteString(w, `[{"nick":"Last","user":{"id":"100000000000001001","username":"user1001"},"roles":[]}]`)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(s.Close)
+	got, err := notify.NewBot(s.Client(), s.URL, "test-token").Members(context.Background(), "400000000000000001")
+	if err != nil || len(got) != 1001 {
+		t.Fatalf("Members = %d members, %v; want all 1001 over two pages (asked %v)", len(got), err, asked)
+	}
+	if last := got[1000]; last.ID != "100000000000001001" || last.Name != "Last" || last.Bot {
+		t.Errorf("the last member = %+v, want the second page's", last)
+	}
+	if !got[1].Bot || got[0].Bot {
+		t.Errorf("bots = %t, %t for the first two; want only the second marked a bot", got[0].Bot, got[1].Bot)
+	}
+	if len(asked) != 2 {
+		t.Errorf("asked Discord %d times (%v), want once a page", len(asked), asked)
 	}
 }

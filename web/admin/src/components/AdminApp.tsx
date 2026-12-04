@@ -87,8 +87,9 @@ function Tournaments() {
 /** SignIns are players' sign-ins, loaded once for the Members tab and the count beside it. */
 type SignIns = { accounts: Load<AdminAccount[]>; reload: () => Promise<void> };
 
-/** panel draws one of admin's panels; myName and role are who is signed in, for the admin and members lists; blitz is the editions, loaded once for the Blitz tab and its count. */
-function panel(p: Panel, myName: string, role: AdminMe['role'], signIns: SignIns, blitz: Load<AdminBlitzEditionRow[]>): ReactNode {
+/** panel draws one of admin's panels; me is who is signed in, for the admin and members lists; blitz is the editions, loaded once for the Blitz tab and its count. */
+function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEditionRow[]>): ReactNode {
+  const { name: myName, role } = me;
   switch (p) {
     case 'tournaments':
       return <Tournaments />;
@@ -115,7 +116,7 @@ function panel(p: Panel, myName: string, role: AdminMe['role'], signIns: SignIns
     case 'badges':
       return <BadgesPanel />;
     case 'admins':
-      return <AdminList myName={myName} />;
+      return <AdminList myName={myName} byDiscordRole={me.roles_from_discord} />;
     case 'notifications':
       return <NotificationsPanel />;
     case 'bot':
@@ -158,11 +159,11 @@ export default function AdminApp() {
   return (
     <AdminPage me={me} current={me.kind === 'ready' ? tab : null} counts={tabCounts(waiting, flagged)} loading={me.kind === 'loading'} error={me.kind === 'error' ? me.message : null}>
       {me.kind === 'ready' && tab === 'data' && (
-        <DataTabs role={me.data.role} render={(p) => panel(p, me.data.name, me.data.role, { accounts, reload: reloadAccounts }, blitz)} />
+        <DataTabs role={me.data.role} render={(p) => panel(p, me.data, { accounts, reload: reloadAccounts }, blitz)} />
       )}
       {me.kind === 'ready' &&
         tab !== 'data' &&
-        panelsFor(tab, me.data.role).map((p) => <Fragment key={p}>{panel(p, me.data.name, me.data.role, { accounts, reload: reloadAccounts }, blitz)}</Fragment>)}
+        panelsFor(tab, me.data.role).map((p) => <Fragment key={p}>{panel(p, me.data, { accounts, reload: reloadAccounts }, blitz)}</Fragment>)}
     </AdminPage>
   );
 }

@@ -65,6 +65,11 @@ spec:
               $patch: delete
             - name: DISCORD_BOT_TOKEN
               $patch: delete
+            # On dev the SiteAdmin, Organiser and Maintainer roles all make an admin, and none an organiser.
+            - name: DISCORD_ADMIN_ROLES
+              value: "1578344961554780220,1578345296776269875,1561866095185367161"
+            - name: DISCORD_ORGANISER_ROLES
+              $patch: delete
             - name: R2_ACCOUNT_ID
               valueFrom:
                 secretKeyRef:

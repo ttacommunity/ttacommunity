@@ -8,8 +8,9 @@ cd "$(dirname "$0")/.." || exit 2
 production=${1:-deploy}
 dev=${2:-deploy/dev}
 
-# The Secrets both sites use: one image pull login, and the sign-in apps and analytics they share.
-shared=(ghcr discord-signin microsoft-signin google-signin email-signin turnstile-signin cloudflare-analytics)
+# The Secrets both sites use: one image pull login, and the sign-in apps, the bot that reads admins' Discord roles
+# and the analytics they share.
+shared=(ghcr discord-signin discord-roles microsoft-signin google-signin email-signin turnstile-signin cloudflare-analytics)
 
 # shellcheck disable=SC2016 # yq's syntax, not the shell's
 secrets='.. | select(tag == "!!map") | (

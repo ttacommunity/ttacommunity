@@ -105,6 +105,87 @@ func (b *Bot) IsMember(ctx context.Context, guild, user string) (bool, error) {
 	return err == nil, err
 }
 
+// GuildMember is someone in a server: their id, the name they go by there (their nickname, else their display
+// name, else their username), the ids of the roles they hold, and whether they are a bot.
+type GuildMember struct {
+	ID, Name string
+	Roles    []string
+	Bot      bool
+}
+
+// guildMember is a member as Discord sends one.
+type guildMember struct {
+	Nick string `json:"nick"`
+	User struct {
+		ID         string `json:"id"`
+		Username   string `json:"username"`
+		GlobalName string `json:"global_name"`
+		Bot        bool   `json:"bot"`
+	} `json:"user"`
+	Roles *[]string `json:"roles"`
+}
+
+// member reads m, or reports an answer without a list of roles: never a member with none.
+func (m guildMember) member() (GuildMember, error) {
+	if m.Roles == nil {
+		return GuildMember{}, errors.New("calling Discord: its answer named no roles")
+	}
+	got := GuildMember{ID: m.User.ID, Bot: m.User.Bot}
+	if len(*m.Roles) > 0 {
+		got.Roles = *m.Roles
+	}
+	for _, name := range []string{m.Nick, m.User.GlobalName, m.User.Username} {
+		if got.Name = strings.TrimSpace(name); got.Name != "" {
+			break
+		}
+	}
+	return got, nil
+}
+
+// membersPage is the most members Discord lists in one call.
+const membersPage = 1000
+
+// Member returns user as a member of guild, and whether they are in it at all.
+func (b *Bot) Member(ctx context.Context, guild, user string) (GuildMember, bool, error) {
+	var m guildMember
+	err := b.call(ctx, http.MethodGet, "/guilds/"+url.PathEscape(guild)+"/members/"+url.PathEscape(user), nil, &m)
+	var refused *RefusedError
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		return GuildMember{}, false, nil
+	}
+	if err != nil {
+		return GuildMember{}, false, err
+	}
+	got, err := m.member()
+	return got, err == nil, err
+}
+
+// Members returns everyone in guild, bots too. The bot's application needs the Server Members intent.
+func (b *Bot) Members(ctx context.Context, guild string) ([]GuildMember, error) {
+	var all []GuildMember
+	for after := ""; ; {
+		query := url.Values{"limit": {strconv.Itoa(membersPage)}}
+		if after != "" {
+			query.Set("after", after)
+		}
+		var page []guildMember
+		if err := b.call(ctx, http.MethodGet, "/guilds/"+url.PathEscape(guild)+"/members?"+query.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		for _, m := range page {
+			got, err := m.member()
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, got)
+		}
+		if len(page) < membersPage {
+			return all, nil
+		}
+		after = page[len(page)-1].User.ID
+	}
+}
+
 // Say posts text, cut to Discord's limit, in channel, letting it ping only users, at most Discord's 100, and returns
 // the message's id.
 func (b *Bot) Say(ctx context.Context, channel, text string, users []string) (string, error) {

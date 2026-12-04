@@ -2030,6 +2030,9 @@ type AdminMe struct {
 
 	// Role What a person may do in admin
 	Role Role `json:"role"`
+
+	// RolesFromDiscord Whether a role in the community's Discord server is what makes someone an admin or an organiser here. Admin's own list is then not used, and cannot be changed
+	RolesFromDiscord bool `json:"roles_from_discord"`
 }
 
 // AdminMember A member of the community as admin sees them
@@ -16489,6 +16492,21 @@ func (response GetAdminAdmins403JSONResponse) VisitGetAdminAdminsResponse(w http
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAdmins503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response GetAdminAdmins503JSONResponse) VisitGetAdminAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

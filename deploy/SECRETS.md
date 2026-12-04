@@ -20,6 +20,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `ratings-dev-player` | `password`, `database-url` | `api-dev` | The dev api's player login `ratings_dev_player_api`, a member of `ratings_player` |
 | `discord-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Discord application, whose id is `DISCORD_CLIENT_ID` in `api.yaml` (not the Access sign-in Worker's app) |
 | `discord-bot` | `token` | `api` | The bot token of the Discord app "TTA Community Hub" (`DISCORD_APP_ID` in `api.yaml`), with which the api registers the bot's slash commands as it starts and the bot makes blitz games' private threads (admin's bot channels). Optional: without it the api registers nothing, and a bot channel's threads fail |
+| `discord-roles` | `token` | `api`, `api-dev` | The bot token of the Access sign-in Worker's Discord app (`CLIENT_ID` in `infra/access-oidc/wrangler.jsonc`), with which the api asks Discord what role a person holds in the server `DISCORD_ROLES_SERVER`, and who holds the roles. The bot needs no permission there; its application's Server Members intent is on (its Bot page), or the Admins tab cannot list anyone. The same token is the Worker's secret `DISCORD_TOKEN` |
 | `microsoft-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Microsoft app "TTA Community" (Entra tenant "TTA Community", owned by accounts@ttacommunity.org), whose id is `MICROSOFT_CLIENT_ID` in `api.yaml`. **Expires 2028-10-20**: issue the next one before then |
 | `google-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Google Web client, in the Google Cloud project "TTA Community" (`tta-community`, no organisation, owned by accounts@ttacommunity.org), whose id is `GOOGLE_CLIENT_ID` in `api.yaml`. It does not expire, but **Google deletes a client after 6 months without a sign-in** (restorable for 30 days from the project's deleted credentials) |
 | `email-signin` | `resend-api-key` | `api`, `api-dev` | Resend's API key for the sign-in emails: sending access, restricted to ttacommunity.org |
@@ -54,6 +55,7 @@ up nightly"). Reissuing is for when that copy is lost.
 | `ratings-api`, `ratings-admin`, `ratings-player`, and the `ratings-dev-*` logins | **New on a rebuild**, or at any time: a new password with `ALTER ROLE`, then the Secret (below) |
 | `discord-signin` | **Reissued** from Discord's developer portal (Reset Secret) |
 | `discord-bot` | **Reissued** from Discord's developer portal (the app's Bot page, Reset Token), then the Secret (below) and a restart of `api` |
+| `discord-roles` | **Reissued** from Discord's developer portal (the sign-in Worker's app, Bot page, Reset Token), then the Secret (below), a restart of `api` and `api-dev`, and the Worker's `DISCORD_TOKEN` (`npx wrangler secret put DISCORD_TOKEN` in `infra/access-oidc`). Until the api holds the new token, nobody is let into admin |
 | `microsoft-signin` | **Reissued**: a new client secret on the app (entra.microsoft.com, App registrations, Certificates & secrets), then delete the old one |
 | `google-signin` | **Reissued**: add a new secret to the client (Google Auth Platform, Clients; Google shows it only once, so store it as below before closing), then disable and delete the old one |
 | `email-signin` | **Reissued**: a new key in Resend's dashboard (API Keys: sending access, domain ttacommunity.org), then delete the old one |
@@ -182,6 +184,18 @@ read -rsp 'Discord bot token: ' token; echo
 printf %s "$token" | kubectl -n ttacommunity create secret generic discord-bot --from-file=token=/dev/stdin
 unset token
 kubectl -n ttacommunity rollout restart deployment api
+```
+
+`discord-roles` is the bot token of the Access sign-in Worker's Discord app
+(its Bot page, Reset Token, with Server Members Intent on; the bot is invited
+to the server with no permission). The api refuses to start with
+`DISCORD_ROLES_SERVER` set and no token:
+
+```sh
+read -rsp 'Roles bot token: ' token; echo
+printf %s "$token" | kubectl -n ttacommunity create secret generic discord-roles --from-file=token=/dev/stdin
+unset token
+kubectl -n ttacommunity rollout restart deployment api api-dev
 ```
 
 `microsoft-signin` is the players' Microsoft app's client secret (Certificates

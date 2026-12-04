@@ -15,8 +15,12 @@ const ROLES: { value: Role; label: string }[] = [
   { value: 'organiser', label: 'Organiser' },
 ];
 
-/** AdminList shows everyone in admin; myName is the signed-in admin. Admin always keeps one admin (the API refuses otherwise). */
-export default function AdminList({ myName }: { myName: string }) {
+/**
+ * AdminList shows everyone in admin; myName is the signed-in admin. With byDiscordRole, a role in the Discord
+ * server is what lets people in: the list is theirs, read from Discord, and nothing here changes it. Otherwise it
+ * is admin's own list, which always keeps one admin (the API refuses otherwise).
+ */
+export default function AdminList({ myName, byDiscordRole }: { myName: string; byDiscordRole: boolean }) {
   const [people, setPeople] = useState<AdminPerson[] | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const close = () => setOutcome(null);
@@ -58,18 +62,20 @@ export default function AdminList({ myName }: { myName: string }) {
     <AdminCard id="admins-heading" title="Admins">
       {dialog.element}
       <p className="muted">
-        Admins can do everything here; organisers can edit tournaments. Someone also needs to be allowed in the Cloudflare
-        Access policy to sign in.
+        Admins can do everything here; organisers can edit tournaments.{' '}
+        {byDiscordRole
+          ? 'A role in the Discord server is what makes someone an admin or an organiser here: give or remove the role there, and this list follows within a minute.'
+          : 'Someone also needs to be allowed in the Cloudflare Access policy to sign in.'}
       </p>
       <Notice outcome={shownAt(outcome, 'admins')} onClose={close} />
       {people !== null && (
-        <AdminTable caption="Everyone in admin">
+        <AdminTable caption={byDiscordRole ? 'Everyone a Discord role lets into admin' : 'Everyone in admin'}>
           <thead>
             <tr>
               <th scope="col">Name</th>
               <th scope="col">Discord id</th>
               <th scope="col">Role</th>
-              <th scope="col">Remove</th>
+              {!byDiscordRole && <th scope="col">Remove</th>}
             </tr>
           </thead>
           <tbody>
@@ -83,6 +89,9 @@ export default function AdminList({ myName }: { myName: string }) {
                       {me && <span className="muted"> (you)</span>}
                     </th>
                     <td className="admin-id">{p.discord_id}</td>
+                    {byDiscordRole && <td>{ROLES.find((r) => r.value === p.role)?.label}</td>}
+                    {!byDiscordRole && (
+                    <>
                     <td>
                       <select className="input-antique"
                         aria-label={`Role: ${p.name}`}
@@ -101,6 +110,8 @@ export default function AdminList({ myName }: { myName: string }) {
                         {me ? 'Remove me' : 'Remove'}
                       </button>
                     </td>
+                    </>
+                    )}
                   </tr>
                   <NoticeRow outcome={shownAt(outcome, `admin ${p.discord_id}`)} columns={4} onClose={close} />
                 </Fragment>
@@ -109,6 +120,7 @@ export default function AdminList({ myName }: { myName: string }) {
           </tbody>
         </AdminTable>
       )}
+      {!byDiscordRole && (
       <form className="admin-add" onSubmit={(e) => void add(e)}>
         <h3>Add someone</h3>
         <label>
@@ -133,6 +145,7 @@ export default function AdminList({ myName }: { myName: string }) {
           Add
         </button>
       </form>
+      )}
       <Notice outcome={shownAt(outcome, 'add admin')} onClose={close} />
     </AdminCard>
   );

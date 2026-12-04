@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/access"
+	"ttacommunity/backend/internal/adminroles"
 	"ttacommunity/backend/internal/blitz"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/twitch"
@@ -116,7 +117,14 @@ type YouTubeAdmin interface {
 // AdminAccess is what every admin route shares: who is calling, the transaction a change runs in, and its audit.
 type AdminAccess interface {
 	Verify(ctx context.Context, token string) (access.Identity, error)
+	// Admin is the person on admin's list, or store.ErrNotAdmin.
 	Admin(ctx context.Context, discordID string) (store.Admin, error)
+	// ServerRoles is the Discord server whose roles let people in, or nil when admin's list does.
+	ServerRoles() ServerRoles
+	// SeenByRole records a person their Discord role lets in, for the audit log to name; ForgetRole removes the
+	// record of one it no longer does.
+	SeenByRole(ctx context.Context, a store.Admin) error
+	ForgetRole(ctx context.Context, discordID string) error
 	// Audit records a change; it runs inside Change, so the audit row commits with the change or not at all.
 	Audit(ctx context.Context, discordID, action, target string, detail any) error
 	// Change runs fn in one transaction, given Admins whose writes are in it, committed only when fn returns nil.
@@ -281,9 +289,45 @@ type ChallengeAdmin interface {
 	MergeChallengeName(ctx context.Context, from, to string) (store.ChallengeNameMerged, error)
 }
 
+// ServerRoles is a Discord server whose roles make people admins and organisers: one person as it has them
+// (their role "" for neither) and whether they are in it at all, and everyone its roles let in, by name.
+type ServerRoles interface {
+	Of(ctx context.Context, discordID string) (adminroles.Person, bool, error)
+	Everyone(ctx context.Context) ([]adminroles.Person, error)
+}
+
+// errRoleUnknown means Discord could not say what role a person holds.
+var errRoleUnknown = errors.New("the person's Discord role could not be read")
+
+// signedIn returns the admin or organiser a verified person is: where a Discord server's roles let people in,
+// what their role there makes them, under the name they go by there, and otherwise who admin's list says. It
+// returns store.ErrNotAdmin for neither, and errRoleUnknown when Discord cannot say: the list is no way round.
+func signedIn(ctx context.Context, admins Admins, id access.Identity, log *slog.Logger) (store.Admin, error) {
+	roles := admins.ServerRoles()
+	if roles == nil {
+		return admins.Admin(ctx, id.DiscordID)
+	}
+	p, inServer, err := roles.Of(ctx, id.DiscordID)
+	if err != nil {
+		log.Warn("reading a Discord role failed", "err", err)
+		return store.Admin{}, errRoleUnknown
+	}
+	if !inServer || p.Role == "" {
+		if err := admins.ForgetRole(ctx, id.DiscordID); err != nil {
+			return store.Admin{}, err
+		}
+		return store.Admin{}, store.ErrNotAdmin
+	}
+	a := store.Admin{DiscordID: id.DiscordID, Name: p.Name, Role: p.Role}
+	if a.Name == "" {
+		a.Name = "Discord " + id.DiscordID
+	}
+	return a, admins.SeenByRole(ctx, a)
+}
+
 type adminKey struct{}
 
-// adminGate lets a request under adminPrefix through only for a verified admin or organiser,
+// adminGate lets a request under adminPrefix through only for a verified admin or organiser (signedIn),
 // whom it puts in the context. With admins nil, every admin request is refused.
 func adminGate(next http.Handler, admins Admins, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -304,10 +348,15 @@ func adminGate(next http.Handler, admins Admins, log *slog.Logger) http.Handler 
 			writeError(w, http.StatusForbidden, "changes come only from the admin site")
 			return
 		}
-		a, err := admins.Admin(r.Context(), id.DiscordID)
+		a, err := signedIn(r.Context(), admins, id, log)
 		if errors.Is(err, store.ErrNotAdmin) {
 			log.Info("admin refused: not an admin or organiser")
 			writeError(w, http.StatusForbidden, "not an admin or organiser")
+			return
+		}
+		if errors.Is(err, errRoleUnknown) {
+			log.Info("admin refused: the Discord role could not be read")
+			writeError(w, http.StatusServiceUnavailable, "your role in the Discord server could not be checked; try again in a minute")
 			return
 		}
 		if err != nil {
@@ -342,7 +391,7 @@ func (s *server) GetAdminMe(ctx context.Context, _ GetAdminMeRequestObject) (Get
 		return nil, errors.New("admin route reached without the gate")
 	}
 	return GetAdminMe200JSONResponse{
-		Body:    AdminMe{Name: a.Name, Role: Role(a.Role)},
+		Body:    AdminMe{Name: a.Name, Role: Role(a.Role), RolesFromDiscord: s.admins.ServerRoles() != nil},
 		Headers: GetAdminMe200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }
@@ -368,16 +417,32 @@ func (s *server) GetAdminAdmins(ctx context.Context, _ GetAdminAdminsRequestObje
 	if !ok {
 		return GetAdminAdmins403JSONResponse{forbidden("only admins manage admin")}, nil
 	}
-	list, err := s.admins.Admins(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]AdminPerson, len(list))
-	for i, a := range list {
-		out[i] = AdminPerson{DiscordId: a.DiscordID, Name: a.Name, Role: Role(a.Role)}
+	var out []AdminPerson
+	if roles := s.admins.ServerRoles(); roles != nil {
+		people, err := roles.Everyone(ctx)
+		if err != nil {
+			s.log.Warn("listing the Discord server's roles failed", "err", err)
+			return GetAdminAdmins503JSONResponse{unavailable503("Discord did not say who holds the roles; try again in a minute")}, nil
+		}
+		out = make([]AdminPerson, len(people))
+		for i, p := range people {
+			out[i] = AdminPerson{DiscordId: p.DiscordID, Name: p.Name, Role: Role(p.Role)}
+		}
+	} else {
+		list, err := s.admins.Admins(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out = make([]AdminPerson, len(list))
+		for i, a := range list {
+			out[i] = AdminPerson{DiscordId: a.DiscordID, Name: a.Name, Role: Role(a.Role)}
+		}
 	}
 	return GetAdminAdmins200JSONResponse{Body: out, Headers: GetAdminAdmins200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
+
+// rolesDecide is the refusal of a change to admin's list where a Discord server's roles let people in.
+const rolesDecide = "roles in the Discord server decide who is in admin here; give or remove the role there"
 
 func (s *server) PutAdminAdmin(ctx context.Context, req PutAdminAdminRequestObject) (PutAdminAdminResponseObject, error) {
 	me, ok, err := adminOnly(ctx)
@@ -386,6 +451,9 @@ func (s *server) PutAdminAdmin(ctx context.Context, req PutAdminAdminRequestObje
 	}
 	if !ok {
 		return PutAdminAdmin403JSONResponse{forbidden("only admins manage admin")}, nil
+	}
+	if s.admins.ServerRoles() != nil {
+		return PutAdminAdmin403JSONResponse{forbidden(rolesDecide)}, nil
 	}
 	b := req.Body
 	if b == nil || b.Name == "" || len(b.Name) > 64 || !b.Role.Valid() {
@@ -413,6 +481,9 @@ func (s *server) DeleteAdminAdmin(ctx context.Context, req DeleteAdminAdminReque
 	}
 	if !ok {
 		return DeleteAdminAdmin403JSONResponse{forbidden("only admins manage admin")}, nil
+	}
+	if s.admins.ServerRoles() != nil {
+		return DeleteAdminAdmin403JSONResponse{forbidden(rolesDecide)}, nil
 	}
 	err = s.admins.Change(ctx, func(tx Admins) error {
 		if err := tx.RemoveAdmin(ctx, req.DiscordId); err != nil {

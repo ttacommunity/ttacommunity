@@ -22,7 +22,8 @@ const (
 // ErrNotAdmin means the Discord id is in no admin role.
 var ErrNotAdmin = errors.New("not an admin or organiser")
 
-// Admin is one person allowed into admin, by Discord id, with their role.
+// Admin is one person allowed into admin, by Discord id, with their role. A person is listed when added in
+// admin or by the load job, and otherwise known only by the Discord server role that lets them in.
 type Admin struct {
 	DiscordID string
 	Name      string
@@ -56,10 +57,11 @@ func (a *AdminStore) InTx(ctx context.Context, fn func(tx *AdminStore) error) er
 	})
 }
 
-// Admin returns the admin with this Discord id, or ErrNotAdmin.
+// Admin returns the listed admin with this Discord id, or ErrNotAdmin: a person known only by their Discord
+// role is not let in by their row.
 func (a *AdminStore) Admin(ctx context.Context, discordID string) (Admin, error) {
 	got := Admin{DiscordID: discordID}
-	err := a.pool.QueryRow(ctx, "SELECT name, role FROM admins WHERE discord_id = $1", discordID).Scan(&got.Name, &got.Role)
+	err := a.pool.QueryRow(ctx, "SELECT name, role FROM admins WHERE discord_id = $1 AND source = 'list'", discordID).Scan(&got.Name, &got.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Admin{}, ErrNotAdmin
 	}
@@ -67,6 +69,27 @@ func (a *AdminStore) Admin(ctx context.Context, discordID string) (Admin, error)
 		return Admin{}, fmt.Errorf("reading an admin: %w", err)
 	}
 	return got, nil
+}
+
+// SeenByRole records the person a Discord role lets in as x.Role, under x.Name, so the audit log can name them.
+// A listed person's row is left as it is.
+func (a *AdminStore) SeenByRole(ctx context.Context, x Admin) error {
+	if _, err := a.pool.Exec(ctx, `
+		INSERT INTO admins (discord_id, name, role, source) VALUES ($1, $2, $3, 'role')
+		ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, role = excluded.role
+		WHERE admins.source = 'role' AND (admins.name, admins.role) IS DISTINCT FROM (excluded.name, excluded.role)`,
+		x.DiscordID, x.Name, x.Role); err != nil {
+		return fmt.Errorf("recording an admin by role: %w", err)
+	}
+	return nil
+}
+
+// ForgetRole removes the record of a person whose Discord role no longer lets them in; a listed person stays.
+func (a *AdminStore) ForgetRole(ctx context.Context, discordID string) error {
+	if _, err := a.pool.Exec(ctx, "DELETE FROM admins WHERE discord_id = $1 AND source = 'role'", discordID); err != nil {
+		return fmt.Errorf("forgetting an admin by role: %w", err)
+	}
+	return nil
 }
 
 // Audit records that discordID did action to target, with detail as JSON.
@@ -82,11 +105,12 @@ func (a *AdminStore) Audit(ctx context.Context, discordID, action, target string
 	return nil
 }
 
-// AddAdmin adds or updates a person's admin role, as the database owner (the load job). The table's checks refuse a bad row.
+// AddAdmin lists a person with an admin role, or updates theirs, as the database owner (the load job). The
+// table's checks refuse a bad row.
 func AddAdmin(ctx context.Context, pool *pgxpool.Pool, a Admin) error {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO admins (discord_id, name, role) VALUES ($1, $2, $3)
-		ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, role = excluded.role`,
+		ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, role = excluded.role, source = 'list'`,
 		a.DiscordID, a.Name, a.Role); err != nil {
 		return fmt.Errorf("adding an admin: %w", err)
 	}
@@ -116,9 +140,9 @@ func (a *AdminStore) CheckLimits(ctx context.Context) error {
 	return nil
 }
 
-// Admins returns everyone in admin, by name.
+// Admins returns everyone listed in admin, by name.
 func (a *AdminStore) Admins(ctx context.Context) ([]Admin, error) {
-	rows, err := a.pool.Query(ctx, "SELECT discord_id, name, role FROM admins ORDER BY name, discord_id")
+	rows, err := a.pool.Query(ctx, "SELECT discord_id, name, role FROM admins WHERE source = 'list' ORDER BY name, discord_id")
 	if err != nil {
 		return nil, fmt.Errorf("listing admins: %w", err)
 	}
@@ -132,11 +156,11 @@ func (a *AdminStore) Admins(ctx context.Context) ([]Admin, error) {
 // ErrLastAdmin means the change would leave admin without anyone in the admin role.
 var ErrLastAdmin = errors.New("admin must keep at least one admin")
 
-// keepingAnAdmin runs change in a transaction that holds the admin rows, and undoes it with ErrLastAdmin
-// if it would take admin from at least one admin to none.
+// keepingAnAdmin runs change in a transaction that holds the listed admins' rows, and undoes it with
+// ErrLastAdmin if it would take the list from at least one admin to none.
 func (a *AdminStore) keepingAnAdmin(ctx context.Context, change func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT discord_id FROM admins WHERE role = 'admin' FOR UPDATE")
+		rows, err := tx.Query(ctx, "SELECT discord_id FROM admins WHERE role = 'admin' AND source = 'list' FOR UPDATE")
 		if err != nil {
 			return fmt.Errorf("holding the admins: %w", err)
 		}
@@ -148,20 +172,20 @@ func (a *AdminStore) keepingAnAdmin(ctx context.Context, change func(pgx.Tx) err
 			return err
 		}
 		var left int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM admins WHERE role = 'admin'").Scan(&left); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM admins WHERE role = 'admin' AND source = 'list'").Scan(&left); err != nil {
 			return fmt.Errorf("counting admins: %w", err)
 		}
 		return lastAdminRefusal(len(held), left)
 	})
 }
 
-// SetAdmin adds a person to admin or changes their name and role, as the admin login. The table's checks refuse
+// SetAdmin lists a person in admin or changes their name and role, as the admin login. The table's checks refuse
 // a bad row; demoting the last admin is ErrLastAdmin.
 func (a *AdminStore) SetAdmin(ctx context.Context, x Admin) error {
 	return a.keepingAnAdmin(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO admins (discord_id, name, role) VALUES ($1, $2, $3)
-			ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, role = excluded.role`,
+			ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, role = excluded.role, source = 'list'`,
 			x.DiscordID, x.Name, x.Role); err != nil {
 			return fmt.Errorf("setting an admin: %w", err)
 		}
@@ -169,11 +193,11 @@ func (a *AdminStore) SetAdmin(ctx context.Context, x Admin) error {
 	})
 }
 
-// RemoveAdmin takes a person out of admin. It returns ErrNotAdmin if they were not in it, and ErrLastAdmin
-// for the last admin.
+// RemoveAdmin takes a person off admin's list. It returns ErrNotAdmin if they were not on it, and
+// ErrLastAdmin for the last admin.
 func (a *AdminStore) RemoveAdmin(ctx context.Context, discordID string) error {
 	return a.keepingAnAdmin(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "DELETE FROM admins WHERE discord_id = $1", discordID)
+		tag, err := tx.Exec(ctx, "DELETE FROM admins WHERE discord_id = $1 AND source = 'list'", discordID)
 		if err != nil {
 			return fmt.Errorf("removing an admin: %w", err)
 		}
