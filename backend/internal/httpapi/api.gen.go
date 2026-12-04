@@ -1151,6 +1151,7 @@ func (e RoundKind) Valid() bool {
 const (
 	RunChangeSectionSectionCommunityLeaderboard RunChangeSectionSection = "community_leaderboard"
 	RunChangeSectionSectionCounts               RunChangeSectionSection = "counts"
+	RunChangeSectionSectionRecords              RunChangeSectionSection = "records"
 	RunChangeSectionSectionResults              RunChangeSectionSection = "results"
 	RunChangeSectionSectionTitles               RunChangeSectionSection = "titles"
 )
@@ -1161,6 +1162,8 @@ func (e RunChangeSectionSection) Valid() bool {
 	case RunChangeSectionSectionCommunityLeaderboard:
 		return true
 	case RunChangeSectionSectionCounts:
+		return true
+	case RunChangeSectionSectionRecords:
 		return true
 	case RunChangeSectionSectionResults:
 		return true
@@ -5819,14 +5822,14 @@ type RunChangeSection struct {
 	// Rows The first 20 values that changed
 	Rows []RunChange `json:"rows"`
 
-	// Section counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements. titles: each player's current title, title in each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard edition, and each event's points there
+	// Section counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements. titles: each player's current title, title in each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard edition, and each event's points there. records: each player's tournament records (matched by tournament, season and division, not position), season records, records of each year in a format, and row of the legends
 	Section RunChangeSectionSection `json:"section"`
 
 	// Total How many values changed; 0 when none did
 	Total int `json:"total"`
 }
 
-// RunChangeSectionSection counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements. titles: each player's current title, title in each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard edition, and each event's points there
+// RunChangeSectionSection counts: games and players in each format. results: each player's places and points in a season's standings, row of a series' medal board, and achievements. titles: each player's current title, title in each year, and peak title. community_leaderboard: each player's rank, points and events in each community leaderboard edition, and each event's points there. records: each player's tournament records (matched by tournament, season and division, not position), season records, records of each year in a format, and row of the legends
 type RunChangeSectionSection string
 
 // RunChanges defines model for RunChanges.

@@ -68,6 +68,38 @@ func addEditionPoints(t *testing.T, pool *pgxpool.Pool, run int64, name, edition
 		VALUES ($1, $2, $3, $4, 'computed', $5, $6)`, run, edition, event, points, counted, playerID(t, pool, name))
 }
 
+// addTournamentRecord lists a player's record of a season's group, International's season 21 Silver 15, at position.
+func addTournamentRecord(t *testing.T, pool *pgxpool.Pool, run int64, name string, position int, details string) {
+	t.Helper()
+	exec(t, pool, "adding a tournament record", `INSERT INTO tournament_records (run_id, position, tournament, season, division, placement,
+		points, details, finish_date, career, series, series_division, player_id)
+		VALUES ($1, $2, 'International Championship', 'Season 21', 'Silver 15', '2 / 7', '22 pts', $3, '2023-02-05', false,
+		'international', 'Silver', $4)`, run, position, details, playerID(t, pool, name))
+}
+
+// addSeasonRecord records a player's season of a series in its top division, with points.
+func addSeasonRecord(t *testing.T, pool *pgxpool.Pool, run int64, name, series string, season int, points float64) {
+	t.Helper()
+	exec(t, pool, "adding a season record", `INSERT INTO tournament_season_records (run_id, series, season, division, points, games,
+		placings, last_date, first_match_id, player_id) VALUES ($1, $2, $3, 'Top', $4, 7, '{1,0,6}', '2025-11-13', 1, $5)`,
+		run, series, season, points, playerID(t, pool, name))
+}
+
+// addYearRecord records a player's year in a format, with wins.
+func addYearRecord(t *testing.T, pool *pgxpool.Pool, run int64, name string, format, year, wins int) {
+	t.Helper()
+	exec(t, pool, "adding a year record", `INSERT INTO player_year_records (run_id, player_count, year, opponents, wins, losses, draws,
+		last_played, player_id) VALUES ($1, $2, $3, 9, $4, 2, 0, '2021-12-30', $5)`, run, format, year, wins, playerID(t, pool, name))
+}
+
+// addLegend places a player among the legends at position, with gold medals and nothing else.
+func addLegend(t *testing.T, pool *pgxpool.Pool, run int64, name string, position, gold int) {
+	t.Helper()
+	exec(t, pool, "adding a legend", `INSERT INTO tournament_legends (run_id, position, world_titles, international_titles,
+		intermezzo_titles, royal_league_titles, gold, silver, bronze, player_id) VALUES ($1, $2, 0, 0, 0, 0, $3, 0, 0, $4)`,
+		run, position, gold, playerID(t, pool, name))
+}
+
 func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 	pool := shared(t)
 	tests := []struct {
@@ -237,6 +269,56 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "a tournament record's details, though its position moved",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addTournamentRecord(t, pool, before, name("Ann"), 1, "1 victories")
+				addTournamentRecord(t, pool, after, name("Ann"), 2, "1 victory")
+			},
+			section: "records",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{{
+					Player: name("Ann"), Where: "International Championship Season 21, Silver 15", What: "details",
+					Before: ptr("1 victories"), After: ptr("1 victory"),
+				}}
+			},
+		},
+		{
+			name: "a season record's points",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addSeasonRecord(t, pool, before, name("Ann"), "royal_league", 6, 20)
+				addSeasonRecord(t, pool, after, name("Ann"), "royal_league", 6, 23)
+			},
+			section: "records",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{{Player: name("Ann"), Where: "Royal League season 6 record", What: "points", Before: ptr("20"), After: ptr("23")}}
+			},
+		},
+		{
+			name: "a player's wins in a year",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addYearRecord(t, pool, before, name("Ann"), 3, 2021, 3)
+				addYearRecord(t, pool, after, name("Ann"), 3, 2021, 4)
+			},
+			section: "records",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{{Player: name("Ann"), Where: "3-Player, 2021", What: "wins", Before: ptr("3"), After: ptr("4")}}
+			},
+		},
+		{
+			name: "a legend's place and medals",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addLegend(t, pool, before, name("Ann"), 2, 3)
+				addLegend(t, pool, after, name("Ann"), 1, 4)
+			},
+			section: "records",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Ann"), Where: "Legends", What: "position", Before: ptr("2"), After: ptr("1")},
+					{Player: name("Ann"), Where: "Legends", What: "gold", Before: ptr("3"), After: ptr("4")},
+				}
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -284,6 +366,10 @@ func TestARunComparedWithItselfChangesNothing(t *testing.T) {
 	addPeakTitle(t, pool, run, name("Ann"), "G", 2024)
 	addCommunityRank(t, pool, run, name("Ann"), "2024", 3, 100)
 	addEditionPoints(t, pool, run, name("Ann"), "2024", "ic_33", 40, true)
+	addTournamentRecord(t, pool, run, name("Ann"), 1, "1 victory")
+	addSeasonRecord(t, pool, run, name("Ann"), "royal_league", 6, 20)
+	addYearRecord(t, pool, run, name("Ann"), 3, 2021, 3)
+	addLegend(t, pool, run, name("Ann"), 1, 4)
 
 	c, err := NewAdminStore(asAdminLogin(t, pool)).RunChanges(context.Background(), run, run)
 	if err != nil {

@@ -208,6 +208,7 @@ var runSections = []struct {
 	{"results", resultsChanged, nil},
 	{"titles", titlesChanged, nil},
 	{"community_leaderboard", communityChanged, nameCommunityEvent},
+	{"records", recordsChanged, nil},
 }
 
 // nameCommunityEvent names the event at the end of an event's place, "Community 2024, ic_26", as the leaderboard
@@ -217,6 +218,61 @@ func nameCommunityEvent(c *RunChange) {
 		c.Where = c.Where[:i+2] + communityEventName(c.Where[i+2:])
 	}
 }
+
+// recordsChanged compares each player's records: of each tournament season and career, matched by what they are
+// rather than their position in the list, which one new record shifts; of each season of a series; of each year
+// in a format; and their row of the legends.
+const recordsChanged = `
+	WITH ta AS (SELECT player_id, tournament, season, division, placement, points, medal, details, finish_date FROM tournament_records WHERE run_id = @run),
+	     tb AS (SELECT player_id, tournament, season, division, placement, points, medal, details, finish_date FROM tournament_records WHERE run_id = @against),
+	     sa AS (SELECT * FROM tournament_season_records WHERE run_id = @run),
+	     sb AS (SELECT * FROM tournament_season_records WHERE run_id = @against),
+	     ya AS (SELECT * FROM player_year_records WHERE run_id = @run),
+	     yb AS (SELECT * FROM player_year_records WHERE run_id = @against),
+	     la AS (SELECT * FROM tournament_legends WHERE run_id = @run),
+	     lb AS (SELECT * FROM tournament_legends WHERE run_id = @against),
+	changed AS (
+		SELECT player_id, 1 AS kind, tournament AS s1, coalesce(substring(season FROM '[0-9]+')::int, 0) AS s2, v.*,
+		       tournament || ' ' || season || ', ' || division AS place_in
+		FROM ta FULL JOIN tb USING (player_id, tournament, season, division)
+		CROSS JOIN LATERAL (VALUES (1, 'placement', tb.placement, ta.placement), (2, 'points', tb.points, ta.points),
+			(3, 'medal', tb.medal, ta.medal), (4, 'details', tb.details, ta.details),
+			(5, 'finish date', tb.finish_date, ta.finish_date)) v(n, what, before, after)
+		WHERE (ta.placement, ta.points, ta.medal, ta.details, ta.finish_date) IS DISTINCT FROM (tb.placement, tb.points, tb.medal, tb.details, tb.finish_date)
+		  AND v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 2, series, season, v.*, initcap(replace(series, '_', ' ')) || ' season ' || season || ' record'
+		FROM sa FULL JOIN sb USING (player_id, series, season)
+		CROSS JOIN LATERAL (VALUES (1, 'division', sb.division, sa.division), (2, 'points', sb.points::text, sa.points::text),
+			(3, 'games', sb.games::text, sa.games::text),
+			(4, 'placings', array_to_string(sb.placings, ', '), array_to_string(sa.placings, ', ')),
+			(5, 'last date', sb.last_date::text, sa.last_date::text)) v(n, what, before, after)
+		WHERE (sa.division, sa.points, sa.games, sa.placings, sa.last_date) IS DISTINCT FROM (sb.division, sb.points, sb.games, sb.placings, sb.last_date)
+		  AND v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 3, '', player_count * 10000 + year, v.*,
+		       CASE player_count WHEN 0 THEN 'All Formats' WHEN 2 THEN '2-Player (Duel)' ELSE player_count || '-Player' END || ', ' || year
+		FROM ya FULL JOIN yb USING (player_id, player_count, year)
+		CROSS JOIN LATERAL (VALUES (1, 'opponents', yb.opponents::text, ya.opponents::text), (2, 'wins', yb.wins::text, ya.wins::text),
+			(3, 'losses', yb.losses::text, ya.losses::text), (4, 'draws', yb.draws::text, ya.draws::text),
+			(5, 'last played', yb.last_played::text, ya.last_played::text)) v(n, what, before, after)
+		WHERE (ya.opponents, ya.wins, ya.losses, ya.draws, ya.last_played) IS DISTINCT FROM (yb.opponents, yb.wins, yb.losses, yb.draws, yb.last_played)
+		  AND v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 4, '', coalesce(la.position, lb.position), v.*, 'Legends'
+		FROM la FULL JOIN lb USING (player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'position', lb.position::text, la.position::text),
+			(2, 'world titles', lb.world_titles::text, la.world_titles::text),
+			(3, 'international titles', lb.international_titles::text, la.international_titles::text),
+			(4, 'intermezzo titles', lb.intermezzo_titles::text, la.intermezzo_titles::text),
+			(5, 'royal league titles', lb.royal_league_titles::text, la.royal_league_titles::text),
+			(6, 'gold', lb.gold::text, la.gold::text), (7, 'silver', lb.silver::text, la.silver::text),
+			(8, 'bronze', lb.bronze::text, la.bronze::text)) v(n, what, before, after)
+		WHERE v.before IS DISTINCT FROM v.after
+	)
+	SELECT count(*) OVER (), p.name, c.place_in, c.what, c.before, c.after
+	FROM changed c JOIN players p USING (player_id)
+	ORDER BY c.kind, c.s1, c.s2, c.place_in, p.name, c.n LIMIT @rows`
 
 // communityChanged compares the community leaderboard: each player's rank, points and events counted in each
 // edition, then the points each event gave them there, whether it counted, and where they came from.
@@ -333,18 +389,25 @@ const countsChanged = `
 // runSection reads one section of a comparison of run with before, each row named by name when it is set.
 func (a *AdminStore) runSection(ctx context.Context, section, query string, name func(*RunChange), run, before int64) (RunSection, error) {
 	s := RunSection{Section: section, Rows: []RunChange{}}
-	rows, err := a.pool.Query(ctx, query, pgx.NamedArgs{"run": run, "against": before, "rows": sectionRows, "model": changesModel})
-	if err != nil {
-		return RunSection{}, fmt.Errorf("comparing runs %d and %d's %s: %w", run, before, section, err)
-	}
-	s.Rows, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (RunChange, error) {
-		var c RunChange
-		var player *string
-		err := row.Scan(&s.Total, &player, &c.Where, &c.What, &c.Before, &c.After)
-		if player != nil {
-			c.Player = *player
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		// Postgres would merge-join a big table's two runs, sorting both by text: several times slower than hashing.
+		if _, err := tx.Exec(ctx, "SET LOCAL enable_mergejoin = off"); err != nil {
+			return err
 		}
-		return c, err
+		rows, err := tx.Query(ctx, query, pgx.NamedArgs{"run": run, "against": before, "rows": sectionRows, "model": changesModel})
+		if err != nil {
+			return err
+		}
+		s.Rows, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (RunChange, error) {
+			var c RunChange
+			var player *string
+			err := row.Scan(&s.Total, &player, &c.Where, &c.What, &c.Before, &c.After)
+			if player != nil {
+				c.Player = *player
+			}
+			return c, err
+		})
+		return err
 	})
 	if err != nil {
 		return RunSection{}, fmt.Errorf("comparing runs %d and %d's %s: %w", run, before, section, err)
