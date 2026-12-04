@@ -15,11 +15,11 @@ resources:
 # Production's images: the sha-<commit> tag the images label built, and its digest.
 images:
   - name: ghcr.io/ttacommunity/ttacommunity/api
-    newTag: sha-ba3a522e
-    digest: sha256:e257ec485e9a5562c6738893a61ac15865c7f6791f6d683818034358fb280d1f
+    newTag: sha-de5fc2da
+    digest: sha256:3e72da9d8d5876c22d714170f825aaba4437ea27b62f9cad4e64e522d73e0f1e
   - name: ghcr.io/ttacommunity/ttacommunity/load
-    newTag: sha-ba3a522e
-    digest: sha256:9a8719333e30dc6ef4dfd1010cbb41857539dad8ae1162b0be0830ae9c5d6430
+    newTag: sha-de5fc2da
+    digest: sha256:0788f15bca393a4420bc382d22793e8f655e463139226542a3a7987d4b4ef846
   - name: ghcr.io/ttacommunity/ttacommunity/engine
     newTag: sha-1f616cc7
     digest: sha256:4253596d46260c483b9b14052bb7dff4f8669a2b89dd3b88fc43a19ed3ea8415
