@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -378,8 +379,12 @@ func TestARunComparedWithItselfChangesNothing(t *testing.T) {
 	if c.New != 0 || c.Gone != 0 || c.Moved1 != 0 || len(c.Biggest) != 0 {
 		t.Errorf("ratings: %d new, %d gone, %d moved, biggest %+v, want no change", c.New, c.Gone, c.Moved1, c.Biggest)
 	}
-	if len(c.Sections) == 0 {
-		t.Fatal("no sections, want every section with no changes")
+	var order []string
+	for _, s := range c.Sections {
+		order = append(order, s.Section)
+	}
+	if want := []string{"counts", "results", "titles", "community_leaderboard", "records"}; !slices.Equal(order, want) {
+		t.Errorf("sections = %v, want %v in that order", order, want)
 	}
 	for _, s := range c.Sections {
 		if s.Total != 0 || len(s.Rows) != 0 {

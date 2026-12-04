@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -154,6 +155,28 @@ func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChan
 	if found != want {
 		return RunChanges{}, ErrRunNotFound
 	}
+	// The sections read at once, each on its own connection, while the ratings are compared below.
+	sections := make([]RunSection, len(runSections))
+	sectionErrs := make([]error, len(runSections))
+	var wg sync.WaitGroup
+	for i, s := range runSections {
+		wg.Go(func() { sections[i], sectionErrs[i] = a.runSection(ctx, s.section, s.query, s.name, run, before) })
+	}
+	c, err := a.ratingChanges(ctx, run, before)
+	wg.Wait()
+	if err != nil {
+		return RunChanges{}, err
+	}
+	if err := errors.Join(sectionErrs...); err != nil {
+		return RunChanges{}, err
+	}
+	c.Sections = sections
+	return c, nil
+}
+
+// ratingChanges compares run's ratings with before's, in the main model: how many moved, by how much, who is new
+// or gone, and the biggest moves.
+func (a *AdminStore) ratingChanges(ctx context.Context, run, before int64) (RunChanges, error) {
 	var c RunChanges
 	err := a.pool.QueryRow(ctx, `
 		WITH a AS (SELECT player_count, player_id, c_rating FROM player_ratings WHERE run_id = $1 AND model_type = $3),
@@ -183,13 +206,6 @@ func (a *AdminStore) RunChanges(ctx context.Context, run, before int64) (RunChan
 	})
 	if err != nil {
 		return RunChanges{}, fmt.Errorf("comparing runs %d and %d: %w", run, before, err)
-	}
-	for _, s := range runSections {
-		section, err := a.runSection(ctx, s.section, s.query, s.name, run, before)
-		if err != nil {
-			return RunChanges{}, err
-		}
-		c.Sections = append(c.Sections, section)
 	}
 	return c, nil
 }
