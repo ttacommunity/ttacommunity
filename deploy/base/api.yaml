@@ -126,6 +126,19 @@ spec:
               value: 385c7c2eee5489fc256c2aadfc1299c1a79ce78b9b712523026ffb92bf757f82
             - name: ADMIN_ORIGIN
               value: https://admin.ttacommunity.org
+            # Admin by Discord role: the SiteAdmin and Organiser roles of this server decide who is let in, asked as
+            # the sign-in Worker's bot; admin's own list is not used (deploy/SECRETS.md).
+            - name: DISCORD_ROLES_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: discord-roles
+                  key: token
+            - name: DISCORD_ROLES_SERVER
+              value: "1557725087753437314"
+            - name: DISCORD_ADMIN_ROLES
+              value: "1578344961554780220"
+            - name: DISCORD_ORGANISER_ROLES
+              value: "1578345296776269875"
             # Player sign-in: its login, the site it returns to, this api's public origin for Discord's
             # callback, and the players' Discord app (not the one Access signs admins in with).
             - name: RATINGS_PLAYER_DATABASE_URL

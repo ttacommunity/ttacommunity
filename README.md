@@ -916,8 +916,19 @@ Admin is the `ttac-admin` site and the API's `/v1/admin/` routes:
   vars in `web/admin/wrangler.jsonc`: production uses `api.ttacommunity.org`,
   the `dev` preview (`previews.vars`) `api-dev.ttacommunity.org`
 - **The API verifies the token again** (signature, issuer, the admin app's
-  audience, expiry, a Discord id), then looks the Discord id up in `admins`:
-  role `admin` or `organiser`. A change must come from `ADMIN_ORIGIN`, and
+  audience, expiry, a Discord id), then decides the person's role, `admin`
+  or `organiser`. With `DISCORD_ROLES_TOKEN`, `DISCORD_ROLES_SERVER`,
+  `DISCORD_ADMIN_ROLES` and `DISCORD_ORGANISER_ROLES` set, a role in that
+  Discord server is what makes someone an admin or an organiser, asked of
+  Discord and kept for a minute: give or remove the role in Discord and
+  admin follows within the minute. Admin's own list is then not used:
+  someone outside the server, or in it without one of the roles, is
+  refused, and while Discord does not answer so is everyone. The Admins tab
+  lists the people the roles let in, and changes nothing. A person let in
+  is recorded in `admins` (`source` `role`) so the audit log can name them;
+  that row lets nobody in. Without those settings, as on a local stack,
+  admin's list (the Admins tab, `load add-admin`) is who gets in. A change
+  must come from `ADMIN_ORIGIN`, and
   every change is written to `admin_audit` in the change's own
   transaction: a change whose audit row fails is not made
 - **The API refuses to start** without `ACCESS_TEAM`, `ACCESS_AUD`,
