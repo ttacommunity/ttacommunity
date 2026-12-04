@@ -7172,9 +7172,10 @@ components:
         section:
           description: >-
             counts: games and players in each format. results: each player's places and points in a season's
-            standings, row of a series' medal board, and achievements
+            standings, row of a series' medal board, and achievements. titles: each player's current title, title in
+            each year, and peak title
           type: string
-          enum: [counts, results]
+          enum: [counts, results, titles]
         total:
           description: How many values changed; 0 when none did
           type: integer

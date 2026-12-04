@@ -201,7 +201,38 @@ const sectionRows = 20
 var runSections = []struct{ section, query string }{
 	{"counts", countsChanged},
 	{"results", resultsChanged},
+	{"titles", titlesChanged},
 }
+
+// titlesChanged compares each player's titles: their current one, with its count and badge's reason, their title in
+// each year, and their peak one and its year.
+const titlesChanged = `
+	WITH a AS (SELECT * FROM player_titles WHERE run_id = @run),
+	     b AS (SELECT * FROM player_titles WHERE run_id = @against),
+	     ya AS (SELECT * FROM player_yearly_titles WHERE run_id = @run),
+	     yb AS (SELECT * FROM player_yearly_titles WHERE run_id = @against),
+	     pa AS (SELECT * FROM player_peak_titles WHERE run_id = @run),
+	     pb AS (SELECT * FROM player_peak_titles WHERE run_id = @against),
+	changed AS (
+		SELECT player_id, 1 AS kind, 0 AS year, v.*, 'Current title' AS place_in
+		FROM a FULL JOIN b USING (player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'title', b.title, a.title), (2, 'count', b.title_count::text, a.title_count::text),
+			(3, 'reason', b.badge_reason, a.badge_reason)) v(n, what, before, after)
+		WHERE (a.title, a.title_count, a.badge_reason) IS DISTINCT FROM (b.title, b.title_count, b.badge_reason)
+		  AND v.before IS DISTINCT FROM v.after
+		UNION ALL
+		SELECT player_id, 2, year, 1, 'title', yb.title, ya.title, 'Title in ' || year
+		FROM ya FULL JOIN yb USING (player_id, year)
+		WHERE ya.title IS DISTINCT FROM yb.title
+		UNION ALL
+		SELECT player_id, 3, 0, v.*, 'Peak title'
+		FROM pa FULL JOIN pb USING (player_id)
+		CROSS JOIN LATERAL (VALUES (1, 'title', pb.peak_title, pa.peak_title), (2, 'year', pb.peak_year::text, pa.peak_year::text)) v(n, what, before, after)
+		WHERE (pa.peak_title, pa.peak_year) IS DISTINCT FROM (pb.peak_title, pb.peak_year) AND v.before IS DISTINCT FROM v.after
+	)
+	SELECT count(*) OVER (), p.name, c.place_in, c.what, c.before, c.after
+	FROM changed c JOIN players p USING (player_id)
+	ORDER BY c.kind, c.year, p.name, c.n LIMIT @rows`
 
 // resultsChanged compares each player's tournament results: places and points in a season's standings, which also
 // make its podium, their row of each series' medal board, and their achievements.

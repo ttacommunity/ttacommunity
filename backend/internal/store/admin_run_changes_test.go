@@ -47,6 +47,13 @@ func addAchievements(t *testing.T, pool *pgxpool.Pool, run int64, name string, g
 		run, gold, accolades, playerID(t, pool, name))
 }
 
+// addTitle gives a player a current title and the reason for its badge.
+func addTitle(t *testing.T, pool *pgxpool.Pool, run int64, name, title, reason string) {
+	t.Helper()
+	exec(t, pool, "adding a title", `INSERT INTO player_titles (run_id, title, title_count, badge_reason, player_id) VALUES ($1, $2, 1, $3, $4)`,
+		run, title, reason, playerID(t, pool, name))
+}
+
 func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 	pool := shared(t)
 	tests := []struct {
@@ -146,6 +153,46 @@ func TestRunChangesFindEachSectionsDifferenceAndNoOther(t *testing.T) {
 				}}
 			},
 		},
+		{
+			name: "a player's current title",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addTitle(t, pool, before, name("Ann"), "S", "Played in Gold Season 3")
+				addTitle(t, pool, after, name("Ann"), "G", "Played in Gold Season 3")
+			},
+			section: "titles",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{{Player: name("Ann"), Where: "Current title", What: "title", Before: ptr("S"), After: ptr("G")}}
+			},
+		},
+		{
+			name: "a player's title in a year, and a year only one run has",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addYearlyTitle(t, pool, before, name("Ann"), 2024, "B")
+				addYearlyTitle(t, pool, after, name("Ann"), 2024, "S")
+				addYearlyTitle(t, pool, after, name("Ann"), 2025, "P")
+			},
+			section: "titles",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Ann"), Where: "Title in 2024", What: "title", Before: ptr("B"), After: ptr("S")},
+					{Player: name("Ann"), Where: "Title in 2025", What: "title", After: ptr("P")},
+				}
+			},
+		},
+		{
+			name: "a player's peak title and its year",
+			differ: func(t *testing.T, before, after int64, name func(string) string) {
+				addPeakTitle(t, pool, before, name("Ann"), "S", 2024)
+				addPeakTitle(t, pool, after, name("Ann"), "G", 2025)
+			},
+			section: "titles",
+			want: func(name func(string) string) []RunChange {
+				return []RunChange{
+					{Player: name("Ann"), Where: "Peak title", What: "title", Before: ptr("S"), After: ptr("G")},
+					{Player: name("Ann"), Where: "Peak title", What: "year", Before: ptr("2024"), After: ptr("2025")},
+				}
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -188,6 +235,9 @@ func TestARunComparedWithItselfChangesNothing(t *testing.T) {
 	addStanding(t, pool, run, name("Ann"), "international", 10, "Gold 1", 1, 12)
 	addBoard(t, pool, run, name("Ann"), "international", 1, 33)
 	addAchievements(t, pool, run, name("Ann"), 1, "1x International Champion")
+	addTitle(t, pool, run, name("Ann"), "G", "Played in Gold Season 3")
+	addYearlyTitle(t, pool, run, name("Ann"), 2024, "G")
+	addPeakTitle(t, pool, run, name("Ann"), "G", 2024)
 
 	c, err := NewAdminStore(asAdminLogin(t, pool)).RunChanges(context.Background(), run, run)
 	if err != nil {
