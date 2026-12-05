@@ -136,3 +136,52 @@ func TestClaudeNeverPrintsItsKey(t *testing.T) {
 		}
 	}
 }
+
+func TestReadFramesSendsTheFramesAndTakesThePlayersInOrder(t *testing.T) {
+	var requests []map[string]any
+	c := fakeClaude(t, http.StatusOK, answer("end_turn", `{"players":[" cat ","ann","bob"]}`), nil, &requests)
+	got, err := c.ReadFrames(context.Background(), inventedVideo(), [][]byte{[]byte("frame one"), []byte("frame two")})
+	if err != nil || !slices.Equal(got, []string{"cat", "ann", "bob"}) {
+		t.Fatalf("ReadFrames = %q, %v, want cat, ann, bob in that order", got, err)
+	}
+	content, _ := requests[0]["messages"].([]any)[0].(map[string]any)["content"].([]any)
+	var images []string
+	for _, block := range content {
+		b := block.(map[string]any)
+		if b["type"] == "image" {
+			src := b["source"].(map[string]any)
+			images = append(images, fmt.Sprintf("%v %v %v", src["type"], src["media_type"], src["data"]))
+		}
+	}
+	if want := []string{"base64 image/jpeg ZnJhbWUgb25l", "base64 image/jpeg ZnJhbWUgdHdv"}; !slices.Equal(images, want) {
+		t.Errorf("images sent = %q, want %q", images, want)
+	}
+	if sent, _ := json.Marshal(content); !strings.Contains(string(sent), "Autumn Cup round 3: ann vs bob") {
+		t.Error("the request does not carry the video's title")
+	}
+}
+
+func TestReadFramesTakesOnlyTwoToFourDifferentPlayers(t *testing.T) {
+	tests := []struct {
+		name, players string
+		want          []string
+		noRead        bool
+	}{
+		{name: "no panel in the frames", players: `[]`},
+		{name: "two players", players: `["ann","bob"]`, want: []string{"ann", "bob"}},
+		{name: "four players", players: `["ann","bob","cat","dan"]`, want: []string{"ann", "bob", "cat", "dan"}},
+		{name: "one player", players: `["ann"]`, noRead: true},
+		{name: "five players", players: `["ann","bob","cat","dan","eve"]`, noRead: true},
+		{name: "a player twice", players: `["ann","bob","ANN"]`, noRead: true},
+		{name: "a blank name", players: `["ann"," "]`, noRead: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := fakeClaude(t, http.StatusOK, answer("end_turn", `{"players":`+tt.players+`}`), nil, nil)
+			got, err := c.ReadFrames(context.Background(), inventedVideo(), [][]byte{[]byte("frame")})
+			if !slices.Equal(got, tt.want) || errors.Is(err, ErrNoReading) != tt.noRead || (err != nil) != tt.noRead {
+				t.Errorf("ReadFrames = %q, %v, want %q and ErrNoReading: %v", got, err, tt.want, tt.noRead)
+			}
+		})
+	}
+}

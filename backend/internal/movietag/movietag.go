@@ -1,5 +1,6 @@
-// Package movietag saves what Claude reads in a Movies video as the tagger's tags and replay code, for the api
-// (a video YouTube just pushed) and the daily job (every shown video still without tags).
+// Package movietag saves what Claude reads in a Movies video as the tagger's: its tags and replay code from its
+// text, for the api (a video YouTube just pushed) and the daily job (every shown video still without tags), and
+// its players in starting order from its frames, for the frames job.
 package movietag
 
 import (
@@ -49,22 +50,24 @@ type Report struct {
 	Tagged, NotRead int
 }
 
-// Pushed tags videoID from its text at now, and reports whether it did: not when the Movies page does not show
-// it, it already has tags, or YouTube no longer has it. movies.ErrNoReading when Claude's answer cannot be used.
-func (t Tagger) Pushed(ctx context.Context, videoID string, now time.Time) (bool, error) {
+// Pushed tags videoID from its text at now. It reports whether it did (not when the Movies page does not show
+// it, it already has tags, or YouTube no longer has it), and whether its frames are now to be read: when it was
+// tagged and its text gave no replay code. movies.ErrNoReading when Claude's answer cannot be used.
+func (t Tagger) Pushed(ctx context.Context, videoID string, now time.Time) (tagged, needsFrames bool, err error) {
 	untagged, err := t.Store.MovieVideoUntagged(ctx, videoID)
 	if err != nil || !untagged {
-		return false, err
+		return false, false, err
 	}
 	details, err := t.YouTube.Videos(ctx, []string{videoID})
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	v, ok := details[videoID]
 	if !ok {
-		return false, nil
+		return false, false, nil
 	}
-	return t.text(ctx, v, now)
+	code, tagged, err := t.text(ctx, v, now)
+	return tagged, tagged && code == "", err
 }
 
 // Untagged tags up to 50 shown videos that have no tags, newest first. An answer that cannot be used is counted
@@ -84,7 +87,7 @@ func (t Tagger) Untagged(ctx context.Context, now time.Time) (Report, error) {
 		if !ok {
 			continue
 		}
-		tagged, err := t.text(ctx, v, now)
+		_, tagged, err := t.text(ctx, v, now)
 		switch {
 		case errors.Is(err, movies.ErrNoReading):
 			r.NotRead++
@@ -97,12 +100,12 @@ func (t Tagger) Untagged(ctx context.Context, now time.Time) (Report, error) {
 	return r, nil
 }
 
-// text saves what Claude reads in v's text as the tagger's, without a code the store refuses, and reports
-// whether it saved: not when an admin tagged the video meanwhile.
-func (t Tagger) text(ctx context.Context, v movies.VideoDetails, now time.Time) (bool, error) {
+// text saves what Claude reads in v's text as the tagger's, without a code the store refuses, and returns the
+// code saved and whether it saved: not when an admin tagged the video meanwhile.
+func (t Tagger) text(ctx context.Context, v movies.VideoDetails, now time.Time) (string, bool, error) {
 	read, err := t.Claude.ReadText(ctx, v, slices.Concat(store.VideoTagGroups...))
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 	vt := store.VideoTagging{Tags: read.Tags, Code: read.Code, By: "tagger", Note: note(read, "")}
 	err = t.Store.SetVideoTagging(ctx, v.VideoID, vt, now)
@@ -111,9 +114,9 @@ func (t Tagger) text(ctx context.Context, v movies.VideoDetails, now time.Time) 
 		err = t.Store.SetVideoTagging(ctx, v.VideoID, vt, now)
 	}
 	if errors.Is(err, store.ErrAdminTagged) {
-		return false, nil
+		return "", false, nil
 	}
-	return err == nil, err
+	return vt.Code, err == nil, err
 }
 
 // note says for an admin what Claude read in the text besides the tags: the players it names, and badCode, a
