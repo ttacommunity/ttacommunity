@@ -85,3 +85,8 @@ export function breadcrumb(path: string): Crumb[] {
   const page = withSlash(path) === place.page.href ? { label: place.page.label, current: true as const } : { label: place.page.label, href: place.page.href };
   return [{ label: 'Home', href: '/' }, { label: place.section.label }, page];
 }
+
+/** devSignOutHref returns where Cloudflare Access signs a tester out of the dev site, or null on any other host, where no Access stands in front. */
+export function devSignOutHref(hostname: string): string | null {
+  return hostname.startsWith('dev.') ? '/cdn-cgi/access/logout' : null;
+}

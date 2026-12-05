@@ -97,3 +97,9 @@ export function siteUrlFor(hostname: string = ''): string {
   if (hostname.startsWith('dev.') || hostname.includes('ttacommunity-dev')) return 'https://dev.ttacommunity.org';
   return 'https://ttacommunity.org';
 }
+
+/** signOutHref returns where Cloudflare Access signs this host's admin out, or null where no Access stands in front (local dev, or before the browser knows the host). */
+export function signOutHref(hostname: string = ''): string | null {
+  if (hostname === '' || hostname === '127.0.0.1' || hostname === 'localhost') return null;
+  return '/cdn-cgi/access/logout';
+}

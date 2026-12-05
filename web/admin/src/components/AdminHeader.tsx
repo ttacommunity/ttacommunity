@@ -1,7 +1,7 @@
-/** Admin's header, in the site's style: brand, admin's tabs grouped in click-open menus, Community Hub, and the site's drawer on phones. */
+/** Admin's header, in the site's style: brand, admin's tabs grouped in click-open menus, Community Hub, sign-out, and the site's drawer on phones. */
 import { useEffect, useRef, useState } from 'react';
 import homeButton from '@ttac/shared/styles/img/home-button.webp';
-import { groupsFor, siteUrlFor, type TABS, type TabKey } from '../lib/admin-tabs';
+import { groupsFor, signOutHref, siteUrlFor, type TABS, type TabKey } from '../lib/admin-tabs';
 import Count from './Count';
 
 /** AdminHeader shows tabs in groupsFor's menus (current marked, counts beside them) linking to admin's home; a menu with one tab is a plain link. */
@@ -24,6 +24,8 @@ export default function AdminHeader({
   // The build has no host, so the hub starts as the production one and turns into this host's once in the browser.
   const [hub, setHub] = useState(siteUrl ?? siteUrlFor());
   useEffect(() => setHub(siteUrl ?? siteUrlFor(window.location.hostname)), [siteUrl]);
+  const [signOut, setSignOut] = useState<string | null>(null);
+  useEffect(() => setSignOut(signOutHref(window.location.hostname)), []);
   const nav = useRef<HTMLElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const groups = groupsFor(tabs, counts);
@@ -171,6 +173,7 @@ export default function AdminHeader({
             <a href={hub} onClick={close}>
               Community Hub
             </a>
+            {signOut !== null && <a href={signOut}>Sign out</a>}
           </div>
         </div>
       </div>
