@@ -27,7 +27,6 @@ import {
   winChance,
   ratingPercentiles,
   calibration,
-  comparedPlayers,
   currentRun,
   distribution,
   history,
@@ -275,15 +274,11 @@ describe('analysis routes', () => {
 });
 
 describe('analysis pages', () => {
-  it('ask for compared players and the activity without credentials', async () => {
+  it('ask for the activity and the seat analysis without credentials', async () => {
     const f = fakeFetch(200, '{}');
-    await comparedPlayers('https://api.example', 5, 'alder440, IT', 3, f.fetch);
-    await comparedPlayers('https://api.example', 5, '', 0, f.fetch);
     await activity('https://api.example', 5, f.fetch);
     await seatAnalysis('https://api.example', 5, 'grandmaster', 2, f.fetch);
     expect(f.calls.map((c) => c.url)).toEqual([
-      'https://api.example/v1/runs/5/analysis/players?format=3&search=alder440%2C+IT',
-      'https://api.example/v1/runs/5/analysis/players?format=0',
       'https://api.example/v1/runs/5/analysis/activity',
       'https://api.example/v1/runs/5/analysis/seats?tier=grandmaster&format=2',
     ]);

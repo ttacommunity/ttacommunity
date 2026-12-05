@@ -684,41 +684,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-  /v1/runs/{run}/analysis/players:
-    get:
-      operationId: getComparedPlayers
-      tags: [ratings]
-      summary: Players across every model
-      description: |
-        Up to 15 players matching a search, strongest first by GlickoD's
-        conservative rating, or upstream's six default players in its order
-        when there is no search, each with their rating in every continuous
-        and season-reset model for one format. Players whose CGE accounts are
-        deleted or banned are left out. Cached for five minutes.
-      parameters:
-        - $ref: "#/components/parameters/RunId"
-        - $ref: "#/components/parameters/Format"
-        - name: search
-          in: query
-          required: false
-          description: Names or country codes, comma-separated; a name matches anywhere, ignoring case
-          schema:
-            type: string
-            maxLength: 200
-      responses:
-        "200":
-          description: The players and their ratings
-          headers:
-            Cache-Control:
-              $ref: "#/components/headers/CacheControl"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ComparedPlayers"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/analysis/activity:
     get:
       operationId: getActivity
@@ -11498,63 +11463,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ModelPair"
-    ComparedPlayers:
-      type: object
-      required: [run_id, format, players]
-      properties:
-        run_id:
-          type: integer
-          format: int64
-        format:
-          $ref: "#/components/schemas/Format"
-        players:
-          type: array
-          items:
-            $ref: "#/components/schemas/ComparedPlayer"
-    ComparedPlayer:
-      type: object
-      required: [name, country, title, ratings]
-      properties:
-        name:
-          type: string
-        country:
-          description: The player's country, ISO 3166-1 alpha-2, if known
-          type: string
-          pattern: "^[A-Z]{2}$"
-          nullable: true
-        title:
-          allOf:
-            - $ref: "#/components/schemas/TitleCode"
-          nullable: true
-        ratings:
-          description: One per model the player is rated in, in upstream's order
-          type: array
-          items:
-            $ref: "#/components/schemas/ComparedRating"
-    ComparedRating:
-      type: object
-      required: [model, rank, rating, rd, c_rating, opponents, win_rate]
-      properties:
-        model:
-          $ref: "#/components/schemas/Model"
-        rank:
-          type: integer
-          nullable: true
-        rating:
-          type: number
-          format: double
-        rd:
-          type: number
-          format: double
-        c_rating:
-          type: number
-          format: double
-        opponents:
-          type: integer
-        win_rate:
-          description: Percent
-          type: number
-          format: double
     Activity:
       type: object
       required: [run_id, active, inactive, formats, titles, countries]

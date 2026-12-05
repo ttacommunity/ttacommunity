@@ -145,10 +145,6 @@ func (f *fakeRatings) ActivePlayers(context.Context, int64) (map[string]bool, er
 	return nil, nil
 }
 
-func (f *fakeRatings) ComparedPlayers(context.Context, int64, int, []string) ([]store.ComparedPlayer, error) {
-	return nil, nil
-}
-
 func (f *fakeRatings) PlayerNamesLike(context.Context, int64, string, int) ([]string, error) {
 	return nil, nil
 }
@@ -351,7 +347,7 @@ func TestTheModelsTheSiteNamesAreTheOnesTheEngineComputes(t *testing.T) {
 		t.Errorf("the spec's models = %q, want the engine's %q", got, computed)
 	}
 	for name, list := range map[string][]string{
-		"CompareModels": store.CompareModels, "PlayerPageModels": store.PlayerPageModels, "analysis.Engines": analysis.Engines,
+		"PlayerPageModels": store.PlayerPageModels, "analysis.Engines": analysis.Engines,
 	} {
 		for _, m := range list {
 			if !slices.Contains(computed, m) {

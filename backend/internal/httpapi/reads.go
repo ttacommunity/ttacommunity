@@ -89,7 +89,6 @@ type AnalysisReads interface {
 	CheckPublished(ctx context.Context, run int64) error
 	AnalysisRatings(ctx context.Context, run int64, format int) ([]store.ModelRating, error)
 	ActivePlayers(ctx context.Context, run int64) (map[string]bool, error)
-	ComparedPlayers(ctx context.Context, run int64, format int, terms []string) ([]store.ComparedPlayer, error)
 	PlayerNamesLike(ctx context.Context, run int64, term string, limit int) ([]string, error)
 	Activity(ctx context.Context, run int64, inactiveOnOrBefore time.Time) (store.Activity, error)
 	SeatAnalysis(ctx context.Context, run int64, format int, tier string) (store.SeatStats, error)

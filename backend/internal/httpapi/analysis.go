@@ -110,44 +110,6 @@ func analysisRefusal(run int64, format Format) string {
 	return ""
 }
 
-// GetComparedPlayers returns players matching a search, or upstream's defaults, across every model in one format.
-func (s *server) GetComparedPlayers(ctx context.Context, req GetComparedPlayersRequestObject) (GetComparedPlayersResponseObject, error) {
-	format := formatOr(req.Params.Format)
-	search := ""
-	if req.Params.Search != nil {
-		search = *req.Params.Search
-	}
-	msg := analysisRefusal(req.Run, format)
-	if msg == "" && len(search) > 200 {
-		msg = "bad parameter: search"
-	}
-	if msg != "" {
-		return GetComparedPlayers400JSONResponse{badRequestBody(msg)}, nil
-	}
-	players, err := s.ratings.ComparedPlayers(ctx, req.Run, int(format), leaderboardview.SearchTerms(search))
-	if nf, ok := notFound(err); ok {
-		return GetComparedPlayers404JSONResponse{nf}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	body := ComparedPlayers{RunId: req.Run, Format: format, Players: make([]ComparedPlayer, 0, len(players))}
-	for _, p := range players {
-		out := ComparedPlayer{Name: p.Name, Country: p.Country, Ratings: make([]ComparedRating, 0, len(p.Ratings))}
-		if p.Title != nil {
-			out.Title = (*TitleCode)(p.Title)
-		}
-		for _, r := range p.Ratings {
-			out.Ratings = append(out.Ratings, ComparedRating{
-				Model: Model(r.Model), Rank: r.Rank, Rating: round.Tenth(r.Rating), Rd: round.Tenth(r.RD),
-				CRating: round.Tenth(r.CRating), Opponents: r.Opponents, WinRate: r.WinRate,
-			})
-		}
-		body.Players = append(body.Players, out)
-	}
-	return GetComparedPlayers200JSONResponse{Body: body, Headers: GetComparedPlayers200ResponseHeaders{CacheControl: cacheRun}}, nil
-}
-
 // GetActivity returns a run's active players, games per format, titles and leading countries.
 func (s *server) GetActivity(ctx context.Context, req GetActivityRequestObject) (GetActivityResponseObject, error) {
 	if req.Run < 1 {
