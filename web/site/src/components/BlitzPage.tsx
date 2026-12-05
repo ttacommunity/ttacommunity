@@ -257,7 +257,7 @@ function StandingsPanel({ standings, scoring, fixedBy, onHow }: { standings: Bli
   const [tieBreaks, setTieBreaks] = useState(false);
   return (
     <section aria-labelledby="blitz-standings">
-      <PanelHeader id="blitz-standings" title="Standings" />
+      <PanelHeader id="blitz-standings" title="Swiss standings" />
       <div className="blitz-table-bar">
         <span className="blitz-scoring">{scoring}</span>
         <span className="blitz-table-controls">
@@ -271,7 +271,7 @@ function StandingsPanel({ standings, scoring, fixedBy, onHow }: { standings: Bli
       </div>
       <ScrollTable label="Standings">
         <table className="leaderboard-table blitz-table blitz-standings">
-          <caption>The standings after the results recorded so far</caption>
+          <caption>The standings of the Swiss rounds, after the results recorded so far</caption>
           <BlitzStandingsTable
             standings={standings}
             fixedBy={fixedBy}
