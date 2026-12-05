@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, TIE_BREAKS, drawLabel, fixedByLabel, gamesCount, gamesNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
+import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, TIE_BREAKS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
 import { sortRows } from './sort';
 import { bestOfScore, editionHref, editionParams } from './blitz';
 
@@ -263,7 +263,7 @@ describe('STANDING_COLUMNS', () => {
     ['starting rank, none last', { col: 'start', desc: false }, ['bo', 'cy', 'Ann']],
     ['player', { col: 'player', desc: false }, ['Ann', 'bo', 'cy']],
     ['points', { col: 'points', desc: true }, ['cy', 'Ann', 'bo']],
-    ['games played', { col: 'played', desc: true }, ['cy', 'Ann', 'bo']],
+    ['rounds played', { col: 'played', desc: true }, ['cy', 'Ann', 'bo']],
     ['results, by wins then draws then games', { col: 'results', desc: true }, ['cy', 'Ann', 'bo']],
     ['Buchholz Cut 1', { col: 'cut1', desc: true }, ['Ann', 'bo', 'cy']],
     ['Buchholz', { col: 'buchholz', desc: true }, ['Ann', 'bo', 'cy']],
@@ -395,22 +395,22 @@ describe('pointsNote', () => {
   });
 });
 
-describe('gamesCount', () => {
+describe('roundsPlayed', () => {
   it('sums played games and forfeit outcomes', () => {
-    expect(gamesCount({ games: 4, forfeit_wins: 1, forfeit_losses: 0 })).toBe(5);
+    expect(roundsPlayed({ games: 4, forfeit_wins: 1, forfeit_losses: 0 })).toBe(5);
   });
 });
 
-describe('gamesNote', () => {
+describe('roundsNote', () => {
   it.each([
     ['none when no forfeits', 0, 0, null],
-    ['one forfeit win', 1, 0, "Includes 1 game won by opponent's forfeit"],
-    ['multiple forfeit wins', 2, 0, "Includes 2 games won by opponents' forfeit"],
-    ['one forfeit loss', 0, 1, 'Includes 1 game lost by forfeit'],
-    ['multiple forfeit losses', 0, 2, 'Includes 2 games lost by forfeit'],
-    ['both forfeit win and loss', 1, 1, "Includes 1 game won by opponent's forfeit, 1 game lost by forfeit"],
+    ['one forfeit win', 1, 0, "Includes 1 round won by opponent's forfeit"],
+    ['multiple forfeit wins', 2, 0, "Includes 2 rounds won by opponents' forfeit"],
+    ['one forfeit loss', 0, 1, 'Includes 1 round lost by forfeit'],
+    ['multiple forfeit losses', 0, 2, 'Includes 2 rounds lost by forfeit'],
+    ['both forfeit win and loss', 1, 1, "Includes 1 round won by opponent's forfeit, 1 round lost by forfeit"],
   ] as const)('%s', (_name, forfeit_wins, forfeit_losses, want) => {
-    expect(gamesNote({ forfeit_wins, forfeit_losses })).toBe(want);
+    expect(roundsNote({ forfeit_wins, forfeit_losses })).toBe(want);
   });
 });
 

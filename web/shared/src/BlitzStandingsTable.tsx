@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import SortHeader, { useSort } from './SortHeader';
 import Tip from './Tip';
-import { STANDING_COLUMNS, drawLabel, gamesCount, gamesNote, pointsNote, resultsLabel, startLabel } from './blitz';
+import { STANDING_COLUMNS, drawLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, startLabel } from './blitz';
 import type { BlitzStanding } from './game-form';
 
 interface Props {
@@ -30,8 +30,8 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
           <SortHeader col="points" sort={sort} onSort={sortBy} align="end">
             Points
           </SortHeader>
-          <SortHeader col="played" sort={sort} onSort={sortBy} align="end" hint="Games played and forfeits">
-            Games
+          <SortHeader col="played" sort={sort} onSort={sortBy} align="end" hint="Rounds played, forfeits included">
+            Rounds
           </SortHeader>
           <SortHeader col="results" sort={sort} onSort={sortBy} align="end" hint="Win–Loss–Tie">
             Results
@@ -62,7 +62,7 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
       <tbody>
         {rows.map((s) => {
           const note = pointsNote(s);
-          const gNote = gamesNote(s);
+          const rNote = roundsNote(s);
           return (
             <tr key={s.name} className={s.status === 'dropped' ? 'blitz-dropped' : undefined}>
               <td className="num">
@@ -85,13 +85,13 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
                 )}
               </td>
               <td className="num">
-                {gNote !== null ? (
-                  <Tip note={gNote}>
-                    {gamesCount(s)}
+                {rNote !== null ? (
+                  <Tip note={rNote}>
+                    {roundsPlayed(s)}
                     <span className="blitz-draw">*</span>
                   </Tip>
                 ) : (
-                  gamesCount(s)
+                  roundsPlayed(s)
                 )}
               </td>
               <td className="num">{resultsLabel(s)}</td>
