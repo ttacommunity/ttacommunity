@@ -18,8 +18,8 @@ patches:
       kind: Role
       name: api-starts-engine
     patch: |-
-      - {op: test, path: /rules/0/resourceNames, value: [engine, movies, sync]}
-      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev, sync-dev]}
+      - {op: test, path: /rules/0/resourceNames, value: [engine, movies, sync, movie-frames]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev, sync-dev, movie-frames-dev]}
   - target:
       kind: Role
       name: sync-starts-engine
