@@ -32,7 +32,7 @@ func TestTheMovieHubIsOffOrHasALongSecretAndAKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env := map[string]string{"MOVIES_HUB_SECRET": tt.secret, "YOUTUBE_API_KEY": tt.key}
 			getenv := func(k string) string { return env[k] }
-			hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), slog.New(slog.DiscardHandler))
+			hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), nil, slog.New(slog.DiscardHandler))
 			if (err != nil) != (tt.wantErrNaming != "") {
 				t.Fatalf("openMovieHub error = %v, want one naming %q", err, tt.wantErrNaming)
 			}
@@ -61,7 +61,7 @@ func TestOpenYouTubeNeedsAKey(t *testing.T) {
 func TestTheMovieHubNeverPrintsItsSecret(t *testing.T) {
 	secret := strings.Repeat("s", 32)
 	getenv := func(string) string { return secret }
-	hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), slog.New(slog.DiscardHandler))
+	hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("openMovieHub: %v", err)
 	}
@@ -226,4 +226,50 @@ func TestStartMovieJobWithoutACronJobIsNotSetUp(t *testing.T) {
 	if _, err := (adminDeps{}).MovieJobGoing(context.Background()); !errors.Is(err, enginejob.ErrNotSetUp) {
 		t.Errorf("MovieJobGoing error = %v, want %v", err, enginejob.ErrNotSetUp)
 	}
+}
+
+func TestTheTaggerIsOffWithoutItsKeyLoginOrDataAPI(t *testing.T) {
+	youtube := movies.NewYouTube(nil, movies.DataAPI, "invented-api-key")
+	admin := &store.AdminStore{}
+	key := func(name string) string { return map[string]string{"ANTHROPIC_API_KEY": "invented-claude-key"}[name] }
+	none := func(string) string { return "" }
+	tests := []struct {
+		name    string
+		getenv  func(string) string
+		admin   *store.AdminStore
+		youtube *movies.YouTube
+		wantOn  bool
+	}{
+		{"all three", key, admin, youtube, true},
+		{"no key", none, admin, youtube, false},
+		{"no admin login", key, nil, youtube, false},
+		{"no Data API", key, admin, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := openTagger(tt.getenv, tt.admin, tt.youtube); (got != nil) != tt.wantOn {
+				t.Errorf("openTagger = %v, want it on: %v", got, tt.wantOn)
+			}
+		})
+	}
+}
+
+func TestTagPushedTagsInTheBackgroundAndDoesNothingWhenOff(t *testing.T) {
+	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	asked := make(chan string, 1)
+	d := &movieHubDeps{log: slog.New(slog.DiscardHandler), now: func() time.Time { return at },
+		tag: func(_ context.Context, videoID string, now time.Time) (bool, error) {
+			asked <- videoID + "|" + now.Format(time.RFC3339)
+			return true, nil
+		}}
+	d.TagPushed("vid00000001")
+	select {
+	case got := <-asked:
+		if want := "vid00000001|2026-12-05T09:00:00Z"; got != want {
+			t.Errorf("tagged %q, want %q", got, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the video was not tagged within 5 seconds")
+	}
+	(&movieHubDeps{log: slog.New(slog.DiscardHandler)}).TagPushed("vid00000001")
 }

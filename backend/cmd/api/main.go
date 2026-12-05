@@ -134,7 +134,11 @@ func main() {
 	if admins.youtube == nil {
 		log.Info("admin takes YouTube channels only by id: YOUTUBE_API_KEY is not set")
 	}
-	hub, err := openMovieHub(os.Getenv, signIns.PlayerStore, ratings, admins.youtube, log)
+	tagger := openTagger(os.Getenv, admins.AdminStore, admins.youtube)
+	if tagger == nil {
+		log.Info("pushed Movies videos are not tagged: ANTHROPIC_API_KEY, the admin login or YOUTUBE_API_KEY is not set")
+	}
+	hub, err := openMovieHub(os.Getenv, signIns.PlayerStore, ratings, admins.youtube, tagger, log)
 	if err != nil {
 		log.Error("refusing to start: the Movies hub callback is not set up", "err", err)
 		os.Exit(1)

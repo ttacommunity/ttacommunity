@@ -40,6 +40,7 @@ var (
 type VideoDetails struct {
 	VideoID     string
 	ChannelID   string
+	Channel     string
 	Title       string
 	Description string
 	Tags        []string
@@ -80,6 +81,7 @@ func (y *YouTube) Videos(ctx context.Context, ids []string) (map[string]VideoDet
 			ID      string `json:"id"`
 			Snippet struct {
 				ChannelID   string    `json:"channelId"`
+				Channel     string    `json:"channelTitle"`
 				Title       string    `json:"title"`
 				Description string    `json:"description"`
 				Tags        []string  `json:"tags"`
@@ -100,7 +102,7 @@ func (y *YouTube) Videos(ctx context.Context, ids []string) (map[string]VideoDet
 	out := make(map[string]VideoDetails, len(resp.Items))
 	for _, it := range resp.Items {
 		out[it.ID] = VideoDetails{
-			VideoID: it.ID, ChannelID: it.Snippet.ChannelID, Title: it.Snippet.Title,
+			VideoID: it.ID, ChannelID: it.Snippet.ChannelID, Channel: it.Snippet.Channel, Title: it.Snippet.Title,
 			Description: it.Snippet.Description, Tags: it.Snippet.Tags, PublishedAt: it.Snippet.PublishedAt.UTC(),
 			Broadcast: Broadcast{Content: it.Snippet.Live, ScheduledAt: utc(it.Streaming.ScheduledAt),
 				StartedAt: utc(it.Streaming.StartedAt), EndedAt: utc(it.Streaming.EndedAt)},

@@ -311,3 +311,34 @@ func orderMatches(seats []CandidateSeat, asked []string) bool {
 		return s.Start > 0 && strings.ToLower(s.Name) == n
 	})
 }
+
+// MovieVideoUntagged reports whether videoID is a video the Movies page shows that has no tags yet.
+func (a *AdminStore) MovieVideoUntagged(ctx context.Context, videoID string) (bool, error) {
+	var untagged bool
+	err := a.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM videos v WHERE v.video_id = $1 AND coalesce(v.tta_override, v.is_tta)
+		               AND NOT EXISTS (SELECT 1 FROM video_tagging vt WHERE vt.video_id = v.video_id))`, videoID).Scan(&untagged)
+	if err != nil {
+		return false, fmt.Errorf("checking whether video %s has tags: %w", videoID, err)
+	}
+	return untagged, nil
+}
+
+// UntaggedMovieVideos returns the ids of up to limit videos the Movies page shows that have no tags yet, newest
+// first.
+func (a *AdminStore) UntaggedMovieVideos(ctx context.Context, limit int) ([]string, error) {
+	rows, err := a.pool.Query(ctx, `
+		SELECT v.video_id FROM videos v
+		WHERE coalesce(v.tta_override, v.is_tta)
+		  AND NOT EXISTS (SELECT 1 FROM video_tagging vt WHERE vt.video_id = v.video_id)
+		ORDER BY v.published_at DESC, v.video_id
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing videos without tags: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing videos without tags: %w", err)
+	}
+	return ids, nil
+}
