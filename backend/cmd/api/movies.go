@@ -1,5 +1,5 @@
-// The Movies wiring: the Data API key and hub secret from config, and a pushed video's verdict from its channel,
-// the tournaments' names and what the Data API says of it.
+// The Movies wiring: the Data API key, hub secret and Claude key from config, a pushed video's verdict from its
+// channel, the tournaments' names and what the Data API says of it, and its tags from Claude.
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 
 	"ttacommunity/backend/internal/httpapi"
 	"ttacommunity/backend/internal/movies"
+	"ttacommunity/backend/internal/movietag"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -21,6 +22,19 @@ func openYouTube(getenv func(string) string) *movies.YouTube {
 		return nil
 	}
 	return movies.NewYouTube(nil, movies.DataAPI, key)
+}
+
+// tagTimeout is how long tagging one pushed video may take: the Data API's answer, Claude's and the save.
+const tagTimeout = 3 * time.Minute
+
+// openTagger returns what tags a pushed video from its text, or nil without ANTHROPIC_API_KEY, the admin login
+// or the Data API, which the description is read from.
+func openTagger(getenv func(string) string, admin *store.AdminStore, youtube *movies.YouTube) *movietag.Tagger {
+	key := getenv("ANTHROPIC_API_KEY")
+	if key == "" || admin == nil || youtube == nil {
+		return nil
+	}
+	return &movietag.Tagger{Store: admin, YouTube: youtube, Claude: movies.NewClaude(nil, movies.ClaudeAPI, key)}
 }
 
 // startMovieJob starts a Movies Job through starter, for channelID alone when it is set (store.ErrNoChannel when
@@ -41,7 +55,7 @@ func startMovieJob(ctx context.Context, channels interface {
 
 // openMovieHub returns the hub's callback's dependencies, or nil (the callback a 404) without MOVIES_HUB_SECRET.
 // A secret shorter than movies.MinHubSecret, or one without a Data API client, refuses to start.
-func openMovieHub(getenv func(string) string, players *store.PlayerStore, ratings *store.RatingsReader, youtube *movies.YouTube, log *slog.Logger) (httpapi.MovieHub, error) {
+func openMovieHub(getenv func(string) string, players *store.PlayerStore, ratings *store.RatingsReader, youtube *movies.YouTube, tagger *movietag.Tagger, log *slog.Logger) (httpapi.MovieHub, error) {
 	secret := getenv("MOVIES_HUB_SECRET")
 	if secret == "" {
 		return nil, nil
@@ -52,11 +66,15 @@ func openMovieHub(getenv func(string) string, players *store.PlayerStore, rating
 	if youtube == nil {
 		return nil, errors.New("MOVIES_HUB_SECRET is set without YOUTUBE_API_KEY, which pushed videos are classified with")
 	}
-	return &movieHubDeps{PlayerStore: players, classifying: ratings, videos: youtube, log: log, secret: []byte(secret)}, nil
+	d := &movieHubDeps{PlayerStore: players, classifying: ratings, videos: youtube, now: time.Now, log: log, secret: []byte(secret)}
+	if tagger != nil {
+		d.tag = tagger.Pushed
+	}
+	return d, nil
 }
 
 // movieHubDeps stores what the hub pushes through the player login, deciding verdicts from the read login and
-// the Data API.
+// the Data API; tag, nil when tagging is off, tags a stored video from its text.
 type movieHubDeps struct {
 	*store.PlayerStore
 	classifying interface {
@@ -65,8 +83,25 @@ type movieHubDeps struct {
 	videos interface {
 		Videos(ctx context.Context, ids []string) (map[string]movies.VideoDetails, error)
 	}
+	tag    func(ctx context.Context, videoID string, now time.Time) (bool, error)
+	now    func() time.Time
 	log    *slog.Logger
 	secret []byte
+}
+
+// TagPushed tags videoID from its text in the background, so the hub is answered at once; a video left untagged
+// is the daily job's.
+func (d *movieHubDeps) TagPushed(videoID string) {
+	if d.tag == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), tagTimeout)
+		defer cancel()
+		if _, err := d.tag(ctx, videoID, d.now().UTC().Truncate(time.Second)); err != nil {
+			d.log.Warn("a pushed video was not tagged", "err", err)
+		}
+	}()
 }
 
 // Secret is the hub secret pushes are signed with.

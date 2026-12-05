@@ -11,6 +11,7 @@ import (
 
 	"ttacommunity/backend/internal/movies"
 	"ttacommunity/backend/internal/moviesync"
+	"ttacommunity/backend/internal/movietag"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -279,6 +280,7 @@ func TestTheMovieJobNeedsItsConfig(t *testing.T) {
 		"YOUTUBE_API_KEY":            "invented-key",
 		"MOVIES_HUB_SECRET":          strings.Repeat("s", 32),
 		"API_ORIGIN":                 "https://api.example",
+		"ANTHROPIC_API_KEY":          "invented-claude-key",
 	}
 	tests := []struct {
 		name, key, value string
@@ -291,6 +293,7 @@ func TestTheMovieJobNeedsItsConfig(t *testing.T) {
 		{"a short secret", "MOVIES_HUB_SECRET", strings.Repeat("s", 31), "MOVIES_HUB_SECRET"},
 		{"no origin", "API_ORIGIN", "", "API_ORIGIN"},
 		{"an origin the hub cannot reach", "API_ORIGIN", "http://127.0.0.1:8080", "API_ORIGIN"},
+		{"no Claude key, so no tagging", "ANTHROPIC_API_KEY", "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -308,10 +311,13 @@ func TestTheMovieJobNeedsItsConfig(t *testing.T) {
 			if err != nil && !strings.Contains(err.Error(), tt.wantErrNaming) {
 				t.Errorf("error = %v, want it to name %s", err, tt.wantErrNaming)
 			}
+			if err == nil && cfg.claudeKey != env["ANTHROPIC_API_KEY"] {
+				t.Errorf("claudeKey is not ANTHROPIC_API_KEY (set: %v)", env["ANTHROPIC_API_KEY"] != "")
+			}
 			if err == nil && cfg.callback != "https://api.example/v1/movies/hub" {
 				t.Errorf("callback = %q, want the api's hub callback", cfg.callback)
 			}
-			if s := fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg); strings.Contains(s, "invented-key") || strings.Contains(s, strings.Repeat("s", 32)) {
+			if s := fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg); strings.Contains(s, "invented-key") || strings.Contains(s, strings.Repeat("s", 32)) || strings.Contains(s, "invented-claude-key") {
 				t.Errorf("the config prints a secret: %s", s)
 			}
 		})
@@ -370,4 +376,35 @@ func (f *fakeJobStore) MovieJobChannel(_ context.Context, id string) (store.Movi
 		}
 	}
 	return store.MovieJobChannel{}, store.ErrNoChannel
+}
+
+func TestTheMovieJobTagsAfterCheckingAndFailsWhenTaggingDoes(t *testing.T) {
+	down := errors.New("the Claude API answered HTTP 401 (authentication_error)")
+	tests := []struct {
+		name    string
+		tag     func(context.Context, time.Time) (movietag.Report, error)
+		want    movieJobReport
+		wantErr error
+	}{
+		{name: "tagging is off", want: movieJobReport{}},
+		{name: "videos tagged", tag: func(_ context.Context, now time.Time) (movietag.Report, error) {
+			if !now.Equal(jobNow) {
+				return movietag.Report{}, errors.New("tagged at another time than the job's")
+			}
+			return movietag.Report{Tagged: 2, NotRead: 1}, nil
+		}, want: movieJobReport{Tagged: 2, NotRead: 1}},
+		{name: "the API fails", tag: func(context.Context, time.Time) (movietag.Report, error) {
+			return movietag.Report{Tagged: 1}, down
+		}, want: movieJobReport{Tagged: 1}, wantErr: down},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := newJob(&fakeJobStore{}, &fakeYouTube{}, &fakeHub{})
+			job.tag = tt.tag
+			r, err := job.run(context.Background())
+			if !errors.Is(err, tt.wantErr) || r != tt.want {
+				t.Errorf("run = %+v, %v, want %+v, %v", r, err, tt.want, tt.wantErr)
+			}
+		})
+	}
 }

@@ -1,5 +1,6 @@
 // The daily Movies job: it reads every channel's videos again, renews every channel's subscription to
-// YouTube's pushes, then drops the videos YouTube no longer shows and reads the details still missing.
+// YouTube's pushes, drops the videos YouTube no longer shows, reads the details still missing, and has Claude
+// tag the shown videos that have no tags.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 
 	"ttacommunity/backend/internal/movies"
 	"ttacommunity/backend/internal/moviesync"
+	"ttacommunity/backend/internal/movietag"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -32,17 +34,18 @@ type movieJobStore interface {
 }
 
 // movieJob is one run of the job at now, setting each channel up with sync, whose store is store; only the
-// channel only when it is set.
+// channel only when it is set. tag, nil when tagging is off, tags the shown videos that have no tags.
 type movieJob struct {
 	store movieJobStore
 	sync  moviesync.Syncer
+	tag   func(ctx context.Context, now time.Time) (movietag.Report, error)
 	now   time.Time
 	only  string
 }
 
 // movieJobReport counts what a run did.
 type movieJobReport struct {
-	Channels, Subscribed, Failed, Filled, Removed, Classified int
+	Channels, Subscribed, Failed, Filled, Removed, Classified, Tagged, NotRead int
 }
 
 // run does the day's work. A channel's failure is recorded on the channel, and the run carries on; any failure
@@ -75,6 +78,13 @@ func (j movieJob) run(ctx context.Context) (movieJobReport, error) {
 	}
 	if err := j.check(ctx, includeAll, tournaments, &r); err != nil {
 		return r, fmt.Errorf("checking the stored videos: %w", err)
+	}
+	if j.tag != nil {
+		done, err := j.tag(ctx, j.now)
+		r.Tagged, r.NotRead = done.Tagged, done.NotRead
+		if err != nil {
+			return r, fmt.Errorf("tagging the videos without tags: %w", err)
+		}
 	}
 	if r.Failed > 0 {
 		return r, fmt.Errorf("%d of %d channels failed: admin's Movies tab says why", r.Failed, r.Channels)
@@ -139,6 +149,8 @@ func (j movieJob) check(ctx context.Context, includeAll map[string]bool, tournam
 type movieJobConfig struct {
 	databaseURL, youtubeKey, callback string
 	hubSecret                         []byte
+	// claudeKey is ANTHROPIC_API_KEY; without it the job tags nothing.
+	claudeKey string
 }
 
 // String names the type without its secrets.
@@ -151,11 +163,13 @@ func (c movieJobConfig) GoString() string { return c.String() }
 
 // movieJobConfigFrom reads RATINGS_ADMIN_DATABASE_URL, YOUTUBE_API_KEY, MOVIES_HUB_SECRET and API_ORIGIN, whose
 // https callback the hub checks and pushes to. Any missing, a short secret or a plain-http origin is an error.
+// ANTHROPIC_API_KEY is read too, and may be missing: the job then tags nothing.
 func movieJobConfigFrom(getenv func(string) string) (movieJobConfig, error) {
 	c := movieJobConfig{
 		databaseURL: getenv("RATINGS_ADMIN_DATABASE_URL"),
 		youtubeKey:  getenv("YOUTUBE_API_KEY"),
 		hubSecret:   []byte(getenv("MOVIES_HUB_SECRET")),
+		claudeKey:   getenv("ANTHROPIC_API_KEY"),
 	}
 	origin := getenv("API_ORIGIN")
 	for name, v := range map[string]string{"RATINGS_ADMIN_DATABASE_URL": c.databaseURL, "YOUTUBE_API_KEY": c.youtubeKey, "API_ORIGIN": origin} {
@@ -190,18 +204,22 @@ func runMovies(now time.Time, only string) error {
 	if err := admin.CheckLimits(ctx); err != nil {
 		return err
 	}
+	youtube := movies.NewYouTube(nil, movies.DataAPI, cfg.youtubeKey)
 	job := movieJob{
 		store: admin,
 		sync: moviesync.Syncer{
 			Store:   admin,
-			YouTube: movies.NewYouTube(nil, movies.DataAPI, cfg.youtubeKey),
+			YouTube: youtube,
 			Hub:     movies.NewHubClient(nil, movies.Hub, cfg.callback, cfg.hubSecret),
 		},
 		now:  now.UTC(),
 		only: only,
 	}
+	if cfg.claudeKey != "" {
+		job.tag = movietag.Tagger{Store: admin, YouTube: youtube, Claude: movies.NewClaude(nil, movies.ClaudeAPI, cfg.claudeKey)}.Untagged
+	}
 	r, err := job.run(ctx)
-	fmt.Printf("channels: %d, subscribed: %d, failed: %d; videos filled in: %d, removed: %d, classified: %d\n",
-		r.Channels, r.Subscribed, r.Failed, r.Filled, r.Removed, r.Classified)
+	fmt.Printf("channels: %d, subscribed: %d, failed: %d; videos filled in: %d, removed: %d, classified: %d, tagged: %d, not read: %d\n",
+		r.Channels, r.Subscribed, r.Failed, r.Filled, r.Removed, r.Classified, r.Tagged, r.NotRead)
 	return err
 }
