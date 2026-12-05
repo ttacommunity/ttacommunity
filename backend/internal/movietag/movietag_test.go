@@ -77,9 +77,9 @@ func TestPushedSavesClaudesReadingAsTheTaggers(t *testing.T) {
 	c := &fakeClaude{readings: map[string]movies.TextReading{
 		"vid00000001": {Tags: []string{"tournament game", "2p"}, Code: "ABCDEFGHIJ", Players: []string{"ann", "bob"}},
 	}}
-	tagged, err := movietag.Tagger{Store: s, YouTube: fakeYouTube{"vid00000001"}, Claude: c}.Pushed(context.Background(), "vid00000001", now)
-	if err != nil || !tagged {
-		t.Fatalf("Pushed = %v, %v, want true", tagged, err)
+	tagged, frames, err := movietag.Tagger{Store: s, YouTube: fakeYouTube{"vid00000001"}, Claude: c}.Pushed(context.Background(), "vid00000001", now)
+	if err != nil || !tagged || frames {
+		t.Fatalf("Pushed = %v, %v, %v, want it tagged and, with a replay code, no frames asked for", tagged, frames, err)
 	}
 	got := s.saved["vid00000001"]
 	if !slices.Equal(got.Tags, []string{"tournament game", "2p"}) || got.Code != "ABCDEFGHIJ" || got.By != "tagger" {
@@ -114,10 +114,10 @@ func TestPushedAsksClaudeOnlyForAShownVideoWithoutTags(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &fakeStore{untagged: tt.untagged, refuse: tt.refuse}
-			tagged, err := movietag.Tagger{Store: s, YouTube: tt.youtube, Claude: &tt.claude}.Pushed(context.Background(), "vid00000001", now)
-			if tagged != tt.tagged || !errors.Is(err, tt.err) || len(tt.claude.asked) != tt.asked || len(s.saved) != 0 {
-				t.Errorf("Pushed = %v, %v after %d requests to Claude and %d saves, want %v, %v, %d and none",
-					tagged, err, len(tt.claude.asked), len(s.saved), tt.tagged, tt.err, tt.asked)
+			tagged, frames, err := movietag.Tagger{Store: s, YouTube: tt.youtube, Claude: &tt.claude}.Pushed(context.Background(), "vid00000001", now)
+			if tagged != tt.tagged || frames || !errors.Is(err, tt.err) || len(tt.claude.asked) != tt.asked || len(s.saved) != 0 {
+				t.Errorf("Pushed = %v, %v, %v after %d requests to Claude and %d saves, want %v, no frames, %v, %d and none",
+					tagged, frames, err, len(tt.claude.asked), len(s.saved), tt.tagged, tt.err, tt.asked)
 			}
 		})
 	}
@@ -126,10 +126,10 @@ func TestPushedAsksClaudeOnlyForAShownVideoWithoutTags(t *testing.T) {
 func TestACodeTheStoreRefusesIsLeftOutAndNoted(t *testing.T) {
 	s := &fakeStore{untagged: []string{"vid00000001"}}
 	c := &fakeClaude{readings: map[string]movies.TextReading{"vid00000001": {Tags: []string{"casual game"}, Code: "ABC"}}}
-	tagged, err := movietag.Tagger{Store: s, YouTube: fakeYouTube{"vid00000001"}, Claude: c}.Pushed(context.Background(), "vid00000001", now)
+	tagged, frames, err := movietag.Tagger{Store: s, YouTube: fakeYouTube{"vid00000001"}, Claude: c}.Pushed(context.Background(), "vid00000001", now)
 	got := s.saved["vid00000001"]
-	if err != nil || !tagged || got.Code != "" || !slices.Equal(got.Tags, []string{"casual game"}) || !strings.Contains(got.Note, `"ABC"`) {
-		t.Errorf("Pushed = %v, %v saving %+v, want the tags saved without the code, and the code in the note", tagged, err, got)
+	if err != nil || !tagged || !frames || got.Code != "" || !slices.Equal(got.Tags, []string{"casual game"}) || !strings.Contains(got.Note, `"ABC"`) {
+		t.Errorf("Pushed = %v, %v, %v saving %+v, want the tags saved without the code, the code in the note, and frames asked for", tagged, frames, err, got)
 	}
 }
 
