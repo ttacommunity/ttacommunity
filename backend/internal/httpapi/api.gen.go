@@ -2623,6 +2623,9 @@ type BlitzEdition struct {
 	// fixed them, or random
 	Pairing BlitzPairingMethods `json:"pairing"`
 
+	// Placings Once the knockout's first round is published, every entrant by place (empty before, or without a knockout); a knockout player still in shares the places their round decides, and those who did not qualify keep their Swiss places below
+	Placings []BlitzPlacing `json:"placings"`
+
 	// Points What each outcome is worth in an edition's standings, 0 to 10 in
 	// halves, a win at least a draw and a draw at least a loss. FIDE's
 	// by default: win 1, draw 0.5, loss 0, a forfeit as a win or a loss,
@@ -2846,6 +2849,19 @@ type BlitzPairingMethods struct {
 // each round. Nothing but rating ever reads a rating
 type BlitzPairingOrder string
 
+// BlitzPlacing An entrant's place, shared from place_from to place_to while undecided or tied
+type BlitzPlacing struct {
+	Name      string `json:"name"`
+	PlaceFrom int    `json:"place_from"`
+	PlaceTo   int    `json:"place_to"`
+
+	// Playing Whether they still have a knockout match to play for their place
+	Playing bool `json:"playing"`
+
+	// Seed Their knockout seed; null for an entrant who did not qualify
+	Seed *int `json:"seed"`
+}
+
 // BlitzPlayedGame A played game as recorded, each side as the match names them
 type BlitzPlayedGame struct {
 	ACulture float64 `json:"a_culture"`
@@ -2920,6 +2936,9 @@ type BlitzPublicMatch struct {
 
 	// Ruled Whether the result is the organisers' ruling rather than the game's outcome
 	Ruled bool `json:"ruled"`
+
+	// Slot A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round
+	Slot *int `json:"slot"`
 
 	// ThirdPlace Whether it is the final round's match between the semi-finals' losers
 	ThirdPlace bool `json:"third_place"`

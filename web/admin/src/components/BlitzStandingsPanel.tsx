@@ -5,7 +5,7 @@ import { type BlitzStanding } from '@ttac/shared/game-form';
 import BlitzStandingsTable from '@ttac/shared/BlitzStandingsTable';
 import AdminTable from './AdminTable';
 
-/** StandingsPanel shows the standings as the site does, by rank: how the edition scores and breaks ties, then rank (marked before the number where the lot or the seed ordered it; fixedBy is what fixed the starting ranks, null before round 1), the starting rank once fixed, points, games played, byes and, on request, the tie-breaks; dropped players last. */
+/** StandingsPanel shows the standings as the site does, by rank: how the edition scores and breaks ties, then rank (marked before the number where the lot or the seed ordered it; fixedBy is what fixed the starting ranks, null before round 1), the starting rank once fixed, points, rounds played, byes and, on request, the tie-breaks; dropped players last. */
 export function StandingsPanel({ standings, scoring, fixedBy }: { standings: BlitzStanding[]; scoring: string; fixedBy: 'rating' | 'lot' | null }) {
   const [tieBreaks, setTieBreaks] = useState(false);
   return (

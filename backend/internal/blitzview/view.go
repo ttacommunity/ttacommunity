@@ -147,6 +147,93 @@ func Podium(ed store.BlitzEdition) ([]store.BlitzPlace, bool) {
 	return podium, true
 }
 
+// Placing is an entrant's place once the knockout has begun: their knockout seed (nil for none), PlaceFrom to
+// PlaceTo, equal for one place, and whether they still play for it.
+type Placing struct {
+	ID                 int64
+	Seed               *int
+	PlaceFrom, PlaceTo int
+	Playing            bool
+}
+
+// Placings places an edition's entrants once its knockout's first round is published, nil before or without one.
+// A knockout player still in shares the places their round decides; a match's loser takes the bottom half of its
+// round's places (3rd to 4th still playing when a third-place match follows); the final and the third-place match
+// place one each. Entrants who did not qualify keep their Swiss places, below the knockout's. Ordered by place, then
+// knockout seed, then Swiss standing.
+func Placings(ed store.BlitzEdition) []Placing {
+	size, swiss := ed.Format.KnockoutSize, ed.Format.SwissRounds
+	first, ok := published(ed, swiss+1)
+	if size == 0 || !ok || first.Kind != "knockout" {
+		return nil
+	}
+	seed := map[int64]int{}
+	at := map[int64]*Placing{}
+	var out []Placing
+	for _, m := range first.Matches {
+		for _, s := range []struct {
+			id   *int64
+			seed *int
+		}{{&m.A, m.SeedA}, {m.B, m.SeedB}} {
+			if s.id != nil && s.seed != nil {
+				seed[*s.id] = *s.seed
+				out = append(out, Placing{ID: *s.id, Seed: new(*s.seed), PlaceFrom: 1, PlaceTo: size, Playing: true})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Placing) int { return seed[a.ID] - seed[b.ID] })
+	for i := range out {
+		at[out[i].ID] = &out[i]
+	}
+	set := func(id int64, from, to int, playing bool) {
+		if p, ok := at[id]; ok {
+			p.PlaceFrom, p.PlaceTo, p.Playing = from, to, playing
+		}
+	}
+	for k := 1; k <= blitz.KnockoutRounds(size); k++ {
+		r, ok := published(ed, swiss+k)
+		if !ok {
+			break
+		}
+		players := size >> (k - 1)
+		for _, m := range r.Matches {
+			if m.B == nil {
+				continue
+			}
+			winner, loser, won := decided(m)
+			switch {
+			case m.ThirdPlace && won:
+				set(winner, 3, 3, false)
+				set(loser, 4, 4, false)
+			case m.ThirdPlace:
+			case won && players == 2:
+				set(winner, 1, 1, false)
+				set(loser, 2, 2, false)
+			case won:
+				set(winner, 1, players/2, true)
+				set(loser, players/2+1, players, players == 4 && ed.Format.ThirdPlace)
+			case m.Result == "double_loss":
+				set(m.A, players/2+1, players, false)
+				set(*m.B, players/2+1, players, false)
+			}
+		}
+	}
+	for _, s := range SwissStandings(ed) {
+		if _, in := at[s.ID]; in {
+			continue
+		}
+		from, to := max(s.PlaceFrom, size+1), max(s.PlaceTo, size+1)
+		out = append(out, Placing{ID: s.ID, PlaceFrom: from, PlaceTo: to})
+	}
+	slices.SortStableFunc(out, func(a, b Placing) int {
+		if a.PlaceFrom != b.PlaceFrom {
+			return a.PlaceFrom - b.PlaceFrom
+		}
+		return a.PlaceTo - b.PlaceTo
+	})
+	return out
+}
+
 // decided returns a knockout match's winner and loser, and false while it has neither.
 func decided(m store.BlitzMatch) (winner, loser int64, ok bool) {
 	if m.B == nil {

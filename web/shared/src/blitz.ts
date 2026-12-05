@@ -267,9 +267,14 @@ export function roundTitle(round: number, f: BlitzFormat): string {
   return stage === null ? `Round ${round}` : `Round ${round} · ${stage}`;
 }
 
-/** matchTitle names the round a match is in, as roundTitle does, the third-place match by its own stage: "Round 8 · Third-place match". */
-export function matchTitle(round: number, f: BlitzFormat, m: { third_place: boolean }): string {
-  return m.third_place ? `Round ${round} · Third-place match` : roundTitle(round, f);
+/** matchTitle names a match by its round and, in the knockout, by its place in the bracket (slot, from 0): "Round 3", "Round 7 · Semi-final 2", "Round 7 · Round of 16, match 3", "Round 8 · Third-place match"; a knockout match without a place by its round's stage. */
+export function matchTitle(round: number, f: BlitzFormat, m: { slot: number | null; third_place: boolean }): string {
+  if (m.third_place) return `Round ${round} · Third-place match`;
+  const stage = knockoutStage(round, f);
+  if (stage === null || stage === 'Final' || m.slot === null) return roundTitle(round, f);
+  const n = m.slot + 1;
+  const single = { 'Semi-finals': 'Semi-final', 'Quarter-finals': 'Quarter-final' }[stage];
+  return single === undefined ? `Round ${round} · ${stage}, match ${n}` : `Round ${round} · ${single} ${n}`;
 }
 
 /** seededName writes a knockout player with their seed, as "(1) Ann", or the name alone without one. */
@@ -309,16 +314,16 @@ export const UNPLAYED_NOTE = "A bye, a forfeit or a missed round counts as a gam
 
 export type BlitzStanding = components['schemas']['BlitzStanding'];
 
-/** gamesCount returns played games plus forfeit outcomes. */
-export function gamesCount(s: Pick<BlitzStanding, 'games' | 'forfeit_wins' | 'forfeit_losses'>): number {
+/** roundsPlayed counts the rounds a player played: games plus forfeit outcomes. */
+export function roundsPlayed(s: Pick<BlitzStanding, 'games' | 'forfeit_wins' | 'forfeit_losses'>): number {
   return s.games + s.forfeit_wins + s.forfeit_losses;
 }
 
-/** gamesNote explains forfeit outcomes included in the Games column, or null when none. */
-export function gamesNote(s: Pick<BlitzStanding, 'forfeit_wins' | 'forfeit_losses'>): string | null {
+/** roundsNote explains forfeit outcomes included in the Rounds column, or null when none. */
+export function roundsNote(s: Pick<BlitzStanding, 'forfeit_wins' | 'forfeit_losses'>): string | null {
   const parts: string[] = [];
-  if (s.forfeit_wins > 0) parts.push(`${s.forfeit_wins} ${s.forfeit_wins === 1 ? "game won by opponent's forfeit" : "games won by opponents' forfeit"}`);
-  if (s.forfeit_losses > 0) parts.push(`${s.forfeit_losses} ${s.forfeit_losses === 1 ? 'game lost by forfeit' : 'games lost by forfeit'}`);
+  if (s.forfeit_wins > 0) parts.push(`${s.forfeit_wins} ${s.forfeit_wins === 1 ? "round won by opponent's forfeit" : "rounds won by opponents' forfeit"}`);
+  if (s.forfeit_losses > 0) parts.push(`${s.forfeit_losses} ${s.forfeit_losses === 1 ? 'round lost by forfeit' : 'rounds lost by forfeit'}`);
   return parts.length > 0 ? `Includes ${parts.join(', ')}` : null;
 }
 
@@ -341,7 +346,7 @@ export const STANDING_COLUMNS: SortColumns<BlitzStanding, 'rank' | 'player' | 's
   start: { value: (s) => s.starting_rank, first: 'asc' },
   player: { value: (s) => s.name, first: 'asc' },
   points: { value: (s) => s.points, first: 'desc' },
-  played: { value: (s) => gamesCount(s), first: 'desc' },
+  played: { value: (s) => roundsPlayed(s), first: 'desc' },
   results: { value: (s) => [s.wins, s.draws, s.games], first: 'desc' },
   byes: { value: (s) => s.byes, first: 'desc' },
   cut1: { value: (s) => s.buchholz_cut1, first: 'desc' },

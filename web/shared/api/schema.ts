@@ -5586,6 +5586,8 @@ export interface components {
         };
         /** @description A blitz edition for the site, with the entrants still in, the published rounds and the standings */
         BlitzEdition: {
+            /** @description Once the knockout's first round is published, every entrant by place (empty before, or without a knockout); a knockout player still in shares the places their round decides, and those who did not qualify keep their Swiss places below */
+            placings: components["schemas"]["BlitzPlacing"][];
             sign_ups: components["schemas"]["SignUps"];
             /** @description Whether the tournament is shown as a bracket (getSeasonBracket) */
             bracket: boolean;
@@ -5636,8 +5638,20 @@ export interface components {
             published_at: string;
             matches: components["schemas"]["BlitzPublicMatch"][];
         };
+        /** @description An entrant's place, shared from place_from to place_to while undecided or tied */
+        BlitzPlacing: {
+            name: string;
+            /** @description Their knockout seed; null for an entrant who did not qualify */
+            seed: number | null;
+            place_from: number;
+            place_to: number;
+            /** @description Whether they still have a knockout match to play for their place */
+            playing: boolean;
+        };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
+            /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
+            slot: number | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
             third_place: boolean;
             /** @description The games the match is played as, 1 or 3 (agreed) */
