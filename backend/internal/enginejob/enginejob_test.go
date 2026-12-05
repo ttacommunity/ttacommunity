@@ -225,3 +225,36 @@ func TestStopRefusesWhenNothingIsGoing(t *testing.T) {
 		t.Errorf("deleted %q", f.deleted)
 	}
 }
+
+func TestStartWithOverlapStartsWhileARunIsGoing(t *testing.T) {
+	f := &fakeAPI{jobs: ownedJob("engine-dev-29", "")}
+	s := starter(t, f)
+	s.Overlap = true
+	if _, err := s.StartWith(context.Background(), "-video", "vid00000001"); err != nil || len(f.created) != 1 {
+		t.Errorf("StartWith = %v, creating %d jobs; want one job beside the one going", err, len(f.created))
+	}
+}
+
+func TestWithArgsGoToTheNamedContainer(t *testing.T) {
+	spec := `{"template": {"spec": {
+		"initContainers": [{"name": "list", "args": ["movie-frames", "-step", "list"]}, {"name": "frames"}],
+		"containers": [{"name": "read", "args": ["movie-frames", "-step", "read"]}]}}}`
+	tests := []struct {
+		name, container string
+		want            string
+		wantErr         bool
+	}{
+		{name: "an init container", container: "list", want: `{"args":["movie-frames","-step","list","-video","vid00000001"],"name":"list"}`},
+		{name: "a container", container: "read", want: `{"args":["movie-frames","-step","read","-video","vid00000001"],"name":"read"}`},
+		{name: "none named: the first container", want: `{"args":["movie-frames","-step","read","-video","vid00000001"],"name":"read"}`},
+		{name: "a name the template lacks", container: "other", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := withArgs(json.RawMessage(spec), []string{"-video", "vid00000001"}, tt.container)
+			if (err != nil) != tt.wantErr || !strings.Contains(string(got), tt.want) || strings.Count(string(got), "vid00000001") > 1 {
+				t.Errorf("withArgs = %s, %v, want %s once and an error: %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
