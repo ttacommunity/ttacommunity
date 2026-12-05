@@ -1,0 +1,155 @@
+# The Movies frames job: for a video whose text gave no replay code, it takes up to three frames and has Claude
+# read the game's players from them, in starting order, then links every video waiting for its game. The api
+# starts one for a video YouTube just pushed (args: -video <id>, to the list container); the daily run takes
+# what is left. Three containers share a folder: list (which videos), frames (yt-dlp and ffmpeg, with no
+# database login and no API key), read (Claude, and the writes, through the api's admin login). A run by hand:
+#   kubectl -n ttacommunity create job --from=cronjob/movie-frames movie-frames-manual-1
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: movie-frames
+  namespace: ttacommunity
+spec:
+  schedule: "17 5 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Two: a new pod's first database connection is refused (below), and its restart must not end the Job.
+      backoffLimit: 2
+      activeDeadlineSeconds: 1200
+      template:
+        metadata:
+          labels:
+            # The Movies job's label: the same database login and the same way out to the internet.
+            app: movies
+        spec:
+          # A new pod's first connection can be refused before the NetworkPolicy admits it; a restart keeps the pod.
+          restartPolicy: OnFailure
+          # An amd64 node: the frames image is amd64 only.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: workload-size
+                        operator: In
+                        values: [large, medium, small]
+                      - key: kubernetes.io/arch
+                        operator: In
+                        values: [amd64]
+          tolerations:
+            - key: workload-class
+              operator: Equal
+              value: amd64-opt-in
+              effect: NoSchedule
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: work
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi
+          initContainers:
+            - name: list
+              image: ghcr.io/ttacommunity/ttacommunity/load
+              args: [movie-frames, -step, list, -dir, /work]
+              env:
+                - name: RATINGS_ADMIN_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-admin
+                      key: database-url
+                - name: YOUTUBE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies
+                      key: youtube-api-key
+                # Without the key the job lists nothing and reads nothing.
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies
+                      key: anthropic-api-key
+                      optional: true
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+            # No env: this container, which fetches from YouTube, holds no credential.
+            - name: frames
+              image: ghcr.io/ttacommunity/ttacommunity/frames
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+          containers:
+            - name: read
+              image: ghcr.io/ttacommunity/ttacommunity/load
+              args: [movie-frames, -step, read, -dir, /work]
+              env:
+                - name: RATINGS_ADMIN_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-admin
+                      key: database-url
+                - name: YOUTUBE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies
+                      key: youtube-api-key
+                # Without the key the job lists nothing and reads nothing.
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies
+                      key: anthropic-api-key
+                      optional: true
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]

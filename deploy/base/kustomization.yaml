@@ -9,5 +9,6 @@ resources:
   - api-rbac.yaml
   - engine.yaml
   - movies.yaml
+  - movie-frames.yaml
   - feeds.yaml
   - cloudflare-tunnel.yaml

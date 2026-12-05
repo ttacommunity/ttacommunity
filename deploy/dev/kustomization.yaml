@@ -18,8 +18,8 @@ patches:
       kind: Role
       name: api-starts-engine
     patch: |-
-      - {op: test, path: /rules/0/resourceNames, value: [engine, movies]}
-      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev]}
+      - {op: test, path: /rules/0/resourceNames, value: [engine, movies, movie-frames]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev, movie-frames-dev]}
   - target:
       kind: NetworkPolicy
       name: api-from-tunnel
