@@ -40,9 +40,8 @@ type VideoTagging struct {
 	Note    string
 }
 
-// SetVideoTagging replaces a video's tags, game, players and code. With no game, a game whose code is the
-// video's, or whose players are the video's in their starting order, is linked at once. The tagger never
-// overwrites an admin's: that is ErrAdminTagged. ErrNoVideo or ErrNoGame when either is unknown, ErrBadCode for a
+// SetVideoTagging replaces a video's tags, game, players and code. With no game, the game linkWaiting finds is
+// linked at once. The tagger never overwrites an admin's: that is ErrAdminTagged. ErrNoVideo or ErrNoGame when either is unknown, ErrBadCode for a
 // code that is not one.
 func (a *AdminStore) SetVideoTagging(ctx context.Context, videoID string, vt VideoTagging, now time.Time) error {
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
@@ -84,7 +83,7 @@ func (a *AdminStore) SetVideoTagging(ctx context.Context, videoID string, vt Vid
 			return fmt.Errorf("saving video %s's tags: %w", videoID, err)
 		}
 		if vt.GameID == nil {
-			if _, err := tx.Exec(ctx, linkWaiting, videoID); err != nil {
+			if _, err := tx.Exec(ctx, linkWaiting, videoID, linkDays); err != nil {
 				return fmt.Errorf("linking video %s to its game: %w", videoID, err)
 			}
 		}
@@ -92,9 +91,14 @@ func (a *AdminStore) SetVideoTagging(ctx context.Context, videoID string, vt Vid
 	})
 }
 
+// linkDays is how long before a video its game may have been played to be linked by its players.
+const linkDays = 90
+
 // linkWaiting links each video waiting for its game ($1 names one, or "" for all) to the game whose share code is
-// the video's, else to the one played game whose players are the video's, in their starting order, from 400 days
-// before the video to the day after. It returns the ids of the videos it linked.
+// the video's. Else a video tagged a tournament game is linked to the one played game whose players are the
+// video's, in their starting order, from linkDays ($2) before the video to the day after; a game loaded from
+// CGE's extract only once the extract's newest game is after the video's day, so an older game is not taken
+// for one not loaded yet. It returns the ids of the videos it linked.
 const linkWaiting = `
 	WITH waiting AS (
 		SELECT vt.video_id, vt.share_code, vt.players, v.published_at::date AS day
@@ -103,33 +107,39 @@ const linkWaiting = `
 		  AND (vt.share_code IS NOT NULL OR cardinality(vt.players) > 0)
 	), by_code AS (
 		SELECT w.video_id, g.game_id FROM waiting w JOIN games g ON g.share_code = w.share_code
+	), extract AS (
+		SELECT max(g.date) AS newest FROM games g JOIN import_batches b ON b.batch_id = g.batch_id
+		WHERE b.source = 'load' AND g.state = 'played'
 	), by_players AS (
 		SELECT w.video_id, min(g.game_id) AS game_id
 		FROM waiting w
-		JOIN games g ON g.state = 'played' AND g.date BETWEEN w.day - 400 AND w.day + 1
+		JOIN games g ON g.state = 'played' AND g.date BETWEEN w.day - $2::int AND w.day + 1
 		 AND g.game_id IN (SELECT x.game_id FROM seats x JOIN players p ON p.player_id = x.player_id
 		                   WHERE lower(p.name) = lower(w.players[1]))
+		LEFT JOIN import_batches b ON b.batch_id = g.batch_id
 		WHERE w.video_id NOT IN (SELECT video_id FROM by_code)
+		  AND EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = w.video_id AND t.tag = 'tournament game')
 		  AND (SELECT array_agg(lower(p.name) ORDER BY x.starting_position) FILTER (WHERE x.starting_position IS NOT NULL)
 		       FROM seats x JOIN players p ON p.player_id = x.player_id WHERE x.game_id = g.game_id)
 		    = (SELECT array_agg(lower(n) ORDER BY i) FROM unnest(w.players) WITH ORDINALITY AS u(n, i))
 		  AND (SELECT count(*) FROM seats x WHERE x.game_id = g.game_id) = cardinality(w.players)
 		GROUP BY w.video_id
 		HAVING count(*) = 1
+		   AND bool_and(b.source IS DISTINCT FROM 'load' OR (SELECT newest FROM extract) > w.day)
 	)
 	UPDATE video_tagging vt SET game_id = found.game_id
 	FROM (SELECT * FROM by_code UNION ALL SELECT * FROM by_players) found
 	WHERE vt.video_id = found.video_id
 	RETURNING vt.video_id`
 
-// LinkWaitingVideos links every video waiting for its game to it, by share code or by its players in their
-// starting order, and returns how many videos were waiting and how many it linked.
+// LinkWaitingVideos links every video waiting for its game to it, as linkWaiting does, and returns how many
+// videos were waiting and how many it linked.
 func (a *AdminStore) LinkWaitingVideos(ctx context.Context) (checked, linked int, err error) {
 	if err := a.pool.QueryRow(ctx, `SELECT count(*) FROM video_tagging
 		WHERE game_id IS NULL AND (share_code IS NOT NULL OR cardinality(players) > 0)`).Scan(&checked); err != nil {
 		return 0, 0, fmt.Errorf("counting videos waiting for their games: %w", err)
 	}
-	tag, err := a.pool.Exec(ctx, linkWaiting, "")
+	tag, err := a.pool.Exec(ctx, linkWaiting, "", linkDays)
 	if err != nil {
 		return 0, 0, fmt.Errorf("linking videos to their games: %w", err)
 	}
@@ -341,4 +351,76 @@ func (a *AdminStore) UntaggedMovieVideos(ctx context.Context, limit int) ([]stri
 		return nil, fmt.Errorf("listing videos without tags: %w", err)
 	}
 	return ids, nil
+}
+
+// frameTries is how many times a video's frames are tried for its players before it is given up.
+const frameTries = 3
+
+// VideosNeedingFrames returns the ids of up to limit shown videos (only videoID when it is not "") whose players
+// are still to be read from their frames, newest first: tagged by the tagger, with no replay code, game or
+// players, and tries left.
+func (a *AdminStore) VideosNeedingFrames(ctx context.Context, videoID string, limit int) ([]string, error) {
+	rows, err := a.pool.Query(ctx, `
+		SELECT v.video_id
+		FROM video_tagging vt JOIN videos v ON v.video_id = vt.video_id
+		WHERE coalesce(v.tta_override, v.is_tta) AND ($1 = '' OR v.video_id = $1)
+		  AND vt.set_by = 'tagger' AND vt.share_code IS NULL AND vt.game_id IS NULL
+		  AND cardinality(vt.players) = 0 AND vt.frame_tries < $2
+		ORDER BY v.published_at DESC, v.video_id
+		LIMIT $3`, videoID, frameTries, limit)
+	if err != nil {
+		return nil, fmt.Errorf("listing videos whose frames are to be read: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing videos whose frames are to be read: %w", err)
+	}
+	return ids, nil
+}
+
+// NoteFrameTry counts one try at videoID's frames; with final, no more are made (its frames were read and show
+// no players).
+func (a *AdminStore) NoteFrameTry(ctx context.Context, videoID string, final bool) error {
+	_, err := a.pool.Exec(ctx, `
+		UPDATE video_tagging SET frame_tries = CASE WHEN $2 THEN greatest(frame_tries + 1, $3) ELSE frame_tries + 1 END
+		WHERE video_id = $1`, videoID, final, frameTries)
+	if err != nil {
+		return fmt.Errorf("counting a try at video %s's frames: %w", videoID, err)
+	}
+	return nil
+}
+
+// SetVideoFramePlayers saves the players read from videoID's frames, in their starting order, with the tag for
+// how many they are, counts the try, and links the game linkWaiting finds. It reports whether it saved: not when
+// the video is no longer the tagger's to fill in (an admin tagged it, or it has a code, a game or players).
+func (a *AdminStore) SetVideoFramePlayers(ctx context.Context, videoID string, players []string, now time.Time) (bool, error) {
+	if len(players) < 2 || len(players) > 4 {
+		return false, fmt.Errorf("saving video %s's players: a game has 2 to 4 players, not %d", videoID, len(players))
+	}
+	var saved bool
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE video_tagging
+			   SET players = $2, set_at = $3, frame_tries = frame_tries + 1,
+			       note = left(btrim(note || ' Claude read the players, in starting order, from the video''s frames.'), 500)
+			 WHERE video_id = $1 AND set_by = 'tagger' AND share_code IS NULL AND game_id IS NULL AND cardinality(players) = 0`,
+			videoID, players, now)
+		if err != nil {
+			return fmt.Errorf("saving video %s's players: %w", videoID, err)
+		}
+		if saved = tag.RowsAffected() == 1; !saved {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM video_tags WHERE video_id = $1 AND tag IN ('2p', '3p', '4p')", videoID); err != nil {
+			return fmt.Errorf("clearing video %s's player count: %w", videoID, err)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO video_tags (video_id, tag) VALUES ($1, $2)", videoID, fmt.Sprintf("%dp", len(players))); err != nil {
+			return fmt.Errorf("saving video %s's player count: %w", videoID, err)
+		}
+		if _, err := tx.Exec(ctx, linkWaiting, videoID, linkDays); err != nil {
+			return fmt.Errorf("linking video %s to its game: %w", videoID, err)
+		}
+		return nil
+	})
+	return saved, err
 }
