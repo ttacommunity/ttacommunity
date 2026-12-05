@@ -191,7 +191,7 @@ func (s *server) GetBlitzEdition(ctx context.Context, req GetBlitzEditionRequest
 			if m.DecidedAt != nil && (body.ResultsUpdatedAt == nil || m.DecidedAt.After(*body.ResultsUpdatedAt)) {
 				body.ResultsUpdatedAt = new(*m.DecidedAt)
 			}
-			pm.ASeed, pm.BSeed, pm.ThirdPlace = m.SeedA, m.SeedB, m.ThirdPlace
+			pm.Slot, pm.ASeed, pm.BSeed, pm.ThirdPlace = m.Slot, m.SeedA, m.SeedB, m.ThirdPlace
 			if m.B != nil {
 				b := named[*m.B]
 				pm.B, pm.BRating = &b.Name, rating(b)

@@ -2921,6 +2921,9 @@ type BlitzPublicMatch struct {
 	// Ruled Whether the result is the organisers' ruling rather than the game's outcome
 	Ruled bool `json:"ruled"`
 
+	// Slot A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round
+	Slot *int `json:"slot"`
+
 	// ThirdPlace Whether it is the final round's match between the semi-finals' losers
 	ThirdPlace bool `json:"third_place"`
 }

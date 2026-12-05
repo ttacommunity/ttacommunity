@@ -5638,6 +5638,8 @@ export interface components {
         };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
+            /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
+            slot: number | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
             third_place: boolean;
             /** @description The games the match is played as, 1 or 3 (agreed) */
