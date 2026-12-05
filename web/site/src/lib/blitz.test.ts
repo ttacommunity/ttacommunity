@@ -4,15 +4,15 @@ import { asksToSignIn, blitzGames, knockoutRule, editionViews, notPlaying, pairi
 import { methodText, roundLine } from '@ttac/shared/blitz';
 
 describe('splitRounds', () => {
-  it('puts the Swiss rounds newest first and the knockout rounds in bracket order, first to final', () => {
+  it('puts every round newest first, Swiss and knockout alike, and picks out the knockout rounds in bracket order', () => {
     const rounds = [
       { number: 1, kind: 'swiss' },
       { number: 4, kind: 'knockout' },
       { number: 3, kind: 'knockout' },
       { number: 2, kind: 'swiss' },
     ] as const;
-    const { swiss, knockout } = splitRounds(rounds);
-    expect(swiss.map((r) => r.number)).toEqual([2, 1]);
+    const { newest, knockout } = splitRounds(rounds);
+    expect(newest.map((r) => r.number)).toEqual([4, 3, 2, 1]);
     expect(knockout.map((r) => r.number)).toEqual([3, 4]);
   });
 });
@@ -124,12 +124,12 @@ describe('blitzGames of a best of 3', () => {
 });
 
 describe('blitzGames', () => {
-  it('turns a played match into a row: its date in the zone, round, match number, rated players linked with their ratings and turns, the scores, how it ended and the code', () => {
+  it('turns a played match into a row: its date in the zone, round, its one game as game 1, rated players linked with their ratings and turns, the scores, how it ended and the code', () => {
     expect(blitzGames(rounds, format, all, 'Australia/Sydney').rows[0]).toEqual({
       key: '2-1',
       date: '2026-10-15',
       context: 'Round 2',
-      where: 'Match 1',
+      where: 'Game 1',
       tag: '',
       unplayed: false,
       seats: [

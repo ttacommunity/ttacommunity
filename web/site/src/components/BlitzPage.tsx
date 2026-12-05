@@ -143,13 +143,13 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
     );
   }
   const ed = load.data;
-  const { swiss, knockout } = splitRounds(ed.rounds);
+  const { newest, knockout } = splitRounds(ed.rounds);
   const latest = ed.rounds.length === 0 ? null : Math.max(...ed.rounds.map((r) => r.number));
   const countryOf = new Map(ed.standings.map((s) => [s.name, s.country]));
   const views = editionViews(ed.rounds);
   const panels: Record<EditionView, { label: string; panel: ReactNode }> = {
     standings: { label: 'Standings', panel: <StandingsPanel standings={ed.standings} scoring={scoringLine(ed.points, ed.fide_points)} fixedBy={ed.ranks_fixed_by} onHow={(e) => setHowPaired({ opener: e.currentTarget, at: 'ties' })} /> },
-    pairings: { label: 'Pairings', panel: <PairingsPanel ed={ed} swiss={swiss} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} signIn={asksToSignIn(mine, ed.champion)} /> },
+    pairings: { label: 'Pairings', panel: <PairingsPanel ed={ed} rounds={newest} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} signIn={asksToSignIn(mine, ed.champion)} /> },
     players: { label: 'Players', panel: <PlayersPanel entrants={ed.entrants} start={startLabel(ed.ranks_fixed_by)} /> },
   };
   return (
@@ -190,14 +190,14 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
             )}
             <p className="blitz-intro">
               The top {ed.format.knockout_size} after the Swiss rounds, seeded by the standings: the best seed meets the worst,
-              and the winners of neighbouring matches meet next, through to the final. {knockoutRule(knockout)}
+              and the winners of neighbouring matches meet next, through to the final. {knockoutRule(knockout)} Its games are under
+              Pairings, with the Swiss rounds.
             </p>
             {ed.bracket && (
               <p className="blitz-intro">
                 <a href={bracketHref(ed.tournament, ed.edition)}>Go to bracket view</a>
               </p>
             )}
-            <KnockoutGames rounds={knockout} format={ed.format} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} />
           </Panel>
         )}
           <Panel label="Standings, pairings and players">
@@ -344,27 +344,9 @@ function PlayersPanel({ entrants, start }: { entrants: BlitzEdition['entrants'];
   );
 }
 
-/** KnockoutGames lists the knockout's games, first round to final, sortable by any column. */
-function KnockoutGames({ rounds, format, you, reports }: { rounds: BlitzRound[]; format: BlitzEdition['format']; you: YourRow | null; reports: MyBlitz['reports'] }) {
-  const [sort, setSort] = useState<Sort<GamesColumn>>(null);
-  const games = blitzGames(rounds, format, { round: null, player: '', coded: false, page: 1 }, viewerZone(), you, sort, reports);
-  return (
-    <GamesTable
-      caption="The knockout's games, first round to final"
-      context="Round"
-      where="Game"
-      rows={games.rows}
-      empty="No knockout games yet."
-      sort={sort}
-      onSort={(col) => setSort((s) => nextSort(s, col, BLITZ_GAME_COLUMNS))}
-    />
-  );
-}
-
-
-/** PairingsPanel lists the Swiss rounds' games as the games list does: narrowed by round (the latest at first), player and replay code, a page at a time, the signed-in player's game marked; and, when signIn, asks a visitor to sign in to report. */
-function PairingsPanel({ ed, swiss, you, reports, signIn }: { ed: BlitzEdition; swiss: BlitzRound[]; you: YourRow | null; reports: MyBlitz['reports']; signIn: boolean }) {
-  const [filter, setFilter] = useState<BlitzGamesFilter>({ round: swiss[0]?.number ?? null, player: '', coded: false, page: 1 });
+/** PairingsPanel lists every round's games, Swiss and knockout, as the games list does: narrowed by round (the latest at first), player and replay code, a page at a time, the signed-in player's game marked; and, when signIn, asks a visitor to sign in to report. */
+function PairingsPanel({ ed, rounds, you, reports, signIn }: { ed: BlitzEdition; rounds: BlitzRound[]; you: YourRow | null; reports: MyBlitz['reports']; signIn: boolean }) {
+  const [filter, setFilter] = useState<BlitzGamesFilter>({ round: rounds[0]?.number ?? null, player: '', coded: false, page: 1 });
   const [sort, setSort] = useState<Sort<GamesColumn>>(null);
   const narrow = (next: Partial<BlitzGamesFilter>) => setFilter((f) => ({ ...f, ...next, page: next.page ?? 1 }));
   const sortBy = (col: GamesColumn) => {
@@ -372,7 +354,7 @@ function PairingsPanel({ ed, swiss, you, reports, signIn }: { ed: BlitzEdition; 
     narrow({});
   };
   const zone = viewerZone();
-  const games = blitzGames(swiss, ed.format, filter, zone, you, sort, reports);
+  const games = blitzGames(rounds, ed.format, filter, zone, you, sort, reports);
   return (
     <section aria-labelledby="blitz-rounds">
       <PanelHeader id="blitz-rounds" title="Pairings and results">
@@ -384,7 +366,7 @@ function PairingsPanel({ ed, swiss, you, reports, signIn }: { ed: BlitzEdition; 
           <span>Round</span>
           <select className="input-antique" id="games-round" value={filter.round ?? ''} onChange={(e) => narrow({ round: e.target.value === '' ? null : Number(e.target.value) })}>
             <option value="">All rounds</option>
-            {roundOptions(swiss, ed.format).map((o) => (
+            {roundOptions(rounds, ed.format).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -397,9 +379,9 @@ function PairingsPanel({ ed, swiss, you, reports, signIn }: { ed: BlitzEdition; 
         <a href={TTA_DISCORD}>TTA Discord</a>. Dates are on your clocks ({zone}). Click a
         code to copy it. A recorded game is on the <a href={catalogueHref(ed.tournament)}>tournament&apos;s page</a> too.
       </p>
-      <GamesTable caption="The games these filters keep, latest round first" context="Round" where="Match" rows={games.rows} empty="No games match these filters." sort={sort} onSort={sortBy} />
+      <GamesTable caption="The games these filters keep, latest round first" context="Round" rows={games.rows} empty="No games match these filters." sort={sort} onSort={sortBy} />
       <NewerOlder page={games.page} pages={games.pages} onPage={(page) => narrow({ page })} />
-      {notPlaying(swiss, filter.round, ed.format).map((r) => (
+      {notPlaying(rounds, filter.round, ed.format).map((r) => (
         <p key={r.round} className="blitz-intro">
           Not playing in {r.round}: {r.names.join(', ')}.
         </p>

@@ -17,10 +17,10 @@ export function ratingText(rating: number | null): string {
   return rating === null ? '–' : String(Math.round(rating));
 }
 
-/** splitRounds parts an edition's rounds: the Swiss rounds newest first, for the pairings; the knockout rounds in bracket order, first round to final. */
-export function splitRounds<R extends { number: number; kind: 'swiss' | 'knockout' }>(rounds: readonly R[]): { swiss: R[]; knockout: R[] } {
+/** splitRounds orders an edition's rounds: every round newest first, for the pairings; and the knockout rounds in bracket order, first round to final. */
+export function splitRounds<R extends { number: number; kind: 'swiss' | 'knockout' }>(rounds: readonly R[]): { newest: R[]; knockout: R[] } {
   return {
-    swiss: rounds.filter((r) => r.kind === 'swiss').sort((a, b) => b.number - a.number),
+    newest: [...rounds].sort((a, b) => b.number - a.number),
     knockout: rounds.filter((r) => r.kind === 'knockout').sort((a, b) => a.number - b.number),
   };
 }
@@ -42,11 +42,11 @@ export type YourRow = { round: number; sideA: string; label: string };
 /** KeptMatch is one row's game: its round, its match and the match's place in the round, and the game (null for none played yet). */
 type KeptMatch = { r: BlitzRound; m: BlitzMatch; i: number; g: BlitzGame | null };
 
-/** BLITZ_GAME_COLUMNS are a blitz games table's sortable columns; game sorts a Swiss match by its number and a knockout game by its number in the match, then by round; players by round, then date, then the highest score. */
+/** BLITZ_GAME_COLUMNS are a blitz games table's sortable columns; game sorts by a game's number in its match, then by round; players by round, then date, then the highest score. */
 export const BLITZ_GAME_COLUMNS: SortColumns<KeptMatch, GamesColumn> = {
   date: { value: ({ g }) => g?.game.finished_at ?? null, first: 'desc' },
   context: { value: ({ r, i, g }) => [r.number, i, g?.number ?? 0], first: 'asc' },
-  game: { value: ({ r, i, g }) => (r.kind === 'knockout' ? [g?.number ?? 1, r.number, i] : [i, r.number]), first: 'asc' },
+  game: { value: ({ r, i, g }) => [g?.number ?? 1, r.number, i], first: 'asc' },
   players: { value: ({ r, g }) => [r.number, g?.game.finished_at ?? null, g === null ? null : -Math.max(g.game.a_culture, g.game.b_culture)], first: 'asc' },
   code: { value: ({ g }) => (coded(g) ? (g?.game.share_code ?? null) : null), first: 'asc' },
 };
@@ -65,7 +65,7 @@ export function blitzGames(rounds: readonly BlitzRound[], format: BlitzFormat, f
     .filter(({ m, g }) => (filter.player === '' || m.a === filter.player || m.b === filter.player) && (!filter.coded || coded(g)));
   const rows = sortRows(kept, BLITZ_GAME_COLUMNS, sort).map(({ r, m, i, g }) => {
     const report = reports.find((p) => p.round === r.number && p.a === m.a && p.game === (g?.number ?? 1)) ?? null;
-    const row = blitzRow(r.number, r.kind, i + 1, m, g, format, day, report);
+    const row = blitzRow(r.number, i + 1, m, g, format, day, report);
     return you !== null && r.number === you.round && m.a === you.sideA ? { ...row, you: you.label } : row;
   });
   return { ...pageOf(rows, filter.page), games: kept.filter(({ m }) => m.b !== null).length, coded: kept.filter(({ g }) => coded(g)).length };
@@ -109,8 +109,8 @@ function bestOfTag(m: BlitzMatch, game: BlitzGame): string {
   return `Best of 3: ${winner} wins ${pointsText(Math.max(a, b))}–${pointsText(Math.min(a, b))}`;
 }
 
-/** blitzRow is match number n of a round of kind, or one of its games, as a games-table row: a Swiss match by its number, a knockout game by its number in the match; rated players linked with their ratings, seeds in the knockout, each player's turn in a played game, and who reported the game (report null for nobody, or a viewer not told). */
-function blitzRow(round: number, kind: BlitzRound['kind'], n: number, m: BlitzMatch, game: BlitzGame | null, format: BlitzFormat, day: Intl.DateTimeFormat, report: BlitzMatchReport | null): GameRow {
+/** blitzRow is match number n of a round, or one of its games, as a games-table row: the match named by its round and place in the bracket, the game by its number in the match; rated players linked with their ratings, seeds in the knockout, each player's turn in a played game, and who reported the game (report null for nobody, or a viewer not told). */
+function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | null, format: BlitzFormat, day: Intl.DateTimeFormat, report: BlitzMatchReport | null): GameRow {
   const g = game?.game ?? null;
   const bestOf = m.best_of === 3 && game !== null;
   const seat = (name: string, rating: number | null, seed: number | null, score: number | null, note: string, turn: string): GameSeat => ({
@@ -126,7 +126,7 @@ function blitzRow(round: number, kind: BlitzRound['kind'], n: number, m: BlitzMa
     key: bestOf ? `${round}-${n}-${game.number}` : `${round}-${n}`,
     date: g === null ? '' : day.format(new Date(g.finished_at)),
     context: matchTitle(round, format, m),
-    where: kind === 'knockout' ? `Game ${game?.number ?? 1}` : `Match ${n}`,
+    where: `Game ${game?.number ?? 1}`,
     tag: [bestOf ? bestOfTag(m, game) : resultTag({ ...m, game: g }), reportTag(report)].filter((t) => t !== '').join(' · '),
     unplayed: m.b === null || (m.result !== null && g === null),
     seats,
