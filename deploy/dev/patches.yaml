@@ -98,6 +98,10 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: movies-dev
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: movies-dev
             - name: TWITCH_CLIENT_ID
               valueFrom:
                 secretKeyRef:
@@ -167,6 +171,10 @@ spec:
                     secretKeyRef:
                       name: movies-dev
                 - name: YOUTUBE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
+                - name: ANTHROPIC_API_KEY
                   valueFrom:
                     secretKeyRef:
                       name: movies-dev
