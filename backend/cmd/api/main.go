@@ -138,7 +138,12 @@ func main() {
 	if tagger == nil {
 		log.Info("pushed Movies videos are not tagged: ANTHROPIC_API_KEY, the admin login or YOUTUBE_API_KEY is not set")
 	}
-	hub, err := openMovieHub(os.Getenv, signIns.PlayerStore, ratings, admins.youtube, tagger, log)
+	frames, err := openFrames(os.Getenv, enginejob.InCluster)
+	if err != nil {
+		log.Error("refusing to start: the Movies frames job cannot be started", "err", err)
+		os.Exit(1)
+	}
+	hub, err := openMovieHub(os.Getenv, signIns.PlayerStore, ratings, admins.youtube, tagger, frames, log)
 	if err != nil {
 		log.Error("refusing to start: the Movies hub callback is not set up", "err", err)
 		os.Exit(1)
