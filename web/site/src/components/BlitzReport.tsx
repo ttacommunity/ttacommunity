@@ -1,5 +1,5 @@
 /** The signed-in player's own match in an edition's latest round: where it stands, game by game, and reporting a game, correcting their report, confirming or flagging the opponent's, or agreeing best of 3. Nothing for a visitor or a player with no match there. */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import { turnOrder } from '@ttac/shared/blitz';
 import { gameRecordFrom, type GameForm } from '@ttac/shared/game-form';
@@ -49,7 +49,7 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
     await load();
     onChanged();
   };
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (form === null) return;
     const r = gameRecordFrom(form, { codeRequired: true });

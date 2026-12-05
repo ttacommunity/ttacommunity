@@ -1,5 +1,5 @@
 /** A Nostradamus game's page, in three tabs: its rounds (drafted with their questions, published until a deadline, outcomes set, bots answered for, closed), its members (requests answered, people and bots added, linked to TTA usernames), and the standings. */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import { counted } from '@ttac/shared/numbers';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
@@ -120,7 +120,7 @@ function FinishedSwitch({ game, onReload, say }: Pick<Props, 'game' | 'onReload'
 function RoundsTab(props: Props & { regions: readonly Region[] }) {
   const { game, onReload, outcome, say } = props;
   const [draft, setDraft] = useState({ label: '', name: '', tokensMin: '', tokensMax: '3', token_points: 10 });
-  const add = async (e: FormEvent) => {
+  const add = async (e: SubmitEvent) => {
     e.preventDefault();
     const label = roundLabel(draft.label, game.rounds.map((r) => r.label));
     const r = await req.send(req.addNostradamusRound(game.slug, { label, name: draft.name.trim(), tokens_min: countOrNone(draft.tokensMin), tokens_max: countOrNone(draft.tokensMax), token_points: draft.token_points }));
@@ -302,7 +302,7 @@ function QuestionRow({ game, round, question: q, status, run }: { game: Game; ro
 function QuestionEditor({ title, start, onSave }: { title: string; start: QuestionForm; onSave: (f: QuestionForm) => Promise<void> }) {
   const [f, setF] = useState<QuestionForm>(start);
   const [typed, setTyped] = useState('');
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     await onSave(f);
     if (start === emptyQuestionForm) setF(emptyQuestionForm);
@@ -376,7 +376,7 @@ function DeadlineEditor({ regions, start, title, note, submitLabel, onSave }: {
   onSave: (d: { day: string; time: string; zone: string }) => Promise<void>;
 }) {
   const [d, setD] = useState<DeadlineForm>(start.time === '' ? { ...start, time: '18:00' } : start);
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     await onSave({ ...d, zone: d.zone.trim() });
   };

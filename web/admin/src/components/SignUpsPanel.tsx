@@ -1,5 +1,5 @@
 /** A season's sign-ups in admin: open or close them, with a closing time or none, and enter or remove the sign-ups waiting for an account to be linked. Any tournament that takes sign-ups places it. */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import { viewerZone } from '@ttac/shared/time';
 import * as req from '../lib/admin-requests';
@@ -47,7 +47,7 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
     await load();
     if (sent.ok && entered) await onEntered();
   };
-  const open = (e: FormEvent) => {
+  const open = (e: SubmitEvent) => {
     e.preventDefault();
     const at = closes !== null && closes.day !== '' ? closes : null;
     void run(req.setSignUps(slug, season, true, at), at === null ? 'Sign-ups open, with no closing time.' : 'Sign-ups open.');

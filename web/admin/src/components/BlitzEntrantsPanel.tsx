@@ -1,5 +1,5 @@
 /** The entrants card of a blitz edition's page, and the card that adds one. */
-import { Fragment, useState, type FormEvent } from 'react';
+import { Fragment, useState, type MouseEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { offsetLabel, startLabel } from '@ttac/shared/blitz';
@@ -46,7 +46,7 @@ export function EntrantsPanel({ at, ed, regions, countries, onReload, outcome, s
     say(outcomeOf(r, `${e.name} skips round ${round}.${left.length === 0 ? '' : ` ${left.join(' and ')} ${plural(left.length, 'is', 'are')} unpaired now: Pair fills them in.`}`, `entrant ${e.id}`));
     await onReload();
   };
-  const save = async (e: FormEvent) => {
+  const save = async (e: MouseEvent) => {
     e.preventDefault();
     if (editing === null) return;
     const r = await req.send(

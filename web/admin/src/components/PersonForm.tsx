@@ -1,5 +1,5 @@
 /** The person form, for adding a member or entering someone in an edition: a search of the members and the players the ratings know, picking one filling in their details, or someone new added by the name typed. */
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import type { Country } from '@ttac/shared/countries';
 import { emptyPerson, personChoices, type PersonChoice, type PersonDetails, type Taken } from '../lib/person-form';
 import type { Region } from '../lib/zones';
@@ -28,7 +28,7 @@ export default function PersonForm({ searchBase, taken, regions, countries, subm
   const [details, setDetails] = useState<PersonDetails>(emptyPerson);
   const found = usePeopleSearch(searchBase, typed, picked !== null, refresh);
   const choices = picked === null ? personChoices(found, typed, taken) : [];
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (picked === null || !(await onSubmit(details))) return;
     setPicked(null);

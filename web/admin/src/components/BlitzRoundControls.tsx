@@ -1,5 +1,5 @@
 /** A round's own settings on a blitz edition's page: best of 3 and its deadline. */
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import { roundTitle } from '@ttac/shared/blitz';
 import { viewerZone } from '@ttac/shared/time';
@@ -40,7 +40,7 @@ type RoundDeadlineProps = Pick<Props, 'at' | 'ed' | 'regions' | 'onReload' | 'sa
 export function RoundDeadline({ at, ed, round, regions, unsaved, onReload, say }: RoundDeadlineProps) {
   const [form, setForm] = useState<DeadlineForm | null>(null);
   const blocker = threadsBlocker(round, ed.organisers.length, unsaved);
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     if (form === null) return;
     const r = await req.send(req.setBlitzRoundDeadline(at.slug, at.edition, round.id, form));

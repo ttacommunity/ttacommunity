@@ -482,30 +482,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/runs/{run}/analysis/players": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Players across every model
-         * @description Up to 15 players matching a search, strongest first by GlickoD's
-         *     conservative rating, or upstream's six default players in its order
-         *     when there is no search, each with their rating in every continuous
-         *     and season-reset model for one format. Players whose CGE accounts are
-         *     deleted or banned are left out. Cached for five minutes.
-         */
-        get: operations["getComparedPlayers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/runs/{run}/analysis/activity": {
         parameters: {
             query?: never;
@@ -6951,36 +6927,6 @@ export interface components {
             top: components["schemas"]["ModelPair"][];
             weakest: components["schemas"]["ModelPair"][];
         };
-        ComparedPlayers: {
-            /** Format: int64 */
-            run_id: number;
-            format: components["schemas"]["Format"];
-            players: components["schemas"]["ComparedPlayer"][];
-        };
-        ComparedPlayer: {
-            name: string;
-            /** @description The player's country, ISO 3166-1 alpha-2, if known */
-            country: string | null;
-            title: components["schemas"]["TitleCode"] | null;
-            /** @description One per model the player is rated in, in upstream's order */
-            ratings: components["schemas"]["ComparedRating"][];
-        };
-        ComparedRating: {
-            model: components["schemas"]["Model"];
-            rank: number | null;
-            /** Format: double */
-            rating: number;
-            /** Format: double */
-            rd: number;
-            /** Format: double */
-            c_rating: number;
-            opponents: number;
-            /**
-             * Format: double
-             * @description Percent
-             */
-            win_rate: number;
-        };
         Activity: {
             /** Format: int64 */
             run_id: number;
@@ -9419,36 +9365,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Agreement"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getComparedPlayers: {
-        parameters: {
-            query?: {
-                format?: components["parameters"]["Format"];
-                /** @description Names or country codes, comma-separated; a name matches anywhere, ignoring case */
-                search?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A published run's id, from `/v1/runs/current` */
-                run: components["parameters"]["RunId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The players and their ratings */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComparedPlayers"];
                 };
             };
             400: components["responses"]["BadRequest"];

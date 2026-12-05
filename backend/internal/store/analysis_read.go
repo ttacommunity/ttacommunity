@@ -109,28 +109,6 @@ func (r *RatingsReader) ActivePlayers(ctx context.Context, run int64) (map[strin
 	return active, nil
 }
 
-// CompareModels are the models the player comparison shows, in its order: the ones the engine computes.
-var CompareModels = []string{"glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"}
-
-// DefaultCompared are the players upstream compares when nothing is searched, in the order its page shows them.
-var DefaultCompared = []string{"Genghisip", "Martin_Pecheur", "Weidenbaum", "a440", "pv4", "saru"}
-
-// ComparedPlayer is one player's ratings in CompareModels, for one format.
-type ComparedPlayer struct {
-	Name           string
-	Country, Title *string
-	Ratings        []ComparedRating
-}
-
-// ComparedRating is a player's standing in one model.
-type ComparedRating struct {
-	Model               string
-	Rank                *int
-	Rating, RD, CRating float64
-	Opponents           int
-	WinRate             float64
-}
-
 // PlayerNamesLike returns up to limit names containing term, ignoring case, strongest first by GlickoD's all-format
 // C rating: the Discord bot's suggestions. Players with a deleted or banned CGE account are left out.
 func (r *RatingsReader) PlayerNamesLike(ctx context.Context, run int64, term string, limit int) ([]string, error) {
@@ -150,76 +128,6 @@ func (r *RatingsReader) PlayerNamesLike(ctx context.Context, run int64, term str
 		return nil, fmt.Errorf("finding player names in run %d: %w", run, err)
 	}
 	return names, nil
-}
-
-// ComparedPlayers returns up to 15 players whose name contains a term or
-// whose country is one, ignoring case, strongest first by GlickoD's all-format
-// C rating; with no terms, the DefaultCompared players who exist, in order.
-// Players with a deleted or banned CGE account are left out.
-func (r *RatingsReader) ComparedPlayers(ctx context.Context, run int64, format int, terms []string) ([]ComparedPlayer, error) {
-	if err := r.requirePublished(ctx, run); err != nil {
-		return nil, err
-	}
-	query := `
-		SELECT p.name, m.country_code, t.title FROM players p
-		LEFT JOIN members m ON m.player_id = p.player_id
-		LEFT JOIN player_titles t ON t.run_id = $1 AND t.player_id = p.player_id
-		LEFT JOIN player_ratings g ON g.run_id = $1 AND g.player_id = p.player_id AND g.model_type = 'glicko2_daneo' AND g.player_count = 0
-		WHERE EXISTS (SELECT 1 FROM unnest($2::text[]) term
-			WHERE strpos(lower(p.name), lower(term)) > 0 OR lower(m.country_code) = lower(term))
-		  AND ` + notHiddenPlayer + `
-		ORDER BY g.c_rating DESC NULLS LAST, p.name LIMIT 15`
-	args := []any{run, terms}
-	if len(terms) == 0 {
-		query = `
-			SELECT p.name, m.country_code, t.title FROM players p
-			LEFT JOIN members m ON m.player_id = p.player_id
-			LEFT JOIN player_titles t ON t.run_id = $1 AND t.player_id = p.player_id
-			WHERE p.name = ANY($2) AND ` + notHiddenPlayer + ` ORDER BY array_position($2, p.name)`
-		args = []any{run, DefaultCompared}
-	}
-	rows, err := r.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("finding players to compare in run %d: %w", run, err)
-	}
-	players, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ComparedPlayer, error) {
-		var p ComparedPlayer
-		err := row.Scan(&p.Name, &p.Country, &p.Title)
-		return p, err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("finding players to compare in run %d: %w", run, err)
-	}
-	if len(players) == 0 {
-		return players, nil
-	}
-
-	names := make([]string, len(players))
-	for i, p := range players {
-		names[i] = p.Name
-	}
-	rows, err = r.pool.Query(ctx, `
-		SELECT p.name, r.model_type, r.rank, r.rating, r.rd, r.c_rating, r.opponents_count, r.win_rate
-		FROM player_ratings r JOIN players p USING (player_id)
-		WHERE r.run_id = $1 AND r.player_count = $2 AND p.name = ANY($3) AND r.model_type = ANY($4)
-		ORDER BY array_position($4, r.model_type)`, run, format, names, CompareModels)
-	if err != nil {
-		return nil, fmt.Errorf("reading compared ratings in run %d: %w", run, err)
-	}
-	byName := map[string][]ComparedRating{}
-	var name string
-	var c ComparedRating
-	_, err = pgx.ForEachRow(rows, []any{&name, &c.Model, &c.Rank, &c.Rating, &c.RD, &c.CRating, &c.Opponents, &c.WinRate}, func() error {
-		byName[name] = append(byName[name], c)
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading compared ratings in run %d: %w", run, err)
-	}
-	for i := range players {
-		players[i].Ratings = byName[players[i].Name]
-	}
-	return players, nil
 }
 
 // Activity is who plays and where, as upstream's activity page counts them.

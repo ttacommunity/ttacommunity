@@ -1,6 +1,6 @@
 /** The admin list, for admins: who is in admin and their role, with adding, changing and removing. */
 import { isDiscordId } from '../lib/admin-edits';
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import * as req from '../lib/admin-requests';
 import { type AdminPerson } from '../lib/admin-api';
@@ -49,7 +49,7 @@ export default function AdminList({ myName, byDiscordRole }: { myName: string; b
     setOutcome(outcomeOf(r, `Removed ${p.name}. Their sign-in lasts until it ends or is revoked in Cloudflare Access.`, `admin ${p.discord_id}`, 'admins'));
     await load();
   };
-  const add = async (e: FormEvent) => {
+  const add = async (e: SubmitEvent) => {
     e.preventDefault();
     if (!isDiscordId(form.id)) {
       setOutcome(refused('A Discord id is the number in Discord under Copy User ID (Developer Mode).', 'add admin'));

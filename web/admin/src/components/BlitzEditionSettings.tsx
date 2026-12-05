@@ -1,5 +1,5 @@
 /** The settings of a blitz edition's page: their summary, and the cards that set its organisers, thread text, points, pairing and format. */
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { FIRST_METHODS, LATER_METHODS, ORDERS, PAIRING_METHODS, fixedByLabel, formatLabel, pairingSummary, ranksFixedBy, methodText, type PairingMethod } from '@ttac/shared/blitz';
 import * as req from '../lib/admin-requests';
 import { editionFormatWarnings, formatAdvice, formatLocks, pairingFields, pointsChanged, pointsForm, pointsFrom, settingsRows, type PointsForm } from '../lib/blitz-page';
@@ -160,7 +160,7 @@ function PointsPanel({ at, ed, onReload, outcome, say }: Props) {
     say(outcomeOf(res, done, 'points'));
     await onReload();
   };
-  const save = (e: FormEvent) => {
+  const save = (e: SubmitEvent) => {
     e.preventDefault();
     void send(req.setBlitzPoints(at.slug, at.edition, pointsFrom(form)), 'Points saved.');
   };
@@ -205,7 +205,7 @@ function PointsPanel({ at, ed, onReload, outcome, say }: Props) {
 /** PairingPanel sets how the edition's Swiss rounds are paired: round 1's method and order, and the later rounds' when there are any; an order shows while its method is not Random, and once round 1 has fixed the starting ranks only what fixed them and random are offered (pairingFields). Keyed by the saved pairing, so a save starts the form again from it. */
 function PairingPanel({ at, ed, onReload, outcome, say }: Props) {
   const [pairing, setPairing] = useState(ed.pairing);
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(req.setBlitzPairing(at.slug, at.edition, pairing));
     say(outcomeOf(r, `Pairing saved: ${pairingSummary(pairing)}.`, 'pairing'));
@@ -268,7 +268,7 @@ function FormatPanel({ at, ed, onReload, outcome, say }: Props) {
   const locks = formatLocks(ed);
   const locked = locks.rounds;
   const advice = formatAdvice(format, ed.entrants.filter((e) => e.status === 'active').length);
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(req.setBlitzFormat(at.slug, at.edition, format));
     say(outcomeOf(r, `Format saved: ${formatLabel(format)}.`, 'format'));

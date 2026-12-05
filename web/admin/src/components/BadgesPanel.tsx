@@ -1,7 +1,7 @@
 /** Badges, for admins: make one, give it to players and take it back; each shows beside a player's title at once. */
 import Chip from '@ttac/shared/Chip';
 import { badgeChanged } from '../lib/admin-edits';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import { useDialog } from '@ttac/shared/Dialog';
 import * as req from '../lib/admin-requests';
@@ -40,7 +40,7 @@ function BadgeRow({ badge, onReload, outcome, say }: { badge: AdminBadge; onRelo
     say(outcomeOf(r, `Removed the ${badge.label} badge.`, at, 'badges'));
     await onReload();
   };
-  const give = async (e: FormEvent) => {
+  const give = async (e: SubmitEvent) => {
     e.preventDefault();
     const name = player.trim();
     const r = await req.send(req.giveBadge(badge, name));
@@ -115,7 +115,7 @@ export default function BadgesPanel() {
     void load();
   }, []);
 
-  const add = async (e: FormEvent) => {
+  const add = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send<AdminBadge>(req.addBadge(form.label, form.description));
     setOutcome(r.ok ? succeeded(`Made the ${r.data.label} badge. Give it to players below.`, 'make badge') : refused(r.message, 'make badge'));

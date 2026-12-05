@@ -128,7 +128,7 @@ export function shownRounds(rounds: ViewRound[], view: BracketView, reach: numbe
 export function bracketGrid(rounds: BracketGroup[][], joined: boolean[]): { rows: number; columns: { span: number; items: BracketGroup[][] }[] } {
   const columns = rounds.map((groups, k) => {
     const pairs = joined[k] === true;
-    const items = pairs ? groups.flatMap((g, j) => (j % 2 === 0 ? [groups.slice(j, j + 2)] : [])) : groups.map((g) => [g]);
+    const items = pairs ? groups.flatMap((_, j) => (j % 2 === 0 ? [groups.slice(j, j + 2)] : [])) : groups.map((g) => [g]);
     return { span: 2 ** (pairs ? k + 1 : k), items };
   });
   return { rows: Math.max(0, ...columns.map((c) => c.span * c.items.length)), columns };

@@ -3840,43 +3840,6 @@ type CommunitySummaryGroup struct {
 	Short  string `json:"short"`
 }
 
-// ComparedPlayer defines model for ComparedPlayer.
-type ComparedPlayer struct {
-	// Country The player's country, ISO 3166-1 alpha-2, if known
-	Country *string `json:"country"`
-	Name    string  `json:"name"`
-
-	// Ratings One per model the player is rated in, in upstream's order
-	Ratings []ComparedRating `json:"ratings"`
-	Title   *TitleCode       `json:"title"`
-}
-
-// ComparedPlayers defines model for ComparedPlayers.
-type ComparedPlayers struct {
-	// Format Players per game. 0 is every format together
-	Format  Format           `json:"format"`
-	Players []ComparedPlayer `json:"players"`
-	RunId   int64            `json:"run_id"`
-}
-
-// ComparedRating defines model for ComparedRating.
-type ComparedRating struct {
-	CRating float64 `json:"c_rating"`
-
-	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
-	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
-	// (`glicko2_std`), the benchmark. The other models of upstream's site
-	// were retired in 2026-10 and are refused.
-	Model     Model   `json:"model"`
-	Opponents int     `json:"opponents"`
-	Rank      *int    `json:"rank"`
-	Rating    float64 `json:"rating"`
-	Rd        float64 `json:"rd"`
-
-	// WinRate Percent
-	WinRate float64 `json:"win_rate"`
-}
-
 // CountryRatings A country's rated players and their average Glicko-2 Standard rating, overall and by title
 type CountryRatings struct {
 	All     float64  `json:"all"`
@@ -7041,14 +7004,6 @@ type GetRatingPercentilesParams struct {
 // GetRatingPercentilesParamsBinWidth defines parameters for GetRatingPercentiles.
 type GetRatingPercentilesParamsBinWidth int
 
-// GetComparedPlayersParams defines parameters for GetComparedPlayers.
-type GetComparedPlayersParams struct {
-	Format *Format `form:"format,omitempty" json:"format,omitempty"`
-
-	// Search Names or country codes, comma-separated; a name matches anywhere, ignoring case
-	Search *string `form:"search,omitempty" json:"search,omitempty"`
-}
-
 // GetSeatAnalysisParams defines parameters for GetSeatAnalysis.
 type GetSeatAnalysisParams struct {
 	// Tier Skill tier of the table based on average Glicko-D rating when played; an unknown tier is refused
@@ -8042,9 +7997,6 @@ type ServerInterface interface {
 	// GetRatingPercentiles Where players stand among the leaderboard's players
 	// (GET /v1/runs/{run}/analysis/percentiles)
 	GetRatingPercentiles(w http.ResponseWriter, r *http.Request, run RunId, params GetRatingPercentilesParams)
-	// GetComparedPlayers Players across every model
-	// (GET /v1/runs/{run}/analysis/players)
-	GetComparedPlayers(w http.ResponseWriter, r *http.Request, run RunId, params GetComparedPlayersParams)
 	// GetSeatAnalysis Win rates and placement per seat by player count and skill tier
 	// (GET /v1/runs/{run}/analysis/seats)
 	GetSeatAnalysis(w http.ResponseWriter, r *http.Request, run RunId, params GetSeatAnalysisParams)
@@ -14139,61 +14091,6 @@ func (siw *ServerInterfaceWrapper) GetRatingPercentiles(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
-// GetComparedPlayers operation middleware
-func (siw *ServerInterfaceWrapper) GetComparedPlayers(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "run" -------------
-	var run RunId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetComparedPlayersParams
-
-	// ------------- Optional query parameter "format" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "search" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetComparedPlayers(w, r, run, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetSeatAnalysis operation middleware
 func (siw *ServerInterfaceWrapper) GetSeatAnalysis(w http.ResponseWriter, r *http.Request) {
 
@@ -15846,7 +15743,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/calibration", wrapper.GetCalibration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/distribution", wrapper.GetDistribution)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/agreement", wrapper.GetAgreement)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/players", wrapper.GetComparedPlayers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/activity", wrapper.GetActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/winchance", wrapper.GetWinChance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/seats", wrapper.GetSeatAnalysis)
@@ -30445,67 +30341,6 @@ func (response GetRatingPercentiles404JSONResponse) VisitGetRatingPercentilesRes
 	return err
 }
 
-type GetComparedPlayersRequestObject struct {
-	Run    RunId `json:"run"`
-	Params GetComparedPlayersParams
-}
-
-type GetComparedPlayersResponseObject interface {
-	VisitGetComparedPlayersResponse(w http.ResponseWriter) error
-}
-
-type GetComparedPlayers200ResponseHeaders struct {
-	CacheControl string
-}
-
-type GetComparedPlayers200JSONResponse struct {
-	Body    ComparedPlayers
-	Headers GetComparedPlayers200ResponseHeaders
-}
-
-func (response GetComparedPlayers200JSONResponse) VisitGetComparedPlayersResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetComparedPlayers400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response GetComparedPlayers400JSONResponse) VisitGetComparedPlayersResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetComparedPlayers404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response GetComparedPlayers404JSONResponse) VisitGetComparedPlayersResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetSeatAnalysisRequestObject struct {
 	Run    RunId `json:"run"`
 	Params GetSeatAnalysisParams
@@ -32733,9 +32568,6 @@ type StrictServerInterface interface {
 	// GetRatingPercentiles Where players stand among the leaderboard's players
 	// (GET /v1/runs/{run}/analysis/percentiles)
 	GetRatingPercentiles(ctx context.Context, request GetRatingPercentilesRequestObject) (GetRatingPercentilesResponseObject, error)
-	// GetComparedPlayers Players across every model
-	// (GET /v1/runs/{run}/analysis/players)
-	GetComparedPlayers(ctx context.Context, request GetComparedPlayersRequestObject) (GetComparedPlayersResponseObject, error)
 	// GetSeatAnalysis Win rates and placement per seat by player count and skill tier
 	// (GET /v1/runs/{run}/analysis/seats)
 	GetSeatAnalysis(ctx context.Context, request GetSeatAnalysisRequestObject) (GetSeatAnalysisResponseObject, error)
@@ -38508,33 +38340,6 @@ func (sh *strictHandler) GetRatingPercentiles(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRatingPercentilesResponseObject); ok {
 		if err := validResponse.VisitGetRatingPercentilesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetComparedPlayers operation middleware
-func (sh *strictHandler) GetComparedPlayers(w http.ResponseWriter, r *http.Request, run RunId, params GetComparedPlayersParams) {
-	var request GetComparedPlayersRequestObject
-
-	request.Run = run
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetComparedPlayers(ctx, request.(GetComparedPlayersRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetComparedPlayers")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetComparedPlayersResponseObject); ok {
-		if err := validResponse.VisitGetComparedPlayersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
