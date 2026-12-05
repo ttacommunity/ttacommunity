@@ -187,6 +187,36 @@ func TestTheSiteGivesEachKnockoutMatchItsBracketPlace(t *testing.T) {
 	wantJSON(t, rec.Body.Bytes(), "rounds.1.matches.1.slot", `0`)
 }
 
+func TestTheSitePlacesEveryEntrantOnceTheKnockoutBegins(t *testing.T) {
+	at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	entrants := []store.BlitzEntrant{{ID: 7, Name: "Ann", Zone: "UTC", Status: "active"}, {ID: 8, Name: "Bob", Zone: "UTC", Status: "active"}, {ID: 9, Name: "Cy", Zone: "UTC", Status: "active"}}
+	swiss := store.BlitzRound{ID: 101, Number: 1, Kind: "swiss", Method: "timezone", PublishedAt: &at, Matches: []store.BlitzMatch{{ID: 1, A: 7, B: new(int64(8)), Result: "a"}, {ID: 2, A: 9}}}
+	final := store.BlitzRound{ID: 102, Number: 2, Kind: "knockout", PublishedAt: &at, Matches: []store.BlitzMatch{{ID: 3, A: 7, B: new(int64(9)), Slot: new(0), SeedA: new(1), SeedB: new(2)}}}
+	tests := []struct {
+		name   string
+		rounds []store.BlitzRound
+		want   string
+	}{
+		{"none before the knockout", []store.BlitzRound{swiss}, `[]`},
+		{"the finalists sharing 1st to 2nd, the rest by the Swiss standings", []store.BlitzRound{swiss, final},
+			`[{"name": "Ann", "seed": 1, "place_from": 1, "place_to": 2, "playing": true}, {"name": "Cy", "seed": 2, "place_from": 1, "place_to": 2, "playing": true}, {"name": "Bob", "seed": null, "place_from": 3, "place_to": 3, "playing": false}]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ed := store.BlitzEdition{
+				BlitzEditionRow: store.BlitzEditionRow{Slug: "us_open", Name: "US Open", Edition: "2026", Format: store.BlitzFormat{SwissRounds: 1, KnockoutSize: 2}, Points: blitz.FIDEScoring, Entrants: 3, Round: new(len(tt.rounds))},
+				Entrants:        entrants,
+				Rounds:          tt.rounds,
+			}
+			rec, _ := serve(t, &fakeRatings{run: store.PublishedRun{ID: 7}, blitzEdition: &ed}, "/v1/blitz/us_open/2026")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET /v1/blitz/us_open/2026 = %d %s", rec.Code, rec.Body)
+			}
+			wantJSON(t, rec.Body.Bytes(), "placings", tt.want)
+		})
+	}
+}
+
 func TestTheSiteStandingsTellAForfeitFromAGame(t *testing.T) {
 	tests := []struct {
 		name string

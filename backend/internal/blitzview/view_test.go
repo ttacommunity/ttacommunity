@@ -254,3 +254,56 @@ func TestThreadsByMatchKeysEachGameByItsMatch(t *testing.T) {
 		t.Errorf("ThreadsByMatch of a round not there = %+v, want none", games)
 	}
 }
+
+// seeded is knockout match a v b with their seeds sa and sb, and the result.
+func seeded(a, b int64, sa, sb int, result string) store.BlitzMatch {
+	m := match(a, b, result)
+	m.SeedA, m.SeedB = &sa, &sb
+	return m
+}
+
+func TestPlacings(t *testing.T) {
+	swiss := []store.BlitzRound{
+		round(1, "swiss", false, match(1, 2, "a"), match(3, 4, "a")),
+		round(2, "swiss", false, match(1, 3, "a"), match(4, 2, "a")),
+	}
+	semis := func(r1, r2 string) store.BlitzRound {
+		return round(3, "knockout", false, seeded(1, 4, 1, 4, r1), seeded(3, 2, 2, 3, r2))
+	}
+	thirdOn := func(ed store.BlitzEdition) store.BlitzEdition { ed.Format.ThirdPlace = true; return ed }
+	p := func(id int64, from, to int, playing bool) Placing {
+		return Placing{ID: id, PlaceFrom: from, PlaceTo: to, Playing: playing}
+	}
+	tests := []struct {
+		name string
+		ed   store.BlitzEdition
+		want []Placing
+	}{
+		{"no knockout", edition(2, 0, swiss...), nil},
+		{"the knockout not begun", edition(2, 4, swiss...), nil},
+		{"the knockout's first round a draft", edition(2, 4, append(swiss, round(3, "knockout", true, seeded(1, 4, 1, 4, "")))...), nil},
+		{"the semi-finals under way, one decided: its loser out at 3rd to 4th, the rest by seed", edition(2, 4, append(swiss, semis("a", ""))...),
+			[]Placing{p(1, 1, 2, true), p(3, 1, 4, true), p(2, 1, 4, true), p(4, 3, 4, false)}},
+		{"the final under way, no third-place match: the semi-finals' losers share 3rd to 4th", edition(2, 4, append(swiss, semis("a", "b"), round(4, "knockout", false, seeded(1, 2, 1, 3, "")))...),
+			[]Placing{p(1, 1, 2, true), p(2, 1, 2, true), p(3, 3, 4, false), p(4, 3, 4, false)}},
+		{"the semi-finals decided, a third-place match to come: its players still playing", thirdOn(edition(2, 4, append(swiss, semis("a", "b"))...)),
+			[]Placing{p(1, 1, 2, true), p(2, 1, 2, true), p(3, 3, 4, true), p(4, 3, 4, true)}},
+		{"everything decided: one place each", thirdOn(edition(2, 4, append(swiss, semis("a", "b"), round(4, "knockout", false, seeded(1, 2, 1, 3, "b"), func() store.BlitzMatch { m := seeded(4, 3, 4, 2, "b"); m.ThirdPlace = true; return m }()))...)),
+			[]Placing{p(2, 1, 1, false), p(1, 2, 2, false), p(3, 3, 3, false), p(4, 4, 4, false)}},
+		{"a knockout of two: the rest placed by the Swiss standings at once", edition(2, 2, append(swiss, round(3, "knockout", false, seeded(1, 3, 1, 2, "")))...),
+			[]Placing{p(1, 1, 2, true), p(3, 1, 2, true), p(4, 3, 3, false), p(2, 4, 4, false)}},
+		{"a double loss by ruling: both out", edition(2, 4, append(swiss, semis("double_loss", ""))...),
+			[]Placing{p(3, 1, 4, true), p(2, 1, 4, true), p(1, 3, 4, false), p(4, 3, 4, false)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Placings(tt.ed)
+			for i := range got {
+				got[i].Seed = nil
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Placings = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}

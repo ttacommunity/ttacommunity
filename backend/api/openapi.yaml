@@ -9231,8 +9231,13 @@ components:
     BlitzEdition:
       description: A blitz edition for the site, with the entrants still in, the published rounds and the standings
       type: object
-      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, standings, champion, results_updated_at, bracket, sign_ups]
+      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, standings, placings, champion, results_updated_at, bracket, sign_ups]
       properties:
+        placings:
+          description: Once the knockout's first round is published, every entrant by place (empty before, or without a knockout); a knockout player still in shares the places their round decides, and those who did not qualify keep their Swiss places below
+          type: array
+          items:
+            $ref: "#/components/schemas/BlitzPlacing"
         sign_ups:
           $ref: "#/components/schemas/SignUps"
         bracket:
@@ -9325,6 +9330,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BlitzPublicMatch"
+    BlitzPlacing:
+      description: An entrant's place, shared from place_from to place_to while undecided or tied
+      type: object
+      required: [name, seed, place_from, place_to, playing]
+      properties:
+        name:
+          type: string
+        seed:
+          description: Their knockout seed; null for an entrant who did not qualify
+          type: integer
+          nullable: true
+        place_from:
+          type: integer
+        place_to:
+          type: integer
+        playing:
+          description: Whether they still have a knockout match to play for their place
+          type: boolean
     BlitzPublicMatch:
       description: Who plays whom and how it ended; b is null for the bye
       type: object

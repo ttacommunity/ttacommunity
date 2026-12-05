@@ -170,6 +170,10 @@ func (s *server) GetBlitzEdition(ctx context.Context, req GetBlitzEditionRequest
 	for _, e := range ed.Entrants {
 		named[e.ID] = e
 	}
+	body.Placings = []BlitzPlacing{}
+	for _, p := range blitzview.Placings(ed) {
+		body.Placings = append(body.Placings, BlitzPlacing{Name: named[p.ID].Name, Seed: p.Seed, PlaceFrom: p.PlaceFrom, PlaceTo: p.PlaceTo, Playing: p.Playing})
+	}
 	rating := func(e store.BlitzEntrant) *float64 {
 		if r, ok := rated[e.Player]; ok {
 			return &r.Rating
