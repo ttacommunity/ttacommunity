@@ -3,13 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { blitzEdition, blitzEditions, revalidating, type BlitzEdition, type BlitzEditions } from '@ttac/shared/ratings';
 import { viewerZone } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
-import { EDITION_COLUMNS, ENTRANT_COLUMNS, TIE_BREAKS, UNPLAYED_NOTE, editionHref, editionParams, formatLabel, lastTieBreak, reachedLabel, roundLine, scoringLine, startLabel, zoneLabel } from '@ttac/shared/blitz';
+import { EDITION_COLUMNS, ENTRANT_COLUMNS, TIE_BREAKS, UNPLAYED_NOTE, editionHref, editionParams, formatLabel, lastTieBreak, reachedLabel, roundLine, scoringLine, seededName, startLabel, zoneLabel } from '@ttac/shared/blitz';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { nextSort, type Sort } from '@ttac/shared/sort';
 import Sheet from '@ttac/shared/Sheet';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab } from '@ttac/shared/tabs';
-import { BLITZ_GAME_COLUMNS, asksToSignIn, blitzGames, knockoutRule, editionViews, notPlaying, pairingNotes, ratingText, resultsUpdated, roundOptions, splitRounds, type BlitzGamesFilter, type EditionView } from '../lib/blitz';
+import { BLITZ_GAME_COLUMNS, asksToSignIn, blitzGames, knockoutRule, editionViews, notPlaying, openingView, placeLabel, placingNote, standingsTitle, pairingNotes, ratingText, resultsUpdated, roundOptions, splitRounds, type BlitzGamesFilter, type EditionView } from '../lib/blitz';
 import BlitzReport from './BlitzReport';
 import { yourRow, type MyBlitz } from '../lib/blitz-report';
 import { TTA_DISCORD } from '../lib/links';
@@ -147,8 +147,10 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
   const latest = ed.rounds.length === 0 ? null : Math.max(...ed.rounds.map((r) => r.number));
   const countryOf = new Map(ed.standings.map((s) => [s.name, s.country]));
   const views = editionViews(ed.rounds);
+  const swissTitle = standingsTitle(ed.format, knockout.length > 0);
   const panels: Record<EditionView, { label: string; panel: ReactNode }> = {
-    standings: { label: 'Standings', panel: <StandingsPanel standings={ed.standings} scoring={scoringLine(ed.points, ed.fide_points)} fixedBy={ed.ranks_fixed_by} onHow={(e) => setHowPaired({ opener: e.currentTarget, at: 'ties' })} /> },
+    placings: { label: 'Placings', panel: <PlacingsPanel placings={ed.placings} countryOf={countryOf} dropped={new Set(ed.standings.filter((s) => s.status === 'dropped').map((s) => s.name))} /> },
+    standings: { label: swissTitle.label, panel: <StandingsPanel title={swissTitle} standings={ed.standings} scoring={scoringLine(ed.points, ed.fide_points)} fixedBy={ed.ranks_fixed_by} onHow={(e) => setHowPaired({ opener: e.currentTarget, at: 'ties' })} /> },
     pairings: { label: 'Pairings', panel: <PairingsPanel ed={ed} rounds={newest} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} signIn={asksToSignIn(mine, ed.champion)} /> },
     players: { label: 'Players', panel: <PlayersPanel entrants={ed.entrants} start={startLabel(ed.ranks_fixed_by)} /> },
   };
@@ -191,7 +193,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
             <p className="blitz-intro">
               The top {ed.format.knockout_size} after the Swiss rounds, seeded by the standings: the best seed meets the worst,
               and the winners of neighbouring matches meet next, through to the final. {knockoutRule(knockout)} Its games are under
-              Pairings, with the Swiss rounds.
+              Pairings, with the Swiss rounds, and where everyone finished under Placings.
             </p>
             {ed.bracket && (
               <p className="blitz-intro">
@@ -200,8 +202,8 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
             )}
           </Panel>
         )}
-          <Panel label="Standings, pairings and players">
-            <SubTabs label="Show" tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash)} onChoose={setHash} />
+          <Panel label="Placings, pairings, standings and players">
+            <SubTabs label="Show" tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
           </Panel>
       </Panels>
     </>
@@ -252,12 +254,51 @@ function HowPairedDialog({ ed, opener, at, onClose }: { ed: BlitzEdition; opener
   );
 }
 
+/** PlacingsPanel lists every entrant by place once the knockout has begun: shared places as a range, knockout players with their seeds, and a note under those still playing for their place or dropped. */
+function PlacingsPanel({ placings, countryOf, dropped }: { placings: BlitzEdition['placings']; countryOf: Map<string, string | null>; dropped: Set<string> }) {
+  return (
+    <section aria-labelledby="blitz-placings">
+      <PanelHeader id="blitz-placings" title="Placings" />
+      <ScrollTable label="Placings">
+        <table className="leaderboard-table blitz-table">
+          <caption>Where everyone finished: the knockout decides its places, the Swiss standings the rest</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="num">
+                Place
+              </th>
+              <th scope="col">Player</th>
+            </tr>
+          </thead>
+          <tbody>
+            {placings.map((p) => {
+              const note = placingNote(p, dropped.has(p.name));
+              return (
+                <tr key={p.name}>
+                  <td className="num">{placeLabel(p.place_from, p.place_to)}</td>
+                  <th scope="row">
+                    <span className="blitz-flag">
+                      <Flag country={countryOf.get(p.name) ?? null} />
+                    </span>
+                    {seededName(p.name, p.seed)}
+                    {note !== '' && <span className="blitz-note">{note}</span>}
+                  </th>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </ScrollTable>
+    </section>
+  );
+}
+
 /** StandingsPanel shows the standings by rank, with how the edition scores, a marker before the ranks the lot or the seed ordered (fixedBy: what fixed the starting ranks, null before round 1), the starting ranks once fixed, the tie-breaks on request, and a button to how ties are broken (onHow). */
-function StandingsPanel({ standings, scoring, fixedBy, onHow }: { standings: BlitzStanding[]; scoring: string; fixedBy: 'rating' | 'lot' | null; onHow: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
+function StandingsPanel({ title, standings, scoring, fixedBy, onHow }: { title: { label: string; caption: string }; standings: BlitzStanding[]; scoring: string; fixedBy: 'rating' | 'lot' | null; onHow: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
   const [tieBreaks, setTieBreaks] = useState(false);
   return (
     <section aria-labelledby="blitz-standings">
-      <PanelHeader id="blitz-standings" title="Swiss standings" />
+      <PanelHeader id="blitz-standings" title={title.label} />
       <div className="blitz-table-bar">
         <span className="blitz-scoring">{scoring}</span>
         <span className="blitz-table-controls">
@@ -271,7 +312,7 @@ function StandingsPanel({ standings, scoring, fixedBy, onHow }: { standings: Bli
       </div>
       <ScrollTable label="Standings">
         <table className="leaderboard-table blitz-table blitz-standings">
-          <caption>The standings of the Swiss rounds, after the results recorded so far</caption>
+          <caption>{title.caption}</caption>
           <BlitzStandingsTable
             standings={standings}
             fixedBy={fixedBy}

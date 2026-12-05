@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '@ttac/shared/api';
-import { asksToSignIn, blitzGames, knockoutRule, editionViews, notPlaying, pairingNotes, ratingText, resultsUpdated, roundOptions, splitRounds } from './blitz';
+import { asksToSignIn, blitzGames, knockoutRule, editionViews, openingView, placeLabel, placingNote, standingsTitle, notPlaying, pairingNotes, ratingText, resultsUpdated, roundOptions, splitRounds } from './blitz';
 import { methodText, roundLine } from '@ttac/shared/blitz';
 
 describe('splitRounds', () => {
@@ -31,9 +31,50 @@ describe('editionViews', () => {
   it.each([
     ['nothing published: the players only', [], ['players']],
     ['a Swiss round published: the standings first, then the pairings and the players', [{ kind: 'swiss' }], ['standings', 'pairings', 'players']],
-    ['the knockout begun: the same three', [{ kind: 'swiss' }, { kind: 'knockout' }], ['standings', 'pairings', 'players']],
+    ['the knockout begun: the placings first, then the same three', [{ kind: 'swiss' }, { kind: 'knockout' }], ['placings', 'pairings', 'standings', 'players']],
   ] as const)('offers %s', (_name, rounds, want) => {
     expect(editionViews(rounds)).toEqual(want);
+  });
+});
+
+describe('openingView', () => {
+  it.each([
+    ['nothing published: the players', [], null, 'players'],
+    ['the Swiss rounds under way: the standings', [{ kind: 'swiss' }], null, 'standings'],
+    ['the knockout under way: the pairings, on its current round', [{ kind: 'swiss' }, { kind: 'knockout' }], null, 'pairings'],
+    ['the edition finished: the placings', [{ kind: 'swiss' }, { kind: 'knockout' }], 'Ann', 'placings'],
+  ] as const)('opens on %s', (_name, rounds, champion, want) => {
+    expect(openingView(rounds, champion)).toBe(want);
+  });
+});
+
+describe('standingsTitle', () => {
+  const top4 = { swiss_rounds: 6, knockout_size: 4, third_place: false };
+  it.each([
+    ['a Swiss-only edition', { ...top4, knockout_size: 0 }, false, { label: 'Standings', caption: 'The standings after the results recorded so far' }],
+    ['the Swiss rounds before a knockout', top4, false, { label: 'Swiss standings', caption: 'The Swiss standings after the results recorded so far: the top 4 go through to the knockout' }],
+    ['the Swiss rounds once the knockout has begun', top4, true, { label: 'Swiss standings', caption: 'Final Swiss standings, after 6 rounds' }],
+  ] as const)('names %s', (_name, format, begun, want) => {
+    expect(standingsTitle(format, begun)).toEqual(want);
+  });
+});
+
+describe('placingNote', () => {
+  it.each([
+    ['still playing for a place', true, false, 'still playing'],
+    ['dropped out', false, true, 'dropped'],
+    ['placed', false, false, ''],
+  ] as const)('notes a player %s', (_name, playing, dropped, want) => {
+    expect(placingNote({ playing }, dropped)).toBe(want);
+  });
+});
+
+describe('placeLabel', () => {
+  it.each([
+    ['one place', 1, 1, '1'],
+    ['a shared range', 3, 4, '3–4'],
+  ] as const)('writes %s', (_name, from, to, want) => {
+    expect(placeLabel(from, to)).toBe(want);
   });
 });
 

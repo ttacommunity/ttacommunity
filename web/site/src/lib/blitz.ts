@@ -26,11 +26,37 @@ export function splitRounds<R extends { number: number; kind: 'swiss' | 'knockou
 }
 
 /** An edition page's tabs. */
-export type EditionView = 'standings' | 'pairings' | 'players';
+export type EditionView = 'placings' | 'standings' | 'pairings' | 'players';
 
-/** editionViews lists an edition page's tabs in order: the standings and the pairings once a Swiss round is published, and always the players. */
+/** editionViews lists an edition page's tabs in order: the placings once the knockout has begun, the standings and the pairings once a Swiss round is published, and always the players. */
 export function editionViews(rounds: readonly { kind: 'swiss' | 'knockout' }[]): EditionView[] {
+  if (rounds.some((r) => r.kind === 'knockout')) return ['placings', 'pairings', 'standings', 'players'];
   return rounds.some((r) => r.kind === 'swiss') ? ['standings', 'pairings', 'players'] : ['players'];
+}
+
+/** openingView is the tab an edition page opens on when none is chosen: the placings once it has a champion, the pairings (on the current round) while the knockout runs, else the first tab. */
+export function openingView(rounds: readonly { kind: 'swiss' | 'knockout' }[], champion: string | null): EditionView {
+  if (champion !== null) return 'placings';
+  if (rounds.some((r) => r.kind === 'knockout')) return 'pairings';
+  return editionViews(rounds)[0];
+}
+
+/** standingsTitle names the standings tab and captions its table: the Swiss standings where a knockout follows, final once it has begun. */
+export function standingsTitle(format: BlitzFormat, knockoutBegun: boolean): { label: string; caption: string } {
+  if (format.knockout_size === 0) return { label: 'Standings', caption: 'The standings after the results recorded so far' };
+  if (knockoutBegun) return { label: 'Swiss standings', caption: `Final Swiss standings, after ${format.swiss_rounds} rounds` };
+  return { label: 'Swiss standings', caption: `The Swiss standings after the results recorded so far: the top ${format.knockout_size} go through to the knockout` };
+}
+
+/** placingNote says what a placing's row notes under the name: 'still playing' for a place, 'dropped' for a player who left the edition, else ''. */
+export function placingNote(p: { playing: boolean }, dropped: boolean): string {
+  if (p.playing) return 'still playing';
+  return dropped ? 'dropped' : '';
+}
+
+/** placeLabel writes a place, or a range of places shared: "1", "3–4". */
+export function placeLabel(from: number, to: number): string {
+  return from === to ? String(from) : `${from}–${to}`;
 }
 
 /** BlitzGamesFilter narrows an edition's games: one round (null for every round), one player ('' for all), only those with a replay code, and the page. */
