@@ -111,13 +111,20 @@ describe('formatLabel', () => {
 });
 
 describe('matchTitle', () => {
-  const format = { swiss_rounds: 6, knockout_size: 4, third_place: true };
+  const top4 = { swiss_rounds: 6, knockout_size: 4, third_place: true };
+  const top8 = { swiss_rounds: 6, knockout_size: 8, third_place: false };
+  const top16 = { swiss_rounds: 6, knockout_size: 16, third_place: false };
   it.each([
-    ['a Swiss match', 3, false, 'Round 3'],
-    ['the final', 8, false, 'Round 8 · Final'],
-    ['the third-place match', 8, true, 'Round 8 · Third-place match'],
-  ])('names %s', (_, round, thirdPlace, want) => {
-    expect(matchTitle(round, format, { third_place: thirdPlace })).toBe(want);
+    ['a Swiss match', top4, 3, null, false, 'Round 3'],
+    ['the first semi-final', top4, 7, 0, false, 'Round 7 · Semi-final 1'],
+    ['the second semi-final', top4, 7, 1, false, 'Round 7 · Semi-final 2'],
+    ['the final', top4, 8, 0, false, 'Round 8 · Final'],
+    ['the third-place match', top4, 8, 1, true, 'Round 8 · Third-place match'],
+    ['the fourth quarter-final', top8, 7, 3, false, 'Round 7 · Quarter-final 4'],
+    ['a match in the round of 16', top16, 7, 2, false, 'Round 7 · Round of 16, match 3'],
+    ['a knockout match without its place', top4, 7, null, false, 'Round 7 · Semi-finals'],
+  ] as const)('names %s', (_, format, round, slot, thirdPlace, want) => {
+    expect(matchTitle(round, format, { slot, third_place: thirdPlace })).toBe(want);
   });
 });
 

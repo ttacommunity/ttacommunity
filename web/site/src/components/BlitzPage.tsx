@@ -352,6 +352,7 @@ function KnockoutGames({ rounds, format, you, reports }: { rounds: BlitzRound[];
     <GamesTable
       caption="The knockout's games, first round to final"
       context="Round"
+      where="Game"
       rows={games.rows}
       empty="No knockout games yet."
       sort={sort}
@@ -396,7 +397,7 @@ function PairingsPanel({ ed, swiss, you, reports, signIn }: { ed: BlitzEdition; 
         <a href={TTA_DISCORD}>TTA Discord</a>. Dates are on your clocks ({zone}). Click a
         code to copy it. A recorded game is on the <a href={catalogueHref(ed.tournament)}>tournament&apos;s page</a> too.
       </p>
-      <GamesTable caption="The games these filters keep, latest round first" context="Round" rows={games.rows} empty="No games match these filters." sort={sort} onSort={sortBy} />
+      <GamesTable caption="The games these filters keep, latest round first" context="Round" where="Match" rows={games.rows} empty="No games match these filters." sort={sort} onSort={sortBy} />
       <NewerOlder page={games.page} pages={games.pages} onPage={(page) => narrow({ page })} />
       {notPlaying(swiss, filter.round, ed.format).map((r) => (
         <p key={r.round} className="blitz-intro">

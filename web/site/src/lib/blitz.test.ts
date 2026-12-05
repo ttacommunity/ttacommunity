@@ -44,7 +44,7 @@ const format = { swiss_rounds: 8, knockout_size: 8, third_place: false };
 type Played = Match['games'][number]['game'];
 /** match is a one-game match; a game given becomes its game 1, its result the match's. */
 const match = (a: string, b: string | null, { game, ...extra }: Partial<Match> & { game?: Played } = {}): Match => ({
-  a, a_rating: null, a_seed: null, b, b_rating: null, b_seed: null, third_place: false, result: null, ruled: false, best_of: 1,
+  a, a_rating: null, a_seed: null, b, b_rating: null, b_seed: null, slot: null, third_place: false, result: null, ruled: false, best_of: 1,
   games: game === undefined ? [] : [{ number: 1, result: extra.result === 'b' ? 'b' : 'a', game }],
   ...extra,
 });
@@ -86,23 +86,37 @@ describe('blitzGames of a best of 3', () => {
   const bestOf = (games: ReturnType<typeof g>[], result: 'a' | 'b' | null) => [
     { ...round(4, [match('Ann', 'Cy', { a_seed: 1, b_seed: 8, best_of: 3, result, games })]), kind: 'knockout' as const, best_of: 3 },
   ];
-  it('gives each game a row, tagged with its game, and the last the score once decided', () => {
+  it('gives each game a row, numbered within the match and tagged with the match score after it', () => {
     const rows = blitzGames(bestOf([g(1, 'a'), g(2, 'b'), g(3, 'a')], 'a'), format, all, 'UTC').rows;
     expect(rows.map((r) => [r.key, r.where, r.tag, r.code])).toEqual([
-      ['4-1-1', 'Game 1', 'Best of 3, game 1', 'BO3-1'],
-      ['4-1-2', 'Game 1', 'Best of 3, game 2', 'BO3-2'],
-      ['4-1-3', 'Game 1', 'Best of 3, game 3: Ann 2, Cy 1', 'BO3-3'],
+      ['4-1-1', 'Game 1', 'Best of 3: Ann leads 1–0', 'BO3-1'],
+      ['4-1-2', 'Game 2', 'Best of 3: level 1–1', 'BO3-2'],
+      ['4-1-3', 'Game 3', 'Best of 3: Ann wins 2–1', 'BO3-3'],
     ]);
   });
-  it('tags an undecided best of 3 with its games so far', () => {
-    expect(blitzGames(bestOf([g(1, 'draw')], null), format, all, 'UTC').rows.map((r) => r.tag)).toEqual(['Best of 3, game 1']);
+  it.each([
+    ['in two games', [g(1, 'b'), g(2, 'b')], 'b', false, 'Best of 3: Cy wins 2–0'],
+    ['level after three, by the higher seed', [g(1, 'draw'), g(2, 'a'), g(3, 'b')], 'a', false, 'Best of 3: level 1½–1½, Ann through as the higher seed'],
+    ['by ruling', [g(1, 'a')], 'b', true, 'Best of 3: Ann leads 1–0, Cy won by ruling'],
+  ] as const)("tags a decided best of 3's last game with how it was won, %s", (_name, games, result, ruled, want) => {
+    const decided = [{ ...bestOf([...games], result)[0], matches: [{ ...bestOf([...games], result)[0].matches[0], ruled }] }];
+    expect(blitzGames(decided, format, all, 'UTC').rows.at(-1)?.tag).toBe(want);
+  });
+  it('tags an undecided best of 3 with the score so far', () => {
+    expect(blitzGames(bestOf([g(1, 'draw')], null), format, all, 'UTC').rows.map((r) => r.tag)).toEqual(['Best of 3: level ½–½']);
   });
   it('names who reported each game', () => {
     const reports = [{ round: 4, game: 2, a: 'Ann', reported_by: 'Cy', confirmed: true }];
     expect(blitzGames(bestOf([g(1, 'a'), g(2, 'b')], null), format, all, 'UTC', null, null, reports).rows.map((r) => r.tag)).toEqual([
-      'Best of 3, game 1',
-      'Best of 3, game 2 · Reported by Cy, confirmed',
+      'Best of 3: Ann leads 1–0',
+      'Best of 3: level 1–1 · Reported by Cy, confirmed',
     ]);
+  });
+  it('sorts knockout games by their number in the match, then by round', () => {
+    const semi = (a: string, b: string, slot: number) => match(a, b, { slot, result: 'a', game: played(`SF-${slot}`, '2026-10-09T20:00:00Z') });
+    const semis = { ...round(3, [semi('Ann', 'Di', 0), semi('Bo', 'Cy', 1)]), kind: 'knockout' as const };
+    const final = bestOf([g(1, 'a'), g(2, 'a')], 'a');
+    expect(blitzGames([semis, ...final], format, all, 'UTC', null, { col: 'game', desc: false }).rows.map((r) => r.key)).toEqual(['3-1', '3-2', '4-1-1', '4-1-2']);
   });
   it('lists one row for a best of 3 not yet played', () => {
     expect(blitzGames(bestOf([], null), format, all, 'UTC').rows.map((r) => [r.key, r.tag])).toEqual([['4-1', 'To be played']]);
@@ -110,12 +124,12 @@ describe('blitzGames of a best of 3', () => {
 });
 
 describe('blitzGames', () => {
-  it('turns a played match into a row: its date in the zone, round, game number, rated players linked with their ratings and turns, the scores, how it ended and the code', () => {
+  it('turns a played match into a row: its date in the zone, round, match number, rated players linked with their ratings and turns, the scores, how it ended and the code', () => {
     expect(blitzGames(rounds, format, all, 'Australia/Sydney').rows[0]).toEqual({
       key: '2-1',
       date: '2026-10-15',
       context: 'Round 2',
-      where: 'Game 1',
+      where: 'Match 1',
       tag: '',
       unplayed: false,
       seats: [
@@ -176,8 +190,16 @@ describe('blitzGames', () => {
   });
   it('names the third-place match by its stage, beside the final', () => {
     const top4 = { swiss_rounds: 8, knockout_size: 4, third_place: true };
-    const final = { number: 10, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Ann', 'Cy'), match('Bob', 'Dee', { third_place: true })], skipped: [], best_of: 1 };
+    const final = { number: 10, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Ann', 'Cy', { slot: 0 }), match('Bob', 'Dee', { slot: 1, third_place: true })], skipped: [], best_of: 1 };
     expect(blitzGames([final], top4, all, 'UTC').rows.map((r) => r.context)).toEqual(['Round 10 · Final', 'Round 10 · Third-place match']);
+  });
+  it('names a knockout match by its place in the bracket, its one game as game 1', () => {
+    const top4 = { swiss_rounds: 8, knockout_size: 4, third_place: false };
+    const semis = { number: 9, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Bob', 'Cy', { slot: 1 }), match('Ann', 'Dee', { slot: 0 })], skipped: [], best_of: 1 };
+    expect(blitzGames([semis], top4, all, 'UTC').rows.map((r) => [r.context, r.where])).toEqual([
+      ['Round 9 · Semi-final 2', 'Game 1'],
+      ['Round 9 · Semi-final 1', 'Game 1'],
+    ]);
   });
   it('names knockout players with their seeds', () => {
     const final = { number: 9, kind: 'knockout' as const, method: null, pairing_order: null, published_at: '2026-12-01T12:00:00Z', matches: [match('Ann', 'Cy', { a_seed: 1, b_seed: 2 })], skipped: [], best_of: 1 };

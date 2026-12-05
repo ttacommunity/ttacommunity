@@ -267,9 +267,14 @@ export function roundTitle(round: number, f: BlitzFormat): string {
   return stage === null ? `Round ${round}` : `Round ${round} · ${stage}`;
 }
 
-/** matchTitle names the round a match is in, as roundTitle does, the third-place match by its own stage: "Round 8 · Third-place match". */
-export function matchTitle(round: number, f: BlitzFormat, m: { third_place: boolean }): string {
-  return m.third_place ? `Round ${round} · Third-place match` : roundTitle(round, f);
+/** matchTitle names a match by its round and, in the knockout, by its place in the bracket (slot, from 0): "Round 3", "Round 7 · Semi-final 2", "Round 7 · Round of 16, match 3", "Round 8 · Third-place match"; a knockout match without a place by its round's stage. */
+export function matchTitle(round: number, f: BlitzFormat, m: { slot: number | null; third_place: boolean }): string {
+  if (m.third_place) return `Round ${round} · Third-place match`;
+  const stage = knockoutStage(round, f);
+  if (stage === null || stage === 'Final' || m.slot === null) return roundTitle(round, f);
+  const n = m.slot + 1;
+  const single = { 'Semi-finals': 'Semi-final', 'Quarter-finals': 'Quarter-final' }[stage];
+  return single === undefined ? `Round ${round} · ${stage}, match ${n}` : `Round ${round} · ${single} ${n}`;
 }
 
 /** seededName writes a knockout player with their seed, as "(1) Ann", or the name alone without one. */

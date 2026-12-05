@@ -11,10 +11,11 @@ import './GamesTable.css';
 import CopyCode from '@ttac/shared/CopyCode';
 import ScrollTable from './ScrollTable';
 
-/** GamesTable shows rows under a caption, context naming their second column (Season, Round). waiting, when given, stands in for the rows while they load; empty is said when there are none. With onSort, its headers sort by their column (the caller orders the rows by sort). */
+/** GamesTable shows rows under a caption, context naming their second column (Season, Round) and where their third (Game, Match). waiting, when given, stands in for the rows while they load; empty is said when there are none. With onSort, its headers sort by their column (the caller orders the rows by sort). */
 export default function GamesTable({
   caption,
   context,
+  where,
   rows,
   waiting,
   empty,
@@ -23,6 +24,7 @@ export default function GamesTable({
 }: {
   caption: string;
   context: string;
+  where: string;
   rows: GameRow[];
   waiting?: ReactNode;
   empty: string;
@@ -45,7 +47,7 @@ export default function GamesTable({
           <tr>
             {head('date', 'Date', 'center')}
             {head('context', context)}
-            {head('game', 'Game')}
+            {head('game', where)}
             {head('players', <>Players &amp; scores</>)}
             {head('code', 'Replay code')}
           </tr>

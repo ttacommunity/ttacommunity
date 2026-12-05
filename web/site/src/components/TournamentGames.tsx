@@ -98,6 +98,7 @@ export default function TournamentGames({
       <GamesTable
         caption="The games these filters keep, newest first"
         context={seasonWord}
+        where="Game"
         rows={data?.games.map((g) => catalogueGameRow(g, seasonWord, linked.game)) ?? []}
         waiting={data === null ? <Waiting load={load} what="the games" form="row" colSpan={5} /> : undefined}
         empty="No games match these filters."
