@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dataTabFrom, dataTabs, flaggedReports, groupsFor, panelsFor, siteUrlFor, tabCounts, tabFrom, tabsFor, TABS } from './admin-tabs';
+import { dataTabFrom, dataTabs, flaggedReports, groupsFor, panelsFor, signOutHref, siteUrlFor, tabCounts, tabFrom, tabsFor, TABS } from './admin-tabs';
 
 describe('admin tabs', () => {
   it.each([
@@ -101,6 +101,16 @@ describe('admin tabs', () => {
     ['empty or unknown', '', 'https://ttacommunity.org'],
   ] as const)('resolves site URL for %s: %s -> %s', (_name, host, want) => {
     expect(siteUrlFor(host)).toBe(want);
+  });
+
+  it.each([
+    ['production admin', 'admin.ttacommunity.org', '/cdn-cgi/access/logout'],
+    ['dev admin', 'dev.admin.ttacommunity.org', '/cdn-cgi/access/logout'],
+    ['local dev IP, no Access', '127.0.0.1', null],
+    ['localhost, no Access', 'localhost', null],
+    ['before the browser knows the host', '', null],
+  ] as const)('offers a sign-out on %s', (_name, host, want) => {
+    expect(signOutHref(host)).toBe(want);
   });
 
   it.each([

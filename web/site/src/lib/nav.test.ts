@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breadcrumb, placeOf, sections } from './nav';
+import { breadcrumb, devSignOutHref, placeOf, sections } from './nav';
 
 describe('sections', () => {
   it('lists Home, then the sections with pages', () => {
@@ -73,5 +73,16 @@ describe('breadcrumb', () => {
     ['a page in no section', '/account/'],
   ])('is empty on %s', (_name, path) => {
     expect(breadcrumb(path)).toEqual([]);
+  });
+});
+
+describe('devSignOutHref', () => {
+  it.each([
+    ['the dev site, behind Access', 'dev.ttacommunity.org', '/cdn-cgi/access/logout'],
+    ['the production site, public', 'ttacommunity.org', null],
+    ['local dev, no Access', '127.0.0.1', null],
+    ['before the browser knows the host', '', null],
+  ] as const)('on %s', (_name, host, want) => {
+    expect(devSignOutHref(host)).toBe(want);
   });
 });
