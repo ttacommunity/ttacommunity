@@ -1,5 +1,5 @@
 /** Nostradamus, for admins and organisers: the games, each opening its own page, and a form to make one over a tournament. */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import type { Load } from '@ttac/shared/load';
 import { type AdminTournament, type AdminTournamentRow } from '../lib/admin-api';
@@ -40,7 +40,7 @@ export default function NostradamusPanel() {
     if (r.ok) setSeasons(r.data.seasons.map((x) => x.label).reverse());
   };
   const slug = draft.slug.trim() === '' ? gameSlug(draft.name) : draft.slug.trim();
-  const add = async (e: FormEvent) => {
+  const add = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(req.addNostradamusGame({ ...draft, slug, name: draft.name.trim() }));
     setOutcome(outcomeOf(r, `Made ${draft.name.trim()}.`, 'new game'));

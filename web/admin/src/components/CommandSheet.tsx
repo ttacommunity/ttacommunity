@@ -1,5 +1,5 @@
 /** The sheet that edits a Discord command's settings: who sees its reply, the format it shows when its asker gives none, and how many rows its list shows. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import Sheet from '@ttac/shared/Sheet';
 import * as req from '../lib/admin-requests';
@@ -22,7 +22,7 @@ export default function CommandSheet({ command, opener, onSaved, onClose }: Prop
   const [draft, setDraft] = useState<Command>(command);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const id = `command-${command.name}`;
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(req.setCommand(command.name, { on: draft.on, reply: draft.reply, format: draft.format ?? undefined, results: draft.results ?? undefined }));
     if (!r.ok) return setOutcome(refused(r.message, id));

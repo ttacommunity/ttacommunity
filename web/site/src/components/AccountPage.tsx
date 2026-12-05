@@ -1,5 +1,5 @@
 /** The account page: how to sign in, with Discord, an emailed link, Microsoft or Google; once signed in, the ways in (added or removed), asking to be linked to a TTA username, or, linked, the player's own country and zone and any ban; the data we keep, signing out, and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import { errorText, type Load } from '@ttac/shared/load';
@@ -179,7 +179,7 @@ function EmailSignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turns
   const [sentTo, setSentTo] = useState('');
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
-  const send = async (e: FormEvent) => {
+  const send = async (e: SubmitEvent) => {
     e.preventDefault();
     setBusy(true);
     setProblem('');
@@ -230,7 +230,7 @@ type EmailFormProps = {
   problem: string;
   clearProblem: () => void;
   turnstileSitekey: string;
-  send: (e: FormEvent) => Promise<void>;
+  send: (e: SubmitEvent) => Promise<void>;
 };
 
 /** EmailForm asks for the address, with Turnstile's check, once the player opens it. */
@@ -331,7 +331,7 @@ function Details({ apiUrl, me, state, back, refresh }: DetailsProps) {
 
   const players = usePlayerSearch(apiUrl, !linked && searching);
 
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     setBusy(true);
     setOutcome(null);
@@ -421,7 +421,7 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
     setSaid(done.ok ? { ok: true, text: `Removed ${label}.` } : { ok: false, text: done.message });
     if (done.ok) refresh();
   };
-  const add = async (e: FormEvent) => {
+  const add = async (e: SubmitEvent) => {
     e.preventDefault();
     setBusy(true);
     const done = await addEmail(apiUrl, address);

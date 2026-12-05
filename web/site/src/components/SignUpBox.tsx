@@ -1,5 +1,5 @@
 /** The sign-up box any tournament page places: how many have signed up and when sign-ups close, then signing in, signing up (with a TTA username when the account is not linked) or withdrawing. It shows itself only while sign-ups take entries, or to a player whose sign-up waits for a link. */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { viewerZone } from '@ttac/shared/time';
 import { browserStorage } from '@ttac/shared/storage';
 import Note from '@ttac/shared/Note';
@@ -79,7 +79,7 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
     setRefused(await go());
     setBusy(false);
   };
-  const submit = (e: FormEvent) => {
+  const submit = (e: SubmitEvent) => {
     e.preventDefault();
     void act(() => onGiveName(name));
   };

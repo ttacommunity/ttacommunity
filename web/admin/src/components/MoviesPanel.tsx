@@ -1,6 +1,6 @@
 /** Admin Movies panel: manage YouTube creator channels and see their subscriptions, and override a video's
  * verdict. */
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type SubmitEvent } from 'react';
 import * as req from '../lib/admin-requests';
 import { useDialog } from '@ttac/shared/Dialog';
 import type { Load } from '@ttac/shared/load';
@@ -93,7 +93,7 @@ export default function MoviesPanel() {
     await reload();
   };
 
-  const addChannel = async (e: FormEvent) => {
+  const addChannel = async (e: SubmitEvent) => {
     e.preventDefault();
     setOutcome(null);
     const parsed = buildNewChannelBody(channel, name, player, includeAll);

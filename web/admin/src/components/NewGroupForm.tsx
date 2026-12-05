@@ -1,5 +1,5 @@
 /** A form that makes a group of related tournaments from its name and type, then opens its page. */
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import * as req from '../lib/admin-requests';
 import type { AdminTournamentRow } from '../lib/admin-api';
 import { newGroupBody } from '../lib/tournament-groups';
@@ -15,7 +15,7 @@ export default function NewGroupForm() {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Kind>('series');
   const saving = useSave();
-  const make = async (e: FormEvent) => {
+  const make = async (e: SubmitEvent) => {
     e.preventDefault();
     const body = newGroupBody(name, kind);
     if (body === null) return;

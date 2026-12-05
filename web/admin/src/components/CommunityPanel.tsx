@@ -1,5 +1,5 @@
 /** Community leaderboard editions management, for admins. */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import * as req from '../lib/admin-requests';
 import { newEdition, type EditionFieldValues } from '../lib/community-editions';
@@ -39,7 +39,7 @@ function EditionRow({
     sort_order: edition.sort_order,
   });
 
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(req.setCommunityEdition(edition.slug, form));
     say(outcomeOf(r, `Saved edition ${edition.slug}.`, at));
@@ -118,7 +118,7 @@ export default function CommunityPanel() {
     void load();
   }, []);
 
-  const create = async (e: FormEvent) => {
+  const create = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(req.createCommunityEdition(newForm));
     setOutcome(outcomeOf(r, `Created edition ${newForm.slug}.`, 'new edition'));

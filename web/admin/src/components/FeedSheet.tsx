@@ -1,5 +1,5 @@
 /** The sheet that adds a feed: a Twitch streamer by name, an RSS or Atom feed by address, or YouTube Live, once. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import Sheet from '@ttac/shared/Sheet';
 import Segmented from '@ttac/shared/Segmented';
@@ -33,7 +33,7 @@ export default function FeedSheet({ opener, hasYouTube, onSaved, onClose }: Prop
   const [typed, setTyped] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const id = 'feed-new';
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     if (kind === 'youtube') {
       const r = await req.send<YouTubeFeed>(req.addYouTubeFeed());

@@ -1,5 +1,5 @@
 /** The Members tab: the community's people, listed and searched, added and edited by admins and organisers; banned, unbanned and removed by admins. Players' sign-ins sit with them: requests to be linked first, each member's linked sign-in, then those linked to no one. */
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type MouseEvent } from 'react';
 import { offsetLabel } from '@ttac/shared/blitz';
 import { useDialog } from '@ttac/shared/Dialog';
 import { formatInstant, viewerZone } from '@ttac/shared/time';
@@ -99,7 +99,7 @@ export default function MembersPanel({ role, accounts, reloadAccounts }: Props) 
     await load();
     return r.ok;
   };
-  const save = async (e: FormEvent) => {
+  const save = async (e: MouseEvent) => {
     e.preventDefault();
     if (editing === null) return;
     const change: MemberChange = { name: editing.name, discord_name: editing.discord_name, email: editing.email, country: editing.country, zone: editing.zone };

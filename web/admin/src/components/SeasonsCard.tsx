@@ -1,5 +1,5 @@
 /** A tournament's seasons: counts, settings, notes and podiums. */
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import * as req from '../lib/admin-requests';
 import type { AdminTournament, AdminTournamentRow } from '../lib/admin-api';
@@ -34,7 +34,7 @@ export default function SeasonsCard({
   const [shown, setShown] = useState<string[]>([]);
   const toggle = (label: string) => setShown((s) => toggled(s, label));
   const [newSeason, setNewSeason] = useState('');
-  const addSeason = async (e: FormEvent) => {
+  const addSeason = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await saving.run(() => req.send(req.addSeason(t.slug, newSeason)), { done: 'Added', at: 'add season' });
     if (r?.ok) {

@@ -1,5 +1,5 @@
 /** Titles set by hand, for admins: each replaces the engine's derived title from the next rating run. */
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import { useDialog } from '@ttac/shared/Dialog';
 import * as req from '../lib/admin-requests';
@@ -27,7 +27,7 @@ export default function TitlesPanel() {
     void load();
   }, []);
 
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const name = form.name.trim();
     const r = await req.send(req.setTitle(name, form.title, form.reason));

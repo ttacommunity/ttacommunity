@@ -1,5 +1,5 @@
 /** The sheet that changes a game: add one to a group, remove one, or replace one with a new game, each with its reason; or edits a change, making it again as the form then says. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import Segmented from '@ttac/shared/Segmented';
 import * as req from '../lib/admin-requests';
@@ -41,7 +41,7 @@ export default function GameChangeSheet({ opener, editing, onSaved, onClose }: P
     setOutcome(null);
     if (g !== null) setEntry(entryFrom(g));
   };
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const b = changeBody(action, { game: found?.id, group: group?.id, entry, reason });
     if (!b.ok) return failed(b.message);

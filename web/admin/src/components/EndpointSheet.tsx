@@ -1,5 +1,5 @@
 /** The sheet that adds or edits a notification endpoint: a webhook, with its name, URL and prefix and what it takes, site events and feeds in groups; or a bot channel, by its channel's id. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import Segmented from '@ttac/shared/Segmented';
@@ -38,7 +38,7 @@ export default function EndpointSheet({ endpoint, groups, opener, onSaved, onClo
   const [draft, setDraft] = useState<Draft>(saved);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const id = endpoint === null ? 'endpoint-new' : `endpoint-${endpoint.id}`;
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const r = await req.send(endpoint === null ? req.addEndpoint(endpointSetting(draft)) : req.setEndpoint(endpoint.id, endpointSetting(draft)));
     if (!r.ok) {

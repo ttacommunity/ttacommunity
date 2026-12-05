@@ -1,5 +1,5 @@
 /** The audit log, for admins: who changed what and when, filtered by action, search and days, a page at a time. */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import type { Load } from '@ttac/shared/load';
 import NewerOlder from '@ttac/shared/NewerOlder';
@@ -45,7 +45,7 @@ export default function AuditPanel() {
   );
 
   const filter = (change: Partial<AuditView>) => setView({ ...view, ...change, page: 1 });
-  const search = (e: FormEvent) => {
+  const search = (e: SubmitEvent) => {
     e.preventDefault();
     filter({ text });
   };

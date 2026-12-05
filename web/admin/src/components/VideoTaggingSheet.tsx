@@ -1,5 +1,5 @@
 /** The sheet that sets a video's tags and its game: the game's id, or its share code and players when we do not hold it yet. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import GameCodeField from '@ttac/shared/GameCodeField';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
@@ -23,7 +23,7 @@ export default function VideoTaggingSheet({ video, opener, onSaved, onClose }: P
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const id = `video-tagging-${video.video_id}`;
   const change = (c: Partial<TaggingForm>) => setForm({ ...form, ...c });
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const b = taggingBody(form);
     if (!b.ok) return setOutcome(refused(b.message, id));

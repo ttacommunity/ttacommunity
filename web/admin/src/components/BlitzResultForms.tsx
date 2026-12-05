@@ -1,5 +1,5 @@
 /** The forms of a blitz edition's rounds: recording a match's result, and replacing a knockout player. */
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import { seededName } from '@ttac/shared/blitz';
 import { type AdminBlitzEdition, type BlitzEntrantIds } from '../lib/admin-api';
@@ -47,7 +47,7 @@ export function ResultForm({ at, round, match, start, nameOf, regions, zone, onZ
   const [ruling, setRuling] = useState({ result: match.result !== null && choices.includes(match.result) ? match.result : 'a', reason: match.ruling });
   const a = nameOf(match.a);
   const b = nameOf(match.b as number);
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (kind === 'game') {
       const r = gameRecordFrom(game);
@@ -174,7 +174,7 @@ export function ReplaceForm({ at, round, match, out, ed, nameOf, onDone, onCance
   const entered = ed.entrants.flatMap((e) => [e.name, e.player]).filter((n) => n !== '');
   const choices = picked === null ? wildcardChoices(outsiders, found, typed, entered) : [];
   const seed = match.a === out ? match.a_seed : match.b_seed;
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     let id: number | null = how === 'reserve' ? reserve : null;
     if (how === 'wildcard' && picked !== null) {
