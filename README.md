@@ -179,7 +179,7 @@ pull requests. Then, by kind of change:
 - **A page**: `web/site/src/pages/`; text pages are MDX in
   `web/site/src/content/`. Keep components thin: decisions go in a tested
   `lib/` function
-- **The api or engine image**: once the code is final, add the `images`
+- **The api, engine or frames image**: once the code is final, add the `images`
   label to the pull request and pin the digests it prints in `deploy/kustomization.yaml` and
   `deploy/dev/kustomization.yaml` (see
   [Shipping a change](#shipping-a-change-to-the-api-or-the-engine))
