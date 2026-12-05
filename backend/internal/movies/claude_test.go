@@ -174,6 +174,7 @@ func TestReadFramesTakesOnlyTwoToFourDifferentPlayers(t *testing.T) {
 		{name: "five players", players: `["ann","bob","cat","dan","eve"]`, noRead: true},
 		{name: "a player twice", players: `["ann","bob","ANN"]`, noRead: true},
 		{name: "a blank name", players: `["ann"," "]`, noRead: true},
+		{name: "a name too long to be one", players: `["ann","` + strings.Repeat("b", 201) + `"]`, noRead: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
