@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sync"
 	"time"
 )
@@ -35,6 +36,11 @@ type Starter struct {
 	CronJob   string
 	Token     func() (string, error) // read on each call, as the cluster rotates it
 	Client    *http.Client
+	// Container names the container, an init container too, that StartWith's args go to; the first container
+	// when empty.
+	Container string
+	// Overlap lets StartWith start a Job while another of the CronJob's has not finished.
+	Overlap bool
 
 	mu sync.Mutex // one start at a time, so two clicks cannot start two runs
 }
@@ -111,7 +117,8 @@ func (s *Starter) Start(ctx context.Context, ranking string) (string, error) {
 }
 
 // StartWith creates a Job from the CronJob's template, with args after the template's own, and returns its
-// name. It returns ErrRunning when one of the CronJob's Jobs, scheduled or started by hand, has not finished.
+// name. It returns ErrRunning when one of the CronJob's Jobs, scheduled or started by hand, has not finished,
+// unless Overlap is set.
 func (s *Starter) StartWith(ctx context.Context, args ...string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -124,18 +131,20 @@ func (s *Starter) StartWith(ctx context.Context, args ...string) (string, error)
 	if err := s.call(ctx, token, http.MethodGet, base+"/cronjobs/"+s.CronJob, nil, &cj); err != nil {
 		return "", err
 	}
-	going, err := s.unfinished(ctx, token)
-	if err != nil {
-		return "", err
-	}
-	if len(going) > 0 {
-		return "", ErrRunning
+	if !s.Overlap {
+		going, err := s.unfinished(ctx, token)
+		if err != nil {
+			return "", err
+		}
+		if len(going) > 0 {
+			return "", ErrRunning
+		}
 	}
 	annotations := map[string]string{"cronjob.kubernetes.io/instantiate": "manual"}
 	for k, v := range cj.Spec.JobTemplate.Metadata.Annotations {
 		annotations[k] = v
 	}
-	spec, err := withArgs(cj.Spec.JobTemplate.Spec, args)
+	spec, err := withArgs(cj.Spec.JobTemplate.Spec, args, s.Container)
 	if err != nil {
 		return "", fmt.Errorf("building the job: %w", err)
 	}
@@ -164,8 +173,9 @@ func (s *Starter) StartWith(ctx context.Context, args ...string) (string, error)
 	return created.Metadata.Name, nil
 }
 
-// withArgs appends extra to the first container's args in a Job spec.
-func withArgs(raw json.RawMessage, extra []string) (json.RawMessage, error) {
+// withArgs appends extra to the args of a Job spec's container named container, among its init containers and
+// containers, or of its first container when container is "".
+func withArgs(raw json.RawMessage, extra []string, container string) (json.RawMessage, error) {
 	if len(extra) == 0 {
 		return raw, nil
 	}
@@ -175,16 +185,29 @@ func withArgs(raw json.RawMessage, extra []string) (json.RawMessage, error) {
 	}
 	tmpl, _ := spec["template"].(map[string]any)
 	podSpec, _ := tmpl["spec"].(map[string]any)
+	inits, _ := podSpec["initContainers"].([]any)
 	containers, _ := podSpec["containers"].([]any)
 	if len(containers) == 0 {
 		return nil, fmt.Errorf("the job template has no containers")
 	}
-	first, _ := containers[0].(map[string]any)
-	args, _ := first["args"].([]any)
+	target, _ := containers[0].(map[string]any)
+	if container != "" {
+		target = nil
+		for _, c := range append(slices.Clone(inits), containers...) {
+			if m, _ := c.(map[string]any); m["name"] == container {
+				target = m
+				break
+			}
+		}
+		if target == nil {
+			return nil, fmt.Errorf("the job template has no container %s", container)
+		}
+	}
+	args, _ := target["args"].([]any)
 	for _, a := range extra {
 		args = append(args, a)
 	}
-	first["args"] = args
+	target["args"] = args
 	return json.Marshal(spec)
 }
 
