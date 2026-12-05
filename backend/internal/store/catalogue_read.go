@@ -472,13 +472,16 @@ func (r *RatingsReader) readTournamentGames(ctx context.Context, run int64, slug
 			    JOIN tournaments s USING (tournament_id) JOIN series t USING (series_id)
 			    WHERE t.slug = $1 AND g.state = 'played'
 			    GROUP BY g.game_id ORDER BY best DESC, g.game_id LIMIT $2)
-			SELECT m.name, m.date, m.players, m.cultures, m.places
+			SELECT m.game_id, m.name, m.date, m.players, m.cultures, m.places
 			FROM top JOIN game_lines m USING (game_id) WHERE m.game_id = ANY(ARRAY(SELECT game_id FROM top))
 			ORDER BY top.best DESC, top.game_id`, slug, recordsShown)
 		if err != nil {
 			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
 		}
 		if got.records, err = pgx.CollectRows(rows, scanGameRecord); err != nil {
+			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
+		}
+		if err := r.placeGameRecords(ctx, got.records); err != nil {
 			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
 		}
 		// Every player of the shown tournament, for a search box's suggestions.

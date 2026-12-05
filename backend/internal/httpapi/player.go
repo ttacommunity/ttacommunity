@@ -184,7 +184,7 @@ func (s *server) GetPlayerMatches(ctx context.Context, req GetPlayerMatchesReque
 		byScore := slices.Clone(m.Seats)
 		slices.SortStableFunc(byScore, func(a, b store.Seat) int { return compareDesc(a.Score, b.Score) })
 		pm := PlayerMatch{
-			MatchId: m.ID, Tournament: m.Tournament, Date: openapi_types.Date{Time: m.Date},
+			MatchId: m.ID, Tournament: m.Tournament, Place: gamePlace(m.Place), Date: openapi_types.Date{Time: m.Date},
 			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Placement: 1, Rated: m.Rated, Seats: make([]Seat, 0, len(m.Seats)),
 		}
 		for i, seat := range byScore {
@@ -346,7 +346,7 @@ func (s *server) GetPlayerVersus(ctx context.Context, req GetPlayerVersusRequest
 	for _, m := range shared {
 		seats := placed(m.Seats)
 		vm := VersusMatch{
-			MatchId: m.ID, Tournament: m.Tournament, Date: openapi_types.Date{Time: m.Date},
+			MatchId: m.ID, Tournament: m.Tournament, Place: gamePlace(m.Place), Date: openapi_types.Date{Time: m.Date},
 			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Rated: m.Rated, Seats: make([]Seat, 0, len(seats)),
 		}
 		vm.NamePlace, vm.OtherPlace = placesOf(seats, name, other)

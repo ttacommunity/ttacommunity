@@ -10897,13 +10897,16 @@ components:
             $ref: "#/components/schemas/PlayerMatch"
     PlayerMatch:
       type: object
-      required: [match_id, tournament, date, player_count, placement, replay_code, rating_delta, rated, seats]
+      required: [match_id, tournament, place, date, player_count, placement, replay_code, rating_delta, rated, seats]
       properties:
         match_id:
           type: integer
           format: int64
         tournament:
+          description: The game's name as its source gave it; place.name is how the site names it
           type: string
+        place:
+          $ref: "#/components/schemas/GamePlace"
         date:
           type: string
           format: date
@@ -11074,13 +11077,16 @@ components:
             $ref: "#/components/schemas/VersusMatch"
     VersusMatch:
       type: object
-      required: [match_id, tournament, date, player_count, name_place, other_place, seats, replay_code, rated]
+      required: [match_id, tournament, place, date, player_count, name_place, other_place, seats, replay_code, rated]
       properties:
         match_id:
           type: integer
           format: int64
         tournament:
+          description: The game's name as its source gave it; place.name is how the site names it
           type: string
+        place:
+          $ref: "#/components/schemas/GamePlace"
         date:
           type: string
           format: date
@@ -12773,9 +12779,36 @@ components:
         last_played:
           type: string
           format: date
+    GamePlace:
+      type: object
+      description: Where a game sits in the catalogue, and its name built from that
+      required: [tournament, tournament_name, season, stage, group, game, name]
+      properties:
+        tournament:
+          description: The tournament's slug
+          type: string
+        tournament_name:
+          type: string
+        season:
+          description: The season's label
+          type: string
+        stage:
+          description: "\"\" for a season's only or main stage"
+          type: string
+        group:
+          type: string
+        game:
+          description: The game's number in its group, or null when it has none
+          type: integer
+          nullable: true
+        name:
+          description: >-
+            "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty
+            part, a group named as its stage or a tournament's only season "1" left out
+          type: string
     GameRecord:
       type: object
-      required: [name, world_champion, score, opponents, tournament, date]
+      required: [name, world_champion, score, opponents, tournament, place, date]
       properties:
         name:
           description: The game's winner
@@ -12791,7 +12824,10 @@ components:
           items:
             $ref: "#/components/schemas/Seat"
         tournament:
+          description: The game's name as its source gave it; place.name is how the site names it
           type: string
+        place:
+          $ref: "#/components/schemas/GamePlace"
         date:
           type: string
           format: date
@@ -13562,7 +13598,7 @@ components:
     MovieGame:
       type: object
       description: The game a video shows
-      required: [match_id, tournament, tournament_name, season, stage, group, game, players]
+      required: [match_id, tournament, tournament_name, season, stage, group, game, name, players]
       properties:
         match_id:
           type: integer
@@ -13583,6 +13619,9 @@ components:
           description: The game's number in its group, or null when its name gives none
           type: integer
           nullable: true
+        name:
+          description: The game's name, as GamePlace's
+          type: string
         players:
           description: In starting order, or seat order where it is not known
           type: array

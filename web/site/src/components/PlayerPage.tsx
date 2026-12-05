@@ -21,7 +21,6 @@ import {
 import CareerBox from './CareerBox';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
-import { formatTournamentDisplay } from '../lib/achievements';
 import PlayerOptionsDrawer from './PlayerOptionsDrawer';
 import * as show from '../lib/leaderboard-display';
 import { DEFAULT_VIEW } from '../lib/leaderboard-view';
@@ -402,7 +401,7 @@ function Games({
             {data?.matches.map((m) => (
               <tr key={m.match_id}>
                 <td className="cell-date">{m.date}</td>
-                <td className="cell-tournament">{formatTournamentDisplay(m.tournament)}</td>
+                <td className="cell-tournament">{m.place.name}</td>
                 <td>
                   <GameType players={m.player_count} rated={m.rated} />
                 </td>

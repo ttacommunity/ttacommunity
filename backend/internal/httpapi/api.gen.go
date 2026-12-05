@@ -4247,6 +4247,26 @@ type GameEntrySeat struct {
 	Score float64 `json:"score"`
 }
 
+// GamePlace Where a game sits in the catalogue, and its name built from that
+type GamePlace struct {
+	// Game The game's number in its group, or null when it has none
+	Game  *int   `json:"game"`
+	Group string `json:"group"`
+
+	// Name "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out
+	Name string `json:"name"`
+
+	// Season The season's label
+	Season string `json:"season"`
+
+	// Stage "" for a season's only or main stage
+	Stage string `json:"stage"`
+
+	// Tournament The tournament's slug
+	Tournament     string `json:"tournament"`
+	TournamentName string `json:"tournament_name"`
+}
+
 // GameRecord defines model for GameRecord.
 type GameRecord struct {
 	Date openapi_types.Date `json:"date"`
@@ -4255,10 +4275,15 @@ type GameRecord struct {
 	Name string `json:"name"`
 
 	// Opponents The other players, highest score first
-	Opponents     []Seat  `json:"opponents"`
-	Score         float64 `json:"score"`
-	Tournament    string  `json:"tournament"`
-	WorldChampion bool    `json:"world_champion"`
+	Opponents []Seat `json:"opponents"`
+
+	// Place Where a game sits in the catalogue, and its name built from that
+	Place GamePlace `json:"place"`
+	Score float64   `json:"score"`
+
+	// Tournament The game's name as its source gave it; place.name is how the site names it
+	Tournament    string `json:"tournament"`
+	WorldChampion bool   `json:"world_champion"`
 }
 
 // GameSeat One player of a game. A player whose CGE account is deleted or banned
@@ -4567,6 +4592,9 @@ type MovieGame struct {
 	Game    *int   `json:"game"`
 	Group   string `json:"group"`
 	MatchId int64  `json:"match_id"`
+
+	// Name The game's name, as GamePlace's
+	Name string `json:"name"`
 
 	// Players In starting order, or seat order where it is not known
 	Players []string `json:"players"`
@@ -5410,6 +5438,9 @@ type PlayerMatch struct {
 	Date    openapi_types.Date `json:"date"`
 	MatchId int64              `json:"match_id"`
 
+	// Place Where a game sits in the catalogue, and its name built from that
+	Place GamePlace `json:"place"`
+
 	// Placement The player's place, 1 for the highest score
 	Placement   int `json:"placement"`
 	PlayerCount int `json:"player_count"`
@@ -5422,7 +5453,9 @@ type PlayerMatch struct {
 	ReplayCode  *string  `json:"replay_code"`
 
 	// Seats Seat order
-	Seats      []Seat `json:"seats"`
+	Seats []Seat `json:"seats"`
+
+	// Tournament The game's name as its source gave it; place.name is how the site names it
 	Tournament string `json:"tournament"`
 }
 
@@ -6439,18 +6472,23 @@ type TwitchSubscriptionState struct {
 
 // VersusMatch defines model for VersusMatch.
 type VersusMatch struct {
-	Date        openapi_types.Date `json:"date"`
-	MatchId     int64              `json:"match_id"`
-	NamePlace   int                `json:"name_place"`
-	OtherPlace  int                `json:"other_place"`
-	PlayerCount int                `json:"player_count"`
+	Date       openapi_types.Date `json:"date"`
+	MatchId    int64              `json:"match_id"`
+	NamePlace  int                `json:"name_place"`
+	OtherPlace int                `json:"other_place"`
+
+	// Place Where a game sits in the catalogue, and its name built from that
+	Place       GamePlace `json:"place"`
+	PlayerCount int       `json:"player_count"`
 
 	// Rated Whether the run rated the game
 	Rated      bool    `json:"rated"`
 	ReplayCode *string `json:"replay_code"`
 
 	// Seats Highest score first
-	Seats      []Seat `json:"seats"`
+	Seats []Seat `json:"seats"`
+
+	// Tournament The game's name as its source gave it; place.name is how the site names it
 	Tournament string `json:"tournament"`
 }
 

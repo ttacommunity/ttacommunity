@@ -10,7 +10,6 @@ import {
   moviesView,
   nothingFound,
   filtersChosen,
-  gameLine,
   waitingLine,
   moviesGameHref,
   gameVideosLabel,
@@ -261,16 +260,6 @@ describe('placeChoices', () => {
   });
 });
 
-describe('gameLine', () => {
-  const game: MovieGame = { match_id: 41, tournament: 'worlds', tournament_name: 'World Championship', season: '2024', stage: 'Stage 4', group: 'Lower 12', game: 3, players: ['Ann', 'Bob'] };
-  it.each<[string, MovieGame, string]>([
-    ['every part', game, 'World Championship 2024 · Stage 4 · Lower 12 · game 3'],
-    ['no stage or number', { ...game, stage: '', game: null }, 'World Championship 2024 · Lower 12'],
-  ])('names %s', (_name, g, want) => {
-    expect(gameLine(g)).toBe(want);
-  });
-});
-
 describe('gameVideosLabel', () => {
   it.each([
     [1, 'Video'],
@@ -304,7 +293,7 @@ describe('waitingLine', () => {
 });
 
 describe('chosenFilters', () => {
-  const game: MovieGame = { match_id: 41, tournament: 'worlds', tournament_name: 'World Championship', season: '2024', stage: 'Stage 4', group: 'Lower 12', game: 3, players: ['Ann', 'Bob'] };
+  const game: MovieGame = { match_id: 41, tournament: 'worlds', tournament_name: 'World Championship', season: '2024', stage: 'Stage 4', group: 'Lower 12', game: 3, name: 'World Championship 2024 · Stage 4 · Lower 12 · game 3', players: ['Ann', 'Bob'] };
   const all: MoviesView = { ...start, search: 'final', creators: ['UC3'], tags: ['commentary', '3p'], tournament: 'worlds', season: '2024', stage: 'Stage 4', players: ['Ann'], game: 41 };
 
   it("names each choice, in the drawer's order", () => {

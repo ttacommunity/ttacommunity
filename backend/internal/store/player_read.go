@@ -70,6 +70,7 @@ type PlayerMatch struct {
 	ReplayCode  *string
 	Seats       []Seat
 	Rated       bool
+	Place       GamePlace
 }
 
 // MatchPage is one page of a player's games.
@@ -331,6 +332,13 @@ func (r *RatingsReader) gamesAsListed(ctx context.Context, rows pgx.Rows) ([]Pla
 	games, err := pgx.CollectRows(lines, scanMatch)
 	if err != nil {
 		return nil, err
+	}
+	places, err := r.gamePlaces(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range games {
+		games[i].Place = places[games[i].ID]
 	}
 	return inListedOrder(rated, games), nil
 }

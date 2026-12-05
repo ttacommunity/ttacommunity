@@ -61,7 +61,7 @@ export default function GameRecordsPanel({
                   <td className="cell-opponents">
                     {g.opponents.length > 0 ? <span className="cell-opponents-list">{opponentsLine(g.opponents)}</span> : '-'}
                   </td>
-                  <td className="cell-muted">{g.tournament}</td>
+                  <td className="cell-muted">{g.place.name}</td>
                   <td className="cell-date">{g.date}</td>
                 </tr>
               ))

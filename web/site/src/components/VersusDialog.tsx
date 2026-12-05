@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 import { currentRun, playerVersus, type Format } from '@ttac/shared/ratings';
 import type { Track } from '../lib/leaderboard-view';
 import { versusFilterSummary, versusTally, type GameRatingFilter } from '../lib/career';
-import { formatTournamentDisplay } from '../lib/achievements';
 import Segmented from '@ttac/shared/Segmented';
 import PlayerLink from './PlayerLink';
 import Sheet from '@ttac/shared/Sheet';
@@ -129,7 +128,7 @@ export default function VersusDialog({
                 {tally.rows.map((m) => (
                   <tr key={m.match_id}>
                     <td>{m.date}</td>
-                    <td className="h2h-tournament">{formatTournamentDisplay(m.tournament) || 'Competitive Match'}</td>
+                    <td className="h2h-tournament">{m.place.name}</td>
                     <td>
                       <GameType players={m.player_count} rated={m.rated} />
                     </td>

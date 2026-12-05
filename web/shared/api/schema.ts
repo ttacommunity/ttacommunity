@@ -6590,7 +6590,9 @@ export interface components {
         PlayerMatch: {
             /** Format: int64 */
             match_id: number;
+            /** @description The game's name as its source gave it; place.name is how the site names it */
             tournament: string;
+            place: components["schemas"]["GamePlace"];
             /** Format: date */
             date: string;
             player_count: number;
@@ -6702,7 +6704,9 @@ export interface components {
         VersusMatch: {
             /** Format: int64 */
             match_id: number;
+            /** @description The game's name as its source gave it; place.name is how the site names it */
             tournament: string;
+            place: components["schemas"]["GamePlace"];
             /** Format: date */
             date: string;
             player_count: number;
@@ -7643,6 +7647,21 @@ export interface components {
             /** Format: date */
             last_played: string;
         };
+        /** @description Where a game sits in the catalogue, and its name built from that */
+        GamePlace: {
+            /** @description The tournament's slug */
+            tournament: string;
+            tournament_name: string;
+            /** @description The season's label */
+            season: string;
+            /** @description "" for a season's only or main stage */
+            stage: string;
+            group: string;
+            /** @description The game's number in its group, or null when it has none */
+            game: number | null;
+            /** @description "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out */
+            name: string;
+        };
         GameRecord: {
             /** @description The game's winner */
             name: string;
@@ -7651,7 +7670,9 @@ export interface components {
             score: number;
             /** @description The other players, highest score first */
             opponents: components["schemas"]["Seat"][];
+            /** @description The game's name as its source gave it; place.name is how the site names it */
             tournament: string;
+            place: components["schemas"]["GamePlace"];
             /** Format: date */
             date: string;
         };
@@ -8118,6 +8139,8 @@ export interface components {
             group: string;
             /** @description The game's number in its group, or null when its name gives none */
             game: number | null;
+            /** @description The game's name, as GamePlace's */
+            name: string;
             /** @description In starting order, or seat order where it is not known */
             players: string[];
         };

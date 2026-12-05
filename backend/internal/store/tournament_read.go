@@ -37,12 +37,14 @@ type SeasonRecord struct {
 
 // GameRecord is a top-division game, by its winner's score.
 type GameRecord struct {
+	GameID        int64
 	Name          string
 	WorldChampion bool
 	Score         float64
 	Opponents     []Seat
 	Tournament    string
 	Date          time.Time
+	Place         GamePlace
 }
 
 // Circuit is how a series presents itself on its Hall of Fame page and card: its name and card as admin writes
@@ -151,7 +153,7 @@ func (r *RatingsReader) TournamentSeries(ctx context.Context, run int64, series 
 		    SELECT g.match_id AS game_id, (SELECT max(s.culture) FROM seats s WHERE s.game_id = g.match_id) AS best
 		    FROM tournament_games g WHERE g.run_id = $1 AND g.series = $2 AND g.in_records
 		    ORDER BY best DESC, g.match_id LIMIT $3)
-		SELECT l.name, l.date, l.players, l.cultures, l.places
+		SELECT l.game_id, l.name, l.date, l.players, l.cultures, l.places
 		FROM top JOIN game_lines l USING (game_id) WHERE l.game_id = ANY(ARRAY(SELECT game_id FROM top))
 		ORDER BY top.best DESC, top.game_id`, run, series, recordsShown)
 	if err != nil {
@@ -159,6 +161,9 @@ func (r *RatingsReader) TournamentSeries(ctx context.Context, run int64, series 
 	}
 	got.GameRecords, err = pgx.CollectRows(rows, scanGameRecord)
 	if err != nil {
+		return fail("game records", err)
+	}
+	if err := r.placeGameRecords(ctx, got.GameRecords); err != nil {
 		return fail("game records", err)
 	}
 	if err := r.maskGameRecords(ctx, got.GameRecords); err != nil {
@@ -433,14 +438,15 @@ func (r *RatingsReader) CommunityLeaderboard(ctx context.Context, run int64, edi
 // scanGameRecord reads a game (tournament, date, then its seats' names, cultures and places) as its winner's
 // record: the best place, a tie going to the earlier seat as upstream's sort, the others its opponents.
 func scanGameRecord(row pgx.CollectableRow) (GameRecord, error) {
+	var id int64
 	var tournament string
 	var date time.Time
 	var names []string
 	var cultures []float64
 	var places []int16
-	err := row.Scan(&tournament, &date, &names, &cultures, &places)
+	err := row.Scan(&id, &tournament, &date, &names, &cultures, &places)
 	g := recordBySeats(names, cultures, places)
-	g.Tournament, g.Date = tournament, date
+	g.GameID, g.Tournament, g.Date = id, tournament, date
 	return g, err
 }
 

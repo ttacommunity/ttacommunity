@@ -273,8 +273,18 @@ func gameRecords(games []store.GameRecord) []GameRecord {
 		}
 		out = append(out, GameRecord{
 			Name: g.Name, WorldChampion: g.WorldChampion, Score: g.Score, Opponents: opponents,
-			Tournament: g.Tournament, Date: openapi_types.Date{Time: g.Date},
+			Tournament: g.Tournament, Place: gamePlace(g.Place), Date: openapi_types.Date{Time: g.Date},
 		})
 	}
 	return out
+}
+
+// gamePlace turns where a game sits into the API's, with its name; a game with no number has a null one.
+func gamePlace(p store.GamePlace) GamePlace {
+	var number *int
+	if p.Number > 0 {
+		number = &p.Number
+	}
+	return GamePlace{Tournament: p.Tournament, TournamentName: p.TournamentName, Season: p.Season, Stage: p.Stage,
+		Group: p.Group, Game: number, Name: p.Name()}
 }

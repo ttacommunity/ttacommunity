@@ -47,7 +47,9 @@ describe('stageName', () => {
 describe('seasonName', () => {
   it.each([
     ['a numbered season', '24', undefined, 'Season 24'],
-    ['a dated season', '2022 (Age A)', undefined, 'Season 2022 (Age A)'],
+    ['a year, alone', '2026', undefined, '2026'],
+    ['a label starting with a year, alone', '2022 (Age A)', undefined, '2022 (Age A)'],
+    ['a year of a tournament with rounds, alone', '2023 Play Off', 'Round', '2023 Play Off'],
     ['a numbered season with its year', '1 (2024)', undefined, 'Season 1 (2024)'],
     ['a named season, as it is', 'First Edition (2023)', undefined, 'First Edition (2023)'],
     ['another named season, as it is', 'Grand Prix 2023', undefined, 'Grand Prix 2023'],
@@ -253,7 +255,7 @@ describe('catalogueGameRow', () => {
     expect(catalogueGameRow(game, 'Season')).toEqual({
       key: '7',
       date: '2026-05-31',
-      context: 'Season 2026',
+      context: '2026',
       where: 'Stage 5 · group 1 · game 1',
       tag: '',
       unplayed: false,

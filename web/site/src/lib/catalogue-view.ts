@@ -49,9 +49,9 @@ export function stageName(label: string): string {
   return label === '' ? 'Main stage' : label;
 }
 
-/** seasonName names a season in the tournament's word: "Season 24", "Edition 1 (2024)", or a named one such as "Grand Prix 2023" as it is. */
+/** seasonName names a season in the tournament's word: "Season 24", "Edition 1 (2024)"; a year ("2026") or a named one ("Grand Prix 2023") as it is. */
 export function seasonName(label: string, word = 'Season'): string {
-  return /^\d/.test(label) ? `${word} ${label}` : label;
+  return /^\d/.test(label) && !/^\d{4}\b/.test(label) ? `${word} ${label}` : label;
 }
 
 /** plural names more than one season or stage, in the tournament's word: "Seasons", "Editions". */
