@@ -3,9 +3,9 @@ import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { TipNote, tipProps } from './Tip';
 import { nextSort, sortArrow, sortRows, type Sort, type SortColumns, type SortWay } from './sort';
 
-/** useSort holds a table's sort, off until a header is chosen: the rows in that order, the sort, and a function choosing a column. */
-export function useSort<T, C extends string>(rows: readonly T[], columns: SortColumns<T, C>): [T[], Sort<C>, (col: C) => void] {
-  const [sort, setSort] = useState<Sort<C>>(null);
+/** useSort holds a table's sort, from initial (off unless given) until a header is chosen: the rows in that order, the sort, and a function choosing a column. */
+export function useSort<T, C extends string>(rows: readonly T[], columns: SortColumns<T, C>, initial: Sort<NoInfer<C>> = null): [T[], Sort<C>, (col: C) => void] {
+  const [sort, setSort] = useState<Sort<C>>(initial);
   return [sortRows(rows, columns, sort), sort, (col) => setSort((s) => nextSort(s, col, columns))];
 }
 
