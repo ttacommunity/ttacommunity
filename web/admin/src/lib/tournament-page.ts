@@ -153,6 +153,16 @@ export function fieldId(...parts: string[]): string {
   return parts.join('-').replace(/[^A-Za-z0-9-]/g, '_');
 }
 
+/** renameCheck says whether a typed name can replace current among the names of its kind (taken, current's
+ * included): ok, or why not; no reason for an unchanged or empty name, which there is nothing to say about. */
+export function renameCheck(typed: string, current: string, taken: readonly string[], kind: 'season' | 'stage'): { ok: boolean; reason: string } {
+  const name = typed.trim();
+  if (name === '' || name === current) return { ok: false, reason: '' };
+  if (name.length > 64) return { ok: false, reason: 'A name is at most 64 characters.' };
+  if (taken.includes(name)) return { ok: false, reason: `Another ${kind} is named ${name}.` };
+  return { ok: true, reason: '' };
+}
+
 /** noteAction is what a stage's note button does: close the open note, else add one or edit the one there. */
 export function noteAction(open: boolean, note: string): 'close' | 'add' | 'edit' {
   if (open) return 'close';

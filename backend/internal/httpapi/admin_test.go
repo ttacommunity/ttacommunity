@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -319,6 +320,16 @@ func (f *fakeAdmins) ChangeSeason(ctx context.Context, slug, season string, c st
 		}},
 		{c.TimeoutPenalty != nil, func() error { return f.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},
 		{c.Note != nil, func() error { return f.SetNote(ctx, slug, season, "", *c.Note) }},
+		{len(c.StageLabels) > 0, func() error {
+			for _, from := range slices.Sorted(maps.Keys(c.StageLabels)) {
+				f.notes = append(f.notes, fmt.Sprintf("stage %s|%s named %s", season, from, c.StageLabels[from]))
+			}
+			return nil
+		}},
+		{c.MoveToTournament != nil || c.NewSeason != nil, func() error {
+			f.notes = append(f.notes, fmt.Sprintf("season %s to %s as %s", season, deref(c.MoveToTournament), deref(c.NewSeason)))
+			return nil
+		}},
 	}
 	for _, st := range steps {
 		if st.asked {
@@ -899,6 +910,10 @@ func TestAdminChangesRefuseAnotherOriginOrABadRequest(t *testing.T) {
 		{"a stage note without a stage", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_notes": {"": "x"}}`, http.StatusBadRequest},
 		{"a long stage note", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_notes": {"Stage 1": "` + strings.Repeat("x", 2001) + `"}}`, http.StatusBadRequest},
 		{"a long season note", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"note": "` + strings.Repeat("x", 2001) + `"}`, http.StatusBadRequest},
+		{"a stage renamed to nothing", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_labels": {"Stage 1": " "}}`, http.StatusBadRequest},
+		{"a long stage name", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_labels": {"Stage 1": "` + strings.Repeat("x", 65) + `"}}`, http.StatusBadRequest},
+		{"stage names that swap", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_labels": {"Stage 1": "Stage 2", "Stage 2": "Stage 1"}}`, http.StatusBadRequest},
+		{"a season renamed to nothing", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"new_season": " "}`, http.StatusBadRequest},
 		{"a long season label", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/" + strings.Repeat("x", 65), "https://ttac-admin.example", `{"note": "x"}`, http.StatusBadRequest},
 		{"a season change from another site", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://evil.example", `{"note": "x"}`, http.StatusForbidden},
 		{"a deadline from another site", http.MethodPut, "/v1/admin/blitz/us_open/2026/rounds/101/deadline", "https://evil.example", `{"day": "2026-10-19", "time": "12:00", "zone": "UTC"}`, http.StatusForbidden},
@@ -1021,4 +1036,12 @@ func TestAnAdminRenamesThemselves(t *testing.T) {
 	if rec.Code != http.StatusNoContent || len(f.audits) != 1 {
 		t.Errorf("PUT self = %d %s, audits %q; want 204 and audited", rec.Code, rec.Body, f.audits)
 	}
+}
+
+// deref is the string p points at, or "".
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

@@ -419,6 +419,10 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err := r.maskGameRecords(ctx, got.GameRecords); err != nil {
 		return fail("game records", err)
 	}
+	// Named on each read, not kept with the scores: a rename in admin changes no game, so no version.
+	if err := r.placeGameRecords(ctx, got.GameRecords); err != nil {
+		return fail("game records", err)
+	}
 	if err := r.markWorldChampions(ctx, run, got.GameRecords); err != nil {
 		return fail("game records", err)
 	}
@@ -479,9 +483,6 @@ func (r *RatingsReader) readTournamentGames(ctx context.Context, run int64, slug
 			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
 		}
 		if got.records, err = pgx.CollectRows(rows, scanGameRecord); err != nil {
-			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
-		}
-		if err := r.placeGameRecords(ctx, got.records); err != nil {
 			return got, fmt.Errorf("reading %s's game records: %w", slug, err)
 		}
 		// Every player of the shown tournament, for a search box's suggestions.

@@ -5913,7 +5913,8 @@ type SeasonChange struct {
 	// MoveToTournament Move the season into another tournament (its slug)
 	MoveToTournament *string `json:"move_to_tournament,omitempty"`
 
-	// NewSeason When moving, optionally rename the season's label in the destination tournament
+	// NewSeason Its new label: in the tournament it moves to, or, without move_to_tournament, in its own (a rename).
+	// Applied last, after every other change, which names the season by its old label
 	NewSeason *string `json:"new_season,omitempty"`
 
 	// Note Its own note; empty removes it
@@ -5928,6 +5929,11 @@ type SeasonChange struct {
 
 	// RunHere It is run on this site, so CGE's loads take its CGE tournament's page and never its stages, games or settings
 	RunHere *bool `json:"run_here,omitempty"`
+
+	// StageLabels New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
+	// it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
+	// after stage_notes, which name the stages by their old labels
+	StageLabels *map[string]string `json:"stage_labels,omitempty"`
 
 	// StageNotes Notes by stage label; an empty note removes one
 	StageNotes *map[string]string `json:"stage_notes,omitempty"`

@@ -13,6 +13,7 @@ import {
   pointsList,
   pointsText,
   renamedFrom,
+  renameCheck,
   scoringPatch,
   seasonBox,
   settingBox,
@@ -180,6 +181,24 @@ describe('divisionList and divisionText', () => {
 
   it('write them back for the box', () => {
     expect(divisionText(['Grandmaster', 'Diamond'])).toBe('Grandmaster, Diamond');
+  });
+});
+
+describe('renameCheck', () => {
+  const stages = ['', 'Stage 1', 'Stage 2'];
+  it.each([
+    ['a new name', ' Qualification ', { ok: true, reason: '' }],
+    ['unchanged', 'Stage 1', { ok: false, reason: '' }],
+    ['unchanged but for spaces', ' Stage 1 ', { ok: false, reason: '' }],
+    ['empty', '  ', { ok: false, reason: '' }],
+    ['another stage\'s name', 'Stage 2', { ok: false, reason: 'Another stage is named Stage 2.' }],
+    ['over 64 characters', 'x'.repeat(65), { ok: false, reason: 'A name is at most 64 characters.' }],
+  ])('says whether Stage 1 can take a typed name, and why not when there is a reason: %s', (_name, typed, want) => {
+    expect(renameCheck(typed, 'Stage 1', stages, 'stage')).toEqual(want);
+  });
+
+  it('names what the name is taken by', () => {
+    expect(renameCheck('2022', '1', ['1', '2022'], 'season').reason).toBe('Another season is named 2022.');
   });
 });
 

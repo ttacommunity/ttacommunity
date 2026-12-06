@@ -392,6 +392,10 @@ func TestAnOrganiserChangesASeasonAndItIsAuditedOnce(t *testing.T) {
 		{"its note", `{"note": "Replayed."}`, "2023 Play Off||Replayed."},
 		{"its organiser, trimmed", `{"organiser": " Ember_Wolf "}`, "season 2023 Play Off organiser Ember_Wolf"},
 		{"its organiser removed", `{"organiser": ""}`, "season 2023 Play Off organiser "},
+		{"renamed in place", `{"new_season": " 2023 "}`, "season 2023 Play Off to  as 2023"},
+		{"moved", `{"move_to_tournament": "worlds_play_off", "new_season": "2023"}`, "season 2023 Play Off to worlds_play_off as 2023"},
+		{"its stages renamed", `{"stage_labels": {"Stage 1": " Qualification ", "": "Round 1"}}`,
+			"stage 2023 Play Off| named Round 1|stage 2023 Play Off|Stage 1 named  Qualification "},
 		{"several at once, the podium first", `{"rated": true, "in_champions": true, "podium": {"podium": [{"place": 1, "name": "a"}], "note": ""}}`,
 			"podium 2023 Play Off [{1 a}] |season 2023 Play Off rated true|season 2023 Play Off champions true"},
 	}

@@ -3318,8 +3318,9 @@ export interface paths {
          * Change a season's settings, notes or podium
          * @description Only what is given changes: whether it is rated, among the champions or in the community
          *     leaderboard, its time-out penalty, its organiser, its note and its stages' notes (an empty
-         *     note removes one), and its podium set by hand (clear_podium removes it, so the recorded or derived one
-         *     shows). Audited. The Origin must be the admin site.
+         *     note removes one), its podium set by hand (clear_podium removes it, so the recorded or derived one
+         *     shows), its stages' names, and its label or tournament, which take its notes, podiums and community
+         *     quarter with it. Audited. The Origin must be the admin site.
          */
         patch: operations["patchAdminSeason"];
         trace?: never;
@@ -5177,8 +5178,19 @@ export interface components {
             clear_podium?: boolean;
             /** @description Move the season into another tournament (its slug) */
             move_to_tournament?: string;
-            /** @description When moving, optionally rename the season's label in the destination tournament */
+            /**
+             * @description Its new label: in the tournament it moves to, or, without move_to_tournament, in its own (a rename).
+             *     Applied last, after every other change, which names the season by its old label
+             */
             new_season?: string;
+            /**
+             * @description New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
+             *     it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
+             *     after stage_notes, which name the stages by their old labels
+             */
+            stage_labels?: {
+                [key: string]: string;
+            };
         };
         PodiumSetting: {
             /**

@@ -48,3 +48,26 @@ func TestGamePlacesReadEachGamesPlaceFromTheCatalogue(t *testing.T) {
 		t.Errorf("gamePlaces() read %d games, want %d", len(got), len(want))
 	}
 }
+
+func TestCatalogueBestScoresNameEachGameAsItsStageIsNamedNow(t *testing.T) {
+	pool, b := catalogue(t)
+	run := publishedRun(t, pool)
+	ctx := context.Background()
+	addSampleGames(t, pool, game{b.n("Wimbledon 2026 Stage 1 - group 1 game 1"), b.n("wimbledon"), "2026", "Stage 1", "group 1", 1, day("2026-07-01")})
+	setSeats(t, pool, b.n("%game 1"), Seat{b.n("ann"), 120}, Seat{b.n("bob"), 80})
+	withSpans(t, pool, run)
+	r := NewRatingsReader(asReader(t, pool))
+	if _, err := r.CatalogueTournament(ctx, run, b.n("wimbledon")); err != nil {
+		t.Fatalf("CatalogueTournament: %v", err)
+	}
+
+	exec(t, pool, "renaming the stage", `UPDATE stages st SET label = 'Qualification' FROM tournaments se JOIN series s USING (series_id)
+		WHERE se.tournament_id = st.tournament_id AND s.slug = $1`, b.n("wimbledon"))
+	got, err := r.CatalogueTournament(ctx, run, b.n("wimbledon"))
+	if err != nil {
+		t.Fatalf("CatalogueTournament again: %v", err)
+	}
+	if len(got.GameRecords) != 1 || got.GameRecords[0].Place.Stage != "Qualification" {
+		t.Errorf("game records = %+v, want the game in stage Qualification once renamed", got.GameRecords)
+	}
+}

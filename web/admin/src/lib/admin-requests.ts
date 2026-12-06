@@ -61,6 +61,11 @@ export const removeSeason = (slug: string, label: string) => to(season(slug, lab
 /** moveSeason moves a season to another tournament, optionally with a new season label. */
 export const moveSeason = (slug: string, label: string, toTournament: string, newSeason?: string) =>
   to(season(slug, label), 'PATCH', { move_to_tournament: toTournament, ...(newSeason ? { new_season: newSeason } : {}) });
+/** renameSeason gives a season a new label in its own tournament, trimmed. */
+export const renameSeason = (slug: string, label: string, newLabel: string) => to(season(slug, label), 'PATCH', { new_season: newLabel.trim() });
+/** renameStage gives a season's stage ("" its main stage) a new name, trimmed. */
+export const renameStage = (slug: string, label: string, stage: string, name: string) =>
+  to(season(slug, label), 'PATCH', { stage_labels: { [stage]: name.trim() } });
 /** setNote saves a season's note (stage "") or a stage's, trimmed; an empty one removes it. */
 export function setNote(slug: string, label: string, stage: string, note: string): Request {
   const change: Schemas['SeasonChange'] = stage === '' ? { note: note.trim() } : { stage_notes: { [stage]: note.trim() } };
