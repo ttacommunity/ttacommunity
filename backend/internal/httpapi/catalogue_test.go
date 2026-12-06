@@ -305,6 +305,13 @@ func TestCatalogueTournamentSendsNoDatesForASeasonWithoutGames(t *testing.T) {
 	}
 }
 
+func TestCatalogueSendsNoDatesForATournamentWithoutGames(t *testing.T) {
+	f := &fakeCatalogue{view: store.CatalogueView{Tournaments: []store.CatalogueEntry{{Slug: "poker_cup", Name: "Poker Cup", Rankings: []string{}}}}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue")
+	wantJSON(t, rec.Body.Bytes(), "tournaments.0", `{"slug":"poker_cup","name":"Poker Cup","first_game":null,"last_game":null,
+		"games":0,"players":0,"seasons":0,"rankings":[],"bracket":false}`)
+}
+
 func TestCatalogueTournamentSendsAdminsRegulationsOnlyWhenWritten(t *testing.T) {
 	for _, tt := range []struct{ regulations, want string }{
 		{"Best of three.", `"regulations":"Best of three."`},

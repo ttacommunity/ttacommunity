@@ -7305,7 +7305,7 @@ export interface components {
             /** Format: date */
             last_game: string;
         };
-        /** @description A season's games and players, and its first and last game; a season admin added before it has games has none */
+        /** @description Games and players, and the first and last game; a tournament or season with no games yet has no dates */
         SeasonSpan: {
             games: number;
             players: number;
@@ -7314,8 +7314,8 @@ export interface components {
             /** Format: date */
             last_game: string | null;
         };
-        /** @description A tournament as the catalogue names it, with its seasons and games */
-        CatalogueEntry: components["schemas"]["GameSpan"] & {
+        /** @description A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates */
+        CatalogueEntry: components["schemas"]["SeasonSpan"] & {
             slug: string;
             name: string;
             /** @description Its seasons are shown as a bracket (getSeasonBracket) */

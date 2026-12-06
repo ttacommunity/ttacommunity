@@ -71,6 +71,12 @@ export function cgeYears(started: string | null, finished: string | null): strin
   return started === null ? '' : `${started.slice(0, 4)} –`;
 }
 
+/** cgeLinks says where a CGE tournament's name links: our page when we list its tournament, with CGE's page beside
+ * it, else CGE's page alone. */
+export function cgeLinks(c: { url: string; tournament: string }, listed: ReadonlySet<string>): { name: string; cge: string | null } {
+  return listed.has(c.tournament) ? { name: catalogueHref(c.tournament), cge: c.url } : { name: c.url, cge: null };
+}
+
 /** shownName writes a tournament's name, marked "(Not Rated)" when it is shown without being rated. */
 export function shownName(name: string, rated: boolean): string {
   return rated ? name : `${name} (Not Rated)`;
@@ -143,9 +149,9 @@ export function podiumCard(p: {
 }
 
 /** entryRows gives a tournament card's figures: its years, seasons, games and players. */
-export function entryRows(t: { first_game: string; last_game: string; seasons: number; games: number; players: number }): [string, string][] {
+export function entryRows(t: Dated & { seasons: number; games: number; players: number }): [string, string][] {
   return [
-    ['Active History', spanYears(t.first_game, t.last_game)],
+    ['Active History', activeYears([t])],
     ['Seasons', count(t.seasons)],
     ['Recorded Database Matches', count(t.games)],
     ['Players', count(t.players)],

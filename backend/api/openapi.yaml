@@ -12178,7 +12178,7 @@ components:
           type: string
           format: date
     SeasonSpan:
-      description: A season's games and players, and its first and last game; a season admin added before it has games has none
+      description: Games and players, and the first and last game; a tournament or season with no games yet has no dates
       type: object
       required: [games, players, first_game, last_game]
       properties:
@@ -12195,9 +12195,9 @@ components:
           format: date
           nullable: true
     CatalogueEntry:
-      description: A tournament as the catalogue names it, with its seasons and games
+      description: A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates
       allOf:
-        - $ref: "#/components/schemas/GameSpan"
+        - $ref: "#/components/schemas/SeasonSpan"
         - type: object
           required: [slug, name, seasons, rankings, card, bracket]
           properties:

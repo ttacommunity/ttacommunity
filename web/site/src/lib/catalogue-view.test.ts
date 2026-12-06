@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
 import type { CatalogueGame } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cgeLinks, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
@@ -150,13 +150,27 @@ describe('podiumCard', () => {
 });
 
 describe('entryRows', () => {
-  it("gives a tournament card's years, seasons, games and players", () => {
-    expect(entryRows({ first_game: '2019-03-10', last_game: '2026-09-16', seasons: 31, games: 26352, players: 1900 })).toEqual([
-      ['Active History', '2019 – 2026'],
-      ['Seasons', '31'],
-      ['Recorded Database Matches', count(26352)],
-      ['Players', count(1900)],
+  it.each([
+    ['a tournament with games', { first_game: '2019-03-10', last_game: '2026-09-16', seasons: 31, games: 26352, players: 1900 }, '2019 – 2026'],
+    ['a tournament with no games yet', { first_game: null, last_game: null, seasons: 0, games: 0, players: 0 }, '—'],
+  ])("gives %s's card its years, seasons, games and players", (_, t, years) => {
+    expect(entryRows(t)).toEqual([
+      ['Active History', years],
+      ['Seasons', count(t.seasons)],
+      ['Recorded Database Matches', count(t.games)],
+      ['Players', count(t.players)],
     ]);
+  });
+});
+
+describe('cgeLinks', () => {
+  const url = 'https://account.czechgames.com/tournaments/detail/4753';
+  it.each([
+    ['one we list opens our page, with CGE beside it', 'duel_curve', { name: '/ratings/tournaments/?t=duel_curve', cge: url }],
+    ['one we hold but do not list opens CGE', 'cge_9', { name: url, cge: null }],
+    ['one that is none of ours opens CGE', '', { name: url, cge: null }],
+  ])('%s', (_, tournament, want) => {
+    expect(cgeLinks({ url, tournament }, new Set(['duel_curve']))).toEqual(want);
   });
 });
 

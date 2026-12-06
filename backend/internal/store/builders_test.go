@@ -297,3 +297,12 @@ func addPeakTitle(t *testing.T, pool *pgxpool.Pool, run int64, name, title strin
 
 // date returns a pointer to the day s, for optional dates in test data.
 func date(s string) *time.Time { return ptr(day(s)) }
+
+// setShown shows or hides a tournament on the site: visible and in the community ranking, or neither.
+func setShown(t *testing.T, pool *pgxpool.Pool, slug string, shown bool) {
+	t.Helper()
+	exec(t, pool, "setting visible", "UPDATE series SET visible = $2 WHERE slug = $1", slug, shown)
+	if !shown {
+		exec(t, pool, "taking it out of its rankings", `DELETE FROM ranking_series WHERE series_id = (SELECT series_id FROM series WHERE slug = $1)`, slug)
+	}
+}

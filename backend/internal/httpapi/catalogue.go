@@ -36,11 +36,15 @@ func (s *server) GetCatalogue(ctx context.Context, req GetCatalogueRequestObject
 		CgeTournaments: make([]CGETournament, 0, len(view.CGE)),
 	}
 	for _, e := range view.Tournaments {
-		body.Tournaments = append(body.Tournaments, CatalogueEntry{
+		entry := CatalogueEntry{
 			Slug: e.Slug, Name: e.Name, Card: tournamentCard(e.Card), Seasons: e.Seasons, Rankings: append([]string{}, e.Rankings...), Bracket: e.Bracket,
 			Games: e.Span.Games, Players: e.Span.Players,
-			FirstGame: openapi_types.Date{Time: e.Span.First}, LastGame: openapi_types.Date{Time: e.Span.Last},
-		})
+		}
+		if e.Span.Games > 0 {
+			entry.FirstGame = &openapi_types.Date{Time: e.Span.First}
+			entry.LastGame = &openapi_types.Date{Time: e.Span.Last}
+		}
+		body.Tournaments = append(body.Tournaments, entry)
 	}
 	for _, c := range view.CGE {
 		body.CgeTournaments = append(body.CgeTournaments, CGETournament{

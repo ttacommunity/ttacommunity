@@ -13,7 +13,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, cgeYears, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, shownName, stageName } from '../lib/catalogue-view';
+import { activeYears, catalogueHref, cgeLinks, cgeYears, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, shownName, stageName } from '../lib/catalogue-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
@@ -40,7 +40,7 @@ export default function TournamentsPage({ apiUrl }: { apiUrl: string }) {
 function Missing() {
   return (
     <Message>
-      No tournament with games has that name. <a href={catalogueHref()}>See every tournament</a>.
+      No tournament has that name. <a href={catalogueHref()}>See every tournament</a>.
     </Message>
   );
 }
@@ -83,7 +83,7 @@ function TournamentList({ apiUrl }: { apiUrl: string }) {
 /** CgeList lists every tournament on CGE's site, marking which are ours and rated. */
 function CgeList({ data }: { data: Catalogue }) {
   const [expanded, setExpanded] = useState(false);
-  const withGames = new Set(data.tournaments.map((t) => t.slug));
+  const listed = new Set(data.tournaments.map((t) => t.slug));
   return (
     <Panel id="cge-tournaments" title="Tournaments on CGE" aside={<span className="tag">{count(data.cge_tournaments.length)} tournaments</span>}>
       <p className="records-intro">
@@ -102,24 +102,29 @@ function CgeList({ data }: { data: Catalogue }) {
             </tr>
           </thead>
           <tbody>
-            {shownRows(data.cge_tournaments, expanded).map((c) => (
-              <tr key={c.cge_tournament}>
-                <td>
-                  <a href={c.url} rel="noopener noreferrer">
-                    {shownName(c.name, c.rated)}
-                  </a>
-                  {withGames.has(c.tournament) && (
-                    <>
-                      {' · '}
-                      <a href={catalogueHref(c.tournament)}>its seasons</a>
-                    </>
-                  )}
-                </td>
-                <td>{c.organiser}</td>
-                <td className="cell-date">{cgeYears(c.started, c.finished)}</td>
-                <td className="cell-muted">{c.status}</td>
-              </tr>
-            ))}
+            {shownRows(data.cge_tournaments, expanded).map((c) => {
+              const links = cgeLinks(c, listed);
+              return (
+                <tr key={c.cge_tournament}>
+                  <td>
+                    <a href={links.name} rel="noopener noreferrer">
+                      {shownName(c.name, c.rated)}
+                    </a>
+                    {links.cge !== null && (
+                      <>
+                        {' · '}
+                        <a href={links.cge} rel="noopener noreferrer">
+                          on CGE
+                        </a>
+                      </>
+                    )}
+                  </td>
+                  <td>{c.organiser}</td>
+                  <td className="cell-date">{cgeYears(c.started, c.finished)}</td>
+                  <td className="cell-muted">{c.status}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </ScrollTable>
@@ -166,36 +171,46 @@ function TournamentDetail({ apiUrl, slug }: { apiUrl: string; slug: string }) {
           ...(card.cadence !== null ? [{ label: 'Cadence & Schedule', value: card.cadence, words: true }] : []),
         ]}
       />
-      <Panels>
-        <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} />
-        {content !== undefined && (
-          <SeriesSections
-            content={content}
-            data={records.kind === 'ready' ? records.data : null}
-            waiting={waitingText(records, 'the records') ?? ''}
-            regulations={regulations}
-            stories={t.stories}
-          />
-        )}
-        {content === undefined && (
-          <div className="content-two-col">
-            {regulations}
-            <TrophyboardPanel rows={t.ladder ? ladderBoard(t.top_tier_wins) : podiumBoard(t.seasons)} waiting="Loading the records…" />
-          </div>
-        )}
-        {content === undefined && <StoriesPanel stories={t.stories} />}
-        {content === undefined && (
-          <GameRecordsPanel
-            records={t.game_records}
-            waiting="Loading the records…"
-            title={`Highest Single-Match Scores (${t.name})`}
-            intro="Historic single-match cultural scoring peaks achieved in this tournament, from its official match logs with full opponent matchups."
-            slug={t.slug}
-          />
-        )}
-        <Stages seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} />
-        <TournamentGames apiUrl={apiUrl} run={run} slug={t.slug} seasons={t.seasons} players={t.players} pick={pick} seasonWord={t.season_name} stageWord={t.stage_name} />
-      </Panels>
+      {t.seasons.length === 0 ? (
+        <Panels>
+          <Note title="No games yet">
+            Its seasons, games and players appear here once its first games are played and counted.
+          </Note>
+          {regulations}
+          <StoriesPanel stories={t.stories} />
+        </Panels>
+      ) : (
+        <Panels>
+          <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} />
+          {content !== undefined && (
+            <SeriesSections
+              content={content}
+              data={records.kind === 'ready' ? records.data : null}
+              waiting={waitingText(records, 'the records') ?? ''}
+              regulations={regulations}
+              stories={t.stories}
+            />
+          )}
+          {content === undefined && (
+            <div className="content-two-col">
+              {regulations}
+              <TrophyboardPanel rows={t.ladder ? ladderBoard(t.top_tier_wins) : podiumBoard(t.seasons)} waiting="Loading the records…" />
+            </div>
+          )}
+          {content === undefined && <StoriesPanel stories={t.stories} />}
+          {content === undefined && (
+            <GameRecordsPanel
+              records={t.game_records}
+              waiting="Loading the records…"
+              title={`Highest Single-Match Scores (${t.name})`}
+              intro="Historic single-match cultural scoring peaks achieved in this tournament, from its official match logs with full opponent matchups."
+              slug={t.slug}
+            />
+          )}
+          <Stages seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} />
+          <TournamentGames apiUrl={apiUrl} run={run} slug={t.slug} seasons={t.seasons} players={t.players} pick={pick} seasonWord={t.season_name} stageWord={t.stage_name} />
+        </Panels>
+      )}
     </>
   );
 }
