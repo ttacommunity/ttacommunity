@@ -11,6 +11,7 @@ import NoteBox from './NoteBox';
 import OrganiserBox from './OrganiserBox';
 import PenaltyBox from './PenaltyBox';
 import PodiumBox from './PodiumBox';
+import RenameForm from './RenameForm';
 import StagesTable from './StagesTable';
 import { counted } from '@ttac/shared/numbers';
 import { PlacedRefusal, SaveWord } from './SaveBar';
@@ -32,6 +33,7 @@ export default function SeasonsCard({
   const saving = useSave();
   const dialog = useDialog();
   const [shown, setShown] = useState<string[]>([]);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const toggle = (label: string) => setShown((s) => toggled(s, label));
   const [newSeason, setNewSeason] = useState('');
   const addSeason = async (e: SubmitEvent) => {
@@ -88,9 +90,24 @@ export default function SeasonsCard({
                   {shown.includes(se.label) ? 'Hide stages' : 'Show stages'}
                 </button>
               )}{' '}
+              <button type="button" className="btn-antique" aria-expanded={renaming === se.label} onClick={() => setRenaming(renaming === se.label ? null : se.label)}>
+                Rename season
+              </button>{' '}
               <MoveSeasonButton fromSlug={t.slug} season={se.label} all={all} onReload={onReload} />
             </p>
-            {shown.includes(se.label) && <StagesTable slug={t.slug} season={se.label} rows={stageRows(se.stages)} onReload={onReload} />}
+            {renaming === se.label && (
+              <RenameForm
+                kind="season"
+                current={se.label}
+                taken={t.seasons.map((o) => o.label)}
+                rename={(name) => req.renameSeason(t.slug, se.label, name)}
+                onDone={() => {
+                  setRenaming(null);
+                  void onReload();
+                }}
+              />
+            )}
+            {shown.includes(se.label) && <StagesTable slug={t.slug} season={se.label} rows={stageRows(se.stages)} all={se.stages} onReload={onReload} />}
             <label className="season-rated">
               <input
                 id={fieldId('season-rated', se.label)}

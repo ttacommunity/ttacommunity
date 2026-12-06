@@ -170,7 +170,7 @@ export function chosenFilters(view: MoviesView, creators: readonly MovieCreator[
     add(`creator:${c.channel_id}`, `🎬 ${c.name}`, c.name, withCreators(view, new Set([...chosen].filter((id) => id !== c.channel_id))));
   }
   if (view.game !== null) {
-    const name = game === null ? `game ${view.game}` : gameLine(game);
+    const name = game === null ? `game ${view.game}` : game.name;
     add('game', `🎲 ${name}`, name, withoutGame(view));
   }
   return out;
@@ -203,11 +203,6 @@ export function placeChoices(tournaments: readonly MovieTournament[], view: Movi
     seasons: view.tournament === '' ? [] : seasons,
     stages: view.season === '' ? [] : tally(ofTournament.filter((t) => t.season === view.season), (t) => [t.stage, t.stage]),
   };
-}
-
-/** Names the game a video shows: its tournament and season, stage, group and number, leaving out what is not known. */
-export function gameLine(game: MovieGame): string {
-  return [`${game.tournament_name} ${game.season}`.trim(), game.stage, game.group, game.game === null ? '' : `game ${game.game}`].filter((p) => p !== '').join(' · ');
 }
 
 /** Names the players, in starting order, of a video's game we do not hold yet; "" when none are known. */

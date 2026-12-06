@@ -1,4 +1,4 @@
-/** A tournament's or group's page: the groups it is in; a group's settings and members (and a circuit's card and stories), or a tournament's settings, format and regulations (and, in a circuit, its format in brief), and seasons. */
+/** A tournament's or group's page: the groups it is in; a group's settings and members (and a circuit's card and stories), or a tournament's settings, format and regulations (and, in a circuit, its format in brief), and seasons; and, for an admin, removing it while empty. */
 import { useEffect, useState } from 'react';
 import { isCircuit } from '@ttac/shared/circuits';
 import type { Load } from '@ttac/shared/load';
@@ -6,6 +6,7 @@ import { firstError, type AdminMe, type AdminTournament, type AdminTournamentRow
 import * as req from '../lib/admin-requests';
 import { tournamentParam } from '@ttac/shared/ratings';
 import { renamedFrom, tournamentLoad } from '../lib/tournament-page';
+import { removable } from '../lib/tournament-groups';
 import AdminPage from './AdminPage';
 import GroupPage from './GroupPage';
 import RelatedCard from './RelatedCard';
@@ -16,6 +17,7 @@ import RegulationsCard from './RegulationsCard';
 import FormatSummaryCard from './FormatSummaryCard';
 import StoriesSettings from './StoriesSettings';
 import SeasonsCard from './SeasonsCard';
+import RemoveTournamentCard from './RemoveTournamentCard';
 import './AdminApp.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import AdminCard from './AdminCard';
@@ -86,6 +88,9 @@ export default function TournamentSettings() {
               <StoriesSettings t={t.data} onReload={load} />
               <SeasonsCard t={t.data} all={all} onReload={load} />
             </>
+          )}
+          {me.kind === 'ready' && me.data.role === 'admin' && removable(t.data, all) && (
+            <RemoveTournamentCard slug={t.data.slug} name={t.data.name} group={t.data.is_group} />
           )}
         </>
       )}

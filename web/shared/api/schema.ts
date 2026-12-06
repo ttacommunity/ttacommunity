@@ -1910,9 +1910,10 @@ export interface paths {
         get: operations["getAdminTournaments"];
         put?: never;
         /**
-         * Make a group of related tournaments, holding the ones named
-         * @description Its slug comes from its name. Admins and organisers may make one; it is
-         *     audited. The Origin must be the admin site.
+         * Make a group of related tournaments, holding the ones named, or a tournament
+         * @description Its slug comes from its name. A tournament (tournament true) holds seasons, not members, is a league, cup
+         *     or ladder, and is hidden and in no ranking until its settings say. Admins and organisers may make one; it
+         *     is audited. The Origin must be the admin site.
          */
         post: operations["postAdminGroup"];
         delete?: never;
@@ -1935,7 +1936,13 @@ export interface paths {
         get: operations["getAdminTournament"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove a tournament with no seasons, or a group holding nothing (admins only)
+         * @description Its settings, place in the rankings, card, regulations and stories go with it. Refused (400) while it has a
+         *     season or a member, or while a CGE tournament is linked to it, so CGE's next load does not make it again:
+         *     moving the seasons holding a CGE tournament's games moves its link. Audited. The Origin must be the admin site.
+         */
+        delete: operations["deleteAdminTournament"];
         options?: never;
         head?: never;
         /**
@@ -3318,8 +3325,9 @@ export interface paths {
          * Change a season's settings, notes or podium
          * @description Only what is given changes: whether it is rated, among the champions or in the community
          *     leaderboard, its time-out penalty, its organiser, its note and its stages' notes (an empty
-         *     note removes one), and its podium set by hand (clear_podium removes it, so the recorded or derived one
-         *     shows). Audited. The Origin must be the admin site.
+         *     note removes one), its podium set by hand (clear_podium removes it, so the recorded or derived one
+         *     shows), its stages' names, and its label or tournament, which take its notes, podiums and community
+         *     quarter with it. Audited. The Origin must be the admin site.
          */
         patch: operations["patchAdminSeason"];
         trace?: never;
@@ -5177,8 +5185,19 @@ export interface components {
             clear_podium?: boolean;
             /** @description Move the season into another tournament (its slug) */
             move_to_tournament?: string;
-            /** @description When moving, optionally rename the season's label in the destination tournament */
+            /**
+             * @description Its new label: in the tournament it moves to, or, without move_to_tournament, in its own (a rename).
+             *     Applied last, after every other change, which names the season by its old label
+             */
             new_season?: string;
+            /**
+             * @description New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
+             *     it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
+             *     after stage_notes, which name the stages by their old labels
+             */
+            stage_labels?: {
+                [key: string]: string;
+            };
         };
         PodiumSetting: {
             /**
@@ -5195,6 +5214,8 @@ export interface components {
             kind: components["schemas"]["TournamentKind"];
             /** @description The slugs of the tournaments it holds */
             members?: string[];
+            /** @description Make a tournament, which holds seasons, rather than a group; it takes no members */
+            tournament?: boolean;
         };
         CreatedGroup: {
             slug: string;
@@ -6590,7 +6611,9 @@ export interface components {
         PlayerMatch: {
             /** Format: int64 */
             match_id: number;
+            /** @description The game's name as its source gave it; place.name is how the site names it */
             tournament: string;
+            place: components["schemas"]["GamePlace"];
             /** Format: date */
             date: string;
             player_count: number;
@@ -6702,7 +6725,9 @@ export interface components {
         VersusMatch: {
             /** Format: int64 */
             match_id: number;
+            /** @description The game's name as its source gave it; place.name is how the site names it */
             tournament: string;
+            place: components["schemas"]["GamePlace"];
             /** Format: date */
             date: string;
             player_count: number;
@@ -7643,6 +7668,21 @@ export interface components {
             /** Format: date */
             last_played: string;
         };
+        /** @description Where a game sits in the catalogue, and its name built from that */
+        GamePlace: {
+            /** @description The tournament's slug */
+            tournament: string;
+            tournament_name: string;
+            /** @description The season's label */
+            season: string;
+            /** @description "" for a season's only or main stage */
+            stage: string;
+            group: string;
+            /** @description The game's number in its group, or null when it has none */
+            game: number | null;
+            /** @description "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out */
+            name: string;
+        };
         GameRecord: {
             /** @description The game's winner */
             name: string;
@@ -7651,7 +7691,9 @@ export interface components {
             score: number;
             /** @description The other players, highest score first */
             opponents: components["schemas"]["Seat"][];
+            /** @description The game's name as its source gave it; place.name is how the site names it */
             tournament: string;
+            place: components["schemas"]["GamePlace"];
             /** Format: date */
             date: string;
         };
@@ -8118,6 +8160,8 @@ export interface components {
             group: string;
             /** @description The game's number in its group, or null when its name gives none */
             game: number | null;
+            /** @description The game's name, as GamePlace's */
+            name: string;
             /** @description In starting order, or seat order where it is not known */
             players: string[];
         };
@@ -11149,6 +11193,31 @@ export interface operations {
                     "application/json": components["schemas"]["AdminTournament"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAdminTournament: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

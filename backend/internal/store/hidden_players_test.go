@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func TestEveryPageMasksAHiddenPlayer(t *testing.T) {
@@ -251,7 +252,7 @@ func TestEveryPageMasksAHiddenPlayer(t *testing.T) {
 		want := []GameRecord{
 			{Name: "Deleted player", Score: 120, Opponents: []Seat{{Name: "Deleted player", Score: 80}}, Tournament: b.n("Wimbledon 2024 Stage 1 - group 1 game 1"), Date: day("2024-07-01")},
 		}
-		if diff := cmp.Diff(want, got.GameRecords); diff != "" {
+		if diff := cmp.Diff(want, got.GameRecords, cmpopts.IgnoreFields(GameRecord{}, "GameID", "Place")); diff != "" {
 			t.Errorf("masked game records (-want +got):\n%s", diff)
 		}
 		if slices.Contains(got.Players, b.n("ann")) || slices.Contains(got.Players, b.n("bob")) {

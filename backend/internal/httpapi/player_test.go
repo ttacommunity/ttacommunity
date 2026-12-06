@@ -489,9 +489,10 @@ func TestPlayerVersusPlacesBothPlayers(t *testing.T) {
 	want := `{"matches":[{"date":"2026-08-26","match_id":9,"name_place":1,"other_place":2,"player_count":3,"rated":true,"replay_code":"HEKANUJIMA",` +
 		`"seats":[{"name":"Ann","score":113},{"name":"Bob","score":112},{"name":"cy","score":96}],"tournament":"Worlds"}],` +
 		`"name":"Ann","other":"Bob","run_id":7}`
-	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
-		t.Errorf("GET versus: %d %s\nwant 200 %s", rec.Code, got, want)
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET versus: %d %s, want 200", rec.Code, rec.Body)
 	}
+	wantJSON(t, rec.Body.Bytes(), "", want)
 	if rec.Header().Get("Cache-Control") != "public, max-age=300" || f.asked != "ann" || f.other != "bob" {
 		t.Errorf("GET versus: Cache-Control %q, asked %q and %q", rec.Header().Get("Cache-Control"), f.asked, f.other)
 	}

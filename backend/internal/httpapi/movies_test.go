@@ -39,7 +39,8 @@ func (f *fakeRatings) Movies(_ context.Context, q store.MoviesQuery) (store.Movi
 				ThumbnailURL:  "https://i.ytimg.com/vi/vid00000001/hqdefault.jpg",
 				Tags:          []string{"review", "3p"},
 				Game: &store.MovieGame{GameID: 41, Tournament: "worlds", TournamentName: "World Championship", Season: "2024",
-					Stage: "Stage 4", Group: "Lower 12", Number: 3, Players: []string{"cat", "ann", "bob"}},
+					Stage: "Stage 4", Group: "Lower 12", Number: 3, Name: "World Championship 2024 · Stage 4 · Lower 12 · game 3",
+					Players: []string{"cat", "ann", "bob"}},
 			},
 			{VideoID: "vid00000002", ChannelID: "UC0000000000000000000001", CreatorName: "Alice Casts", Title: "A guide",
 				PublishedAt: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC), ThumbnailURL: "x", Players: []string{"dan", "eve"}, Code: "ABCDEFGHIJ"},
@@ -306,6 +307,7 @@ func TestMoviesFeedAndMarkSeen(t *testing.T) {
 		t.Fatalf("GET /v1/movies = %d %s", rec.Code, rec.Body)
 	}
 	wantJSON(t, rec.Body.Bytes(), "videos.0", `{"video_id": "vid00000001", "creator_name": "Alice Casts"}`)
+	wantJSON(t, rec.Body.Bytes(), "videos.0.game.name", `"World Championship 2024 · Stage 4 · Lower 12 · game 3"`)
 	wantJSON(t, rec.Body.Bytes(), "creators.0", `{"channel_id": "UC0000000000000000000001", "player": "Alice", "videos": 30}`)
 	wantJSON(t, rec.Body.Bytes(), "", `{"page": 2, "pages": 2, "total": 30}`)
 

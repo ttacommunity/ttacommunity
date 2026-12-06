@@ -13,6 +13,7 @@ import {
   moveChoices,
   newGroupBody,
   ratedLabel,
+  removable,
   ratedTracks,
   rowTotals,
   seasonDestinations,
@@ -207,9 +208,19 @@ describe('tournament groups', () => {
   });
 
   it.each([
-    ['a name, trimmed', ' Quick and Dirty ', 'series', { name: 'Quick and Dirty', kind: 'series' }],
-    ['no name', '   ', 'cup', null],
-  ])('makes a new group from %s', (_, name, kind, want) => {
-    expect(newGroupBody(name, kind)).toEqual(want);
+    ['a name, trimmed', ' Quick and Dirty ', 'series', false, { name: 'Quick and Dirty', kind: 'series' }],
+    ['no name', '   ', 'cup', false, null],
+    ['a tournament', ' Duel Curve Grand Prix ', 'cup', true, { name: 'Duel Curve Grand Prix', kind: 'cup', tournament: true }],
+  ])('makes a new group or tournament from %s', (_, name, kind, tournament, want) => {
+    expect(newGroupBody(name, kind, tournament)).toEqual(want);
+  });
+
+  it.each([
+    ['a tournament with no seasons', { slug: 'grand_prix', is_group: false, seasons: [] }, true],
+    ['a tournament with a season', { slug: 'slow_burn', is_group: false, seasons: [{ label: '1' }] }, false],
+    ['a group holding nothing', { slug: 'leagues', is_group: true, seasons: [] }, true],
+    ['a group holding a tournament', { slug: 'wc_2027', is_group: true, seasons: [] }, false],
+  ])('says whether admin may remove %s', (_, t, want) => {
+    expect(removable(t, LIST)).toBe(want);
   });
 });

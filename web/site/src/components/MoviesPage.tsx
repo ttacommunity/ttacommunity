@@ -7,7 +7,6 @@ import {
   addPage,
   filtersChosen,
   formatMovieDate,
-  gameLine,
   movieSorts,
   moviesParams,
   moviesView,
@@ -226,7 +225,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                 </div>
                 {v.game !== null ? (
                   <p className="movie-game">
-                    <a href={tournamentGameHref(v.game)}>{gameLine(v.game)}</a>
+                    <a href={tournamentGameHref(v.game)}>{v.game.name}</a>
                   </p>
                 ) : v.players.length > 0 && <p className="movie-game">{waitingLine(v.players)}</p>}
                 {v.share_code !== null && <CopyCode code={v.share_code} what="share code" />}

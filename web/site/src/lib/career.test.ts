@@ -62,6 +62,7 @@ describe('isPeakHigher', () => {
 const game = (format: number, namePlace: number, otherPlace: number): VersusMatch => ({
   match_id: namePlace * 10 + otherPlace,
   tournament: 'Cup',
+  place: { tournament: 'cup', tournament_name: 'Cup', season: '1', stage: '', group: '', game: null, name: 'Cup' },
   date: '2026-01-01',
   player_count: format,
   name_place: namePlace,

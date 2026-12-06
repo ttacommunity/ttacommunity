@@ -46,7 +46,7 @@ export function catalogueGameToFeedMatch(g: CatalogueGame, tournamentName: strin
 export function playerMatchToFeedMatch(m: PlayerMatch): FeedMatch {
   return {
     matchId: m.match_id,
-    tournament: m.tournament,
+    tournament: m.place.name,
     date: m.date,
     playerCount: m.player_count,
     replayCode: m.replay_code,

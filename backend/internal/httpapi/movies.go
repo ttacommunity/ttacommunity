@@ -185,7 +185,7 @@ func movieGame(g *store.MovieGame) *MovieGame {
 		return nil
 	}
 	return &MovieGame{MatchId: g.GameID, Tournament: g.Tournament, TournamentName: g.TournamentName, Season: g.Season,
-		Stage: g.Stage, Group: g.Group, Game: nonZero(g.Number), Players: g.Players}
+		Stage: g.Stage, Group: g.Group, Game: nonZero(g.Number), Name: g.Name, Players: g.Players}
 }
 
 // nonZero is n, or nil when n is 0.

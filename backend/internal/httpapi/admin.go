@@ -150,6 +150,8 @@ type TournamentAdmin interface {
 	// ChangeSeason sets every part of a season change in one transaction: a refused part changes nothing.
 	ChangeSeason(ctx context.Context, slug, season string, c store.SeasonChange) error
 	CreateGroup(ctx context.Context, g store.Group) (string, error)
+	CreateTournament(ctx context.Context, name, kind, description string) (string, error)
+	RemoveTournament(ctx context.Context, slug string) error
 	AddSeason(ctx context.Context, slug, label string) error
 	RemoveSeason(ctx context.Context, slug, label string) error
 }

@@ -4247,6 +4247,26 @@ type GameEntrySeat struct {
 	Score float64 `json:"score"`
 }
 
+// GamePlace Where a game sits in the catalogue, and its name built from that
+type GamePlace struct {
+	// Game The game's number in its group, or null when it has none
+	Game  *int   `json:"game"`
+	Group string `json:"group"`
+
+	// Name "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out
+	Name string `json:"name"`
+
+	// Season The season's label
+	Season string `json:"season"`
+
+	// Stage "" for a season's only or main stage
+	Stage string `json:"stage"`
+
+	// Tournament The tournament's slug
+	Tournament     string `json:"tournament"`
+	TournamentName string `json:"tournament_name"`
+}
+
 // GameRecord defines model for GameRecord.
 type GameRecord struct {
 	Date openapi_types.Date `json:"date"`
@@ -4255,10 +4275,15 @@ type GameRecord struct {
 	Name string `json:"name"`
 
 	// Opponents The other players, highest score first
-	Opponents     []Seat  `json:"opponents"`
-	Score         float64 `json:"score"`
-	Tournament    string  `json:"tournament"`
-	WorldChampion bool    `json:"world_champion"`
+	Opponents []Seat `json:"opponents"`
+
+	// Place Where a game sits in the catalogue, and its name built from that
+	Place GamePlace `json:"place"`
+	Score float64   `json:"score"`
+
+	// Tournament The game's name as its source gave it; place.name is how the site names it
+	Tournament    string `json:"tournament"`
+	WorldChampion bool   `json:"world_champion"`
 }
 
 // GameSeat One player of a game. A player whose CGE account is deleted or banned
@@ -4567,6 +4592,9 @@ type MovieGame struct {
 	Game    *int   `json:"game"`
 	Group   string `json:"group"`
 	MatchId int64  `json:"match_id"`
+
+	// Name The game's name, as GamePlace's
+	Name string `json:"name"`
 
 	// Players In starting order, or seat order where it is not known
 	Players []string `json:"players"`
@@ -4969,6 +4997,9 @@ type NewGroup struct {
 	// Members The slugs of the tournaments it holds
 	Members *[]string `json:"members,omitempty"`
 	Name    string    `json:"name"`
+
+	// Tournament Make a tournament, which holds seasons, rather than a group; it takes no members
+	Tournament *bool `json:"tournament,omitempty"`
 }
 
 // NewMember defines model for NewMember.
@@ -5410,6 +5441,9 @@ type PlayerMatch struct {
 	Date    openapi_types.Date `json:"date"`
 	MatchId int64              `json:"match_id"`
 
+	// Place Where a game sits in the catalogue, and its name built from that
+	Place GamePlace `json:"place"`
+
 	// Placement The player's place, 1 for the highest score
 	Placement   int `json:"placement"`
 	PlayerCount int `json:"player_count"`
@@ -5422,7 +5456,9 @@ type PlayerMatch struct {
 	ReplayCode  *string  `json:"replay_code"`
 
 	// Seats Seat order
-	Seats      []Seat `json:"seats"`
+	Seats []Seat `json:"seats"`
+
+	// Tournament The game's name as its source gave it; place.name is how the site names it
 	Tournament string `json:"tournament"`
 }
 
@@ -5880,7 +5916,8 @@ type SeasonChange struct {
 	// MoveToTournament Move the season into another tournament (its slug)
 	MoveToTournament *string `json:"move_to_tournament,omitempty"`
 
-	// NewSeason When moving, optionally rename the season's label in the destination tournament
+	// NewSeason Its new label: in the tournament it moves to, or, without move_to_tournament, in its own (a rename).
+	// Applied last, after every other change, which names the season by its old label
 	NewSeason *string `json:"new_season,omitempty"`
 
 	// Note Its own note; empty removes it
@@ -5895,6 +5932,11 @@ type SeasonChange struct {
 
 	// RunHere It is run on this site, so CGE's loads take its CGE tournament's page and never its stages, games or settings
 	RunHere *bool `json:"run_here,omitempty"`
+
+	// StageLabels New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
+	// it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
+	// after stage_notes, which name the stages by their old labels
+	StageLabels *map[string]string `json:"stage_labels,omitempty"`
 
 	// StageNotes Notes by stage label; an empty note removes one
 	StageNotes *map[string]string `json:"stage_notes,omitempty"`
@@ -6439,18 +6481,23 @@ type TwitchSubscriptionState struct {
 
 // VersusMatch defines model for VersusMatch.
 type VersusMatch struct {
-	Date        openapi_types.Date `json:"date"`
-	MatchId     int64              `json:"match_id"`
-	NamePlace   int                `json:"name_place"`
-	OtherPlace  int                `json:"other_place"`
-	PlayerCount int                `json:"player_count"`
+	Date       openapi_types.Date `json:"date"`
+	MatchId    int64              `json:"match_id"`
+	NamePlace  int                `json:"name_place"`
+	OtherPlace int                `json:"other_place"`
+
+	// Place Where a game sits in the catalogue, and its name built from that
+	Place       GamePlace `json:"place"`
+	PlayerCount int       `json:"player_count"`
 
 	// Rated Whether the run rated the game
 	Rated      bool    `json:"rated"`
 	ReplayCode *string `json:"replay_code"`
 
 	// Seats Highest score first
-	Seats      []Seat `json:"seats"`
+	Seats []Seat `json:"seats"`
+
+	// Tournament The game's name as its source gave it; place.name is how the site names it
 	Tournament string `json:"tournament"`
 }
 
@@ -7800,9 +7847,12 @@ type ServerInterface interface {
 	// GetAdminTournaments Every tournament and group in brief, by name
 	// (GET /v1/admin/tournaments)
 	GetAdminTournaments(w http.ResponseWriter, r *http.Request)
-	// PostAdminGroup Make a group of related tournaments, holding the ones named
+	// PostAdminGroup Make a group of related tournaments, holding the ones named, or a tournament
 	// (POST /v1/admin/tournaments)
 	PostAdminGroup(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminTournament Remove a tournament with no seasons, or a group holding nothing (admins only)
+	// (DELETE /v1/admin/tournaments/{tournament})
+	DeleteAdminTournament(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug)
 	// GetAdminTournament One tournament with its settings, seasons (latest first), stages, notes, podiums and stories
 	// (GET /v1/admin/tournaments/{tournament})
 	GetAdminTournament(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug)
@@ -11774,6 +11824,32 @@ func (siw *ServerInterfaceWrapper) PostAdminGroup(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAdminGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminTournament operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminTournament(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminTournament(w, r, tournament)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15825,6 +15901,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.DeleteAdminTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.GetAdminTournament)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.PatchAdminTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/admins", wrapper.GetAdminAdmins)
@@ -25849,6 +25926,82 @@ func (response PostAdminGroup404JSONResponse) VisitPostAdminGroupResponse(w http
 	return err
 }
 
+type DeleteAdminTournamentRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+}
+
+type DeleteAdminTournamentResponseObject interface {
+	VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminTournament204Response struct {
+}
+
+func (response DeleteAdminTournament204Response) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminTournament400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteAdminTournament400JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournament401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminTournament401JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournament403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminTournament403JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournament404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminTournament404JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminTournamentRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 }
@@ -32371,9 +32524,12 @@ type StrictServerInterface interface {
 	// GetAdminTournaments Every tournament and group in brief, by name
 	// (GET /v1/admin/tournaments)
 	GetAdminTournaments(ctx context.Context, request GetAdminTournamentsRequestObject) (GetAdminTournamentsResponseObject, error)
-	// PostAdminGroup Make a group of related tournaments, holding the ones named
+	// PostAdminGroup Make a group of related tournaments, holding the ones named, or a tournament
 	// (POST /v1/admin/tournaments)
 	PostAdminGroup(ctx context.Context, request PostAdminGroupRequestObject) (PostAdminGroupResponseObject, error)
+	// DeleteAdminTournament Remove a tournament with no seasons, or a group holding nothing (admins only)
+	// (DELETE /v1/admin/tournaments/{tournament})
+	DeleteAdminTournament(ctx context.Context, request DeleteAdminTournamentRequestObject) (DeleteAdminTournamentResponseObject, error)
 	// GetAdminTournament One tournament with its settings, seasons (latest first), stages, notes, podiums and stories
 	// (GET /v1/admin/tournaments/{tournament})
 	GetAdminTournament(ctx context.Context, request GetAdminTournamentRequestObject) (GetAdminTournamentResponseObject, error)
@@ -36397,6 +36553,32 @@ func (sh *strictHandler) PostAdminGroup(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAdminGroupResponseObject); ok {
 		if err := validResponse.VisitPostAdminGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminTournament operation middleware
+func (sh *strictHandler) DeleteAdminTournament(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug) {
+	var request DeleteAdminTournamentRequestObject
+
+	request.Tournament = tournament
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminTournament(ctx, request.(DeleteAdminTournamentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminTournament")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminTournamentResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminTournamentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

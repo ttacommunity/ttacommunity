@@ -21,6 +21,7 @@ type UpsetPair struct {
 	Rating, RD, OtherRating, OtherRD float64
 	Score                            float64
 	TimedOut                         bool
+	Place                            GamePlace
 }
 
 // UpsetPairs returns the month up to a published run's last game, and every rated pair in it in format (0 is all),
@@ -70,6 +71,17 @@ func (r *RatingsReader) UpsetPairs(ctx context.Context, run int64, format int) (
 	})
 	if err != nil {
 		return time.Time{}, time.Time{}, nil, fmt.Errorf("reading run %d's last month of pairs: %w", run, err)
+	}
+	ids := make([]int64, len(pairs))
+	for i, p := range pairs {
+		ids[i] = p.GameID
+	}
+	places, err := r.gamePlaces(ctx, ids)
+	if err != nil {
+		return time.Time{}, time.Time{}, nil, fmt.Errorf("reading run %d's last month of pairs: %w", run, err)
+	}
+	for i := range pairs {
+		pairs[i].Place = places[pairs[i].GameID]
 	}
 	return from, to, pairs, nil
 }
