@@ -4,7 +4,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,4 +74,51 @@ func podiumNames(seasons []CatalogueSeason) [][]string {
 		got = append(got, names)
 	}
 	return got
+}
+
+func TestAShownTournamentHasAPageBeforeItsGamesCount(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	tests := []struct {
+		name   string
+		shown  bool
+		season string // "running": its one season's games are all running; "empty": a season admin added, no games
+		found  bool
+	}{
+		{"a shown tournament whose games are all running", true, "running", true},
+		{"a hidden tournament whose games are all running", false, "running", false},
+		{"a shown tournament with only a season added in admin", true, "empty", true},
+		{"a hidden tournament with only a season added in admin", false, "empty", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := build(pool, "catalogue")
+			slug := b.n("wimbledon")
+			if tt.season == "running" {
+				addSampleGames(t, pool, game{b.n("Wimbledon 2026 Stage 1 - group 1 game 1"), slug, "2026", "Stage 1", "group 1", 1, day("2026-07-01")})
+				setGameState(t, pool, b.n("Wimbledon 2026%"), "running")
+			} else {
+				addSeries(t, pool, slug)
+				exec(t, pool, "adding a season with no games", `INSERT INTO tournaments (series_id, label)
+					SELECT series_id, '2026' FROM series WHERE slug = $1`, slug)
+			}
+			setShown(t, pool, slug, tt.shown)
+			withOwnSpans(t, pool, run, b)
+			ctx := context.Background()
+			r := NewRatingsReader(asReader(t, pool))
+
+			_, err := r.CatalogueTournament(ctx, run, slug)
+			if found := err == nil; found != tt.found || (err != nil && !errors.Is(err, ErrTournamentNotFound)) {
+				t.Errorf("CatalogueTournament(%s) err = %v, want found %v", tt.season, err, tt.found)
+			}
+			view, err := r.Catalogue(ctx, run)
+			if err != nil {
+				t.Fatalf("Catalogue: %v", err)
+			}
+			listed := slices.ContainsFunc(ownCatalogue(b, view).Tournaments, func(e CatalogueEntry) bool { return e.Slug == slug })
+			if listed != tt.found {
+				t.Errorf("Catalogue lists it = %v, want %v", listed, tt.found)
+			}
+		})
+	}
 }

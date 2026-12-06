@@ -3273,18 +3273,18 @@ type Catalogue struct {
 	Tournaments    []CatalogueEntry `json:"tournaments"`
 }
 
-// CatalogueEntry A tournament as the catalogue names it, with its seasons and games
+// CatalogueEntry A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates
 type CatalogueEntry struct {
 	// Bracket Its seasons are shown as a bracket (getSeasonBracket)
 	Bracket bool `json:"bracket"`
 
 	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
-	Card      TournamentCard     `json:"card"`
-	FirstGame openapi_types.Date `json:"first_game"`
-	Games     int                `json:"games"`
-	LastGame  openapi_types.Date `json:"last_game"`
-	Name      string             `json:"name"`
-	Players   int                `json:"players"`
+	Card      TournamentCard      `json:"card"`
+	FirstGame *openapi_types.Date `json:"first_game"`
+	Games     int                 `json:"games"`
+	LastGame  *openapi_types.Date `json:"last_game"`
+	Name      string              `json:"name"`
+	Players   int                 `json:"players"`
 
 	// Rankings The rankings it is rated in, by slug; none for a tournament not rated
 	Rankings []string `json:"rankings"`
@@ -5930,7 +5930,7 @@ type SeasonRecord struct {
 	WorldChampion bool    `json:"world_champion"`
 }
 
-// SeasonSpan A season's games and players, and its first and last game; a season admin added before it has games has none
+// SeasonSpan Games and players, and the first and last game; a tournament or season with no games yet has no dates
 type SeasonSpan struct {
 	FirstGame *openapi_types.Date `json:"first_game"`
 	Games     int                 `json:"games"`

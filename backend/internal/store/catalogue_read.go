@@ -23,7 +23,11 @@ type GameSpan struct {
 	First, Last    time.Time
 }
 
-// CatalogueEntry is one tournament with placed games, and the rankings it is rated in.
+// shownSeries is true for a series t the site shows: visible, or rated in a ranking.
+const shownSeries = `(t.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = t.series_id))`
+
+// CatalogueEntry is one shown tournament, and the rankings it is rated in; one with no placed games yet has a zero
+// Span.
 type CatalogueEntry struct {
 	Slug, Name string
 	Seasons    int
@@ -171,14 +175,14 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		SELECT t.slug, t.name,
 		       (SELECT count(*) FROM catalogue_spans se WHERE se.run_id = $1 AND se.series_id = t.series_id
 		          AND se.tournament_id IS NOT NULL AND se.stage_id IS NULL),
-		       s.games, s.players, s.first_game, s.last_game,
+		       coalesce(s.games, 0), coalesce(s.players, 0), s.first_game, s.last_game,
 		       array(SELECT k.slug FROM ranking_series rt JOIN rankings k USING (ranking_id)
 		             WHERE rt.series_id = t.series_id ORDER BY k.slug),
 		       coalesce(c.icon, ''), coalesce(c.tagline, ''), coalesce(c.summary, ''),
 		       coalesce(c.subtitle, ''), coalesce(c.cadence, ''), `+shownAsBracket+`
-		FROM catalogue_spans s JOIN series t USING (series_id) LEFT JOIN tournament_cards c ON c.tournament = t.slug
-		WHERE s.run_id = $1 AND s.tournament_id IS NULL
-		  AND (t.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = t.series_id))
+		FROM series t LEFT JOIN catalogue_spans s ON s.run_id = $1 AND s.series_id = t.series_id AND s.tournament_id IS NULL
+		LEFT JOIN tournament_cards c ON c.tournament = t.slug
+		WHERE NOT t.is_group AND `+shownSeries+`
 		ORDER BY t.name, t.slug`, run)
 	if err != nil {
 		return CatalogueView{}, fmt.Errorf("reading the catalogue: %w", err)
@@ -186,8 +190,13 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 	var got CatalogueView
 	got.Tournaments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (CatalogueEntry, error) {
 		var e CatalogueEntry
-		return e, row.Scan(&e.Slug, &e.Name, &e.Seasons, &e.Span.Games, &e.Span.Players, &e.Span.First, &e.Span.Last, &e.Rankings,
+		var first, last *time.Time
+		err := row.Scan(&e.Slug, &e.Name, &e.Seasons, &e.Span.Games, &e.Span.Players, &first, &last, &e.Rankings,
 			&e.Card.Icon, &e.Card.Tagline, &e.Card.Summary, &e.Card.Subtitle, &e.Card.Cadence, &e.Bracket)
+		if first != nil && last != nil {
+			e.Span.First, e.Span.Last = *first, *last
+		}
+		return e, err
 	})
 	if err != nil {
 		return CatalogueView{}, fmt.Errorf("reading the catalogue: %w", err)
@@ -542,29 +551,34 @@ func (r *RatingsReader) shownStories(ctx context.Context, slug string) ([]Story,
 func (r *RatingsReader) seasonsWithPodiums(ctx context.Context, run int64, slugs []string) (map[string]*CatalogueTournament, map[string][]int64, error) {
 	got := map[string]*CatalogueTournament{}
 	ids := map[string][]int64{}
-	tournament := func(slug, name string) *CatalogueTournament {
-		t, ok := got[slug]
-		if !ok {
-			t = &CatalogueTournament{Slug: slug, Seasons: []CatalogueSeason{}}
-			got[slug] = t
-		}
-		t.Name = name
-		return t
+	rows, err := r.pool.Query(ctx, `SELECT t.slug, t.name FROM series t WHERE t.slug = ANY($1) AND NOT t.is_group AND `+shownSeries, slugs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading tournaments: %w", err)
 	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT t.slug, t.name, s.tournament_id, se.label, s.games, s.players, s.first_game, s.last_game
+	var slug, name, label string
+	_, err = pgx.ForEachRow(rows, []any{&slug, &name}, func() error {
+		got[slug] = &CatalogueTournament{Slug: slug, Name: name, Seasons: []CatalogueSeason{}}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading tournaments: %w", err)
+	}
+
+	rows, err = r.pool.Query(ctx, `
+		SELECT t.slug, s.tournament_id, se.label, s.games, s.players, s.first_game, s.last_game
 		FROM catalogue_spans s JOIN series t USING (series_id) JOIN tournaments se ON se.tournament_id = s.tournament_id
 		WHERE s.run_id = $2 AND t.slug = ANY($1) AND s.stage_id IS NULL
-		  AND (t.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = t.series_id))
 		ORDER BY t.slug, s.first_game, se.label`, slugs, run)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading seasons: %w", err)
 	}
-	var slug, name, label string
 	var id int64
 	var span GameSpan
-	_, err = pgx.ForEachRow(rows, []any{&slug, &name, &id, &label, &span.Games, &span.Players, &span.First, &span.Last}, func() error {
-		t := tournament(slug, name)
+	_, err = pgx.ForEachRow(rows, []any{&slug, &id, &label, &span.Games, &span.Players, &span.First, &span.Last}, func() error {
+		t, ok := got[slug]
+		if !ok {
+			return nil
+		}
 		t.Seasons = append(t.Seasons, newSeason(label, span))
 		ids[slug] = append(ids[slug], id)
 		return nil
@@ -576,7 +590,7 @@ func (r *RatingsReader) seasonsWithPodiums(ctx context.Context, run int64, slugs
 	// A season with no games yet (admin can add one, to carry its note) goes before the first season with a higher
 	// leading number, or last.
 	rows, err = r.pool.Query(ctx, `
-		SELECT t.slug, t.name, se.tournament_id, se.label FROM series t JOIN tournaments se USING (series_id)
+		SELECT t.slug, se.tournament_id, se.label FROM series t JOIN tournaments se USING (series_id)
 		WHERE t.slug = ANY($1) AND NOT EXISTS (
 			SELECT 1 FROM stages st JOIN groups gr USING (stage_id) JOIN games m USING (group_id)
 			WHERE st.tournament_id = se.tournament_id)
@@ -584,8 +598,11 @@ func (r *RatingsReader) seasonsWithPodiums(ctx context.Context, run int64, slugs
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading seasons without games: %w", err)
 	}
-	_, err = pgx.ForEachRow(rows, []any{&slug, &name, &id, &label}, func() error {
-		t := tournament(slug, name)
+	_, err = pgx.ForEachRow(rows, []any{&slug, &id, &label}, func() error {
+		t, ok := got[slug]
+		if !ok {
+			return nil
+		}
 		at := seasonSlot(t.Seasons, label)
 		t.Seasons = slices.Insert(t.Seasons, at, newSeason(label, GameSpan{}))
 		ids[slug] = slices.Insert(ids[slug], at, id)
