@@ -1910,9 +1910,10 @@ export interface paths {
         get: operations["getAdminTournaments"];
         put?: never;
         /**
-         * Make a group of related tournaments, holding the ones named
-         * @description Its slug comes from its name. Admins and organisers may make one; it is
-         *     audited. The Origin must be the admin site.
+         * Make a group of related tournaments, holding the ones named, or a tournament
+         * @description Its slug comes from its name. A tournament (tournament true) holds seasons, not members, is a league, cup
+         *     or ladder, and is hidden and in no ranking until its settings say. Admins and organisers may make one; it
+         *     is audited. The Origin must be the admin site.
          */
         post: operations["postAdminGroup"];
         delete?: never;
@@ -1935,7 +1936,13 @@ export interface paths {
         get: operations["getAdminTournament"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove a tournament with no seasons, or a group holding nothing (admins only)
+         * @description Its settings, place in the rankings, card, regulations and stories go with it. Refused (400) while it has a
+         *     season or a member, or while a CGE tournament is linked to it, so CGE's next load does not make it again:
+         *     moving the seasons holding a CGE tournament's games moves its link. Audited. The Origin must be the admin site.
+         */
+        delete: operations["deleteAdminTournament"];
         options?: never;
         head?: never;
         /**
@@ -5207,6 +5214,8 @@ export interface components {
             kind: components["schemas"]["TournamentKind"];
             /** @description The slugs of the tournaments it holds */
             members?: string[];
+            /** @description Make a tournament, which holds seasons, rather than a group; it takes no members */
+            tournament?: boolean;
         };
         CreatedGroup: {
             slug: string;
@@ -11184,6 +11193,31 @@ export interface operations {
                     "application/json": components["schemas"]["AdminTournament"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAdminTournament: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

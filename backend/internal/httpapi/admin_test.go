@@ -327,6 +327,9 @@ func (f *fakeAdmins) ChangeSeason(ctx context.Context, slug, season string, c st
 			return nil
 		}},
 		{c.MoveToTournament != nil || c.NewSeason != nil, func() error {
+			if deref(c.MoveToTournament) == "unranked" {
+				return store.ErrMoveChangesRatings
+			}
 			f.notes = append(f.notes, fmt.Sprintf("season %s to %s as %s", season, deref(c.MoveToTournament), deref(c.NewSeason)))
 			return nil
 		}},
@@ -358,6 +361,24 @@ func (f *fakeAdmins) CreateGroup(_ context.Context, g store.Group) (string, erro
 	}
 	f.notes = append(f.notes, fmt.Sprintf("group %s %s %v", g.Name, g.Kind, g.Members))
 	return "big_cups", nil
+}
+
+func (f *fakeAdmins) CreateTournament(_ context.Context, name, kind, description string) (string, error) {
+	f.notes = append(f.notes, fmt.Sprintf("tournament %s %s %s", name, kind, description))
+	return "grand_prix", nil
+}
+
+func (f *fakeAdmins) RemoveTournament(_ context.Context, slug string) error {
+	switch slug {
+	case "worlds":
+		return store.ErrTournamentNotEmpty
+	case "cge_4280":
+		return store.ErrCGELinked
+	case "no_such":
+		return store.ErrNoTournament
+	}
+	f.notes = append(f.notes, "removed "+slug)
+	return nil
 }
 
 func (f *fakeAdmins) SetSeasonPenalty(_ context.Context, slug, season string, penalty float64) error {
@@ -913,6 +934,7 @@ func TestAdminChangesRefuseAnotherOriginOrABadRequest(t *testing.T) {
 		{"a stage renamed to nothing", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_labels": {"Stage 1": " "}}`, http.StatusBadRequest},
 		{"a long stage name", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_labels": {"Stage 1": "` + strings.Repeat("x", 65) + `"}}`, http.StatusBadRequest},
 		{"stage names that swap", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"stage_labels": {"Stage 1": "Stage 2", "Stage 2": "Stage 1"}}`, http.StatusBadRequest},
+		{"a move that changes which games count", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"move_to_tournament": "unranked"}`, http.StatusBadRequest},
 		{"a season renamed to nothing", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://ttac-admin.example", `{"new_season": " "}`, http.StatusBadRequest},
 		{"a long season label", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/" + strings.Repeat("x", 65), "https://ttac-admin.example", `{"note": "x"}`, http.StatusBadRequest},
 		{"a season change from another site", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", "https://evil.example", `{"note": "x"}`, http.StatusForbidden},

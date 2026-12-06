@@ -177,7 +177,13 @@ export function groupChange<K extends string>(saved: GroupForm<K>, form: GroupFo
   return next.name === saved.name && next.kind === saved.kind && next.description === saved.description ? null : next;
 }
 
-/** newGroupBody returns what making a group sends, or null without a name. */
-export function newGroupBody<K extends string>(name: string, kind: K): { name: string; kind: K } | null {
-  return name.trim() === '' ? null : { name: name.trim(), kind };
+/** newGroupBody returns what making a group, or a tournament, sends, or null without a name. */
+export function newGroupBody<K extends string>(name: string, kind: K, tournament = false): { name: string; kind: K; tournament?: true } | null {
+  if (name.trim() === '') return null;
+  return tournament ? { name: name.trim(), kind, tournament: true } : { name: name.trim(), kind };
+}
+
+/** removable says whether admin may remove t: a tournament with no seasons, or a group nothing in list is in. */
+export function removable(t: { slug: string; is_group: boolean; seasons: readonly unknown[] }, list: readonly { parent: string }[]): boolean {
+  return t.is_group ? !list.some((r) => r.parent === t.slug) : t.seasons.length === 0;
 }

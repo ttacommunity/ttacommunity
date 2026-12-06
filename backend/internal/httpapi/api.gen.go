@@ -4997,6 +4997,9 @@ type NewGroup struct {
 	// Members The slugs of the tournaments it holds
 	Members *[]string `json:"members,omitempty"`
 	Name    string    `json:"name"`
+
+	// Tournament Make a tournament, which holds seasons, rather than a group; it takes no members
+	Tournament *bool `json:"tournament,omitempty"`
 }
 
 // NewMember defines model for NewMember.
@@ -7844,9 +7847,12 @@ type ServerInterface interface {
 	// GetAdminTournaments Every tournament and group in brief, by name
 	// (GET /v1/admin/tournaments)
 	GetAdminTournaments(w http.ResponseWriter, r *http.Request)
-	// PostAdminGroup Make a group of related tournaments, holding the ones named
+	// PostAdminGroup Make a group of related tournaments, holding the ones named, or a tournament
 	// (POST /v1/admin/tournaments)
 	PostAdminGroup(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminTournament Remove a tournament with no seasons, or a group holding nothing (admins only)
+	// (DELETE /v1/admin/tournaments/{tournament})
+	DeleteAdminTournament(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug)
 	// GetAdminTournament One tournament with its settings, seasons (latest first), stages, notes, podiums and stories
 	// (GET /v1/admin/tournaments/{tournament})
 	GetAdminTournament(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug)
@@ -11818,6 +11824,32 @@ func (siw *ServerInterfaceWrapper) PostAdminGroup(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAdminGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminTournament operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminTournament(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminTournament(w, r, tournament)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15869,6 +15901,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.DeleteAdminTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.GetAdminTournament)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.PatchAdminTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/admins", wrapper.GetAdminAdmins)
@@ -25893,6 +25926,82 @@ func (response PostAdminGroup404JSONResponse) VisitPostAdminGroupResponse(w http
 	return err
 }
 
+type DeleteAdminTournamentRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+}
+
+type DeleteAdminTournamentResponseObject interface {
+	VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminTournament204Response struct {
+}
+
+func (response DeleteAdminTournament204Response) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminTournament400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteAdminTournament400JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournament401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminTournament401JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournament403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminTournament403JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminTournament404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminTournament404JSONResponse) VisitDeleteAdminTournamentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminTournamentRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 }
@@ -32415,9 +32524,12 @@ type StrictServerInterface interface {
 	// GetAdminTournaments Every tournament and group in brief, by name
 	// (GET /v1/admin/tournaments)
 	GetAdminTournaments(ctx context.Context, request GetAdminTournamentsRequestObject) (GetAdminTournamentsResponseObject, error)
-	// PostAdminGroup Make a group of related tournaments, holding the ones named
+	// PostAdminGroup Make a group of related tournaments, holding the ones named, or a tournament
 	// (POST /v1/admin/tournaments)
 	PostAdminGroup(ctx context.Context, request PostAdminGroupRequestObject) (PostAdminGroupResponseObject, error)
+	// DeleteAdminTournament Remove a tournament with no seasons, or a group holding nothing (admins only)
+	// (DELETE /v1/admin/tournaments/{tournament})
+	DeleteAdminTournament(ctx context.Context, request DeleteAdminTournamentRequestObject) (DeleteAdminTournamentResponseObject, error)
 	// GetAdminTournament One tournament with its settings, seasons (latest first), stages, notes, podiums and stories
 	// (GET /v1/admin/tournaments/{tournament})
 	GetAdminTournament(ctx context.Context, request GetAdminTournamentRequestObject) (GetAdminTournamentResponseObject, error)
@@ -36441,6 +36553,32 @@ func (sh *strictHandler) PostAdminGroup(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAdminGroupResponseObject); ok {
 		if err := validResponse.VisitPostAdminGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminTournament operation middleware
+func (sh *strictHandler) DeleteAdminTournament(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug) {
+	var request DeleteAdminTournamentRequestObject
+
+	request.Tournament = tournament
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminTournament(ctx, request.(DeleteAdminTournamentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminTournament")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminTournamentResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminTournamentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -333,9 +333,10 @@ func (a *AdminStore) SetSeasonRated(ctx context.Context, slug, season string, ra
 	return nil
 }
 
-// MoveSeason moves a season from one tournament to another, optionally renaming its label.
-// It returns ErrNoTournament when the source season or destination tournament does not exist,
-// or ErrSeasonExists when the destination tournament already has that season label.
+// MoveSeason moves a season from one tournament to another, optionally renaming its label, with what its label keeps
+// and its CGE links. It returns ErrNoTournament when the source season or destination tournament does not exist,
+// ErrMoveChangesRatings when its games would count in other rankings there, or ErrSeasonExists when the destination
+// tournament already has that season label.
 func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toTournament, newLabel string) error {
 	newLabel, err := moveLabel(season, newLabel)
 	if err != nil {
@@ -343,9 +344,9 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 	}
 
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		var tournamentID int64
-		err := tx.QueryRow(ctx, `SELECT se.tournament_id FROM series t JOIN tournaments se USING (series_id)
-			WHERE t.slug = $1 AND se.label = $2`, fromTournament, season).Scan(&tournamentID)
+		var tournamentID, sourceSeriesID int64
+		err := tx.QueryRow(ctx, `SELECT se.tournament_id, se.series_id FROM series t JOIN tournaments se USING (series_id)
+			WHERE t.slug = $1 AND se.label = $2`, fromTournament, season).Scan(&tournamentID, &sourceSeriesID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoTournament
 		} else if err != nil {
@@ -358,6 +359,27 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 			return ErrNoTournament
 		} else if err != nil {
 			return fmt.Errorf("finding destination tournament %s: %w", toTournament, err)
+		}
+
+		// A game counts in its tournament's rankings when its season is rated and its player count is one rated there.
+		var countsElsewhere bool
+		err = tx.QueryRow(ctx, `
+			WITH counts AS (
+				SELECT DISTINCT (SELECT count(*) FROM seats p WHERE p.game_id = g.game_id) AS n
+				FROM games g JOIN groups gr USING (group_id) JOIN stages st USING (stage_id) JOIN tournaments se USING (tournament_id)
+				WHERE se.tournament_id = $1 AND se.rated AND coalesce(g.state, 'played') = 'played'),
+			counted AS (
+				SELECT c.n, s.series_id, ARRAY(SELECT rs.ranking_id FROM ranking_series rs
+					WHERE rs.series_id = s.series_id AND c.n = ANY(s.rated_player_counts) ORDER BY rs.ranking_id) AS rankings
+				FROM counts c CROSS JOIN series s
+				WHERE s.series_id IN ((SELECT series_id FROM tournaments WHERE tournament_id = $1), $2))
+			SELECT EXISTS (SELECT 1 FROM counted a JOIN counted b USING (n) WHERE a.series_id <> b.series_id AND a.rankings <> b.rankings)`,
+			tournamentID, destSeriesID).Scan(&countsElsewhere)
+		if err != nil {
+			return fmt.Errorf("checking where %s season %s's games count: %w", fromTournament, season, err)
+		}
+		if countsElsewhere {
+			return ErrMoveChangesRatings
 		}
 
 		var exists bool
@@ -378,6 +400,20 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 		if _, err := tx.Exec(ctx, `UPDATE cge_tournaments SET series_id = $1 WHERE tournament_id = $2`,
 			destSeriesID, tournamentID); err != nil {
 			return fmt.Errorf("moving cge_tournaments: %w", err)
+		}
+		// A CGE tournament linked to no one season follows its stages when they all now sit in the destination,
+		// so CGE's next load places its new stages there.
+		if _, err := tx.Exec(ctx, `
+			WITH placed AS (
+				SELECT st.cge_tournament, se.series_id FROM stages st JOIN tournaments se USING (tournament_id) WHERE st.cge_tournament IS NOT NULL
+				UNION SELECT gr.cge_tournament, se.series_id FROM groups gr JOIN stages st USING (stage_id) JOIN tournaments se USING (tournament_id)
+				WHERE gr.cge_tournament IS NOT NULL)
+			UPDATE cge_tournaments c SET series_id = $1
+			WHERE c.series_id = $2 AND c.tournament_id IS NULL
+			  AND EXISTS (SELECT 1 FROM placed p WHERE p.cge_tournament = c.cge_tournament)
+			  AND NOT EXISTS (SELECT 1 FROM placed p WHERE p.cge_tournament = c.cge_tournament AND p.series_id <> $1)`,
+			destSeriesID, sourceSeriesID); err != nil {
+			return fmt.Errorf("moving cge_tournaments that follow their games: %w", err)
 		}
 
 		if _, err := tx.Exec(ctx, `UPDATE tournament_season_notes SET tournament = $1, season = $2

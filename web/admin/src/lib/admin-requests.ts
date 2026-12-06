@@ -35,8 +35,10 @@ export const signUps = (slug: string, label: string) => get(`${season(slug, labe
 export const setTournament = (slug: string, patch: Schemas['TournamentSettings']) => to(tournament(slug), 'PATCH', patch);
 /** moveInto puts a tournament or group in the group parent, or out of every group for "". */
 export const moveInto = (slug: string, parent: string) => to(tournament(slug), 'PATCH', { parent });
-/** newGroup makes a group. */
+/** newGroup makes a group, or a tournament. */
 export const newGroup = (body: Schemas['NewGroup']) => to('/api/tournaments', 'POST', body);
+/** removeTournament removes a tournament with no seasons, or a group holding nothing. */
+export const removeTournament = (slug: string) => to(tournament(slug), 'DELETE');
 /** setMembers makes members exactly what a group holds. */
 export const setMembers = (slug: string, members: string[]) => to(tournament(slug), 'PATCH', { members });
 /** setCard saves how the tournament shows on the site. */
