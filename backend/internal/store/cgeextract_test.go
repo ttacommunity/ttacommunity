@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"ttacommunity/backend/internal/cgeextract"
@@ -186,6 +187,69 @@ func TestPlanCGEExtractLeavesOutTheGamesOfASeasonRunOnThisSite(t *testing.T) {
 			}
 			if page != "Lantern Open, Stage 1 of 11, 2031" {
 				t.Errorf("CGE's page = %q, want it kept and linked to 2031 either way", page)
+			}
+		})
+	}
+}
+
+func TestApplyCGEExtractNamesANewStageOrSeasonAsItsSiblings(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, setup string
+		stage       int
+		want        string
+	}{
+		{"a round after a named stage and a round", `
+			INSERT INTO tournaments (series_id, label) SELECT series_id, '2031' FROM series WHERE slug = 'lantern_open';
+			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number)
+			SELECT t.tournament_id, x.label, 7001, x.n FROM tournaments t, (VALUES ('Qualification', 1), ('Round 1', 2)) AS x(label, n) WHERE t.label = '2031';
+			INSERT INTO cge_tournaments (cge_tournament, name, status, series_id, tournament_id)
+			SELECT 7001, 'Lantern Open', 'running', series_id, tournament_id FROM tournaments WHERE label = '2031'`,
+			3, "2031: Qualification, Round 1, Round 2"},
+		{"another CGE tournament's stage of the same number", `
+			INSERT INTO tournaments (series_id, label) SELECT series_id, '2031' FROM series WHERE slug = 'lantern_open';
+			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, 'Stage 1', 7002, 1 FROM tournaments WHERE label = '2031';
+			INSERT INTO cge_tournaments (cge_tournament, name, status, series_id, tournament_id)
+			SELECT 7001, 'Lantern Open', 'running', series_id, tournament_id FROM tournaments WHERE label = '2031'`,
+			1, "2031: Stage 1, Stage 1 (Lantern Open)"},
+		{"a league's next season after one labelled with its year", `
+			INSERT INTO tournaments (series_id, label) SELECT series_id, '4 (2026)' FROM series WHERE slug = 'lantern_open';
+			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, '', 7001, 4 FROM tournaments WHERE label = '4 (2026)';
+			INSERT INTO cge_tournaments (cge_tournament, name, status, series_id) SELECT 7001, 'Lantern Open', 'running', series_id FROM series WHERE slug = 'lantern_open'`,
+			5, "4 (2026): , 5: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool := migrated(t) // applies an extract to every game
+			ctx := context.Background()
+			if _, err := pool.Exec(ctx, `INSERT INTO series (slug, name) VALUES ('lantern_open', 'Lantern Open')`); err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range strings.Split(tt.setup, ";") {
+				if _, err := pool.Exec(ctx, q); err != nil {
+					t.Fatalf("%s: %v", q, err)
+				}
+			}
+			seats := extractOf(7001, 300, "CODEGGGG", cgeDone(5, "eve", 1, 100), cgeDone(6, "fay", 2, 50))
+			for i := range seats {
+				seats[i].StageID, seats[i].StageNumber = 100+tt.stage, tt.stage
+			}
+			x := cgeextract.Extract{Seats: seats, Tournaments: map[int]cgeextract.Tournament{7001: {ID: 7001, Name: "Lantern Open", OrganiserID: 5}}}
+			plan, err := PlanCGEExtract(ctx, pool, x, nil)
+			if err != nil {
+				t.Fatalf("PlanCGEExtract: %v", err)
+			}
+			if _, err := ApplyCGEExtract(ctx, pool, plan, CGEInput{Extract: x}); err != nil {
+				t.Fatalf("ApplyCGEExtract: %v", err)
+			}
+			var got string
+			if err := pool.QueryRow(ctx, `SELECT string_agg(se.label || ': ' || st.labels, ', ' ORDER BY se.label) FROM tournaments se
+				JOIN series s USING (series_id), LATERAL (SELECT string_agg(label, ', ' ORDER BY label) AS labels FROM stages WHERE tournament_id = se.tournament_id) st
+				WHERE s.slug = 'lantern_open'`).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("seasons and stages = %q, want %q", got, tt.want)
 			}
 		})
 	}
