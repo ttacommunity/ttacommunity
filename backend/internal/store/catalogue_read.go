@@ -209,7 +209,7 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		       coalesce(t.slug, ''), EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = c.series_id)
 		FROM cge_tournaments c LEFT JOIN series t ON t.series_id = c.series_id
 		LEFT JOIN player_accounts a ON a.cge_user = c.organiser_user LEFT JOIN tournaments se ON se.tournament_id = c.tournament_id
-		WHERE c.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = c.series_id)
+		WHERE c.visible OR `+shownSeries+`
 		ORDER BY c.finished DESC NULLS FIRST, coalesce(c.started, c.created) DESC NULLS LAST, c.cge_tournament DESC`, DeletedPlayer)
 	if err != nil {
 		return CatalogueView{}, fmt.Errorf("reading CGE's catalogue: %w", err)
