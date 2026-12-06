@@ -1,6 +1,8 @@
 /** The Tournaments page: which tournament the address asks for, its links, how its figures are written, and its games as table rows. */
 import { count } from '@ttac/shared/numbers';
-import type { CatalogueGame, GamesFilter } from '@ttac/shared/ratings';
+import type { CatalogueGame, CGETournament, GamesFilter } from '@ttac/shared/ratings';
+import { majorName } from './tournament-series';
+import type { SortColumns } from '@ttac/shared/sort';
 import type { GameRow } from './games-table';
 
 /** catalogueHref returns the address of the Tournaments list, or of one tournament. */
@@ -71,10 +73,63 @@ export function cgeYears(started: string | null, finished: string | null): strin
   return started === null ? '' : `${started.slice(0, 4)} –`;
 }
 
-/** cgeLinks says where a CGE tournament's name links: our page when we list its tournament, with CGE's page beside
- * it, else CGE's page alone. */
-export function cgeLinks(c: { url: string; tournament: string }, listed: ReadonlySet<string>): { name: string; cge: string | null } {
-  return listed.has(c.tournament) ? { name: catalogueHref(c.tournament), cge: c.url } : { name: c.url, cge: null };
+/** cardName names a tournament as its card does: a major by the Hall of Fame's name, marked (Not Rated) when it is
+ * shown without being rated. */
+export function cardName(t: { slug: string; name: string; rankings: readonly string[] }): string {
+  return shownName(majorName(t.slug) ?? t.name, t.rankings.length > 0);
+}
+
+/** A row of the Tournaments on CGE table: one of ours, linked as its card, or a CGE tournament we do not list, linked
+ * to CGE. */
+export type CgeRow = {
+  key: string;
+  name: string;
+  href: string;
+  organiser: string;
+  years: string;
+  /** The day its first CGE tournament started, which Years sorts by. */
+  started: string | null;
+};
+
+/** CGE_COLUMNS are the Tournaments on CGE table's sortable columns: names and words A to Z first, years the latest first. */
+export const CGE_COLUMNS: SortColumns<CgeRow, 'name' | 'organiser' | 'years'> = {
+  name: { value: (r) => r.name, first: 'asc' },
+  organiser: { value: (r) => r.organiser, first: 'asc' },
+  years: { value: (r) => r.started, first: 'desc' },
+};
+
+/** cgeRows lists CGE's tournaments (newest first) as the table shows them: each tournament we list (listed, the cards)
+ * once, where its newest stands, named and linked as its card; any other on its own, linked to CGE. A row of ours runs
+ * from its first start, and shows its newest one's organiser. */
+export function cgeRows(listed: readonly { slug: string; name: string; rankings: readonly string[] }[], cge: readonly CGETournament[]): CgeRow[] {
+  const ours = new Map(listed.map((t) => [t.slug, t]));
+  const held = new Map<string, CGETournament[]>();
+  const order: (string | CGETournament)[] = [];
+  for (const c of cge) {
+    if (!ours.has(c.tournament)) {
+      order.push(c);
+      continue;
+    }
+    if (!held.has(c.tournament)) order.push(c.tournament);
+    held.set(c.tournament, [...(held.get(c.tournament) ?? []), c]);
+  }
+  return order.map((o) => {
+    if (typeof o !== 'string') {
+      return { key: `cge ${o.cge_tournament}`, name: shownName(o.name, o.rated), href: o.url, organiser: o.organiser, years: cgeYears(o.started, o.finished), started: o.started };
+    }
+    const all = held.get(o) ?? [];
+    const starts = all.flatMap((c) => (c.started === null ? [] : [c.started])).sort();
+    const finishes = all.flatMap((c) => (c.finished === null ? [] : [c.finished])).sort();
+    const running = all.some((c) => c.finished === null);
+    return {
+      key: o,
+      name: cardName(ours.get(o) ?? { slug: o, name: o, rankings: [] }),
+      href: catalogueHref(o),
+      organiser: all[0].organiser,
+      years: cgeYears(starts[0] ?? null, running ? null : (finishes[finishes.length - 1] ?? null)),
+      started: starts[0] ?? null,
+    };
+  });
 }
 
 /** shownName writes a tournament's name, marked "(Not Rated)" when it is shown without being rated. */

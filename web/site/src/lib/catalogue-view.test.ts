@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { sortRows } from '@ttac/shared/sort';
 import { count } from '@ttac/shared/numbers';
 import type { CatalogueGame } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cgeLinks, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
@@ -165,14 +166,64 @@ describe('entryRows', () => {
   });
 });
 
-describe('cgeLinks', () => {
-  const url = 'https://account.czechgames.com/tournaments/detail/4753';
+describe('cgeRows', () => {
+  const cge = (id: number, tournament: string, started: string, finished: string | null, status = 'finished') => ({
+    cge_tournament: id, name: `CGE ${id}`, status, organiser: `org ${id}`, started, finished,
+    url: `https://cge.example/${id}`, tournament, rated: tournament !== '',
+  });
+  const listed = [
+    { slug: 'worlds', name: 'World Championship', rankings: ['community'] },
+    { slug: 'duel_curve', name: 'Duel Curve', rankings: ['community'] },
+    { slug: 'poker_cup', name: 'Poker Cup', rankings: [] },
+  ];
+  const rows = cgeRows(listed, [
+    cge(5982, 'worlds', '2026-11-01', null, 'Stage 1 of 6'),
+    cge(9, 'cge_9', '2026-10-01', null, 'running'),
+    cge(5204, 'worlds', '2025-03-01', '2025-12-01'),
+    cge(4753, 'duel_curve', '2023-12-24', '2024-01-27'),
+    cge(3391, 'worlds', '2022-02-01', '2022-11-01'),
+    cge(6051, 'poker_cup', '2026-09-01', null, 'running'),
+  ]);
+
+  it('lists each tournament of ours once, where its newest CGE tournament stands, and the rest each as CGE has it', () => {
+    expect(rows.map((r) => r.key)).toEqual(['worlds', 'cge 9', 'duel_curve', 'poker_cup']);
+  });
+
+  it.each(listed)('names and links $slug as its card does', (t) => {
+    const row = rows.find((r) => r.key === t.slug);
+    expect([row?.name, row?.href]).toEqual([cardName(t), catalogueHref(t.slug)]);
+  });
+
+  it('names and links a CGE tournament we do not list as CGE has it', () => {
+    const row = rows.find((r) => r.key === 'cge 9');
+    expect([row?.name, row?.href]).toEqual(['CGE 9', 'https://cge.example/9']);
+  });
+
   it.each([
-    ['one we list opens our page, with CGE beside it', 'duel_curve', { name: '/ratings/tournaments/?t=duel_curve', cge: url }],
-    ['one we hold but do not list opens CGE', 'cge_9', { name: url, cge: null }],
-    ['one that is none of ours opens CGE', '', { name: url, cge: null }],
-  ])('%s', (_, tournament, want) => {
-    expect(cgeLinks({ url, tournament }, new Set(['duel_curve']))).toEqual(want);
+    ['several CGE tournaments, one running: from the first start, still open, by the newest one\'s organiser', 'worlds', '2022 –', 'org 5982'],
+    ['one CGE tournament, finished', 'duel_curve', '2023 – 2024', 'org 4753'],
+    ['one we do not list, running', 'cge 9', '2026 –', 'org 9'],
+  ])('dates and credits %s', (_, key, years, organiser) => {
+    const row = rows.find((r) => r.key === key);
+    expect([row?.years, row?.organiser]).toEqual([years, organiser]);
+  });
+
+  it.each([
+    ['by name, the table\'s first order', { col: 'name', desc: false }, ['CGE 9', 'Duel Curve', 'Poker Cup (Not Rated)', 'Through the Ages World Championship']],
+    ['by years, the latest start first', { col: 'years', desc: true }, ['CGE 9', 'Poker Cup (Not Rated)', 'Duel Curve', 'Through the Ages World Championship']],
+    ['by organiser', { col: 'organiser', desc: false }, ['CGE 9', 'Duel Curve', 'Through the Ages World Championship', 'Poker Cup (Not Rated)']],
+  ] as const)('sorts %s', (_, sort, want) => {
+    expect(sortRows(rows, CGE_COLUMNS, sort).map((r) => r.name)).toEqual(want);
+  });
+});
+
+describe('cardName', () => {
+  it.each([
+    ['a major, by the Hall of Fame\'s name', { slug: 'worlds', name: 'World Championship', rankings: ['community'] }, 'Through the Ages World Championship'],
+    ['a rated tournament', { slug: 'duel_curve', name: 'Duel Curve', rankings: ['community'] }, 'Duel Curve'],
+    ['one shown without being rated', { slug: 'poker_cup', name: 'Poker Cup', rankings: [] }, 'Poker Cup (Not Rated)'],
+  ])('names %s', (_, t, want) => {
+    expect(cardName(t)).toBe(want);
   });
 });
 
