@@ -221,6 +221,6 @@ def test_the_form_reads_a_formats_eligible_pairs_with_the_ratings_from_before_ea
     derive_winchance_form(conn=conn, run_id=run_id)
 
     # Rated equal before their game, Ann was expected half a win and took one. Cat and Dan's game is not
-    # eligible, and the three-player game is another format's, where only Ann is rated.
-    want = {(m, 2, name): s for m in MODELS for name, s in (("Ann", 0.5), ("Bob", -0.5))}  # fmt: skip
+    # eligible, and the three-player game is another format's, where only Ann is rated. Form is Glicko-D's alone.
+    want = {("glicko2_daneo", 2, name): s for name, s in (("Ann", 0.5), ("Bob", -0.5))}  # fmt: skip
     assert form_sums(conn, run_id) == pytest.approx(want)

@@ -51,5 +51,10 @@
     "ratings": "a86c93835c7a4a929155dd36ebb7cc2943b3433416e6075f3de6bc4b50ff1e51",
     "derived": "9f2a2e29ed459016c3c922b58c12fc0c34695048f79f9be64a5fccc9333bb254",
     "note": "fixture only: the invented season gained recorded facts, a community leaderboard and a game not eligible for ratings; no result of real games moved"
+  },
+  "1.20.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "9f2a2e29ed459016c3c922b58c12fc0c34695048f79f9be64a5fccc9333bb254",
+    "note": "Win Chance's recent form is computed for Glicko-D only: Season Reset's form rows are no longer written; no rating moved"
   }
 }
