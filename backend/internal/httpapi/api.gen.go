@@ -3268,9 +3268,12 @@ type CareerYear struct {
 // Catalogue defines model for Catalogue.
 type Catalogue struct {
 	// CgeTournaments The tournaments on CGE's site the site shows (rated, or made visible), newest first
-	CgeTournaments []CGETournament  `json:"cge_tournaments"`
-	RunId          int64            `json:"run_id"`
-	Tournaments    []CatalogueEntry `json:"tournaments"`
+	CgeTournaments []CGETournament `json:"cge_tournaments"`
+
+	// Groups The groups holding a shown tournament at any depth, by name
+	Groups      []CatalogueGroup `json:"groups"`
+	RunId       int64            `json:"run_id"`
+	Tournaments []CatalogueEntry `json:"tournaments"`
 }
 
 // CatalogueEntry A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates
@@ -3284,7 +3287,10 @@ type CatalogueEntry struct {
 	Games     int                 `json:"games"`
 	LastGame  *openapi_types.Date `json:"last_game"`
 	Name      string              `json:"name"`
-	Players   int                 `json:"players"`
+
+	// Parent The group it sits in, by slug (one of the catalogue's groups); "" for none
+	Parent  string `json:"parent"`
+	Players int    `json:"players"`
 
 	// Rankings The rankings it is rated in, by slug; none for a tournament not rated
 	Rankings []string `json:"rankings"`
@@ -3336,6 +3342,17 @@ type CatalogueGames struct {
 
 	// Total The games the filters keep
 	Total int `json:"total"`
+}
+
+// CatalogueGroup A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them
+type CatalogueGroup struct {
+	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
+	Card TournamentCard `json:"card"`
+	Name string         `json:"name"`
+
+	// Parent The group it sits in, by slug; "" for the top level
+	Parent string `json:"parent"`
+	Slug   string `json:"slug"`
 }
 
 // CatalogueSeason defines model for CatalogueSeason.

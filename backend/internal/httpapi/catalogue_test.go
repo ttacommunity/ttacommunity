@@ -312,6 +312,17 @@ func TestCatalogueSendsNoDatesForATournamentWithoutGames(t *testing.T) {
 		"games":0,"players":0,"seasons":0,"rankings":[],"bracket":false}`)
 }
 
+func TestCatalogueSendsEachTournamentsGroupAndTheGroups(t *testing.T) {
+	f := &fakeCatalogue{view: store.CatalogueView{
+		Tournaments: []store.CatalogueEntry{{Slug: "wimbledon", Name: "Wimbledon", Parent: "grand_slams", Rankings: []string{}}},
+		Groups:      []store.CatalogueGroup{{Slug: "grand_slams", Name: "Grand Slams", Card: store.Card{Icon: "🏆"}}},
+	}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue")
+	body := rec.Body.Bytes()
+	wantJSON(t, body, "tournaments.0.parent", `"grand_slams"`)
+	wantJSON(t, body, "groups.0", `{"slug":"grand_slams","name":"Grand Slams","parent":"","card":{"icon":"🏆"}}`)
+}
+
 func TestCatalogueTournamentSendsAdminsRegulationsOnlyWhenWritten(t *testing.T) {
 	for _, tt := range []struct{ regulations, want string }{
 		{"Best of three.", `"regulations":"Best of three."`},

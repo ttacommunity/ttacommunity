@@ -129,3 +129,73 @@ func TestAShownTournamentHasAPageBeforeItsGamesCount(t *testing.T) {
 		})
 	}
 }
+
+// addGroup adds a hidden group named name under parent ("" for the top level), as admin's New group does.
+func addGroup(t *testing.T, pool *pgxpool.Pool, slug, name, parent string) {
+	t.Helper()
+	exec(t, pool, "adding a group", `INSERT INTO series (slug, name, is_group, kind, parent_id)
+		VALUES ($1, $2, true, 'group', (SELECT series_id FROM series WHERE slug = NULLIF($3, '')))`, slug, name, parent)
+}
+
+// moveInto puts a tournament or group under parent, "" for the top level.
+func moveInto(t *testing.T, pool *pgxpool.Pool, slug, parent string) {
+	t.Helper()
+	exec(t, pool, "moving it", `UPDATE series SET parent_id = (SELECT series_id FROM series WHERE slug = NULLIF($2, ''))
+		WHERE slug = $1`, slug, parent)
+}
+
+// ownTree gives the catalogue's tournaments of b as "slug<parent" and its groups of b as "group slug<parent".
+func ownTree(b built, v CatalogueView) []string {
+	var got []string
+	for _, e := range ownCatalogue(b, v).Tournaments {
+		got = append(got, b.plain(e.Slug)+"<"+b.plain(e.Parent))
+	}
+	for _, g := range v.Groups {
+		if b.plain(g.Slug) != g.Slug {
+			got = append(got, "group "+b.plain(g.Slug)+"<"+b.plain(g.Parent))
+		}
+	}
+	slices.Sort(got)
+	return got
+}
+
+func TestCatalogueListsEachShownTournamentInItsGroups(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	b := build(pool, "catalogue")
+	ctx := context.Background()
+	addSeries(t, pool, b.n("worlds"), b.n("wimbledon"), b.n("slow_burn"), b.n("intermezzo"))
+	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
+	addGroup(t, pool, b.n("inner"), b.n("Inner"), b.n("circuit"))
+	addGroup(t, pool, b.n("unseen"), b.n("Unseen"), "")
+	moveInto(t, pool, b.n("wimbledon"), b.n("inner"))
+	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
+	moveInto(t, pool, b.n("slow_burn"), b.n("unseen"))
+	setShown(t, pool, b.n("slow_burn"), false)
+	withOwnSpans(t, pool, run, b)
+	r := NewRatingsReader(asReader(t, pool))
+
+	steps := []struct {
+		name, move, to string
+		want           []string
+	}{
+		{"as built", "", "", []string{"group circuit<", "group inner<circuit", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
+		{"a tournament moved into a circuit", "intermezzo", "circuit",
+			[]string{"group circuit<", "group inner<circuit", "intermezzo<circuit", "wimbledon<inner", "worlds<circuit"}},
+		{"and out again", "intermezzo", "", []string{"group circuit<", "group inner<circuit", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
+		{"a circuit's only shown tournament moved out", "wimbledon", "",
+			[]string{"group circuit<", "intermezzo<", "wimbledon<", "worlds<circuit"}},
+	}
+	for _, st := range steps {
+		if st.move != "" {
+			moveInto(t, pool, b.n(st.move), b.n(st.to))
+		}
+		view, err := r.Catalogue(ctx, run)
+		if err != nil {
+			t.Fatalf("%s: Catalogue: %v", st.name, err)
+		}
+		if got := ownTree(b, view); !slices.Equal(got, st.want) {
+			t.Errorf("%s: tree = %q, want %q", st.name, got, st.want)
+		}
+	}
+}

@@ -30,7 +30,9 @@ const shownSeries = `(t.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE
 // Span.
 type CatalogueEntry struct {
 	Slug, Name string
-	Seasons    int
+	// Parent is the group it sits in, by slug; "" for none.
+	Parent  string
+	Seasons int
 	// Bracket is whether its seasons are shown as a bracket.
 	Bracket  bool
 	Rankings []string
@@ -60,7 +62,15 @@ type CGEEntry struct {
 // and CGE's catalogue, newest first.
 type CatalogueView struct {
 	Tournaments []CatalogueEntry
-	CGE         []CGEEntry
+	// Groups are the groups holding a shown tournament, at any depth.
+	Groups []CatalogueGroup
+	CGE    []CGEEntry
+}
+
+// CatalogueGroup is a group of tournaments, under Parent ("" for the top level), with its card.
+type CatalogueGroup struct {
+	Slug, Name, Parent string
+	Card               Card
 }
 
 // CatalogueStage is one stage of a season; Label "" is its only or main stage.
@@ -172,7 +182,7 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		return CatalogueView{}, err
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT t.slug, t.name,
+		SELECT t.slug, t.name, coalesce((SELECT p.slug FROM series p WHERE p.series_id = t.parent_id), ''),
 		       (SELECT count(*) FROM catalogue_spans se WHERE se.run_id = $1 AND se.series_id = t.series_id
 		          AND se.tournament_id IS NOT NULL AND se.stage_id IS NULL),
 		       coalesce(s.games, 0), coalesce(s.players, 0), s.first_game, s.last_game,
@@ -191,7 +201,7 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 	got.Tournaments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (CatalogueEntry, error) {
 		var e CatalogueEntry
 		var first, last *time.Time
-		err := row.Scan(&e.Slug, &e.Name, &e.Seasons, &e.Span.Games, &e.Span.Players, &first, &last, &e.Rankings,
+		err := row.Scan(&e.Slug, &e.Name, &e.Parent, &e.Seasons, &e.Span.Games, &e.Span.Players, &first, &last, &e.Rankings,
 			&e.Card.Icon, &e.Card.Tagline, &e.Card.Summary, &e.Card.Subtitle, &e.Card.Cadence, &e.Bracket)
 		if first != nil && last != nil {
 			e.Span.First, e.Span.Last = *first, *last
@@ -200,6 +210,10 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 	})
 	if err != nil {
 		return CatalogueView{}, fmt.Errorf("reading the catalogue: %w", err)
+	}
+
+	if got.Groups, err = r.catalogueGroups(ctx); err != nil {
+		return CatalogueView{}, err
 	}
 
 	rows, err = r.pool.Query(ctx, `
@@ -229,6 +243,31 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		return CatalogueView{}, fmt.Errorf("reading CGE's catalogue: %w", err)
 	}
 	return got, nil
+}
+
+// catalogueGroups returns every group holding a shown tournament at any depth, by name, with its parent and card.
+func (r *RatingsReader) catalogueGroups(ctx context.Context) ([]CatalogueGroup, error) {
+	rows, err := r.pool.Query(ctx, `
+		WITH RECURSIVE up AS (
+			SELECT t.parent_id AS series_id FROM series t WHERE NOT t.is_group AND t.parent_id IS NOT NULL AND `+shownSeries+`
+			UNION
+			SELECT g.parent_id FROM series g JOIN up USING (series_id) WHERE g.parent_id IS NOT NULL)
+		SELECT g.slug, g.name, coalesce(p.slug, ''),
+		       coalesce(c.icon, ''), coalesce(c.tagline, ''), coalesce(c.summary, ''), coalesce(c.subtitle, ''), coalesce(c.cadence, '')
+		FROM series g JOIN up USING (series_id) LEFT JOIN series p ON p.series_id = g.parent_id
+		LEFT JOIN tournament_cards c ON c.tournament = g.slug
+		ORDER BY g.name, g.slug`)
+	if err != nil {
+		return nil, fmt.Errorf("reading the catalogue's groups: %w", err)
+	}
+	groups, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (CatalogueGroup, error) {
+		var g CatalogueGroup
+		return g, row.Scan(&g.Slug, &g.Name, &g.Parent, &g.Card.Icon, &g.Card.Tagline, &g.Card.Summary, &g.Card.Subtitle, &g.Card.Cadence)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading the catalogue's groups: %w", err)
+	}
+	return groups, nil
 }
 
 // RecentPodium is one season's podium, as its tournament's catalogue page gives it.

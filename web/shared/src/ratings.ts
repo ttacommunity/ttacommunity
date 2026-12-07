@@ -67,6 +67,7 @@ export type CommunityLeaderboard = components['schemas']['CommunityLeaderboard']
 export type CommunityRow = components['schemas']['CommunityRow'];
 export type Catalogue = components['schemas']['Catalogue'];
 export type CatalogueEntry = components['schemas']['CatalogueEntry'];
+export type CatalogueGroup = components['schemas']['CatalogueGroup'];
 export type CatalogueTournament = components['schemas']['CatalogueTournament'];
 export type CatalogueSeason = components['schemas']['CatalogueSeason'];
 export type CatalogueStage = components['schemas']['CatalogueStage'];

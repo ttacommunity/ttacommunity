@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import type { CatalogueEntry, CatalogueGroup } from '@ttac/shared/ratings';
+import { catalogueChildren, groupPath, groupRows, type Tree, type TreeCard } from './catalogue-tree';
+
+const card = { icon: '', tagline: '', summary: '', subtitle: '', cadence: '' };
+
+function entry(slug: string, parent: string, more: Partial<CatalogueEntry> = {}): CatalogueEntry {
+  return { slug, name: slug, parent, seasons: 1, games: 1, players: 1, first_game: null, last_game: null, rankings: [], bracket: false, card, ...more };
+}
+
+function group(slug: string, parent: string): CatalogueGroup {
+  return { slug, name: slug, parent, card };
+}
+
+// circuit > inner > a; circuit > b; lone in no group.
+const tree: Tree = {
+  tournaments: [entry('a', 'inner'), entry('b', 'circuit'), entry('lone', '')],
+  groups: [group('circuit', ''), group('inner', 'circuit')],
+};
+
+function names(cards: TreeCard[]): string[] {
+  return cards.map((c) => (c.kind === 'group' ? `${c.group.slug}[${c.tournaments.map((t) => t.slug).join(',')}]` : c.entry.slug));
+}
+
+describe('catalogueChildren', () => {
+  it.each([
+    ['the top level: a group with every tournament under it, and a tournament in none', '', ['circuit[a,b]', 'lone']],
+    ['a group: its groups and its own tournaments', 'circuit', ['b', 'inner[a]']],
+    ['a group holding only a tournament', 'inner', ['a']],
+    ['a tournament, which holds nothing', 'a', []],
+  ])('%s', (_case, parent, want) => {
+    expect(names(catalogueChildren(tree, parent))).toEqual(want);
+  });
+});
+
+describe('groupPath', () => {
+  it.each([
+    ['a nested group', 'inner', ['circuit', 'inner']],
+    ['a top-level group', 'circuit', ['circuit']],
+    ['no group', '', []],
+    ['an unknown slug', 'nowhere', []],
+  ])('%s', (_case, slug, want) => {
+    expect(groupPath(tree, slug).map((g) => g.slug)).toEqual(want);
+  });
+});
+
+describe('groupRows', () => {
+  it('sums the tournaments under a group, and counts them', () => {
+    const rows = groupRows([
+      entry('a', 'g', { seasons: 3, games: 1200, first_game: '2019-05-01', last_game: '2022-01-01' }),
+      entry('b', 'g', { seasons: 2, games: 34, first_game: '2021-01-01', last_game: '2026-03-01' }),
+    ]);
+    expect(rows).toEqual([
+      ['Active History', '2019 – 2026'],
+      ['Tournaments', '2'],
+      ['Seasons', '5'],
+      ['Recorded Database Matches', '1,234'],
+    ]);
+  });
+});
