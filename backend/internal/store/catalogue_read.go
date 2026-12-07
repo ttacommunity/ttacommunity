@@ -209,7 +209,7 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		       coalesce(t.slug, ''), EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = c.series_id)
 		FROM cge_tournaments c LEFT JOIN series t ON t.series_id = c.series_id
 		LEFT JOIN player_accounts a ON a.cge_user = c.organiser_user LEFT JOIN tournaments se ON se.tournament_id = c.tournament_id
-		WHERE c.visible OR EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = c.series_id)
+		WHERE c.visible OR `+shownSeries+`
 		ORDER BY c.finished DESC NULLS FIRST, coalesce(c.started, c.created) DESC NULLS LAST, c.cge_tournament DESC`, DeletedPlayer)
 	if err != nil {
 		return CatalogueView{}, fmt.Errorf("reading CGE's catalogue: %w", err)
@@ -419,6 +419,10 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	if err := r.maskGameRecords(ctx, got.GameRecords); err != nil {
 		return fail("game records", err)
 	}
+	// Named on each read, not kept with the scores: a rename in admin changes no game, so no version.
+	if err := r.placeGameRecords(ctx, got.GameRecords); err != nil {
+		return fail("game records", err)
+	}
 	if err := r.markWorldChampions(ctx, run, got.GameRecords); err != nil {
 		return fail("game records", err)
 	}
@@ -472,7 +476,7 @@ func (r *RatingsReader) readTournamentGames(ctx context.Context, run int64, slug
 			    JOIN tournaments s USING (tournament_id) JOIN series t USING (series_id)
 			    WHERE t.slug = $1 AND g.state = 'played'
 			    GROUP BY g.game_id ORDER BY best DESC, g.game_id LIMIT $2)
-			SELECT m.name, m.date, m.players, m.cultures, m.places
+			SELECT m.game_id, m.name, m.date, m.players, m.cultures, m.places
 			FROM top JOIN game_lines m USING (game_id) WHERE m.game_id = ANY(ARRAY(SELECT game_id FROM top))
 			ORDER BY top.best DESC, top.game_id`, slug, recordsShown)
 		if err != nil {

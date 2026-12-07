@@ -35,8 +35,10 @@ export const signUps = (slug: string, label: string) => get(`${season(slug, labe
 export const setTournament = (slug: string, patch: Schemas['TournamentSettings']) => to(tournament(slug), 'PATCH', patch);
 /** moveInto puts a tournament or group in the group parent, or out of every group for "". */
 export const moveInto = (slug: string, parent: string) => to(tournament(slug), 'PATCH', { parent });
-/** newGroup makes a group. */
+/** newGroup makes a group, or a tournament. */
 export const newGroup = (body: Schemas['NewGroup']) => to('/api/tournaments', 'POST', body);
+/** removeTournament removes a tournament with no seasons, or a group holding nothing. */
+export const removeTournament = (slug: string) => to(tournament(slug), 'DELETE');
 /** setMembers makes members exactly what a group holds. */
 export const setMembers = (slug: string, members: string[]) => to(tournament(slug), 'PATCH', { members });
 /** setCard saves how the tournament shows on the site. */
@@ -61,6 +63,11 @@ export const removeSeason = (slug: string, label: string) => to(season(slug, lab
 /** moveSeason moves a season to another tournament, optionally with a new season label. */
 export const moveSeason = (slug: string, label: string, toTournament: string, newSeason?: string) =>
   to(season(slug, label), 'PATCH', { move_to_tournament: toTournament, ...(newSeason ? { new_season: newSeason } : {}) });
+/** renameSeason gives a season a new label in its own tournament, trimmed. */
+export const renameSeason = (slug: string, label: string, newLabel: string) => to(season(slug, label), 'PATCH', { new_season: newLabel.trim() });
+/** renameStage gives a season's stage ("" its main stage) a new name, trimmed. */
+export const renameStage = (slug: string, label: string, stage: string, name: string) =>
+  to(season(slug, label), 'PATCH', { stage_labels: { [stage]: name.trim() } });
 /** setNote saves a season's note (stage "") or a stage's, trimmed; an empty one removes it. */
 export function setNote(slug: string, label: string, stage: string, note: string): Request {
   const change: Schemas['SeasonChange'] = stage === '' ? { note: note.trim() } : { stage_notes: { [stage]: note.trim() } };

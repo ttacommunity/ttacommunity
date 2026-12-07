@@ -116,7 +116,8 @@ func (r *discordRatings) Versus(_ context.Context, _ int64, name, other string, 
 	}
 	day := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
 	return name, other, []store.PlayerMatch{
-		{Date: day, Tournament: "Autumn Cup", PlayerCount: 2, Seats: []store.Seat{{Name: other, Score: 80}, {Name: name, Score: 95}}},
+		{Date: day, Tournament: "AC_s26 - g1 game 3", PlayerCount: 2,
+			Place: store.GamePlace{TournamentName: "Autumn Cup", Season: "2026", Group: "group 1", Number: 3}, Seats: []store.Seat{{Name: other, Score: 80}, {Name: name, Score: 95}}},
 		{Date: day.AddDate(0, 0, -7), Tournament: "Autumn Cup", PlayerCount: 3,
 			Seats: []store.Seat{{Name: name, Score: 50}, {Name: "Third", Score: 70}, {Name: other, Score: 90}}},
 	}, nil
@@ -158,7 +159,8 @@ func (r *discordRatings) UpsetPairs(_ context.Context, _ int64, format int) (tim
 	}
 	day := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
 	duel := []store.UpsetPair{
-		{GameID: 1, Date: day, Tournament: "Cup", PlayerCount: 2, Name: "Quill", Other: "Rook", Rating: 1900, RD: 50, OtherRating: 1500, OtherRD: 80, Score: 0},
+		{GameID: 1, Date: day, Tournament: "C_s07 - Duke 3 game 2", PlayerCount: 2, Name: "Quill", Other: "Rook", Rating: 1900, RD: 50, OtherRating: 1500, OtherRD: 80, Score: 0,
+			Place: store.GamePlace{TournamentName: "Cup", Season: "7", Group: "Duke 3", Number: 2}},
 		{GameID: 1, Date: day, Tournament: "Cup", PlayerCount: 2, Name: "Rook", Other: "Quill", Rating: 1500, RD: 80, OtherRating: 1900, OtherRD: 50, Score: 1},
 	}
 	trio := []store.UpsetPair{{GameID: 2, Date: day, Tournament: "Cup", PlayerCount: 3, Name: "Wren", Other: "Rook", Rating: 2000, RD: 50,
@@ -482,6 +484,7 @@ func TestVersus(t *testing.T) {
 		{"the same player twice", two("Quill", "quill"), nil, true, "two different players"},
 		{"the ratings not answering", two("Quill", "Rook"), errors.New("database is down"), true, "try again"},
 		{"no other player", `{"name":"player","type":3,"value":"Quill"}`, nil, true, "/versus"},
+		{"each game named from its place", two("Quill", "Rook"), nil, true, "Autumn Cup 2026 · group 1 · game 3"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -658,6 +661,7 @@ func TestUpsets(t *testing.T) {
 		{"shared, in one format", `{"name":"format","type":4,"value":2},{"name":"share","type":5,"value":true}`, nil, false, "rated 2-player games", "", []int{2}},
 		{"none in a format", `{"name":"format","type":4,"value":3}`, nil, true, "No upsets", "", []int{3}},
 		{"the ratings not answering", ``, errors.New("database is down"), true, "try again", "", []int{0}},
+		{"the game named from its place", ``, nil, true, "Cup Season 7 · Duke 3 · game 2", "C_s07", []int{0}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

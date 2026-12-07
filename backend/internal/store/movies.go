@@ -49,6 +49,7 @@ type MovieGame struct {
 	GameID                                           int64
 	Tournament, TournamentName, Season, Stage, Group string
 	Number                                           int
+	Name                                             string
 	Players                                          []string
 }
 
@@ -313,8 +314,19 @@ func (s *RatingsReader) addMovieTagging(ctx context.Context, videos []MovieVideo
 	if err := gRows.Err(); err != nil {
 		return fmt.Errorf("reading movie games: %w", err)
 	}
+	var games []int64
+	for _, v := range videos {
+		if v.Game != nil {
+			games = append(games, v.Game.GameID)
+		}
+	}
+	places, err := s.gamePlaces(ctx, games)
+	if err != nil {
+		return fmt.Errorf("reading movie games: %w", err)
+	}
 	for i := range videos {
 		if g := videos[i].Game; g != nil {
+			g.Name = places[g.GameID].Name()
 			for j := range g.Players {
 				names = append(names, &g.Players[j])
 			}

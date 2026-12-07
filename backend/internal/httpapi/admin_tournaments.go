@@ -18,7 +18,7 @@ import (
 var refused = []error{store.ErrBadScoring, store.ErrBadLevelName, store.ErrBadPlayerCounts, store.ErrTwoRatedTracks, store.ErrBadKind, store.ErrBadPodiumSource, store.ErrGroupCycle,
 	store.ErrBadLeagueRules,
 	store.ErrBadGroup, store.ErrNotAGroup, store.ErrBadPenalty, store.ErrBadPodium, store.ErrBadCard, store.ErrBadStory,
-	store.ErrSeasonHasGames, store.ErrSeasonExists, store.ErrNoPlayer}
+	store.ErrSeasonHasGames, store.ErrSeasonExists, store.ErrNoPlayer, store.ErrStageExists, store.ErrBadStageLabel, store.ErrMoveChangesRatings}
 
 // refusal returns the status and message for a store error a change can meet: 400 for a refused change, 404 for no
 // such tournament or season, or 0 for an error that is not the admin's to correct.
@@ -208,6 +208,19 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		return store.SeasonChange{}, "a note is at most 2,000 characters"
 	case b.Organiser != nil && len(strings.TrimSpace(*b.Organiser)) > 100:
 		return store.SeasonChange{}, "an organiser's name is at most 100 characters"
+	case b.NewSeason != nil && (strings.TrimSpace(*b.NewSeason) == "" || len(strings.TrimSpace(*b.NewSeason)) > 64):
+		return store.SeasonChange{}, "a season's label is 1 to 64 characters"
+	}
+	if b.StageLabels != nil {
+		for stage, name := range *b.StageLabels {
+			name = strings.TrimSpace(name)
+			if _, renamed := (*b.StageLabels)[name]; renamed && name != stage {
+				return store.SeasonChange{}, "a stage cannot take the name of another being renamed: rename them one at a time"
+			}
+			if len(stage) > 64 || name == "" || len(name) > 64 {
+				return store.SeasonChange{}, "a stage's name is 1 to 64 characters"
+			}
+		}
 	}
 	c := store.SeasonChange{Rated: b.Rated, InChampions: b.InChampions, InCommunity: b.InCommunity, RunHere: b.RunHere,
 		TimeoutPenalty: b.TimeoutPenalty, Note: b.Note, ClearPodium: b.ClearPodium != nil && *b.ClearPodium}
@@ -236,13 +249,17 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 	if b.MoveToTournament != nil && strings.TrimSpace(*b.MoveToTournament) != "" {
 		m := strings.TrimSpace(*b.MoveToTournament)
 		c.MoveToTournament = &m
-		if b.NewSeason != nil && strings.TrimSpace(*b.NewSeason) != "" {
-			ns := strings.TrimSpace(*b.NewSeason)
-			c.NewSeason = &ns
-		}
+	}
+	if b.NewSeason != nil {
+		ns := strings.TrimSpace(*b.NewSeason)
+		c.NewSeason = &ns
+	}
+	if b.StageLabels != nil {
+		c.StageLabels = *b.StageLabels
 	}
 	if c.Podium == nil && !c.ClearPodium && c.Rated == nil && c.InChampions == nil && c.InCommunity == nil && c.RunHere == nil &&
-		c.Organiser == nil && c.TimeoutPenalty == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil {
+		c.Organiser == nil && c.TimeoutPenalty == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
+		c.NewSeason == nil && len(c.StageLabels) == 0 {
 		return store.SeasonChange{}, "nothing to change"
 	}
 	return c, ""

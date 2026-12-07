@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -182,12 +184,14 @@ type SeasonChange struct {
 	TimeoutPenalty   *float64
 	Note             *string
 	StageNotes       map[string]string
+	StageLabels      map[string]string
 	MoveToTournament *string
 	NewSeason        *string
 }
 
 // ChangeSeason sets every part of c on a tournament's season in one transaction, so a refused part changes
-// nothing. It returns what the refused part's Set method would.
+// nothing: its settings and notes, then its stages' names, then its label or tournament (NewSeason alone renames it
+// in place). It returns what the refused part's method would.
 func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c SeasonChange) error {
 	return a.InTx(ctx, func(tx *AdminStore) error {
 		steps := []struct {
@@ -203,13 +207,6 @@ func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c Se
 			{c.Organiser != nil, func() error { return tx.SetSeasonOrganiser(ctx, slug, season, *c.Organiser) }},
 			{c.TimeoutPenalty != nil, func() error { return tx.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},
 			{c.Note != nil, func() error { return tx.SetNote(ctx, slug, season, "", *c.Note) }},
-			{c.MoveToTournament != nil, func() error {
-				newLabel := season
-				if c.NewSeason != nil && strings.TrimSpace(*c.NewSeason) != "" {
-					newLabel = strings.TrimSpace(*c.NewSeason)
-				}
-				return tx.MoveSeason(ctx, slug, season, *c.MoveToTournament, newLabel)
-			}},
 		}
 		for _, st := range steps {
 			if st.asked {
@@ -223,7 +220,22 @@ func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c Se
 				return err
 			}
 		}
-		return nil
+		for _, stage := range slices.Sorted(maps.Keys(c.StageLabels)) {
+			if err := tx.RenameStage(ctx, slug, season, stage, c.StageLabels[stage]); err != nil {
+				return err
+			}
+		}
+		if c.MoveToTournament == nil && c.NewSeason == nil {
+			return nil
+		}
+		to, label := slug, ""
+		if c.MoveToTournament != nil {
+			to = *c.MoveToTournament
+		}
+		if c.NewSeason != nil {
+			label = *c.NewSeason
+		}
+		return tx.MoveSeason(ctx, slug, season, to, label)
 	})
 }
 
@@ -321,9 +333,10 @@ func (a *AdminStore) SetSeasonRated(ctx context.Context, slug, season string, ra
 	return nil
 }
 
-// MoveSeason moves a season from one tournament to another, optionally renaming its label.
-// It returns ErrNoTournament when the source season or destination tournament does not exist,
-// or ErrSeasonExists when the destination tournament already has that season label.
+// MoveSeason moves a season from one tournament to another, optionally renaming its label, with what its label keeps
+// and its CGE links. It returns ErrNoTournament when the source season or destination tournament does not exist,
+// ErrMoveChangesRatings when its games would count in other rankings there, or ErrSeasonExists when the destination
+// tournament already has that season label.
 func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toTournament, newLabel string) error {
 	newLabel, err := moveLabel(season, newLabel)
 	if err != nil {
@@ -331,9 +344,9 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 	}
 
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
-		var tournamentID int64
-		err := tx.QueryRow(ctx, `SELECT se.tournament_id FROM series t JOIN tournaments se USING (series_id)
-			WHERE t.slug = $1 AND se.label = $2`, fromTournament, season).Scan(&tournamentID)
+		var tournamentID, sourceSeriesID int64
+		err := tx.QueryRow(ctx, `SELECT se.tournament_id, se.series_id FROM series t JOIN tournaments se USING (series_id)
+			WHERE t.slug = $1 AND se.label = $2`, fromTournament, season).Scan(&tournamentID, &sourceSeriesID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoTournament
 		} else if err != nil {
@@ -346,6 +359,27 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 			return ErrNoTournament
 		} else if err != nil {
 			return fmt.Errorf("finding destination tournament %s: %w", toTournament, err)
+		}
+
+		// A game counts in its tournament's rankings when its season is rated and its player count is one rated there.
+		var countsElsewhere bool
+		err = tx.QueryRow(ctx, `
+			WITH counts AS (
+				SELECT DISTINCT (SELECT count(*) FROM seats p WHERE p.game_id = g.game_id) AS n
+				FROM games g JOIN groups gr USING (group_id) JOIN stages st USING (stage_id) JOIN tournaments se USING (tournament_id)
+				WHERE se.tournament_id = $1 AND se.rated AND coalesce(g.state, 'played') = 'played'),
+			counted AS (
+				SELECT c.n, s.series_id, ARRAY(SELECT rs.ranking_id FROM ranking_series rs
+					WHERE rs.series_id = s.series_id AND c.n = ANY(s.rated_player_counts) ORDER BY rs.ranking_id) AS rankings
+				FROM counts c CROSS JOIN series s
+				WHERE s.series_id IN ((SELECT series_id FROM tournaments WHERE tournament_id = $1), $2))
+			SELECT EXISTS (SELECT 1 FROM counted a JOIN counted b USING (n) WHERE a.series_id <> b.series_id AND a.rankings <> b.rankings)`,
+			tournamentID, destSeriesID).Scan(&countsElsewhere)
+		if err != nil {
+			return fmt.Errorf("checking where %s season %s's games count: %w", fromTournament, season, err)
+		}
+		if countsElsewhere {
+			return ErrMoveChangesRatings
 		}
 
 		var exists bool
@@ -367,15 +401,34 @@ func (a *AdminStore) MoveSeason(ctx context.Context, fromTournament, season, toT
 			destSeriesID, tournamentID); err != nil {
 			return fmt.Errorf("moving cge_tournaments: %w", err)
 		}
+		// A CGE tournament linked to no one season follows its stages when they all now sit in the destination,
+		// so CGE's next load places its new stages there.
+		if _, err := tx.Exec(ctx, `
+			WITH placed AS (
+				SELECT st.cge_tournament, se.series_id FROM stages st JOIN tournaments se USING (tournament_id) WHERE st.cge_tournament IS NOT NULL
+				UNION SELECT gr.cge_tournament, se.series_id FROM groups gr JOIN stages st USING (stage_id) JOIN tournaments se USING (tournament_id)
+				WHERE gr.cge_tournament IS NOT NULL)
+			UPDATE cge_tournaments c SET series_id = $1
+			WHERE c.series_id = $2 AND c.tournament_id IS NULL
+			  AND EXISTS (SELECT 1 FROM placed p WHERE p.cge_tournament = c.cge_tournament)
+			  AND NOT EXISTS (SELECT 1 FROM placed p WHERE p.cge_tournament = c.cge_tournament AND p.series_id <> $1)`,
+			destSeriesID, sourceSeriesID); err != nil {
+			return fmt.Errorf("moving cge_tournaments that follow their games: %w", err)
+		}
 
 		if _, err := tx.Exec(ctx, `UPDATE tournament_season_notes SET tournament = $1, season = $2
 			WHERE tournament = $3 AND season = $4`, toTournament, newLabel, fromTournament, season); err != nil {
 			return fmt.Errorf("moving tournament_season_notes: %w", err)
 		}
 
-		if _, err := tx.Exec(ctx, `UPDATE tournament_podium_overrides SET tournament = $1, season = $2
-			WHERE tournament = $3 AND season = $4`, toTournament, newLabel, fromTournament, season); err != nil {
-			return fmt.Errorf("moving tournament_podium_overrides: %w", err)
+		for _, q := range []string{
+			"UPDATE tournament_podium_overrides SET tournament = $1, season = $2 WHERE tournament = $3 AND season = $4",
+			"UPDATE tournament_cup_podiums SET cup = $1, season = $2 WHERE cup = $3 AND season = $4",
+			"UPDATE community_quarters SET tournament = $1, season = $2 WHERE tournament = $3 AND season = $4",
+		} {
+			if _, err := tx.Exec(ctx, q, toTournament, newLabel, fromTournament, season); err != nil {
+				return fmt.Errorf("moving what %s %s's label keeps: %w", fromTournament, season, err)
+			}
 		}
 
 		return nil
@@ -435,4 +488,46 @@ func moveLabel(season, newLabel string) (string, error) {
 		return "", errors.New("a season's label is 1 to 64 characters")
 	}
 	return newLabel, nil
+}
+
+// ErrStageExists means the season already has a stage with that label.
+var ErrStageExists = errors.New("the season already has a stage of that name")
+
+// ErrBadStageLabel means a stage's new label is empty or over 64 characters.
+var ErrBadStageLabel = errors.New("a stage's name is 1 to 64 characters")
+
+// RenameStage renames a season's stage ("" is its main stage) and moves its note with it.
+// It returns ErrBadStageLabel, ErrStageExists, or ErrNoTournament for a stage that does not exist.
+func (a *AdminStore) RenameStage(ctx context.Context, slug, season, stage, label string) error {
+	label = strings.TrimSpace(label)
+	if label == "" || len(label) > 64 {
+		return ErrBadStageLabel
+	}
+	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		var taken bool
+		err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM stages o WHERE o.tournament_id = st.tournament_id AND o.label = $4)
+			FROM series t JOIN tournaments se USING (series_id) JOIN stages st USING (tournament_id)
+			WHERE t.slug = $1 AND se.label = $2 AND st.label = $3`, slug, season, stage, label).Scan(&taken)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoTournament
+		}
+		if err != nil {
+			return fmt.Errorf("finding stage %q of %s %s: %w", stage, slug, season, err)
+		}
+		if taken {
+			return ErrStageExists
+		}
+		if _, err := tx.Exec(ctx, `UPDATE stages st SET label = $4 FROM series t JOIN tournaments se USING (series_id)
+			WHERE se.tournament_id = st.tournament_id AND t.slug = $1 AND se.label = $2 AND st.label = $3`,
+			slug, season, stage, label); err != nil {
+			return fmt.Errorf("renaming stage %q of %s %s: %w", stage, slug, season, err)
+		}
+		// The main stage ("") has no note of its own: a note under "" is the season's.
+		if _, err := tx.Exec(ctx, `UPDATE tournament_season_notes SET stage = $4
+			WHERE tournament = $1 AND season = $2 AND stage = $3 AND $3 <> ''`, slug, season, stage, label); err != nil {
+			return fmt.Errorf("moving the note of stage %q of %s %s: %w", stage, slug, season, err)
+		}
+		return nil
+	})
 }

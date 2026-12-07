@@ -103,6 +103,9 @@ func TestAShownTournamentHasAPageBeforeItsGamesCount(t *testing.T) {
 					SELECT series_id, '2026' FROM series WHERE slug = $1`, slug)
 			}
 			setShown(t, pool, slug, tt.shown)
+			exec(t, pool, "leaving it unrated", `DELETE FROM ranking_series WHERE series_id = (SELECT series_id FROM series WHERE slug = $1)`, slug)
+			exec(t, pool, "linking a CGE tournament", `INSERT INTO cge_tournaments (cge_tournament, name, status, series_id)
+				SELECT $2, 'Wimbledon', 'running', series_id FROM series WHERE slug = $1`, slug, b.num(1))
 			withOwnSpans(t, pool, run, b)
 			ctx := context.Background()
 			r := NewRatingsReader(asReader(t, pool))
@@ -118,6 +121,10 @@ func TestAShownTournamentHasAPageBeforeItsGamesCount(t *testing.T) {
 			listed := slices.ContainsFunc(ownCatalogue(b, view).Tournaments, func(e CatalogueEntry) bool { return e.Slug == slug })
 			if listed != tt.found {
 				t.Errorf("Catalogue lists it = %v, want %v", listed, tt.found)
+			}
+			inCGE := slices.ContainsFunc(ownCatalogue(b, view).CGE, func(c CGEEntry) bool { return c.ID == b.num(1) })
+			if inCGE != tt.found {
+				t.Errorf("Catalogue lists its CGE tournament = %v, want %v", inCGE, tt.found)
 			}
 		})
 	}

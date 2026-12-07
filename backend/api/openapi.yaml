@@ -2750,10 +2750,11 @@ paths:
     post:
       operationId: postAdminGroup
       tags: [admin]
-      summary: Make a group of related tournaments, holding the ones named
+      summary: Make a group of related tournaments, holding the ones named, or a tournament
       description: |
-        Its slug comes from its name. Admins and organisers may make one; it is
-        audited. The Origin must be the admin site.
+        Its slug comes from its name. A tournament (tournament true) holds seasons, not members, is a league, cup
+        or ladder, and is hidden and in no ranking until its settings say. Admins and organisers may make one; it
+        is audited. The Origin must be the admin site.
       requestBody:
         required: true
         content:
@@ -2822,6 +2823,27 @@ paths:
       responses:
         "204":
           description: Changed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteAdminTournament
+      tags: [admin]
+      summary: Remove a tournament with no seasons, or a group holding nothing (admins only)
+      description: |
+        Its settings, place in the rankings, card, regulations and stories go with it. Refused (400) while it has a
+        season or a member, or while a CGE tournament is linked to it, so CGE's next load does not make it again:
+        moving the seasons holding a CGE tournament's games moves its link. Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+      responses:
+        "204":
+          description: Removed
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5091,8 +5113,9 @@ paths:
       description: |
         Only what is given changes: whether it is rated, among the champions or in the community
         leaderboard, its time-out penalty, its organiser, its note and its stages' notes (an empty
-        note removes one), and its podium set by hand (clear_podium removes it, so the recorded or derived one
-        shows). Audited. The Origin must be the admin site.
+        note removes one), its podium set by hand (clear_podium removes it, so the recorded or derived one
+        shows), its stages' names, and its label or tournament, which take its notes, podiums and community
+        quarter with it. Audited. The Origin must be the admin site.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -8434,9 +8457,20 @@ components:
           type: string
           maxLength: 100
         new_season:
-          description: When moving, optionally rename the season's label in the destination tournament
+          description: |
+            Its new label: in the tournament it moves to, or, without move_to_tournament, in its own (a rename).
+            Applied last, after every other change, which names the season by its old label
           type: string
           maxLength: 64
+        stage_labels:
+          description: |
+            New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
+            it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
+            after stage_notes, which name the stages by their old labels
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 64
     PodiumSetting:
       type: object
       additionalProperties: false
@@ -8477,6 +8511,9 @@ components:
             type: string
             minLength: 1
             maxLength: 100
+        tournament:
+          description: Make a tournament, which holds seasons, rather than a group; it takes no members
+          type: boolean
     CreatedGroup:
       type: object
       required: [slug]
@@ -10897,13 +10934,16 @@ components:
             $ref: "#/components/schemas/PlayerMatch"
     PlayerMatch:
       type: object
-      required: [match_id, tournament, date, player_count, placement, replay_code, rating_delta, rated, seats]
+      required: [match_id, tournament, place, date, player_count, placement, replay_code, rating_delta, rated, seats]
       properties:
         match_id:
           type: integer
           format: int64
         tournament:
+          description: The game's name as its source gave it; place.name is how the site names it
           type: string
+        place:
+          $ref: "#/components/schemas/GamePlace"
         date:
           type: string
           format: date
@@ -11074,13 +11114,16 @@ components:
             $ref: "#/components/schemas/VersusMatch"
     VersusMatch:
       type: object
-      required: [match_id, tournament, date, player_count, name_place, other_place, seats, replay_code, rated]
+      required: [match_id, tournament, place, date, player_count, name_place, other_place, seats, replay_code, rated]
       properties:
         match_id:
           type: integer
           format: int64
         tournament:
+          description: The game's name as its source gave it; place.name is how the site names it
           type: string
+        place:
+          $ref: "#/components/schemas/GamePlace"
         date:
           type: string
           format: date
@@ -12773,9 +12816,36 @@ components:
         last_played:
           type: string
           format: date
+    GamePlace:
+      type: object
+      description: Where a game sits in the catalogue, and its name built from that
+      required: [tournament, tournament_name, season, stage, group, game, name]
+      properties:
+        tournament:
+          description: The tournament's slug
+          type: string
+        tournament_name:
+          type: string
+        season:
+          description: The season's label
+          type: string
+        stage:
+          description: "\"\" for a season's only or main stage"
+          type: string
+        group:
+          type: string
+        game:
+          description: The game's number in its group, or null when it has none
+          type: integer
+          nullable: true
+        name:
+          description: >-
+            "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty
+            part, a group named as its stage or a tournament's only season "1" left out
+          type: string
     GameRecord:
       type: object
-      required: [name, world_champion, score, opponents, tournament, date]
+      required: [name, world_champion, score, opponents, tournament, place, date]
       properties:
         name:
           description: The game's winner
@@ -12791,7 +12861,10 @@ components:
           items:
             $ref: "#/components/schemas/Seat"
         tournament:
+          description: The game's name as its source gave it; place.name is how the site names it
           type: string
+        place:
+          $ref: "#/components/schemas/GamePlace"
         date:
           type: string
           format: date
@@ -13562,7 +13635,7 @@ components:
     MovieGame:
       type: object
       description: The game a video shows
-      required: [match_id, tournament, tournament_name, season, stage, group, game, players]
+      required: [match_id, tournament, tournament_name, season, stage, group, game, name, players]
       properties:
         match_id:
           type: integer
@@ -13583,6 +13656,9 @@ components:
           description: The game's number in its group, or null when its name gives none
           type: integer
           nullable: true
+        name:
+          description: The game's name, as GamePlace's
+          type: string
         players:
           description: In starting order, or seat order where it is not known
           type: array

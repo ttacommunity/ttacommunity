@@ -251,23 +251,22 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 	}
 	var offsets []int
 	if tournament == nil && !hidden {
-		// A league: its CGE stage is a season, numbered as its other stages are.
-		rows, err := tx.Query(ctx, `
-			SELECT DISTINCT t.label::int - c.n FROM (
-				SELECT stage_id, cge_stage_number AS n FROM stages WHERE cge_tournament = $1
-				UNION SELECT stage_id, cge_stage_number FROM groups WHERE cge_tournament = $1) c
-			JOIN stages st USING (stage_id) JOIN tournaments t USING (tournament_id) WHERE t.label ~ '^[0-9]+$'`, g.TournamentID)
-		if err != nil {
-			return 0, err
-		}
-		offsets, err = pgx.CollectRows(rows, pgx.RowTo[int])
-		if err != nil {
+		if offsets, err = seasonOffsets(ctx, tx, g.TournamentID); err != nil {
 			return 0, err
 		}
 	}
 	label, stageLabel, ok := stageLabels(tournament != nil, hidden, offsets, g.StageNumber)
 	if !ok {
 		return 0, nil
+	}
+	if tournament != nil {
+		name := in.Extract.Tournaments[g.TournamentID].Name
+		if name == "" {
+			name = g.Seats[0].TournamentName
+		}
+		if stageLabel, err = linkedStageLabel(ctx, tx, *tournament, g.TournamentID, name, g.StageNumber); err != nil {
+			return 0, err
+		}
 	}
 	if tournament == nil {
 		var id int64
@@ -407,4 +406,135 @@ func stageLabels(linked, hidden bool, offsets []int, number int) (season, stage 
 		return "", "", false
 	}
 	return strconv.Itoa(number + offsets[0]), "", true
+}
+
+// seasonOffsets returns what is added to a league's CGE stage number to give its season's number, read from the
+// seasons its stages already sit in ("4 (2026)" at CGE stage 4 gives 0); one offset places a new season.
+func seasonOffsets(ctx context.Context, tx pgx.Tx, cge int) ([]int, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT t.label, c.n FROM (
+			SELECT stage_id, cge_stage_number AS n FROM stages WHERE cge_tournament = $1
+			UNION SELECT stage_id, cge_stage_number FROM groups WHERE cge_tournament = $1) c
+		JOIN stages st USING (stage_id) JOIN tournaments t USING (tournament_id)`, cge)
+	if err != nil {
+		return nil, err
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowToStructByPos[numberedSeason])
+	if err != nil {
+		return nil, err
+	}
+	var offsets []int
+	for _, h := range held {
+		if n, ok := labelNumber(h.Label); ok && !slices.Contains(offsets, n-h.Number) {
+			offsets = append(offsets, n-h.Number)
+		}
+	}
+	return offsets, nil
+}
+
+// numberedSeason is a season's label and a CGE stage number it holds.
+type numberedSeason struct {
+	Label  string
+	Number int
+}
+
+// linkedStageLabel names CGE tournament cge's stage number in season as the season's stages linked to it are
+// named (nextStageLabel), kept apart from another CGE tournament's stage of that name (distinctStageLabel).
+func linkedStageLabel(ctx context.Context, tx pgx.Tx, season int64, cge int, cgeName string, number int) (string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT st.label, coalesce(st.cge_tournament, gr.cge_tournament, 0), coalesce(st.cge_stage_number, gr.cge_stage_number, 0)
+		FROM stages st LEFT JOIN LATERAL (SELECT cge_tournament, cge_stage_number FROM groups g
+			WHERE g.stage_id = st.stage_id AND g.cge_tournament IS NOT NULL ORDER BY g.group_id LIMIT 1) gr ON true
+		WHERE st.tournament_id = $1`, season)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	taken := map[string]int{}
+	var earlier []numberedStage
+	for rows.Next() {
+		var label string
+		var owner, n int
+		if err := rows.Scan(&label, &owner, &n); err != nil {
+			return "", err
+		}
+		taken[label] = owner
+		if owner == cge && n > 0 {
+			earlier = append(earlier, numberedStage{n, label})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	slices.SortFunc(earlier, func(a, b numberedStage) int { return a.number - b.number })
+	return distinctStageLabel(nextStageLabel(earlier, number), taken, cge, cgeName), nil
+}
+
+// numberedStage is a stage of a season: its CGE stage number and its label.
+type numberedStage struct {
+	number int
+	label  string
+}
+
+// wordAndNumber reads a stage label that is a word and a number: "Round 5".
+var wordAndNumber = regexp.MustCompile(`^(.*\S)\s+(\d+)$`)
+
+// nextStageLabel names a CGE tournament's stage number as its earlier stages in the season (earlier) are named:
+// the same word, numbered on the line their numbers lie on (Round 1, Round 3 at CGE stages 1 and 2 give Round 5 at
+// 3), counting on from a single one. Stages named otherwise ("Qualification") are passed over; "Stage N" when none
+// is numbered, they use different words, or their numbers lie on no rising line.
+func nextStageLabel(earlier []numberedStage, number int) string {
+	fallback := "Stage " + strconv.Itoa(number)
+	var word string
+	var points [][2]int
+	for _, e := range earlier {
+		m := wordAndNumber.FindStringSubmatch(e.label)
+		if m == nil {
+			continue
+		}
+		if word != "" && m[1] != word {
+			return fallback
+		}
+		k, _ := strconv.Atoi(m[2])
+		word, points = m[1], append(points, [2]int{e.number, k})
+	}
+	if len(points) == 0 {
+		return fallback
+	}
+	slope, first := 1, points[0]
+	for _, p := range points[1:] {
+		if p[0] != first[0] {
+			if (p[1]-first[1])%(p[0]-first[0]) != 0 {
+				return fallback
+			}
+			slope = (p[1] - first[1]) / (p[0] - first[0])
+			break
+		}
+	}
+	for _, p := range points {
+		if slope < 1 || p[1]-first[1] != slope*(p[0]-first[0]) {
+			return fallback
+		}
+	}
+	k := first[1] + slope*(number-first[0])
+	if k < 1 {
+		return fallback
+	}
+	return word + " " + strconv.Itoa(k)
+}
+
+// labelNumber is the number a season label starts with: 24 for "24" and for "4 (2026)"; false for none.
+func labelNumber(label string) (int, bool) {
+	n, err := strconv.Atoi(leadingNumber.FindString(label))
+	return n, err == nil
+}
+
+// distinctStageLabel is label, or, when a stage of the season (taken: each label's CGE tournament, 0 for none)
+// already has it for another CGE tournament, label with this one's name (cgeName), so two CGE tournaments in one
+// season keep their stages apart.
+func distinctStageLabel(label string, taken map[string]int, cge int, cgeName string) string {
+	if owner, ok := taken[label]; ok && owner != 0 && owner != cge {
+		return label + " (" + cgeName + ")"
+	}
+	return label
 }

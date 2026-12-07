@@ -271,7 +271,7 @@ func (s *server) versusReply(ctx context.Context, i DiscordInteraction) DiscordR
 	meetings := make([]discordbot.Meeting, 0, len(shared))
 	for _, m := range shared {
 		a, b := placesOf(placed(m.Seats), name, other)
-		meetings = append(meetings, discordbot.Meeting{Date: m.Date, Tournament: m.Tournament, PlayerCount: m.PlayerCount, NamePlace: a, OtherPlace: b})
+		meetings = append(meetings, discordbot.Meeting{Date: m.Date, Tournament: m.Place.Name(), PlayerCount: m.PlayerCount, NamePlace: a, OtherPlace: b})
 	}
 	format := formatOption(i)
 	return discordText(discordbot.VersusText(name, other, format, discordbot.TallyVersus(meetings, format), s.discord.Site()), !shareOption(i))
@@ -441,7 +441,7 @@ func (s *server) upsetsReply(ctx context.Context, i DiscordInteraction, n int) D
 	pairs := make([]discordbot.Pair, 0, len(got))
 	for _, p := range got {
 		expected := ratingdelta.Expected(ratingdelta.Rating{Rating: p.Rating, RD: p.RD}, ratingdelta.Rating{Rating: p.OtherRating, RD: p.OtherRD})
-		pairs = append(pairs, discordbot.Pair{GameID: p.GameID, Date: p.Date, Tournament: p.Tournament, PlayerCount: p.PlayerCount,
+		pairs = append(pairs, discordbot.Pair{GameID: p.GameID, Date: p.Date, Tournament: p.Place.Name(), PlayerCount: p.PlayerCount,
 			Name: p.Name, Other: p.Other, Rating: p.Rating, OtherRating: p.OtherRating, Expected: expected, Score: p.Score, TimedOut: p.TimedOut})
 	}
 	return discordText(discordbot.UpsetsText(from, to, format, discordbot.Upsets(pairs, n)), !shareOption(i))

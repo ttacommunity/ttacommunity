@@ -1,5 +1,6 @@
 /** The Tournaments page: every tournament with games, or one tournament's champions, stages and games. */
 import { useState } from 'react';
+import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueSeason } from '@ttac/shared/ratings';
 import { MAJORS, majorName } from '../lib/tournament-series';
 import { SeriesSections } from './TournamentSeriesPage';
@@ -13,7 +14,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, cgeLinks, cgeYears, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, shownName, stageName } from '../lib/catalogue-view';
+import { activeYears, cardName, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
@@ -65,7 +66,7 @@ function TournamentList({ apiUrl }: { apiUrl: string }) {
                 <TournamentCard
                   key={t.slug}
                   href={catalogueHref(t.slug)}
-                  name={shownName(major ?? t.name, t.rankings.length > 0)}
+                  name={cardName(t)}
                   card={cardView(t.card)}
                   rows={entryRows(t)}
                   cta={major !== undefined ? 'View Champions, Rules & Games' : 'View Champions & Games'}
@@ -80,55 +81,48 @@ function TournamentList({ apiUrl }: { apiUrl: string }) {
   );
 }
 
-/** CgeList lists every tournament on CGE's site, marking which are ours and rated. */
+/** CgeList lists CGE's tournaments that the site shows, by name until a column is chosen: each of ours once, linked as its card, and the rest as CGE has them. */
 function CgeList({ data }: { data: Catalogue }) {
   const [expanded, setExpanded] = useState(false);
-  const listed = new Set(data.tournaments.map((t) => t.slug));
+  const [rows, sort, onSort] = useSort(cgeRows(data.tournaments, data.cge_tournaments), CGE_COLUMNS, { col: 'name', desc: false });
   return (
-    <Panel id="cge-tournaments" title="Tournaments on CGE" aside={<span className="tag">{count(data.cge_tournaments.length)} tournaments</span>}>
+    <Panel id="cge-tournaments" title="Tournaments on CGE" aside={<span className="tag">{count(rows.length)} tournaments</span>}>
       <p className="records-intro">
-        The tournaments on CGE&apos;s site that count towards the ratings. One marked (Not Rated) is shown but does not
-        count.
+        The tournaments on CGE&apos;s site that count towards the ratings, each of ours once: its page lists its seasons
+        and their tournaments on CGE. One marked (Not Rated) is shown but does not count.
       </p>
       <ScrollTable label="Tournaments">
         <table className="leaderboard-table trophy-table">
-          <caption className="records-intro">Tournaments on CGE, newest first</caption>
+          <caption className="records-intro">Tournaments on CGE; each column sorts</caption>
           <thead>
             <tr>
-              <th>Tournament</th>
-              <th>Organiser</th>
-              <th className="col-center">Years</th>
-              <th className="col-center">Status</th>
+              <SortHeader col="name" sort={sort} onSort={onSort}>
+                Tournament
+              </SortHeader>
+              <SortHeader col="organiser" sort={sort} onSort={onSort}>
+                Organiser
+              </SortHeader>
+              <SortHeader col="years" sort={sort} onSort={onSort} align="center">
+                Years
+              </SortHeader>
             </tr>
           </thead>
           <tbody>
-            {shownRows(data.cge_tournaments, expanded).map((c) => {
-              const links = cgeLinks(c, listed);
-              return (
-                <tr key={c.cge_tournament}>
-                  <td>
-                    <a href={links.name} rel="noopener noreferrer">
-                      {shownName(c.name, c.rated)}
-                    </a>
-                    {links.cge !== null && (
-                      <>
-                        {' · '}
-                        <a href={links.cge} rel="noopener noreferrer">
-                          on CGE
-                        </a>
-                      </>
-                    )}
-                  </td>
-                  <td>{c.organiser}</td>
-                  <td className="cell-date">{cgeYears(c.started, c.finished)}</td>
-                  <td className="cell-muted">{c.status}</td>
-                </tr>
-              );
-            })}
+            {shownRows(rows, expanded).map((r) => (
+              <tr key={r.key}>
+                <td>
+                  <a href={r.href} rel="noopener noreferrer">
+                    {r.name}
+                  </a>
+                </td>
+                <td>{r.organiser}</td>
+                <td className="cell-date">{r.years}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </ScrollTable>
-      <ShowAll total={data.cge_tournaments.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+      <ShowAll total={rows.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
     </Panel>
   );
 }

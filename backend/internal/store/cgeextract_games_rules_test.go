@@ -113,3 +113,72 @@ func TestStageLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestNextStageLabel(t *testing.T) {
+	tests := []struct {
+		name    string
+		earlier []numberedStage
+		number  int
+		want    string
+	}{
+		{"no earlier stage", nil, 3, "Stage 3"},
+		{"earlier stages unrenamed", []numberedStage{{1, "Stage 1"}, {2, "Stage 2"}}, 3, "Stage 3"},
+		{"one earlier round, counted on from it", []numberedStage{{2, "Round 1"}}, 4, "Round 3"},
+		{"rounds after a named first stage", []numberedStage{{1, "Qualification"}, {2, "Round 1"}, {3, "Round 2"}}, 7, "Round 6"},
+		{"every other round (odd games)", []numberedStage{{1, "Round 1"}, {2, "Round 3"}}, 4, "Round 7"},
+		{"every other round (even games)", []numberedStage{{1, "Round 2"}, {2, "Round 4"}}, 3, "Round 6"},
+		{"two words", []numberedStage{{1, "Round 1"}, {2, "Final 5"}}, 3, "Stage 3"},
+		{"numbers off one line", []numberedStage{{1, "Round 1"}, {2, "Round 2"}, {3, "Round 5"}}, 4, "Stage 4"},
+		{"numbers falling", []numberedStage{{1, "Round 3"}, {2, "Round 1"}}, 3, "Stage 3"},
+		{"no earlier stage numbered", []numberedStage{{1, "Qualification"}, {2, "Grand Final"}}, 3, "Stage 3"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := nextStageLabel(tt.earlier, tt.number); got != tt.want {
+				t.Errorf("nextStageLabel(%v, %d) = %q, want %q", tt.earlier, tt.number, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLabelNumber(t *testing.T) {
+	tests := []struct {
+		label  string
+		want   int
+		wantOK bool
+	}{
+		{"24", 24, true},
+		{"4 (2026)", 4, true},
+		{"2023", 2023, true},
+		{"Grand Prix 2023", 0, false},
+		{"", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			if got, ok := labelNumber(tt.label); got != tt.want || ok != tt.wantOK {
+				t.Errorf("labelNumber(%q) = %d, %v; want %d, %v", tt.label, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestDistinctStageLabel(t *testing.T) {
+	taken := map[string]int{"Stage 3": 5860, "Round 1": 0}
+	tests := []struct {
+		name, label string
+		cge         int
+		want        string
+	}{
+		{"a free label", "Stage 4", 5894, "Stage 4"},
+		{"its own CGE tournament's", "Stage 3", 5860, "Stage 3"},
+		{"another CGE tournament's", "Stage 3", 5894, "Stage 3 (French Open 2026 (even games))"},
+		{"a stage linked to no CGE tournament", "Round 1", 5894, "Round 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := distinctStageLabel(tt.label, taken, tt.cge, "French Open 2026 (even games)"); got != tt.want {
+				t.Errorf("distinctStageLabel(%q, CGE %d) = %q, want %q", tt.label, tt.cge, got, tt.want)
+			}
+		})
+	}
+}

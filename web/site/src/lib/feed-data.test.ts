@@ -48,7 +48,8 @@ describe('feed-data', () => {
   it('converts a PlayerMatch into a FeedMatch', () => {
     const pm: PlayerMatch = {
       match_id: 102,
-      tournament: 'International',
+      tournament: 'IC_s29 - Gold 1 game 2',
+      place: { tournament: 'international', tournament_name: 'International', season: '29', stage: '', group: 'Gold 1', game: 2, name: 'International Season 29 · Gold 1 · game 2' },
       date: '2026-09-10',
       player_count: 4,
       placement: 1,
@@ -65,7 +66,7 @@ describe('feed-data', () => {
     const feed = playerMatchToFeedMatch(pm);
     expect(feed).toEqual({
       matchId: 102,
-      tournament: 'International',
+      tournament: 'International Season 29 · Gold 1 · game 2',
       division: undefined,
       date: '2026-09-10',
       playerCount: 4,
@@ -128,7 +129,7 @@ describe('feed-data', () => {
 });
 
 describe('fetchFeedMatches', () => {
-  const game = { match_id: 7, tournament: 'Cup', date: '2026-09-10', player_count: 2, placement: 1, replay_code: null, rating_delta: null, seats: [{ name: 'ann', score: 9 }, { name: 'bob', score: 5 }] };
+  const game = { match_id: 7, tournament: 'Cup', place: { tournament: 'cup', tournament_name: 'Cup', season: '1', stage: '', group: '', game: null, name: 'Cup' }, date: '2026-09-10', player_count: 2, placement: 1, replay_code: null, rating_delta: null, seats: [{ name: 'ann', score: 9 }, { name: 'bob', score: 5 }] };
   const answering = (byPlayer: Record<string, number>) =>
     (async (input: RequestInfo | URL) => {
       const player = decodeURIComponent(/players\/([^/]+)\/matches/.exec(String(input))?.[1] ?? '');

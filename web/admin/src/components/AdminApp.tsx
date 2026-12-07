@@ -36,7 +36,7 @@ import AdminCard from './AdminCard';
 /** Tournaments lists the top-level tournaments and groups, rated or unrated, with New group. */
 function Tournaments() {
   const [tournaments, setTournaments] = useState<Load<AdminTournamentRow[]>>({ kind: 'loading' });
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState<'group' | 'tournament' | null>(null);
   const [rated, setRated] = useState(true);
   useEffect(() => {
     void req.send<AdminTournamentRow[]>(req.tournaments).then((r) =>
@@ -60,12 +60,15 @@ function Tournaments() {
           onChange={(v) => setRated(v === 'rated')}
         />
         <div className="format-bar-actions">
-          <button type="button" className="btn-antique" onClick={() => setMaking(!making)} aria-expanded={making}>
+          <button type="button" className="btn-antique" onClick={() => setMaking(making === 'tournament' ? null : 'tournament')} aria-expanded={making === 'tournament'}>
+            New tournament
+          </button>
+          <button type="button" className="btn-antique" onClick={() => setMaking(making === 'group' ? null : 'group')} aria-expanded={making === 'group'}>
             New group
           </button>
         </div>
       </div>
-      {making && <NewGroupForm />}
+      {making !== null && <NewGroupForm key={making} tournament={making === 'tournament'} />}
       {tournaments.kind === 'loading' && <p className="muted">Loading tournaments…</p>}
       {tournaments.kind === 'error' && <LoadNotice message={tournaments.message} />}
       {tournaments.kind === 'ready' && (
