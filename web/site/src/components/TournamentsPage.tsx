@@ -80,7 +80,7 @@ function TreeCards({ cards }: { cards: readonly TreeCard[] }) {
             href={catalogueHref(c.group.slug)}
             name={cardTitle(c)}
             card={cardView(c.group.card)}
-            rows={groupRows(c.tournaments)}
+            rows={groupRows(c.group, c.tournaments)}
             cta="View Tournaments"
           />
         ) : (
@@ -101,7 +101,7 @@ function TreeCards({ cards }: { cards: readonly TreeCard[] }) {
 /** GroupDetail is a group's page: its card and figures, then a card for each group and tournament in it. */
 function GroupDetail({ tree, group }: { tree: Tree; group: CatalogueGroup }) {
   const card = cardView(group.card);
-  const rows = groupRows(tournamentsUnder(tree, group.slug));
+  const rows = groupRows(group, tournamentsUnder(tree, group.slug));
   return (
     <>
       <TournamentHero

@@ -37,7 +37,7 @@ func (s *server) GetCatalogue(ctx context.Context, req GetCatalogueRequestObject
 		CgeTournaments: make([]CGETournament, 0, len(view.CGE)),
 	}
 	for _, g := range view.Groups {
-		body.Groups = append(body.Groups, CatalogueGroup{Slug: g.Slug, Name: g.Name, Parent: g.Parent, CardShown: g.CardShown, Card: tournamentCard(g.Card)})
+		body.Groups = append(body.Groups, CatalogueGroup{Slug: g.Slug, Name: g.Name, Parent: g.Parent, CardShown: g.CardShown, Card: tournamentCard(g.Card), Players: g.Players})
 	}
 	for _, e := range view.Tournaments {
 		entry := CatalogueEntry{

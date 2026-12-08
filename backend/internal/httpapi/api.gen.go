@@ -3361,7 +3361,10 @@ type CatalogueGroup struct {
 
 	// Parent The group it sits in, by slug; "" for the top level
 	Parent string `json:"parent"`
-	Slug   string `json:"slug"`
+
+	// Players The players of the run's played games in the shown tournaments under it, each counted once
+	Players int    `json:"players"`
+	Slug    string `json:"slug"`
 }
 
 // CatalogueSeason defines model for CatalogueSeason.

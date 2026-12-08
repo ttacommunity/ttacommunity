@@ -9,7 +9,7 @@ function entry(slug: string, parent: string, more: Partial<CatalogueEntry> = {})
 }
 
 function group(slug: string, parent: string): CatalogueGroup {
-  return { slug, name: slug, parent, card_shown: true, card };
+  return { slug, name: slug, parent, card_shown: true, card, players: 1 };
 }
 
 // circuit > inner > a; circuit > b; lone in no group.
@@ -49,8 +49,8 @@ describe('groupPath', () => {
 });
 
 describe('groupRows', () => {
-  it('sums the tournaments under a group, and counts them', () => {
-    const rows = groupRows([
+  it('sums the tournaments under a group, counts them, and gives its players counted once', () => {
+    const rows = groupRows({ ...group('g', ''), players: 4100 }, [
       entry('a', 'g', { seasons: 3, games: 1200, first_game: '2019-05-01', last_game: '2022-01-01' }),
       entry('b', 'g', { seasons: 2, games: 34, first_game: '2021-01-01', last_game: '2026-03-01' }),
     ]);
@@ -59,6 +59,7 @@ describe('groupRows', () => {
       ['Tournaments', '2'],
       ['Seasons', '5'],
       ['Recorded Database Matches', '1,234'],
+      ['Players', '4,100'],
     ]);
   });
 });

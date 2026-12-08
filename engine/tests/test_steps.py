@@ -61,7 +61,7 @@ STEPS = {
     "walk-forward": (walk_forward, ["walk_forward_calibration"]),
     "tournaments": (on_run(derive_tournaments), ["tournament_games", "tournament_standings", "tournament_records"]),
     "community": (on_run(derive_community), ["community_event_points", "community_edition_points", "community_rankings"]),
-    "catalogue": (on_run(derive_catalogue), ["catalogue_spans"]),
+    "catalogue": (on_run(derive_catalogue), ["catalogue_spans", "catalogue_players"]),
     "year records": (on_run(derive_year_records), ["player_year_records"]),
     "titles": (on_run(derive_tournament_badges), ["player_titles", "player_peak_titles", "player_yearly_titles"]),
     "analysis counts": (on_run(derive_analysis_counts), ["seat_tier_stats", "run_format_counts"]),

@@ -12276,7 +12276,7 @@ components:
     CatalogueGroup:
       description: A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them
       type: object
-      required: [slug, name, parent, card_shown, card]
+      required: [slug, name, parent, card_shown, card, players]
       properties:
         slug:
           type: string
@@ -12290,6 +12290,9 @@ components:
           type: boolean
         card:
           $ref: "#/components/schemas/TournamentCard"
+        players:
+          description: The players of the run's played games in the shown tournaments under it, each counted once
+          type: integer
     CGETournament:
       description: A tournament on CGE's site, as its page shows it
       type: object

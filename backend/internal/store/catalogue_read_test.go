@@ -250,3 +250,42 @@ func TestAdminTurnsACardOnEveryTournamentOffAndOnAndThePageStillAnswers(t *testi
 		t.Errorf("CatalogueTournament with its card off: %v, want its page", err)
 	}
 }
+
+// playedIn records names as players of tournament slug in run's catalogue.
+func playedIn(t *testing.T, pool *pgxpool.Pool, run int64, slug string, names ...string) {
+	t.Helper()
+	ensurePlayers(t, pool, names...)
+	exec(t, pool, "recording its players", `INSERT INTO catalogue_players (run_id, series_id, player_id)
+		SELECT $1, (SELECT series_id FROM series WHERE slug = $2), player_id FROM players WHERE name = ANY($3)`, run, slug, names)
+}
+
+func TestCatalogueCountsAGroupsPlayersOnceAcrossItsShownTournaments(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	b := build(pool, "catalogue")
+	addSeries(t, pool, b.n("worlds"), b.n("wimbledon"), b.n("slow_burn"))
+	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
+	addGroup(t, pool, b.n("inner"), b.n("Inner"), b.n("circuit"))
+	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
+	moveInto(t, pool, b.n("slow_burn"), b.n("circuit"))
+	moveInto(t, pool, b.n("wimbledon"), b.n("inner"))
+	setShown(t, pool, b.n("slow_burn"), false)
+	withOwnSpans(t, pool, run, b)
+	playedIn(t, pool, run, b.n("worlds"), b.n("Ann"), b.n("Bob"))
+	playedIn(t, pool, run, b.n("wimbledon"), b.n("Bob"), b.n("Cat"))
+	playedIn(t, pool, run, b.n("slow_burn"), b.n("Dan"))
+
+	view, err := NewRatingsReader(asReader(t, pool)).Catalogue(context.Background(), run)
+	if err != nil {
+		t.Fatalf("Catalogue: %v", err)
+	}
+	got := map[string]int{}
+	for _, g := range view.Groups {
+		got[b.plain(g.Slug)] = g.Players
+	}
+	for slug, want := range map[string]int{"circuit": 3, "inner": 2} {
+		if got[slug] != want {
+			t.Errorf("%s players = %d, want %d", slug, got[slug], want)
+		}
+	}
+}

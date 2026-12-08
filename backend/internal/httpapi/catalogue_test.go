@@ -315,13 +315,13 @@ func TestCatalogueSendsNoDatesForATournamentWithoutGames(t *testing.T) {
 func TestCatalogueSendsEachTournamentsGroupAndTheGroups(t *testing.T) {
 	f := &fakeCatalogue{view: store.CatalogueView{
 		Tournaments: []store.CatalogueEntry{{Slug: "wimbledon", Name: "Wimbledon", Parent: "grand_slams", Rankings: []string{}}},
-		Groups:      []store.CatalogueGroup{{Slug: "grand_slams", Name: "Grand Slams", CardShown: true, Card: store.Card{Icon: "🏆"}}},
+		Groups:      []store.CatalogueGroup{{Slug: "grand_slams", Name: "Grand Slams", CardShown: true, Card: store.Card{Icon: "🏆"}, Players: 12}},
 	}}
 	rec, _ := serve(t, f, "/v1/runs/7/catalogue")
 	body := rec.Body.Bytes()
 	wantJSON(t, body, "tournaments.0.parent", `"grand_slams"`)
 	wantJSON(t, body, "tournaments.0.card_shown", `false`)
-	wantJSON(t, body, "groups.0", `{"slug":"grand_slams","name":"Grand Slams","parent":"","card_shown":true,"card":{"icon":"🏆"}}`)
+	wantJSON(t, body, "groups.0", `{"slug":"grand_slams","name":"Grand Slams","parent":"","card_shown":true,"card":{"icon":"🏆"},"players":12}`)
 }
 
 func TestCatalogueTournamentSendsAdminsRegulationsOnlyWhenWritten(t *testing.T) {

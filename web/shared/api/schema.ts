@@ -7368,6 +7368,8 @@ export interface components {
             /** @description Every Tournament shows its card when it is at the top level */
             card_shown: boolean;
             card: components["schemas"]["TournamentCard"];
+            /** @description The players of the run's played games in the shown tournaments under it, each counted once */
+            players: number;
         };
         /** @description A tournament on CGE's site, as its page shows it */
         CGETournament: {

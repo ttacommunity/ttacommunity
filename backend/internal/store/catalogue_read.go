@@ -75,6 +75,8 @@ type CatalogueGroup struct {
 	// CardShown is whether Every Tournament may show its card.
 	CardShown bool
 	Card      Card
+	// Players counts each player of the shown tournaments under it once.
+	Players int
 }
 
 // CatalogueStage is one stage of a season; Label "" is its only or main stage.
@@ -216,7 +218,7 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		return CatalogueView{}, fmt.Errorf("reading the catalogue: %w", err)
 	}
 
-	if got.Groups, err = r.catalogueGroups(ctx); err != nil {
+	if got.Groups, err = r.catalogueGroups(ctx, run); err != nil {
 		return CatalogueView{}, err
 	}
 
@@ -249,24 +251,37 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 	return got, nil
 }
 
-// catalogueGroups returns every group holding a shown tournament at any depth, by name, with its parent and card.
-func (r *RatingsReader) catalogueGroups(ctx context.Context) ([]CatalogueGroup, error) {
+// catalogueGroups returns every group holding a shown tournament at any depth, by name, with its parent, card and
+// the players of run's games in the shown tournaments under it.
+func (r *RatingsReader) catalogueGroups(ctx context.Context, run int64) ([]CatalogueGroup, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH RECURSIVE up AS (
 			SELECT t.parent_id AS series_id FROM series t WHERE NOT t.is_group AND t.parent_id IS NOT NULL AND `+shownSeries+`
 			UNION
-			SELECT g.parent_id FROM series g JOIN up USING (series_id) WHERE g.parent_id IS NOT NULL)
+			SELECT g.parent_id FROM series g JOIN up USING (series_id) WHERE g.parent_id IS NOT NULL),
+		down AS (
+			SELECT series_id AS top, series_id FROM up
+			UNION
+			SELECT d.top, c.series_id FROM down d JOIN series c ON c.parent_id = d.series_id),
+		counted AS (
+			SELECT d.top, count(DISTINCT cp.player_id) AS players
+			FROM down d JOIN series t ON t.series_id = d.series_id AND NOT t.is_group AND `+shownSeries+`
+			JOIN catalogue_players cp ON cp.run_id = $1 AND cp.series_id = t.series_id
+			GROUP BY d.top)
 		SELECT g.slug, g.name, coalesce(p.slug, ''), g.card_shown,
-		       coalesce(c.icon, ''), coalesce(c.tagline, ''), coalesce(c.summary, ''), coalesce(c.subtitle, ''), coalesce(c.cadence, '')
+		       coalesce(c.icon, ''), coalesce(c.tagline, ''), coalesce(c.summary, ''), coalesce(c.subtitle, ''), coalesce(c.cadence, ''),
+		       coalesce(n.players, 0)
 		FROM series g JOIN up USING (series_id) LEFT JOIN series p ON p.series_id = g.parent_id
 		LEFT JOIN tournament_cards c ON c.tournament = g.slug
-		ORDER BY g.name, g.slug`)
+		LEFT JOIN counted n ON n.top = g.series_id
+		ORDER BY g.name, g.slug`, run)
 	if err != nil {
 		return nil, fmt.Errorf("reading the catalogue's groups: %w", err)
 	}
 	groups, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (CatalogueGroup, error) {
 		var g CatalogueGroup
-		return g, row.Scan(&g.Slug, &g.Name, &g.Parent, &g.CardShown, &g.Card.Icon, &g.Card.Tagline, &g.Card.Summary, &g.Card.Subtitle, &g.Card.Cadence)
+		return g, row.Scan(&g.Slug, &g.Name, &g.Parent, &g.CardShown, &g.Card.Icon, &g.Card.Tagline, &g.Card.Summary, &g.Card.Subtitle, &g.Card.Cadence,
+			&g.Players)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading the catalogue's groups: %w", err)

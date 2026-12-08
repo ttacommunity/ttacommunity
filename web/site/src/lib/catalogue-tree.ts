@@ -43,13 +43,14 @@ export function groupPath(tree: Tree, slug: string): CatalogueGroup[] {
   return path;
 }
 
-/** groupRows gives a group card's figures from the shown tournaments under it. */
-export function groupRows(tournaments: readonly CatalogueEntry[]): [string, string][] {
+/** groupRows gives a group card's figures: sums over the shown tournaments under it, and its players counted once. */
+export function groupRows(group: CatalogueGroup, tournaments: readonly CatalogueEntry[]): [string, string][] {
   return [
     ['Active History', activeYears(tournaments)],
     ['Tournaments', count(tournaments.length)],
     ['Seasons', count(tournaments.reduce((n, t) => n + t.seasons, 0))],
     ['Recorded Database Matches', count(tournaments.reduce((n, t) => n + t.games, 0))],
+    ['Players', count(group.players)],
   ];
 }
 
