@@ -1,4 +1,4 @@
-/** A tournament's card and page header. */
+/** A tournament's or group's card and page header. */
 import { cardChanged } from '../lib/admin-edits';
 import { useState } from 'react';
 import * as req from '../lib/admin-requests';
@@ -7,7 +7,7 @@ import SaveBar from './SaveBar';
 import { useSave } from './useSave';
 import AdminCard from './AdminCard';
 
-/** CardSettings edits how the tournament presents itself on its card and its page's header. */
+/** CardSettings edits how a tournament or group presents itself on its card and its page's header. */
 export default function CardSettings({ t, onReload }: { t: AdminTournament; onReload: () => Promise<void> }) {
   const [card, setCard] = useState(t.card);
   const saving = useSave();
@@ -19,8 +19,8 @@ export default function CardSettings({ t, onReload }: { t: AdminTournament; onRe
   return (
     <AdminCard id="card-heading" title="Card">
       <p className="muted">
-        How the tournament shows on the Hall of Fame and Every Tournament, and at the top of its own page. Leave a box empty
-        to leave it out; with no icon it shows 📜.
+        How it shows on the Hall of Fame and Every Tournament (a group: on its card there, or on the card in the group
+        above it), and at the top of its own page. Leave a box empty to leave it out; with no icon it shows 📜.
       </p>
       <div className="card-fields">
         <label>
