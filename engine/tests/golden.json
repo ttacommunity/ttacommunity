@@ -56,5 +56,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "9f2a2e29ed459016c3c922b58c12fc0c34695048f79f9be64a5fccc9333bb254",
     "note": "Win Chance's recent form is computed for Glicko-D only: Season Reset's form rows are no longer written; no rating moved"
+  },
+  "1.21.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "9f2a2e29ed459016c3c922b58c12fc0c34695048f79f9be64a5fccc9333bb254",
+    "note": "a league's season records and Hall of Fame rows name the top division their season was in, not always Grandmaster or Emperor; the invented season's are Grandmaster and Emperor, so no hash moved"
   }
 }

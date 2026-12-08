@@ -142,7 +142,6 @@ class Series:
 
     parse: Callable[[str], Parsed | None]
     duel: bool
-    record_division: str
     in_records: Callable[[str], bool] | None = None
     season_records: bool = True
     points: dict[int, list[float]] = field(default_factory=dict)
@@ -159,17 +158,14 @@ SERIES = {
     "international": Series(
         parse=parse_international,
         duel=False,
-        record_division="Grandmaster",
     ),
     "intermezzo": Series(
         parse=parse_intermezzo,
         duel=False,
-        record_division="Grandmaster",
     ),
     "royal_league": Series(
         parse=parse_royal_league,
         duel=True,
-        record_division="Emperor",
     ),
     # Its board comes from recorded placements (series_pages.worlds_board);
     # only its best games are listed.
@@ -177,7 +173,6 @@ SERIES = {
         parse=parse_worlds,
         duel=False,
         in_records=lambda n: _like(n, "Stage 4", "Final", "Upper", "Lower"),
-        record_division="",
         season_records=False,
         podium_sources=frozenset({"final_stage", "recorded", "none"}),
     ),
@@ -565,7 +560,8 @@ def season_records(rows, rules: Series):
     seasons of at least record_min_games games; but by the corrected season
     (a season left out has none); points are the seats' game points, tied players sharing their places'.
     placings are the 1st, 2nd, 3rd and
-    4th places; in Royal League, wins, draws and losses. rows are in match_id order.
+    4th places; in Royal League, wins, draws and losses; division the top division its games were in. rows are
+    in match_id order.
     """
     got: dict[tuple[Any, Player], dict[str, Any]] = {}
     for r in rows:
@@ -574,7 +570,7 @@ def season_records(rows, rules: Series):
             p = seat.player
             rec = got.setdefault(
                 (r["season"], p),
-                {"division": rules.record_division, "points": 0.0, "games": 0,
+                {"division": r["division"], "points": 0.0, "games": 0,
                  "placings": [0, 0, 0] if len(rules.points) == 1 else [0, 0, 0, 0],
                  "first_match_id": r["match_id"]},
             )  # fmt: skip
