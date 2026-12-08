@@ -1,0 +1,64 @@
+# Dependabot: a monthly pull request per ecosystem with new versions; security fixes come as they are published.
+# Kept by hand: deploy/'s image pins, mise.toml's tools, and the container images in the workflows and scripts/ci.sh.
+
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # A release must be a week old first, so a hijacked one is likely caught before it reaches us.
+    cooldown:
+      default-days: 7
+    labels: [build]
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [build]
+    groups:
+      go:
+        patterns: ['*']
+
+  - package-ecosystem: uv
+    directory: /engine
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [build]
+    groups:
+      engine:
+        patterns: ['*']
+
+  # pnpm, from web/'s lockfile.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [build]
+    groups:
+      web:
+        patterns: ['*']
+
+  # The Workers in infra/ share wrangler: one pull request per dependency keeps them on one version.
+  - package-ecosystem: npm
+    directories: [/infra/access-oidc, /infra/build-notifier, /infra/mail-forward]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [build]
+    groups:
+      infra:
+        patterns: ['*']
+        group-by: dependency-name

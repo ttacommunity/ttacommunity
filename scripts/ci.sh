@@ -257,7 +257,7 @@ area_checks() {
   run bash checks/ci-changes.test.sh
   run bash checks/dco.test.sh
   if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
-    run bash checks/dco.sh "${PR_BASE_SHA:-}" "${PR_HEAD_SHA:-}" "${PR_AUTHOR_ASSOCIATION:-}"
+    run bash checks/dco.sh "${PR_BASE_SHA:-}" "${PR_HEAD_SHA:-}" "${PR_AUTHOR_ASSOCIATION:-}" "${PR_AUTHOR_LOGIN:-}"
   else
     not_covered+=("sign-offs on an outsider's pull request (checks/dco.sh): CI checks each pull request")
   fi
@@ -293,9 +293,10 @@ area_checks() {
   fi
 
   step "workflows"
-  if need actionlint "the GitHub workflows" && need zizmor "the GitHub workflows' security"; then
+  if need actionlint "the GitHub workflows" && need zizmor "the GitHub workflows' and Dependabot's security"; then
     run actionlint .github/workflows/*.yml
-    run zizmor --quiet .github/workflows
+    # Strict, or a dependabot.yml that fails GitHub's schema is skipped with a warning.
+    run zizmor --quiet --strict-collection .github
   fi
 
   step "powershell"
