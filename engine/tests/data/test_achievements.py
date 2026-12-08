@@ -684,3 +684,15 @@ def test_a_season_row_says_which_series_and_division_its_games_were_in():
         ("bob", "Friendly S1", None, None),
         ("cat", "International Championship", "international", "Grandmaster"),
     }  # fmt: skip
+
+
+def test_player_records_name_a_season_by_its_own_top_division():
+    standings = {("international", 5, "Division 1"): [placed("ann", 1, 25.0)],
+                 ("international", 30, "Grandmaster"): [placed("ann", 2, 20.0)]}  # fmt: skip
+    got = player_records(group_of={}, group_standings={}, division_of={}, rows=[],
+                         top_divisions={**TOP, "international": {"Grandmaster", "Division 1"}}, standings=standings,
+                         official={}, boards={}, honours=[], dates={})  # fmt: skip
+    assert {r["season"]: r["division"] for r in got if not r["career"]} == {
+        "Season 5": "Division 1",
+        "Season 30": "Grandmaster",
+    }

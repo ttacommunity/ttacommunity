@@ -337,6 +337,10 @@ const rows = [
           {['Emperor', 'King', 'Prince', 'Duke', 'Marquess', 'Count', 'Viscount', 'Baron'].map((d) => <span class={divisionTagClass(d, 'royal_league')}>{d}</span>)}
         </p>
         <p class="design-row">
+          {['Division 1', 'Division 2', 'Division 3', 'Division 4', 'Division 5'].map((d) => <span class={divisionTagClass(d, 'international')}>{d}</span>)}
+          {['Gold Division', 'Silver Division', 'Bronze Division', 'Wood Division', 'Clay Division'].map((d) => <span class={divisionTagClass(d, 'intermezzo')}>{d}</span>)}
+        </p>
+        <p class="design-row">
           <span class="pill">Active Players: <strong>3,695</strong></span>
           <span class="pill pill-win">77.5%</span>
           <span class="pill pill-loss">-15.7% vs Format</span>

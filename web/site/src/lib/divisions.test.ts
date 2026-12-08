@@ -21,6 +21,12 @@ describe('divisionLevel', () => {
     ['Viscount 13', 'Royal League', 7],
     ['Baron 22', 'Royal League', 8],
     ['  grandmaster ', 'International Championship', 1],
+    ['Division 1', 'International Championship', 1],
+    ['Division 3 2', 'international', 3],
+    ['Division 5', 'International Championship', 5],
+    ['Gold Division', 'Intermezzo Championship', 1],
+    ['Wood Division', 'intermezzo', 4],
+    ['Clay Division 4', 'Intermezzo Championship', 5],
   ])('places %j in %j at level %i', (name, tournament, level) => {
     expect(divisionLevel(name, tournament)).toBe(level);
   });
@@ -28,6 +34,7 @@ describe('divisionLevel', () => {
   it.each([
     ['Emperor', 'International Championship'],
     ['Grandmaster', 'Royal League'],
+    ['Division 1', 'Royal League'],
     ['Pool', 'World Championship'],
     ['Group A', 'Survivors Cup'],
     ['', 'Royal League'],

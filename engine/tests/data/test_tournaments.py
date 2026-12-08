@@ -724,6 +724,24 @@ def test_season_records_take_a_recorded_top_division():
     ]
 
 
+def test_season_records_name_the_division_their_games_were_in():
+    games = []
+    for n in range(1, 7):
+        games.append(game("International S5", *TRIO, day=date(2018, 1, n)))
+        games.append(game(gm(n), *TRIO, day=date(2025, 7, n)))
+    tops = {"top_divisions": ["Grandmaster", "Division 1"], "divisions": [*LEAGUE, "Division 1"],
+            "division_tiers": [1, 1, 2, 3, 4, 5, 6, 7, 1]}  # fmt: skip
+
+    r = results(
+        *games,
+        recorded=divisions(5, "Division 1", "ann", "bob", "cat"),
+        international=tops,
+    )
+
+    got = {season: rec["division"] for records in r.season_records.values() for (season, _), rec in records.items()}  # fmt: skip
+    assert got == {5: "Division 1", 30: "Grandmaster"}
+
+
 def test_season_records_count_the_corrected_season():
     games = [game(im(n), *TRIO, day=date(2020, 8, n)) for n in range(1, 7)]
 

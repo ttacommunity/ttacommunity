@@ -304,7 +304,7 @@ def _sheet_rows(series, top, standings, official, boards, dates):
                     "player": name,
                     "tournament": tournament,
                     "season": f"Season {season}",
-                    "division": "Grandmaster",
+                    "division": division,
                     "placement": f"{rank} / {total}",
                     "points": f"{points:g} pts",
                     "medal": None if p.get("shared") else _medal(rank),
