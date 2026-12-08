@@ -280,7 +280,7 @@
   --division-2: var(--tier-m);
   --division-3: var(--tier-d);
   --division-4: var(--tier-p);
-  --division-5: var(--tier-g);
+  --division-5: var(--green); /* not the Gold tier's yellow, too near level 1's gold */
   --division-6: var(--tier-s);
   --division-7: var(--tier-b-text);
   --division-8: var(--tier-w-text);
