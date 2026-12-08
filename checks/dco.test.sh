@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests checks/dco.sh in throwaway git repos: a base commit, then one pull request's commits per case,
-# checked as authored by someone with the given author association.
+# checked as authored by someone with the given author association and login.
 set -uo pipefail
 
 # shellcheck source=checks/testlib.sh
@@ -47,29 +47,33 @@ repo() {
   echo "$dir"
 }
 
-# case: name, the author association, the commits after base, the exit wanted.
+# case: name, the author association, the author's login, the commits after base, the exit wanted.
 cases=(
-  "member-unsigned|MEMBER|none|0"
-  "owner-unsigned|OWNER|none|0"
-  "collaborator-unsigned|COLLABORATOR|none|0"
-  "outsider-signed|CONTRIBUTOR|signed|0"
-  "outsider-signed-other-case|FIRST_TIME_CONTRIBUTOR|upper|0"
-  "outsider-merge-skipped|NONE|signed,merge|0"
-  "outsider-unsigned|CONTRIBUTOR|none|1"
-  "outsider-signed-by-someone-else|FIRST_TIMER|other|1"
-  "outsider-sign-off-not-a-trailer|NONE|body|1"
-  "outsider-second-of-two-unsigned|CONTRIBUTOR|signed,none|1"
-  "no-association|||2"
-  "no-commits|CONTRIBUTOR||2"
+  "member-unsigned|MEMBER|member|none|0"
+  "owner-unsigned|OWNER|owner|none|0"
+  "collaborator-unsigned|COLLABORATOR|collaborator|none|0"
+  "dependabot-unsigned|NONE|dependabot[bot]|none|0"
+  "outsider-signed|CONTRIBUTOR|outsider|signed|0"
+  "outsider-signed-other-case|FIRST_TIME_CONTRIBUTOR|outsider|upper|0"
+  "outsider-merge-skipped|NONE|outsider|signed,merge|0"
+  "outsider-unsigned|CONTRIBUTOR|outsider|none|1"
+  "outsider-named-like-dependabot|CONTRIBUTOR|dependabot|none|1"
+  "other-bot-unsigned|NONE|renovate[bot]|none|1"
+  "outsider-no-login-unsigned|CONTRIBUTOR||none|1"
+  "outsider-signed-by-someone-else|FIRST_TIMER|outsider|other|1"
+  "outsider-sign-off-not-a-trailer|NONE|outsider|body|1"
+  "outsider-second-of-two-unsigned|CONTRIBUTOR|outsider|signed,none|1"
+  "no-association||outsider||2"
+  "no-commits|CONTRIBUTOR|outsider||2"
 )
 
 for c in "${cases[@]}"; do
-  IFS='|' read -r name association commits want <<<"$c"
+  IFS='|' read -r name association login commits want <<<"$c"
   if ! dir=$(repo "$name" "$commits"); then
     fail "$name: could not build the repo"
     continue
   fi
-  out=$(cd "$dir" && bash checks/dco.sh base HEAD "$association" 2>&1)
+  out=$(cd "$dir" && bash checks/dco.sh base HEAD "$association" "$login" 2>&1)
   got=$?
   if [ "$got" -ne "$want" ]; then
     fail "$name: exit = $got, want $want; output: $out"
