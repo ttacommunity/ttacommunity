@@ -47,3 +47,10 @@ export function groupRows(tournaments: readonly CatalogueEntry[]): [string, stri
     ['Recorded Database Matches', count(tournaments.reduce((n, t) => n + t.games, 0))],
   ];
 }
+
+/** ownOrGroupCard is a tournament's own card, or, when it has none, the card of the nearest group above it that has
+ * one (path runs from the top level down); its own empty card when none does. */
+export function ownOrGroupCard(own: CatalogueEntry['card'], path: readonly CatalogueGroup[]): CatalogueEntry['card'] {
+  const written = (c: CatalogueEntry['card']) => Object.values(c).some((v) => v !== '');
+  return written(own) ? own : ([...path].reverse().find((g) => written(g.card))?.card ?? own);
+}

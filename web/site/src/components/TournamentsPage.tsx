@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueGroup, type CatalogueSeason } from '@ttac/shared/ratings';
-import { catalogueChildren, cardTitle, groupPath, groupRows, tournamentsUnder, type Tree } from '../lib/catalogue-tree';
+import { catalogueChildren, cardTitle, groupPath, groupRows, ownOrGroupCard, tournamentsUnder, type Tree } from '../lib/catalogue-tree';
 import { MAJORS, majorName } from '../lib/tournament-series';
 import { SeriesSections } from './TournamentSeriesPage';
 import TournamentCard from './TournamentCard';
@@ -214,7 +214,8 @@ function TournamentDetail({ apiUrl, slug, tree, settled }: { apiUrl: string; slu
   const pickSeason = (season: string) => setPick((p) => ({ season, n: p.n + 1 }));
   const box = regulationsBox(t);
   const regulations = box === null ? null : <RegulationsPanel box={box} rated={t.rated} />;
-  const card = cardView(t.card);
+  const path = tree === null ? [] : groupPath(tree, tree.tournaments.find((e) => e.slug === t.slug)?.parent ?? '');
+  const card = cardView(ownOrGroupCard(t.card, path));
   return (
     <>
       <TournamentHero
@@ -223,7 +224,7 @@ function TournamentDetail({ apiUrl, slug, tree, settled }: { apiUrl: string; slu
         subtitle={
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
-            <Trail path={tree === null ? [] : groupPath(tree, tree.tournaments.find((e) => e.slug === t.slug)?.parent ?? '')} /> ·{' '}
+            <Trail path={path} /> ·{' '}
             <a href="/ratings/hall_of_fame/">Hall of Fame</a>
             {t.bracket && (
               <>

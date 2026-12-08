@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogueEntry, CatalogueGroup } from '@ttac/shared/ratings';
-import { catalogueChildren, groupPath, groupRows, type Tree, type TreeCard } from './catalogue-tree';
+import { catalogueChildren, groupPath, groupRows, ownOrGroupCard, type Tree, type TreeCard } from './catalogue-tree';
 
 const card = { icon: '', tagline: '', summary: '', subtitle: '', cadence: '' };
 
@@ -56,5 +56,20 @@ describe('groupRows', () => {
       ['Seasons', '5'],
       ['Recorded Database Matches', '1,234'],
     ]);
+  });
+});
+
+describe('ownOrGroupCard', () => {
+  const written = (tagline: string) => ({ ...card, tagline });
+  const top = { ...group('circuit', ''), card: written('Circuit') };
+  const inner = { ...group('inner', 'circuit'), card: written('Inner') };
+  const blank = group('blank', 'circuit');
+  it.each([
+    ['its own card, when written', written('Own'), [top, inner], 'Own'],
+    ['the nearest group with a card', card, [top, inner], 'Inner'],
+    ['past a group with none', card, [top, blank], 'Circuit'],
+    ['none, in no group', card, [], ''],
+  ])('%s', (_case, own, path, want) => {
+    expect(ownOrGroupCard(own, path).tagline).toBe(want);
   });
 });
