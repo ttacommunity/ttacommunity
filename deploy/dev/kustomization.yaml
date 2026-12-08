@@ -52,5 +52,5 @@ images:
     newTag: sha-b0e9a137
     digest: sha256:88130869ac8ecab01153974d4f8e797059343a973239a130e927bba0a6581bf3
   - name: ghcr.io/ttacommunity/ttacommunity/engine
-    newTag: sha-1f616cc7
-    digest: sha256:4253596d46260c483b9b14052bb7dff4f8669a2b89dd3b88fc43a19ed3ea8415
+    newTag: sha-c9ea4bb3
+    digest: sha256:e43c18cd38187f9652ab42d359dfa4bb29d9f6a9116dc16eb948c6419a75526a

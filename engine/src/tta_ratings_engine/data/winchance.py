@@ -14,8 +14,9 @@ from tta_ratings_engine.data.db import DictConnection, require_running
 
 Floats = npt.NDArray[np.float64]
 
-# The models the API predicts with: Glicko-D, and its Season Reset variant for "weight recent form".
+# The models the API predicts with: Glicko-D and its Season Reset variant. Recent form is Glicko-D's alone.
 MODELS = ("glicko2_daneo", "glicko2_daneo_softer")
+FORM_MODELS = ("glicko2_daneo",)
 GLICKO_SCALE = 173.7178
 FIT_YEARS = 2
 HELD_OUT = 0.3
@@ -500,7 +501,7 @@ def winchance_form(
 
 
 def derive_winchance_form(*, conn: DictConnection, run_id: int) -> None:
-    """Computes and stores each player's 60-day recent form and fitted (beta, k) per model and format.
+    """Computes and stores each player's 60-day recent form and fitted (beta, k) per format, for Glicko-D.
     Runs after fit_winchance_exponents. Raises RunNotRunning."""
     require_running(conn, run_id)
     last_row = conn.execute(
@@ -514,7 +515,7 @@ def derive_winchance_form(*, conn: DictConnection, run_id: int) -> None:
     param_rows: list[tuple[str, int, float, float]] = []
     player_rows: list[tuple[str, int, int, float, float]] = []
 
-    for model in MODELS:
+    for model in FORM_MODELS:
         for n in (2, 3, 4):
             forms, (beta, k) = winchance_form(
                 _load_form_facts(conn, run_id, model, n), n, last_date

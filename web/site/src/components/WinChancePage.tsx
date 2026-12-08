@@ -7,6 +7,7 @@ import { currentRun, winChance, type WinChance } from '@ttac/shared/ratings';
 import { rating, rd } from '../lib/leaderboard-display';
 import {
   addPlayer,
+  formNote,
   formatBand,
   formatChance,
   movePlayer,
@@ -171,6 +172,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 {predictedRows(result.data, seatMode).map(({ player: p, seat }, k) => {
                   const places = seatMode === 'ordered' ? p.seats_ordered : p.seats_unknown;
                   const note = playerNote(p, result.data.format);
+                  const form = formNote(result.data, seat - 1);
                   return (
                     <tr key={p.name}>
                       <td>{placeLabel(k + 1)}</td>
@@ -180,6 +182,11 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                       </td>
                       <td className="num">
                         <span className="rating-primary">{rating(p.rating)}</span> <span className="rating-rd">{rd(p.rd)}</span>
+                        {form !== null && (
+                          <span className="winchance-band muted" title="Recent form, in rating points">
+                            {form}
+                          </span>
+                        )}
                       </td>
                       {places.map((pl) => {
                         const band = formatBand(pl.chance, pl.sd);
@@ -212,18 +219,8 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 points.
               </>
             )}
-            {result.data.form && result.data.form_offsets.some((o) => o !== 0) && (
-              <>
-                {' '}
-                Recent form:{' '}
-                {result.data.players
-                  .map((p, idx) => {
-                    const o = result.data.form_offsets[idx] ?? 0;
-                    return `${p.name} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`;
-                  })
-                  .join(', ')}{' '}
-                rating points.
-              </>
+            {result.data.players.some((_, idx) => formNote(result.data, idx) !== null) && (
+              <> The smaller figure under a rating is the player&apos;s recent form, in rating points.</>
             )}
             {result.data.h2h && result.data.h2h_offsets.some((o) => o !== 0) && (
               <>

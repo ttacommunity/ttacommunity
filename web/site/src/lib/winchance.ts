@@ -1,6 +1,5 @@
-/** Pure helpers for the Win Chance page: URL state, the model, seat reordering, the predicted order, and probability/uncertainty formatting. */
+/** Pure helpers for the Win Chance page: URL state, seat reordering, the predicted order, recent form, and probability/uncertainty formatting. */
 import type { components } from '@ttac/shared/api';
-import type { Model } from '@ttac/shared/ratings';
 
 export type WinChanceResponse = components['schemas']['WinChance'];
 export type WinChancePlayer = components['schemas']['WinChancePlayer'];
@@ -53,9 +52,12 @@ export function winChanceHref(players: readonly string[], recentForm = true, sea
   return qs === '' ? '/ratings/winchance/' : `/ratings/winchance/?${qs}`;
 }
 
-/** winChanceModel is the ratings model the page asks for: Season Reset when recent form is weighted, else Glicko-D. */
-export function winChanceModel(recentForm: boolean): Model {
-  return recentForm ? 'glicko2_daneo_softer' : 'glicko2_daneo';
+/** formNote returns the recent form shown under the indexth player's rating, in rating points ("form +3.2"), or null
+ * when form is not weighted or the player has none. */
+export function formNote(data: Pick<WinChanceResponse, 'form' | 'form_offsets'>, index: number): string | null {
+  const offset = data.form_offsets[index] ?? 0;
+  if (!data.form || offset === 0) return null;
+  return `form ${offset >= 0 ? '+' : ''}${offset.toFixed(1)}`;
 }
 
 /** addPlayer appends name if under 4 players and not already present (case-insensitive). */
