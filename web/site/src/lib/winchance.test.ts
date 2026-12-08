@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addPlayer,
+  formNote,
   formatBand,
   formatChance,
   movePlayer,
@@ -11,7 +12,6 @@ import {
   playerNote,
   predictedRows,
   winChanceHref,
-  winChanceModel,
   type WinChancePlayer,
   type WinChanceResponse,
 } from './winchance';
@@ -36,8 +36,6 @@ describe('winchance helpers', () => {
     expect(parseSeatedParam('?player=Alice&seated=1')).toBe(true);
     expect(parseSeatedParam('?player=Alice&seated=0')).toBe(false);
     expect(parseSeatedParam('?player=Alice')).toBe(false);
-    expect(winChanceModel(false)).toBe('glicko2_daneo');
-    expect(winChanceModel(true)).toBe('glicko2_daneo_softer');
   });
 
   it('adds and reorders players without duplicates or exceeding 4', () => {
@@ -71,5 +69,15 @@ describe('winchance helpers', () => {
     const rows = predictedRows(data, mode);
     expect(rows.map((r) => r.player.name)).toEqual(names);
     expect(rows.map((r) => r.seat)).toEqual(seats);
+  });
+
+  it.each([
+    ['a rise, signed', true, [3.24, -1], 0, 'form +3.2'],
+    ['a fall', true, [3.24, -12.36], 1, 'form -12.4'],
+    ['no form for this player', true, [3.24, 0], 1, null],
+    ['form not weighted', false, [3.24, -12.36], 0, null],
+    ['a player the offsets lack', true, [3.24], 1, null],
+  ] as const)('notes a player’s recent form under their rating: %s', (_, form, offsets, index, want) => {
+    expect(formNote({ form, form_offsets: [...offsets] }, index)).toBe(want);
   });
 });
