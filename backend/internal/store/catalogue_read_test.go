@@ -166,7 +166,8 @@ func TestCatalogueListsEachShownTournamentInItsGroups(t *testing.T) {
 	ctx := context.Background()
 	addSeries(t, pool, b.n("worlds"), b.n("wimbledon"), b.n("slow_burn"), b.n("intermezzo"))
 	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
-	addGroup(t, pool, b.n("inner"), b.n("Inner"), b.n("circuit"))
+	addGroup(t, pool, b.n("outer"), b.n("Outer"), "")
+	addGroup(t, pool, b.n("inner"), b.n("Inner"), b.n("outer"))
 	addGroup(t, pool, b.n("unseen"), b.n("Unseen"), "")
 	moveInto(t, pool, b.n("wimbledon"), b.n("inner"))
 	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
@@ -179,11 +180,11 @@ func TestCatalogueListsEachShownTournamentInItsGroups(t *testing.T) {
 		name, move, to string
 		want           []string
 	}{
-		{"as built", "", "", []string{"group circuit<", "group inner<circuit", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
+		{"as built", "", "", []string{"group circuit<", "group inner<outer", "group outer<", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
 		{"a tournament moved into a circuit", "intermezzo", "circuit",
-			[]string{"group circuit<", "group inner<circuit", "intermezzo<circuit", "wimbledon<inner", "worlds<circuit"}},
-		{"and out again", "intermezzo", "", []string{"group circuit<", "group inner<circuit", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
-		{"a circuit's only shown tournament moved out", "wimbledon", "",
+			[]string{"group circuit<", "group inner<outer", "group outer<", "intermezzo<circuit", "wimbledon<inner", "worlds<circuit"}},
+		{"and out again", "intermezzo", "", []string{"group circuit<", "group inner<outer", "group outer<", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
+		{"a group's only shown tournament moved out, and its group's", "wimbledon", "",
 			[]string{"group circuit<", "intermezzo<", "wimbledon<", "worlds<circuit"}},
 	}
 	for _, st := range steps {
@@ -235,6 +236,9 @@ func TestAdminTurnsACardOnEveryTournamentOffAndOnAndThePageStillAnswers(t *testi
 			}
 			if !found || got != on {
 				t.Errorf("%s turned %v: listed %v, card shown %v", b.plain(slug), on, found, got)
+			}
+			if admin, err := a.Tournament(ctx, slug); err != nil || admin.CardShown != on {
+				t.Errorf("%s turned %v: admin reads %v (%v)", b.plain(slug), on, admin.CardShown, err)
 			}
 		}
 	}

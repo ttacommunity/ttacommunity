@@ -42,6 +42,10 @@ describe('groupPath', () => {
   ])('%s', (_case, slug, want) => {
     expect(groupPath(tree, slug).map((g) => g.slug)).toEqual(want);
   });
+
+  it('stops when two groups name each other as parent', () => {
+    expect(groupPath({ tournaments: [], groups: [group('x', 'y'), group('y', 'x')] }, 'x').map((g) => g.slug)).toEqual(['y', 'x']);
+  });
 });
 
 describe('groupRows', () => {
@@ -84,8 +88,8 @@ describe('everyTournamentCards', () => {
     expect(names(everyTournamentCards(t))).toEqual(want);
   });
 
-  it('leaves a group page listing every tournament in it, cards off or on', () => {
-    const t = { ...tree, tournaments: [off(entry('a', 'inner')), off(entry('b', 'circuit')), entry('lone', '')] };
+  it('leaves a group page listing everything in it, cards off or on', () => {
+    const t = { tournaments: [off(entry('a', 'inner')), off(entry('b', 'circuit')), entry('lone', '')], groups: [group('circuit', ''), off(group('inner', 'circuit'))] };
     expect(names(catalogueChildren(t, 'circuit'))).toEqual(['b', 'inner[a]']);
   });
 });
