@@ -32,7 +32,7 @@ import ScrollTable from './ScrollTable';
 import ShowAll from './ShowAll';
 import { shownRows } from '../lib/show-all';
 
-/** TournamentsPage shows the tournament or group the address names (?t=), or the list of every tournament. */
+/** TournamentsPage shows the group or tournament the address names (?t=), or the list of every tournament. */
 export default function TournamentsPage({ apiUrl }: { apiUrl: string }) {
   const [slug] = useState(() => tournamentParam(new URLSearchParams(window.location.search)));
   return slug === null ? <TournamentList apiUrl={apiUrl} /> : <TournamentOrGroup apiUrl={apiUrl} slug={slug} />;
@@ -43,13 +43,15 @@ function loadCatalogue(apiUrl: string) {
   return currentRun(apiUrl).then((r) => catalogue(apiUrl, r.run_id));
 }
 
-/** TournamentOrGroup shows a group's page when slug is a group, else the tournament's, with the groups it sits in. */
+/** TournamentOrGroup asks for the catalogue first, then shows slug's group page, or else its tournament page with the
+ * groups it sits in. */
 function TournamentOrGroup({ apiUrl, slug }: { apiUrl: string; slug: string }) {
   const tree = useFound('catalogue', () => loadCatalogue(apiUrl));
+  if (tree.kind === 'loading') return <Waiting load={tree} what="this tournament" />;
   const ready = tree.kind === 'ready' ? tree.data : null;
-  const group = ready === null ? undefined : ready.groups.find((g) => g.slug === slug);
+  const group = ready?.groups.find((g) => g.slug === slug);
   if (ready !== null && group !== undefined) return <GroupDetail tree={ready} group={group} />;
-  return <TournamentDetail apiUrl={apiUrl} slug={slug} tree={ready} settled={tree.kind !== 'loading'} />;
+  return <TournamentDetail apiUrl={apiUrl} slug={slug} tree={ready} />;
 }
 
 /** Trail links Every Tournament and then each group in path, in a page header's line. */
@@ -199,14 +201,13 @@ function CgeList({ data }: { data: Catalogue }) {
   );
 }
 
-/** TournamentDetail is a tournament's page; tree, once loaded, names the groups it sits in, and settled says whether a
- * missing tournament can be said to be missing (the catalogue has answered, so it is not a group). */
-function TournamentDetail({ apiUrl, slug, tree, settled }: { apiUrl: string; slug: string; tree: Tree | null; settled: boolean }) {
+/** TournamentDetail is a tournament's page; tree, once loaded, names the groups it sits in. */
+function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string; tree: Tree | null }) {
   const [pick, setPick] = useState<{ season: string; n: number }>({ season: '', n: 0 });
   const content = MAJORS.find((m) => m.slug === slug);
   const load = useFound(slug, () => currentRun(apiUrl).then((r) => catalogueTournament(apiUrl, r.run_id, slug).then((t) => ({ run: r.run_id, t }))));
   const records = useLoad(String(content?.slug), content === undefined ? null : () => currentRun(apiUrl).then((r) => tournamentSeries(apiUrl, r.run_id, content.slug)));
-  if (load.kind === 'missing') return settled ? <Missing /> : <Waiting load={{ kind: 'loading' }} what="this tournament" />;
+  if (load.kind === 'missing') return <Missing />;
   if (load.kind !== 'ready') return <Waiting load={load} what="this tournament" />;
   const { run, t } = load.data;
   const games = t.seasons.reduce((n, s) => n + s.games, 0);
