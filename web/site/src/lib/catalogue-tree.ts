@@ -19,6 +19,11 @@ export function catalogueChildren(tree: Tree, parent: string): TreeCard[] {
   return [...groups, ...tournaments].sort((a, b) => name(a).localeCompare(name(b)));
 }
 
+/** everyTournamentCards returns Every Tournament's cards: those at the top level whose card admin has turned on. */
+export function everyTournamentCards(tree: Tree): TreeCard[] {
+  return catalogueChildren(tree, '').filter((c) => (c.kind === 'group' ? c.group.card_shown : c.entry.card_shown));
+}
+
 /** cardTitle is the name a tree card shows. */
 export function cardTitle(c: TreeCard): string {
   return c.kind === 'group' ? c.group.name : cardName(c.entry);

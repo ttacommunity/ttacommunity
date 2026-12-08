@@ -32,6 +32,20 @@ func TestAdminTournamentGivesItsSettingsSeasonsAndStages(t *testing.T) {
 	}
 }
 
+func TestTurningACardOffEveryTournamentIsSavedAndAudited(t *testing.T) {
+	f := &fakeAdmins{}
+	rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds", "https://ttac-admin.example", `{"card_shown": false}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("PATCH = %d %s, want 204", rec.Code, rec.Body)
+	}
+	if len(f.settings) != 1 || f.settings[0].CardShown == nil || *f.settings[0].CardShown {
+		t.Errorf("settings = %+v, want the card off", f.settings)
+	}
+	if len(f.audits) != 1 || f.audits[0] != "222222222222222222 tournament.settings worlds" {
+		t.Errorf("audits = %q", f.audits)
+	}
+}
+
 func TestAnOrganiserChangesATournamentAndItIsAudited(t *testing.T) {
 	f := &fakeAdmins{}
 	rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds", "https://ttac-admin.example", `{"community": true}`)

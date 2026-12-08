@@ -37,11 +37,11 @@ func (s *server) GetCatalogue(ctx context.Context, req GetCatalogueRequestObject
 		CgeTournaments: make([]CGETournament, 0, len(view.CGE)),
 	}
 	for _, g := range view.Groups {
-		body.Groups = append(body.Groups, CatalogueGroup{Slug: g.Slug, Name: g.Name, Parent: g.Parent, Card: tournamentCard(g.Card)})
+		body.Groups = append(body.Groups, CatalogueGroup{Slug: g.Slug, Name: g.Name, Parent: g.Parent, CardShown: g.CardShown, Card: tournamentCard(g.Card)})
 	}
 	for _, e := range view.Tournaments {
 		entry := CatalogueEntry{
-			Slug: e.Slug, Name: e.Name, Parent: e.Parent, Card: tournamentCard(e.Card), Seasons: e.Seasons, Rankings: append([]string{}, e.Rankings...), Bracket: e.Bracket,
+			Slug: e.Slug, Name: e.Name, Parent: e.Parent, CardShown: e.CardShown, Card: tournamentCard(e.Card), Seasons: e.Seasons, Rankings: append([]string{}, e.Rankings...), Bracket: e.Bracket,
 			Games: e.Span.Games, Players: e.Span.Players,
 		}
 		if e.Span.Games > 0 {

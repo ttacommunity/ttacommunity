@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogueEntry, CatalogueGroup } from '@ttac/shared/ratings';
-import { catalogueChildren, groupPath, groupRows, ownOrGroupCard, type Tree, type TreeCard } from './catalogue-tree';
+import { catalogueChildren, everyTournamentCards, groupPath, groupRows, ownOrGroupCard, type Tree, type TreeCard } from './catalogue-tree';
 
 const card = { icon: '', tagline: '', summary: '', subtitle: '', cadence: '' };
 
 function entry(slug: string, parent: string, more: Partial<CatalogueEntry> = {}): CatalogueEntry {
-  return { slug, name: slug, parent, seasons: 1, games: 1, players: 1, first_game: null, last_game: null, rankings: [], bracket: false, card, ...more };
+  return { slug, name: slug, parent, card_shown: true, seasons: 1, games: 1, players: 1, first_game: null, last_game: null, rankings: [], bracket: false, card, ...more };
 }
 
 function group(slug: string, parent: string): CatalogueGroup {
-  return { slug, name: slug, parent, card };
+  return { slug, name: slug, parent, card_shown: true, card };
 }
 
 // circuit > inner > a; circuit > b; lone in no group.
@@ -71,5 +71,21 @@ describe('ownOrGroupCard', () => {
     ['none, in no group', card, [], ''],
   ])('%s', (_case, own, path, want) => {
     expect(ownOrGroupCard(own, path).tagline).toBe(want);
+  });
+});
+
+describe('everyTournamentCards', () => {
+  const off = <T extends { card_shown: boolean }>(x: T): T => ({ ...x, card_shown: false });
+  it.each([
+    ['every top-level card turned on', tree, ['circuit[a,b]', 'lone']],
+    ['not a tournament whose card is off', { ...tree, tournaments: [entry('a', 'inner'), entry('b', 'circuit'), off(entry('lone', ''))] }, ['circuit[a,b]']],
+    ['not a group whose card is off, nor anything in it', { ...tree, groups: [off(group('circuit', '')), group('inner', 'circuit')] }, ['lone']],
+  ])('%s', (_case, t, want) => {
+    expect(names(everyTournamentCards(t))).toEqual(want);
+  });
+
+  it('leaves a group page listing every tournament in it, cards off or on', () => {
+    const t = { ...tree, tournaments: [off(entry('a', 'inner')), off(entry('b', 'circuit')), entry('lone', '')] };
+    expect(names(catalogueChildren(t, 'circuit'))).toEqual(['b', 'inner[a]']);
   });
 });

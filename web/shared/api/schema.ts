@@ -4964,6 +4964,8 @@ export interface components {
             blitz: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket: boolean;
+            /** @description A card on Every Tournament, for a tournament or group at the top level */
+            card_shown: boolean;
             seasons: components["schemas"]["AdminSeason"][];
         };
         AdminSeason: {
@@ -5250,6 +5252,8 @@ export interface components {
             blitz?: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket?: boolean;
+            /** @description A card on Every Tournament, for a tournament or group at the top level */
+            card_shown?: boolean;
             points_2p?: components["schemas"]["PlacePoints"];
             points_3p?: components["schemas"]["PlacePoints"];
             points_4p?: components["schemas"]["PlacePoints"];
@@ -7346,6 +7350,8 @@ export interface components {
             name: string;
             /** @description The group it sits in, by slug (one of the catalogue's groups); "" for none */
             parent: string;
+            /** @description Every Tournament shows its card when it is at the top level, in no group */
+            card_shown: boolean;
             /** @description Its seasons are shown as a bracket (getSeasonBracket) */
             bracket: boolean;
             card: components["schemas"]["TournamentCard"];
@@ -7359,6 +7365,8 @@ export interface components {
             name: string;
             /** @description The group it sits in, by slug; "" for the top level */
             parent: string;
+            /** @description Every Tournament shows its card when it is at the top level */
+            card_shown: boolean;
             card: components["schemas"]["TournamentCard"];
         };
         /** @description A tournament on CGE's site, as its page shows it */

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueGroup, type CatalogueSeason } from '@ttac/shared/ratings';
-import { catalogueChildren, cardTitle, groupPath, groupRows, ownOrGroupCard, tournamentsUnder, type Tree } from '../lib/catalogue-tree';
+import { catalogueChildren, cardTitle, everyTournamentCards, groupPath, groupRows, ownOrGroupCard, tournamentsUnder, type Tree, type TreeCard } from '../lib/catalogue-tree';
 import { MAJORS, majorName } from '../lib/tournament-series';
 import { SeriesSections } from './TournamentSeriesPage';
 import TournamentCard from './TournamentCard';
@@ -67,11 +67,11 @@ function Trail({ path }: { path: readonly CatalogueGroup[] }) {
   );
 }
 
-/** TreeCards shows a card for each group and tournament directly under parent ("" for the top level). */
-function TreeCards({ tree, parent }: { tree: Tree; parent: string }) {
+/** TreeCards shows a card for each of cards, a group's or a tournament's. */
+function TreeCards({ cards }: { cards: readonly TreeCard[] }) {
   return (
     <div className="series-grid">
-      {catalogueChildren(tree, parent).map((c) =>
+      {cards.map((c) =>
         c.kind === 'group' ? (
           <TournamentCard
             key={c.group.slug}
@@ -117,7 +117,7 @@ function GroupDetail({ tree, group }: { tree: Tree; group: CatalogueGroup }) {
         ]}
       />
       <Panels>
-        <TreeCards tree={tree} parent={group.slug} />
+        <TreeCards cards={catalogueChildren(tree, group.slug)} />
       </Panels>
     </>
   );
@@ -145,7 +145,7 @@ function TournamentList({ apiUrl }: { apiUrl: string }) {
         load.kind === 'missing' ? <Missing /> : <Waiting load={load} what="the tournaments" />
       ) : (
         <Panels>
-          <TreeCards tree={load.data} parent="" />
+          <TreeCards cards={everyTournamentCards(load.data)} />
           <CgeList data={load.data} />
         </Panels>
       )}

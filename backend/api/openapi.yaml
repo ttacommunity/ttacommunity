@@ -7975,7 +7975,7 @@ components:
           $ref: "#/components/schemas/Role"
     AdminTournament:
       type: object
-      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
+      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
       properties:
         original_name:
           description: The name it came in with, kept when it is renamed
@@ -8078,6 +8078,9 @@ components:
           type: boolean
         bracket:
           description: Each season shown on the site as a bracket, its stages as rounds of groups up to the final
+          type: boolean
+        card_shown:
+          description: A card on Every Tournament, for a tournament or group at the top level
           type: boolean
         seasons:
           type: array
@@ -8596,6 +8599,9 @@ components:
           type: boolean
         bracket:
           description: Each season shown on the site as a bracket, its stages as rounds of groups up to the final
+          type: boolean
+        card_shown:
+          description: A card on Every Tournament, for a tournament or group at the top level
           type: boolean
         points_2p:
           $ref: "#/components/schemas/PlacePoints"
@@ -12243,7 +12249,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [slug, name, parent, seasons, rankings, card, bracket]
+          required: [slug, name, parent, card_shown, seasons, rankings, card, bracket]
           properties:
             slug:
               type: string
@@ -12252,6 +12258,9 @@ components:
             parent:
               description: The group it sits in, by slug (one of the catalogue's groups); "" for none
               type: string
+            card_shown:
+              description: Every Tournament shows its card when it is at the top level, in no group
+              type: boolean
             bracket:
               description: Its seasons are shown as a bracket (getSeasonBracket)
               type: boolean
@@ -12267,7 +12276,7 @@ components:
     CatalogueGroup:
       description: A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them
       type: object
-      required: [slug, name, parent, card]
+      required: [slug, name, parent, card_shown, card]
       properties:
         slug:
           type: string
@@ -12276,6 +12285,9 @@ components:
         parent:
           description: The group it sits in, by slug; "" for the top level
           type: string
+        card_shown:
+          description: Every Tournament shows its card when it is at the top level
+          type: boolean
         card:
           $ref: "#/components/schemas/TournamentCard"
     CGETournament:

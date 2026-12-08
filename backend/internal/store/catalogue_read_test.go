@@ -199,3 +199,50 @@ func TestCatalogueListsEachShownTournamentInItsGroups(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminTurnsACardOnEveryTournamentOffAndOnAndThePageStillAnswers(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	b := build(pool, "catalogue")
+	ctx := context.Background()
+	addSeries(t, pool, b.n("wimbledon"))
+	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
+	addSeries(t, pool, b.n("worlds"))
+	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
+	withOwnSpans(t, pool, run, b)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	r := NewRatingsReader(asReader(t, pool))
+
+	for _, slug := range []string{b.n("wimbledon"), b.n("circuit")} {
+		for _, on := range []bool{true, false, true} {
+			if err := a.SetTournament(ctx, slug, TournamentSettings{CardShown: &on}); err != nil {
+				t.Fatalf("SetTournament(%s, card %v): %v", b.plain(slug), on, err)
+			}
+			view, err := r.Catalogue(ctx, run)
+			if err != nil {
+				t.Fatalf("Catalogue: %v", err)
+			}
+			got, found := false, false
+			for _, e := range view.Tournaments {
+				if e.Slug == slug {
+					got, found = e.CardShown, true
+				}
+			}
+			for _, g := range view.Groups {
+				if g.Slug == slug {
+					got, found = g.CardShown, true
+				}
+			}
+			if !found || got != on {
+				t.Errorf("%s turned %v: listed %v, card shown %v", b.plain(slug), on, found, got)
+			}
+		}
+	}
+	off := false
+	if err := a.SetTournament(ctx, b.n("wimbledon"), TournamentSettings{CardShown: &off}); err != nil {
+		t.Fatalf("SetTournament: %v", err)
+	}
+	if _, err := r.CatalogueTournament(ctx, run, b.n("wimbledon")); err != nil {
+		t.Errorf("CatalogueTournament with its card off: %v, want its page", err)
+	}
+}
