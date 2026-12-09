@@ -25,10 +25,11 @@ from tta_ratings_engine.data.seats import (
     seats_of,
 )
 from tta_ratings_engine.data.series_pages import (
+    circuit_figures,
     grand_slams_board,
     ladders_board,
     legends,
-    series_metrics,
+    tournaments_in,
     worlds_board,
 )
 
@@ -747,8 +748,8 @@ class Facts:
     """Everything derive_tournaments reads: the series' rules and the World Championship final's (series_rules),
     the played and unplayed games, the recorded divisions, season corrections, official placements, finish dates
     and career honours, the slug of the series holding the worlds rules and its seasons' finals (worlds_finals),
-    the podiums set in admin for the leagues and for the World Championship, the cups' podiums and each series'
-    name."""
+    the podiums set in admin for the leagues and for the World Championship, the cups' podiums, each series'
+    name, and the catalogue's tournaments and groups (slug, kind, is_group, parent) and seasons (series, season)."""
 
     rules: dict[str, Series]
     final: Series
@@ -765,6 +766,8 @@ class Facts:
     worlds_podiums: list[dict] = field(default_factory=list)
     cup_podiums: list[dict] = field(default_factory=list)
     series_names: dict[str, str] = field(default_factory=dict)
+    catalogue: list[dict] = field(default_factory=list)
+    seasons: list[dict] = field(default_factory=list)
 
 
 def _load_facts(conn: DictConnection) -> Facts:
@@ -842,9 +845,17 @@ def _load_facts(conn: DictConnection) -> Facts:
         r["slug"]: r["name"]
         for r in conn.execute("SELECT slug, name FROM series").fetchall()
     }
+    catalogue = conn.execute(
+        "SELECT s.slug, s.kind, s.is_group, g.slug AS parent FROM series s "
+        "LEFT JOIN series g ON g.series_id = s.parent_id"
+    ).fetchall()
+    seasons = conn.execute(
+        "SELECT s.slug AS series, t.label AS season FROM tournaments t JOIN series s USING (series_id)"
+    ).fetchall()
     return Facts(
         rules, final, rows, unplayed, recorded, corrections, official, dates, honours,
         worlds, worlds_finals(conn), league_podiums, worlds_podiums, cup_podiums, series_names,
+        catalogue, seasons,
     )  # fmt: skip
 
 
@@ -902,16 +913,20 @@ def _standings(run_id, groups, playoffs, rules, pending):
     return standing_rows, derived
 
 
-def _boards(rows, finished, official, rules, worlds, cup_podiums, series_names):
-    """Returns every board by series: the leagues', worlds, grand slams (from the cups' podiums and each series'
-    name) and ladders."""
+def _boards(
+    rows, finished, official, rules, worlds, cup_podiums, series_names, catalogue
+):
+    """Returns every board by series: the leagues', worlds, grand slams (from the podiums of the cups the catalogue
+    places in its group, and each series' name) and ladders (from the games of its group's tournaments)."""
     boards = _league_boards(finished, official, rules)
     boards["worlds"] = worlds_board(
         [{**p, "season": season} for (series, season, _), placed in official.items()
          if series == worlds for p in placed]
     )  # fmt: skip
-    boards["grand_slams"] = grand_slams_board(cup_podiums, series_names)
-    boards["ladders"] = ladders_board(rows)
+    boards["grand_slams"] = grand_slams_board(
+        cup_podiums, series_names, tournaments_in(catalogue, "grand_slams")
+    )
+    boards["ladders"] = ladders_board(rows, tournaments_in(catalogue, "ladders"))
     return boards
 
 
@@ -938,8 +953,8 @@ def _log_stray_playoffs(groups, playoffs, playoff_ids, rules, log):
 
 class Results(NamedTuple):
     """What tournament_results works out: each game's place (classify's dicts), the standing rows, every board by
-    series, the players' record rows, each series' (games, editions), the all-time table, the players'
-    achievements and each series' season records by (season, player)."""
+    series, the players' record rows, each catalogue tournament's and group's (games, editions), the all-time
+    table, the players' achievements and each series' season records by (season, player)."""
 
     games: list[dict]
     standings: list[tuple]
@@ -985,8 +1000,8 @@ def tournament_results(
     for k in [k for k in official if rules[k[0]].podium == "none"]:
         del official[k]
     boards = _boards(
-        rows, finished, official, rules, worlds, facts.cup_podiums, facts.series_names
-    )
+        rows, finished, official, rules, worlds, facts.cup_podiums, facts.series_names, facts.catalogue
+    )  # fmt: skip
 
     world_places = {
         (season, p["player"]): p["place"]
@@ -1024,7 +1039,7 @@ def tournament_results(
         standing_rows,
         boards,
         player_record_rows,
-        series_metrics(rows),
+        circuit_figures(facts.catalogue, facts.seasons, rows, facts.dates),
         legends(boards),
         player_achievements(boards, world_places),
         {

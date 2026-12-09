@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date
 
 import pytest
-from builders import results_series
+from builders import new_run, results_series
 
 from tta_ratings_engine.data.badges import derive_tournament_badges
 from tta_ratings_engine.data.players import Player
@@ -1255,6 +1255,43 @@ def test_game_lines_gives_each_seat_its_game_points(conn, add_match):
             -1,
         ],  # a shared place shares its places' points; the season's timeout penalty
     }
+
+
+def test_a_group_counts_the_tournaments_the_catalogue_places_in_it_at_each_run(
+    conn, add_match
+):
+    results_series(conn)
+    add_match(
+        ("ann", 90),
+        ("bob", 80),
+        tournament="Wimbledon 2025 - game 1",
+        placed="spring_open",
+    )
+    add_match(
+        ("ann", 90),
+        ("bob", 80),
+        tournament="Wimbledon 2025 - game 2",
+        placed="spring_open",
+    )
+    conn.execute(
+        "INSERT INTO series (slug, name, kind, is_group) VALUES ('slams', 'Slams', 'cup', true)"
+    )
+
+    def figures_after(sql):
+        conn.execute(sql)
+        run = new_run(conn)
+        derive_tournaments(conn=conn, run_id=run)
+        return conn.execute(
+            "SELECT games, editions FROM tournament_series WHERE run_id = %s AND series = 'slams'",
+            (run,),
+        ).fetchall()
+
+    moved_in = "UPDATE series SET parent_id = (SELECT series_id FROM series WHERE slug = 'slams') WHERE slug = 'spring_open'"  # fmt: skip
+    assert figures_after(moved_in) == [{"games": 2, "editions": 1}]
+    assert (
+        figures_after("UPDATE series SET parent_id = NULL WHERE slug = 'spring_open'")
+        == []
+    )
 
 
 WRITTEN = (
