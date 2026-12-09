@@ -1273,7 +1273,7 @@ def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
     add_match(("cat", -5), ("Ann", -5), ("bob", -5), tournament=gm(7), state="never_played")  # fmt: skip
     add_match(("cat", 90), ("Ann", 80), ("bob", 70), tournament=gm(1, 29), day=date(2024, 6, 1))  # fmt: skip
     place("worlds", 2024, "Final", "zed", "Ann")
-    place("worlds", 2025, "Final", "Ann")
+    place("worlds", 2025, "Final", "Ann", "zed", "cat")
     place("nations_league", 10, "Apple", "Dahlia")
 
     derive_tournaments(conn=conn, run_id=run_id)
@@ -1298,6 +1298,11 @@ def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
         "SELECT year, title FROM player_yearly_titles JOIN players USING (player_id) "
         "WHERE run_id = %s AND name = 'Ann' ORDER BY year"
     ) == [(2024, "WCS"), (2025, "WC")]
+    # A year keeps its best title by the ranking: a top-division win (SGM) over a World Championship bronze.
+    assert rows(
+        "SELECT year, title FROM player_yearly_titles JOIN players USING (player_id) "
+        "WHERE run_id = %s AND name = 'cat' ORDER BY year"
+    ) == [(2024, "SGM"), (2025, "SGM")]
     # A player's records are stored together, so their page reads few blocks.
     stored = rows("SELECT lower(p.name) FROM tournament_records r JOIN players p USING (player_id) WHERE r.run_id = %s ORDER BY r.ctid")  # fmt: skip
     assert len(stored) > 3
