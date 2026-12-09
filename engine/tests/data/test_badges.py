@@ -436,6 +436,43 @@ def test_a_world_championship_podium_is_a_peak_in_its_year():
     assert active(t)["Willow_Tree"][0] == "M"
 
 
+@pytest.mark.parametrize(
+    ("won_the_league", "worlds_place", "want"),
+    [
+        (True, 3, "SGM"),
+        (True, 2, "SGM"),
+        (True, 1, "WC"),
+        (False, 3, "WCB"),
+        (False, 2, "WCS"),
+        (False, None, "GM"),
+    ],
+)
+def test_a_years_title_is_its_best_by_the_ranking(won_the_league, worlds_place, want):
+    # Ann's peak is her 2023 world title, so 2022's title comes from 2022 alone.
+    t = rule_titles(
+        [
+            game("2022-06-01", rl(5, "Emperor"), "Ann", "Bob"),
+            game("2024-06-01", rl(9, "Duke"), "Ann", "Bob"),
+        ],
+        records=[
+            season_record("Ann", "Royal League", "Season 5", "Emperor", "1 / 8" if won_the_league else "2 / 8",
+                          "gold" if won_the_league else "silver", "2022-05-27", league=("royal_league", "Emperor")),
+        ],
+        champions=[("Ann", 2023, 1)] + ([("Ann", 2022, worlds_place)] if worlds_place else []),
+    )  # fmt: skip
+
+    assert t.yearly[("Ann", 2022)] == want
+
+
+def test_a_world_championship_podium_is_its_years_title_with_no_league_played():
+    t = rule_titles(
+        [game("2024-06-01", rl(9, "Duke"), "Ann", "Bob")],
+        champions=[("Ann", 2021, 3), ("Ann", 2022, 2)],
+    )
+
+    assert (t.yearly.get(("Ann", 2021)), t.yearly.get(("Ann", 2022))) == ("WCB", "WCS")
+
+
 def test_an_undated_top_division_win_is_a_peak_but_no_recent_or_year_title():
     t = rule_titles(
         [game("2024-06-01", rl(9, "King"), "Ann", "Bob")],

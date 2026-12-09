@@ -66,5 +66,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "1e0b75c79b8867fd9ddd139952a34f6ffc68cb91ef79d44650879db770e5edf7",
     "note": "a run also records each series' players, so a group counts its players once; no existing result moved"
+  },
+  "1.23.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "4a4df93896b850b476a91a7adc0b7f1ad5d4419204ecc2f65c1e3280128529b1",
+    "note": "a year's title is its best by the title ranking, so a top-division win (SGM) outranks a World Championship silver or bronze that year; the invented season gains such a year (Intermezzo 5, won by the 2021 bronze), and real years move"
   }
 }

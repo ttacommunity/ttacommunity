@@ -12,7 +12,7 @@ Implements the official badge award rules:
 - A win in the top division of the International, Intermezzo or Royal League
   (a gold medal in the run's tournament records) -> SGM (Super GM)
 - The Reigning World Champion retains the exclusive 'WC' title; a World Championship podium gives WC, WCS or
-  WCB in its year and as a peak. Playing in the World Championship gives no division title.
+  WCB in its year (unless the year's title ranks higher) and as a peak. Playing in the World Championship gives no division title.
 - A title set in admin replaces the derived one (an active player's), or takes it away.
 - Hover Reason: Shows the latest tournament division and season (e.g. 'Played in International Championship Grandmaster Season 6').
 """
@@ -54,6 +54,9 @@ TITLE_ORDER = {
     "B": 9,
     "W": 10,
 }
+
+# A World Championship place's title
+WORLDS_TITLES = {1: "WC", 2: "WCS", 3: "WCB"}
 
 # The leagues' names in a badge's hover text
 SERIES_NAMES = {
@@ -180,13 +183,13 @@ def derive_tournament_badges(*, conn: DictConnection, run_id: int) -> dict[Playe
         titles = badge_titles(
             rows, cutoff_date, podiums, records, overrides, league_settings(conn)
         )
-        _write_titles(conn, run_id, titles, podiums)
+        _write_titles(conn, run_id, titles)
 
     return titles.active
 
 
-def _write_titles(conn: DictConnection, run_id: int, titles: Titles, podiums) -> None:
-    """Replaces the run's active, peak and yearly titles; World Championship podiums hold their title in its year."""
+def _write_titles(conn: DictConnection, run_id: int, titles: Titles) -> None:
+    """Replaces the run's active, peak and yearly titles."""
     derived_data, peaks, yearly = titles
     # Replace the run's titles and peaks; unknown players are skipped, as upstream's UPDATE did
     conn.execute("DELETE FROM player_titles WHERE run_id = %s", (run_id,))
@@ -223,18 +226,6 @@ def _write_titles(conn: DictConnection, run_id: int, titles: Titles, podiums) ->
         """,
             [(run_id, yr, code, p.id) for (p, yr), code in yearly.items()],
         )
-        # World Championship podium finishers hold their title (WC, WCS, WCB) in their title year
-        cur.executemany(
-            """
-            INSERT INTO player_yearly_titles (run_id, player_id, year, title)
-            SELECT %s, player_id, %s, %s FROM players WHERE player_id = %s
-            ON CONFLICT (run_id, player_id, year) DO UPDATE SET title = EXCLUDED.title
-        """,
-            [
-                (run_id, yr, "WC" if pl == 1 else "WCS" if pl == 2 else "WCB", p.id)
-                for p, yr, pl in podiums
-            ],
-        )
 
 
 def badge_titles(
@@ -253,7 +244,9 @@ def badge_titles(
     derived_data = _active_titles(best, champions, active_sgm, overrides)
     peaks = _peak_titles(best.career, champions, career_sgm)
     return Titles(
-        derived_data, peaks, _yearly_titles(best.yearly, records, peaks, leagues)
+        derived_data,
+        peaks,
+        _yearly_titles(best.yearly, records, champions, peaks, leagues),
     )
 
 
@@ -407,13 +400,19 @@ def _peak_titles(
 
 
 def _yearly_titles(
-    player_year_best, records, peaks, leagues
+    player_year_best, records, champions, peaks, leagues
 ) -> dict[tuple[Player, int], str]:
-    """Returns each (player, year)'s title: the best division played, then the records, then the career peak."""
+    """Returns each (player, year)'s title: the best division played, then the records, then the best of that and
+    a World Championship podium by the title ranking, then the career peak."""
     yearly = {k: TIER_TITLE_MAP.get(t, "W") for k, t in player_year_best.items()}
     for key, code in _record_years(records, leagues).items():
         if code == "SGM" or key not in yearly:
             yearly[key] = code
+    for p, yr, place in champions:
+        podium = WORLDS_TITLES[place]
+        held = yearly.get((p, yr))
+        if held is None or TITLE_ORDER[podium] < TITLE_ORDER[held]:
+            yearly[(p, yr)] = podium
     for p, (peak, yr) in peaks.items():
         best = yearly.get((p, yr))
         if yr is not None and (best is None or TITLE_ORDER[peak] < TITLE_ORDER[best]):

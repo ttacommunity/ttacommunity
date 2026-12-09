@@ -215,7 +215,7 @@ def _placed(conn, series, season, division, *players):
 def golden_facts(conn, add_match):
     """What a run reads besides its rated games, for the golden season's players and the result series: a World
     Championship CGE finished, its podium recorded and its final played by four; an Intermezzo season the
-    organisers placed; an International season with its number corrected, its divisions and finish date
+    organisers placed, won by the World Championship's bronze in its year; an International season with its number corrected, its divisions and finish date
     recorded, in the community leaderboard by CGE's standings; a career honour; and a rated game that is not
     eligible for ratings."""
     add_match(("Dan", 111), ("Ann", 100), day=date(2022, 2, 22), tournament="Cup", eligible=False)  # fmt: skip
@@ -228,7 +228,11 @@ def golden_facts(conn, add_match):
               tournament="Worlds 2021 Stage 2 - Final", placed=None)  # fmt: skip
     move_last_game(conn, "worlds", label="2021", stage="Stage 2")
 
-    _placed(conn, "intermezzo", 5, "Grandmaster", ("Eve", 21), ("Fay", 17), ("Dan", 15))
+    _placed(conn, "intermezzo", 5, "Grandmaster", ("Bob", 21), ("Fay", 17), ("Dan", 15))
+    conn.execute(
+        "INSERT INTO tournament_finish_dates (series, season, finish_date, source) "
+        "VALUES ('intermezzo', 5, '2021-12-30', 'sheet')"
+    )
 
     for n, scores in enumerate(((90, 80, 70), (60, 85, 75)), start=1):
         add_match(*zip(("Ann", "Bob", "Cat"), scores, strict=True), day=date(2022, 3, 20 + n),
