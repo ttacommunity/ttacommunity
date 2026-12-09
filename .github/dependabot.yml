@@ -26,6 +26,10 @@ updates:
     groups:
       go:
         patterns: ['*']
+    # age 1.4 deprecates the X25519 keys our backups are encrypted to; patches still come.
+    ignore:
+      - dependency-name: filippo.io/age
+        update-types: [version-update:semver-minor, version-update:semver-major]
 
   - package-ecosystem: uv
     directory: /engine
@@ -49,6 +53,10 @@ updates:
     groups:
       web:
         patterns: ['*']
+    # openapi-typescript, typescript-eslint and astro check do not run on TypeScript 7 yet.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   # The Workers in infra/ share wrangler: one pull request per dependency keeps them on one version.
   - package-ecosystem: npm
