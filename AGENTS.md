@@ -529,7 +529,8 @@ agent runs them itself.
   (`git commit -s`): `CONTRIBUTING.md` says why, and `checks/dco.sh` fails
   a pull request whose commits lack it. A maintainer is exempt once their
   membership of the ttacommunity organisation is public (its People page):
-  GitHub reports a private member as a contributor
+  GitHub reports a private member as a contributor. Dependabot is exempt
+  by its login
 - **Open a draft pull request as soon as the branch exists.** CI runs on
   pull requests, not on branches, so a branch without one is never checked
   until the end
@@ -561,6 +562,14 @@ agent runs them itself.
   fails `main`'s CI. After the merge, pin the `sha-<main's new commit>`
   images that `main`'s push builds, in a pull request of its own. A merge
   commit keeps the branch's commits and needs none
+- **Dependabot** (`.github/dependabot.yml`) opens a pull request a month
+  for each ecosystem (Actions, Go, uv, pnpm, the `infra/` Workers), and
+  one for each security fix. Review it as any other. One that changes
+  `backend/` or `engine/` fails `deploy-current` until its images are
+  pinned: add the `images` label and push the pins to its branch. Kept by
+  hand: `mise.toml`'s tools, `deploy/`'s pins and the container images in
+  the workflows and `scripts/ci.sh`. GitHub reads neither `uv.lock` nor
+  pnpm 12's lockfile for alerts: the weekly `vulns.yml` covers them
 - **Issues** open through a form: Bug, Data (a wrong or missing game, score
   or result), Feature, Decision, Task. Label the area: `ratings`,
   `tournaments`, `site`, `admin`, `build` (CI, checks, images) or `infra`

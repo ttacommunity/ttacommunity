@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Fail when a pull request from outside the maintainers has a commit without a Signed-off-by trailer
-# in its author's name (CONTRIBUTING.md). Exit 1 on such a commit, 2 when the input cannot be checked.
-# Usage: checks/dco.sh <base> <head> <author association>   (GitHub's pull_request.author_association)
+# Fail when a pull request from outside the maintainers and Dependabot has a commit without a Signed-off-by
+# trailer in its author's name (CONTRIBUTING.md). Exit 1 on such a commit, 2 when the input cannot be checked.
+# Usage: checks/dco.sh <base> <head> <author association> <author login>   (GitHub's pull_request.author_association, .user.login)
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
 
-if [ $# -ne 3 ]; then
-  echo "usage: checks/dco.sh <base> <head> <author association>" >&2
+if [ $# -ne 4 ]; then
+  echo "usage: checks/dco.sh <base> <head> <author association> <author login>" >&2
   exit 64
 fi
-base=$1 head=$2 association=$3
+base=$1 head=$2 association=$3 login=$4
+
+# Only a GitHub App can have a [bot] login. Dependabot signs off as support@github.com, not as its commits' author.
+if [ "$login" = "dependabot[bot]" ]; then
+  echo "dco: the author is Dependabot: no sign-off needed"
+  exit 0
+fi
 
 case $association in
   OWNER | MEMBER | COLLABORATOR)

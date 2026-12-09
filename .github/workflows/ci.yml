@@ -178,6 +178,7 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
         run: PATH="$HOME/.local/share/mise/shims:$PATH" bash scripts/ci.sh --only checks
       # gitleaks passes "0 commits scanned" when git fails, so require a scan.
       # From HEAD only: its default --all would scan every fetched branch, not the commits under test.
