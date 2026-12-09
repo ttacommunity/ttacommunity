@@ -642,7 +642,8 @@ export interface paths {
          * Every tournament with games
          * @description Each tournament the site shows (rated, or made visible though not
          *     rated) that has placed games: its seasons, games, players and first
-         *     and last game; and CGE's tournaments the site shows. An organiser whose
+         *     and last game, and the group it sits in; the groups above them; and
+         *     CGE's tournaments the site shows. An organiser whose
          *     CGE account is deleted or banned is named "Deleted player". Games come
          *     from the tournament catalogue, which can grow without a new run, so
          *     this is cached for five minutes.
@@ -4963,6 +4964,8 @@ export interface components {
             blitz: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket: boolean;
+            /** @description A card on Every Tournament, for a tournament or group at the top level */
+            card_shown: boolean;
             seasons: components["schemas"]["AdminSeason"][];
         };
         AdminSeason: {
@@ -5249,6 +5252,8 @@ export interface components {
             blitz?: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket?: boolean;
+            /** @description A card on Every Tournament, for a tournament or group at the top level */
+            card_shown?: boolean;
             points_2p?: components["schemas"]["PlacePoints"];
             points_3p?: components["schemas"]["PlacePoints"];
             points_4p?: components["schemas"]["PlacePoints"];
@@ -7343,12 +7348,28 @@ export interface components {
         CatalogueEntry: components["schemas"]["SeasonSpan"] & {
             slug: string;
             name: string;
+            /** @description The group it sits in, by slug (one of the catalogue's groups); "" for none */
+            parent: string;
+            /** @description Every Tournament shows its card when it is at the top level, in no group */
+            card_shown: boolean;
             /** @description Its seasons are shown as a bracket (getSeasonBracket) */
             bracket: boolean;
             card: components["schemas"]["TournamentCard"];
             seasons: number;
             /** @description The rankings it is rated in, by slug; none for a tournament not rated */
             rankings: string[];
+        };
+        /** @description A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them */
+        CatalogueGroup: {
+            slug: string;
+            name: string;
+            /** @description The group it sits in, by slug; "" for the top level */
+            parent: string;
+            /** @description Every Tournament shows its card when it is at the top level */
+            card_shown: boolean;
+            card: components["schemas"]["TournamentCard"];
+            /** @description The players of the run's played games in the shown tournaments under it, each counted once */
+            players: number;
         };
         /** @description A tournament on CGE's site, as its page shows it */
         CGETournament: {
@@ -7373,6 +7394,8 @@ export interface components {
             /** Format: int64 */
             run_id: number;
             tournaments: components["schemas"]["CatalogueEntry"][];
+            /** @description The groups holding a shown tournament at any depth, by name */
+            groups: components["schemas"]["CatalogueGroup"][];
             /** @description The tournaments on CGE's site the site shows (rated, or made visible), newest first */
             cge_tournaments: components["schemas"]["CGETournament"][];
         };

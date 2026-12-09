@@ -1,16 +1,22 @@
-/** A tournament's card and page header. */
+/** A tournament's or group's card and page header. */
 import { cardChanged } from '../lib/admin-edits';
 import { useState } from 'react';
 import * as req from '../lib/admin-requests';
 import type { AdminTournament } from '../lib/admin-api';
-import SaveBar from './SaveBar';
+import SaveBar, { PlacedRefusal, SaveWord } from './SaveBar';
 import { useSave } from './useSave';
 import AdminCard from './AdminCard';
 
-/** CardSettings edits how the tournament presents itself on its card and its page's header. */
+/** CardSettings edits how a tournament or group presents itself on its card and its page's header. */
 export default function CardSettings({ t, onReload }: { t: AdminTournament; onReload: () => Promise<void> }) {
   const [card, setCard] = useState(t.card);
+  const [shown, setShown] = useState(t.card_shown);
   const saving = useSave();
+  const showCard = async (on: boolean) => {
+    setShown(on);
+    const r = await saving.run(() => req.send(req.setTournament(t.slug, { card_shown: on })), { done: 'Saved', at: 'card shown' });
+    if (!r?.ok) setShown(!on);
+  };
   const changed = cardChanged(t.card, card);
   const save = async () => {
     const r = await saving.run(() => req.send(req.setCard(t.slug, card)), { done: 'Saved. The cards and the tournament page show it at once.' });
@@ -19,9 +25,18 @@ export default function CardSettings({ t, onReload }: { t: AdminTournament; onRe
   return (
     <AdminCard id="card-heading" title="Card">
       <p className="muted">
-        How the tournament shows on the Hall of Fame and Every Tournament, and at the top of its own page. Leave a box empty
-        to leave it out; with no icon it shows 📜.
+        How it shows on the Hall of Fame and Every Tournament (a group: on its card there, or on the card in the group
+        above it), and at the top of its own page. Leave a box empty to leave it out; with no icon it shows 📜.
       </p>
+      <div className="setting">
+        <input id="card-shown" type="checkbox" checked={shown} onChange={(e) => void showCard(e.target.checked)} />
+        <label htmlFor="card-shown">
+          <strong>Card on Every Tournament</strong>
+          <span className="muted"> · Saved at once. Every Tournament shows this card when it is ticked and this is in no group; in a group, it is always on the group&apos;s page</span>
+        </label>
+        <SaveWord save={saving} at="card shown" />
+      </div>
+      <PlacedRefusal save={saving} at="card shown" />
       <div className="card-fields">
         <label>
           Icon

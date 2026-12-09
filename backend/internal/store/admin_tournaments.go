@@ -25,8 +25,10 @@ type AdminTournament struct {
 	Community       bool
 	Blitz           bool
 	Bracket         bool
-	Regulations     string
-	CGERegulations  string
+	// CardShown is whether it has a card on Every Tournament.
+	CardShown      bool
+	Regulations    string
+	CGERegulations string
 	// FormatSummary is its format in brief, which its group's page lists; "" for none.
 	FormatSummary     string
 	Card              Card
@@ -122,7 +124,7 @@ func (a *AdminStore) Tournament(ctx context.Context, slug string) (AdminTourname
 // tournament reads the tournament slug's rows: none when there is no such tournament, else one.
 func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTournament, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT t.slug, t.name, t.visible, t.in_community_leaderboard, t.blitz, t.bracket,
+		SELECT t.slug, t.name, t.visible, t.in_community_leaderboard, t.blitz, t.bracket, t.card_shown,
 		       EXISTS (SELECT 1 FROM ranking_series rt JOIN rankings r USING (ranking_id)
 		               WHERE r.slug = 'community' AND rt.series_id = t.series_id),
 		       EXISTS (SELECT 1 FROM ranking_series rt JOIN rankings r USING (ranking_id)
@@ -156,7 +158,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	}
 	var out []AdminTournament
 	var rowSlug, name string
-	var visible, community, blitz, bracket, rated, superBlitzRated bool
+	var visible, community, blitz, bracket, cardShown, rated, superBlitzRated bool
 	var regulations, cgeRegulations string
 	var card Card
 	var season, stage, seasonNote, stageNote *string
@@ -174,11 +176,11 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	var divisionNames []string
 	var divisionTiers []int16
 	var recordMinGames int16
-	_, err = pgx.ForEachRow(rows, []any{&rowSlug, &name, &visible, &community, &blitz, &bracket, &rated, &superBlitzRated, &regulations,
+	_, err = pgx.ForEachRow(rows, []any{&rowSlug, &name, &visible, &community, &blitz, &bracket, &cardShown, &rated, &superBlitzRated, &regulations,
 		&card.Icon, &card.Tagline, &card.Summary, &card.Subtitle, &card.Cadence, &cgeRegulations, &season, &stage, &seasonOriginal, &stageOriginal, &seasonNote, &stageNote, &hasGames,
 		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &counts, &kind, &podiumSource, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &parent, &description, &isGroup,
 		&formatSummary, &divisionNames, &divisionTiers, &superGM, &recordMinGames}, func() error {
-		head := AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket,
+		head := AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket, CardShown: cardShown,
 			Regulations: regulations, CGERegulations: cgeRegulations, FormatSummary: formatSummary, Card: card, RatedPlayerCounts: counts,
 			Kind: kind, PodiumSource: podiumSource, TopDivisions: top, Points: map[int][]float64{2: p2, 3: p3, 4: p4},
 			SeasonName: seasonName, StageName: stageName, OriginalName: original, Parent: parent, Description: description,

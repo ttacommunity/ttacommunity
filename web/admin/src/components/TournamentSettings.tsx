@@ -61,15 +61,15 @@ export default function TournamentSettings() {
           {t.data.is_group ? (
             <>
               <GroupPage g={t.data} all={all} onReload={load} />
+              <CardSettings t={t.data} onReload={load} />
               {isCircuit(t.data.slug) && (
                 <>
                   <AdminCard label="This group's Hall of Fame page">
                     <p className="muted">
-                      This group has a Hall of Fame page: its card and stories are set here. Its Format &amp; Regulations
-                      box lists each tournament&apos;s format in brief, set on the tournament&apos;s own page.
+                      This group has a Hall of Fame page: its stories are set here. Its Format &amp; Regulations box
+                      lists each tournament&apos;s format in brief, set on the tournament&apos;s own page.
                     </p>
                   </AdminCard>
-                  <CardSettings t={t.data} onReload={load} />
                   <StoriesSettings t={t.data} onReload={load} />
                 </>
               )}

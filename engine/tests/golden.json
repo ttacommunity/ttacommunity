@@ -61,5 +61,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "9f2a2e29ed459016c3c922b58c12fc0c34695048f79f9be64a5fccc9333bb254",
     "note": "a league's season records and Hall of Fame rows name the top division their season was in, not always Grandmaster or Emperor; the invented season's are Grandmaster and Emperor, so no hash moved"
+  },
+  "1.22.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "1e0b75c79b8867fd9ddd139952a34f6ffc68cb91ef79d44650879db770e5edf7",
+    "note": "a run also records each series' players, so a group counts its players once; no existing result moved"
   }
 }

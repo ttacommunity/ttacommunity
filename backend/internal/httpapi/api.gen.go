@@ -2380,6 +2380,9 @@ type AdminTournament struct {
 	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
 	Card TournamentCard `json:"card"`
 
+	// CardShown A card on Every Tournament, for a tournament or group at the top level
+	CardShown bool `json:"card_shown"`
+
 	// CgeRegulations The latest edition's description on CGE, shown when admin has written none; empty for none
 	CgeRegulations string `json:"cge_regulations"`
 
@@ -3268,9 +3271,12 @@ type CareerYear struct {
 // Catalogue defines model for Catalogue.
 type Catalogue struct {
 	// CgeTournaments The tournaments on CGE's site the site shows (rated, or made visible), newest first
-	CgeTournaments []CGETournament  `json:"cge_tournaments"`
-	RunId          int64            `json:"run_id"`
-	Tournaments    []CatalogueEntry `json:"tournaments"`
+	CgeTournaments []CGETournament `json:"cge_tournaments"`
+
+	// Groups The groups holding a shown tournament at any depth, by name
+	Groups      []CatalogueGroup `json:"groups"`
+	RunId       int64            `json:"run_id"`
+	Tournaments []CatalogueEntry `json:"tournaments"`
 }
 
 // CatalogueEntry A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates
@@ -3279,12 +3285,18 @@ type CatalogueEntry struct {
 	Bracket bool `json:"bracket"`
 
 	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
-	Card      TournamentCard      `json:"card"`
+	Card TournamentCard `json:"card"`
+
+	// CardShown Every Tournament shows its card when it is at the top level, in no group
+	CardShown bool                `json:"card_shown"`
 	FirstGame *openapi_types.Date `json:"first_game"`
 	Games     int                 `json:"games"`
 	LastGame  *openapi_types.Date `json:"last_game"`
 	Name      string              `json:"name"`
-	Players   int                 `json:"players"`
+
+	// Parent The group it sits in, by slug (one of the catalogue's groups); "" for none
+	Parent  string `json:"parent"`
+	Players int    `json:"players"`
 
 	// Rankings The rankings it is rated in, by slug; none for a tournament not rated
 	Rankings []string `json:"rankings"`
@@ -3336,6 +3348,23 @@ type CatalogueGames struct {
 
 	// Total The games the filters keep
 	Total int `json:"total"`
+}
+
+// CatalogueGroup A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them
+type CatalogueGroup struct {
+	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
+	Card TournamentCard `json:"card"`
+
+	// CardShown Every Tournament shows its card when it is at the top level
+	CardShown bool   `json:"card_shown"`
+	Name      string `json:"name"`
+
+	// Parent The group it sits in, by slug; "" for the top level
+	Parent string `json:"parent"`
+
+	// Players The players of the run's played games in the shown tournaments under it, each counted once
+	Players int    `json:"players"`
+	Slug    string `json:"slug"`
 }
 
 // CatalogueSeason defines model for CatalogueSeason.
@@ -6346,9 +6375,12 @@ type TournamentSettings struct {
 	Bracket *bool `json:"bracket,omitempty"`
 
 	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
-	Card        *TournamentCard `json:"card,omitempty"`
-	Community   *bool           `json:"community,omitempty"`
-	Description *string         `json:"description,omitempty"`
+	Card *TournamentCard `json:"card,omitempty"`
+
+	// CardShown A card on Every Tournament, for a tournament or group at the top level
+	CardShown   *bool   `json:"card_shown,omitempty"`
+	Community   *bool   `json:"community,omitempty"`
+	Description *string `json:"description,omitempty"`
 
 	// Divisions A league's divisions, highest first, each with its title tier; empty for none (admins only)
 	Divisions *[]LeagueDivision `json:"divisions,omitempty"`

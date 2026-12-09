@@ -955,7 +955,8 @@ paths:
       description: |
         Each tournament the site shows (rated, or made visible though not
         rated) that has placed games: its seasons, games, players and first
-        and last game; and CGE's tournaments the site shows. An organiser whose
+        and last game, and the group it sits in; the groups above them; and
+        CGE's tournaments the site shows. An organiser whose
         CGE account is deleted or banned is named "Deleted player". Games come
         from the tournament catalogue, which can grow without a new run, so
         this is cached for five minutes.
@@ -7974,7 +7975,7 @@ components:
           $ref: "#/components/schemas/Role"
     AdminTournament:
       type: object
-      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
+      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
       properties:
         original_name:
           description: The name it came in with, kept when it is renamed
@@ -8077,6 +8078,9 @@ components:
           type: boolean
         bracket:
           description: Each season shown on the site as a bracket, its stages as rounds of groups up to the final
+          type: boolean
+        card_shown:
+          description: A card on Every Tournament, for a tournament or group at the top level
           type: boolean
         seasons:
           type: array
@@ -8595,6 +8599,9 @@ components:
           type: boolean
         bracket:
           description: Each season shown on the site as a bracket, its stages as rounds of groups up to the final
+          type: boolean
+        card_shown:
+          description: A card on Every Tournament, for a tournament or group at the top level
           type: boolean
         points_2p:
           $ref: "#/components/schemas/PlacePoints"
@@ -12242,12 +12249,18 @@ components:
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [slug, name, seasons, rankings, card, bracket]
+          required: [slug, name, parent, card_shown, seasons, rankings, card, bracket]
           properties:
             slug:
               type: string
             name:
               type: string
+            parent:
+              description: The group it sits in, by slug (one of the catalogue's groups); "" for none
+              type: string
+            card_shown:
+              description: Every Tournament shows its card when it is at the top level, in no group
+              type: boolean
             bracket:
               description: Its seasons are shown as a bracket (getSeasonBracket)
               type: boolean
@@ -12260,6 +12273,26 @@ components:
               type: array
               items:
                 type: string
+    CatalogueGroup:
+      description: A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them
+      type: object
+      required: [slug, name, parent, card_shown, card, players]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        parent:
+          description: The group it sits in, by slug; "" for the top level
+          type: string
+        card_shown:
+          description: Every Tournament shows its card when it is at the top level
+          type: boolean
+        card:
+          $ref: "#/components/schemas/TournamentCard"
+        players:
+          description: The players of the run's played games in the shown tournaments under it, each counted once
+          type: integer
     CGETournament:
       description: A tournament on CGE's site, as its page shows it
       type: object
@@ -12292,7 +12325,7 @@ components:
           type: boolean
     Catalogue:
       type: object
-      required: [run_id, tournaments, cge_tournaments]
+      required: [run_id, tournaments, groups, cge_tournaments]
       properties:
         run_id:
           type: integer
@@ -12301,6 +12334,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CatalogueEntry"
+        groups:
+          description: The groups holding a shown tournament at any depth, by name
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogueGroup"
         cge_tournaments:
           description: The tournaments on CGE's site the site shows (rated, or made visible), newest first
           type: array

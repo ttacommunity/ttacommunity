@@ -1,7 +1,8 @@
 /** The Tournaments page: every tournament with games, or one tournament's champions, stages and games. */
 import { useState } from 'react';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
-import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueSeason } from '@ttac/shared/ratings';
+import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueGroup, type CatalogueSeason } from '@ttac/shared/ratings';
+import { catalogueChildren, cardTitle, everyTournamentCards, groupPath, groupRows, ownOrGroupCard, tournamentsUnder, type Tree, type TreeCard } from '../lib/catalogue-tree';
 import { MAJORS, majorName } from '../lib/tournament-series';
 import { SeriesSections } from './TournamentSeriesPage';
 import TournamentCard from './TournamentCard';
@@ -14,7 +15,7 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, cardName, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
@@ -31,10 +32,97 @@ import ScrollTable from './ScrollTable';
 import ShowAll from './ShowAll';
 import { shownRows } from '../lib/show-all';
 
-/** TournamentsPage shows the tournament the address names (?t=), or the list of every tournament. */
+/** TournamentsPage shows the group or tournament the address names (?t=), or the list of every tournament. */
 export default function TournamentsPage({ apiUrl }: { apiUrl: string }) {
   const [slug] = useState(() => tournamentParam(new URLSearchParams(window.location.search)));
-  return slug === null ? <TournamentList apiUrl={apiUrl} /> : <TournamentDetail apiUrl={apiUrl} slug={slug} />;
+  return slug === null ? <TournamentList apiUrl={apiUrl} /> : <TournamentOrGroup apiUrl={apiUrl} slug={slug} />;
+}
+
+/** loadCatalogue is the catalogue of the current run, the one request Every Tournament and the paths share. */
+function loadCatalogue(apiUrl: string) {
+  return currentRun(apiUrl).then((r) => catalogue(apiUrl, r.run_id));
+}
+
+/** TournamentOrGroup asks for the catalogue first, then shows slug's group page, or else its tournament page with the
+ * groups it sits in. */
+function TournamentOrGroup({ apiUrl, slug }: { apiUrl: string; slug: string }) {
+  const tree = useFound('catalogue', () => loadCatalogue(apiUrl));
+  if (tree.kind === 'loading') return <Waiting load={tree} what="this tournament" />;
+  const ready = tree.kind === 'ready' ? tree.data : null;
+  const group = ready?.groups.find((g) => g.slug === slug);
+  if (ready !== null && group !== undefined) return <GroupDetail tree={ready} group={group} />;
+  return <TournamentDetail apiUrl={apiUrl} slug={slug} tree={ready} />;
+}
+
+/** Trail links Every Tournament and then each group in path, in a page header's line. */
+function Trail({ path }: { path: readonly CatalogueGroup[] }) {
+  return (
+    <>
+      <a href={catalogueHref()}>Every tournament</a>
+      {path.map((g) => (
+        <span key={g.slug}>
+          {' › '}
+          <a href={catalogueHref(g.slug)}>{g.name}</a>
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** TreeCards shows a card for each of cards, a group's or a tournament's. */
+function TreeCards({ cards }: { cards: readonly TreeCard[] }) {
+  return (
+    <div className="series-grid">
+      {cards.map((c) =>
+        c.kind === 'group' ? (
+          <TournamentCard
+            key={c.group.slug}
+            href={catalogueHref(c.group.slug)}
+            name={cardTitle(c)}
+            card={cardView(c.group.card)}
+            rows={groupRows(c.group, c.tournaments)}
+            cta="View Tournaments"
+          />
+        ) : (
+          <TournamentCard
+            key={c.entry.slug}
+            href={catalogueHref(c.entry.slug)}
+            name={cardTitle(c)}
+            card={cardView(c.entry.card)}
+            rows={entryRows(c.entry)}
+            cta={majorName(c.entry.slug) !== undefined ? 'View Champions, Rules & Games' : 'View Champions & Games'}
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
+/** GroupDetail is a group's page: its card and figures, then a card for each group and tournament in it. */
+function GroupDetail({ tree, group }: { tree: Tree; group: CatalogueGroup }) {
+  const card = cardView(group.card);
+  const rows = groupRows(group, tournamentsUnder(tree, group.slug));
+  return (
+    <>
+      <TournamentHero
+        card={card}
+        title={group.name}
+        subtitle={
+          <>
+            {card.subtitle !== null && <>{card.subtitle} · </>}
+            <Trail path={groupPath(tree, group.parent)} /> · <a href="/ratings/hall_of_fame/">Hall of Fame</a>
+          </>
+        }
+        facts={[
+          ...rows.map(([label, value]) => ({ label, value })),
+          ...(card.cadence !== null ? [{ label: 'Cadence & Schedule', value: card.cadence, words: true }] : []),
+        ]}
+      />
+      <Panels>
+        <TreeCards cards={catalogueChildren(tree, group.slug)} />
+      </Panels>
+    </>
+  );
 }
 
 
@@ -47,7 +135,7 @@ function Missing() {
 }
 
 function TournamentList({ apiUrl }: { apiUrl: string }) {
-  const load = useFound('catalogue', () => currentRun(apiUrl).then((r) => catalogue(apiUrl, r.run_id)));
+  const load = useFound('catalogue', () => loadCatalogue(apiUrl));
   return (
     <>
       <PageHeader
@@ -59,21 +147,7 @@ function TournamentList({ apiUrl }: { apiUrl: string }) {
         load.kind === 'missing' ? <Missing /> : <Waiting load={load} what="the tournaments" />
       ) : (
         <Panels>
-          <div className="series-grid">
-            {load.data.tournaments.map((t) => {
-              const major = majorName(t.slug);
-              return (
-                <TournamentCard
-                  key={t.slug}
-                  href={catalogueHref(t.slug)}
-                  name={cardName(t)}
-                  card={cardView(t.card)}
-                  rows={entryRows(t)}
-                  cta={major !== undefined ? 'View Champions, Rules & Games' : 'View Champions & Games'}
-                />
-              );
-            })}
-          </div>
+          <TreeCards cards={everyTournamentCards(load.data)} />
           <CgeList data={load.data} />
         </Panels>
       )}
@@ -127,7 +201,8 @@ function CgeList({ data }: { data: Catalogue }) {
   );
 }
 
-function TournamentDetail({ apiUrl, slug }: { apiUrl: string; slug: string }) {
+/** TournamentDetail is a tournament's page; tree, once loaded, names the groups it sits in. */
+function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string; tree: Tree | null }) {
   const [pick, setPick] = useState<{ season: string; n: number }>({ season: '', n: 0 });
   const content = MAJORS.find((m) => m.slug === slug);
   const load = useFound(slug, () => currentRun(apiUrl).then((r) => catalogueTournament(apiUrl, r.run_id, slug).then((t) => ({ run: r.run_id, t }))));
@@ -140,7 +215,8 @@ function TournamentDetail({ apiUrl, slug }: { apiUrl: string; slug: string }) {
   const pickSeason = (season: string) => setPick((p) => ({ season, n: p.n + 1 }));
   const box = regulationsBox(t);
   const regulations = box === null ? null : <RegulationsPanel box={box} rated={t.rated} />;
-  const card = cardView(t.card);
+  const path = tree === null ? [] : groupPath(tree, tree.tournaments.find((e) => e.slug === t.slug)?.parent ?? '');
+  const card = cardView(ownOrGroupCard(t.card, path));
   return (
     <>
       <TournamentHero
@@ -149,7 +225,8 @@ function TournamentDetail({ apiUrl, slug }: { apiUrl: string; slug: string }) {
         subtitle={
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
-            <a href={catalogueHref()}>Every tournament</a> · <a href="/ratings/hall_of_fame/">Hall of Fame</a>
+            <Trail path={path} /> ·{' '}
+            <a href="/ratings/hall_of_fame/">Hall of Fame</a>
             {t.bracket && (
               <>
                 {' · '}

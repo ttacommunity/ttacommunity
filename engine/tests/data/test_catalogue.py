@@ -34,3 +34,19 @@ def test_a_run_records_each_series_season_and_stage_span(counted):
         ("other", "1", None): other,
         ("other", "1", ""): other,
     }
+
+
+def test_a_run_records_who_played_in_each_series_once(counted):
+    rows = counted.conn.execute(
+        "SELECT t.slug, p.name FROM catalogue_players c JOIN series t USING (series_id) JOIN players p USING (player_id) "
+        "WHERE c.run_id = %s",
+        (counted.run_id,),
+    ).fetchall()
+
+    assert sorted((r["slug"], r["name"]) for r in rows) == [
+        ("other", "Eve"),
+        ("other", "Fay"),
+        ("rated", "Ann"),
+        ("rated", "Bob"),
+        ("rated", "Cat"),
+    ]

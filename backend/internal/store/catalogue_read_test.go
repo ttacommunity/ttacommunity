@@ -129,3 +129,163 @@ func TestAShownTournamentHasAPageBeforeItsGamesCount(t *testing.T) {
 		})
 	}
 }
+
+// addGroup adds a hidden group named name under parent ("" for the top level), as admin's New group does.
+func addGroup(t *testing.T, pool *pgxpool.Pool, slug, name, parent string) {
+	t.Helper()
+	exec(t, pool, "adding a group", `INSERT INTO series (slug, name, is_group, kind, parent_id)
+		VALUES ($1, $2, true, 'group', (SELECT series_id FROM series WHERE slug = NULLIF($3, '')))`, slug, name, parent)
+}
+
+// moveInto puts a tournament or group under parent, "" for the top level.
+func moveInto(t *testing.T, pool *pgxpool.Pool, slug, parent string) {
+	t.Helper()
+	exec(t, pool, "moving it", `UPDATE series SET parent_id = (SELECT series_id FROM series WHERE slug = NULLIF($2, ''))
+		WHERE slug = $1`, slug, parent)
+}
+
+// ownTree gives the catalogue's tournaments of b as "slug<parent" and its groups of b as "group slug<parent".
+func ownTree(b built, v CatalogueView) []string {
+	var got []string
+	for _, e := range ownCatalogue(b, v).Tournaments {
+		got = append(got, b.plain(e.Slug)+"<"+b.plain(e.Parent))
+	}
+	for _, g := range v.Groups {
+		if b.plain(g.Slug) != g.Slug {
+			got = append(got, "group "+b.plain(g.Slug)+"<"+b.plain(g.Parent))
+		}
+	}
+	slices.Sort(got)
+	return got
+}
+
+func TestCatalogueListsEachShownTournamentInItsGroups(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	b := build(pool, "catalogue")
+	ctx := context.Background()
+	addSeries(t, pool, b.n("worlds"), b.n("wimbledon"), b.n("slow_burn"), b.n("intermezzo"))
+	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
+	addGroup(t, pool, b.n("outer"), b.n("Outer"), "")
+	addGroup(t, pool, b.n("inner"), b.n("Inner"), b.n("outer"))
+	addGroup(t, pool, b.n("unseen"), b.n("Unseen"), "")
+	moveInto(t, pool, b.n("wimbledon"), b.n("inner"))
+	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
+	moveInto(t, pool, b.n("slow_burn"), b.n("unseen"))
+	setShown(t, pool, b.n("slow_burn"), false)
+	withOwnSpans(t, pool, run, b)
+	r := NewRatingsReader(asReader(t, pool))
+
+	steps := []struct {
+		name, move, to string
+		want           []string
+	}{
+		{"as built", "", "", []string{"group circuit<", "group inner<outer", "group outer<", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
+		{"a tournament moved into a circuit", "intermezzo", "circuit",
+			[]string{"group circuit<", "group inner<outer", "group outer<", "intermezzo<circuit", "wimbledon<inner", "worlds<circuit"}},
+		{"and out again", "intermezzo", "", []string{"group circuit<", "group inner<outer", "group outer<", "intermezzo<", "wimbledon<inner", "worlds<circuit"}},
+		{"a group's only shown tournament moved out, and its group's", "wimbledon", "",
+			[]string{"group circuit<", "intermezzo<", "wimbledon<", "worlds<circuit"}},
+	}
+	for _, st := range steps {
+		if st.move != "" {
+			moveInto(t, pool, b.n(st.move), b.n(st.to))
+		}
+		view, err := r.Catalogue(ctx, run)
+		if err != nil {
+			t.Fatalf("%s: Catalogue: %v", st.name, err)
+		}
+		if got := ownTree(b, view); !slices.Equal(got, st.want) {
+			t.Errorf("%s: tree = %q, want %q", st.name, got, st.want)
+		}
+	}
+}
+
+func TestAdminTurnsACardOnEveryTournamentOffAndOnAndThePageStillAnswers(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	b := build(pool, "catalogue")
+	ctx := context.Background()
+	addSeries(t, pool, b.n("wimbledon"))
+	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
+	addSeries(t, pool, b.n("worlds"))
+	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
+	withOwnSpans(t, pool, run, b)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	r := NewRatingsReader(asReader(t, pool))
+
+	for _, slug := range []string{b.n("wimbledon"), b.n("circuit")} {
+		for _, on := range []bool{true, false, true} {
+			if err := a.SetTournament(ctx, slug, TournamentSettings{CardShown: &on}); err != nil {
+				t.Fatalf("SetTournament(%s, card %v): %v", b.plain(slug), on, err)
+			}
+			view, err := r.Catalogue(ctx, run)
+			if err != nil {
+				t.Fatalf("Catalogue: %v", err)
+			}
+			got, found := false, false
+			for _, e := range view.Tournaments {
+				if e.Slug == slug {
+					got, found = e.CardShown, true
+				}
+			}
+			for _, g := range view.Groups {
+				if g.Slug == slug {
+					got, found = g.CardShown, true
+				}
+			}
+			if !found || got != on {
+				t.Errorf("%s turned %v: listed %v, card shown %v", b.plain(slug), on, found, got)
+			}
+			if admin, err := a.Tournament(ctx, slug); err != nil || admin.CardShown != on {
+				t.Errorf("%s turned %v: admin reads %v (%v)", b.plain(slug), on, admin.CardShown, err)
+			}
+		}
+	}
+	off := false
+	if err := a.SetTournament(ctx, b.n("wimbledon"), TournamentSettings{CardShown: &off}); err != nil {
+		t.Fatalf("SetTournament: %v", err)
+	}
+	if _, err := r.CatalogueTournament(ctx, run, b.n("wimbledon")); err != nil {
+		t.Errorf("CatalogueTournament with its card off: %v, want its page", err)
+	}
+}
+
+// playedIn records names as players of tournament slug in run's catalogue.
+func playedIn(t *testing.T, pool *pgxpool.Pool, run int64, slug string, names ...string) {
+	t.Helper()
+	ensurePlayers(t, pool, names...)
+	exec(t, pool, "recording its players", `INSERT INTO catalogue_players (run_id, series_id, player_id)
+		SELECT $1, (SELECT series_id FROM series WHERE slug = $2), player_id FROM players WHERE name = ANY($3)`, run, slug, names)
+}
+
+func TestCatalogueCountsAGroupsPlayersOnceAcrossItsShownTournaments(t *testing.T) {
+	pool := shared(t)
+	run := publishedRun(t, pool)
+	b := build(pool, "catalogue")
+	addSeries(t, pool, b.n("worlds"), b.n("wimbledon"), b.n("slow_burn"))
+	addGroup(t, pool, b.n("circuit"), b.n("Circuit"), "")
+	addGroup(t, pool, b.n("inner"), b.n("Inner"), b.n("circuit"))
+	moveInto(t, pool, b.n("worlds"), b.n("circuit"))
+	moveInto(t, pool, b.n("slow_burn"), b.n("circuit"))
+	moveInto(t, pool, b.n("wimbledon"), b.n("inner"))
+	setShown(t, pool, b.n("slow_burn"), false)
+	withOwnSpans(t, pool, run, b)
+	playedIn(t, pool, run, b.n("worlds"), b.n("Ann"), b.n("Bob"))
+	playedIn(t, pool, run, b.n("wimbledon"), b.n("Bob"), b.n("Cat"))
+	playedIn(t, pool, run, b.n("slow_burn"), b.n("Dan"))
+
+	view, err := NewRatingsReader(asReader(t, pool)).Catalogue(context.Background(), run)
+	if err != nil {
+		t.Fatalf("Catalogue: %v", err)
+	}
+	got := map[string]int{}
+	for _, g := range view.Groups {
+		got[b.plain(g.Slug)] = g.Players
+	}
+	for slug, want := range map[string]int{"circuit": 3, "inner": 2} {
+		if got[slug] != want {
+			t.Errorf("%s players = %d, want %d", slug, got[slug], want)
+		}
+	}
+}
