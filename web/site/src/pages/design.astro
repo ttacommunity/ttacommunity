@@ -188,7 +188,13 @@ const rows = [
             <button type="button" class="btn-quiet btn-compact">Clear filters</button>
           </Fragment>
         </ViewBar>
-        <p>With <code>chosen</code>: the filters chosen, as chips, on a line of their own inside the bar.</p>
+        <ViewBar>
+          <Fragment slot="chosen">
+            <Chip removeLabel="Remove Invented Cup" onRemove={() => {}}>🏛️ Invented Cup</Chip>
+            <button type="button" class="btn-quiet btn-compact">Clear filters</button>
+          </Fragment>
+        </ViewBar>
+        <p>With <code>chosen</code>: the filters chosen, as chips, on a line of their own inside the bar, ending in the button that clears them. A page with no choices in its bar shows the chosen line alone.</p>
       </DesignSection>
 
       <DesignSection title="Help beside a control">
@@ -351,12 +357,10 @@ const rows = [
         <p class="design-row">
           <Chip removeLabel="Clear search terms" link={{ href: '/design/' }}>Search: "invented"</Chip>
           <Chip out removeLabel="Remove exclusion" link={{ href: '/design/' }}>Excluded: "sample"</Chip>
-          <button type="button" class="btn-quiet btn-compact">Clear Filters</button>
         </p>
         <p class="design-row">
           <Chip removeLabel="Remove Invented Player" onRemove={() => {}}>👤 Invented Player</Chip>
-          <Chip out restores removeLabel="Restore sample to search" onRemove={() => {}}>− sample</Chip>
-          <span><code>Chip</code>: removed by a link or a button; <code>out</code> excludes, <code>restores</code> puts back</span>
+          <span><code>Chip</code>: removed by a link or a button; <code>out</code> excludes</span>
         </p>
         <p class="design-row">
           <span class="status">Retired</span>

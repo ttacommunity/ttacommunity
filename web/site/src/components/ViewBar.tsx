@@ -9,9 +9,10 @@ import './ViewBar.css';
 
 /**
  * ViewBar holds a page's view choices in one full-width bar; actions (a search, the Options button) keep together at its right,
- * or on the next line when the bar is narrow; chosen (the filters chosen, as chips) is a line of its own at the bottom.
+ * or on the next line when the bar is narrow; chosen (the filters chosen, as chips) is a line of its own at the bottom, or the
+ * whole bar when the page has no choices in it.
  */
-export default function ViewBar({ children, actions, chosen }: { children: ReactNode; actions?: ReactNode; chosen?: ReactNode }) {
+export default function ViewBar({ children, actions, chosen }: { children?: ReactNode; actions?: ReactNode; chosen?: ReactNode }) {
   return (
     <div className="view-bar">
       {children}
