@@ -1,14 +1,10 @@
-"""The series-page figures that are not league standings: each series' game and
+"""The series-page figures that are not league standings: each catalogue tournament's and group's game and
 edition counts, and the World Championship, Grand Slams and Ladders boards.
 
-Ported from upstream's hall_of_fame.py (derive_series_live_metrics,
-derive_world_championship_trophyboard, derive_grand_slams_trophyboard,
-derive_ladders_trophyboard), reading matches, recorded placements and cup
-podiums. The Grand Slams board counts every recorded cup year, not upstream's
-selection.
+Ported from upstream's hall_of_fame.py (derive_world_championship_trophyboard, derive_grand_slams_trophyboard,
+derive_ladders_trophyboard), reading matches placed by the catalogue, recorded placements and cup podiums.
 """
 
-import re
 from collections import defaultdict
 from typing import Any
 
@@ -18,87 +14,68 @@ PLACES = ("gold", "silver", "bronze")
 LABELS = ("Champion", "Runner-Up", "3rd Place")
 
 
-def _like(name: str, pattern: str) -> bool:
-    """Reports whether name matches an SQL LIKE pattern, ignoring case, as SQLite does."""
-    regex = "".join(
-        ".*" if c == "%" else "." if c == "_" else re.escape(c) for c in pattern
-    )
-    return re.fullmatch(regex, name, re.IGNORECASE | re.DOTALL) is not None
+def _children(catalogue) -> dict[str | None, list[dict]]:
+    """Returns the catalogue's tournaments and groups by the slug of the group holding them (None: no group)."""
+    kids: dict[str | None, list[dict]] = defaultdict(list)
+    for n in catalogue:
+        kids[n["parent"]].append(n)
+    return kids
 
 
-def _any(name: str, *patterns: str) -> bool:
-    return any(_like(name, p) for p in patterns)
+def tournaments_in(catalogue, group: str) -> set[str]:
+    """Returns the slugs of the tournaments the catalogue places in group, at any depth; none for a tournament.
 
-
-def _numbers(names, pattern):
-    """Returns the first number pattern finds in each name, ignoring case."""
-    return [
-        int(m.group(1)) for n in names if (m := re.search(pattern, n, re.IGNORECASE))
-    ]
-
-
-def _cup_edition(name):
-    """Returns a cup game's (cup, edition number): "Slow Burn S1 - game 2" is ("slow burn", 1)."""
-    m = re.match(r"(.*?)\s+S?(\d+)\b", name, re.IGNORECASE)
-    return (m.group(1).strip().lower(), int(m.group(2))) if m else None
-
-
-def series_metrics(rows) -> dict[str, tuple[int, int]]:
-    """Returns each series' (games, editions) as upstream's series pages count them.
-
-    Games are matches whose name fits the series' patterns. Editions are the
-    latest season number for leagues, the distinct "Worlds <n>" names for the
-    World Championship, each cup's distinct numbers (Wimbledon 2025, Slow
-    Burn S15) for the cups, and each ladder's seasons (Mercurial Season 19,
-    Sodium Season 1) for the ladders.
+    catalogue holds each tournament and group: its slug, kind, is_group and its group's slug (parent).
     """
-    names = [r["tournament"] for r in rows]
-    series = {
-        "international": lambda n: _like(n, "International%"),
-        "intermezzo": lambda n: _like(n, "Intermezzo%"),
-        "royal_league": lambda n: _any(n, "RL_%", "%Royal League%"),
-        "worlds": lambda n: _any(n, "%World%", "%Worlds%"),
-        "grand_slams": lambda n: _any(
-            n,
-            "%Survivor%",
-            "%Slam%",
-            "%Eiffel%",
-            "%Wimbledon%",
-            "%Slow Burn%",
-            "Australian Open%",
-            "French Open%",
-        ),
-        "ladders": lambda n: _any(n, "%Mercurial%", "%Sodium%", "%TCL%", "ML_%"),
-    }
-    got = {}
-    for s, fits in series.items():
-        mine = [n for n in names if fits(n)]
-        distinct = set(mine)
-        if s in ("international", "intermezzo"):
-            editions = max(_numbers(distinct, r"S(\d+)"), default=0)
-        elif s == "royal_league":
-            editions = max(_numbers(distinct, r"s0?(\d+)"), default=0)
-        elif s == "worlds":
-            found = {
-                m.group(0)
-                for n in distinct
-                if (
-                    m := re.search(r"Worlds?\s*(\d+)", n, re.IGNORECASE)
-                    or re.search(r"202\d", n)
-                )
-            }
-            editions = len(found)
-        elif s == "grand_slams":
-            editions = len({_cup_edition(n) for n in distinct} - {None})
+    kids = _children(catalogue)
+    got: set[str] = set()
+    todo = [group]
+    while todo:
+        for n in kids.get(todo.pop(), []):
+            if n["is_group"]:
+                todo.append(n["slug"])
+            else:
+                got.add(n["slug"])
+    return got
+
+
+def circuit_figures(catalogue, seasons, rows, dates) -> dict[str, tuple[int, int]]:
+    """Returns each catalogue tournament's and group's (games, editions), leaving out those with neither.
+
+    catalogue is as tournaments_in reads it; seasons are each catalogue season's series slug and label; rows are
+    the played games, placed by catalogue_slug and catalogue_season; dates map (series, season number) to a
+    recorded finish date. A tournament's games are its played games, a group's those of every tournament in it.
+    A tournament's editions are its seasons with a played game or a finish date; a series group's, its
+    tournaments and groups that have an edition; any other group's, the sum of its tournaments' and groups'.
+    """
+    games: dict[str, int] = defaultdict(int)
+    held: dict[str, set[str]] = defaultdict(set)
+    for r in rows:
+        if r.get("catalogue_slug") is not None:
+            games[r["catalogue_slug"]] += 1
+            held[r["catalogue_slug"]].add(r["catalogue_season"])
+    for s in seasons:
+        if s["season"].isdigit() and (s["series"], int(s["season"])) in dates:
+            held[s["series"]].add(s["season"])
+    kids = _children(catalogue)
+    got: dict[str, tuple[int, int]] = {}
+
+    def figure(n) -> tuple[int, int]:
+        if not n["is_group"]:
+            mine = (games[n["slug"]], len(held[n["slug"]]))
         else:
-            seasons = (
-                re.match(
-                    r"(mercurial|sodium)(?: ladder)? season (\d+)", n, re.IGNORECASE
-                )
-                for n in distinct
-            )
-            editions = len({(m[1].lower(), int(m[2])) for m in seasons if m})
-        got[s] = (len(mine), editions)
+            inner = [figure(k) for k in kids.get(n["slug"], [])]
+            played = sum(g for g, _ in inner)
+            if n["kind"] == "series":
+                mine = (played, sum(1 for _, e in inner if e > 0))
+            else:
+                mine = (played, sum(e for _, e in inner))
+        if mine != (0, 0):
+            got[n["slug"]] = mine
+        return mine
+
+    for n in kids.get(None, []):
+        figure(n)
     return got
 
 
@@ -141,21 +118,8 @@ def _players(r):
     return [(s.player, s.culture) for s in by_place(seats_of(r)) if s.player]
 
 
-# The cups on the Grand Slams board, by catalogue slug.
-GRAND_SLAMS = frozenset(
-    {
-        "wimbledon",
-        "french_open",
-        "australian_open",
-        "survivors_cup",
-        "slow_burn",
-        "eiffel_tower",
-    }
-)
-
-
-def grand_slams_board(podiums, names) -> list[dict]:
-    """Returns the Grand Slams & Cups board from every recorded cup year's podium.
+def grand_slams_board(podiums, names, cups) -> list[dict]:
+    """Returns the Grand Slams & Cups board from every recorded year's podium of the cups whose slugs are cups.
 
     podiums are rows of cup, season, final, finished, place and player; names map a
     cup's slug to its name. Ordered by golds, silvers, bronzes, then name. Each
@@ -165,7 +129,7 @@ def grand_slams_board(podiums, names) -> list[dict]:
     for p in sorted(
         podiums, key=lambda p: (p["finished"], p["cup"], p["final"], p["place"])
     ):
-        if p["cup"] not in GRAND_SLAMS:
+        if p["cup"] not in cups:
             continue
         season = (
             f"S{p['season']}"
@@ -189,16 +153,14 @@ def grand_slams_board(podiums, names) -> list[dict]:
     )
 
 
-def ladders_board(rows) -> list[dict]:
-    """Returns the ladders board: the 15 players with most ladder game wins.
+def ladders_board(rows, ladders) -> list[dict]:
+    """Returns the ladders board: the 15 players with most wins in the games of the tournaments whose slugs are ladders.
 
-    Mercurial (with its early ML_ rounds, which upstream leaves out), Sodium
-    and Transcontinental games only; players of 30 games or more; most wins
-    first, then win rate. rows are in match_id order.
+    Players of 30 games or more; most wins first, then win rate. rows are in match_id order.
     """
     stats: dict[str, dict[str, int]] = {}
     for r in rows:
-        if not _any(r["tournament"], "%Mercurial%", "ML_%", "%Sodium%", "%TCL%"):
+        if r.get("catalogue_slug") not in ladders:
             continue
         players = _players(r)
         if not players:

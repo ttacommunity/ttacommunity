@@ -71,5 +71,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "4a4df93896b850b476a91a7adc0b7f1ad5d4419204ecc2f65c1e3280128529b1",
     "note": "a year's title is its best by the title ranking, so a top-division win (SGM) outranks a World Championship silver or bronze that year; the invented season gains such a year (Intermezzo 5, won by the 2021 bronze), and real years move"
+  },
+  "1.24.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "3b4026049d69a1392950db87aae617fdfca47e444ab750550f3426b5e2932e34",
+    "note": "a tournament's and a group's games and editions, and the Grand Slams and Ladders boards, come from the tournaments the catalogue places in each group, not from game names; every catalogue tournament and group with games gets figures"
   }
 }

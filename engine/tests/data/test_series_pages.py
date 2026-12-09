@@ -1,21 +1,29 @@
 from datetime import date
 
+import pytest
+
 from tta_ratings_engine.data.series_pages import (
+    circuit_figures,
     grand_slams_board,
     ladders_board,
     legends,
-    series_metrics,
+    tournaments_in,
     worlds_board,
 )
 
 IDS: dict[str, int] = {}
 
 
-def match(tournament, *players, day=date(2025, 1, 1), match_id=0):
-    """A game row as derive_tournaments reads it, each player with an invented id."""
+def match(
+    tournament, *players, day=date(2025, 1, 1), match_id=0, slug=None, season=None
+):
+    """A game row as derive_tournaments reads it, placed in season of catalogue tournament slug, each player with an
+    invented id."""
     return {
         "match_id": match_id,
         "tournament": tournament,
+        "catalogue_slug": slug,
+        "catalogue_season": season,
         "date": day,
         "player_count": len(players),
         "players": [p for p, _ in players],
@@ -31,27 +39,129 @@ def numbered(*rows):
     return [{**r, "match_id": i} for i, r in enumerate(rows, start=1)]
 
 
-def test_series_metrics_count_as_upstream():
-    rows = numbered(
-        match("International S30 - Silver 5 game 1", ("a", 1), ("b", 2), ("c", 3)),
-        match("International S20", ("a", 1), ("b", 2), ("c", 3)),
-        match("Intermezzo S12 - Grandmaster 1 game 1", ("a", 1), ("b", 2), ("c", 3)),
-        match("RL_s09 - Emperor game 1", ("a", 1), ("b", 2)),
-        match("RL_tb_s10 - King pl.7-8 game 1", ("a", 1), ("b", 2)),
-        match("Worlds 2025 Stage 8 - game 1", ("a", 1), ("b", 2)),
-        match("Worlds 2 - finals game 1", ("a", 1), ("b", 2)),
-        match("Wimbledon 2025 Stage 10 game 1", ("a", 1), ("b", 2)),
-        match("Wimbledon 2025 Stage 9 game 1", ("a", 1), ("b", 2)),
-        match("Survivors Cup 2026 Final game 1", ("a", 1), ("b", 2), ("c", 3)),
-        match("ML_r11 game 1", ("a", 1), ("b", 2), ("c", 3)),
-        match("TCL Round 12", ("a", 1), ("b", 2), ("c", 3)),
-        match("NL_s10", ("a", 1), ("b", 2), ("c", 3)),
-    )
-    got = series_metrics(rows)
-    assert got["international"] == (2, 30)
-    assert got["intermezzo"] == (1, 12)
-    assert got["royal_league"] == (2, 10)
-    assert got["worlds"] == (2, 2)
+def node(slug, kind="cup", parent=None, group=False):
+    """A catalogue tournament, or a group where group is set, placed in the group parent."""
+    return {"slug": slug, "kind": kind, "is_group": group, "parent": parent}
+
+
+def played(slug, season, n=1):
+    """Returns n games played in season of tournament slug."""
+    return [
+        match(f"{slug} {season}", ("a", 1), ("b", 2), slug=slug, season=season)
+        for _ in range(n)
+    ]
+
+
+CATALOGUE = [
+    node("league", "league"),
+    node("cups", "cup", group=True),
+    node("open", parent="cups"),
+    node("burn", parent="cups"),
+    node("champs", "series", group=True),
+    node("champs_2023", parent="champs"),
+    node("champs_2024", parent="champs"),
+    node("champs_2025", parent="champs"),
+    node("circuit", "group", group=True),
+    node("finals", "series", parent="circuit", group=True),
+    node("finals_1", parent="finals"),
+    node("finals_2", parent="finals"),
+    node("special", parent="circuit"),
+]
+SEASONS = [
+    {"series": s, "season": n}
+    for s, n in (("league", "1"), ("league", "2"), ("league", "3"), ("open", "2023"), ("open", "2024"),
+                 ("burn", "1"), ("champs_2023", ""), ("champs_2024", ""), ("champs_2025", ""), ("finals_1", "A"),
+                 ("finals_1", "B"), ("finals_2", "A"), ("special", "2023"))
+]  # fmt: skip
+GAMES = [
+    *played("league", "2", 3),
+    *played("open", "2023", 2),
+    *played("open", "2024"),
+    *played("burn", "1"),
+    *played("champs_2023", "", 2),
+    *played("champs_2024", ""),
+    *played("finals_1", "A"),
+    *played("finals_1", "B"),
+    *played("finals_2", "A"),
+    *played("special", "2023"),
+]
+
+
+@pytest.mark.parametrize(
+    ("slug", "want"),
+    [
+        ("open", (3, 2)),  # a tournament: each season with games
+        ("league", (3, 2)),  # season 1 has only a finish date; season 3 nothing
+        ("cups", (4, 3)),  # a cup group adds up its tournaments' editions
+        ("champs", (3, 2)),  # a series group: each tournament with an edition is one
+        ("finals", (3, 2)),
+        (
+            "circuit",
+            (4, 3),
+        ),  # a group of a series and a tournament adds up their editions
+    ],
+)
+def test_circuit_figures_count_games_and_editions_by_the_catalogue(slug, want):
+    got = circuit_figures(CATALOGUE, SEASONS, GAMES, {("league", 1): "2017-06-15"})
+
+    assert got[slug] == want, f"{slug}: got {got[slug]}, want {want}"
+
+
+def test_circuit_figures_leave_out_a_tournament_with_nothing_played_or_finished():
+    got = circuit_figures(CATALOGUE, SEASONS, GAMES, {})
+
+    assert "champs_2025" not in got
+    assert got["champs_2024"] == (1, 1)
+
+
+def test_a_game_counts_where_the_catalogue_places_it_not_by_its_name():
+    rows = [
+        *GAMES,
+        match("open 2025 Slam", ("a", 1), ("b", 2), slug="elsewhere", season="2025"),
+    ]
+
+    got = circuit_figures([*CATALOGUE, node("elsewhere")], SEASONS, rows, {})
+
+    assert got["cups"] == (4, 3)
+    assert got["elsewhere"] == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("move", "want"),
+    [
+        ("into", {"cups": (5, 4), "circuit": (3, 2)}),
+        ("out of", {"cups": (3, 2), "circuit": (4, 3)}),
+    ],
+)
+def test_moving_a_tournament_changes_its_groups_figures(move, want):
+    if move == "into":
+        catalogue = [
+            {**n, "parent": "cups"} if n["slug"] == "special" else n for n in CATALOGUE
+        ]
+    else:
+        catalogue = [
+            {**n, "parent": None} if n["slug"] == "burn" else n for n in CATALOGUE
+        ]
+
+    got = circuit_figures(catalogue, SEASONS, GAMES, {})
+
+    assert {g: got[g] for g in want} == want
+
+
+@pytest.mark.parametrize(
+    ("group", "want"),
+    [
+        ("cups", {"open", "burn"}),
+        (
+            "circuit",
+            {"finals_1", "finals_2", "special"},
+        ),  # through the series group inside it
+        ("open", set()),  # a tournament holds none
+        ("unknown", set()),
+    ],
+)
+def test_tournaments_in_a_group_at_any_depth(group, want):
+    assert tournaments_in(CATALOGUE, group) == want
 
 
 def test_the_world_championship_board_lists_recent_champions_first():
@@ -76,43 +186,6 @@ def test_the_world_championship_board_lists_recent_champions_first():
         ("flicker", "GM", 0, 1, 0),
         ("stilt_x111", "GM", 0, 0, 1),
     ]
-
-
-def test_grand_slams_count_each_cup_edition_once():
-    rows = numbered(
-        match("Wimbledon 2023 stage 1 game 1", ("a", 1), ("b", 2)),
-        match("Wimbledon 2023 stage 7 game 1", ("a", 1), ("b", 2)),
-        match("Wimbledon 2025 Stage 9 game 1", ("a", 1), ("b", 2)),
-        match("Survivors Cup 2026 Final game 1", ("a", 1), ("b", 2)),
-        match("Survivors Cup 2026 Final game 2", ("a", 1), ("b", 2)),
-        match("French Open 2025 (Odd Games) - R1 game 1", ("a", 1), ("b", 2)),
-        match("French Open 2025 (Even Games) - R1 game 1", ("a", 1), ("b", 2)),
-        match("Slow Burn 1", ("a", 1), ("b", 2)),
-        match("Slow Burn S1 - game 2", ("a", 1), ("b", 2)),
-        match("Slow Burn S15 - final", ("a", 1), ("b", 2)),
-        match("Eiffel Tower S3 - Group A game 4", ("a", 1), ("b", 2)),
-        match("Eiffel Tower S3 - Group B game 1", ("a", 1), ("b", 2)),
-    )
-    # Wimbledon 2023 and 2025, Survivors 2026, French Open 2025, Slow Burn 1 and 15, Eiffel Tower 3
-    assert series_metrics(rows)["grand_slams"] == (12, 7)
-
-
-def test_ladders_count_each_ladder_season_once():
-    rows = numbered(
-        match("Mercurial Season 19 - 11-Sodium 1 - game 1", ("a", 1), ("b", 2)),
-        match("Mercurial Season 19 - 17-Chlorine 2 game 1", ("a", 1), ("b", 2)),
-        match("Mercurial Season 36 - 3-Lithium 1 game 1", ("a", 1), ("b", 2)),
-        match("Sodium Season 1 - game 1", ("a", 1), ("b", 2)),
-        match(
-            "Sodium Ladder Season 16 - Sodium Ladder Sodium Tier game 1",
-            ("a", 1),
-            ("b", 2),
-        ),
-        match("TCL Round 31", ("a", 1), ("b", 2)),
-        match("ML_r11 game 1", ("a", 1), ("b", 2)),
-    )
-    # Mercurial 19 and 36, Sodium 1 and 16; TCL and ML_ rounds are not seasons
-    assert series_metrics(rows)["ladders"] == (7, 4)
 
 
 def podium(cup, season, finished, *players, final=""):
@@ -153,7 +226,9 @@ def test_grand_slams_board_counts_every_recorded_cup_year():
         "eiffel_tower": "Eiffel Tower",
     }
 
-    got = grand_slams_board(podiums, names)
+    got = grand_slams_board(
+        podiums, names, {"wimbledon", "slow_burn", "french_open", "eiffel_tower"}
+    )
 
     assert [
         (b["player"], b["gold"], b["silver"], b["bronze"], b["details"]) for b in got
@@ -185,16 +260,21 @@ def test_grand_slams_board_counts_every_recorded_cup_year():
     ]
 
 
-def test_grand_slams_board_leaves_out_cups_that_are_not_grand_slams():
-    got = grand_slams_board(
-        podium("leaderboard_trophy", "2025", "ann", "bob", "cat"), {}
-    )
+def test_grand_slams_board_counts_only_the_cups_in_its_group():
+    podiums = [
+        *podium("wimbledon", "2024", date(2025, 2, 24), "fay"),
+        *podium("leaderboard_trophy", "2025", date(2025, 12, 31), "ann", "bob", "cat"),
+    ]
 
-    assert got == []
+    got = grand_slams_board(podiums, {}, {"wimbledon", "leaderboard_trophy"})
+
+    assert [b["player"] for b in got] == ["ann", "fay", "bob", "cat"]
 
 
 def test_grand_slams_board_names_a_cup_by_its_slug_when_the_catalogue_has_no_name():
-    got = grand_slams_board(podium("wimbledon", "2024", date(2025, 2, 24), "fay"), {})
+    got = grand_slams_board(
+        podium("wimbledon", "2024", date(2025, 2, 24), "fay"), {}, {"wimbledon"}
+    )
 
     assert got[0]["details"] == "wimbledon 2024 Champion"
 
@@ -207,28 +287,35 @@ def test_ladders_board_counts_ladder_wins_for_players_of_30_games():
         loser = ("bob", 80) if n < 20 else ("ann", 80)
         third = [("cat", 70)] if n < 29 else [("dan", 70)]
         rows.append(
-            match(f"Mercurial Season 30 - 0-Tier {n} game 1", winner, loser, *third)
+            match(f"Round {n}", winner, loser, *third, slug="ladder", season="30")
         )
-    got = ladders_board(numbered(*rows))
+    got = ladders_board(numbered(*rows), {"ladder"})
     assert [(b["player"].name, b["games"], b["wins"], b["win_rate"]) for b in got] == [
         ("ann", 30, 20, 66.7),
         ("bob", 30, 10, 33.3),
     ]
 
 
-def test_ladders_board_counts_mercurials_early_rounds():
+def test_ladders_board_counts_the_games_of_the_tournaments_in_its_group_whatever_their_names():
     rows = [
-        match(f"Mercurial Season 19 - 0-Tier 1 game {n}", ("ann", 90), ("bob", 80))
-        for n in range(28)
+        match(f"ML_r{n}", ("ann", 90), ("bob", 80), slug="ladder", season="1")
+        for n in range(30)
     ]
-    rows.append(match("ML_s01", ("bob", 90), ("ann", 80)))
-    rows.append(match("ML_r11", ("bob", 90), ("ann", 80)))
+    rows.append(
+        match(
+            "Mercurial Season 2 - game 1",
+            ("bob", 90),
+            ("ann", 80),
+            slug="elsewhere",
+            season="2",
+        )
+    )
 
-    got = ladders_board(numbered(*rows))
+    got = ladders_board(numbered(*rows), {"ladder"})
 
     assert [(b["player"].name, b["games"], b["wins"]) for b in got] == [
-        ("ann", 30, 28),
-        ("bob", 30, 2),
+        ("ann", 30, 30),
+        ("bob", 30, 0),
     ]
 
 
