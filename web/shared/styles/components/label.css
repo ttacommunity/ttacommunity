@@ -116,7 +116,7 @@
   color: var(--chip-out-text);
 }
 
-/* The chip's remove (or restore) button: a 24px target. */
+/* The chip's remove button: a 24px target. */
 .chip-remove {
   display: inline-flex;
   align-items: center;

@@ -386,7 +386,61 @@ export function hasOptions(view: View): boolean {
   return view.ranking !== DEFAULT_VIEW.ranking || view.engine !== DEFAULT_VIEW.engine || view.reset !== DEFAULT_VIEW.reset || hasFilters({ ...view, search: '' });
 }
 
-/** hasFilters reports whether a filter pill shows, and so "Clear Filters". */
+/** A chosen filter as a chip: what it says, what removing it says, whether it leaves a player out, and the view without it. */
+export interface ChosenFilter {
+  key: string;
+  label: string;
+  removeLabel: string;
+  out: boolean;
+  next: View;
+}
+
+const trackNames: Record<Track, string> = {
+  community: 'Standard',
+  superblitz: 'SuperBlitz',
+  community_superblitz: 'Standard + SuperBlitz',
+  pulse: 'Pulse',
+};
+
+const deltaNames: Record<DeltaWindow, string> = {
+  none: 'None',
+  last_update: 'Last Update',
+  month: 'Month',
+  quarter: 'Quarter',
+  year: 'Year',
+};
+
+/** chosenFilters lists each filter of a view that differs from the default, as a chip; removing one goes back to the first page. */
+export function chosenFilters(view: View): ChosenFilter[] {
+  const out: ChosenFilter[] = [];
+  const add = (key: string, label: string, removeLabel: string, next: View, excludes = false) =>
+    out.push({ key, label, removeLabel, out: excludes, next: { ...next, page: 1 } });
+  const { positive, negative } = parseSearch(view.search);
+  for (const name of new Set(positive)) {
+    const rest = [...positive.filter((p) => p !== name), ...negative.map((n) => `-${n}`)];
+    add(`search:${name}`, `Search: "${name}"`, `Remove ${name} from search`, { ...view, search: rest.join(', ') });
+  }
+  for (const name of new Set(negative)) {
+    add(`out:${name}`, `Excluded: "${name}"`, `Remove exclusion for ${name}`, { ...view, search: includePlayer(view.search, name) }, true);
+  }
+  if (view.title !== null) add('title', `Title: ${view.title}`, 'Clear title filter', { ...view, title: null });
+  if (view.status !== DEFAULT_VIEW.status) {
+    add('status', `Status: ${view.status === 'all' ? 'All' : 'Inactive'}`, 'Clear status filter', { ...view, status: DEFAULT_VIEW.status });
+  }
+  if (view.delta !== DEFAULT_VIEW.delta) add('delta', `Δ: ${deltaNames[view.delta]}`, 'Turn off deltas', { ...view, delta: DEFAULT_VIEW.delta });
+  if (view.ranking !== DEFAULT_VIEW.ranking) add('track', `Track: ${trackNames[view.ranking]}`, 'Reset rating track', withRanking(view, DEFAULT_VIEW.ranking));
+  const minOpps = defaultMinOpps(view.year, view.ranking);
+  if (view.minOpps !== minOpps) add('minOpps', `Min Opponents: ≥${view.minOpps}`, 'Clear minimum opponents', { ...view, minOpps });
+  return out;
+}
+
+/** withoutFilters clears every filter, keeping the board chosen (track, engine, reset, format, year), on the first page in the default sort. */
+export function withoutFilters(view: View): View {
+  const { ranking, engine, reset, format, year, stats } = view;
+  return { ...DEFAULT_VIEW, ranking, engine, reset, format, year, stats, minOpps: defaultMinOpps(year, ranking) };
+}
+
+/** hasFilters reports whether a filter that "Clear filters" clears is chosen. */
 export function hasFilters(view: View): boolean {
   return (
     view.search !== '' ||

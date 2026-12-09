@@ -136,7 +136,7 @@ export default function FeedOptionsModal({
             Reset to Premier
           </button>
           <button type="button" className="btn-quiet" onClick={clearAll} title="Clear all filters">
-            Clear All
+            Clear filters
           </button>
         </>
       }

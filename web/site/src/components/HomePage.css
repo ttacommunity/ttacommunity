@@ -133,57 +133,11 @@
   font-size: 0.82rem;
 }
 
-/* Player Filter Toolbar */
-.player-filter-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  margin-bottom: 1.25rem;
-}
-
-.filter-controls-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.filter-search-wrap {
-  flex-grow: 1;
-}
-
 .feed-header-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.filter-active-tags-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  width: 100%;
-}
-
-/* The tracked tournaments and players, one per line in the narrow column, each as wide as it. */
-.filter-tags-scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-/* The two buttons share the row, each its words on one line; when both do not fit, the second takes its own row. */
-.filter-quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.filter-quick-actions > * {
-  flex: 1 1 auto;
-  white-space: nowrap;
 }
 
 .player-tags-container {

@@ -8,6 +8,8 @@ import {
   PER_PAGE,
   hasOptions,
   hasFilters,
+  chosenFilters,
+  withoutFilters,
   modelOf,
   nextSort,
   sortWay,
@@ -281,6 +283,45 @@ describe('hasOptions and hasFilters', () => {
     expect(hasFilters(view({ search: 'a' }))).toBe(true);
     expect(hasOptions(view({ delta: 'month' }))).toBe(true);
     expect(hasFilters(view({ delta: 'month' }))).toBe(true);
+  });
+});
+
+describe('chosenFilters', () => {
+  it('is empty for the default view', () => {
+    expect(chosenFilters(view())).toEqual([]);
+  });
+
+  it.each<[string, Partial<View>, string, Partial<View>]>([
+    ['one name searched', { search: 'Ann, Bob, -Cid' }, 'search:Ann', { search: 'Bob, -Cid' }],
+    ['the last name searched', { search: 'Ann, -Cid' }, 'search:Ann', { search: '-Cid' }],
+    ['a name left out', { search: 'Ann, -Cid' }, 'out:Cid', { search: 'Ann' }],
+    ['a title', { title: 'GM' }, 'title', { title: null }],
+    ['a status', { status: 'all' }, 'status', { status: 'active' }],
+    ['a delta window', { delta: 'month' }, 'delta', { delta: 'none' }],
+    ['a rating track', { ranking: 'superblitz', minOpps: 0 }, 'track', { ranking: 'community', minOpps: 30 }],
+    ['a minimum of opponents', { minOpps: 5 }, 'minOpps', { minOpps: 30 }],
+  ])('removing %s goes back to the first page without it', (_name, chosen, key, without) => {
+    const filter = chosenFilters(view({ ...chosen, page: 4 })).find((c) => c.key === key);
+    expect(filter?.next).toEqual(view({ ...chosen, ...without, page: 1 }));
+  });
+
+  it('shows a name typed twice once', () => {
+    expect(chosenFilters(view({ search: 'Ann, Ann, -Cid, -Cid' })).map((c) => c.key)).toEqual(['search:Ann', 'out:Cid']);
+  });
+
+  it('marks only a name left out as excluding', () => {
+    expect(chosenFilters(view({ search: 'Ann, -Cid', title: 'GM' })).map((c) => [c.key, c.out])).toEqual([
+      ['search:Ann', false],
+      ['out:Cid', true],
+      ['title', false],
+    ]);
+  });
+});
+
+describe('withoutFilters', () => {
+  it('clears every filter, keeping the board chosen, from the first page sorted as by default', () => {
+    const chosen = view({ ranking: 'superblitz', engine: 'glicko2_std', reset: 'softer', format: 2, year: 2024, stats: 'career', search: 'Ann', title: 'GM', status: 'all', delta: 'month', minOpps: 5, sort: 'name', order: 'desc', page: 3 });
+    expect(withoutFilters(chosen)).toEqual(view({ ranking: 'superblitz', engine: 'glicko2_std', reset: 'softer', format: 2, year: 2024, stats: 'career', minOpps: 0 }));
   });
 });
 

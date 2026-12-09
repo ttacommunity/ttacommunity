@@ -1,4 +1,4 @@
-/** Chip is a chosen filter, or a name in a list, with a button or link that removes it (or puts back one taken out). */
+/** Chip is a chosen filter, or a name in a list, with a button or link that removes it. */
 import type { MouseEvent, ReactNode } from 'react';
 
 /** What the chip's button does: runs onRemove, or follows link, an address without it. */
@@ -10,22 +10,19 @@ type Props = Removes & {
   removeLabel: string;
   /** It excludes what it names. */
   out?: boolean;
-  /** Its button puts back what was taken out, rather than removing it. */
-  restores?: boolean;
 };
 
-export default function Chip({ children, removeLabel, out = false, restores = false, onRemove, link }: Props) {
-  const mark = restores ? '+' : '✕';
+export default function Chip({ children, removeLabel, out = false, onRemove, link }: Props) {
   return (
     <span className={out ? 'chip chip-out' : 'chip'}>
       {children}
       {link === undefined ? (
         <button type="button" className="chip-remove" onClick={onRemove} title={removeLabel} aria-label={removeLabel}>
-          {mark}
+          ✕
         </button>
       ) : (
         <a className="chip-remove" href={link.href} onClick={link.onClick} title={removeLabel} aria-label={removeLabel}>
-          {mark}
+          ✕
         </a>
       )}
     </span>

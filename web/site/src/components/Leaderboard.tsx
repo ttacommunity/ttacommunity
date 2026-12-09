@@ -1,7 +1,6 @@
 /** The leaderboard for the current run, with upstream's options, filters, search, sort and paging. */
 import Chip from '@ttac/shared/Chip';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatValues } from '@ttac/shared/api';
 import {
   currentRun,
   history,
@@ -12,7 +11,6 @@ import {
   type YearEntry,
   type YearLeaderboard,
 } from '@ttac/shared/ratings';
-import Segmented from '@ttac/shared/Segmented';
 import PageHeader from '@ttac/shared/PageHeader';
 import { count } from '@ttac/shared/numbers';
 import PlayerSearch from './PlayerSearch';
@@ -21,26 +19,24 @@ import Panels from './Panels';
 import Tex from './Tex';
 import OptionsDrawer, { type LinkTo } from './OptionsDrawer';
 import { OptionsToggle, narrow } from './SideDrawer';
+import ViewBar, { FormatPick } from './ViewBar';
 import YearBanner from './YearBanner';
 import { ExtraBadges, Flag, TitleBadge, VideosLink } from './PlayerMarks';
 import * as show from '../lib/leaderboard-display';
 import {
-  DEFAULT_VIEW,
   inactiveCutoff,
   csvUrl,
-  defaultMinOpps,
   rankChange,
   rankNow,
+  chosenFilters,
   hasFilters,
   hasOptions,
   modelOf,
   nextSort,
   sortWay,
   page,
-  parseSearch,
   boardOfYear,
   excludePlayer,
-  includePlayer,
   parseView,
   rankPool,
   search,
@@ -49,13 +45,12 @@ import {
   sortRows,
   titleOptions,
   viewParams,
-  withRanking,
+  withoutFilters,
   shownChanges,
   yearRows,
   type Delta,
   type RankedRow,
   type SortKey,
-  type Track,
   type View,
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
@@ -72,7 +67,6 @@ import { readAddress, useAddressView, type Address } from './useAddressView';
 
 type Shown = { board: Board; year: YearLeaderboard | null; lastGame: string | null };
 
-const formatOptions = formatValues.map((f) => ({ value: f, label: show.formatName(f) }));
 const OPTIONS_OPEN = 'ttac.leaderboard.options';
 
 const ADDRESS: Address<View> = { parse: parseView, params: (v) => viewParams(v, true), remembers: (v) => v };
@@ -127,19 +121,11 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
     () => page(sortRows(found.rows, view.sort, view.order), view.page, found.jumpTo),
     [found, view.sort, view.order, view.page],
   );
-  const parsedSearch = useMemo(() => parseSearch(view.search), [view.search]);
+  const chosen = chosenFilters(view);
   const onExclude = useCallback(
     (name: string) => go({ ...view, search: excludePlayer(view.search, name), page: 1 }),
     [go, view],
   );
-  const onInclude = useCallback(
-    (name: string) => go({ ...view, search: includePlayer(view.search, name), page: 1 }),
-    [go, view],
-  );
-  const showMatchesBar =
-    (found.rows.length > 0 || parsedSearch.negative.length > 0) &&
-    (view.search.includes(',') || parsedSearch.positive.length > 1 || parsedSearch.negative.length > 0) &&
-    found.rows.length <= 40;
 
   return (
     <div className={optionsOpen ? 'leaderboard-layout options-open' : 'leaderboard-layout'}>
@@ -156,18 +142,37 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
       />
       <Panels>
         <Panel label="Leaderboard">
-          <div className="format-bar">
-            <Segmented label="Format" fill options={formatOptions} value={view.format} onChange={(format) => go({ ...view, format, page: 1 })} />
-            <div className="format-bar-actions">
-              <PlayerSearch players={players} value={view.search} onSearch={(term) => go({ ...view, search: term, page: 1 })} />
-              <OptionsToggle
-                title="Toggle advanced rating options, season archive, and filters"
-                active={hasOptions(view)}
-                open={optionsOpen}
-                onClick={() => toggleOptions(!optionsOpen)}
-              />
-            </div>
-          </div>
+          <ViewBar
+            actions={
+              <>
+                <PlayerSearch players={players} value={view.search} onSearch={(term) => go({ ...view, search: term, page: 1 })} />
+                <OptionsToggle
+                  title="Toggle advanced rating options, season archive, and filters"
+                  active={hasOptions(view)}
+                  open={optionsOpen}
+                  onClick={() => toggleOptions(!optionsOpen)}
+                />
+              </>
+            }
+            chosen={
+              chosen.length === 0 && !hasFilters(view) ? undefined : (
+                <>
+                  {chosen.map((c) => (
+                    <Chip key={c.key} out={c.out} removeLabel={c.removeLabel} link={linkTo(c.next)}>
+                      {c.label}
+                    </Chip>
+                  ))}
+                  {hasFilters(view) && (
+                    <a {...linkTo(withoutFilters(view))} className="btn-quiet btn-compact">
+                      Clear filters
+                    </a>
+                  )}
+                </>
+              )
+            }
+          >
+            <FormatPick value={view.format} onChange={(format) => go({ ...view, format, page: 1 })} what="the leaderboard" />
+          </ViewBar>
 
           {yearBoard !== null && (
             <YearBanner board={yearBoard} latest={archive?.[0]?.year === yearBoard.year} ranked={found.rows.length} view={view} linkTo={linkTo} />
@@ -186,91 +191,6 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                 </>
               )}
             </p>
-          )}
-
-          <div className="leaderboard-filters">
-            <div className="leaderboard-pills">
-              {parsedSearch.positive.length > 0 && (
-                <Chip
-                  removeLabel="Clear search terms"
-                  link={linkTo({
-                    ...view,
-                    search: parsedSearch.negative.length > 0 ? parsedSearch.negative.map((n) => `-${n}`).join(', ') : '',
-                    page: 1,
-                  })}
-                >
-                  Search: &quot;{parsedSearch.positive.join(', ')}&quot;
-                </Chip>
-              )}
-              {parsedSearch.negative.map((neg) => (
-                <Chip key={neg} out removeLabel={`Remove exclusion for ${neg}`} link={linkTo({ ...view, search: includePlayer(view.search, neg), page: 1 })}>
-                  Excluded: &quot;{neg}&quot;
-                </Chip>
-              ))}
-              {view.title !== null && (
-                <Chip removeLabel="Clear title filter" link={linkTo({ ...view, title: null, page: 1 })}>
-                  Title: {view.title}
-                </Chip>
-              )}
-              {view.status !== DEFAULT_VIEW.status && (
-                <Chip removeLabel="Clear status filter" link={linkTo({ ...view, status: DEFAULT_VIEW.status, page: 1 })}>
-                  Status: {view.status === 'all' ? 'All' : 'Inactive'}
-                </Chip>
-              )}
-              {view.delta !== DEFAULT_VIEW.delta && (
-                <Chip removeLabel="Turn off deltas" link={linkTo({ ...view, delta: DEFAULT_VIEW.delta, page: 1 })}>
-                  &Delta;: {deltaNames[view.delta]}
-                </Chip>
-              )}
-              {view.ranking !== DEFAULT_VIEW.ranking && (
-                <Chip removeLabel="Reset rating track" link={linkTo(withRanking(view, DEFAULT_VIEW.ranking))}>
-                  Track: {trackNames[view.ranking]}
-                </Chip>
-              )}
-              {view.minOpps !== defaultMinOpps(view.year, view.ranking) && (
-                <Chip removeLabel="Clear minimum opponents" link={linkTo({ ...view, minOpps: defaultMinOpps(view.year, view.ranking), page: 1 })}>
-                  Min Opponents: &ge;{view.minOpps}
-                </Chip>
-              )}
-              {hasFilters(view) && (
-                <a
-                  {...linkTo({
-                    ...DEFAULT_VIEW,
-                    ranking: view.ranking,
-                    engine: view.engine,
-                    reset: view.reset,
-                    format: view.format,
-                    year: view.year,
-                    stats: view.stats,
-                    minOpps: defaultMinOpps(view.year, view.ranking),
-                  })}
-                  className="btn-quiet btn-compact"
-                >
-                  Clear Filters
-                </a>
-              )}
-            </div>
-            <div>
-              Sorted by: <strong>{sortNames[view.sort]}</strong> ({view.order.toUpperCase()})
-            </div>
-          </div>
-
-          {showMatchesBar && (
-            <div className="view-bar search-matches-bar" aria-label="Search matches filter">
-              <span className="search-matches-label">Matches ({found.rows.length}):</span>
-              <div className="search-matches-chips">
-                {found.rows.map((p) => (
-                  <Chip key={p.name} removeLabel={`Exclude ${p.name} from search`} onRemove={() => onExclude(p.name)}>
-                    {p.name}
-                  </Chip>
-                ))}
-                {parsedSearch.negative.map((neg) => (
-                  <Chip key={neg} out restores removeLabel={`Restore ${neg} to search`} onRemove={() => onInclude(neg)}>
-                    − {neg}
-                  </Chip>
-                ))}
-              </div>
-            </div>
           )}
 
           <Waiting load={state} what="the leaderboard" form="inline" />
@@ -332,29 +252,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
   );
 }
 
-const trackNames: Record<Track, string> = {
-  community: 'Standard',
-  superblitz: 'SuperBlitz',
-  community_superblitz: 'Standard + SuperBlitz',
-  pulse: 'Pulse',
-};
-const deltaNames: Record<View['delta'], string> = {
-  none: 'None',
-  last_update: 'Last Update',
-  month: 'Month',
-  quarter: 'Quarter',
-  year: 'Year',
-};
 
-const sortNames: Record<SortKey, string> = {
-  rank: 'Rank',
-  name: 'Name',
-  c_rating: 'C Rating',
-  rating: 'Rating',
-  opps: 'Opps',
-  win_rate: 'Win Rate',
-  last_played: 'Last Played',
-};
 
 const headers: [SortKey | null, string, string][] = [
   ['rank', 'Rank', 'Current competitive ranking based on Conservative Rating (C = μ - 3σ).'],

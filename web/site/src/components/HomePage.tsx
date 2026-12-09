@@ -27,6 +27,7 @@ import { useLoad } from './useLoad';
 import CopyCode from '@ttac/shared/CopyCode';
 import Message from './Message';
 import Panel from './Panel';
+import ViewBar from './ViewBar';
 import Inset from '@ttac/shared/Inset';
 
 interface HomeData {
@@ -143,10 +144,9 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                 <p className="feed-card-intro">
                   Recently finished tournament matches featuring your selected divisions and competitors.
                 </p>
-                {/* Feed Filter Toolbar */}
-                <div className="view-bar player-filter-toolbar">
-                  <div className="filter-active-tags-row">
-                    <div className="filter-tags-scroll" aria-label="Active feed filters">
+                <ViewBar
+                  chosen={
+                    <>
                       {feedSettings.tournaments.map((t, idx) => (
                         <Chip
                           key={`${t.slug}-${t.division || 'all'}-${idx}`}
@@ -162,27 +162,17 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                           👤 {name}
                         </Chip>
                       ))}
-                    </div>
-
-                    <div className="filter-quick-actions">
                       <button
                         type="button"
-                        className="btn-antique"
-                        onClick={openOptions}
-                      >
-                        <span>⚙️</span> Filter / Add
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-quiet"
+                        className="btn-quiet btn-compact"
                         onClick={() => changeSettings(DEFAULT_FEED_SETTINGS)}
                         title="Reset to top divisions of IM, IC, and RL"
                       >
                         Reset to Premier
                       </button>
-                    </div>
-                  </div>
-                </div>
+                    </>
+                  }
+                />
 
                 {/* Matches List */}
                 <div className="feed-list">

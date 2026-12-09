@@ -31,6 +31,12 @@
   border-top: 1px solid var(--bar-edge);
 }
 
+/* A bar of chosen filters alone: no choices above to rule it off from. */
+.view-bar-chosen:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .view-bar-label {
   margin-right: 0.35rem;
   font-family: var(--font-heading);
