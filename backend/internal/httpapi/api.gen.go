@@ -5631,8 +5631,13 @@ type PlayerSeatStats struct {
 	Groups  []PlayerSeatGroup  `json:"groups"`
 	Name    string             `json:"name"`
 	Overall PlayerSeatOverview `json:"overall"`
-	RunId   int64              `json:"run_id"`
-	Unrated bool               `json:"unrated"`
+
+	// Rated Whether the run's rated games are counted
+	Rated bool  `json:"rated"`
+	RunId int64 `json:"run_id"`
+
+	// Unrated Whether the played games the run did not rate are counted
+	Unrated bool `json:"unrated"`
 }
 
 // PlayerVersus defines model for PlayerVersus.
@@ -7228,8 +7233,11 @@ type GetPlayerRivalsParams struct {
 
 // GetPlayerSeatsParams defines parameters for GetPlayerSeats.
 type GetPlayerSeatsParams struct {
-	// Unrated Whether to include unrated/exhibition matches alongside rated tournament games
-	Unrated *bool `form:"unrated,omitempty" json:"unrated,omitempty"`
+	// Rated The games the run rated (true by default; set false with unrated=true for unrated only)
+	Rated *Rated `form:"rated,omitempty" json:"rated,omitempty"`
+
+	// Unrated Also the finished games the run did not rate, marked unrated
+	Unrated *Unrated `form:"unrated,omitempty" json:"unrated,omitempty"`
 }
 
 // GetPlayerVersusParams defines parameters for GetPlayerVersus.
@@ -15299,6 +15307,19 @@ func (siw *ServerInterfaceWrapper) GetPlayerSeats(w http.ResponseWriter, r *http
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetPlayerSeatsParams
+
+	// ------------- Optional query parameter "rated" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rated", r.URL.Query(), &params.Rated, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rated"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rated", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "unrated" -------------
 

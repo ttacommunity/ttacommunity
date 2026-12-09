@@ -137,7 +137,7 @@ func (r *discordRatings) PlayerRivals(_ context.Context, _ int64, name string, f
 }
 
 // PlayerSeats answers Quill's 2-player seats, recording what was asked.
-func (r *discordRatings) PlayerSeats(_ context.Context, _ int64, name string, unrated bool) (store.PlayerSeatStats, error) {
+func (r *discordRatings) PlayerSeats(_ context.Context, _ int64, name string, _, unrated bool) (store.PlayerSeatStats, error) {
 	r.calls++
 	r.seatsAsked = append(r.seatsAsked, fmt.Sprintf("%s unrated=%v", name, unrated))
 	if r.err != nil {

@@ -518,18 +518,13 @@ paths:
         The player's win rate, average culture score, and placement distribution
         per seat (turn order 1 to 4) grouped across 2-player, 3-player, and
         4-player games, plus comparative deltas against their overall performance.
-        By default returns rated games only; setting unrated=true includes all
-        played tournament and exhibition matches. Cached for five minutes.
+        rated and unrated choose the games: the run's rated games (the default),
+        the played games it did not rate, both, or neither (no games). Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
         - $ref: "#/components/parameters/PlayerName"
-        - name: unrated
-          in: query
-          required: false
-          description: Whether to include unrated/exhibition matches alongside rated tournament games
-          schema:
-            type: boolean
-            default: false
+        - $ref: "#/components/parameters/Rated"
+        - $ref: "#/components/parameters/Unrated"
       responses:
         "200":
           description: The player's seat statistics
@@ -11840,14 +11835,18 @@ components:
           format: double
     PlayerSeatStats:
       type: object
-      required: [run_id, name, unrated, groups, overall]
+      required: [run_id, name, rated, unrated, groups, overall]
       properties:
         run_id:
           type: integer
           format: int64
         name:
           type: string
+        rated:
+          description: Whether the run's rated games are counted
+          type: boolean
         unrated:
+          description: Whether the played games the run did not rate are counted
           type: boolean
         groups:
           description: Seat statistics grouped by format (2P, 3P, 4P)

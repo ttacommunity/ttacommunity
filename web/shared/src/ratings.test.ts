@@ -215,8 +215,9 @@ describe('player routes', () => {
     await playerVersus('https://api.example', 5, 'Ann', 'b/c', true, false, f.fetch);
     await playerMatrix('https://api.example', 5, 'Ann', 3, null, f.fetch);
     await playerMatrix('https://api.example', 5, 'Ann', 0, 2024, f.fetch);
-    await playerSeats('https://api.example', 5, 'Ann', false, f.fetch);
-    await playerSeats('https://api.example', 5, 'Ann', true, f.fetch);
+    await playerSeats('https://api.example', 5, 'Ann', false, true, f.fetch);
+    await playerSeats('https://api.example', 5, 'Ann', true, true, f.fetch);
+    await playerSeats('https://api.example', 5, 'Ann', true, false, f.fetch);
 
     expect(f.calls.map((c) => c.url)).toEqual([
       'https://api.example/v1/runs/5/players/a%2Fb%20c%3F',
@@ -234,6 +235,7 @@ describe('player routes', () => {
       'https://api.example/v1/runs/5/players/Ann/matrix?format=0&year=2024',
       'https://api.example/v1/runs/5/players/Ann/seats',
       'https://api.example/v1/runs/5/players/Ann/seats?unrated=true',
+      'https://api.example/v1/runs/5/players/Ann/seats?unrated=true&rated=false',
     ]);
     expect(f.calls.every((c) => c.init?.credentials === 'omit')).toBe(true);
   });

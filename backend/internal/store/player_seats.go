@@ -14,6 +14,7 @@ import (
 // PlayerSeatStats is a player's performance broken down by starting turn position across formats.
 type PlayerSeatStats struct {
 	Name    string
+	Rated   bool
 	Unrated bool
 	Groups  []PlayerSeatGroup
 	Overall PlayerSeatOverview
@@ -61,14 +62,17 @@ type PlayerSeatRow struct {
 	Places       []SeatPlaceRate
 }
 
-// PlayerSeats calculates seat statistics for a player: by default rated games only,
-// or all games when unrated is true.
-func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string, unrated bool) (PlayerSeatStats, error) {
+// PlayerSeats calculates seat statistics for a player from the games rated and unrated choose: the run's
+// rated games, the played games the run did not rate, both, or neither.
+func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string, rated, unrated bool) (PlayerSeatStats, error) {
 	who, err := r.resolve(ctx, run, asked)
 	if err != nil {
 		return PlayerSeatStats{}, err
 	}
 	name := who.Name
+	if !rated && !unrated {
+		return seatStats(name, rated, unrated, nil), nil
+	}
 
 	// The games rated are counted by the run as it is made; every played game is counted here, from the player's seats.
 	query := `
@@ -82,7 +86,8 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 			SELECT (SELECT count(*) FROM seats o WHERE o.game_id = s.game_id) AS player_count,
 				s.game_id, s.starting_position, s.seat, s.place, s.culture
 			FROM seats s JOIN games g ON g.game_id = s.game_id AND g.state = 'played'
-			WHERE s.player_id = $1),
+			WHERE s.player_id = $1
+				AND ($2 OR NOT EXISTS (SELECT 1 FROM pairwise_matches p WHERE p.run_id = $3 AND p.match_id = g.game_id))),
 		player_seats AS (
 			SELECT
 				m.player_count,
@@ -106,7 +111,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		FROM player_seats
 		GROUP BY player_count, seat
 		ORDER BY player_count, seat`
-		args = []any{who.ID}
+		args = []any{who.ID, rated, run}
 	}
 
 	rows, err := r.pool.Query(ctx, query, args...)
@@ -123,7 +128,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		return PlayerSeatStats{}, fmt.Errorf("reading player %s seat stats in run %d: %w", name, run, err)
 	}
 
-	return seatStats(name, unrated, rawList), nil
+	return seatStats(name, rated, unrated, rawList), nil
 }
 
 // seatCount is a player's games, wins, draws, average culture and places in one seat of games of playerCount players.
@@ -139,9 +144,10 @@ type seatCount struct {
 
 // seatStats works out name's seat statistics from their counts by seat: each group of 2, 3 and 4 players with every
 // seat, rates and culture weighted by games, each seat's win rate against its group's, and the strongest and weakest.
-func seatStats(name string, unrated bool, rawList []seatCount) PlayerSeatStats {
+func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeatStats {
 	stats := PlayerSeatStats{
 		Name:    name,
+		Rated:   rated,
 		Unrated: unrated,
 		Groups:  make([]PlayerSeatGroup, 0, 3),
 	}

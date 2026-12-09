@@ -9,7 +9,7 @@ func TestSeatStats(t *testing.T) {
 		{playerCount: 2, seat: 2, games: 1, avgCulture: 110, p2: 1},
 		{playerCount: 3, seat: 1, games: 1, wins: 1, avgCulture: 200, p1: 1},
 	}
-	got := seatStats("ann", true, counts)
+	got := seatStats("ann", true, true, counts)
 	if got.Name != "ann" || !got.Unrated || len(got.Groups) != 3 {
 		t.Fatalf("stats = %+v, want ann's, unrated, a group for each of 2, 3 and 4 players", got)
 	}
@@ -37,7 +37,7 @@ func TestSeatStats(t *testing.T) {
 }
 
 func TestSeatStatsWithoutGames(t *testing.T) {
-	got := seatStats("ann", false, nil)
+	got := seatStats("ann", true, false, nil)
 	if got.Overall.TotalGames != 0 || got.Overall.WinRate != 0 || got.Overall.StrongestSeat != nil || got.Overall.WeakestSeat != nil {
 		t.Errorf("overall = %+v, want nothing and no strongest or weakest seat", got.Overall)
 	}

@@ -357,8 +357,8 @@ export interface paths {
          * @description The player's win rate, average culture score, and placement distribution
          *     per seat (turn order 1 to 4) grouped across 2-player, 3-player, and
          *     4-player games, plus comparative deltas against their overall performance.
-         *     By default returns rated games only; setting unrated=true includes all
-         *     played tournament and exhibition matches. Cached for five minutes.
+         *     rated and unrated choose the games: the run's rated games (the default),
+         *     the played games it did not rate, both, or neither (no games). Cached for five minutes.
          */
         get: operations["getPlayerSeats"];
         put?: never;
@@ -7136,6 +7136,9 @@ export interface components {
             /** Format: int64 */
             run_id: number;
             name: string;
+            /** @description Whether the run's rated games are counted */
+            rated: boolean;
+            /** @description Whether the played games the run did not rate are counted */
             unrated: boolean;
             /** @description Seat statistics grouped by format (2P, 3P, 4P) */
             groups: components["schemas"]["PlayerSeatGroup"][];
@@ -9282,8 +9285,10 @@ export interface operations {
     getPlayerSeats: {
         parameters: {
             query?: {
-                /** @description Whether to include unrated/exhibition matches alongside rated tournament games */
-                unrated?: boolean;
+                /** @description The games the run rated (true by default; set false with unrated=true for unrated only) */
+                rated?: components["parameters"]["Rated"];
+                /** @description Also the finished games the run did not rate, marked unrated */
+                unrated?: components["parameters"]["Unrated"];
             };
             header?: never;
             path: {

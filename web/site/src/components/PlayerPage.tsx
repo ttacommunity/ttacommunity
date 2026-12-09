@@ -57,7 +57,6 @@ import Panel from './Panel';
 import Panels from './Panels';
 import Tile from './Tile';
 import Waiting from './Waiting';
-import UnratedToggle from './UnratedToggle';
 import RatedFilter from './RatedFilter';
 import type { GameRatingFilter } from '../lib/career';
 import Pager from './Pager';
@@ -139,10 +138,10 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     `${runId}|${name}`,
     runId === null ? null : () => playerAchievements(apiUrl, runId, name),
   );
-  const [includeUnrated, setIncludeUnrated] = useState(false);
+  const [seatsFilter, setSeatsFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const seats = useLoad<PlayerSeatStats>(
-    `${runId}|${name}|${includeUnrated}`,
-    runId === null ? null : () => playerSeats(apiUrl, runId, name, includeUnrated),
+    `${runId}|${name}|${seatsFilter.rated}|${seatsFilter.unrated}`,
+    runId === null ? null : () => playerSeats(apiUrl, runId, name, seatsFilter.unrated, seatsFilter.rated),
   );
 
   useEffect(() => {
@@ -217,8 +216,8 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
         <PositionSeatStats
           state={seats}
           format={view.format}
-          includeUnrated={includeUnrated}
-          onToggleUnrated={setIncludeUnrated}
+          ratingFilter={seatsFilter}
+          onRatingFilter={setSeatsFilter}
         />
       </Panels>
 
@@ -597,13 +596,13 @@ function Rivals({
 function PositionSeatStats({
   state,
   format,
-  includeUnrated,
-  onToggleUnrated,
+  ratingFilter,
+  onRatingFilter,
 }: {
   state: Load<PlayerSeatStats>;
   format: Format;
-  includeUnrated: boolean;
-  onToggleUnrated: (next: boolean) => void;
+  ratingFilter: GameRatingFilter;
+  onRatingFilter: (next: GameRatingFilter) => void;
 }) {
   const data = state.kind === 'ready' ? state.data : null;
   const groups = data ? seatGroupsFor(data.groups, format) : [];
@@ -615,7 +614,7 @@ function PositionSeatStats({
       icon="🎲"
       title="Position & Turn Order Performance"
       subtitle="Win rates, average culture scores, and finishing placement distributions by starting seat."
-      aside={<UnratedToggle on={includeUnrated} onChange={onToggleUnrated} />}
+      aside={<RatedFilter value={ratingFilter} onChange={onRatingFilter} />}
     >
 
       {overall && overall.total_games > 0 && (

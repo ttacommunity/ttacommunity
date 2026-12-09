@@ -398,7 +398,8 @@ func (s *server) GetPlayerSeats(ctx context.Context, req GetPlayerSeatsRequestOb
 		return GetPlayerSeats400JSONResponse{badRequestBody(msg)}, nil
 	}
 	unrated := req.Params.Unrated != nil && *req.Params.Unrated
-	stats, err := s.ratings.PlayerSeats(ctx, req.Run, req.Name, unrated)
+	rated := req.Params.Rated == nil || *req.Params.Rated
+	stats, err := s.ratings.PlayerSeats(ctx, req.Run, req.Name, rated, unrated)
 	if nf, ok := notFound(err); ok {
 		return GetPlayerSeats404JSONResponse{nf}, nil
 	}
@@ -409,6 +410,7 @@ func (s *server) GetPlayerSeats(ctx context.Context, req GetPlayerSeatsRequestOb
 	body := PlayerSeatStats{
 		RunId:   req.Run,
 		Name:    stats.Name,
+		Rated:   stats.Rated,
 		Unrated: stats.Unrated,
 		Groups:  make([]PlayerSeatGroup, 0, len(stats.Groups)),
 		Overall: PlayerSeatOverview{
