@@ -546,6 +546,15 @@ INPUTS = [
     ),
     "UPDATE games SET state = 'never_played' WHERE game_id = (SELECT max(game_id) FROM games)",
     "UPDATE seats SET culture = culture + 1 WHERE game_id = (SELECT min(game_id) FROM games)",
+    "UPDATE series SET podium_source = 'none' WHERE slug = 'other'",
+    "INSERT INTO series (slug, name, kind, is_group) VALUES ('slams', 'Slams', 'series', true)",
+    "UPDATE series SET parent_id = (SELECT series_id FROM series WHERE slug = 'slams') WHERE slug = 'other'",
+    "INSERT INTO tournaments (series_id, label) SELECT series_id, 'moved' FROM series WHERE slug = 'other'",
+    (
+        "UPDATE stages SET tournament_id = (SELECT max(tournament_id) FROM tournaments) "
+        "WHERE stage_id = (SELECT min(stage_id) FROM stages)"
+    ),
+    "UPDATE tournaments SET label = 'relabelled' WHERE label = 'moved'",
 ]
 
 

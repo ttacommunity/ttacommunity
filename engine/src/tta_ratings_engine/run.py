@@ -156,8 +156,8 @@ def input_fingerprint(conn: DictConnection, ranking_id: int) -> str | None:
     """Returns an md5 of a run's input, or None with no matches.
 
     That is every match's content and placement in load order, the ranking's
-    tournaments with their rated player counts and unrated seasons, any recorded tournament facts, admin's
-    podiums and titles, and whether
+    tournaments with their rated player counts and unrated seasons, the catalogue (tournaments, groups,
+    seasons and stages), any recorded tournament facts, admin's podiums and titles, and whether
     CGE has finished each tournament (a finished World Championship's final is
     derived).
     """
@@ -184,6 +184,9 @@ def input_fingerprint(conn: DictConnection, ranking_id: int) -> str | None:
                 UNION ALL SELECT 'k' || t.slug || t.rated_player_counts::text FROM ranking_series rt
                     JOIN series t USING (series_id) WHERE rt.ranking_id = %s
                 UNION ALL SELECT 'n' || tournament_id FROM tournaments WHERE NOT rated
+                UNION ALL SELECT 'g' || t::text FROM series t
+                UNION ALL SELECT 'e' || t::text FROM tournaments t
+                UNION ALL SELECT 'a' || t::text FROM stages t
             ) x
         )
         SELECT CASE WHEN f.facts IS NULL THEN m.md5 ELSE md5(m.md5 || md5(f.facts)) END
