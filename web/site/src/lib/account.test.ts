@@ -7,6 +7,7 @@ import {
   backPath,
   banNotice,
   askToBeLinked,
+  cgeAccount,
   changeMyDetails,
   addWayInHref,
   addEmail,
@@ -37,13 +38,15 @@ import {
 
 const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '' };
 const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test' };
-const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, request: null, admin_role: null, country: null, zone: 'Unknown' };
+const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, request: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true };
 const byEmail: Me = { ...base, provider: 'email', username: 'player@example.test', logins: [email] };
 const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test' };
 const unnamed = { ...microsoft, username: 'Microsoft account', email: '' };
 const byMicrosoft: Me = { ...base, provider: 'microsoft', username: 'Player One', logins: [microsoft] };
 const google = { provider: 'google' as const, username: 'Player One', display_name: '', email: 'player@example.test' };
 const byGoogle: Me = { ...base, provider: 'google', username: 'Player One', logins: [google] };
+const cge = { provider: 'cge' as const, username: 'Player_One', display_name: '', email: '' };
+const byCGE: Me = { ...base, provider: 'cge', username: 'Player_One', logins: [cge] };
 const ann = { name: 'ann', player: 'Ann', banned: false, ban_reason: '' };
 const asked = (status: 'pending' | 'approved' | 'refused', reason = '') => ({ name: 'ann', status, reason, requested_at: '2026-10-18T12:00:00Z' });
 
@@ -98,6 +101,7 @@ describe('signedInAs', () => {
     ['by email', byEmail, { heading: 'Signed in by email as player@example.test', detail: '' }],
     ['by Microsoft', byMicrosoft, { heading: 'Signed in with Microsoft as Player One', detail: '' }],
     ['by Google', byGoogle, { heading: 'Signed in with Google as Player One', detail: '' }],
+    ['by a CGE account', byCGE, { heading: 'Signed in with your CGE account as Player_One', detail: '' }],
   ])('%s', (_name, me, want) => {
     expect(signedInAs(me)).toEqual(want);
   });
@@ -113,6 +117,7 @@ describe('waysIn', () => {
       [true, true],
       { discord: false, email: false, microsoft: true, google: true },
     ],
+    ['a CGE account is not listed, and does not make the way in removable', { ...base, logins: [discord, cge] }, ['Discord: player_one'], [false], { discord: false, email: true, microsoft: true, google: true }],
     ['email alone: Discord may be added', byEmail, ['Email: player@example.test'], [false], { discord: true, email: false, microsoft: true, google: true }],
     ['Microsoft, with the email it gave', byMicrosoft, ['Microsoft: Player One (player@example.test)'], [false], { discord: true, email: true, microsoft: false, google: true }],
     ['Microsoft, with no name or email', { ...byMicrosoft, logins: [unnamed] }, ['Microsoft: Microsoft account'], [false], { discord: true, email: true, microsoft: false, google: true }],
@@ -130,6 +135,17 @@ describe('waysIn', () => {
     expect(got.ways.map((w) => w.removable)).toEqual(removable);
     expect(got.ways.map((w) => w.changeable)).toEqual(got.ways.map((w) => w.provider === 'email'));
     expect(got.canAdd).toEqual(canAdd);
+  });
+});
+
+describe('cgeAccount', () => {
+  it.each([
+    ['CGE is set up and none is connected: connect one', base, { kind: 'connect', href: 'https://api.example/v1/auth/cge?add=true' }],
+    ['CGE is not set up here: nothing to offer', { ...base, cge_ready: false }, { kind: 'off' }],
+    ['one is connected: its login', { ...base, logins: [discord, cge] }, { kind: 'connected', login: 'Player_One' }],
+    ['one is connected where CGE is no longer set up: still shown', { ...base, cge_ready: false, logins: [discord, cge] }, { kind: 'connected', login: 'Player_One' }],
+  ])('%s', (_name, me, want) => {
+    expect(cgeAccount('https://api.example/', me)).toEqual(want);
   });
 });
 
@@ -176,6 +192,11 @@ describe('signInNotice', () => {
     ['an email added', '?signin=email-added', 'done'],
     ['a Discord account with an account of its own', '?signin=taken', 'refused'],
     ['an account with another Discord', '?signin=has-kind', 'refused'],
+    ['a CGE account connected', '?signin=added&way=cge', 'done'],
+    ['a CGE account that signs in to another account', '?signin=taken&way=cge', 'refused'],
+    ['an account with another CGE account', '?signin=has-kind&way=cge', 'refused'],
+    ["a CGE account whose TTA username is another account's", '?signin=name-linked&way=cge', 'refused'],
+    ['a CGE account for an account linked to another TTA username', '?signin=other-member&way=cge', 'refused'],
     ['anything else', '?signin=other', null],
   ])('%s', (_name, search, want) => {
     expect(signInNotice(new URLSearchParams(search))?.kind ?? null).toBe(want);
@@ -188,6 +209,11 @@ describe('signInNotice', () => {
     ['added', 'google', 'Google'],
     ['taken', 'google', 'Google'],
     ['has-kind', 'google', 'Google'],
+    ['added', 'cge', 'CGE'],
+    ['taken', 'cge', 'CGE'],
+    ['has-kind', 'cge', 'CGE'],
+    ['name-linked', 'cge', 'CGE'],
+    ['other-member', 'cge', 'CGE'],
   ])('%s names the way in, %s', (outcome, way, name) => {
     expect(signInNotice(new URLSearchParams({ signin: outcome, way }))?.text).toContain(name);
   });

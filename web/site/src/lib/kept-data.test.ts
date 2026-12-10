@@ -137,10 +137,19 @@ describe('keptGroups', () => {
   it.each([
     ['linked by a request', { linked_how: 'approved' as const }, true],
     ['linked by a matching name', { linked_how: 'match' as const }, true],
+    ['linked by a CGE account', { linked_how: 'cge' as const }, true],
     ['not linked', { linked_how: null, linked_at: null }, false],
   ])('says how the account was linked: %s', (_name, change, linked) => {
     const value = fact(keptGroups({ ...data, account: { ...data.account, ...change } }, ZONE, country), 'account', 'account', 'linked');
     expect(value?.includes(at('2026-10-18T13:00:00Z'))).toBe(linked);
+  });
+
+  it.each([
+    ['approved', 'By an approved request'],
+    ['match', 'By your matching Discord name or email'],
+    ['cge', 'By your CGE account'],
+  ] as const)('names the link made by %s', (linked_how, want) => {
+    expect(fact(keptGroups({ ...data, account: { ...data.account, linked_how } }, ZONE, country), 'account', 'account', 'linked')).toContain(want);
   });
 
   it.each([
