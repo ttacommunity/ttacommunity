@@ -11,7 +11,7 @@ import Inset from '@ttac/shared/Inset';
 import MetricCard, { MetricGrid } from './MetricCard';
 import ScrollTable from './ScrollTable';
 import Waiting from './Waiting';
-import { count } from '@ttac/shared/numbers';
+import { count, counted } from '@ttac/shared/numbers';
 import { useLoad } from './useLoad';
 
 
@@ -73,7 +73,7 @@ export default function ActivityPage({ apiUrl }: { apiUrl: string }) {
                   <TitleBadge title={{ code: t.code }} />
                   <strong>{titleLabel(t.code)}</strong>
                 </div>
-                <div className="activity-item-value activity-title-count">{t.players} players</div>
+                <div className="activity-item-value activity-title-count">{counted(t.players, 'player')}</div>
               </Inset>
             ))}
           </div>

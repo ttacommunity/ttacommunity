@@ -13,6 +13,7 @@ import Inset from '@ttac/shared/Inset';
 import Tile, { TileLink } from './Tile';
 import PageHeader from '@ttac/shared/PageHeader';
 import ScrollTable from './ScrollTable';
+import { counted } from '@ttac/shared/numbers';
 
 const SETS: { value: SetId; label: string }[] = [
   { value: 'original', label: 'Original' },
@@ -119,7 +120,7 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
               <>
                 <Holder challenge={c} />
                 <div className="muted">
-                  {c.players}P · {c.entrants} players
+                  {c.players}P · {counted(c.entrants, 'player')}
                 </div>
               </>
             )}
@@ -144,7 +145,7 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
                         <span className="challenges-tile-title">{c.name}</span>
                       </TileLink>
                       <div className="challenges-tile-meta">
-                        {c.players}P <Difficulty value={c.difficulty} /> <span className="muted">{c.entrants} players</span>
+                        {c.players}P <Difficulty value={c.difficulty} /> <span className="muted">{counted(c.entrants, 'player')}</span>
                       </div>
                       <div className="challenges-tile-record">
                         <Holder challenge={c} />

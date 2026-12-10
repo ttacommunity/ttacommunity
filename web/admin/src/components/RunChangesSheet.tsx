@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Sheet from '@ttac/shared/Sheet';
 import Segmented from '@ttac/shared/Segmented';
-import { count, signed } from '@ttac/shared/numbers';
+import { count, counted, signed } from '@ttac/shared/numbers';
 import type { Load } from '@ttac/shared/load';
 import * as req from '../lib/admin-requests';
 import type { RunChanges } from '../lib/admin-api';
@@ -53,7 +53,7 @@ function Ratings({ c }: { c: RunChanges }) {
       <p>
         {c.ratings} ratings (was {c.ratings_before}), {c.new} new, {c.gone} gone.
         {summary.thresholds.length > 0 &&
-          ` Moved more than ${summary.thresholds.map((t) => `${t.points} point${t.points === 1 ? '' : 's'}: ${t.count}`).join('; ')}.`}
+          ` Moved more than ${summary.thresholds.map((t) => `${counted(t.points, 'point')}: ${t.count}`).join('; ')}.`}
       </p>
       {c.biggest.length > 0 && (
         <AdminTable caption="Biggest moves, overall conservative rating" captionShown>

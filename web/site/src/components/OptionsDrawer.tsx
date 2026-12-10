@@ -8,6 +8,7 @@ import TitleSelect from './TitleSelect';
 import { OptionsPanel, OptionsSection } from './SideDrawer';
 import type { Link } from '../lib/navigate';
 import { TRACKS } from '@ttac/shared/tracks';
+import { counted } from '@ttac/shared/numbers';
 
 /** A link to a view: a real address, followed in place. */
 export type LinkTo = (view: View) => Link;
@@ -173,7 +174,7 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
             <span>📥 Download currently selected ratings</span>
           </a>
           <div className="options-export-note">
-            <span>Includes active filters ({downloads.count} players)</span>
+            <span>Includes active filters ({counted(downloads.count, 'player')})</span>
             {view.status !== 'all' && (
               <a href={downloads.everyone} download title="Download full rating database including inactive players">
                 Download all (incl. inactive) &raquo;

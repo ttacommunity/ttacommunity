@@ -1,6 +1,7 @@
 /** The Notifications tab's feeds of every kind: one list of rows, a Twitch streamer's, an RSS feed's and YouTube Live's status, the feeds an endpoint may take by kind, and each one's options. */
 import type { components } from '@ttac/shared/api';
 import * as req from './admin-requests';
+import { counted } from '@ttac/shared/numbers';
 
 type TwitchFeed = Pick<components['schemas']['TwitchFeed'], 'id' | 'login' | 'paused' | 'subscriptions'>;
 type RSSFeed = Pick<components['schemas']['RSSFeed'], 'id' | 'url' | 'title' | 'paused' | 'checked_at' | 'last_item_at' | 'last_error' | 'last_error_at'>;
@@ -51,7 +52,7 @@ export const YOUTUBE_NAME = "Movies' channels";
 /** youtubeStatus says how the YouTube Live feed is doing: paused, or how many channels it watches and their streams live and to come. */
 export function youtubeStatus(f: YouTubeFeed): string {
   if (f.paused) return 'Paused: streams neither checked nor posted';
-  const watching = `Watching ${f.channels} Movies channel${f.channels === 1 ? '' : 's'}`;
+  const watching = `Watching ${counted(f.channels, 'Movies channel')}`;
   const streams = [f.live > 0 ? `${f.live} live` : '', f.waiting > 0 ? `${f.waiting} waiting to start` : ''].filter((p) => p !== '');
   return streams.length === 0 ? watching : `${watching}; ${streams.join(', ')}`;
 }

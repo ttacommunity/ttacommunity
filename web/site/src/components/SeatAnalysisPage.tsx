@@ -6,7 +6,7 @@ import { seatDelta, seatDeltaText, seatSpread, seatTierOptions } from '../lib/an
 import MetricCard, { MetricGrid } from './MetricCard';
 import ScrollTable from './ScrollTable';
 import Waiting from './Waiting';
-import { count } from '@ttac/shared/numbers';
+import { count, counted } from '@ttac/shared/numbers';
 import { useKeptLoad } from './useLoad';
 import Panel from './Panel';
 import Panels from './Panels';
@@ -84,7 +84,7 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
             <Panel
               key={pc}
               id={`seats-${pc}p`}
-              title={`${pc}-Player Matches • ${count(group.total_games)} games`}
+              title={`${pc}-Player Matches • ${counted(group.total_games, 'game')}`}
               aside={<span className="tag">Expected Parity: {parity}% per seat</span>}
             >
               <ScrollTable label="Placement by seat">

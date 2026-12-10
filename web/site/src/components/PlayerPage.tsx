@@ -692,7 +692,7 @@ function PositionSeatStats({
                   <td colSpan={8} className="format-group-cell">
                     <strong>{group.player_count}-Player Tables</strong>
                     <span className="group-meta">
-                      {' '}— {group.total_games} games · {group.total_wins} wins
+                      {' '}— {counted(group.total_games, 'game')} · {counted(group.total_wins, 'win')}
                       {group.total_draws > 0 ? ` · ${counted(group.total_draws, 'draw')}` : ''}
                       {' '}({group.win_rate.toFixed(1)}% win rate) · Avg Culture: {group.avg_culture.toFixed(1)}
                     </span>

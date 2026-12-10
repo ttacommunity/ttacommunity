@@ -15,12 +15,12 @@ import { ladderBoard, podiumBoard } from '../lib/trophyboard';
 import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
-import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, plural, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 import { waitingText } from '../lib/waiting';
-import { count } from '@ttac/shared/numbers';
+import { count, counted, plural } from '@ttac/shared/numbers';
 import Message from './Message';
 import { useFound, useLoad } from './useLoad';
 import PageHeader from '@ttac/shared/PageHeader';
@@ -237,7 +237,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
         }
         facts={[
           { label: 'Active History', value: activeYears(t.seasons) },
-          { label: plural(t.season_name), value: count(t.seasons.length) },
+          { label: plural(t.seasons.length, t.season_name), value: count(t.seasons.length) },
           { label: 'Recorded Database Matches', value: count(games) },
           ...(card.cadence !== null ? [{ label: 'Cadence & Schedule', value: card.cadence, words: true }] : []),
         ]}
@@ -314,10 +314,10 @@ function Champions({
   return (
     <Panel
       id="champions"
-      title={`Champions & ${plural(word)}`}
+      title={`Champions & ${plural(seasons.length, word)}`}
       aside={
         <span className="tag">
-          {count(seasons.length)} {plural(lower)}
+          {counted(seasons.length, lower)}
         </span>
       }
     >
@@ -393,16 +393,16 @@ function Stages({ seasons, seasonWord, stageWord }: { seasons: CatalogueSeason[]
   const s = seasons.find((x) => x.label === label) ?? seasons[seasons.length - 1];
   if (s === undefined) return null;
   return (
-    <Panel id="stages" title={plural(stageWord)} aside={<SeasonPick id="stages-season" seasons={seasons} value={s.label} word={seasonWord} onChange={setLabel} />}>
+    <Panel id="stages" title={plural(s.stages.length, stageWord)} aside={<SeasonPick id="stages-season" seasons={seasons} value={s.label} word={seasonWord} onChange={setLabel} />}>
       <p className="records-intro">
-        {seasonName(s.label, seasonWord)}: {seasonDates(s)} · {count(s.games)} games · {count(s.players)} players
+        {seasonName(s.label, seasonWord)}: {seasonDates(s)} · {counted(s.games, 'game')} · {counted(s.players, 'player')}
         {s.organiser !== null && ` · organised by ${s.organiser}`}
       </p>
       {s.note !== null && <Note>{s.note}</Note>}
       <ScrollTable label="Results">
         <table className="leaderboard-table trophy-table">
           <caption className="records-intro">
-            {plural(stageWord)} of {seasonName(s.label, seasonWord)}
+            {plural(s.stages.length, stageWord)} of {seasonName(s.label, seasonWord)}
           </caption>
           <thead>
             <tr>

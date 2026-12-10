@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sortRows } from '@ttac/shared/sort';
 import { count } from '@ttac/shared/numbers';
 import type { CatalogueGame } from '@ttac/shared/ratings';
-import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, plural, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
+import { catalogueGameRow, catalogueHref, linkedGames, tournamentGameHref, cardName, CGE_COLUMNS, cgeRows, cgeYears, entryRows, hasPodiums, gameStateLabel, gameWhere, outcomeNote, placeLabel, placeNames, podiumCard, seasonName, shownName, spanYears, stageName, seasonDates, activeYears, regulationsBox } from './catalogue-view';
 
 describe('catalogueHref', () => {
   it('links the list, or one tournament', () => {
@@ -59,16 +59,6 @@ describe('seasonName', () => {
     ['a named season of a tournament with editions', 'Grand Prix 2023', 'Edition', 'Grand Prix 2023'],
   ])('names %s', (_name, label, noun, want) => {
     expect(seasonName(label, noun)).toBe(want);
-  });
-});
-
-describe('plural', () => {
-  it.each([
-    ['Season', 'Seasons'],
-    ['Edition', 'Editions'],
-    ['Stage', 'Stages'],
-  ])('names more than one %s as %s', (noun, want) => {
-    expect(plural(noun)).toBe(want);
   });
 });
 

@@ -120,7 +120,7 @@ export function roundShown(round: number, newest: number, toggled: ReadonlySet<n
 
 /** formatLabel describes an edition's format in words, its third-place match only where the knockout has semi-finals. */
 export function formatLabel(f: BlitzFormat): string {
-  const swiss = `${f.swiss_rounds} Swiss round${f.swiss_rounds === 1 ? '' : 's'}`;
+  const swiss = counted(f.swiss_rounds, 'Swiss round');
   if (f.knockout_size === 0) return `${swiss}, no knockout`;
   return `${swiss}, then a top-${f.knockout_size} knockout${hasThirdPlace(f) ? ' with a third-place match' : ''}`;
 }

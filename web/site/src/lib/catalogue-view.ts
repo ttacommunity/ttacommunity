@@ -56,11 +56,6 @@ export function seasonName(label: string, word = 'Season'): string {
   return /^\d/.test(label) && !/^\d{4}\b/.test(label) ? `${word} ${label}` : label;
 }
 
-/** plural names more than one season or stage, in the tournament's word: "Seasons", "Editions". */
-export function plural(word: string): string {
-  return `${word}s`;
-}
-
 /** placeLabel names a podium place as the Hall of Fame's cup honours do. */
 export function placeLabel(place: number): string {
   return ['🥇 Champion', '🥈 Runner-Up', '🥉 3rd Place'][place - 1] ?? `${place}th`;
