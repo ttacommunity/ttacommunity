@@ -23,6 +23,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `discord-roles` | `token` | `api`, `api-dev` | The bot token of the Access sign-in Worker's Discord app (`CLIENT_ID` in `infra/access-oidc/wrangler.jsonc`), with which the api asks Discord what role a person holds in the server `DISCORD_ROLES_SERVER`, and who holds the roles. The bot needs no permission there; its application's Server Members intent is on (its Bot page), or the Admins tab cannot list anyone. The same token is the Worker's secret `DISCORD_TOKEN` |
 | `microsoft-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Microsoft app "TTA Community" (Entra tenant "TTA Community", owned by accounts@ttacommunity.org), whose id is `MICROSOFT_CLIENT_ID` in `api.yaml`. **Expires 2028-10-20**: issue the next one before then |
 | `google-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Google Web client, in the Google Cloud project "TTA Community" (`tta-community`, no organisation, owned by accounts@ttacommunity.org), whose id is `GOOGLE_CLIENT_ID` in `api.yaml`. It does not expire, but **Google deletes a client after 6 months without a sign-in** (restorable for 30 days from the project's deleted credentials) |
+| `cge-signin` | `client-id`, `client-secret` | `api`, `api-dev` | The application CGE registered for us at account.czechgames.com ("TTA Community", one for both sites): its client id and secret, with which players sign in with and connect their CGE accounts. Optional: without it both are off, and the site's CGE sign-in button answers 503 |
 | `email-signin` | `resend-api-key` | `api`, `api-dev` | Resend's API key for the sign-in emails: sending access, restricted to ttacommunity.org |
 | `turnstile-signin` | `secret` | `api`, `api-dev` | The secret of the Turnstile widget "ttacommunity email sign-in", whose sitekey is the site's `PUBLIC_TURNSTILE_SITEKEY` (README) |
 | `ratings-backup` | `password`, `database-url` | `backup`'s `backup` init container | The backup job's login `ratings_backup_job`, a member of `ratings_backup` (reads the backed-up tables, writes nothing) |
@@ -58,6 +59,7 @@ up nightly"). Reissuing is for when that copy is lost.
 | `discord-roles` | **Reissued** from Discord's developer portal (the sign-in Worker's app, Bot page, Reset Token), then the Secret (below), a restart of `api` and `api-dev`, and the Worker's `DISCORD_TOKEN` (`npx wrangler secret put DISCORD_TOKEN` in `infra/access-oidc`). Until the api holds the new token, nobody is let into admin |
 | `microsoft-signin` | **Reissued**: a new client secret on the app (entra.microsoft.com, App registrations, Certificates & secrets), then delete the old one |
 | `google-signin` | **Reissued**: add a new secret to the client (Google Auth Platform, Clients; Google shows it only once, so store it as below before closing), then disable and delete the old one |
+| `cge-signin` | **Reissued by CGE**: ask CGE for a new client secret (at once if it may have leaked; the old one stops working), then the Secret (below) and a restart of `api` and `api-dev` |
 | `email-signin` | **Reissued**: a new key in Resend's dashboard (API Keys: sending access, domain ttacommunity.org), then delete the old one |
 | `turnstile-signin` | **Reissued**: `cf turnstile widgets rotate-secret <sitekey>`, piped straight into the Secret as below |
 | `ttac-api-tunnel`, `ttac-api-dev-tunnel` | **Reissued**: a new tunnel on the Cloudflare account (below, "The tunnels") |
@@ -218,6 +220,19 @@ client's authorised redirect URIs are each api's `/v1/auth/google/callback`:
 read -rsp 'Google client secret: ' secret; echo
 printf %s "$secret" | kubectl -n ttacommunity create secret generic google-signin --from-file=client-secret=/dev/stdin
 unset secret
+```
+
+`cge-signin` is the application CGE registered for us: CGE sends its client
+id and secret. Its redirect URIs are each api's `/v1/auth/cge/callback`. Both
+keys or none; then restart the apis to pick it up:
+
+```sh
+read -rp 'CGE client id: ' id
+read -rsp 'CGE client secret: ' secret; echo
+kubectl -n ttacommunity create secret generic cge-signin \
+  --from-file=client-id=<(printf %s "$id") --from-file=client-secret=<(printf %s "$secret")
+unset id secret
+kubectl -n ttacommunity rollout restart deployment/api deployment/api-dev
 ```
 
 `email-signin` is a Resend API key with sending access only, restricted to
