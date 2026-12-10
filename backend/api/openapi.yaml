@@ -1826,9 +1826,10 @@ paths:
         Opened as a page, not fetched: sends the browser to CGE Account,
         asking for the player's login (profile) and their leave to be put
         into games (games), with a state and a PKCE challenge whose secrets
-        wait in a short-lived cookie for the callback. With add, a signed-in
-        player connects their CGE account to their account. 503 when CGE is
-        not set up here. Never cached.
+        wait in a short-lived cookie for the callback. Without add it signs
+        the player in; with add, a signed-in player connects their CGE
+        account to their account as another way in. 503 when CGE is not set
+        up here. Never cached.
       parameters:
         - name: add
           in: query

@@ -426,8 +426,8 @@ tab (`ChallengesPanel.tsx`).
 
 ### Player sign-in
 
-A player signs in on the site with Discord, Microsoft, Google or an
-emailed link. Discord's scope is `identify`: their id, username and
+A player signs in on the site with Discord, Microsoft, Google, a CGE
+account or an emailed link. Discord's scope is `identify`: their id, username and
 display name, never their email. Each way a player signs in
 is a **login** (`logins`): the provider, its id for them, their names
 there, and the member it is linked to. A login is linked to a member in
@@ -464,7 +464,8 @@ id, and keeps its name, and its email when Google has verified it
 Either email is for writing to the player: it never links a login to a
 member, though it fills a linked member's empty email like an email
 login's address.
-A signed-in player can **connect their CGE account** (`/v1/auth/cge`): the
+A player can sign in with **their CGE account**, or connect it to an
+account they are signed in to (`/v1/auth/cge`): the
 same code flow with state and PKCE at CGE Account, asking for `profile`
 (their login) and `games` (their leave to be put into games). CGE answers
 with the login alone, which is the TTA username, so nothing is typed and

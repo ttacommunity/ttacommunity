@@ -24,6 +24,7 @@ import {
   needsContact,
   showsAdminLink,
   rememberSignedIn,
+  removeQuestion,
   saveOutcome,
   seemsSignedIn,
   signInHref,
@@ -117,7 +118,8 @@ describe('waysIn', () => {
       [true, true],
       { discord: false, email: false, microsoft: true, google: true },
     ],
-    ['a CGE account is not listed, and does not make the way in removable', { ...base, logins: [discord, cge] }, ['Discord: player_one'], [false], { discord: false, email: true, microsoft: true, google: true }],
+    ['Discord and a CGE account, each removable', { ...base, logins: [discord, cge] }, ['Discord: player_one', 'CGE: Player_One'], [true, true], { discord: false, email: true, microsoft: true, google: true }],
+    ['a CGE account alone: the others may be added', byCGE, ['CGE: Player_One'], [false], { discord: true, email: true, microsoft: true, google: true }],
     ['email alone: Discord may be added', byEmail, ['Email: player@example.test'], [false], { discord: true, email: false, microsoft: true, google: true }],
     ['Microsoft, with the email it gave', byMicrosoft, ['Microsoft: Player One (player@example.test)'], [false], { discord: true, email: true, microsoft: false, google: true }],
     ['Microsoft, with no name or email', { ...byMicrosoft, logins: [unnamed] }, ['Microsoft: Microsoft account'], [false], { discord: true, email: true, microsoft: false, google: true }],
@@ -149,6 +151,17 @@ describe('cgeAccount', () => {
   });
 });
 
+describe('removeQuestion', () => {
+  it.each([
+    ['a Discord account', 'discord' as const, 'Discord: player_one', false],
+    ['a CGE account, which CGE goes on trusting us with until removed there', 'cge' as const, 'CGE: Player_One', true],
+  ])('%s', (_name, provider, label, namesCGEProfile) => {
+    const q = removeQuestion(provider, label);
+    expect(q.heading).toBe(`Remove ${label}?`);
+    expect((q.text ?? '').includes('Connected applications')).toBe(namesCGEProfile);
+  });
+});
+
 describe('addWayInHref', () => {
   it.each([
     ['discord' as const, 'https://api.example/v1/auth/discord?add=true'],
@@ -164,6 +177,7 @@ describe('signInHref', () => {
     ['discord' as const, 'https://api.example/v1/auth/discord?return=%2Fblitz%2F'],
     ['microsoft' as const, 'https://api.example/v1/auth/microsoft?return=%2Fblitz%2F'],
     ['google' as const, 'https://api.example/v1/auth/google?return=%2Fblitz%2F'],
+    ['cge' as const, 'https://api.example/v1/auth/cge?return=%2Fblitz%2F'],
   ])('opens the api, which sends the browser to %s and back to the page', (provider, want) => {
     expect(signInHref('https://api.example/', provider, '/blitz/')).toBe(want);
   });
