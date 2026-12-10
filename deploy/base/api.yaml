@@ -189,8 +189,8 @@ spec:
                 secretKeyRef:
                   name: google-signin
                   key: client-secret
-            # CGE accounts: the application registered with CGE, one for both sites. Without the Secret signing in
-            # with and connecting a CGE account are off; with one key alone the api refuses to start.
+            # CGE accounts: the application CGE registered for this site (the dev site has its own). Without the Secret
+            # signing in with and connecting a CGE account are off; with one key alone the api refuses to start.
             - name: CGE_CLIENT_ID
               valueFrom:
                 secretKeyRef:
