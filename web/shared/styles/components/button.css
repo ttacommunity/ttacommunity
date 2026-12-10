@@ -125,6 +125,15 @@
   padding-inline: 0;
 }
 
+/* Beside a field with its label above: level with the field's middle, not the label's. */
+.btn-beside-field {
+  align-self: flex-end;
+}
+
+.btn-compact.btn-beside-field {
+  margin-block-end: calc((var(--control-height) - var(--control-height-compact)) / 2);
+}
+
 /* A button that is words inside a sentence or a table cell: gold and underlined, as a link in text. */
 .btn-text {
   display: inline;

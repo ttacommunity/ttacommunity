@@ -32,9 +32,9 @@ type fakePlayers struct {
 	askedRated bool
 }
 
-func (f *fakePlayers) PlayerSeats(_ context.Context, run int64, name string, unrated bool) (store.PlayerSeatStats, error) {
+func (f *fakePlayers) PlayerSeats(_ context.Context, run int64, name string, rated, unrated bool) (store.PlayerSeatStats, error) {
 	f.calls++
-	f.gotRun, f.asked, f.unrated = run, name, unrated
+	f.gotRun, f.asked, f.askedRated, f.unrated = run, name, rated, unrated
 	return f.seatStats, f.err
 }
 
@@ -548,6 +548,7 @@ func TestPlayerSeats(t *testing.T) {
 	f := &fakePlayers{
 		seatStats: store.PlayerSeatStats{
 			Name:    "Ann",
+			Rated:   true,
 			Unrated: false,
 			Overall: store.PlayerSeatOverview{
 				TotalGames: 10, TotalWins: 5, WinRate: 50.0, AvgCulture: 180.5,
@@ -578,12 +579,28 @@ func TestPlayerSeats(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"strongest_seat":{"delta_win_rate":10,"player_count":2,"seat":1,"win_rate":60}`) {
 		t.Errorf("body missing strongest seat: %s", rec.Body.String())
 	}
+	wantJSON(t, rec.Body.Bytes(), "rated", "true")
+	wantJSON(t, rec.Body.Bytes(), "unrated", "false")
 }
 
-func TestPlayerSeatsAsksForUnratedGamesWhenAsked(t *testing.T) {
-	f := &fakePlayers{}
-	rec, _ := serve(t, f, "/v1/runs/7/players/ann/seats?unrated=true")
-	if rec.Code != http.StatusOK || !f.unrated {
-		t.Errorf("GET seats?unrated=true = %d, store asked unrated %t; want 200, true", rec.Code, f.unrated)
+func TestPlayerSeatsAsksForTheGamesChosen(t *testing.T) {
+	tests := []struct {
+		name, query    string
+		rated, unrated bool
+	}{
+		{name: "rated by default", query: "", rated: true},
+		{name: "rated and unrated", query: "?unrated=true", rated: true, unrated: true},
+		{name: "unrated only", query: "?rated=false&unrated=true", unrated: true},
+		{name: "neither", query: "?rated=false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakePlayers{}
+			rec, _ := serve(t, f, "/v1/runs/7/players/ann/seats"+tt.query)
+			if rec.Code != http.StatusOK || f.askedRated != tt.rated || f.unrated != tt.unrated {
+				t.Errorf("GET seats%s = %d, store asked rated %t, unrated %t; want 200, %t, %t",
+					tt.query, rec.Code, f.askedRated, f.unrated, tt.rated, tt.unrated)
+			}
+		})
 	}
 }

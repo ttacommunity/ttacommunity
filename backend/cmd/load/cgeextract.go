@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,7 +22,8 @@ import (
 
 // loadCGEExtract reads a delivery of CGE's extract from dir (readDelivery's) and, if named, the pairs of CGE's and
 // our games confirmed by hand from pairsFile; loads it, after applying any pending migration, and writes a summary
-// of what changed to w, as JSON with asJSON. Without apply it rolls the load back, so nothing is written.
+// of what changed to w, as JSON with asJSON. Without apply it rolls the load back, so nothing is written, and
+// refuses a database whose schema is behind the code rather than migrate it.
 func loadCGEExtract(w io.Writer, dir, pairsFile string, apply, asJSON bool) error {
 	d, err := readDelivery(dir)
 	if err != nil {
@@ -41,7 +43,11 @@ func loadCGEExtract(w io.Writer, dir, pairsFile string, apply, asJSON bool) erro
 			return cmp.Or(err, fmt.Errorf("%s: %w", pairsFile, fs.ErrNotExist))
 		}
 	}
-	return withRatings(func(ctx context.Context, pool *pgxpool.Pool) error {
+	open := withRatings
+	if !apply {
+		open = withCurrentRatings
+	}
+	return open(func(ctx context.Context, pool *pgxpool.Pool) error {
 		plan, err := store.PlanCGEExtract(ctx, pool, in.Extract, confirmed)
 		if err != nil {
 			return err
@@ -144,4 +150,22 @@ func readOptional(name string, fn func(string, io.Reader) error) (bool, error) {
 		return true, fn(n, r)
 	}
 	return false, nil
+}
+
+// behindForDryRun refuses a dry run on a database whose schema lacks the pending migrations, naming them; it is nil
+// when none is pending.
+func behindForDryRun(pending []int64) error {
+	if len(pending) == 0 {
+		return nil
+	}
+	missing := fmt.Sprintf("%d migrations, %d to %d,", len(pending), pending[0], pending[len(pending)-1])
+	if len(pending) <= 5 {
+		versions := make([]string, len(pending))
+		for i, v := range pending {
+			versions[i] = strconv.FormatInt(v, 10)
+		}
+		missing = "migrations " + strings.Join(versions, ", ")
+	}
+	return fmt.Errorf("the database's schema is behind this code (%s not applied): a dry run changes nothing, "+
+		"so it does not migrate; run `load migrate` first, or the load with -apply", missing)
 }

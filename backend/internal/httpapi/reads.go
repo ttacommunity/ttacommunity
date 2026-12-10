@@ -74,7 +74,7 @@ type PlayerReads interface {
 	PlayerCareer(ctx context.Context, run int64, name string, format int, model string) (string, []store.CareerYear, *store.CareerPeak, error)
 	Versus(ctx context.Context, run int64, name, other string, rated, unrated bool) (string, string, []store.PlayerMatch, error)
 	PlayerMatrix(ctx context.Context, run int64, name string, format int, year *int) (string, []store.MatrixCell, error)
-	PlayerSeats(ctx context.Context, run int64, name string, unrated bool) (store.PlayerSeatStats, error)
+	PlayerSeats(ctx context.Context, run int64, name string, rated, unrated bool) (store.PlayerSeatStats, error)
 }
 
 // YearReads are year.go's reads, and csv.go's for one year.

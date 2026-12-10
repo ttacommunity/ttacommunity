@@ -89,7 +89,7 @@ var commands = []command{
 		}
 		return addAdmin(store.Admin{DiscordID: fs.Arg(0), Name: *name, Role: *role})
 	}},
-	{"cge-extract", "[-pairs <file>] [-apply] [-json] <directory>", "load a delivery of CGE's extract from the directory and sum up what it changes; it writes only with -apply", func(fs *flag.FlagSet, args []string) error {
+	{"cge-extract", "[-pairs <file>] [-apply] [-json] <directory>", "load a delivery of CGE's extract from the directory and sum up what it changes; it writes only with -apply, and without it refuses a database whose schema is behind the code", func(fs *flag.FlagSet, args []string) error {
 		pairs := fs.String("pairs", "", "a CSV (share_code, game_id, reason) of CGE games matched to ours by hand")
 		apply := fs.Bool("apply", false, "write the load (without it, the load is rolled back)")
 		asJSON := fs.Bool("json", false, "write the summary as JSON")
@@ -340,6 +340,21 @@ func withPool(f func(context.Context, *pgxpool.Pool) error) error {
 func withRatings(fn func(context.Context, *pgxpool.Pool) error) error {
 	return withPool(func(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := store.MigrateRatings(ctx, pool); err != nil {
+			return err
+		}
+		return fn(ctx, pool)
+	})
+}
+
+// withCurrentRatings opens the ratings database and runs fn with it, refusing (behindForDryRun) when a migration is
+// pending: it applies none.
+func withCurrentRatings(fn func(context.Context, *pgxpool.Pool) error) error {
+	return withPool(func(ctx context.Context, pool *pgxpool.Pool) error {
+		pending, err := store.PendingRatingsMigrations(ctx, pool)
+		if err != nil {
+			return err
+		}
+		if err := behindForDryRun(pending); err != nil {
 			return err
 		}
 		return fn(ctx, pool)

@@ -152,3 +152,29 @@ func TestReadDeliveryRefusesAFolderWithNoGames(t *testing.T) {
 		t.Errorf("readDelivery of stages alone: err = %v, want one naming the files it needs", err)
 	}
 }
+
+func TestADryRunRefusesASchemaBehindTheCode(t *testing.T) {
+	tests := []struct {
+		name    string
+		pending []int64
+		names   []string
+	}{
+		{name: "up to date", pending: nil},
+		{name: "one behind", pending: []int64{117}, names: []string{"117"}},
+		{name: "two behind", pending: []int64{116, 117}, names: []string{"116", "117"}},
+		{name: "many behind: a count and the range", pending: []int64{1, 2, 3, 4, 5, 6, 117}, names: []string{"7 migrations", "1 to 117"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := behindForDryRun(tt.pending)
+			if (err != nil) != (len(tt.pending) > 0) {
+				t.Fatalf("behindForDryRun(%v) = %v; want a refusal only when migrations are pending", tt.pending, err)
+			}
+			for _, v := range tt.names {
+				if !strings.Contains(err.Error(), v) {
+					t.Errorf("behindForDryRun(%v) = %q; want it to name %s", tt.pending, err, v)
+				}
+			}
+		})
+	}
+}

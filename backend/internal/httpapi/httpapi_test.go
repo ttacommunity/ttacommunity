@@ -125,7 +125,7 @@ func (f *fakeRatings) UpsetPairs(context.Context, int64, int) (time.Time, time.T
 	return time.Time{}, time.Time{}, nil, nil
 }
 
-func (f *fakeRatings) PlayerSeats(context.Context, int64, string, bool) (store.PlayerSeatStats, error) {
+func (f *fakeRatings) PlayerSeats(context.Context, int64, string, bool, bool) (store.PlayerSeatStats, error) {
 	return store.PlayerSeatStats{}, nil
 }
 

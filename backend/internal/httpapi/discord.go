@@ -411,7 +411,7 @@ func (s *server) seatsReply(ctx context.Context, i DiscordInteraction) DiscordRe
 	if refusal != nil {
 		return *refusal
 	}
-	stats, err := s.ratings.PlayerSeats(ctx, run, name, false)
+	stats, err := s.ratings.PlayerSeats(ctx, run, name, true, false)
 	if err != nil {
 		return s.readFailed(ctx, err, name)
 	}

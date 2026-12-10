@@ -44,3 +44,33 @@ func MigrateRatings(ctx context.Context, pool *pgxpool.Pool) error {
 		return nil
 	})
 }
+
+// PendingRatingsMigrations returns the versions of the ratings migrations not yet applied, oldest first, and
+// applies none.
+func PendingRatingsMigrations(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
+	var pending []int64
+	var held bool
+	if err := pool.QueryRow(ctx, "SELECT to_regclass('goose_db_version') IS NOT NULL").Scan(&held); err != nil {
+		return nil, fmt.Errorf("looking for the ratings migrations' table: %w", err)
+	}
+	err := withRatingsMigrations(pool, func(p *goose.Provider) error {
+		// goose's Status makes its table where there is none; a database without one has every migration pending.
+		if !held {
+			for _, m := range p.ListSources() {
+				pending = append(pending, m.Version)
+			}
+			return nil
+		}
+		all, err := p.Status(ctx)
+		if err != nil {
+			return fmt.Errorf("reading the ratings migrations' status: %w", err)
+		}
+		for _, m := range all {
+			if m.State == goose.StatePending {
+				pending = append(pending, m.Source.Version)
+			}
+		}
+		return nil
+	})
+	return pending, err
+}

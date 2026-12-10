@@ -314,16 +314,20 @@ export async function playerMatrix(
   return get<PlayerMatrix>(fetchFn, base, playerPath(run, name, `/matrix?${query}`));
 }
 
-/** Returns a player's seat statistics across formats, for rated games or all games. */
+/** Returns a player's seat statistics across formats, from the games rated and unrated choose. */
 export async function playerSeats(
   base: string,
   run: number,
   name: string,
   unrated: boolean = false,
+  rated: boolean = true,
   fetchFn: typeof fetch = fetch,
 ): Promise<PlayerSeatStats> {
-  const query = unrated ? '?unrated=true' : '';
-  return get<PlayerSeatStats>(fetchFn, base, playerPath(run, name, `/seats${query}`));
+  const query = new URLSearchParams();
+  if (unrated) query.set('unrated', 'true');
+  if (!rated) query.set('rated', 'false');
+  const asked = query.size > 0 ? `?${query}` : '';
+  return get<PlayerSeatStats>(fetchFn, base, playerPath(run, name, `/seats${asked}`));
 }
 
 /** Returns the years a run's ratings cover, newest first, and which have a World Champion. */

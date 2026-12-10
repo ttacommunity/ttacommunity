@@ -198,3 +198,58 @@ func TestEveryRunTableIsPartitionedByRun(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingRatingsMigrationsListsWithoutApplying(t *testing.T) {
+	pool := migrated(t) // rolls its own database back one migration
+	ctx := context.Background()
+	var latest int64
+	err := withRatingsMigrations(pool, func(p *goose.Provider) error {
+		var err error
+		if latest, err = p.GetDBVersion(ctx); err != nil {
+			return err
+		}
+		_, err = p.Down(ctx)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("rolling back the latest migration: %v", err)
+	}
+
+	got, err := PendingRatingsMigrations(ctx, pool)
+	if err != nil {
+		t.Fatalf("PendingRatingsMigrations: %v", err)
+	}
+	if !slices.Equal(got, []int64{latest}) {
+		t.Errorf("PendingRatingsMigrations = %v, want [%d]", got, latest)
+	}
+	var now int64
+	if err := pool.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&now); err != nil {
+		t.Fatalf("reading the schema version: %v", err)
+	}
+	if now != latest-1 {
+		t.Errorf("schema version after PendingRatingsMigrations = %d, want %d (nothing applied)", now, latest-1)
+	}
+
+	if err := MigrateRatings(ctx, pool); err != nil {
+		t.Fatalf("MigrateRatings: %v", err)
+	}
+	if got, err := PendingRatingsMigrations(ctx, pool); err != nil || len(got) != 0 {
+		t.Errorf("PendingRatingsMigrations at the latest = %v, %v; want none", got, err)
+	}
+}
+
+func TestPendingRatingsMigrationsLeavesAnEmptyDatabaseEmpty(t *testing.T) {
+	pool := newDB(t)
+	ctx := context.Background()
+	got, err := PendingRatingsMigrations(ctx, pool)
+	if err != nil || len(got) == 0 || got[0] != 1 {
+		t.Fatalf("PendingRatingsMigrations on an empty database = %v, %v; want every migration, from 1", got, err)
+	}
+	var tables int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'").Scan(&tables); err != nil {
+		t.Fatalf("counting tables: %v", err)
+	}
+	if tables != 0 {
+		t.Errorf("an empty database has %d tables after PendingRatingsMigrations, want 0", tables)
+	}
+}
