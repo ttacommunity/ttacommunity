@@ -128,8 +128,8 @@ function SignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turnstileS
       <ul className="account-ways">
         <li>
           <p className="account-muted account-before">
-            The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start your games
-            for you.
+            The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start games for
+            you for <a href="/pulse/">TTA Pulse</a> and tournaments like <a href="/blitz/">US Open</a>.
           </p>
           <a className="btn-antique" href={signInHref(apiUrl, 'cge', returnTo)}>
             Sign in with a CGE account
