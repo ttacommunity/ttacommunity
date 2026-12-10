@@ -521,7 +521,9 @@ to our database:
 It writes a summary of what the delivery changes (`-json` for the same as
 JSON), naming no player, and writes nothing unless given `-apply`: without
 it, the load runs and is rolled back, so the summary is exactly what
-`-apply` would do. Loading the same delivery again changes nothing:
+`-apply` would do. A dry run never migrates: on a database whose schema is
+behind the code it stops and names the missing migrations (run `load
+migrate` first). Loading the same delivery again changes nothing:
 
 ```bash
 cd backend && set -a && . ../.env && set +a
