@@ -127,10 +127,26 @@ function SignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turnstileS
     <Panel id="account-sign-in" title="Sign in or create an account" size="reading">
       <ul className="account-ways">
         <li>
+          <p className="account-muted account-before">
+            The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start your games
+            for you.
+          </p>
+          <a className="btn-antique" href={signInHref(apiUrl, 'cge', returnTo)}>
+            Sign in with a CGE account
+          </a>
+        </li>
+        <li>
+          <p className="account-muted account-before">
+            Where the TTA community, its events and its tournaments are organised. It lets organisers reach you there about the events you enter.
+          </p>
           <SignerLink signer="discord" href={signInHref(apiUrl, 'discord', returnTo)}>
             {`Sign in with ${PROVIDER_NAMES.discord}`}
           </SignerLink>
-          <p className="account-muted">Needs a Discord account. The TTA community, its events and its tournaments are organised on Discord, so we recommend it.</p>
+        </li>
+        <li>
+          <p className="account-muted account-before">
+            However you sign in, you can connect your CGE account afterwards on this page. <a href="/pulse/">TTA Pulse</a> needs it.
+          </p>
         </li>
         <li>
           <h3 className="account-other-heading">Other sign-in options</h3>
@@ -149,13 +165,9 @@ function SignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turnstileS
                 {`Sign in with ${PROVIDER_NAMES[p]}`}
               </SignerLink>
             ))}
-            <a className="btn-antique" href={signInHref(apiUrl, 'cge', returnTo)}>
-              Sign in with a CGE account
-            </a>
           </div>
           <p className="account-muted">
-            Email needs only an inbox: we send a link each time. Microsoft takes any personal, work or school account, and Google any Google account. A CGE
-            account is the one you play Through the Ages with: it links you to your TTA username at once.
+            Email needs only an inbox: we send a link each time. Microsoft takes any personal, work or school account, and Google any Google account.
           </p>
           {emailOpen && <EmailSignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} back={returnTo} />}
         </li>
@@ -324,8 +336,8 @@ function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked:
         {linked
           ? 'Connect the CGE account you play Through the Ages with, to confirm your TTA username and sign in with it.'
           : 'Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once, with no wait for an admin.'}{' '}
-        You sign in at CGE, which tells us only your username there, and asks whether we may put you into games; we will use that later to start your games
-        for you.
+        You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <a href="/pulse/">TTA Pulse</a> needs
+        that to start your games for you.
       </p>
       <div className="account-row">
         <a className="btn-antique" href={cge.href}>
