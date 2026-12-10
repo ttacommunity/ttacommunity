@@ -78,7 +78,7 @@ export default function PodiumBox({
                   onChange={(text) => setNames(names.map((ns, j) => (j === i ? ns.map((n, m) => (m === k ? text : n)) : ns)))}
                 />
                 {k > 0 && (
-                  <button type="button" className="btn-icon btn-compact" aria-label={`Remove this shared ${label}`} onClick={() => setNames(unsharePlace(names, i, k))}>
+                  <button type="button" className="btn-icon btn-compact btn-beside-field" aria-label={`Remove this shared ${label}`} onClick={() => setNames(unsharePlace(names, i, k))}>
                     ×
                   </button>
                 )}

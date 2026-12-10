@@ -324,6 +324,13 @@ const rows = [
           <button type="button" class="btn-icon btn-compact" aria-label="Copy">📋</button>
         </p>
         <p class="design-row">
+          <label class="design-field">
+            A labelled field
+            <input class="input-antique" type="text" />
+          </label>
+          <button type="button" class="btn-icon btn-compact btn-beside-field" aria-label="Remove this field">×</button>
+        </p>
+        <p class="design-row">
           <span>A toggle, on and off:</span>
           <button type="button" class="btn-antique" aria-pressed="true">Checked</button>
           <button type="button" class="btn-antique" aria-pressed="false">Bug</button>
@@ -654,6 +661,10 @@ const rows = [
     height: 9.5rem;
   }
 
+  .design-field {
+    display: grid;
+    gap: 0.25rem;
+  }
   .design-row {
     display: flex;
     flex-wrap: wrap;
