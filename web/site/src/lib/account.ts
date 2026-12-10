@@ -68,23 +68,39 @@ export function adminHref(adminUrl: string, path: string): string {
 export function signedInAs(me: Me): { heading: string; detail: string } {
   if (me.provider === 'email') return { heading: `Signed in by email as ${me.username}`, detail: '' };
   if (isOpenID(me.provider)) return { heading: `Signed in with ${PROVIDER_NAMES[me.provider]} as ${me.username}`, detail: '' };
+  if (me.provider === 'cge') return { heading: `Signed in with your CGE account as ${me.username}`, detail: '' };
   return { heading: `Signed in with Discord as ${me.display_name || me.username}`, detail: me.display_name === '' ? '' : `Discord username: ${me.username}` };
 }
 
 
-/** WayIn is one way into the account as the page lists it, whether it may be removed (only while another remains), and whether it may be changed (an email address, for a new one). */
-export type WayIn = { provider: Provider; label: string; removable: boolean; changeable: boolean };
+/** SignInWay is a way to sign in on the site: every provider but a CGE account, which is connected to an account instead. */
+export type SignInWay = Exclude<Provider, 'cge'>;
 
-/** waysIn lists the account's ways in, and which kinds may be added. */
-export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<Provider, boolean> } {
-  const removable = me.logins.length > 1;
-  const ways = me.logins.map((l) => {
+/** WayIn is one way into the account as the page lists it, whether it may be removed (only while another remains), and whether it may be changed (an email address, for a new one). */
+export type WayIn = { provider: SignInWay; label: string; removable: boolean; changeable: boolean };
+
+/** waysIn lists the ways the account signs in, and which kinds may be added. A connected CGE account is not one of them (cgeAccount). */
+export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<SignInWay, boolean> } {
+  const logins = me.logins.flatMap((l) => (l.provider === 'cge' ? [] : [{ ...l, provider: l.provider }]));
+  const removable = logins.length > 1;
+  const ways = logins.map((l) => {
     const also = isOpenID(l.provider) ? l.email : l.display_name;
     const name = also === '' || also === l.username ? l.username : `${l.username} (${also})`;
     return { provider: l.provider, label: `${PROVIDER_NAMES[l.provider]}: ${name}`, removable, changeable: l.provider === 'email' };
   });
   const has = (p: Provider) => me.logins.some((l) => l.provider === p);
   return { ways, canAdd: { discord: !has('discord'), email: !has('email'), microsoft: !has('microsoft'), google: !has('google') } };
+}
+
+/** CGEAccount is what the account page shows of the player's CGE account: nothing where CGE is not set up, the way to connect one, or the login of the one connected. */
+export type CGEAccount = { kind: 'off' } | { kind: 'connect'; href: string } | { kind: 'connected'; login: string };
+
+/** cgeAccount reads who is signed in into what the page shows of their CGE account; connecting opens the api, which comes back to the account page. */
+export function cgeAccount(apiUrl: string, me: Me): CGEAccount {
+  const connected = me.logins.find((l) => l.provider === 'cge');
+  if (connected !== undefined) return { kind: 'connected', login: connected.username };
+  if (!me.cge_ready) return { kind: 'off' };
+  return { kind: 'connect', href: `${apiUrl.replace(/\/+$/, '')}/v1/auth/cge?add=true` };
 }
 
 /** SIGNERS are the ways in that sign in through their own site, in the order the page offers them. */
@@ -140,6 +156,7 @@ export type SignInNotice = SaveOutcome;
 /** signInNotice reads the address the browser arrived at: a sign-in that did not finish, a way in added or refused (naming it), an account just deleted, or nothing to say. */
 export function signInNotice(params: URLSearchParams): SignInNotice | null {
   const named = params.get('way');
+  if (named === 'cge') return cgeNotice(params.get('signin'));
   const way = named === 'microsoft' || named === 'google' ? PROVIDER_NAMES[named] : 'Discord';
   switch (params.get('signin')) {
     case 'failed':
@@ -157,6 +174,28 @@ export function signInNotice(params: URLSearchParams): SignInNotice | null {
       };
     case 'has-kind':
       return { kind: 'refused', text: `Your account has a ${way} account already. Remove it first to add another.` };
+  }
+  return null;
+}
+
+/** cgeNotice says how connecting a CGE account ended: connected, or why not. */
+function cgeNotice(outcome: string | null): SignInNotice | null {
+  switch (outcome) {
+    case 'added':
+      return { kind: 'done', text: 'Your CGE account is connected, and your account is linked to its TTA username.' };
+    case 'failed':
+      return { kind: 'refused', text: 'Connecting your CGE account did not finish. Try again.' };
+    case 'taken':
+      return { kind: 'refused', text: 'That CGE account is connected to another account here. Sign in with that account instead, or delete it there and connect it here.' };
+    case 'has-kind':
+      return { kind: 'refused', text: 'Your account has a CGE account connected already. Remove it first to connect another.' };
+    case 'name-linked':
+      return {
+        kind: 'refused',
+        text: "That CGE account's TTA username is linked to another account here. If that is you, sign in with that account and connect your CGE account there.",
+      };
+    case 'other-member':
+      return { kind: 'refused', text: 'Your account is linked to a different TTA username than that CGE account. If the link is wrong, ask an admin to undo it, then connect again.' };
   }
   return null;
 }

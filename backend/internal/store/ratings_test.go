@@ -202,13 +202,16 @@ func TestEveryRunTableIsPartitionedByRun(t *testing.T) {
 func TestPendingRatingsMigrationsListsWithoutApplying(t *testing.T) {
 	pool := migrated(t) // rolls its own database back one migration
 	ctx := context.Background()
-	var latest int64
+	var latest, before int64
 	err := withRatingsMigrations(pool, func(p *goose.Provider) error {
 		var err error
 		if latest, err = p.GetDBVersion(ctx); err != nil {
 			return err
 		}
-		_, err = p.Down(ctx)
+		if _, err = p.Down(ctx); err != nil {
+			return err
+		}
+		before, err = p.GetDBVersion(ctx)
 		return err
 	})
 	if err != nil {
@@ -226,8 +229,8 @@ func TestPendingRatingsMigrationsListsWithoutApplying(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&now); err != nil {
 		t.Fatalf("reading the schema version: %v", err)
 	}
-	if now != latest-1 {
-		t.Errorf("schema version after PendingRatingsMigrations = %d, want %d (nothing applied)", now, latest-1)
+	if now != before || now == latest {
+		t.Errorf("schema version after PendingRatingsMigrations = %d, want %d (nothing applied)", now, before)
 	}
 
 	if err := MigrateRatings(ctx, pool); err != nil {

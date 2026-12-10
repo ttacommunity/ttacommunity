@@ -431,12 +431,15 @@ emailed link. Discord's scope is `identify`: their id, username and
 display name, never their email. Each way a player signs in
 is a **login** (`logins`): the provider, its id for them, their names
 there, and the member it is linked to. A login is linked to a member in
-one of two ways:
+one of three ways:
 
 - **By the recorded Discord name**: at sign-in, a login not yet linked is
   linked to the one member whose recorded Discord name is its username
   (ignoring case and a leading @), unless that member is banned or already
   has a Discord login
+- **By their CGE account**: a signed-in player connects the CGE account
+  they play with (below), and is linked at once to the member its login
+  names, added when there is none
 - **By approval**: otherwise the player asks to be linked to their TTA
   username (`link_requests`), and an admin or organiser approves it
   (linking the member that name names, or adding one) or refuses it with a
@@ -461,6 +464,14 @@ id, and keeps its name, and its email when Google has verified it
 Either email is for writing to the player: it never links a login to a
 member, though it fills a linked member's empty email like an email
 login's address.
+A signed-in player can **connect their CGE account** (`/v1/auth/cge`): the
+same code flow with state and PKCE at CGE Account, asking for `profile`
+(their login) and `games` (their leave to be put into games). CGE answers
+with the login alone, which is the TTA username, so nothing is typed and
+nobody approves it. The login is kept as a login of provider `cge`; CGE's
+tokens are dropped once it is read. It is refused when that member is
+another account's, or the account is another member's. Where no CGE
+application is configured, the page offers nothing.
 A player can also sign in with **a link emailed to them** (`email_links`),
 sent through Resend once a Turnstile check shows a person asked. The link
 opens a site page that posts its token to the api only when the player

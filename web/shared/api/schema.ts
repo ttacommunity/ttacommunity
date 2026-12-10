@@ -1296,6 +1296,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/cge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start connecting a CGE account
+         * @description Opened as a page, not fetched: sends the browser to CGE Account,
+         *     asking for the player's login (profile) and their leave to be put
+         *     into games (games), with a state and a PKCE challenge whose secrets
+         *     wait in a short-lived cookie for the callback. With add, a signed-in
+         *     player connects their CGE account to their account. 503 when CGE is
+         *     not set up here. Never cached.
+         */
+        get: operations["startCGESignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/cge/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where CGE Account sends the player back
+         * @description Checks the state against the cookie, exchanges the code with its
+         *     verifier, and asks CGE for the player's login; CGE's tokens are
+         *     then dropped, never kept. The login is recorded by itself, which
+         *     CGE vouches for, and links the account to the member of that name
+         *     at once, adding the member when there is none. The browser goes
+         *     back to the site with the same signin outcomes as Discord: ok,
+         *     first, failed, and when adding, added, taken, has-kind (another CGE
+         *     account already), name-linked (that member is another account's),
+         *     other-member (the account is another member's) or failed, with
+         *     way=cge.
+         */
+        get: operations["finishCGESignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/email": {
         parameters: {
             query?: never;
@@ -6513,10 +6567,10 @@ export interface components {
          */
         RequestStatus: "pending" | "approved" | "refused";
         /**
-         * @description How an account was linked to its member
+         * @description How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
          * @enum {string}
          */
-        LinkedHow: "match" | "approved";
+        LinkedHow: "match" | "approved" | "cge";
         /** @description The tournament title the run derived for the player, if any */
         Title: {
             code: components["schemas"]["TitleCode"];
@@ -7821,6 +7875,8 @@ export interface components {
             display_name: string;
             /** @description Number of visible Movies uploaded since the player last visited Movies */
             unseen_movies?: number;
+            /** @description Whether a CGE account can be connected here; false where CGE is not set up */
+            cge_ready: boolean;
             member: components["schemas"]["MyMember"] | null;
             request: components["schemas"]["MyLinkRequest"] | null;
             admin_role: components["schemas"]["Role"] | null;
@@ -7829,11 +7885,11 @@ export interface components {
          * @description Where a player signs in
          * @enum {string}
          */
-        LoginProvider: "discord" | "email" | "microsoft" | "google";
+        LoginProvider: "discord" | "email" | "microsoft" | "google" | "cge";
         /** @description A way into the signed-in player's account */
         MyLogin: {
             provider: components["schemas"]["LoginProvider"];
-            /** @description The Discord username, the email address, or the Microsoft or Google account's name ("Microsoft account" or "Google account" when it has none) */
+            /** @description The Discord username, the email address, the Microsoft or Google account's name, or the CGE login ("Microsoft account" or "Google account" when it has none) */
             username: string;
             /** @description Empty when they have none */
             display_name: string;
@@ -7916,7 +7972,7 @@ export interface components {
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
             provider: components["schemas"]["LoginProvider"];
-            /** @description Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, or the email address */
+            /** @description Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or the CGE login in lower case */
             id: string;
             username: string;
             /** @description Empty when they have none */
@@ -8106,7 +8162,7 @@ export interface components {
         /** @description A way into an account */
         AdminAccountLogin: {
             provider: components["schemas"]["LoginProvider"];
-            /** @description The Discord username, the email address, or the Microsoft or Google account's name */
+            /** @description The Discord username, the email address, the Microsoft or Google account's name, or the CGE login */
             username: string;
             display_name: string;
             /** @description The address we may write to through this way in, the email login's or the one Microsoft or Google vouches for; empty when none */
@@ -10336,6 +10392,57 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Back to the site, signed in or not */
+            302: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["NotSetUp"];
+        };
+    };
+    startCGESignIn: {
+        parameters: {
+            query?: {
+                /** @description Connect the CGE account to the signed-in player's account, rather than sign in */
+                add?: boolean;
+                /** @description The site path, with any query, to come back to, such as /ratings/player/?name=ann; anything else comes back to /account/ */
+                return?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To CGE Account */
+            302: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: components["responses"]["NotSetUp"];
+        };
+    };
+    finishCGESignIn: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to the site, connected or not */
             302: {
                 headers: {
                     Location: components["headers"]["Location"];
@@ -15164,7 +15271,7 @@ export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
 export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["pending", "approved", "refused"];
-export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved"];
+export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved", "cge"];
 export const calibrationRowModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CalibrationRow"]["mode"]> = ["standard", "walk_forward"];
 export const percentileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PercentileStatus"]> = ["active", "all", "inactive"];
 export const ratingBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingBasis"]> = ["c_rating", "rating"];
@@ -15172,7 +15279,7 @@ export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<co
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
-export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google"];
+export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "pending"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];

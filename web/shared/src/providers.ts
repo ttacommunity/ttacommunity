@@ -1,11 +1,11 @@
 /** The ways into a player's account, as the site and admin name them. */
 import type { components } from '../api/schema';
 
-/** Provider is a way in: Discord, an emailed link, Microsoft or Google. */
+/** Provider is a way in: Discord, an emailed link, Microsoft, Google or a CGE account. */
 export type Provider = components['schemas']['Me']['provider'];
 
 /** PROVIDER_NAMES names each way in as the pages show it; a new provider in the api's types will not compile until it is named here. */
-export const PROVIDER_NAMES: Record<Provider, string> = { discord: 'Discord', email: 'Email', microsoft: 'Microsoft', google: 'Google' };
+export const PROVIDER_NAMES: Record<Provider, string> = { discord: 'Discord', email: 'Email', microsoft: 'Microsoft', google: 'Google', cge: 'CGE' };
 
 /** isOpenID says whether a way in is Microsoft or Google, whose login carries the account's own name and an email. */
 export function isOpenID(p: Provider): p is 'microsoft' | 'google' {

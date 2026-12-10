@@ -88,6 +88,9 @@ var ErrAlreadyLinked = errors.New("the account is linked to a member already")
 // ErrNameLinked means the member a TTA username names is linked to another account already.
 var ErrNameLinked = errors.New("that TTA username is linked to another account already")
 
+// ErrLinkedToOther means the account is linked to a member other than the one its CGE login names.
+var ErrLinkedToOther = errors.New("the account is linked to another member")
+
 // ErrBadLinkName means a TTA username asked for is empty or over 100 characters.
 var ErrBadLinkName = errors.New("a TTA username has 1 to 100 characters")
 
@@ -138,8 +141,8 @@ func (s *PlayerStore) CheckLimits(ctx context.Context) error {
 
 // SignIn records id's sign-in at now: a new login with an account of its own, or a known one with its names brought
 // up to date, and reports whether the login is new. An account not linked yet, and not unlinked by an admin, is
-// linked to the one member whose recorded Discord name or email matches the sign-in, when no other account is
-// linked to that member. It then starts a session whose token hashes to tokenHash.
+// linked to the one member whose recorded Discord name or email matches the sign-in, or to the member a CGE login
+// names (added when there is none), when no other account is linked to that member. It then starts a session whose token hashes to tokenHash.
 func (s *PlayerStore) SignIn(ctx context.Context, id Identity, tokenHash []byte, now time.Time) (bool, error) {
 	var first bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -165,7 +168,7 @@ func signIn(ctx context.Context, tx pgx.Tx, id Identity, tokenHash []byte, now t
 	if err := startSession(ctx, tx, login, tokenHash, now); err != nil {
 		return false, err
 	}
-	return first, autoLink(ctx, tx, account, id, tokenHash, now)
+	return first, autoLink(ctx, tx, account, id, tokenHash, false, now)
 }
 
 // contactEmail is the Microsoft or Google email id vouches for, trimmed and lower-cased, or "" for none or one that is
@@ -192,12 +195,22 @@ func startSession(ctx context.Context, tx pgx.Tx, login int64, tokenHash []byte,
 	return nil
 }
 
-// autoLink links account at now by id's Discord name or email address, as SignIn describes, and fills its member's
-// missing Discord name and email from its logins, linked now or before. session hashes the token of a session the
-// account has started, by which the player login's functions find the account.
-func autoLink(ctx context.Context, tx pgx.Tx, account int64, id Identity, session []byte, now time.Time) error {
+// autoLink links account at now by id's Discord name, email address or CGE login, as SignIn describes, and fills its
+// member's missing Discord name and email from its logins, linked now or before. session hashes the token of a
+// session the account has started, by which the player login's functions find the account. asked is whether the
+// player is adding id to their account: a CGE login that cannot link it is then ErrNameLinked or ErrLinkedToOther.
+func autoLink(ctx context.Context, tx pgx.Tx, account int64, id Identity, session []byte, asked bool, now time.Time) error {
 	linked := false
 	switch id.Provider {
+	case "cge":
+		var how string
+		if err := tx.QueryRow(ctx, "SELECT link_own_by_cge($1, $2, $3)", session, asked, now).Scan(&how); err != nil {
+			return fmt.Errorf("linking a sign-in by CGE login: %w", err)
+		}
+		if err := cgeLinkRefusal(how); asked && err != nil {
+			return err
+		}
+		linked = how == "linked"
 	case "discord":
 		tag, err := tx.Exec(ctx, `
 			UPDATE accounts a SET member_id = m.member_id, linked_how = 'match', linked_at = $3
@@ -321,8 +334,9 @@ func addLogin(ctx context.Context, tx pgx.Tx, account int64, id Identity, now ti
 	return login, nil
 }
 
-// AddLogin adds the Discord, Microsoft or Google account id, at now, to the account whose session hashes to
-// tokenHash. It returns ErrNoSession, ErrLoginTaken or ErrHasLoginOfKind.
+// AddLogin adds the Discord, Microsoft, Google or CGE account id, at now, to the account whose session hashes to
+// tokenHash. A CGE account links the account to the member its login names, even one an admin unlinked. It returns
+// ErrNoSession, ErrLoginTaken, ErrHasLoginOfKind, or for a CGE account ErrNameLinked or ErrLinkedToOther.
 func (s *PlayerStore) AddLogin(ctx context.Context, tokenHash []byte, id Identity, now time.Time) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var account int64
@@ -341,7 +355,7 @@ func (s *PlayerStore) AddLogin(ctx context.Context, tokenHash []byte, id Identit
 		if _, err := tx.Exec(ctx, "SELECT audit_own_login_added($1, $2, $3)", tokenHash, id.Provider, now); err != nil {
 			return fmt.Errorf("auditing a way in added: %w", err)
 		}
-		return autoLink(ctx, tx, account, id, tokenHash, now)
+		return autoLink(ctx, tx, account, id, tokenHash, true, now)
 	})
 }
 
@@ -547,6 +561,17 @@ func moveAccountDetails(ctx context.Context, c conn, account int64) error {
 	}
 	if _, err := c.Exec(ctx, "UPDATE accounts SET country_code = NULL, zone = NULL WHERE account_id = $1 AND member_id IS NOT NULL", account); err != nil {
 		return fmt.Errorf("clearing a linked account's details: %w", err)
+	}
+	return nil
+}
+
+// cgeLinkRefusal turns link_own_by_cge's answer into the error a player connecting a CGE account gets, or nil.
+func cgeLinkRefusal(how string) error {
+	switch how {
+	case "name-linked":
+		return ErrNameLinked
+	case "other-member":
+		return ErrLinkedToOther
 	}
 	return nil
 }

@@ -1,0 +1,122 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+// cgeID is an invented CGE account whose login is login.
+func cgeID(login string) Identity {
+	return Identity{Provider: "cge", Subject: strings.ToLower(login), Username: login}
+}
+
+func TestConnectingACGEAccountLinksTheMemberItsLoginNames(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// member is a member already there; player a ratings player with a CGE account of that spelling.
+		member, player string
+		login, want    string
+	}{
+		{"a member of that name, in another case", "Ann", "", "ANN", "Ann"},
+		{"no member, but a CGE account we hold: a member in its spelling", "", "Bob", "bob", "Bob"},
+		{"nobody we know: a member as CGE spells them", "", "", "Newcomer", "Newcomer"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, a, p, b := playersFixture(t)
+			ctx := context.Background()
+			if tt.member != "" {
+				addMembers(t, pool, member{Name: b.n(tt.member)})
+			}
+			if tt.player != "" {
+				ensurePlayers(t, pool, b.n(tt.player))
+				addAccounts(t, pool, cgeAccount{CGEUser: int64(b.num(1)), Player: b.n(tt.player)})
+			}
+			d := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			if err := p.AddLogin(ctx, tokenHash(b.n("token")), cgeID(b.n(tt.login)), signInAt); err != nil {
+				t.Fatalf("AddLogin: %v", err)
+			}
+			got, err := p.Session(ctx, tokenHash(b.n("token")), signInAt)
+			if err != nil || got.Member == nil || got.Member.Name != b.n(tt.want) {
+				t.Fatalf("the account after connecting = %+v, %v; want member %s", got.Member, err, tt.want)
+			}
+			if rows := accountsOf(t, a, d.ID); len(rows) != 1 || rows[0].LinkedHow != "cge" {
+				t.Errorf("accounts = %+v, want one linked by cge", rows)
+			}
+		})
+	}
+}
+
+func TestConnectingACGEAccountIsRefused(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// holder is the member another account is linked to; mine the member this account is linked to.
+		holder, mine string
+		want         error
+	}{
+		{"its member is another account's", "ann", "", ErrNameLinked},
+		{"the account is another member's", "", "bob", ErrLinkedToOther},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, _, p, b := playersFixture(t)
+			ctx := context.Background()
+			addMembers(t, pool, member{Name: b.n("ann")}, member{Name: b.n("bob")})
+			me := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			other := signedIn(t, p, discordID(b.id("100000000000000002"), b.n("player_two"), ""), b.n("other"))
+			for account, name := range map[int64]string{other.ID: tt.holder, me.ID: tt.mine} {
+				if name != "" {
+					exec(t, pool, "linking an account", `
+						UPDATE accounts SET member_id = (SELECT member_id FROM members WHERE tta_name = $2), linked_how = 'approved', linked_at = $3
+						WHERE account_id = $1`, account, b.n(name), signInAt)
+				}
+			}
+			if err := p.AddLogin(ctx, tokenHash(b.n("token")), cgeID(b.n("ann")), signInAt); !errors.Is(err, tt.want) {
+				t.Errorf("AddLogin = %v, want %v", err, tt.want)
+			}
+			got, err := p.Session(ctx, tokenHash(b.n("token")), signInAt)
+			if err != nil || b.plain(loginNames(got)) != "discord:player_one" {
+				t.Errorf("ways in after a refusal = %q, %v; want Discord alone", loginNames(got), err)
+			}
+		})
+	}
+}
+
+func TestConnectingACGEAccountOverridesAnUnlinkAndEndsAPendingRequest(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	me := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+	exec(t, pool, "unlinking as an admin does", "UPDATE accounts SET auto_link = false WHERE account_id = $1", me.ID)
+	if err := p.RequestLink(ctx, me.ID, b.n("typed"), signInAt); err != nil {
+		t.Fatalf("RequestLink: %v", err)
+	}
+	if err := p.AddLogin(ctx, tokenHash(b.n("token")), cgeID(b.n("Ann")), signInAt); err != nil {
+		t.Fatalf("AddLogin: %v", err)
+	}
+	got, err := p.Session(ctx, tokenHash(b.n("token")), signInAt)
+	if err != nil || got.Member == nil || got.Member.Name != b.n("Ann") {
+		t.Errorf("the account = %+v, %v; want member Ann", got.Member, err)
+	}
+	if rows := accountsOf(t, a, me.ID); len(rows) != 1 || rows[0].Request != nil {
+		t.Errorf("accounts = %+v, want no request waiting", rows)
+	}
+}
+
+func TestSigningInWithCGELeavesAnAccountAnAdminUnlinked(t *testing.T) {
+	pool, _, p, b := playersFixture(t)
+	first := signedIn(t, p, cgeID(b.n("Ann")), b.n("token"))
+	if first.Member == nil || first.Member.Name != b.n("Ann") {
+		t.Fatalf("a first sign-in with CGE = %+v, want member Ann", first.Member)
+	}
+	exec(t, pool, "unlinking as an admin does",
+		"UPDATE accounts SET member_id = NULL, linked_how = NULL, linked_at = NULL, auto_link = false WHERE account_id = $1", first.ID)
+	if again := signedIn(t, p, cgeID(b.n("Ann")), b.n("later")); again.Member != nil {
+		t.Errorf("signing in again = member %+v, want none: an admin unlinked it", again.Member)
+	}
+}

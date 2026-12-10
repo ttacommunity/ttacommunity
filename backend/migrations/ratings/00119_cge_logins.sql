@@ -1,0 +1,77 @@
+-- A CGE account as a way in: a login keyed by the player's CGE login, which CGE vouches for. It links the account
+-- to the member of that name at once, adding the member when there is none.
+-- +goose Up
+ALTER TABLE logins
+    DROP CONSTRAINT logins_provider_check,
+    ADD CONSTRAINT logins_provider_check CHECK (provider IN ('discord', 'email', 'microsoft', 'google', 'cge')),
+    ADD CONSTRAINT logins_cge_check CHECK (provider <> 'cge' OR (subject = lower(username) AND char_length(username) <= 100));
+ALTER TABLE accounts
+    DROP CONSTRAINT accounts_linked_how_check,
+    ADD CONSTRAINT accounts_linked_how_check CHECK (linked_how IN ('match', 'approved', 'cge'));
+
+-- link_own_by_cge links the account of a session to the member its CGE login names, and says how that went:
+-- 'linked' (now, or to that member before), 'other-member' (the account is another member's), 'name-linked'
+-- (the member is another account's), 'unlinked' (an admin unlinked the account, and the player did not ask),
+-- or 'none' (no session, or no CGE login). asked is whether the player connected the CGE account just now.
+-- +goose StatementBegin
+CREATE FUNCTION link_own_by_cge(session bytea, asked boolean, at timestamptz) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    acc bigint;
+    held bigint;
+    auto boolean;
+    cge_login text;
+    mem bigint;
+BEGIN
+    SELECT a.account_id, a.member_id, a.auto_link, c.username INTO acc, held, auto, cge_login
+    FROM player_sessions s JOIN logins l USING (login_id) JOIN accounts a USING (account_id)
+    JOIN logins c ON c.account_id = a.account_id AND c.provider = 'cge'
+    WHERE s.token_hash = session AND s.expires_at > at
+    FOR UPDATE OF a;
+    IF NOT FOUND THEN
+        RETURN 'none';
+    END IF;
+    mem := named_member(cge_login);
+    IF held IS NOT NULL THEN
+        RETURN CASE WHEN held = mem THEN 'linked' ELSE 'other-member' END;
+    END IF;
+    IF NOT (asked OR auto) THEN
+        RETURN 'unlinked';
+    END IF;
+    IF mem IS NULL THEN
+        INSERT INTO members (tta_name, cge_user, player_id)
+        SELECT coalesce(a.name, p.name, cge_login), a.cge_user, p.player_id
+        FROM (SELECT 1) x
+        LEFT JOIN LATERAL (SELECT player_id, name FROM players WHERE lower(name) = lower(cge_login) ORDER BY player_id LIMIT 1) p ON true
+        LEFT JOIN LATERAL (SELECT cge_user, name FROM player_accounts WHERE lower(name) = lower(cge_login) AND NOT deleted
+                           ORDER BY cge_user LIMIT 1) a ON true
+        RETURNING member_id INTO mem;
+    ELSIF EXISTS (SELECT FROM accounts o WHERE o.member_id = mem) THEN
+        RETURN 'name-linked';
+    END IF;
+    UPDATE accounts SET member_id = mem, linked_how = 'cge', linked_at = at, auto_link = true WHERE account_id = acc;
+    UPDATE link_requests SET status = 'approved', decided_at = at WHERE account_id = acc AND status = 'pending';
+    INSERT INTO admin_audit (at, discord_id, action, target, detail)
+    VALUES (at, '', 'account.link.cge', acc::text, jsonb_build_object('member', mem));
+    RETURN 'linked';
+END
+$$;
+-- +goose StatementEnd
+
+REVOKE ALL ON FUNCTION link_own_by_cge(bytea, boolean, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION link_own_by_cge(bytea, boolean, timestamptz) TO ratings_player;
+
+-- +goose Down
+DROP FUNCTION link_own_by_cge(bytea, boolean, timestamptz);
+UPDATE accounts SET linked_how = 'approved' WHERE linked_how = 'cge';
+DELETE FROM logins WHERE provider = 'cge';
+DELETE FROM accounts a WHERE NOT EXISTS (SELECT FROM logins l WHERE l.account_id = a.account_id);
+ALTER TABLE accounts
+    DROP CONSTRAINT accounts_linked_how_check,
+    ADD CONSTRAINT accounts_linked_how_check CHECK (linked_how IN ('match', 'approved'));
+ALTER TABLE logins
+    DROP CONSTRAINT logins_cge_check,
+    DROP CONSTRAINT logins_provider_check,
+    ADD CONSTRAINT logins_provider_check CHECK (provider IN ('discord', 'email', 'microsoft', 'google'));
