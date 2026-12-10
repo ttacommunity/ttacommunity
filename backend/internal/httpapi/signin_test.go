@@ -40,8 +40,9 @@ type fakeSignIns struct {
 	// microsoftOff and googleOff turn their sign-in off; nonce is the one the last authorize URL carried.
 	microsoftOff, googleOff bool
 	nonce                   string
-	// cgeOff turns connecting a CGE account off.
-	cgeOff bool
+	// cgeOff turns connecting a CGE account off; cgeAsked counts the codes CGE was asked to exchange.
+	cgeOff   bool
+	cgeAsked int
 	// kept is what KeptData answers for any live session.
 	kept store.KeptData
 	// pending is the session's pending sign-up for us_open 2026, nil for none; signUpErr what signing up and

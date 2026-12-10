@@ -158,6 +158,7 @@ export type SignInNotice = SaveOutcome;
 /** signInNotice reads the address the browser arrived at: a sign-in that did not finish, a way in added or refused (naming it), an account just deleted, or nothing to say. */
 export function signInNotice(params: URLSearchParams): SignInNotice | null {
   const named = params.get('way');
+  if (params.get('signin') === 'busy') return { kind: 'refused', text: 'Too many sign-ins just now. Wait a minute, then try again.' };
   if (named === 'cge') return cgeNotice(params.get('signin'));
   const way = named === 'microsoft' || named === 'google' ? PROVIDER_NAMES[named] : 'Discord';
   switch (params.get('signin')) {

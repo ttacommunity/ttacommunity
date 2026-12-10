@@ -130,7 +130,7 @@ func signInGate(next http.Handler, signIns SignIns, now func() time.Time, log *s
 			writeError(w, http.StatusServiceUnavailable, "player sign-in is not set up here")
 			return
 		}
-		ctx := r.Context()
+		ctx := withVisitor(r.Context(), r)
 		if c, err := r.Cookie(flowCookie); err == nil {
 			ctx = context.WithValue(ctx, flowKey{}, c.Value)
 		}
@@ -376,7 +376,8 @@ func readFlow(ctx context.Context) (state, verifier, back string, add, ok bool) 
 
 // finishFlow finishes a sign-in with provider whose flow cookie is on path: it checks the state the provider sent
 // back against the cookie, asks who for the identity behind the code, and signs them in, or adds the identity to the
-// signed-in account. Anything wrong leaves the player signed out, back on the site.
+// signed-in account. Anything wrong leaves the player signed out, back on the site; a visitor, or everyone at CGE,
+// past the minute's limit of exchanges is sent back with signin=busy before the provider is asked.
 func (s *server) finishFlow(ctx context.Context, provider, path string, code, state, declined *string,
 	who func(code, verifier string) (store.Identity, error)) redirect {
 	wantState, verifier, back, add, ok := readFlow(ctx)
@@ -393,6 +394,10 @@ func (s *server) finishFlow(ctx context.Context, provider, path string, code, st
 	if !ok || declined != nil || code == nil || state == nil || subtle.ConstantTimeCompare([]byte(*state), []byte(wantState)) != 1 {
 		s.log.Info("sign-in refused: declined, or no matching state", "provider", provider)
 		return outcome("failed")
+	}
+	if !s.exchanges.allow(visitorFrom(ctx), s.now()) || (provider == "cge" && !s.cgeExchanges.allow("", s.now())) {
+		s.log.Info("sign-in refused: too many code exchanges this minute", "provider", provider)
+		return outcome("busy")
 	}
 	id, err := who(*code, verifier)
 	if err != nil {

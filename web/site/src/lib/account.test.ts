@@ -201,6 +201,8 @@ describe('signInNotice', () => {
     ['a sign-in that finished', '?signin=ok', null],
     ['nothing to say', '', null],
     ['one that did not', '?signin=failed', 'refused'],
+    ['too many sign-ins this minute', '?signin=busy', 'refused'],
+    ['too many while connecting a CGE account', '?signin=busy&way=cge', 'refused'],
     ['an account just deleted', '?signin=deleted', 'done'],
     ['Discord added', '?signin=added', 'done'],
     ['an email added', '?signin=email-added', 'done'],
