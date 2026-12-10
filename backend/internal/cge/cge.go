@@ -34,6 +34,17 @@ func (c Config) String() string {
 	return fmt.Sprintf("cge.Config{ClientID: %s, RedirectURL: %s}", c.ClientID, c.RedirectURL)
 }
 
+// base is CGE Account's address for c: CGE's own when URL is empty, else a stub's on 127.0.0.1. Any other is refused.
+func (c Config) base() (string, error) {
+	if c.URL == "" || c.URL == accountURL {
+		return accountURL, nil
+	}
+	if !strings.HasPrefix(c.URL, "http://127.0.0.1:") {
+		return "", errors.New("cge: its URL must be CGE Account's, or a stub on 127.0.0.1")
+	}
+	return c.URL, nil
+}
+
 // Client starts connecting a CGE account and finishes it.
 type Client struct {
 	oauth oauth2.Config
@@ -50,11 +61,9 @@ func New(cfg Config, hc *http.Client) (*Client, error) {
 	if !strings.HasPrefix(cfg.RedirectURL, "https://") && !strings.HasPrefix(cfg.RedirectURL, "http://127.0.0.1:") {
 		return nil, errors.New("cge: the redirect URL must be https, or http on 127.0.0.1")
 	}
-	if cfg.URL == "" {
-		cfg.URL = accountURL
-	}
-	if cfg.URL != accountURL && !strings.HasPrefix(cfg.URL, "http://127.0.0.1:") {
-		return nil, errors.New("cge: its URL must be CGE Account's, or a stub on 127.0.0.1")
+	base, err := cfg.base()
+	if err != nil {
+		return nil, err
 	}
 	return &Client{
 		oauth: oauth2.Config{
@@ -63,12 +72,12 @@ func New(cfg Config, hc *http.Client) (*Client, error) {
 			RedirectURL:  cfg.RedirectURL,
 			Scopes:       []string{"profile", "games"},
 			Endpoint: oauth2.Endpoint{
-				AuthURL:   cfg.URL + "/oauth/authorize",
-				TokenURL:  cfg.URL + "/oauth/token",
+				AuthURL:   base + "/oauth/authorize",
+				TokenURL:  base + "/oauth/token",
 				AuthStyle: oauth2.AuthStyleInHeader,
 			},
 		},
-		api:  cfg.URL + "/api/v1",
+		api:  base + "/api/v1",
 		http: hc,
 	}, nil
 }
