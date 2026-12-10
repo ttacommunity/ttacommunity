@@ -530,13 +530,28 @@ cd backend && set -a && . ../.env && set +a
 go run ./cmd/load cge-extract [-pairs <file>] [-apply] [-json] ../../ttac-ratings-data/cge/extract/2026-11-03
 ```
 
+**What CGE's API holds: a preview.** `load cge-api` reads the tournaments
+shared with our application from CGE's API (`CGE_CLIENT_ID` and
+`CGE_CLIENT_SECRET` of an application allowed `tournaments:read`), those
+changed since a day or time, and sums up what a load would meet: the
+tournaments, stages and games, the players and games the database does not
+hold, and the requests it took. It writes nothing. It asks one request a
+second, half of what CGE allows; `-names` lists the tournaments and logins
+it counts:
+
+```bash
+cd backend && set -a && . ../.env && set +a
+go run ./cmd/load cge-api [-since 2026-11-03] [-names]
+```
+
 **Any other change: a script in the data repository.** A correction, a fact
 the organisers recorded, a list from another site: each is a one-off script,
 kept in the data repository with its inputs (`corrections/<date>-<what>/`),
 in SQL or standard-library Python. It runs against a database restored from
 the baseline, and a new baseline is exported from the result; both are
 reviewed there, not built into the load job. The load job reads only CGE's
-extract (`cge-extract`) and a baseline (`restore`):
+data (its extract, `cge-extract`, and its API, `cge-api`) and a baseline
+(`restore`):
 
 ```bash
 scripts/ratings-db.sh --native ../ttac-ratings-data/baseline   # an empty database, restored
