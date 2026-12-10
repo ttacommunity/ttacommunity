@@ -73,23 +73,25 @@ export function signedInAs(me: Me): { heading: string; detail: string } {
 }
 
 
-/** SignInWay is a way to sign in on the site: every provider but a CGE account, which is connected to an account instead. */
-export type SignInWay = Exclude<Provider, 'cge'>;
-
 /** WayIn is one way into the account as the page lists it, whether it may be removed (only while another remains), and whether it may be changed (an email address, for a new one). */
-export type WayIn = { provider: SignInWay; label: string; removable: boolean; changeable: boolean };
+export type WayIn = { provider: Provider; label: string; removable: boolean; changeable: boolean };
 
-/** waysIn lists the ways the account signs in, and which kinds may be added. A connected CGE account is not one of them (cgeAccount). */
-export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<SignInWay, boolean> } {
-  const logins = me.logins.flatMap((l) => (l.provider === 'cge' ? [] : [{ ...l, provider: l.provider }]));
-  const removable = logins.length > 1;
-  const ways = logins.map((l) => {
+/** waysIn lists the account's ways in, and which kinds may be added beside them; a CGE account is added by connecting it (cgeAccount). */
+export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<Exclude<Provider, 'cge'>, boolean> } {
+  const removable = me.logins.length > 1;
+  const ways = me.logins.map((l) => {
     const also = isOpenID(l.provider) ? l.email : l.display_name;
     const name = also === '' || also === l.username ? l.username : `${l.username} (${also})`;
     return { provider: l.provider, label: `${PROVIDER_NAMES[l.provider]}: ${name}`, removable, changeable: l.provider === 'email' };
   });
   const has = (p: Provider) => me.logins.some((l) => l.provider === p);
   return { ways, canAdd: { discord: !has('discord'), email: !has('email'), microsoft: !has('microsoft'), google: !has('google') } };
+}
+
+/** removeQuestion asks before removing the way in listed as label; for a CGE account it says where to withdraw CGE's leave to put the player into games. */
+export function removeQuestion(provider: Provider, label: string): Question {
+  const cge = provider === 'cge' ? ' To stop us putting you into games, also remove TTA Community under Connected applications in your CGE profile.' : '';
+  return { heading: `Remove ${label}?`, text: `You will no longer sign in that way. You can add it again later.${cge}`, action: 'Remove' };
 }
 
 /** CGEAccount is what the account page shows of the player's CGE account: nothing where CGE is not set up, the way to connect one, or the login of the one connected. */
@@ -109,8 +111,8 @@ export const SIGNERS = ['discord', 'microsoft', 'google'] as const;
 /** Signer is a way in that signs in through its own site: Discord, Microsoft or Google. */
 export type Signer = (typeof SIGNERS)[number];
 
-/** signInHref opens the api's sign-in with provider, which comes back to the page at back. */
-export function signInHref(apiUrl: string, provider: Signer, back: string): string {
+/** signInHref opens the api's sign-in with provider, one of SIGNERS or a CGE account, which comes back to the page at back. */
+export function signInHref(apiUrl: string, provider: Signer | 'cge', back: string): string {
   return `${apiUrl.replace(/\/+$/, '')}/v1/auth/${provider}?${new URLSearchParams({ return: back })}`;
 }
 
@@ -182,7 +184,7 @@ export function signInNotice(params: URLSearchParams): SignInNotice | null {
 function cgeNotice(outcome: string | null): SignInNotice | null {
   switch (outcome) {
     case 'added':
-      return { kind: 'done', text: 'Your CGE account is connected, and your account is linked to its TTA username.' };
+      return { kind: 'done', text: 'Your CGE account is connected: your account is linked to its TTA username, and you can sign in with it from now on.' };
     case 'failed':
       return { kind: 'refused', text: 'Connecting your CGE account did not finish. Try again.' };
     case 'taken':
