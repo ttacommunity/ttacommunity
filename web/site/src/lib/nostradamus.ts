@@ -1,5 +1,7 @@
 /** Nostradamus pages' decisions: each round's stage, what the join box offers, a player's answers as they fill them in, and how names, points and polls read. */
 
+import { counted } from '@ttac/shared/numbers';
+
 /** editionParam is the game the address names (?edition=), or null for none. */
 export function editionParam(search: string): string | null {
   const edition = (new URLSearchParams(search).get('edition') ?? '').trim();
@@ -133,7 +135,7 @@ export function pollShare(q: { counts: readonly { value: string; answers: number
 export function timeLeft(closes: string, now: Date): string {
   const minutes = Math.floor((new Date(closes).getTime() - now.getTime()) / 60000);
   if (minutes <= 0) return 'closed';
-  const count = (n: number, word: string) => (n === 0 ? '' : `${n} ${word}${n === 1 ? '' : 's'}`);
+  const count = (n: number, word: string) => (n === 0 ? '' : counted(n, word));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const parts = days > 0 ? [count(days, 'day'), count(hours, 'hour')] : [count(hours, 'hour'), count(minutes % 60, 'minute')];

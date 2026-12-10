@@ -8,6 +8,7 @@ import { CHALLENGE_LIST, opponentLabel, previewText, type ChallengeInfo } from '
 import { challengePicture, groupLabel, setLabel } from '../../../lib/challenges';
 import '../../../components/Challenges.css';
 import PageHeader from '@ttac/shared/PageHeader';
+import { counted } from '@ttac/shared/numbers';
 
 export function getStaticPaths() {
   return CHALLENGE_LIST.map((c) => ({ params: { challenge: c.id }, props: { c } }));
@@ -25,7 +26,7 @@ const LEVEL_TONES = { easy: 'status-good', medium: 'status-warn', hard: 'status-
     <img slot="media" class="challenges-head-img" src={challengePicture(c.id)} alt="" width="340" height="284" />
     <p slot="above" class="challenges-crumbs"><a href="/challenges/">Highscores</a> / {setLabel(c.set)} / {groupLabel(c.group)}</p>
       <p class="challenges-tile-meta">
-        {setLabel(c.set)} · {c.players} players
+        {setLabel(c.set)} · {counted(c.players, 'player')}
         <span class="challenge-difficulty" role="img" aria-label={`Difficulty ${c.difficulty} of 6`} title={`Difficulty ${c.difficulty} of 6`}>
           {Array.from({ length: 6 }, (_, i) => <span class={i < c.difficulty ? 'pip on' : 'pip'} />)}
         </span>

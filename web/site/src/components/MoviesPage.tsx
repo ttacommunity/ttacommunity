@@ -1,7 +1,7 @@
 /** The public Movies page: YouTube thumbnail cards a page at a time, loading the next as you reach the bottom; a title search, a sort, filters in an options drawer, each video's game and tags, and a nocookie player in a sheet. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserStorage } from '@ttac/shared/storage';
-import { count } from '@ttac/shared/numbers';
+import { count, counted } from '@ttac/shared/numbers';
 import { seemsSignedIn } from '../lib/account';
 import {
   addPage,
@@ -245,7 +245,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
       )}
 
       <p className="movies-more" role="status">
-        {list.total > 0 && `Showing ${count(videos.length)} of ${count(list.total)} videos`}
+        {list.total > 0 && `Showing ${count(videos.length)} of ${counted(list.total, 'video')}`}
         {list.more === 'loading' && ' · Loading more…'}
       </p>
       {list.last < list.pages && (

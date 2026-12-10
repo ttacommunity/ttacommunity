@@ -1,6 +1,7 @@
 /** A player's sign-up for a tournament: what the sign-up box shows, its count and closing lines, and the requests that read, make and withdraw it. Any tournament that takes sign-ups uses it. */
 import type { components } from '@ttac/shared/api';
 import { formatInstant } from '@ttac/shared/time';
+import { counted } from '@ttac/shared/numbers';
 import { AccountApiError, change, failureMessage, type Done } from './account';
 
 export type SignUps = components['schemas']['SignUps'];
@@ -29,7 +30,7 @@ export function signUpBox(s: SignUps, mine: MySignUp | null | undefined): SignUp
 /** countLine says how many have entered, and how many wait for their account to be linked. */
 export function countLine(entered: number, waiting: number): string {
   if (entered === 0 && waiting === 0) return 'No one has signed up yet.';
-  const players = entered === 0 ? 'No one entered yet' : `${entered} player${entered === 1 ? '' : 's'} entered`;
+  const players = entered === 0 ? 'No one entered yet' : `${counted(entered, 'player')} entered`;
   return waiting === 0 ? `${players}.` : `${players}, and ${waiting} waiting for their account to be linked.`;
 }
 

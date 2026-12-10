@@ -371,7 +371,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
                       {counted(selectedOverview.seasonsCount, 'edition')}
                     </span>
                     <span className="record-stat">
-                      {selectedOverview.totalMatches} matches: {selectedOverview.wins}W - {selectedOverview.losses}L
+                      {counted(selectedOverview.totalMatches, 'match', 'matches')}: {selectedOverview.wins}W - {selectedOverview.losses}L
                       {selectedOverview.draws > 0 ? ` - ${selectedOverview.draws}D` : ''} ({selectedOverview.winRate.toFixed(1)}% win rate)
                     </span>
                   </div>

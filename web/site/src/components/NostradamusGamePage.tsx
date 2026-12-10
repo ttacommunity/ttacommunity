@@ -42,6 +42,7 @@ import SignInNote from './SignInNote';
 import Waiting from './Waiting';
 import './Blitz.css';
 import ScrollTable from './ScrollTable';
+import { counted } from '@ttac/shared/numbers';
 
 const VIEWS = ['standings', 'rounds'] as const;
 const RULES =
@@ -295,7 +296,7 @@ function AnswerForm({ apiUrl, edition, round, place, onSaved }: { apiUrl: string
             onChange={(n) => setDraft(withStake(draft, q.id, n, round.tokens_max))} />}
         </fieldset>
       ))}
-      {tokensShort(draft, round.tokens_min) > 0 && <p className="nostradamus-nudge">Stake {tokensShort(draft, round.tokens_min)} more token{tokensShort(draft, round.tokens_min) === 1 ? '' : 's'} to save: this round asks for at least {round.tokens_min}.</p>}
+      {tokensShort(draft, round.tokens_min) > 0 && <p className="nostradamus-nudge">Stake {counted(tokensShort(draft, round.tokens_min), 'more token', 'more tokens')} to save: this round asks for at least {round.tokens_min}.</p>}
       <p>
         <button type="button" className="btn-antique" disabled={busy || tokensShort(draft, round.tokens_min) > 0} onClick={() => void save()}>
           Save answers
@@ -391,7 +392,7 @@ function RoundView({ round, place }: { round: NostradamusRound; place: MyPlace |
             {my && (
               <p>
                 Your answer: {valuesText(my.answer)}
-                {my.tokens > 0 && ` (${my.tokens} token${my.tokens === 1 ? '' : 's'})`}
+                {my.tokens > 0 && ` (${counted(my.tokens, 'token')})`}
               </p>
             )}
             {stage === 'closed' && q.choices.length > 0 && (

@@ -1,7 +1,7 @@
 /** A tournament's games, newest first, narrowed by season, stage and group, with one-click replay codes. */
 import { useEffect, useRef, useState } from 'react';
 import { catalogueGames, type CatalogueSeason, type GamesFilter } from '@ttac/shared/ratings';
-import { catalogueGameRow, linkedGames, plural, seasonName, stageName } from '../lib/catalogue-view';
+import { catalogueGameRow, linkedGames, seasonName, stageName } from '../lib/catalogue-view';
 import { gamesTag } from '../lib/games-table';
 import GamesTable from './GamesTable';
 import NewerOlder from '@ttac/shared/NewerOlder';
@@ -56,7 +56,7 @@ export default function TournamentGames({
         <label>
           <span>{seasonWord}</span>
           <select className="input-antique" id="games-season" value={filter.season ?? ''} onChange={(e) => narrow({ season: e.target.value, stage: '', group: '' })}>
-            <option value="">All {plural(seasonWord).toLowerCase()}</option>
+            <option value="">Every {seasonWord.toLowerCase()}</option>
             {seasons.map((s) => (
               <option key={s.label} value={s.label}>
                 {seasonName(s.label, seasonWord)}
@@ -68,7 +68,7 @@ export default function TournamentGames({
           <label>
             <span>{stageWord}</span>
             <select className="input-antique" id="games-stage" value={filter.stage ?? ''} onChange={(e) => narrow({ stage: e.target.value, group: '' })}>
-              <option value="">All {plural(stageWord).toLowerCase()}</option>
+              <option value="">Every {stageWord.toLowerCase()}</option>
               {stages.map((st) => (
                 <option key={st.label} value={st.label}>
                   {stageName(st.label)}

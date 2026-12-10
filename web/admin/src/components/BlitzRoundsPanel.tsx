@@ -18,6 +18,7 @@ import AdminTable from './AdminTable';
 import { type Props } from './BlitzEditionProps';
 import { RoundBestOf, RoundDeadline } from './BlitzRoundControls';
 import { ResultForm, ReplaceForm } from './BlitzResultForms';
+import { counted } from '@ttac/shared/numbers';
 
 type RoundView = 'round' | 'unpaired';
 
@@ -187,7 +188,7 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
   };
   const resetEdition = async (opener: HTMLElement) => {
     const games = ed.rounds.flatMap((r) => r.matches).reduce((n, m) => n + m.games.length, 0);
-    const what = `${ed.rounds.length} round${ed.rounds.length === 1 ? '' : 's'} and ${games} recorded game${games === 1 ? '' : 's'}`;
+    const what = `${counted(ed.rounds.length, 'round')} and ${counted(games, 'recorded game')}`;
     const sure = await dialog.confirm(
       {
         heading: `Reset ${ed.name} ${ed.edition}?`,

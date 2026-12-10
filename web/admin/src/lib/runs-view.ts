@@ -1,6 +1,6 @@
 /** How the admin page reads a rating run's progress line from the engine. */
 import type { StatusTone } from '@ttac/shared/status';
-import { count, sizeText } from '@ttac/shared/numbers';
+import { count, counted, sizeText } from '@ttac/shared/numbers';
 import type { components } from '@ttac/shared/api';
 
 /** Progress is one engine step line, "[done/total] label | elapsed 2m00s | eta 1h03m00s". */
@@ -103,7 +103,7 @@ export type ChangesTab = 'summary' | 'ratings' | Section['section'];
 const SECTION_NAMES: Record<Section['section'], string> = { counts: 'Counts', results: 'Tournament results', titles: 'Titles', community_leaderboard: 'Community leaderboard', records: 'Records' };
 
 function changes(n: number): string {
-  return `${count(n)} change${n === 1 ? '' : 's'}`;
+  return counted(n, 'change');
 }
 
 /** changesTabs names the sheet's tabs: the summary, ratings, then each section, with its count when it has changes. */
