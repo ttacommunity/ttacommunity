@@ -473,6 +473,10 @@ nobody approves it. The login is kept as a login of provider `cge`; CGE's
 tokens are dropped once it is read. It is refused when that member is
 another account's, or the account is another member's. Where no CGE
 application is configured, the page offers nothing.
+The api exchanges at most 5 sign-in codes a minute for one visitor, and 12 a
+minute with CGE in each process, so replayed callbacks cannot spend a
+provider's allowance for this api's address; past either, the browser goes
+back with `signin=busy` and the provider is not asked.
 A player can also sign in with **a link emailed to them** (`email_links`),
 sent through Resend once a Turnstile check shows a person asked. The link
 opens a site page that posts its token to the api only when the player
