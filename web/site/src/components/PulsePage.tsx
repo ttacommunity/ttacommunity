@@ -17,12 +17,20 @@ import {
   type PulsePreferenceMode,
   type PulseState,
 } from '../lib/pulse';
+import {
+  isReadySoundEnabled,
+  playReadyCheckSound,
+  setReadySoundEnabled,
+  shouldPlayReadySound,
+  unlockReadySound,
+} from '../lib/pulse-sound';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
 import Panels from './Panels';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
 import PulseModePicker from './PulseModePicker';
+import PulseSoundOption from './PulseSoundOption';
 import Waiting from './Waiting';
 import './PulsePage.css';
 
@@ -42,7 +50,9 @@ export default function PulsePage({ apiUrl }: Props) {
   const [partner, setPartner] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
   const prefilledDefaults = useRef(false);
+  const alertedSlotRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -89,6 +99,7 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const handleSave = async () => {
     if (!canJoinPulse(modes, fallbackModes, partner)) return;
+    if (readySound) unlockReadySound();
     setBusy(true);
     setFeedback(null);
     try {
@@ -133,8 +144,25 @@ export default function PulsePage({ apiUrl }: Props) {
   };
 
   const slotTime = state?.slot ? new Date(state.slot.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const slotStartsAt = state?.slot?.starts_at ?? '';
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
+
+  useEffect(() => {
+    if (
+      shouldPlayReadySound({
+        enabled: readySound,
+        phase: countdown?.phase,
+        queued: isQueued,
+        ready: isReady,
+        slotStartsAt,
+        alreadyAlertedSlot: alertedSlotRef.current,
+      })
+    ) {
+      alertedSlotRef.current = slotStartsAt;
+      playReadyCheckSound();
+    }
+  }, [readySound, countdown?.phase, isQueued, isReady, slotStartsAt]);
 
   return (
     <>
@@ -258,6 +286,14 @@ export default function PulsePage({ apiUrl }: Props) {
                       setFallbackModes(fallback);
                     }}
                     onPartnerChange={setPartner}
+                  />
+
+                  <PulseSoundOption
+                    enabled={readySound}
+                    onChange={(next) => {
+                      setReadySound(next);
+                      setReadySoundEnabled(next);
+                    }}
                   />
 
                   <div className="pulse-actions">
