@@ -237,4 +237,8 @@ func TestInactivityPenaltyTiers(t *testing.T) {
 		t.Errorf("overall/1v1/2v2 max tier = (%d, %d, %d), want (5, 5, 5)",
 			MaxInactivityTierForMode(MatchOverall), MaxInactivityTierForMode(Match1v1), MaxInactivityTierForMode(Match2v2))
 	}
+	if CalibrationThresholdForMode(Match4p) != 3 || CalibrationThresholdForMode(Match3p) != 4 || CalibrationThresholdForMode(Match1v1) != 5 {
+		t.Errorf("calibration thresholds (4p, 3p, 1v1) = (%d, %d, %d), want (3, 4, 5)",
+			CalibrationThresholdForMode(Match4p), CalibrationThresholdForMode(Match3p), CalibrationThresholdForMode(Match1v1))
+	}
 }
