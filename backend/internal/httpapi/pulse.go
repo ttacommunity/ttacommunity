@@ -26,6 +26,7 @@ func (s *server) GetPulseState(ctx context.Context, _ GetPulseStateRequestObject
 			Rules:                st.Rules,
 			CustomReserveSeconds: st.CustomReserveSeconds,
 			Seating2v2:           PulseSeasonSummarySeating2v2(st.Seating2v2),
+			SlotIntervalMinutes:  st.SlotIntervalMinutes,
 		}
 		body.Slot = &PulseSlotSummary{
 			StartsAt:     st.SlotStartsAt,
@@ -398,6 +399,7 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 			CustomReserveSeconds: r.CustomReserveSeconds,
 			Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
 			RatingModel:          PulseSeasonInfoRatingModel(r.RatingModel),
+			SlotIntervalMinutes:  r.SlotIntervalMinutes,
 		}
 	}
 	return GetPulseSeasons200JSONResponse{
