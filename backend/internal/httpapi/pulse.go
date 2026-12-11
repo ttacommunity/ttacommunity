@@ -1,0 +1,341 @@
+// TTA Pulse HTTP handlers: public lobby state and signed-in player queue/ready-check actions.
+package httpapi
+
+import (
+	"context"
+	"errors"
+
+	"ttacommunity/backend/internal/store"
+)
+
+func (s *server) GetPulseState(ctx context.Context, _ GetPulseStateRequestObject) (GetPulseStateResponseObject, error) {
+	now := s.now().UTC()
+	st, ok, err := s.ratings.PulseState(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	body := PulseState{Active: ok, ServerTime: now}
+	if ok {
+		body.Season = &PulseSeasonSummary{
+			Slug:                 st.SeasonSlug,
+			Name:                 st.SeasonName,
+			StartsAt:             st.SeasonStartsAt,
+			EndsAt:               st.SeasonEndsAt,
+			Speed:                st.Speed,
+			CardSet:              st.CardSet,
+			Rules:                st.Rules,
+			CustomReserveSeconds: st.CustomReserveSeconds,
+			Seating2v2:           PulseSeasonSummarySeating2v2(st.Seating2v2),
+		}
+		body.Slot = &PulseSlotSummary{
+			StartsAt:     st.SlotStartsAt,
+			ReadyCheckAt: st.ReadyCheckAt,
+			LockAt:       st.LockAt,
+			Phase:        PulseSlotPhase(st.Phase),
+			QueuedTotal:  st.QueuedTotal,
+			ReadyTotal:   st.ReadyTotal,
+			ModeCounts: PulseModeCounts{
+				N1v1:       st.Count1v1,
+				N3p:        st.Count3p,
+				N4p:        st.Count4p,
+				N2v2Fixed:  st.Count2v2Fixed,
+				N2v2Random: st.Count2v2Random,
+			},
+		}
+	}
+	return GetPulseState200JSONResponse{
+		Body:    body,
+		Headers: GetPulseState200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) GetMyPulseQueue(ctx context.Context, _ GetMyPulseQueueRequestObject) (GetMyPulseQueueResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	q, err := s.signIns.MyPulseQueue(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return GetMyPulseQueue200JSONResponse{
+			Body:    toMyPulseQueue(q),
+			Headers: GetMyPulseQueue200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return GetMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return GetMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequestObject) (PutMyPulseQueueResponseObject, error) {
+	if req.Body == nil || len(req.Body.Modes) == 0 {
+		return PutMyPulseQueue400JSONResponse{badRequest400("at least one mode is required")}, nil
+	}
+	modes := make([]string, len(req.Body.Modes))
+	for i, m := range req.Body.Modes {
+		modes[i] = string(m)
+	}
+	partner := ""
+	if req.Body.Partner != nil {
+		partner = *req.Body.Partner
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	now := s.now()
+	err := s.signIns.JoinPulseQueue(ctx, hash, modes, partner, now)
+	switch {
+	case err == nil:
+		q, err := s.signIns.MyPulseQueue(ctx, hash, now)
+		if err != nil {
+			return nil, err
+		}
+		return PutMyPulseQueue200JSONResponse{
+			Body:    toMyPulseQueue(q),
+			Headers: PutMyPulseQueue200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseBadModes), errors.Is(err, store.ErrPulseBadPartner):
+		return PutMyPulseQueue400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PutMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked):
+		return PutMyPulseQueue409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func (s *server) DeleteMyPulseQueue(ctx context.Context, _ DeleteMyPulseQueueRequestObject) (DeleteMyPulseQueueResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.LeavePulseQueue(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return DeleteMyPulseQueue204Response{}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return DeleteMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return DeleteMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseSlotLocked):
+		return DeleteMyPulseQueue409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PostMyPulseReady(ctx context.Context, _ PostMyPulseReadyRequestObject) (PostMyPulseReadyResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	now := s.now()
+	err := s.signIns.MarkPulseReady(ctx, hash, now)
+	switch {
+	case err == nil:
+		q, err := s.signIns.MyPulseQueue(ctx, hash, now)
+		if err != nil {
+			return nil, err
+		}
+		return PostMyPulseReady200JSONResponse{
+			Body:    toMyPulseQueue(q),
+			Headers: PostMyPulseReady200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPulseReady401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PostMyPulseReady403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseNotReadyWindow), errors.Is(err, store.ErrPulseNotQueued):
+		return PostMyPulseReady409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
+	modes := make([]PulsePreferenceMode, len(q.Modes))
+	for i, m := range q.Modes {
+		modes[i] = PulsePreferenceMode(m)
+	}
+	return MyPulseQueue{
+		CgeLogin:      q.CGELogin,
+		SlotStartsAt:  q.SlotStartsAt,
+		Queued:        q.Queued,
+		Modes:         modes,
+		Partner:       q.PartnerName,
+		PartnerMutual: q.PartnerMutual,
+		ReadyAt:       q.ReadyAt,
+	}
+}
+
+func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequestObject) (GetPulseMatchesResponseObject, error) {
+	season, mode, limit := "", "", 50
+	if req.Params.Season != nil {
+		season = *req.Params.Season
+	}
+	if req.Params.Mode != nil {
+		mode = string(*req.Params.Mode)
+	}
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	rows, err := s.ratings.PulseMatches(ctx, season, mode, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PulseMatch, len(rows))
+	for i, m := range rows {
+		players := make([]PulseMatchPlayer, len(m.Players))
+		for j, p := range m.Players {
+			players[j] = PulseMatchPlayer{
+				Seat:        p.Seat,
+				Player:      p.PlayerName,
+				CgeLogin:    p.CGELogin,
+				Team:        p.Team,
+				IsFixedPair: p.IsFixedPair,
+				Result:      p.Result,
+				Standing:    p.Standing,
+				Score:       p.Score,
+			}
+		}
+		var teamOutcome *PulseMatchTeamOutcome
+		if m.TeamOutcome != nil {
+			v := PulseMatchTeamOutcome(*m.TeamOutcome)
+			teamOutcome = &v
+		}
+		out[i] = PulseMatch{
+			MatchId:             m.MatchID,
+			SeasonSlug:          m.SeasonSlug,
+			Mode:                PulseMatchMode(m.Mode),
+			GameCode:            m.GameCode,
+			GameName:            m.GameName,
+			State:               PulseMatchState(m.State),
+			CreatedAt:           m.CreatedAt,
+			StartedAt:           m.StartedAt,
+			FinishedAt:          m.FinishedAt,
+			Team1Score:          m.Team1Score,
+			Team2Score:          m.Team2Score,
+			TeamOutcome:         teamOutcome,
+			RulingForfeitTeam:   m.RulingForfeitTeam,
+			RulingForfeitPlayer: m.RulingForfeitPlayer,
+			RulingNote:          m.RulingNote,
+			RuledAt:             m.RuledAt,
+			Players:             players,
+		}
+	}
+	return GetPulseMatches200JSONResponse{
+		Body:    PulseMatchList{Matches: out},
+		Headers: GetPulseMatches200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PostMyPulsePactReport(ctx context.Context, req PostMyPulsePactReportRequestObject) (PostMyPulsePactReportResponseObject, error) {
+	accused, note := "", ""
+	if req.Body != nil {
+		if req.Body.Accused != nil {
+			accused = *req.Body.Accused
+		}
+		if req.Body.Note != nil {
+			note = *req.Body.Note
+		}
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	reportID, err := s.signIns.ReportPulsePact(ctx, hash, req.MatchId, accused, note, s.now())
+	switch {
+	case err == nil:
+		return PostMyPulsePactReport201JSONResponse{
+			Body:    PulsePactReportCreated{ReportId: reportID},
+			Headers: PostMyPulsePactReport201ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseBadAccused):
+		return PostMyPulsePactReport400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPulsePactReport401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNotParticipant):
+		return PostMyPulsePactReport403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseMatchNotFound):
+		return PostMyPulsePactReport404JSONResponse{notFound404(err.Error())}, nil
+	case errors.Is(err, store.ErrPulseAlreadyReported):
+		return PostMyPulsePactReport409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestObject) (GetPulseSeasonsResponseObject, error) {
+	rows, err := s.ratings.PulseSeasons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PulseSeasonInfo, len(rows))
+	for i, r := range rows {
+		out[i] = PulseSeasonInfo{
+			Slug:                 r.Slug,
+			Name:                 r.Name,
+			StartsAt:             r.StartsAt,
+			EndsAt:               r.EndsAt,
+			Speed:                r.Speed,
+			CardSet:              r.CardSet,
+			Rules:                r.Rules,
+			CustomReserveSeconds: r.CustomReserveSeconds,
+			Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
+			RatingModel:          PulseSeasonInfoRatingModel(r.RatingModel),
+		}
+	}
+	return GetPulseSeasons200JSONResponse{
+		Body:    PulseSeasonList{Seasons: out},
+		Headers: GetPulseSeasons200ResponseHeaders{CacheControl: cacheCurrent},
+	}, nil
+}
+
+func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboardRequestObject) (GetPulseLeaderboardResponseObject, error) {
+	season := ""
+	if req.Params.Season != nil {
+		season = *req.Params.Season
+	}
+	board, err := s.ratings.PulseLeaderboard(ctx, season, string(req.Params.Mode))
+	if errors.Is(err, store.ErrPulseSeasonNotFound) {
+		return GetPulseLeaderboard404JSONResponse{notFound404(err.Error())}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]PulseStandingRow, len(board.Individual))
+	for i, r := range board.Individual {
+		var rd *float32
+		if r.RD != nil {
+			v := float32(*r.RD)
+			rd = &v
+		}
+		entries[i] = PulseStandingRow{
+			Rank:   r.Rank,
+			Player: r.Name,
+			Rating: float32(r.Rating),
+			Rd:     rd,
+			Games:  r.Games,
+			Wins:   r.Wins,
+			Draws:  r.Draws,
+			Losses: r.Losses,
+		}
+	}
+	pairs := make([]PulsePairStandingRow, len(board.Pairs))
+	for i, p := range board.Pairs {
+		var rd *float32
+		if p.RD != nil {
+			v := float32(*p.RD)
+			rd = &v
+		}
+		pairs[i] = PulsePairStandingRow{
+			Rank:    p.Rank,
+			PlayerA: p.PlayerA,
+			PlayerB: p.PlayerB,
+			Rating:  float32(p.Rating),
+			Rd:      rd,
+			Games:   p.Games,
+			Wins:    p.Wins,
+			Draws:   p.Draws,
+			Losses:  p.Losses,
+		}
+	}
+	return GetPulseLeaderboard200JSONResponse{
+		Body: PulseLeaderboard{
+			SeasonSlug:  board.SeasonSlug,
+			SeasonName:  board.SeasonName,
+			Mode:        PulseMatchMode(board.Mode),
+			RatingModel: board.RatingModel,
+			Entries:     entries,
+			Pairs:       pairs,
+		},
+		Headers: GetPulseLeaderboard200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}

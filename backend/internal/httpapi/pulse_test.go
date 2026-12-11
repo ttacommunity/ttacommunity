@@ -1,0 +1,326 @@
+// Tests for the TTA Pulse HTTP endpoints: public lobby state and player queue/ready-check routes.
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/store"
+)
+
+func (s *winChanceRatingsStub) PulseState(_ context.Context, _ time.Time) (store.PulsePublicState, bool, error) {
+	return store.PulsePublicState{}, false, nil
+}
+
+func (s *winChanceRatingsStub) PulseMatches(_ context.Context, _, _ string, _ int) ([]store.PulseMatchRow, error) {
+	return nil, nil
+}
+
+func (s *winChanceRatingsStub) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, error) {
+	return nil, nil
+}
+
+func (s *winChanceRatingsStub) PulseLeaderboard(_ context.Context, _, _ string) (store.PulseLeaderboard, error) {
+	return store.PulseLeaderboard{}, store.ErrPulseSeasonNotFound
+}
+
+func (f *fakeRatings) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, error) {
+	if f.pulseErr != nil {
+		return nil, f.pulseErr
+	}
+	return f.pulseSeasons, nil
+}
+
+func (f *fakeRatings) PulseLeaderboard(_ context.Context, _, _ string) (store.PulseLeaderboard, error) {
+	if f.pulseErr != nil {
+		return store.PulseLeaderboard{}, f.pulseErr
+	}
+	if f.pulseLeaderboard.SeasonSlug == "" {
+		return store.PulseLeaderboard{}, store.ErrPulseSeasonNotFound
+	}
+	return f.pulseLeaderboard, nil
+}
+
+func (f *fakeRatings) PulseState(_ context.Context, _ time.Time) (store.PulsePublicState, bool, error) {
+	if f.pulseErr != nil {
+		return store.PulsePublicState{}, false, f.pulseErr
+	}
+	return f.pulseState, f.pulseActive, nil
+}
+
+func (f *fakeRatings) PulseMatches(_ context.Context, _, _ string, _ int) ([]store.PulseMatchRow, error) {
+	if f.pulseErr != nil {
+		return nil, f.pulseErr
+	}
+	return f.pulseMatches, nil
+}
+
+func (f *fakeSignIns) ReportPulsePact(_ context.Context, _ []byte, _ int64, _, _ string, _ time.Time) (int64, error) {
+	if f.pulseErr != nil {
+		return 0, f.pulseErr
+	}
+	return 42, nil
+}
+
+func (f *fakeAdmins) PulsePactReports(_ context.Context, _ string) ([]store.PulsePactReportRow, error) {
+	return f.pulseReports, nil
+}
+
+func (f *fakeAdmins) ResolvePulsePactReport(_ context.Context, _ int64, _, _ string, _ *int, _ string, _ time.Time) error {
+	return f.pulseResolveErr
+}
+
+func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (store.PulseMyQueue, error) {
+	if f.pulseErr != nil {
+		return store.PulseMyQueue{}, f.pulseErr
+	}
+	return f.pulseQueue, nil
+}
+
+func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes []string, partner string, _ time.Time) error {
+	if f.pulseErr != nil {
+		return f.pulseErr
+	}
+	f.pulseQueue.Queued = true
+	f.pulseQueue.Modes = append([]string(nil), modes...)
+	if partner != "" {
+		p := partner
+		f.pulseQueue.PartnerName = &p
+	} else {
+		f.pulseQueue.PartnerName = nil
+	}
+	return nil
+}
+
+func (f *fakeSignIns) LeavePulseQueue(_ context.Context, _ []byte, _ time.Time) error {
+	if f.pulseErr != nil {
+		return f.pulseErr
+	}
+	f.pulseQueue.Queued = false
+	f.pulseQueue.Modes = nil
+	f.pulseQueue.PartnerName = nil
+	f.pulseQueue.ReadyAt = nil
+	return nil
+}
+
+func (f *fakeSignIns) MarkPulseReady(_ context.Context, _ []byte, now time.Time) error {
+	if f.pulseErr != nil {
+		return f.pulseErr
+	}
+	t := now.UTC()
+	f.pulseQueue.ReadyAt = &t
+	return nil
+}
+
+func TestGetPulseState(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 15, 0, 0, time.UTC)
+
+	t.Run("inactive when no season covers next slot", func(t *testing.T) {
+		mux := NewMux(&fakeRatings{}, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		var got PulseState
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if got.Active || got.Season != nil || got.Slot != nil {
+			t.Errorf("got = %+v, want active=false without season/slot", got)
+		}
+	})
+
+	t.Run("active returns season and slot counts", func(t *testing.T) {
+		r := &fakeRatings{
+			pulseActive: true,
+			pulseState: store.PulsePublicState{
+				SeasonSlug:     "s1-2026",
+				SeasonName:     "Season 1",
+				SeasonStartsAt: now.Add(-24 * time.Hour),
+				SeasonEndsAt:   now.Add(60 * 24 * time.Hour),
+				Speed:          "superBlitz",
+				CardSet:        "mix",
+				Rules:          "digital",
+				Seating2v2:     "random",
+				SlotStartsAt:   time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC),
+				ReadyCheckAt:   time.Date(2026, 12, 10, 12, 27, 30, 0, time.UTC),
+				LockAt:         time.Date(2026, 12, 10, 12, 29, 30, 0, time.UTC),
+				Phase:          "open",
+				QueuedTotal:    6,
+				ReadyTotal:     0,
+				Count1v1:       4,
+				Count2v2Fixed:  2,
+			},
+		}
+		mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		var got PulseState
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if !got.Active || got.Season == nil || got.Slot == nil || got.Slot.QueuedTotal != 6 || got.Slot.ModeCounts.N2v2Fixed != 2 {
+			t.Errorf("got = %+v, want active with queued=6 and 2v2_fixed=2", got)
+		}
+	})
+}
+
+func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	signIns := newFakeSignIns()
+	signIns.sessions[string(hashToken("live-session"))] = store.Account{
+		ID:       1,
+		Provider: "discord",
+		Username: "pulse_player",
+		Member:   &store.LinkedMember{Name: "PulseAlpha"},
+	}
+	signIns.pulseQueue = store.PulseMyQueue{
+		CGELogin:     "PulseAlpha",
+		SlotStartsAt: time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC),
+	}
+	mux := NewMux(&fakeRatings{}, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+	origin := signIns.SiteOrigin()
+
+	reqWithSession := func(method, path string, body []byte, reqOrigin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, bytes.NewReader(body))
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+		if reqOrigin != "" {
+			req.Header.Set("Origin", reqOrigin)
+		}
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Cross-origin state change is rejected by signInGate.
+	if rec := reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), "https://evil.example"); rec.Code != http.StatusForbidden {
+		t.Fatalf("bad origin PUT status = %d, want 403", rec.Code)
+	}
+
+	// Join queue with 2v2_fixed + 1v1.
+	rec := reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta"}`), origin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT queue status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var q MyPulseQueue
+	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !q.Queued || len(q.Modes) != 2 || q.Partner == nil || *q.Partner != "PulseBeta" {
+		t.Errorf("PUT queue response = %+v, want queued with partner PulseBeta", q)
+	}
+
+	// Ready up.
+	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/ready", nil, origin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST ready status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if q.ReadyAt == nil {
+		t.Errorf("POST ready response had nil ReadyAt")
+	}
+
+	// Leave queue.
+	rec = reqWithSession(http.MethodDelete, "/v1/me/pulse/queue", nil, origin)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE queue status = %d, want 204", rec.Code)
+	}
+
+	// Ready outside window maps to 409 Conflict.
+	signIns.pulseErr = store.ErrPulseNotReadyWindow
+	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/ready", nil, origin)
+	if rec.Code != http.StatusConflict {
+		t.Errorf("POST ready outside window status = %d, want 409", rec.Code)
+	}
+
+	// Pact report happy path returns 201 with report_id; duplicate returns 409.
+	signIns.pulseErr = nil
+	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/pact-report", []byte(`{"accused":"PulseBeta","note":"Age II pact"}`), origin)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST pact-report status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	signIns.pulseErr = store.ErrPulseAlreadyReported
+	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/pact-report", []byte(`{"accused":"PulseBeta"}`), origin)
+	if rec.Code != http.StatusConflict {
+		t.Errorf("duplicate POST pact-report status = %d, want 409", rec.Code)
+	}
+}
+
+func TestGetPulseMatches(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
+	code := "KALOBE"
+	score1, score2 := 180, 160
+	r := &fakeRatings{
+		pulseMatches: []store.PulseMatchRow{
+			{
+				MatchID:    11,
+				SeasonSlug: "s1-2026",
+				Mode:       "1v1",
+				GameCode:   &code,
+				GameName:   "Pulse 1v1 - NO PACTS",
+				State:      "finished",
+				CreatedAt:  now,
+				Players: []store.PulseMatchPlayerRow{
+					{Seat: 1, PlayerName: "PulseAlpha", CGELogin: "PulseAlpha", Score: &score1},
+					{Seat: 2, PlayerName: "PulseBeta", CGELogin: "PulseBeta", Score: &score2},
+				},
+			},
+		},
+	}
+	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?mode=1v1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got PulseMatchList
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(got.Matches) != 1 || got.Matches[0].MatchId != 11 || len(got.Matches[0].Players) != 2 {
+		t.Errorf("got = %+v, want 1 match with 2 players", got)
+	}
+}
+
+func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
+	r := &fakeRatings{
+		pulseSeasons: []store.PulseSeasonRow{
+			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", RatingModel: "glicko2"},
+		},
+		pulseLeaderboard: store.PulseLeaderboard{
+			SeasonSlug:  "s1-2026",
+			SeasonName:  "Season 1",
+			Mode:        "2v2",
+			RatingModel: "glicko2",
+		},
+	}
+	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/seasons", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/pulse/seasons status = %d, want 200", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/leaderboard?season=s1-2026&mode=2v2", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/pulse/leaderboard status = %d, want 200", rec.Code)
+	}
+}

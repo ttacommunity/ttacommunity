@@ -45,6 +45,13 @@ type Admins interface {
 	MovieAdmin
 	NewsAdmin
 	TwitchAdmin
+	PulseAdmin
+}
+
+// PulseAdmin reviews TTA Pulse pact violation reports and records forfeit rulings.
+type PulseAdmin interface {
+	PulsePactReports(ctx context.Context, state string) ([]store.PulsePactReportRow, error)
+	ResolvePulsePactReport(ctx context.Context, reportID int64, decision, forfeitPlayerName string, forfeitTeam *int, note string, at time.Time) error
 }
 
 // MovieAdmin manages YouTube creator channels and video visibility, and starts the Movies job.

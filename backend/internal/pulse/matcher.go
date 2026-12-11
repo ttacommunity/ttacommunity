@@ -1,0 +1,372 @@
+// Preference-ordered matchmaking for TTA Pulse half-hour slots.
+package pulse
+
+import (
+	"cmp"
+	"math"
+	"math/rand/v2"
+	"slices"
+)
+
+// Config controls matchmaking behaviour for a slot.
+type Config struct {
+	Seating2v2 SeatingPolicy
+}
+
+// DefaultConfig returns the standard Pulse matchmaking settings.
+func DefaultConfig() Config {
+	return Config{Seating2v2: SeatingRandom}
+}
+
+// Entry is one ready player in a slot's matchmaking pool.
+type Entry struct {
+	PlayerID  int64
+	CGELogin  string
+	Rating    float64
+	Modes     []PreferenceMode
+	PartnerID int64
+}
+
+// SeatedPlayer is one participant placed into a proposed match.
+type SeatedPlayer struct {
+	PlayerID    int64
+	CGELogin    string
+	Seat        int
+	Team        int
+	IsFixedPair bool
+}
+
+// MatchProposal is a ready-to-launch match produced by Match.
+type MatchProposal struct {
+	Mode    MatchMode
+	Players []SeatedPlayer
+}
+
+// Result holds the proposed matches and any players who could not be placed.
+type Result struct {
+	Matches   []MatchProposal
+	Unmatched []Entry
+}
+
+type teamUnit struct {
+	a, b    Entry
+	isFixed bool
+	avg     float64
+	prefSum int
+}
+
+// Match assigns pool entries into matches, maximizing matched players, preference satisfaction
+// and rating closeness while honoring mutual 2v2 fixed-partner priority rules.
+func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(1, 1))
+	}
+	if cfg.Seating2v2 == "" {
+		cfg.Seating2v2 = SeatingRandom
+	}
+
+	byID := make(map[int64]Entry, len(entries))
+	for _, e := range entries {
+		byID[e.PlayerID] = e
+	}
+	used := make(map[int64]bool, len(entries))
+	var matches []MatchProposal
+
+	// 1. Identify mutual fixed pairs where at least one partner ranks 2v2_fixed above 1v1.
+	priorityFixed, deferredFixed := findMutualFixedPairs(entries, byID)
+	matches = append(matches, matchFixedTeams(priorityFixed, entries, used, cfg.Seating2v2, rng)...)
+
+	// 2. Match remaining players across 1v1, 3p, 4p and 2v2_random.
+	matches = append(matches, matchRemaining(entries, deferredFixed, used, cfg.Seating2v2, rng)...)
+
+	var unmatched []Entry
+	for _, e := range entries {
+		if !used[e.PlayerID] {
+			unmatched = append(unmatched, e)
+		}
+	}
+	return Result{Matches: matches, Unmatched: unmatched}
+}
+
+func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, deferred []teamUnit) {
+	seen := make(map[int64]bool)
+	for _, a := range entries {
+		if seen[a.PlayerID] || a.PartnerID == 0 || modeRank(a, Mode2v2Fixed) < 0 {
+			continue
+		}
+		b, ok := byID[a.PartnerID]
+		if !ok || b.PartnerID != a.PlayerID || modeRank(b, Mode2v2Fixed) < 0 {
+			continue
+		}
+		seen[a.PlayerID] = true
+		seen[b.PlayerID] = true
+		u := teamUnit{
+			a:       a,
+			b:       b,
+			isFixed: true,
+			avg:     (a.Rating + b.Rating) / 2,
+			prefSum: modeRank(a, Mode2v2Fixed) + modeRank(b, Mode2v2Fixed),
+		}
+		if prefersFixedOver1v1(a) || prefersFixedOver1v1(b) {
+			priority = append(priority, u)
+		} else {
+			deferred = append(deferred, u)
+		}
+	}
+	slices.SortFunc(priority, func(x, y teamUnit) int { return cmp.Compare(x.avg, y.avg) })
+	slices.SortFunc(deferred, func(x, y teamUnit) int { return cmp.Compare(x.avg, y.avg) })
+	return priority, deferred
+}
+
+func prefersFixedOver1v1(e Entry) bool {
+	rFixed := modeRank(e, Mode2v2Fixed)
+	if rFixed < 0 {
+		return false
+	}
+	r1v1 := modeRank(e, Mode1v1)
+	return r1v1 < 0 || rFixed < r1v1
+}
+
+func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
+	var out []MatchProposal
+	// First pair fixed teams against each other by closest average rating.
+	for i := 0; i < len(fixed); i++ {
+		if used[fixed[i].a.PlayerID] || used[fixed[i].b.PlayerID] {
+			continue
+		}
+		bestJ := -1
+		bestDiff := math.Inf(1)
+		for j := i + 1; j < len(fixed); j++ {
+			if used[fixed[j].a.PlayerID] || used[fixed[j].b.PlayerID] {
+				continue
+			}
+			diff := math.Abs(fixed[i].avg - fixed[j].avg)
+			if diff < bestDiff {
+				bestDiff = diff
+				bestJ = j
+			}
+		}
+		if bestJ >= 0 {
+			out = append(out, build2v2(fixed[i], fixed[bestJ], policy, rng))
+			markUsed(used, fixed[i].a, fixed[i].b, fixed[bestJ].a, fixed[bestJ].b)
+			continue
+		}
+		// Otherwise try matching this fixed team against two 2v2_random players.
+		if opp, ok := pickRandomTeam(all, used, fixed[i].avg, fixed[i].a.PlayerID, fixed[i].b.PlayerID); ok {
+			out = append(out, build2v2(fixed[i], opp, policy, rng))
+			markUsed(used, fixed[i].a, fixed[i].b, opp.a, opp.b)
+		}
+	}
+	return out
+}
+
+func pickRandomTeam(all []Entry, used map[int64]bool, targetAvg float64, skipA, skipB int64) (teamUnit, bool) {
+	var cand []Entry
+	for _, e := range all {
+		if used[e.PlayerID] || e.PlayerID == skipA || e.PlayerID == skipB {
+			continue
+		}
+		if modeRank(e, Mode2v2Random) >= 0 {
+			cand = append(cand, e)
+		}
+	}
+	if len(cand) < 2 {
+		return teamUnit{}, false
+	}
+	bestScore := math.Inf(1)
+	var best teamUnit
+	for i := 0; i < len(cand); i++ {
+		for j := i + 1; j < len(cand); j++ {
+			avg := (cand[i].Rating + cand[j].Rating) / 2
+			score := math.Abs(avg-targetAvg) + 0.25*math.Abs(cand[i].Rating-cand[j].Rating) +
+				float64(modeRank(cand[i], Mode2v2Random)+modeRank(cand[j], Mode2v2Random))*50
+			if score < bestScore {
+				bestScore = score
+				best = teamUnit{a: cand[i], b: cand[j], isFixed: false, avg: avg}
+			}
+		}
+	}
+	return best, true
+}
+
+type candidateGroup struct {
+	mode    MatchMode
+	entries []Entry
+	cost    float64
+}
+
+func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
+	var out []MatchProposal
+	for {
+		avail := remainingEntries(all, used)
+		if len(avail) < 2 {
+			break
+		}
+		// If exactly 3 players remain and all accept 3p, form a 3p game to avoid stranding 1 player.
+		if len(avail) == 3 && allAccept(avail, Mode3p) {
+			out = append(out, buildFFA(Match3p, avail, rng))
+			markUsed(used, avail...)
+			break
+		}
+		best, ok := bestNextGroup(avail)
+		if !ok {
+			// Try any deferred fixed pairs if they can still form a 2v2 match.
+			extra := matchFixedTeams(deferredFixed, all, used, policy, rng)
+			if len(extra) == 0 {
+				break
+			}
+			out = append(out, extra...)
+			continue
+		}
+		if best.mode == Match2v2 {
+			t1, t2 := splitIntoBalancedTeams(best.entries)
+			out = append(out, build2v2(t1, t2, policy, rng))
+		} else {
+			out = append(out, buildFFA(best.mode, best.entries, rng))
+		}
+		markUsed(used, best.entries...)
+	}
+	return out
+}
+
+func bestNextGroup(avail []Entry) (candidateGroup, bool) {
+	specs := []struct {
+		pref MatchMode
+		mode PreferenceMode
+		size int
+	}{
+		{Match1v1, Mode1v1, 2},
+		{Match3p, Mode3p, 3},
+		{Match4p, Mode4p, 4},
+		{Match2v2, Mode2v2Random, 4},
+	}
+
+	var best candidateGroup
+	found := false
+	for _, sp := range specs {
+		eligible := filterByMode(avail, sp.mode)
+		if len(eligible) < sp.size {
+			continue
+		}
+		slices.SortFunc(eligible, func(a, b Entry) int { return cmp.Compare(a.Rating, b.Rating) })
+		for i := 0; i <= len(eligible)-sp.size; i++ {
+			win := eligible[i : i+sp.size]
+			cost := groupCost(win, sp.mode, len(avail)-sp.size)
+			if !found || cost < best.cost {
+				found = true
+				best = candidateGroup{
+					mode:    sp.pref,
+					entries: append([]Entry(nil), win...),
+					cost:    cost,
+				}
+			}
+		}
+	}
+	return best, found
+}
+
+func groupCost(group []Entry, mode PreferenceMode, leftover int) float64 {
+	var prefSum float64
+	for _, e := range group {
+		prefSum += float64(modeRank(e, mode))
+	}
+	avgPref := prefSum / float64(len(group))
+	spread := group[len(group)-1].Rating - group[0].Rating
+	// Strongly penalize leaving exactly 1 player stranded when a clean partition exists.
+	strandPenalty := 0.0
+	if leftover == 1 {
+		strandPenalty = 1000
+	}
+	return strandPenalty + avgPref*200 + spread
+}
+
+func splitIntoBalancedTeams(four []Entry) (teamUnit, teamUnit) {
+	// four is sorted by rating: pair (0,3) vs (1,2) for balanced team averages.
+	t1 := teamUnit{a: four[0], b: four[3], avg: (four[0].Rating + four[3].Rating) / 2}
+	t2 := teamUnit{a: four[1], b: four[2], avg: (four[1].Rating + four[2].Rating) / 2}
+	return t1, t2
+}
+
+func buildFFA(mode MatchMode, entries []Entry, rng *rand.Rand) MatchProposal {
+	ordered := append([]Entry(nil), entries...)
+	rng.Shuffle(len(ordered), func(i, j int) { ordered[i], ordered[j] = ordered[j], ordered[i] })
+	players := make([]SeatedPlayer, len(ordered))
+	for i, e := range ordered {
+		players[i] = SeatedPlayer{PlayerID: e.PlayerID, CGELogin: e.CGELogin, Seat: i + 1}
+	}
+	return MatchProposal{Mode: mode, Players: players}
+}
+
+func build2v2(t1, t2 teamUnit, policy SeatingPolicy, rng *rand.Rand) MatchProposal {
+	if rng.IntN(2) == 1 {
+		t1, t2 = t2, t1
+	}
+	p1 := []SeatedPlayer{
+		{PlayerID: t1.a.PlayerID, CGELogin: t1.a.CGELogin, Team: 1, IsFixedPair: t1.isFixed},
+		{PlayerID: t1.b.PlayerID, CGELogin: t1.b.CGELogin, Team: 1, IsFixedPair: t1.isFixed},
+	}
+	p2 := []SeatedPlayer{
+		{PlayerID: t2.a.PlayerID, CGELogin: t2.a.CGELogin, Team: 2, IsFixedPair: t2.isFixed},
+		{PlayerID: t2.b.PlayerID, CGELogin: t2.b.CGELogin, Team: 2, IsFixedPair: t2.isFixed},
+	}
+	if rng.IntN(2) == 1 {
+		p1[0], p1[1] = p1[1], p1[0]
+	}
+	if rng.IntN(2) == 1 {
+		p2[0], p2[1] = p2[1], p2[0]
+	}
+
+	var seated []SeatedPlayer
+	switch policy {
+	case SeatingABAB:
+		seated = []SeatedPlayer{p1[0], p2[0], p1[1], p2[1]}
+	case SeatingABBA:
+		seated = []SeatedPlayer{p1[0], p2[0], p2[1], p1[1]}
+	default:
+		seated = []SeatedPlayer{p1[0], p1[1], p2[0], p2[1]}
+		rng.Shuffle(len(seated), func(i, j int) { seated[i], seated[j] = seated[j], seated[i] })
+	}
+	for i := range seated {
+		seated[i].Seat = i + 1
+	}
+	return MatchProposal{Mode: Match2v2, Players: seated}
+}
+
+func modeRank(e Entry, m PreferenceMode) int {
+	return slices.Index(e.Modes, m)
+}
+
+func filterByMode(entries []Entry, m PreferenceMode) []Entry {
+	var out []Entry
+	for _, e := range entries {
+		if modeRank(e, m) >= 0 {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func allAccept(entries []Entry, m PreferenceMode) bool {
+	for _, e := range entries {
+		if modeRank(e, m) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func remainingEntries(all []Entry, used map[int64]bool) []Entry {
+	var out []Entry
+	for _, e := range all {
+		if !used[e.PlayerID] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func markUsed(used map[int64]bool, entries ...Entry) {
+	for _, e := range entries {
+		used[e.PlayerID] = true
+	}
+}
