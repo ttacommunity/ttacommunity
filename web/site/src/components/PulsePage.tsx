@@ -4,13 +4,13 @@ import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
 import Inset from '@ttac/shared/Inset';
 import {
-  canJoinPulse,
   confirmPulseReady,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchPulseState,
   formatCountdown,
   leaveMyPulseQueue,
+  pulseJoinBlockReason,
   saveMyPulseQueue,
   slotCountdown,
   summarizePulseOptions,
@@ -95,8 +95,10 @@ export default function PulsePage({ apiUrl }: Props) {
     return slotCountdown(state.slot, nowMs + clockOffsetMs);
   }, [state, nowMs, clockOffsetMs]);
 
+  const blockReason = pulseJoinBlockReason(modes, fallbackModes, partner);
+
   const handleSave = async () => {
-    if (!canJoinPulse(modes, fallbackModes, partner)) return;
+    if (blockReason !== null) return;
     if (readySound) unlockReadySound();
     setBusy(true);
     setFeedback(null);
@@ -274,7 +276,8 @@ export default function PulsePage({ apiUrl }: Props) {
                       <button
                         type="button"
                         className="btn-antique"
-                        disabled={busy || !canJoinPulse(modes, fallbackModes, partner) || countdown?.phase === 'launching'}
+                        disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
+                        title={blockReason ?? undefined}
                         onClick={handleSave}
                       >
                         Join Next Slot
@@ -293,6 +296,8 @@ export default function PulsePage({ apiUrl }: Props) {
                       Queue options
                     </a>
                   </div>
+
+                  {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
 
                   {feedback && (
                     <p role="status" className="pulse-mode-detail">
