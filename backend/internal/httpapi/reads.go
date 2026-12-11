@@ -31,7 +31,7 @@ type PulseReads interface {
 	PulseState(ctx context.Context, at time.Time) (store.PulsePublicState, bool, error)
 	PulseMatches(ctx context.Context, seasonSlug, mode string, limit int) ([]store.PulseMatchRow, error)
 	PulseSeasons(ctx context.Context) ([]store.PulseSeasonRow, error)
-	PulseLeaderboard(ctx context.Context, seasonSlug, mode string) (store.PulseLeaderboard, error)
+	PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (store.PulseLeaderboard, error)
 }
 
 // DiscordReads are the reads only the Discord bot makes (discord.go).

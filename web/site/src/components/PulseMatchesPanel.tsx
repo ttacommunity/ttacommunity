@@ -8,10 +8,12 @@ import { browserStorage } from '@ttac/shared/storage';
 import {
   fetchPulseMatches,
   formatMatchResult,
+  formatRatingDelta,
   isAssignedCreator,
   isMatchParticipant,
   reportPulseManualResult,
   reportPulsePact,
+  seatOutcomeTone,
   type PulseManualSeatResult,
   type PulseMatch,
   type PulseMatchMode,
@@ -235,15 +237,34 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                   )}
 
                   <div className="pulse-match-players">
-                    {m.players.map((p) => (
-                      <span key={p.seat} className="pulse-seat-chip">
-                        {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
-                        <PlayerLink name={p.player} />
-                        {m.manual && m.creator && m.creator.toLowerCase() === p.player.toLowerCase() && ' (creator)'}
-                        {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
-                        {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
-                      </span>
-                    ))}
+                    {m.players.map((p) => {
+                      const tone = seatOutcomeTone(m, p, spoilerFree);
+                      const deltaText = !spoilerFree && m.state === 'finished' ? formatRatingDelta(p.rating_delta) : null;
+                      const deltaClass =
+                        p.rating_delta != null && p.rating_delta > 0
+                          ? 'pulse-delta-pos'
+                          : p.rating_delta != null && p.rating_delta < 0
+                            ? 'pulse-delta-neg'
+                            : 'pulse-mode-detail';
+                      return (
+                        <span key={p.seat} className={`pulse-seat-chip pulse-seat-${tone}`}>
+                          {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
+                          <PlayerLink name={p.player} />
+                          {m.manual && m.creator && m.creator.toLowerCase() === p.player.toLowerCase() && ' (creator)'}
+                          {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
+                          {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
+                          {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
+                          {deltaText !== null && p.delta_provisional && (
+                            <span
+                              className="pulse-prov-tag"
+                              title="Provisional delta: at least one participant has fewer than 5 calibration games in this mode."
+                            >
+                              provisional
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
                   </div>
 
                   {canParticipate && (canSubmitManual || m.mode === '2v2') && reportingId !== m.match_id && resultMatchId !== m.match_id && (

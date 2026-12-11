@@ -120,3 +120,86 @@ func TestRatingEngine3pPairwiseRanking(t *testing.T) {
 			out.Individual[0].Name, out.Individual[1].Name, out.Individual[2].Name)
 	}
 }
+
+func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	st1, st2 := 1, 2
+	var matches []FinishedMatch
+	// Alpha & Beta play 5 games (Alpha wins 4, Beta wins 1) -> both calibrated.
+	for i := 0; i < 5; i++ {
+		w, l := int64(1), int64(2)
+		wn, ln := "Alpha", "Beta"
+		if i == 2 {
+			w, l, wn, ln = 2, 1, "Beta", "Alpha"
+		}
+		matches = append(matches, FinishedMatch{
+			MatchID:    int64(100 + i),
+			Mode:       Match1v1,
+			FinishedAt: t0.Add(time.Duration(i) * time.Hour),
+			Players: []FinishedPlayer{
+				{PlayerID: w, Name: wn, Result: "finished", Standing: &st1, Score: intPtr(200)},
+				{PlayerID: l, Name: ln, Result: "finished", Standing: &st2, Score: intPtr(150)},
+			},
+		})
+	}
+	// Alpha also beats uncalibrated Gamma (only 1 game).
+	matches = append(matches, FinishedMatch{
+		MatchID:    199,
+		Mode:       Match1v1,
+		FinishedAt: t0.Add(6 * time.Hour),
+		Players: []FinishedPlayer{
+			{PlayerID: 1, Name: "Alpha", Result: "finished", Standing: &st1, Score: intPtr(210)},
+			{PlayerID: 3, Name: "Gamma", Result: "finished", Standing: &st2, Score: intPtr(140)},
+		},
+	})
+
+	eng := NewRatingEngine("glicko2")
+	now := t0.Add(7 * time.Hour)
+	out := eng.RateAt(matches, now)
+	if out.CalibratedCount != 2 {
+		t.Fatalf("CalibratedCount = %d, want 2", out.CalibratedCount)
+	}
+	// Ranked players come first (Alpha #1, Beta #2), provisional Gamma last with Rank 0.
+	if out.Individual[0].Name != "Alpha" || out.Individual[0].Rank != 1 || out.Individual[0].Provisional {
+		t.Fatalf("row[0] = %+v, want calibrated Alpha rank 1", out.Individual[0])
+	}
+	if out.Individual[2].Name != "Gamma" || out.Individual[2].Rank != 0 || !out.Individual[2].Provisional || out.Individual[2].CalibrationGames != 1 {
+		t.Fatalf("row[2] = %+v, want provisional Gamma rank 0 (1/5)", out.Individual[2])
+	}
+	// Alpha faced uncalibrated Gamma -> has a provisional sensitivity range and match 199 delta is provisional.
+	if out.Individual[0].RangeLow == nil || out.Individual[0].RangeHigh == nil || *out.Individual[0].RangeHigh <= *out.Individual[0].RangeLow {
+		t.Errorf("Alpha range = (%v, %v), want non-empty provisional opponent range", out.Individual[0].RangeLow, out.Individual[0].RangeHigh)
+	}
+	if !out.MatchDeltas[MatchPlayerKey{MatchID: 199, PlayerID: 1}].Provisional {
+		t.Errorf("match 199 delta should be marked provisional")
+	}
+	if out.MatchDeltas[MatchPlayerKey{MatchID: 100, PlayerID: 1}].Provisional {
+		t.Errorf("match 100 delta should be finalized once both Alpha and Beta hit 5 games")
+	}
+
+	// Non-linear weekly inactivity drift: 3 weeks later, RD increases and conservative rating drops.
+	later := eng.RateAt(matches, t0.Add(22*24*time.Hour))
+	if *later.Individual[0].RD <= *out.Individual[0].RD {
+		t.Errorf("RD after 3 idle weeks = %.1f, want > %.1f", *later.Individual[0].RD, *out.Individual[0].RD)
+	}
+	if later.Individual[0].ConservativeRating >= out.Individual[0].ConservativeRating {
+		t.Errorf("ConservativeRating after 3 idle weeks = %.1f, want < %.1f", later.Individual[0].ConservativeRating, out.Individual[0].ConservativeRating)
+	}
+}
+
+func TestWeeklyInactivityRDNonLinear(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	d0 := WeeklyInactivityRD(80, t0, t0.Add(6*24*time.Hour)) - 80
+	d1 := WeeklyInactivityRD(80, t0, t0.Add(7*24*time.Hour)) - 80
+	d2 := WeeklyInactivityRD(80, t0, t0.Add(14*24*time.Hour)) - 80
+	d3 := WeeklyInactivityRD(80, t0, t0.Add(21*24*time.Hour)) - 80
+	if d0 != 0 {
+		t.Errorf("0 full weeks delta = %.2f, want 0", d0)
+	}
+	if d1 <= 0 || (d2-d1) <= d1 || (d3-d2) <= (d2-d1) {
+		t.Errorf("weekly increments must be positive and strictly accelerating: d1=%.2f d2=%.2f d3=%.2f", d1, d2, d3)
+	}
+	if got := WeeklyInactivityRD(340, t0, t0.Add(90*24*time.Hour)); got != 350.0 {
+		t.Errorf("capped RD = %.1f, want 350.0", got)
+	}
+}

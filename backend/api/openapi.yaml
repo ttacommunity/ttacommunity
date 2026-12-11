@@ -15289,6 +15289,11 @@ components:
         score:
           type: integer
           nullable: true
+        rating_delta:
+          type: number
+          nullable: true
+        delta_provisional:
+          type: boolean
     PulseMatch:
       type: object
       additionalProperties: false
@@ -15596,7 +15601,7 @@ components:
     PulseStandingRow:
       type: object
       additionalProperties: false
-      required: [rank, player, rating, games, wins, draws, losses]
+      required: [rank, player, rating, conservative_rating, provisional, calibration_games, calibration_target, games, wins, draws, losses]
       properties:
         rank:
           type: integer
@@ -15605,6 +15610,26 @@ components:
         rating:
           type: number
         rd:
+          type: number
+          nullable: true
+        conservative_rating:
+          type: number
+        provisional:
+          type: boolean
+        calibration_games:
+          type: integer
+        calibration_target:
+          type: integer
+        range_low:
+          type: number
+          nullable: true
+        range_high:
+          type: number
+          nullable: true
+        raw_range_low:
+          type: number
+          nullable: true
+        raw_range_high:
           type: number
           nullable: true
         games:
@@ -15618,7 +15643,7 @@ components:
     PulsePairStandingRow:
       type: object
       additionalProperties: false
-      required: [rank, player_a, player_b, rating, games, wins, draws, losses]
+      required: [rank, player_a, player_b, rating, conservative_rating, provisional, calibration_games, calibration_target, games, wins, draws, losses]
       properties:
         rank:
           type: integer
@@ -15631,6 +15656,14 @@ components:
         rd:
           type: number
           nullable: true
+        conservative_rating:
+          type: number
+        provisional:
+          type: boolean
+        calibration_games:
+          type: integer
+        calibration_target:
+          type: integer
         games:
           type: integer
         wins:
@@ -15642,7 +15675,7 @@ components:
     PulseLeaderboard:
       type: object
       additionalProperties: false
-      required: [season_slug, season_name, mode, rating_model, entries, pairs]
+      required: [season_slug, season_name, mode, rating_model, calibrated_count, calibration_target, conservative_factor, entries, pairs]
       properties:
         season_slug:
           type: string
@@ -15652,6 +15685,12 @@ components:
           $ref: "#/components/schemas/PulseMatchMode"
         rating_model:
           type: string
+        calibrated_count:
+          type: integer
+        calibration_target:
+          type: integer
+        conservative_factor:
+          type: number
         entries:
           type: array
           items:

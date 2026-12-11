@@ -39,14 +39,17 @@ type ManualSeatResult struct {
 
 // PulseMatchPlayerRow is one seated player in a Pulse match.
 type PulseMatchPlayerRow struct {
-	Seat        int
-	PlayerName  string
-	CGELogin    string
-	Team        *int
-	IsFixedPair bool
-	Result      *string
-	Standing    *int
-	Score       *int
+	Seat             int
+	PlayerID         int64
+	PlayerName       string
+	CGELogin         string
+	Team             *int
+	IsFixedPair      bool
+	Result           *string
+	Standing         *int
+	Score            *int
+	RatingDelta      *float64
+	DeltaProvisional bool
 }
 
 // PulseMatchRow is one Pulse match with its seated players, computed 2v2 totals and any ruling.
@@ -137,7 +140,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	}
 
 	prows, err := r.pool.Query(ctx, `
-		SELECT mp.match_id, mp.seat, p.name, mp.cge_login, mp.team, mp.is_fixed_pair,
+		SELECT mp.match_id, mp.seat, mp.player_id, p.name, mp.cge_login, mp.team, mp.is_fixed_pair,
 		       mp.result, mp.standing, mp.score
 		FROM pulse_match_players mp
 		JOIN players p USING (player_id)
@@ -154,7 +157,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 			pl  PulseMatchPlayerRow
 		)
 		if err := prows.Scan(
-			&mid, &pl.Seat, &pl.PlayerName, &pl.CGELogin, &pl.Team, &pl.IsFixedPair,
+			&mid, &pl.Seat, &pl.PlayerID, &pl.PlayerName, &pl.CGELogin, &pl.Team, &pl.IsFixedPair,
 			&pl.Result, &pl.Standing, &pl.Score,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match player: %w", err)
@@ -166,8 +169,32 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 		return nil, err
 	}
 
+	type seasonMode struct{ slug, mode string }
+	deltasByPair := make(map[seasonMode]map[pulse.MatchPlayerKey]pulse.MatchDelta)
 	for i := range matches {
 		compute2v2Summary(&matches[i])
+		if matches[i].State != "finished" {
+			continue
+		}
+		sm := seasonMode{slug: matches[i].SeasonSlug, mode: matches[i].Mode}
+		deltas, ok := deltasByPair[sm]
+		if !ok {
+			if board, err := r.PulseLeaderboard(ctx, sm.slug, sm.mode, time.Time{}); err == nil {
+				deltas = board.MatchDeltas
+			}
+			deltasByPair[sm] = deltas
+		}
+		if deltas == nil {
+			continue
+		}
+		for j := range matches[i].Players {
+			key := pulse.MatchPlayerKey{MatchID: matches[i].MatchID, PlayerID: matches[i].Players[j].PlayerID}
+			if d, found := deltas[key]; found {
+				v := d.Delta
+				matches[i].Players[j].RatingDelta = &v
+				matches[i].Players[j].DeltaProvisional = d.Provisional
+			}
+		}
 	}
 	return matches, nil
 }

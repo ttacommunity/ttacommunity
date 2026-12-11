@@ -9040,6 +9040,8 @@ export interface components {
             result?: string | null;
             standing?: number | null;
             score?: number | null;
+            rating_delta?: number | null;
+            delta_provisional?: boolean;
         };
         PulseMatch: {
             /** Format: int64 */
@@ -9178,6 +9180,14 @@ export interface components {
             player: string;
             rating: number;
             rd?: number | null;
+            conservative_rating: number;
+            provisional: boolean;
+            calibration_games: number;
+            calibration_target: number;
+            range_low?: number | null;
+            range_high?: number | null;
+            raw_range_low?: number | null;
+            raw_range_high?: number | null;
             games: number;
             wins: number;
             draws: number;
@@ -9189,6 +9199,10 @@ export interface components {
             player_b: string;
             rating: number;
             rd?: number | null;
+            conservative_rating: number;
+            provisional: boolean;
+            calibration_games: number;
+            calibration_target: number;
             games: number;
             wins: number;
             draws: number;
@@ -9199,6 +9213,9 @@ export interface components {
             season_name: string;
             mode: components["schemas"]["PulseMatchMode"];
             rating_model: string;
+            calibrated_count: number;
+            calibration_target: number;
+            conservative_factor: number;
             entries: components["schemas"]["PulseStandingRow"][];
             pairs: components["schemas"]["PulsePairStandingRow"][];
         };

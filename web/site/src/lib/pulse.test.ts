@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   canJoinPulse,
+  defaultStandingsScope,
   findMyCurrentMatch,
   formatCountdown,
   formatMatchResult,
+  formatRatingDelta,
   isAssignedCreator,
   isMatchParticipant,
   modeTierOf,
   pulseJoinBlockReason,
+  seatOutcomeTone,
   setModeTier,
   slotCountdown,
   summarizePulseOptions,
@@ -170,5 +173,24 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(findMyCurrentMatch([prepared, running], 'Beta')?.match_id).toBe(3);
     expect(findMyCurrentMatch([running], 'Outsider')).toBeNull();
     expect(findMyCurrentMatch([running], null)).toBeNull();
+  });
+
+  it('switches default standings scope to ranked once 10+ players calibrate', () => {
+    expect(defaultStandingsScope(0)).toBe('all');
+    expect(defaultStandingsScope(9)).toBe('all');
+    expect(defaultStandingsScope(10)).toBe('ranked');
+  });
+
+  it('formats signed rating deltas and classifies win/loss/draw seat tones', () => {
+    expect(formatRatingDelta(18.44)).toBe('+18.4');
+    expect(formatRatingDelta(-12)).toBe('-12.0');
+    expect(formatRatingDelta(0)).toBe('0.0');
+    expect(formatRatingDelta(null)).toBeNull();
+
+    expect(seatOutcomeTone(base2v2, base2v2.players[0], true)).toBe('neutral');
+    expect(seatOutcomeTone(base2v2, base2v2.players[0], false)).toBe('draw');
+    const t1Win: PulseMatch = { ...base2v2, team_outcome: 'team1_win' };
+    expect(seatOutcomeTone(t1Win, t1Win.players[0], false)).toBe('win');
+    expect(seatOutcomeTone(t1Win, t1Win.players[2], false)).toBe('loss');
   });
 });
