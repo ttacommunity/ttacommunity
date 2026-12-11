@@ -30,9 +30,10 @@ const TEAM_VIEW_OPTIONS: Option<TeamView>[] = [
 interface Props {
   apiUrl: string;
   initialSeasonSlug?: string;
+  refreshKey?: number;
 }
 
-export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug }: Props) {
+export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refreshKey = 0 }: Props) {
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
   const [mode, setMode] = useState<PulseMatchMode>('1v1');
@@ -56,7 +57,6 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug }: Pro
 
   useEffect(() => {
     let active = true;
-    setLoad({ kind: 'loading' });
     fetchPulseLeaderboard(apiUrl, mode, season || undefined)
       .then((data) => {
         if (!active) return;
@@ -70,7 +70,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug }: Pro
     return () => {
       active = false;
     };
-  }, [apiUrl, mode, season]);
+  }, [apiUrl, mode, season, refreshKey]);
 
   const showPairs = mode === '2v2' && teamView === 'pairs';
   const hasRows = board !== null && (showPairs ? board.pairs.length > 0 : board.entries.length > 0);
