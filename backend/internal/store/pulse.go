@@ -248,8 +248,14 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, games cge.GamesCli
 
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.GamesClient, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0)
+		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0),
+		       coalesce(pr.rating, 1500.0)
 		FROM pulse_queue_entries q
+		LEFT JOIN player_ratings pr
+		       ON pr.player_id = q.player_id
+		      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
+		      AND pr.player_count = 2
+		      AND pr.model_type = 'glicko2_daneo_continuous'
 		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL
 		ORDER BY q.joined_at, q.player_id`, sl.slotID)
 	if err != nil {
@@ -263,8 +269,9 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			rawModes    []string
 			rawFallback []string
 			partnerID   int64
+			rating      float64
 		)
-		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID); err != nil {
+		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID, &rating); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scan ready pulse entry: %w", err)
 		}
@@ -279,7 +286,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 		entries = append(entries, pulse.Entry{
 			PlayerID:      pid,
 			CGELogin:      login,
-			Rating:        1500,
+			Rating:        rating,
 			Modes:         modes,
 			FallbackModes: fallback,
 			PartnerID:     partnerID,

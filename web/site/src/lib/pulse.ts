@@ -379,3 +379,46 @@ export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): stri
   if (!winner) return 'Finished';
   return winner.score != null ? `${winner.player} won (${winner.score})` : `${winner.player} won`;
 }
+
+export const AUTO_RANKED_THRESHOLD = 10;
+
+export type StandingsScope = 'all' | 'ranked';
+
+/** defaultStandingsScope defaults to All players early in a season, switching to Ranked once enough players calibrate. */
+export function defaultStandingsScope(calibratedCount: number): StandingsScope {
+  return calibratedCount >= AUTO_RANKED_THRESHOLD ? 'ranked' : 'all';
+}
+
+/** formatRatingDelta formats a signed per-match rating change (e.g. "+18.4" or "-12.0"), or null when absent. */
+export function formatRatingDelta(delta: number | null | undefined): string | null {
+  if (delta == null || !Number.isFinite(delta)) return null;
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded > 0) return `+${rounded.toFixed(1)}`;
+  return rounded.toFixed(1);
+}
+
+export type SeatTone = 'win' | 'loss' | 'draw' | 'neutral';
+
+/** seatOutcomeTone returns the visual win/loss/draw tone for one seat, always neutral when spoilerFree or unfinished. */
+export function seatOutcomeTone(match: PulseMatch, player: PulseMatchPlayer, spoilerFree: boolean): SeatTone {
+  if (spoilerFree || match.state !== 'finished') return 'neutral';
+  if (match.mode === '2v2') {
+    if (match.ruling_forfeit_team != null && player.team != null) {
+      return player.team === match.ruling_forfeit_team ? 'loss' : 'win';
+    }
+    if (match.team_outcome === 'draw') return 'draw';
+    if (match.team_outcome === 'team1_win') return player.team === 1 ? 'win' : 'loss';
+    if (match.team_outcome === 'team2_win') return player.team === 2 ? 'win' : 'loss';
+    return 'neutral';
+  }
+  if (match.ruling_forfeit_player && match.ruling_forfeit_player.toLowerCase() === player.player.toLowerCase()) {
+    return 'loss';
+  }
+  if (player.result === 'timed_out') return 'loss';
+  if (player.standing === 1) {
+    const firstCount = match.players.filter((p) => p.standing === 1).length;
+    return firstCount > 1 ? 'draw' : 'win';
+  }
+  if (player.standing != null) return 'loss';
+  return 'neutral';
+}

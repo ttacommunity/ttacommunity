@@ -200,7 +200,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	if err != nil || len(seasons) != 1 || seasons[0].Slug != "s1-2026" {
 		t.Fatalf("PulseSeasons = (%+v, %v), want [s1-2026]", seasons, err)
 	}
-	board, err := reader.PulseLeaderboard(ctx, "s1-2026", "1v1")
+	board, err := reader.PulseLeaderboard(ctx, "s1-2026", "1v1", atLaunch.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("PulseLeaderboard: %v", err)
 	}
