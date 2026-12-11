@@ -2461,7 +2461,7 @@ paths:
           in: query
           required: true
           schema:
-            $ref: "#/components/schemas/PulseMatchMode"
+            $ref: "#/components/schemas/PulseLeaderboardMode"
       responses:
         "200":
           description: Seasonal leaderboard
@@ -15261,6 +15261,9 @@ components:
     PulseMatchMode:
       type: string
       enum: ["1v1", "3p", "4p", "2v2"]
+    PulseLeaderboardMode:
+      type: string
+      enum: ["overall", "1v1", "3p", "4p", "2v2"]
     PulseMatchPlayer:
       type: object
       additionalProperties: false
@@ -15684,14 +15687,14 @@ components:
     PulseLeaderboard:
       type: object
       additionalProperties: false
-      required: [season_slug, season_name, mode, rating_model, calibrated_count, calibration_target, conservative_factor, entries, pairs]
+      required: [season_slug, season_name, mode, rating_model, calibrated_count, calibration_target, conservative_factor, max_inactivity_tier, entries, pairs]
       properties:
         season_slug:
           type: string
         season_name:
           type: string
         mode:
-          $ref: "#/components/schemas/PulseMatchMode"
+          $ref: "#/components/schemas/PulseLeaderboardMode"
         rating_model:
           type: string
         calibrated_count:
@@ -15700,6 +15703,8 @@ components:
           type: integer
         conservative_factor:
           type: number
+        max_inactivity_tier:
+          type: integer
         entries:
           type: array
           items:

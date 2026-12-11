@@ -1240,6 +1240,33 @@ func (e PodiumSource) Valid() bool {
 	}
 }
 
+// Defines values for PulseLeaderboardMode.
+const (
+	PulseLeaderboardModeN1v1    PulseLeaderboardMode = "1v1"
+	PulseLeaderboardModeN2v2    PulseLeaderboardMode = "2v2"
+	PulseLeaderboardModeN3p     PulseLeaderboardMode = "3p"
+	PulseLeaderboardModeN4p     PulseLeaderboardMode = "4p"
+	PulseLeaderboardModeOverall PulseLeaderboardMode = "overall"
+)
+
+// Valid indicates whether the value is a known member of the PulseLeaderboardMode enum.
+func (e PulseLeaderboardMode) Valid() bool {
+	switch e {
+	case PulseLeaderboardModeN1v1:
+		return true
+	case PulseLeaderboardModeN2v2:
+		return true
+	case PulseLeaderboardModeN3p:
+		return true
+	case PulseLeaderboardModeN4p:
+		return true
+	case PulseLeaderboardModeOverall:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseManualSeatResultResult.
 const (
 	PulseManualSeatResultResultFinished PulseManualSeatResultResult = "finished"
@@ -6229,12 +6256,16 @@ type PulseLeaderboard struct {
 	CalibrationTarget  int                    `json:"calibration_target"`
 	ConservativeFactor float32                `json:"conservative_factor"`
 	Entries            []PulseStandingRow     `json:"entries"`
-	Mode               PulseMatchMode         `json:"mode"`
+	MaxInactivityTier  int                    `json:"max_inactivity_tier"`
+	Mode               PulseLeaderboardMode   `json:"mode"`
 	Pairs              []PulsePairStandingRow `json:"pairs"`
 	RatingModel        string                 `json:"rating_model"`
 	SeasonName         string                 `json:"season_name"`
 	SeasonSlug         string                 `json:"season_slug"`
 }
+
+// PulseLeaderboardMode defines model for PulseLeaderboardMode.
+type PulseLeaderboardMode string
 
 // PulseManualResultRequest defines model for PulseManualResultRequest.
 type PulseManualResultRequest struct {
@@ -7846,8 +7877,8 @@ type ConfirmMovieHubParams struct {
 
 // GetPulseLeaderboardParams defines parameters for GetPulseLeaderboard.
 type GetPulseLeaderboardParams struct {
-	Season *string        `form:"season,omitempty" json:"season,omitempty"`
-	Mode   PulseMatchMode `form:"mode" json:"mode"`
+	Season *string              `form:"season,omitempty" json:"season,omitempty"`
+	Mode   PulseLeaderboardMode `form:"mode" json:"mode"`
 }
 
 // GetPulseMatchesParams defines parameters for GetPulseMatches.

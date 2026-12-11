@@ -16,9 +16,19 @@ const (
 	CalibrationThreshold = 5
 	// ConservativeMultiplier is the RD penalty factor for leaderboard ranking (r - 3*RD).
 	ConservativeMultiplier = 3.0
-	// MaxInactivityTier is the highest inactivity penalty tier a player can accumulate.
+	// MaxInactivityTier is the default maximum inactivity penalty tier (Overall, 1v1, 2v2).
 	MaxInactivityTier = 5
+	// MaxInactivityTierFFA is the lower maximum inactivity tier for less populated 3p and 4p tracks.
+	MaxInactivityTierFFA = 3
 )
+
+// MaxInactivityTierForMode returns 3 for 3p/4p and 5 for overall/1v1/2v2.
+func MaxInactivityTierForMode(mode MatchMode) int {
+	if mode == Match3p || mode == Match4p {
+		return MaxInactivityTierFFA
+	}
+	return MaxInactivityTier
+}
 
 // inactivityPenaltyPoints maps inactivity tier 0..5 to conservative ranking penalty points.
 // Scales non-linearly (roughly 3x our dampened weekly curve) without altering true Glicko-2 RD.
@@ -120,6 +130,7 @@ type SeasonStandings struct {
 	CalibratedCount    int
 	CalibrationTarget  int
 	ConservativeFactor float64
+	MaxInactivityTier  int
 }
 
 // RatingEngine computes seasonal standings from a chronologically ordered slice of finished matches.
@@ -128,6 +139,7 @@ type RatingEngine interface {
 	Rate(matches []FinishedMatch) SeasonStandings
 	RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings
 	RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
+	RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
 }
 
 // NewRatingEngine returns the RatingEngine for model ("elo" or "glicko2", defaulting to Glicko-2).
@@ -187,9 +199,14 @@ func (e *eloEngine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandi
 	return e.RateSeason(matches, asOf, false)
 }
 
-func (e *eloEngine) RateSeason(matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
-	pass := runPass(false, matches, updateElo, nil, nil, nil, false)
-	return buildStandings("elo", pass, nil, nil, nil, time.Time{})
+func (e *eloEngine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
+	return e.RateMode(Match1v1, matches, asOf, seasonEnded)
+}
+
+func (e *eloEngine) RateMode(mode MatchMode, matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
+	maxTier := MaxInactivityTierForMode(mode)
+	pass := runPass(false, matches, updateElo, nil, nil, nil, false, maxTier)
+	return buildStandings("elo", pass, nil, nil, nil, time.Time{}, maxTier)
 }
 
 func updateElo(st *ratingState, opps []oppOutcome) {
@@ -221,9 +238,14 @@ func (g *glicko2Engine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonSt
 }
 
 func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
+	return g.RateMode(Match1v1, matches, asOf, seasonEnded)
+}
+
+func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
+	maxTier := MaxInactivityTierForMode(mode)
 	// Pass 1 (Discovery): chronological run from default priors; snapshots each
 	// player's and fixed pair's latent skill at their 5th game.
-	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true)
+	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true, maxTier)
 
 	// When a season has ended, finalize every remaining 1..4-game player at their
 	// actual season game count so all opponent ratings lock in cleanly with no lockout.
@@ -250,7 +272,7 @@ func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seas
 
 	// Pass 2: calibrated entities load their Pass-1 prior from game 1, stay frozen
 	// during their calibration window (1..5), and update dynamically from game 6+.
-	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, pass1.deltas, false)
+	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, pass1.deltas, false, maxTier)
 
 	// Identify players still uncalibrated (< 5 games during an active season).
 	uncalPlayers := make(map[int64]*ratingState)
@@ -275,12 +297,12 @@ func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seas
 			lowPriors[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
 			highPriors[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
 		}
-		lp := runPass(true, matches, updateGlicko2, lowPriors, pairPriors, nil, false)
-		hp := runPass(true, matches, updateGlicko2, highPriors, pairPriors, nil, false)
+		lp := runPass(true, matches, updateGlicko2, lowPriors, pairPriors, nil, false, maxTier)
+		hp := runPass(true, matches, updateGlicko2, highPriors, pairPriors, nil, false, maxTier)
 		lowPass, highPass = &lp, &hp
 	}
 
-	return buildStandings("glicko2", pass2, lowPass, highPass, uncalPlayers, asOf)
+	return buildStandings("glicko2", pass2, lowPass, highPass, uncalPlayers, asOf, maxTier)
 }
 
 const (
@@ -293,8 +315,8 @@ func glickoG(phi float64) float64 {
 	return 1.0 / math.Sqrt(1.0+3.0*phi*phi/(math.Pi*math.Pi))
 }
 
-// advanceInactivityTier adds one tier per full idle week elapsed between from and to (capped at MaxInactivityTier).
-func advanceInactivityTier(tier int, from, to time.Time) int {
+// advanceInactivityTier adds one tier per full idle week elapsed between from and to (capped at maxTier).
+func advanceInactivityTier(tier int, from, to time.Time, maxTier int) int {
 	if from.IsZero() || to.IsZero() || !to.After(from) {
 		return tier
 	}
@@ -303,18 +325,18 @@ func advanceInactivityTier(tier int, from, to time.Time) int {
 		return tier
 	}
 	next := tier + weeks
-	if next > MaxInactivityTier {
-		return MaxInactivityTier
+	if next > maxTier {
+		return maxTier
 	}
 	return next
 }
 
 // recordActivity updates a player's inactivity tier when playing a match at finishedAt:
 // first adds +1 tier per full idle week since their previous match, then reduces tier by 1 for playing.
-func recordActivity(st *ratingState, finishedAt time.Time) {
+func recordActivity(st *ratingState, finishedAt time.Time, maxTier int) {
 	if !finishedAt.IsZero() {
 		if !st.lastPlayed.IsZero() && finishedAt.After(st.lastPlayed) {
-			st.inactivityTier = advanceInactivityTier(st.inactivityTier, st.lastPlayed, finishedAt)
+			st.inactivityTier = advanceInactivityTier(st.inactivityTier, st.lastPlayed, finishedAt, maxTier)
 		}
 		if st.inactivityTier > 0 {
 			st.inactivityTier--
@@ -429,6 +451,7 @@ func runPass(
 	pairPriors map[pairKey]priorSnapshot,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
 	capturePriors bool,
+	maxTier int,
 ) passResult {
 	res := passResult{
 		indiv:           make(map[int64]*ratingState),
@@ -501,9 +524,9 @@ func runPass(
 		}
 
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, getIndiv, getPair, updater, indivFrozen, pairFrozen, capturePriors, anyUncal, fallbackDeltas, &res)
+			apply2v2Match(m, getIndiv, getPair, updater, indivFrozen, pairFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, &res)
 		} else {
-			applyFFAMatch(m, getIndiv, updater, indivFrozen, capturePriors, anyUncal, fallbackDeltas, &res)
+			applyFFAMatch(m, getIndiv, updater, indivFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, &res)
 		}
 	}
 
@@ -517,11 +540,12 @@ func buildStandings(
 	highPass *passResult,
 	uncalPlayers map[int64]*ratingState,
 	asOf time.Time,
+	maxTier int,
 ) SeasonStandings {
 	indRows := make([]StandingRow, 0, len(pass.indiv))
 	calibratedCount := 0
 	for _, st := range pass.indiv {
-		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf)
+		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf, maxTier)
 		penalty := InactivityPenaltyForTier(tier)
 		var rd *float64
 		cons := st.rating - penalty
@@ -611,7 +635,7 @@ func buildStandings(
 
 	pairRows := make([]PairStandingRow, 0, len(pass.pairs))
 	for _, st := range pass.pairs {
-		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf)
+		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf, maxTier)
 		penalty := InactivityPenaltyForTier(tier)
 		var rd *float64
 		cons := st.rating - penalty
@@ -676,6 +700,7 @@ func buildStandings(
 		CalibratedCount:    calibratedCount,
 		CalibrationTarget:  CalibrationThreshold,
 		ConservativeFactor: ConservativeMultiplier,
+		MaxInactivityTier:  maxTier,
 	}
 }
 
@@ -691,6 +716,7 @@ func applyFFAMatch(
 	capturePriors bool,
 	anyUncal bool,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
+	maxTier int,
 	res *passResult,
 ) {
 	n := len(m.Players)
@@ -749,7 +775,7 @@ func applyFFAMatch(
 		}
 
 		states[i].games++
-		recordActivity(states[i], m.FinishedAt)
+		recordActivity(states[i], m.FinishedAt, maxTier)
 		if capturePriors && states[i].games == CalibrationThreshold {
 			res.calibratedIndiv[states[i].id] = priorSnapshot{
 				rating: states[i].rating,
@@ -799,6 +825,7 @@ func apply2v2Match(
 	capturePriors bool,
 	anyUncal bool,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
+	maxTier int,
 	res *passResult,
 ) {
 	var t1, t2 []FinishedPlayer
@@ -872,7 +899,7 @@ func apply2v2Match(
 			} else {
 				res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
 			}
-			recordWDL(st, score, m.FinishedAt)
+			recordWDL(st, score, m.FinishedAt, maxTier)
 			if capturePriors && st.games == CalibrationThreshold {
 				res.calibratedIndiv[st.id] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
 			}
@@ -904,7 +931,7 @@ func apply2v2Match(
 			if !pairFrozen(k1, p1) {
 				updater(p1, []oppOutcome{{rating: p2R, rd: p2RD, score: s1Score, teamScale: 1.0, weight: 1.0}})
 			}
-			recordWDL(p1, s1Score, m.FinishedAt)
+			recordWDL(p1, s1Score, m.FinishedAt, maxTier)
 			if capturePriors && p1.games == CalibrationThreshold {
 				res.calibratedPairs[k1] = priorSnapshot{rating: p1.rating, rd: p1.rd, vol: p1.vol}
 			}
@@ -913,7 +940,7 @@ func apply2v2Match(
 			if !pairFrozen(k2, p2) {
 				updater(p2, []oppOutcome{{rating: p1R, rd: p1RD, score: s2Score, teamScale: 1.0, weight: 1.0}})
 			}
-			recordWDL(p2, s2Score, m.FinishedAt)
+			recordWDL(p2, s2Score, m.FinishedAt, maxTier)
 			if capturePriors && p2.games == CalibrationThreshold {
 				res.calibratedPairs[k2] = priorSnapshot{rating: p2.rating, rd: p2.rd, vol: p2.vol}
 			}
@@ -921,9 +948,9 @@ func apply2v2Match(
 	}
 }
 
-func recordWDL(st *ratingState, score float64, finishedAt time.Time) {
+func recordWDL(st *ratingState, score float64, finishedAt time.Time, maxTier int) {
 	st.games++
-	recordActivity(st, finishedAt)
+	recordActivity(st, finishedAt, maxTier)
 	switch {
 	case score > 0.5:
 		st.wins++

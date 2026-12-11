@@ -6,7 +6,7 @@ import {
   fetchPulseLeaderboard,
   fetchPulseSeasons,
   type PulseLeaderboard,
-  type PulseMatchMode,
+  type PulseLeaderboardMode,
   type PulseSeasonInfo,
   type StandingsScope,
 } from '../lib/pulse';
@@ -15,7 +15,8 @@ import Panel from './Panel';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
-const MODE_OPTIONS: Option<PulseMatchMode>[] = [
+const MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+  { value: 'overall', label: 'Overall' },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
@@ -47,10 +48,10 @@ interface Props {
   refreshKey?: number;
 }
 
-function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
+function InactivityBadge({ tier, penalty, maxTier }: { tier: number; penalty: number; maxTier: number }) {
   if (tier <= 0) {
     return (
-      <span className="pulse-activity-active" title="Active (Tier 0 — no inactivity penalty)">
+      <span className="pulse-activity-active" title={`Active (Tier 0 of ${maxTier} — no inactivity penalty)`}>
         Active
       </span>
     );
@@ -59,7 +60,7 @@ function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
   return (
     <span
       className={`pulse-inactivity-badge ${severity}`}
-      title={`Inactivity Penalty Tier ${tier} (−${penalty} pts). +1 tier per idle week (max 5), −1 tier per game played. True Glicko-2 rating and RD are unaffected.`}
+      title={`Inactivity Penalty Tier ${tier}/${maxTier} (−${penalty} pts). +1 tier per idle week (max ${maxTier}), −1 tier per game played. True Glicko-2 rating and RD are unaffected.`}
     >
       Tier {tier} (−{penalty})
     </span>
@@ -94,7 +95,7 @@ function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
 export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refreshKey = 0 }: Props) {
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
-  const [mode, setMode] = useState<PulseMatchMode>('1v1');
+  const [mode, setMode] = useState<PulseLeaderboardMode>('overall');
   const [teamView, setTeamView] = useState<TeamView>('individual');
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [scopeOverride, setScopeOverride] = useState<StandingsScope | null>(null);
@@ -153,7 +154,11 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       id="pulse-leaderboard"
       icon="🏆"
       title="Seasonal Standings"
-      subtitle="GlickoD with 5-game recalibration, conservative ranking (r − 3·RD), and inactivity tiers."
+      subtitle={
+        mode === 'overall'
+          ? 'Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).'
+          : 'GlickoD with 5-game recalibration, conservative ranking (r − 3·RD), and inactivity tiers.'
+      }
       aside={
         <div className="pulse-board-aside">
           <span className="tag" title="Current leaderboard view settings">
@@ -258,7 +263,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               <th title={display === 'conservative' ? 'Ranking score: r − 3·RD − Inactivity Penalty' : 'Raw Glicko-2 skill estimate (r ± RD)'}>
                 {display === 'conservative' ? 'Conservative' : 'Rating'}
               </th>
-              <th title="Inactivity Penalty tier (0–5): +1 per idle week, −1 per game played. Affects ranking order only, never true RD.">
+              <th title={`Inactivity Penalty tier (0–${board.max_inactivity_tier}): +1 per idle week, −1 per game played. Affects ranking order only, never true RD.`}>
                 Activity
               </th>
               <th className="pulse-num-col">Games</th>
@@ -309,7 +314,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         )}
                       </td>
                       <td>
-                        <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} />
+                        <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} maxTier={board.max_inactivity_tier} />
                       </td>
                       <td className="pulse-num-col">{p.games}</td>
                       <td className="pulse-num-col">
@@ -365,7 +370,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         {showRange && lo != null && hi != null && <CalibrationRangeBand lo={lo} hi={hi} />}
                       </td>
                       <td>
-                        <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} />
+                        <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} maxTier={board.max_inactivity_tier} />
                       </td>
                       <td className="pulse-num-col">{r.games}</td>
                       <td className="pulse-num-col">
