@@ -18,7 +18,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 
-	// Verify migrations 121..124 cleanly migrate down and back up.
+	// Verify migrations 121..125 cleanly migrate down and back up.
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
 		_, err := p.DownTo(ctx, 120)
 		return err
@@ -26,10 +26,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Fatalf("DownTo(120): %v", err)
 	}
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
-		_, err := p.UpTo(ctx, 124)
+		_, err := p.UpTo(ctx, 125)
 		return err
 	}); err != nil {
-		t.Fatalf("UpTo(124): %v", err)
+		t.Fatalf("UpTo(125): %v", err)
 	}
 
 	// Create an active Pulse season.
@@ -77,10 +77,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 
 	// Both players join the 12:30 slot.
-	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, "", atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, []string{"3p"}, "", atOpen); err != nil {
 		t.Fatalf("JoinPulseQueue A: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, "", atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, "", atOpen); err != nil {
 		t.Fatalf("JoinPulseQueue B: %v", err)
 	}
 
@@ -208,13 +208,13 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Errorf("PulseLeaderboard = %+v, want PulseAlpha #1 with 1 win", board.Individual)
 	}
 
-	// Player A saves, reads and clears default Pulse preferences.
-	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, "PulseBeta", atOpen); err != nil {
+	// Player A saves, reads and clears default Pulse preferences (Preferred + Fallback).
+	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, "PulseBeta", atOpen); err != nil {
 		t.Fatalf("SavePulsePreferences: %v", err)
 	}
 	prefs, err := players.MyPulsePreferences(ctx, tokA, atOpen)
-	if err != nil || len(prefs.Modes) != 2 || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" {
-		t.Fatalf("MyPulsePreferences = (%+v, %v), want [2v2_fixed 1v1] with partner PulseBeta", prefs, err)
+	if err != nil || len(prefs.Modes) != 2 || len(prefs.FallbackModes) != 1 || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" {
+		t.Fatalf("MyPulsePreferences = (%+v, %v), want [2v2_fixed 1v1] fallback [4p] with partner PulseBeta", prefs, err)
 	}
 	if err := players.ClearPulsePreferences(ctx, tokA, atOpen); err != nil {
 		t.Fatalf("ClearPulsePreferences: %v", err)
@@ -228,10 +228,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	atNextOpen := time.Date(2026, 12, 10, 12, 40, 0, 0, time.UTC)
 	atNextReady := time.Date(2026, 12, 10, 12, 58, 0, 0, time.UTC)
 	atNextLaunch := time.Date(2026, 12, 10, 12, 59, 35, 0, time.UTC)
-	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, "", atNextOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, nil, "", atNextOpen); err != nil {
 		t.Fatalf("JoinPulseQueue next A: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, "", atNextOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, "", atNextOpen); err != nil {
 		t.Fatalf("JoinPulseQueue next B: %v", err)
 	}
 	if err := players.MarkPulseReady(ctx, tokA, atNextReady); err != nil {

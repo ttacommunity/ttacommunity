@@ -75,12 +75,13 @@ func (f *fakeSignIns) MyPulsePreferences(_ context.Context, _ []byte, _ time.Tim
 	return f.pulsePrefs, nil
 }
 
-func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes []string, partner string, now time.Time) error {
+func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback []string, partner string, now time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
 	t := now.UTC()
 	f.pulsePrefs.Modes = append([]string(nil), modes...)
+	f.pulsePrefs.FallbackModes = append([]string(nil), fallback...)
 	if partner != "" {
 		p := partner
 		f.pulsePrefs.PartnerName = &p
@@ -118,12 +119,13 @@ func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (st
 	return f.pulseQueue, nil
 }
 
-func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes []string, partner string, _ time.Time) error {
+func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback []string, partner string, _ time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
 	f.pulseQueue.Queued = true
 	f.pulseQueue.Modes = append([]string(nil), modes...)
+	f.pulseQueue.FallbackModes = append([]string(nil), fallback...)
 	if partner != "" {
 		p := partner
 		f.pulseQueue.PartnerName = &p

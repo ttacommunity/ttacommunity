@@ -1,4 +1,4 @@
-/** Account page section for saving default TTA Pulse game mode preferences and fixed 2v2 partner. */
+/** Account page section for saving default TTA Pulse game mode preferences (Preferred / Fallback) and fixed 2v2 partner. */
 import { useEffect, useState } from 'react';
 import {
   canJoinPulse,
@@ -17,6 +17,7 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
+  const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
   const [partner, setPartner] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -26,8 +27,9 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
     fetchMyPulsePreferences(apiUrl)
       .then((prefs) => {
         if (!active) return;
-        if (prefs !== null && prefs.modes.length > 0) {
+        if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
+          setFallbackModes(prefs.fallback_modes);
           setPartner(prefs.partner ?? '');
           setHasSaved(true);
         }
@@ -42,12 +44,13 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
   }, [apiUrl]);
 
   const handleSave = async () => {
-    if (!canJoinPulse(modes, partner)) return;
+    if (!canJoinPulse(modes, fallbackModes, partner)) return;
     setBusy(true);
     setNotice(null);
     try {
-      const saved = await saveMyPulsePreferences(apiUrl, modes, partner);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner);
       setModes(saved.modes);
+      setFallbackModes(saved.fallback_modes);
       setPartner(saved.partner ?? '');
       setHasSaved(true);
       setNotice('Default TTA Pulse preferences saved. They will pre-fill when you join on /pulse.');
@@ -64,6 +67,7 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
     try {
       await clearMyPulsePreferences(apiUrl);
       setModes(['1v1']);
+      setFallbackModes([]);
       setPartner('');
       setHasSaved(false);
       setNotice('Saved TTA Pulse preferences cleared.');
@@ -80,16 +84,21 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
     <section aria-labelledby="account-pulse-heading">
       <h2 id="account-pulse-heading">TTA Pulse game preferences</h2>
       <p className="account-muted">
-        Choose your default ranked modes and optional fixed 2v2 partner. These pre-fill automatically when you open{' '}
+        Mark modes as <strong>Preferred</strong> (treated equally) or <strong>Fallback</strong> (backup if Preferred
+        cannot match). Hover any mode or option for details. These pre-fill automatically on{' '}
         <a href="/pulse/">TTA Pulse</a>.
       </p>
 
       <PulseModePicker
         apiUrl={apiUrl}
         modes={modes}
+        fallbackModes={fallbackModes}
         partner={partner}
         disabled={busy}
-        onModesChange={setModes}
+        onChange={({ preferred, fallback }) => {
+          setModes(preferred);
+          setFallbackModes(fallback);
+        }}
         onPartnerChange={setPartner}
       />
 
@@ -97,7 +106,7 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
         <button
           type="button"
           className="btn-antique"
-          disabled={busy || !canJoinPulse(modes, partner)}
+          disabled={busy || !canJoinPulse(modes, fallbackModes, partner)}
           onClick={() => void handleSave()}
         >
           {hasSaved ? 'Save Pulse preferences' : 'Save as defaults'}

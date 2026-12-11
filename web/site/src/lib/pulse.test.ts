@@ -5,40 +5,42 @@ import {
   formatMatchResult,
   isAssignedCreator,
   isMatchParticipant,
-  moveMode,
+  modeTierOf,
+  setModeTier,
   slotCountdown,
-  toggleMode,
   type PulseMatch,
   type PulsePreferenceMode,
   type PulseSlotSummary,
 } from './pulse';
 
-describe('pulse preference ordering', () => {
-  it('toggles modes on and off while preserving order', () => {
-    let modes: PulsePreferenceMode[] = [];
-    modes = toggleMode(modes, '2v2_fixed');
-    modes = toggleMode(modes, '1v1');
-    expect(modes).toEqual(['2v2_fixed', '1v1']);
-    modes = toggleMode(modes, '2v2_fixed');
-    expect(modes).toEqual(['1v1']);
-  });
+describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
+  it('moves modes cleanly between off, preferred and fallback without duplicates', () => {
+    let pref: PulsePreferenceMode[] = ['1v1'];
+    let fb: PulsePreferenceMode[] = [];
 
-  it('moves modes up and down and ignores out-of-bounds steps', () => {
-    const start: PulsePreferenceMode[] = ['1v1', '3p', '4p'];
-    expect(moveMode(start, 1, -1)).toEqual(['3p', '1v1', '4p']);
-    expect(moveMode(start, 1, 1)).toEqual(['1v1', '4p', '3p']);
-    expect(moveMode(start, 0, -1)).toEqual(['1v1', '3p', '4p']);
-    expect(moveMode(start, 2, 1)).toEqual(['1v1', '3p', '4p']);
+    ({ preferred: pref, fallback: fb } = setModeTier(pref, fb, '3p', 'preferred'));
+    ({ preferred: pref, fallback: fb } = setModeTier(pref, fb, '4p', 'fallback'));
+    expect(pref).toEqual(['1v1', '3p']);
+    expect(fb).toEqual(['4p']);
+    expect(modeTierOf(pref, fb, '3p')).toBe('preferred');
+    expect(modeTierOf(pref, fb, '4p')).toBe('fallback');
+    expect(modeTierOf(pref, fb, '2v2_fixed')).toBe('off');
+
+    // Moving 3p from preferred to fallback removes it from preferred.
+    ({ preferred: pref, fallback: fb } = setModeTier(pref, fb, '3p', 'fallback'));
+    expect(pref).toEqual(['1v1']);
+    expect(fb).toEqual(['4p', '3p']);
   });
 
   it.each([
-    { modes: [] as PulsePreferenceMode[], partner: '', want: false },
-    { modes: ['1v1'] as PulsePreferenceMode[], partner: '', want: true },
-    { modes: ['2v2_fixed'] as PulsePreferenceMode[], partner: '', want: false },
-    { modes: ['2v2_fixed'] as PulsePreferenceMode[], partner: '  ', want: false },
-    { modes: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
-  ])('canJoinPulse($modes, $partner) = $want', ({ modes, partner, want }) => {
-    expect(canJoinPulse(modes, partner)).toBe(want);
+    { pref: [] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
+    { pref: ['1v1'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: true },
+    { pref: [] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: '', want: true },
+    { pref: ['2v2_fixed'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
+    { pref: [] as PulsePreferenceMode[], fb: ['2v2_fixed'] as PulsePreferenceMode[], partner: '  ', want: false },
+    { pref: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
+  ])('canJoinPulse($pref, $fb, $partner) = $want', ({ pref, fb, partner, want }) => {
+    expect(canJoinPulse(pref, fb, partner)).toBe(want);
   });
 });
 

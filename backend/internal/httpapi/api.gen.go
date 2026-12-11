@@ -5293,14 +5293,16 @@ type MyNostradamusEntryStatus string
 
 // MyPulsePreferences defines model for MyPulsePreferences.
 type MyPulsePreferences struct {
-	Modes     []PulsePreferenceMode `json:"modes"`
-	Partner   *string               `json:"partner,omitempty"`
-	UpdatedAt *time.Time            `json:"updated_at,omitempty"`
+	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
+	Modes         []PulsePreferenceMode `json:"modes"`
+	Partner       *string               `json:"partner,omitempty"`
+	UpdatedAt     *time.Time            `json:"updated_at,omitempty"`
 }
 
 // MyPulseQueue defines model for MyPulseQueue.
 type MyPulseQueue struct {
 	CgeLogin      string                `json:"cge_login"`
+	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
 	Modes         []PulsePreferenceMode `json:"modes"`
 	Partner       *string               `json:"partner,omitempty"`
 	PartnerMutual bool                  `json:"partner_mutual"`
@@ -6125,8 +6127,9 @@ type PulsePreferenceMode string
 
 // PulseQueueRequest defines model for PulseQueueRequest.
 type PulseQueueRequest struct {
-	Modes   []PulsePreferenceMode `json:"modes"`
-	Partner *string               `json:"partner,omitempty"`
+	FallbackModes *[]PulsePreferenceMode `json:"fallback_modes,omitempty"`
+	Modes         []PulsePreferenceMode  `json:"modes"`
+	Partner       *string                `json:"partner,omitempty"`
 }
 
 // PulseSeasonInfo defines model for PulseSeasonInfo.

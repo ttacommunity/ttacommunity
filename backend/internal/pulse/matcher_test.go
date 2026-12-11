@@ -10,22 +10,24 @@ func TestValidatePreferences(t *testing.T) {
 	cases := []struct {
 		name      string
 		playerID  int64
-		modes     []PreferenceMode
+		preferred []PreferenceMode
+		fallback  []PreferenceMode
 		partnerID int64
 		wantErr   bool
 	}{
-		{"valid single 1v1", 1, []PreferenceMode{Mode1v1}, 0, false},
-		{"valid multi with fixed partner", 1, []PreferenceMode{Mode2v2Fixed, Mode1v1, Mode3p}, 2, false},
-		{"empty modes", 1, nil, 0, true},
-		{"duplicate modes", 1, []PreferenceMode{Mode1v1, Mode1v1}, 0, true},
-		{"unknown mode", 1, []PreferenceMode{"5p"}, 0, true},
-		{"fixed without partner", 1, []PreferenceMode{Mode2v2Fixed}, 0, true},
-		{"partner without fixed", 1, []PreferenceMode{Mode1v1}, 2, true},
-		{"self partner", 1, []PreferenceMode{Mode2v2Fixed}, 1, true},
+		{"valid single 1v1", 1, []PreferenceMode{Mode1v1}, nil, 0, false},
+		{"valid tiered with fixed partner", 1, []PreferenceMode{Mode2v2Fixed, Mode1v1}, []PreferenceMode{Mode3p}, 2, false},
+		{"valid fallback only", 1, nil, []PreferenceMode{Mode4p}, 0, false},
+		{"empty modes", 1, nil, nil, 0, true},
+		{"duplicate across tiers", 1, []PreferenceMode{Mode1v1}, []PreferenceMode{Mode1v1}, 0, true},
+		{"unknown mode", 1, []PreferenceMode{"5p"}, nil, 0, true},
+		{"fixed without partner", 1, []PreferenceMode{Mode2v2Fixed}, nil, 0, true},
+		{"partner without fixed", 1, []PreferenceMode{Mode1v1}, nil, 2, true},
+		{"self partner", 1, []PreferenceMode{Mode2v2Fixed}, nil, 1, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ValidatePreferences(tc.playerID, tc.modes, tc.partnerID)
+			err := ValidatePreferences(tc.playerID, tc.preferred, tc.fallback, tc.partnerID)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("ValidatePreferences() err = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -90,14 +92,27 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 		}
 	})
 
-	t.Run("both partners prefer 1v1 over 2v2_fixed so they play 1v1", func(t *testing.T) {
+	t.Run("both partners prefer 1v1 over fallback 2v2_fixed so they play 1v1", func(t *testing.T) {
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 2},
-			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 1},
+			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 2},
+			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 1},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(5, 6)))
 		if len(res.Matches) != 1 || res.Matches[0].Mode != Match1v1 {
 			t.Fatalf("matches = %+v, want single 1v1 match", res.Matches)
+		}
+	})
+
+	t.Run("both partners tie 2v2_fixed and 1v1 in preferred so they team up in 2v2", func(t *testing.T) {
+		entries := []Entry{
+			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 2},
+			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 1},
+			{PlayerID: 3, CGELogin: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{PlayerID: 4, CGELogin: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(5, 6)))
+		if len(res.Matches) != 1 || res.Matches[0].Mode != Match2v2 {
+			t.Fatalf("matches = %+v, want 2v2 match when both tie 2v2_fixed=1v1", res.Matches)
 		}
 	})
 
@@ -161,4 +176,31 @@ func TestMatch2v2SeatingPolicies(t *testing.T) {
 			t.Errorf("ABBA teams = [%d %d %d %d], want ABBA", p[0].Team, p[1].Team, p[2].Team, p[3].Team)
 		}
 	})
+}
+
+func TestMatchTiedPreferredModesVaryRandomlyAndBeatFallback(t *testing.T) {
+	// 4 equal-rated players with 1v1 = 4p (Preferred) and 2v2_random (Fallback).
+	entries := []Entry{
+		{PlayerID: 1, CGELogin: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{PlayerID: 2, CGELogin: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{PlayerID: 3, CGELogin: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{PlayerID: 4, CGELogin: "P4", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+	}
+	seen1v1, seen4p := false, false
+	for seed := uint64(1); seed <= 30; seed++ {
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(seed, seed+1)))
+		for _, m := range res.Matches {
+			switch m.Mode {
+			case Match1v1:
+				seen1v1 = true
+			case Match4p:
+				seen4p = true
+			default:
+				t.Fatalf("seed %d chose fallback mode %q when preferred modes fit", seed, m.Mode)
+			}
+		}
+	}
+	if !seen1v1 || !seen4p {
+		t.Errorf("across 30 seeds saw 1v1=%v 4p=%v, want both chosen randomly", seen1v1, seen4p)
+	}
 }
