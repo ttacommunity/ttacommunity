@@ -55,6 +55,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [readySound] = useState(() => isReadySoundEnabled());
+  const [boardRevision, setBoardRevision] = useState(0);
   const prefilledDefaults = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -149,6 +150,16 @@ export default function PulsePage({ apiUrl }: Props) {
       setBusy(false);
     }
   };
+
+  const handleMatchUpdated = useCallback(async () => {
+    setBoardRevision((n) => n + 1);
+    await refresh();
+  }, [refresh]);
+
+  const finishedCount = useMemo(
+    () => recentMatches.filter((m) => m.state === 'finished').length,
+    [recentMatches],
+  );
 
   const slotTime = state?.slot ? new Date(state.slot.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
   const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
@@ -254,7 +265,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 match={currentMatch}
                 myCGELogin={myCGELogin}
                 seasonRulesLabel={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules}`}
-                onUpdated={refresh}
+                onUpdated={handleMatchUpdated}
               />
             )}
 
@@ -329,14 +340,18 @@ export default function PulsePage({ apiUrl }: Props) {
           </>
         )}
 
-        <PulseLeaderboardPanel apiUrl={apiUrl} initialSeasonSlug={state?.season?.slug} />
+        <PulseLeaderboardPanel
+          apiUrl={apiUrl}
+          initialSeasonSlug={state?.season?.slug}
+          refreshKey={boardRevision + finishedCount}
+        />
 
         <PulseMatchesPanel
           apiUrl={apiUrl}
           seasonSlug={state?.season?.slug}
           myCGELogin={myCGELogin}
           sharedMatches={recentMatches}
-          onMatchUpdated={refresh}
+          onMatchUpdated={handleMatchUpdated}
         />
       </Panels>
     </>
