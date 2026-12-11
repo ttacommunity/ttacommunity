@@ -85,22 +85,23 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		foundSlug   string
 		foundName   string
 		ratingModel string
+		startsAt    time.Time
 		endsAt      time.Time
 	)
 	var err error
 	if slug == "" {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, rating_model, ends_at
+			SELECT season_id, slug, name, rating_model, starts_at, ends_at
 			FROM pulse_seasons
 			ORDER BY starts_at DESC
 			LIMIT 1`,
-		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &endsAt)
+		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &startsAt, &endsAt)
 	} else {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, rating_model, ends_at
+			SELECT season_id, slug, name, rating_model, starts_at, ends_at
 			FROM pulse_seasons
 			WHERE slug = $1`, slug,
-		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &endsAt)
+		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &startsAt, &endsAt)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
@@ -182,12 +183,20 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 	}
 
 	effectiveAsOf := asOf
-	seasonEnded := false
-	if !effectiveAsOf.IsZero() && !endsAt.IsZero() && !effectiveAsOf.Before(endsAt) {
-		seasonEnded = true
-		effectiveAsOf = endsAt
+	sealCalibration := false
+	if !effectiveAsOf.IsZero() && !endsAt.IsZero() {
+		if effectiveAsOf.After(endsAt) {
+			effectiveAsOf = endsAt
+		}
+		sealAt := endsAt
+		if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
+			sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
+		}
+		if !asOf.Before(sealAt) {
+			sealCalibration = true
+		}
 	}
-	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, seasonEnded)
+	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, sealCalibration)
 	return PulseLeaderboard{
 		SeasonSlug:         foundSlug,
 		SeasonName:         foundName,
