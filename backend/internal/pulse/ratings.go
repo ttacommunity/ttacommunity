@@ -12,8 +12,14 @@ import (
 )
 
 const (
-	// CalibrationThreshold is the number of games in a mode before a player is ranked.
+	// CalibrationThreshold is the default number of games before a player is ranked (Overall, 1v1, 2v2).
 	CalibrationThreshold = 5
+	// CalibrationThreshold3p is the calibration game count for 3p tables.
+	CalibrationThreshold3p = 4
+	// CalibrationThreshold4p is the calibration game count for 4p tables.
+	CalibrationThreshold4p = 3
+	// SeasonSealLeadTime is how long before season end remaining uncalibrated players are finalized.
+	SeasonSealLeadTime = 14 * 24 * time.Hour
 	// ConservativeMultiplier is the RD penalty factor for leaderboard ranking (r - 3*RD).
 	ConservativeMultiplier = 3.0
 	// MaxInactivityTier is the default maximum inactivity penalty tier (Overall, 1v1, 2v2).
@@ -21,6 +27,18 @@ const (
 	// MaxInactivityTierFFA is the lower maximum inactivity tier for less populated 3p and 4p tracks.
 	MaxInactivityTierFFA = 3
 )
+
+// CalibrationThresholdForMode returns 3 for 4p, 4 for 3p, and 5 for overall/1v1/2v2.
+func CalibrationThresholdForMode(mode MatchMode) int {
+	switch mode {
+	case Match4p:
+		return CalibrationThreshold4p
+	case Match3p:
+		return CalibrationThreshold3p
+	default:
+		return CalibrationThreshold
+	}
+}
 
 // MaxInactivityTierForMode returns 3 for 3p/4p and 5 for overall/1v1/2v2.
 func MaxInactivityTierForMode(mode MatchMode) int {
@@ -205,8 +223,9 @@ func (e *eloEngine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEn
 
 func (e *eloEngine) RateMode(mode MatchMode, matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
-	pass := runPass(false, matches, updateElo, nil, nil, nil, false, maxTier)
-	return buildStandings("elo", pass, nil, nil, nil, time.Time{}, maxTier)
+	calTarget := CalibrationThresholdForMode(mode)
+	pass := runPass(false, matches, updateElo, nil, nil, nil, false, maxTier, calTarget)
+	return buildStandings("elo", pass, nil, nil, nil, time.Time{}, maxTier, calTarget)
 }
 
 func updateElo(st *ratingState, opps []oppOutcome) {
@@ -243,12 +262,13 @@ func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seas
 
 func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
+	calTarget := CalibrationThresholdForMode(mode)
 	// Pass 1 (Discovery): chronological run from default priors; snapshots each
-	// player's and fixed pair's latent skill at their 5th game.
-	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true, maxTier)
+	// player's and fixed pair's latent skill at their calTarget-th game.
+	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true, maxTier, calTarget)
 
-	// When a season has ended, finalize every remaining 1..4-game player at their
-	// actual season game count so all opponent ratings lock in cleanly with no lockout.
+	// In the final 2 weeks of a season (seasonEnded == true), finalize every remaining
+	// uncalibrated player at their current game count so the closing title race has no pending swings.
 	indivPriors := pass1.calibratedIndiv
 	pairPriors := pass1.calibratedPairs
 	if seasonEnded {
@@ -271,14 +291,14 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 	}
 
 	// Pass 2: calibrated entities load their Pass-1 prior from game 1, stay frozen
-	// during their calibration window (1..5), and update dynamically from game 6+.
-	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, pass1.deltas, false, maxTier)
+	// during their calibration window (1..calTarget), and update dynamically afterward.
+	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, pass1.deltas, false, maxTier, calTarget)
 
-	// Identify players still uncalibrated (< 5 games during an active season).
+	// Identify players still uncalibrated (< calTarget games before the 2-week cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
 	if !seasonEnded {
 		for id, st := range pass1.indiv {
-			if st.games < CalibrationThreshold {
+			if st.games < calTarget {
 				uncalPlayers[id] = st
 			}
 		}
@@ -297,12 +317,12 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 			lowPriors[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
 			highPriors[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
 		}
-		lp := runPass(true, matches, updateGlicko2, lowPriors, pairPriors, nil, false, maxTier)
-		hp := runPass(true, matches, updateGlicko2, highPriors, pairPriors, nil, false, maxTier)
+		lp := runPass(true, matches, updateGlicko2, lowPriors, pairPriors, nil, false, maxTier, calTarget)
+		hp := runPass(true, matches, updateGlicko2, highPriors, pairPriors, nil, false, maxTier, calTarget)
 		lowPass, highPass = &lp, &hp
 	}
 
-	return buildStandings("glicko2", pass2, lowPass, highPass, uncalPlayers, asOf, maxTier)
+	return buildStandings("glicko2", pass2, lowPass, highPass, uncalPlayers, asOf, maxTier, calTarget)
 }
 
 const (
@@ -452,6 +472,7 @@ func runPass(
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
 	capturePriors bool,
 	maxTier int,
+	calTarget int,
 ) passResult {
 	res := passResult{
 		indiv:           make(map[int64]*ratingState),
@@ -490,20 +511,20 @@ func runPass(
 		return st
 	}
 
-	// In Pass 2 (when indivPriors != nil), a calibrated player is frozen during games 1..CalibrationThreshold.
+	// In Pass 2 (when indivPriors != nil), a calibrated player is frozen during games 1..calTarget.
 	indivFrozen := func(st *ratingState) bool {
 		if indivPriors == nil {
 			return false
 		}
 		_, hasPrior := indivPriors[st.id]
-		return hasPrior && st.games < CalibrationThreshold
+		return hasPrior && st.games < calTarget
 	}
 	pairFrozen := func(k pairKey, st *ratingState) bool {
 		if pairPriors == nil {
 			return false
 		}
 		_, hasPrior := pairPriors[k]
-		return hasPrior && st.games < CalibrationThreshold
+		return hasPrior && st.games < calTarget
 	}
 
 	for _, m := range matches {
@@ -524,9 +545,9 @@ func runPass(
 		}
 
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, getIndiv, getPair, updater, indivFrozen, pairFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, &res)
+			apply2v2Match(m, getIndiv, getPair, updater, indivFrozen, pairFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, calTarget, &res)
 		} else {
-			applyFFAMatch(m, getIndiv, updater, indivFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, &res)
+			applyFFAMatch(m, getIndiv, updater, indivFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, calTarget, &res)
 		}
 	}
 
@@ -541,6 +562,7 @@ func buildStandings(
 	uncalPlayers map[int64]*ratingState,
 	asOf time.Time,
 	maxTier int,
+	calTarget int,
 ) SeasonStandings {
 	indRows := make([]StandingRow, 0, len(pass.indiv))
 	calibratedCount := 0
@@ -554,13 +576,13 @@ func buildStandings(
 			rd = &v
 			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
-		provisional := st.games < CalibrationThreshold
+		provisional := st.games < calTarget
 		if !provisional {
 			calibratedCount++
 		}
 		calGames := st.games
-		if calGames > CalibrationThreshold {
-			calGames = CalibrationThreshold
+		if calGames > calTarget {
+			calGames = calTarget
 		}
 
 		var rangeLow, rangeHigh, rawLow, rawHigh *float64
@@ -593,7 +615,7 @@ func buildStandings(
 			InactivityPenalty:  penalty,
 			Provisional:        provisional,
 			CalibrationGames:   calGames,
-			CalibrationTarget:  CalibrationThreshold,
+			CalibrationTarget:  calTarget,
 			RangeLow:           rangeLow,
 			RangeHigh:          rangeHigh,
 			RawRangeLow:        rawLow,
@@ -644,10 +666,10 @@ func buildStandings(
 			rd = &v
 			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
-		provisional := st.games < CalibrationThreshold
+		provisional := st.games < calTarget
 		calGames := st.games
-		if calGames > CalibrationThreshold {
-			calGames = CalibrationThreshold
+		if calGames > calTarget {
+			calGames = calTarget
 		}
 		pairRows = append(pairRows, PairStandingRow{
 			PlayerA:            st.name,
@@ -659,7 +681,7 @@ func buildStandings(
 			InactivityPenalty:  penalty,
 			Provisional:        provisional,
 			CalibrationGames:   calGames,
-			CalibrationTarget:  CalibrationThreshold,
+			CalibrationTarget:  calTarget,
 			Games:              st.games,
 			Wins:               st.wins,
 			Draws:              st.draws,
@@ -698,7 +720,7 @@ func buildStandings(
 		Pairs:              pairRows,
 		MatchDeltas:        pass.deltas,
 		CalibratedCount:    calibratedCount,
-		CalibrationTarget:  CalibrationThreshold,
+		CalibrationTarget:  calTarget,
 		ConservativeFactor: ConservativeMultiplier,
 		MaxInactivityTier:  maxTier,
 	}
@@ -717,6 +739,7 @@ func applyFFAMatch(
 	anyUncal bool,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
 	maxTier int,
+	calTarget int,
 	res *passResult,
 ) {
 	n := len(m.Players)
@@ -776,7 +799,7 @@ func applyFFAMatch(
 
 		states[i].games++
 		recordActivity(states[i], m.FinishedAt, maxTier)
-		if capturePriors && states[i].games == CalibrationThreshold {
+		if capturePriors && states[i].games == calTarget {
 			res.calibratedIndiv[states[i].id] = priorSnapshot{
 				rating: states[i].rating,
 				rd:     states[i].rd,
@@ -826,6 +849,7 @@ func apply2v2Match(
 	anyUncal bool,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
 	maxTier int,
+	calTarget int,
 	res *passResult,
 ) {
 	var t1, t2 []FinishedPlayer
@@ -900,7 +924,7 @@ func apply2v2Match(
 				res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
 			}
 			recordWDL(st, score, m.FinishedAt, maxTier)
-			if capturePriors && st.games == CalibrationThreshold {
+			if capturePriors && st.games == calTarget {
 				res.calibratedIndiv[st.id] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
 			}
 		}
@@ -932,7 +956,7 @@ func apply2v2Match(
 				updater(p1, []oppOutcome{{rating: p2R, rd: p2RD, score: s1Score, teamScale: 1.0, weight: 1.0}})
 			}
 			recordWDL(p1, s1Score, m.FinishedAt, maxTier)
-			if capturePriors && p1.games == CalibrationThreshold {
+			if capturePriors && p1.games == calTarget {
 				res.calibratedPairs[k1] = priorSnapshot{rating: p1.rating, rd: p1.rd, vol: p1.vol}
 			}
 		}
@@ -941,7 +965,7 @@ func apply2v2Match(
 				updater(p2, []oppOutcome{{rating: p1R, rd: p1RD, score: s2Score, teamScale: 1.0, weight: 1.0}})
 			}
 			recordWDL(p2, s2Score, m.FinishedAt, maxTier)
-			if capturePriors && p2.games == CalibrationThreshold {
+			if capturePriors && p2.games == calTarget {
 				res.calibratedPairs[k2] = priorSnapshot{rating: p2.rating, rd: p2.rd, vol: p2.vol}
 			}
 		}
