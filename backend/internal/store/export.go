@@ -70,7 +70,8 @@ var exportColumns = map[string][]string{
 // endpoints with the blitz reminders queued for them, feeds, the posts, streams and items seen and the notifications waiting to be sent, Movies and its live streams, and the Discord bot and its
 // commands. A backup restores them in this order, after ExportTables.
 var NotExported = []string{"refused_rows", "admins", "admin_audit", "blitz_editions", "blitz_entries", "blitz_organisers", "blitz_thread_texts", "blitz_rounds", "blitz_matches", "blitz_match_games", "blitz_discord_threads", "blitz_skips",
-	"blitz_round_posts", "accounts", "logins", "link_requests", "tournament_sign_ups", "player_sessions", "email_links", "notification_endpoints", "blitz_reminders", "feeds", "notification_feed_subscriptions", "twitch_subscriptions", "twitch_streams", "twitch_posts", "twitch_messages", "rss_items", "notification_outbox", "video_channels", "videos", "video_tagging", "video_tags", "youtube_streams", "youtube_posts", "discord_bot", "discord_commands"}
+	"blitz_round_posts", "accounts", "logins", "link_requests", "tournament_sign_ups", "player_sessions", "email_links", "notification_endpoints", "blitz_reminders", "feeds", "notification_feed_subscriptions", "twitch_subscriptions", "twitch_streams", "twitch_posts", "twitch_messages", "rss_items", "notification_outbox", "video_channels", "videos", "video_tagging", "video_tags", "youtube_streams", "youtube_posts", "discord_bot", "discord_commands",
+	"pulse_seasons", "pulse_slots", "pulse_player_preferences", "pulse_queue_entries", "pulse_matches", "pulse_match_players", "pulse_pact_reports"}
 
 // SchemaTables are the tables a migration fills, the same in every database at one schema version, so neither an
 // export nor a backup holds them: the seat analysis' skill tiers.
