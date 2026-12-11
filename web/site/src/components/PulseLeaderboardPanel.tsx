@@ -55,7 +55,7 @@ function InactivityBadge({ tier, penalty, maxTier }: { tier: number; penalty: nu
   return (
     <span
       className={`pulse-inactivity-badge ${severity}`}
-      title={`Inactivity Penalty Tier ${tier}/${maxTier} (−${penalty} pts). +1 tier per idle week (max ${maxTier}), −1 tier per game played. True Glicko-2 rating and RD are unaffected.`}
+      title={`Inactivity Penalty Tier ${tier}/${maxTier} (−${penalty} pts). +1 tier per idle week (max ${maxTier}), −1 tier per game played.`}
     >
       Tier {tier} (−{penalty})
     </span>
@@ -70,12 +70,12 @@ function RankBadge({ rank, provisional }: { rank: number; provisional: boolean }
   return <span className={`pulse-rank-num${medal}`}>{rank}</span>;
 }
 
-function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
+function CalibrationRangeBand({ lo, hi, calTarget }: { lo: number; hi: number; calTarget: number }) {
   const spread = Math.round((hi - lo) / 2);
   return (
     <div
       className="pulse-range-band"
-      title={`Open calibration range: ${lo.toFixed(0)} to ${hi.toFixed(0)} (±${spread} pts) depending on how still-uncalibrated opponents finish their 5 games (or at season end).`}
+      title={`Estimated rating band (${lo.toFixed(0)}–${hi.toFixed(0)}, ±${spread} pts): how far this rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
     >
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
       <span className="pulse-range-track" aria-hidden="true">
@@ -95,7 +95,6 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [scopeOverride, setScopeOverride] = useState<StandingsScope | null>(null);
   const [display, setDisplay] = useState<RatingDisplay>('conservative');
-  const [showRange, setShowRange] = useState(false);
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [board, setBoard] = useState<PulseLeaderboard | null>(null);
 
@@ -142,12 +141,10 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const visibleEntries = (board?.entries ?? []).filter((r) => scope === 'all' || !r.provisional);
   const hasRows = showPairs ? visiblePairs.length > 0 : visibleEntries.length > 0;
   const totalCount = showPairs ? (board?.pairs.length ?? 0) : (board?.entries.length ?? 0);
-  const hasAnyRange = visibleEntries.some((r) => r.range_low != null && r.range_high != null);
 
   const viewSummary = [
     scope === 'ranked' ? `Ranked ${calTarget}+` : 'All',
     display === 'conservative' ? 'Conservative' : 'Raw',
-    ...(showRange && !showPairs ? ['Range'] : []),
   ].join(' · ');
 
   return (
@@ -158,7 +155,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       subtitle={
         mode === 'overall'
           ? 'Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).'
-          : 'GlickoD with 5-game recalibration, conservative ranking (r − 3·RD), and inactivity tiers.'
+          : `GlickoD with ${calTarget}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.`
       }
       aside={
         <div className="pulse-board-aside">
@@ -226,22 +223,6 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               onChange={setDisplay}
             />
           </div>
-          {!showPairs && (
-            <label
-              className="pulse-sound-toggle"
-              title="Show the possible low–high rating band for players who faced still-uncalibrated opponents (< 5 games)."
-            >
-              <input
-                type="checkbox"
-                checked={showRange}
-                onChange={(e) => setShowRange(e.target.checked)}
-              />
-              <span>Show calibration range</span>
-            </label>
-          )}
-          {showRange && !showPairs && !hasAnyRange && load.kind === 'ready' && (
-            <span className="pulse-mode-detail">No open calibration ranges in this view.</span>
-          )}
         </div>
       )}
 
@@ -264,7 +245,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               <th title={display === 'conservative' ? 'Ranking score: r − 3·RD − Inactivity Penalty' : 'Raw Glicko-2 skill estimate (r ± RD)'}>
                 {display === 'conservative' ? 'Conservative' : 'Rating'}
               </th>
-              <th title={`Inactivity Penalty tier (0–${board.max_inactivity_tier}): +1 per idle week, −1 per game played. Affects ranking order only, never true RD.`}>
+              <th title={`Inactivity Penalty tier (0–${board.max_inactivity_tier}): +1 per idle week, −1 per game played.`}>
                 Activity
               </th>
               <th className="pulse-num-col">Games</th>
@@ -368,7 +349,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                             </>
                           )}
                         </div>
-                        {showRange && lo != null && hi != null && <CalibrationRangeBand lo={lo} hi={hi} />}
+                        {lo != null && hi != null && <CalibrationRangeBand lo={lo} hi={hi} calTarget={calTarget} />}
                       </td>
                       <td>
                         <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} maxTier={board.max_inactivity_tier} />
