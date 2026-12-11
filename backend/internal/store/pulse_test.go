@@ -1,0 +1,210 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"errors"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	"github.com/pressly/goose/v3"
+
+	"ttacommunity/backend/internal/cge"
+)
+
+func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
+	pool := migrated(t)
+	ctx := context.Background()
+
+	// Verify migrations 121 and 122 cleanly migrate down and back up.
+	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
+		_, err := p.DownTo(ctx, 120)
+		return err
+	}); err != nil {
+		t.Fatalf("DownTo(120): %v", err)
+	}
+	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
+		_, err := p.UpTo(ctx, 122)
+		return err
+	}); err != nil {
+		t.Fatalf("UpTo(122): %v", err)
+	}
+
+	// Create an active Pulse season.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO pulse_seasons (slug, name, starts_at, ends_at)
+		VALUES ('s1-2026', 'Season 1', '2026-12-01T00:00:00Z', '2027-03-01T00:00:00Z')`,
+	); err != nil {
+		t.Fatalf("insert season: %v", err)
+	}
+
+	reader := NewRatingsReader(asReader(t, pool))
+	players := NewPlayerStore(asPlayerLogin(t, pool))
+	admins := NewAdminStore(asAdminLogin(t, pool))
+
+	atOpen := time.Date(2026, 12, 10, 12, 10, 0, 0, time.UTC)
+	atReady := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	atLaunch := time.Date(2026, 12, 10, 12, 29, 35, 0, time.UTC)
+
+	// Sign in and link two players with invented Discord IDs.
+	tokA := tokenHash("pulse-tok-a")
+	tokB := tokenHash("pulse-tok-b")
+	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA, atOpen); err != nil {
+		t.Fatalf("SignIn A: %v", err)
+	}
+	if _, err := players.SignIn(ctx, discordID("100000000000000102", "pulse_b", "PulseB"), tokB, atOpen); err != nil {
+		t.Fatalf("SignIn B: %v", err)
+	}
+	for _, pair := range []struct {
+		discordID string
+		name      string
+	}{
+		{"100000000000000101", "PulseAlpha"},
+		{"100000000000000102", "PulseBeta"},
+	} {
+		if _, err := pool.Exec(ctx, `
+			WITH m AS (
+				INSERT INTO members (tta_name) VALUES ($2) RETURNING member_id
+			)
+			UPDATE accounts a SET member_id = m.member_id, linked_at = now(), linked_how = 'approved'
+			FROM logins l, m
+			WHERE l.account_id = a.account_id AND l.subject = $1`, pair.discordID, pair.name,
+		); err != nil {
+			t.Fatalf("link %s: %v", pair.name, err)
+		}
+	}
+
+	// Both players join the 12:30 slot.
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, "", atOpen); err != nil {
+		t.Fatalf("JoinPulseQueue A: %v", err)
+	}
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, "", atOpen); err != nil {
+		t.Fatalf("JoinPulseQueue B: %v", err)
+	}
+
+	// Public state reflects 2 queued, 0 ready.
+	pub, ok, err := reader.PulseState(ctx, atOpen)
+	if err != nil || !ok {
+		t.Fatalf("PulseState = (%+v, %v, %v), want ok", pub, ok, err)
+	}
+	if pub.QueuedTotal != 2 || pub.ReadyTotal != 0 || pub.Count1v1 != 2 || pub.Phase != "open" {
+		t.Errorf("PulseState = %+v, want queued=2 ready=0 count1v1=2 phase=open", pub)
+	}
+
+	// Ready-check fails before the 2-minute window opens.
+	if err := players.MarkPulseReady(ctx, tokA, atOpen); !errors.Is(err, ErrPulseNotReadyWindow) {
+		t.Errorf("MarkPulseReady early err = %v, want ErrPulseNotReadyWindow", err)
+	}
+
+	// Both ready up during the ready-check window.
+	if err := players.MarkPulseReady(ctx, tokA, atReady); err != nil {
+		t.Fatalf("MarkPulseReady A: %v", err)
+	}
+	if err := players.MarkPulseReady(ctx, tokB, atReady); err != nil {
+		t.Fatalf("MarkPulseReady B: %v", err)
+	}
+
+	myA, err := players.MyPulseQueue(ctx, tokA, atReady)
+	if err != nil || !myA.Queued || myA.ReadyAt == nil {
+		t.Fatalf("MyPulseQueue A = (%+v, %v), want queued and ready", myA, err)
+	}
+
+	// Launch due slots with mock CGE client.
+	mockCGE := cge.NewMockClient(func() time.Time { return atLaunch })
+	launched, err := admins.LaunchDuePulseSlots(ctx, mockCGE, atLaunch, rand.New(rand.NewPCG(1, 2)))
+	if err != nil {
+		t.Fatalf("LaunchDuePulseSlots: %v", err)
+	}
+	if launched != 1 {
+		t.Fatalf("launched = %d, want 1", launched)
+	}
+
+	var code string
+	if err := pool.QueryRow(ctx, `SELECT cge_game_code FROM pulse_matches`).Scan(&code); err != nil {
+		t.Fatalf("read pulse_matches code: %v", err)
+	}
+	if code == "" {
+		t.Fatalf("cge_game_code is empty")
+	}
+
+	// Simulate CGE game finishing and poll results.
+	s1, s2 := 195, 162
+	st1, st2 := 1, 2
+	r1, r2 := "finished", "finished"
+	if err := mockCGE.FinishGame(code, []cge.ManagedGamePlayer{
+		{Seat: 1, Player: "PulseAlpha", Result: &r1, Standing: &st1, Score: &s1},
+		{Seat: 2, Player: "PulseBeta", Result: &r2, Standing: &st2, Score: &s2},
+	}); err != nil {
+		t.Fatalf("FinishGame: %v", err)
+	}
+
+	updated, err := admins.PollPulseMatches(ctx, mockCGE, atLaunch.Add(25*time.Minute))
+	if err != nil {
+		t.Fatalf("PollPulseMatches: %v", err)
+	}
+	if updated != 1 {
+		t.Errorf("updated = %d, want 1", updated)
+	}
+
+	var state string
+	if err := pool.QueryRow(ctx, `SELECT state FROM pulse_matches WHERE cge_game_code = $1`, code).Scan(&state); err != nil {
+		t.Fatalf("read finished state: %v", err)
+	}
+	if state != "finished" {
+		t.Errorf("match state = %q, want finished", state)
+	}
+
+	// Public PulseMatches returns the finished match with both seated players.
+	matches, err := reader.PulseMatches(ctx, "s1-2026", "1v1", 20)
+	if err != nil {
+		t.Fatalf("PulseMatches: %v", err)
+	}
+	if len(matches) != 1 || len(matches[0].Players) != 2 {
+		t.Fatalf("PulseMatches = %+v, want 1 match with 2 players", matches)
+	}
+	matchID := matches[0].MatchID
+
+	// Participant A reports a pact violation by B; duplicate open report is refused.
+	reportID, err := players.ReportPulsePact(ctx, tokA, matchID, "PulseBeta", "Accepted pact in Age II", atLaunch.Add(30*time.Minute))
+	if err != nil {
+		t.Fatalf("ReportPulsePact: %v", err)
+	}
+	if _, err := players.ReportPulsePact(ctx, tokA, matchID, "PulseBeta", "dup", atLaunch.Add(31*time.Minute)); !errors.Is(err, ErrPulseAlreadyReported) {
+		t.Errorf("duplicate ReportPulsePact err = %v, want ErrPulseAlreadyReported", err)
+	}
+
+	// Admin lists open reports and upholds the forfeit ruling without erasing raw scores.
+	reports, err := admins.PulsePactReports(ctx, "open")
+	if err != nil {
+		t.Fatalf("PulsePactReports: %v", err)
+	}
+	if len(reports) != 1 || reports[0].ReportID != reportID {
+		t.Fatalf("PulsePactReports = %+v, want report %d", reports, reportID)
+	}
+	if err := admins.ResolvePulsePactReport(ctx, reportID, "upheld", "PulseBeta", nil, "Confirmed in replay", atLaunch.Add(40*time.Minute)); err != nil {
+		t.Fatalf("ResolvePulsePactReport: %v", err)
+	}
+
+	after, err := reader.PulseMatches(ctx, "s1-2026", "", 20)
+	if err != nil {
+		t.Fatalf("PulseMatches after ruling: %v", err)
+	}
+	if after[0].RulingForfeitPlayer == nil || *after[0].RulingForfeitPlayer != "PulseBeta" || after[0].RuledAt == nil {
+		t.Errorf("ruling not reflected on match: %+v", after[0])
+	}
+
+	// Seasons list and seasonal leaderboard reflect the finished match + pact ruling.
+	seasons, err := reader.PulseSeasons(ctx)
+	if err != nil || len(seasons) != 1 || seasons[0].Slug != "s1-2026" {
+		t.Fatalf("PulseSeasons = (%+v, %v), want [s1-2026]", seasons, err)
+	}
+	board, err := reader.PulseLeaderboard(ctx, "s1-2026", "1v1")
+	if err != nil {
+		t.Fatalf("PulseLeaderboard: %v", err)
+	}
+	if len(board.Individual) != 2 || board.Individual[0].Name != "PulseAlpha" || board.Individual[0].Wins != 1 {
+		t.Errorf("PulseLeaderboard = %+v, want PulseAlpha #1 with 1 win", board.Individual)
+	}
+}

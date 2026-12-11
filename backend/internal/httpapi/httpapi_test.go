@@ -50,6 +50,13 @@ type fakeRatings struct {
 	gotMovies     store.MoviesQuery
 	moviesErr     error
 	gotCandidates store.GameCandidatesQuery
+
+	pulseState       store.PulsePublicState
+	pulseActive      bool
+	pulseMatches     []store.PulseMatchRow
+	pulseSeasons     []store.PulseSeasonRow
+	pulseLeaderboard store.PulseLeaderboard
+	pulseErr         error
 }
 
 func (f *fakeRatings) History(_ context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error) {
@@ -250,6 +257,7 @@ type readsOnly struct {
 	ChallengeReads
 	NostradamusReads
 	DiscordReads
+	PulseReads
 }
 
 type observed struct {

@@ -92,6 +92,9 @@ type fakeAdmins struct {
 	// logAsked is the filter and page AuditLog was last asked for (admin_audit_test.go).
 	logAsked *store.AuditFilter
 	logPage  int
+
+	pulseReports    []store.PulsePactReportRow
+	pulseResolveErr error
 }
 
 // fakeRuns are runs 4 (complete, published third, after a roll back), 5 (complete, published first),

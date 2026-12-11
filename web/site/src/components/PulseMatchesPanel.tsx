@@ -1,0 +1,226 @@
+/** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and participant pact reporting. */
+import { useCallback, useEffect, useState } from 'react';
+import CopyCode from '@ttac/shared/CopyCode';
+import Inset from '@ttac/shared/Inset';
+import Segmented, { type Option } from '@ttac/shared/Segmented';
+import { browserStorage } from '@ttac/shared/storage';
+import {
+  fetchPulseMatches,
+  formatMatchResult,
+  isMatchParticipant,
+  reportPulsePact,
+  type PulseMatch,
+  type PulseMatchMode,
+} from '../lib/pulse';
+import type { LoadState } from '../lib/waiting';
+import Panel from './Panel';
+import Waiting from './Waiting';
+
+type ModeFilter = PulseMatchMode | 'all';
+
+const MODE_OPTIONS: Option<ModeFilter>[] = [
+  { value: 'all', label: 'All' },
+  { value: '1v1', label: '1v1' },
+  { value: '3p', label: '3p' },
+  { value: '4p', label: '4p' },
+  { value: '2v2', label: '2v2' },
+];
+
+const SPOILER_KEY = 'ttac.pulse.spoilerFree';
+
+interface Props {
+  apiUrl: string;
+  seasonSlug?: string;
+  myCGELogin?: string | null;
+}
+
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Props) {
+  const [mode, setMode] = useState<ModeFilter>('all');
+  const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
+  const [matches, setMatches] = useState<PulseMatch[]>([]);
+
+  const [reportingId, setReportingId] = useState<number | null>(null);
+  const [accused, setAccused] = useState('');
+  const [note, setNote] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
+
+  const loadMatches = useCallback(async () => {
+    try {
+      const list = await fetchPulseMatches(apiUrl, seasonSlug, mode);
+      setMatches(list);
+      setLoad({ kind: 'ready' });
+    } catch (err) {
+      setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+    }
+  }, [apiUrl, seasonSlug, mode]);
+
+  useEffect(() => {
+    void loadMatches();
+  }, [loadMatches]);
+
+  const toggleSpoiler = () => {
+    setSpoilerFree((cur) => {
+      const next = !cur;
+      browserStorage()?.setItem(SPOILER_KEY, next ? '1' : '0');
+      return next;
+    });
+  };
+
+  const openReport = (m: PulseMatch) => {
+    setReportingId(m.match_id);
+    setAccused('');
+    setNote('');
+    setReportNotice(null);
+  };
+
+  const submitReport = async (matchId: number) => {
+    setReportBusy(true);
+    setReportNotice(null);
+    try {
+      await reportPulsePact(apiUrl, matchId, accused, note);
+      setReportingId(null);
+      setReportNotice('Pact report submitted for moderator review.');
+    } catch (err) {
+      setReportNotice(err instanceof Error ? err.message : 'Could not submit pact report.');
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  return (
+    <Panel
+      id="pulse-matches"
+      icon="🎮"
+      title="Recent Matches"
+      subtitle="Live and completed TTA Pulse games. Toggle spoiler-free mode to hide scores while browsing replay codes."
+      aside={
+        <button
+          type="button"
+          className="btn-quiet btn-compact"
+          aria-pressed={spoilerFree}
+          onClick={toggleSpoiler}
+        >
+          {spoilerFree ? 'Spoiler-free: On' : 'Spoiler-free: Off'}
+        </button>
+      }
+    >
+      <div className="pulse-matches-bar">
+        <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+      </div>
+
+      {reportNotice && (
+        <p role="status" className="pulse-mode-detail">
+          {reportNotice}
+        </p>
+      )}
+
+      {load.kind !== 'ready' && <Waiting load={load} what="recent Pulse matches" form="inline" />}
+
+      {load.kind === 'ready' && matches.length === 0 && (
+        <p className="pulse-mode-detail">No Pulse matches recorded for this filter yet.</p>
+      )}
+
+      {load.kind === 'ready' && matches.length > 0 && (
+        <div className="pulse-match-list">
+          {matches.map((m) => {
+            const canReport = isMatchParticipant(m, myCGELogin);
+            const others = m.players.filter(
+              (p) => !myCGELogin || p.cge_login.toLowerCase() !== myCGELogin.toLowerCase(),
+            );
+            return (
+              <Inset key={m.match_id}>
+                <div className="pulse-match-row">
+                  <div className="pulse-match-head">
+                    <span className="pill">{m.mode}</span>
+                    <strong>{formatMatchResult(m, spoilerFree)}</strong>
+                    <CopyCode code={m.game_code ?? null} what="game code" />
+                    <span className="pulse-mode-detail">
+                      {new Date(m.created_at).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+
+                  <div className="pulse-match-players">
+                    {m.players.map((p) => (
+                      <span key={p.seat} className="pulse-seat-chip">
+                        {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
+                        {p.player}
+                        {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
+                        {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
+                      </span>
+                    ))}
+                  </div>
+
+                  {canReport && reportingId !== m.match_id && (
+                    <div className="pulse-match-actions">
+                      <button
+                        type="button"
+                        className="btn-text btn-compact"
+                        onClick={() => openReport(m)}
+                      >
+                        Report accepted pact
+                      </button>
+                    </div>
+                  )}
+
+                  {reportingId === m.match_id && (
+                    <div className="pulse-report-form">
+                      <label htmlFor={`pulse-accused-${m.match_id}`}>Player who accepted a pact (optional)</label>
+                      <select
+                        id={`pulse-accused-${m.match_id}`}
+                        className="input-antique"
+                        value={accused}
+                        onChange={(e) => setAccused(e.target.value)}
+                      >
+                        <option value="">Select participant…</option>
+                        {others.map((o) => (
+                          <option key={o.seat} value={o.player}>
+                            {o.player}
+                          </option>
+                        ))}
+                      </select>
+                      <label htmlFor={`pulse-note-${m.match_id}`}>Turn / details (replay code {m.game_code ?? 'n/a'} is attached automatically)</label>
+                      <input
+                        id={`pulse-note-${m.match_id}`}
+                        type="text"
+                        className="input-antique"
+                        maxLength={1000}
+                        placeholder="e.g. Accepted military pact in Age II, turn 14"
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                      />
+                      <div className="pulse-actions">
+                        <button
+                          type="button"
+                          className="btn-antique btn-compact"
+                          disabled={reportBusy}
+                          onClick={() => void submitReport(m.match_id)}
+                        >
+                          Submit report
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-quiet btn-compact"
+                          disabled={reportBusy}
+                          onClick={() => setReportingId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Inset>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
+  );
+}

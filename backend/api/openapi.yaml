@@ -2406,6 +2406,304 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/pulse:
+    get:
+      operationId: getPulseState
+      tags: [pulse]
+      summary: Current TTA Pulse season, upcoming half-hour slot and queue counts
+      description: |
+        Public lobby state for TTA Pulse. Returns active=false when no season
+        covers the next :00 or :30 slot; otherwise returns the active season's
+        settings, the upcoming slot's timing windows and aggregate queue counts
+        per mode.
+      responses:
+        "200":
+          description: Current Pulse lobby state
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseState"
+  /v1/pulse/seasons:
+    get:
+      operationId: getPulseSeasons
+      tags: [pulse]
+      summary: List all TTA Pulse seasons
+      description: Returns all Pulse seasons newest first for the season switcher.
+      responses:
+        "200":
+          description: Pulse seasons
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseSeasonList"
+  /v1/pulse/leaderboard:
+    get:
+      operationId: getPulseLeaderboard
+      tags: [pulse]
+      summary: Seasonal TTA Pulse leaderboard for one mode
+      description: |
+        Computes seasonal standings for the requested mode (1v1, 3p, 4p or 2v2)
+        using the season's configured rating model. For 2v2, returns both
+        individual and fixed-pair rankings.
+      parameters:
+        - name: season
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: mode
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/PulseMatchMode"
+      responses:
+        "200":
+          description: Seasonal leaderboard
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseLeaderboard"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/pulse/matches:
+    get:
+      operationId: getPulseMatches
+      tags: [pulse]
+      summary: Recent TTA Pulse matches
+      description: |
+        Returns recent Pulse matches with seated players, scores, computed 2v2
+        team sums/outcomes and any moderator pact rulings. Optionally filtered
+        by season slug and mode.
+      parameters:
+        - name: season
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: mode
+          in: query
+          schema:
+            $ref: "#/components/schemas/PulseMatchMode"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Recent Pulse matches
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseMatchList"
+  /v1/me/pulse/matches/{match_id}/pact-report:
+    post:
+      operationId: postMyPulsePactReport
+      tags: [players]
+      summary: Report an accepted pact violation in a Pulse match
+      description: |
+        The Origin must be the site. For a signed-in participant of the match:
+        files a pact violation report for moderator review.
+      parameters:
+        - name: match_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulsePactReportRequest"
+      responses:
+        "201":
+          description: Report created
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulsePactReportCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/admin/pulse/reports:
+    get:
+      operationId: getAdminPulseReports
+      tags: [admin]
+      summary: List TTA Pulse pact violation reports
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [open, upheld, dismissed]
+      responses:
+        "200":
+          description: Pulse pact reports
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPulseReportList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/pulse/reports/{report_id}/resolve:
+    post:
+      operationId: postAdminPulseReportResolve
+      tags: [admin]
+      summary: Resolve a TTA Pulse pact violation report
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPulseReportResolve"
+      responses:
+        "204":
+          description: Report resolved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/pulse:
+    get:
+      operationId: getMyPulseQueue
+      tags: [players]
+      summary: Your TTA Pulse queue entry for the upcoming slot
+      description: |
+        For a signed-in linked player: returns their linked CGE login and
+        current preference-ordered entry, mutual partner status and ready state
+        for the next :00 or :30 slot. Never cached.
+      responses:
+        "200":
+          description: Your Pulse queue status
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulseQueue"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+  /v1/me/pulse/queue:
+    put:
+      operationId: putMyPulseQueue
+      tags: [players]
+      summary: Join or update your TTA Pulse queue preferences for the next slot
+      description: |
+        The Origin must be the site. Adds or updates the signed-in linked
+        player's preference-ordered mode list (and optional fixed 2v2 partner)
+        for the upcoming :00 or :30 slot.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulseQueueRequest"
+      responses:
+        "200":
+          description: Queue entry saved
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulseQueue"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: deleteMyPulseQueue
+      tags: [players]
+      summary: Leave the upcoming TTA Pulse slot queue
+      description: |
+        The Origin must be the site. Removes the signed-in player from the
+        upcoming :00 or :30 slot unless it is already launching.
+      responses:
+        "204":
+          description: Left the queue
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/pulse/ready:
+    post:
+      operationId: postMyPulseReady
+      tags: [players]
+      summary: Confirm ready during the TTA Pulse ready-check window
+      description: |
+        The Origin must be the site. Marks the signed-in queued player as ready
+        during the 2-minute ready-check window before the slot launches.
+      responses:
+        "200":
+          description: Ready confirmed
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulseQueue"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/challenges/entries:
     post:
       operationId: postMyChallengeEntries
@@ -14621,3 +14919,410 @@ components:
           description: A TTA username, or empty to unlink
           type: string
           maxLength: 100
+    PulsePreferenceMode:
+      type: string
+      enum: ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"]
+    PulseSlotPhase:
+      type: string
+      enum: [open, ready_check, launching]
+    PulseSeasonSummary:
+      type: object
+      additionalProperties: false
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        speed:
+          type: string
+        card_set:
+          type: string
+        rules:
+          type: string
+        custom_reserve_seconds:
+          type: integer
+          nullable: true
+        seating_2v2:
+          type: string
+          enum: [random, abab, abba]
+    PulseModeCounts:
+      type: object
+      additionalProperties: false
+      required: ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"]
+      properties:
+        "1v1":
+          type: integer
+        "3p":
+          type: integer
+        "4p":
+          type: integer
+        "2v2_fixed":
+          type: integer
+        "2v2_random":
+          type: integer
+    PulseSlotSummary:
+      type: object
+      additionalProperties: false
+      required: [starts_at, ready_check_at, lock_at, phase, queued_total, ready_total, mode_counts]
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        ready_check_at:
+          type: string
+          format: date-time
+        lock_at:
+          type: string
+          format: date-time
+        phase:
+          $ref: "#/components/schemas/PulseSlotPhase"
+        queued_total:
+          type: integer
+        ready_total:
+          type: integer
+        mode_counts:
+          $ref: "#/components/schemas/PulseModeCounts"
+    PulseState:
+      type: object
+      additionalProperties: false
+      required: [active, server_time]
+      properties:
+        active:
+          type: boolean
+        server_time:
+          type: string
+          format: date-time
+        season:
+          $ref: "#/components/schemas/PulseSeasonSummary"
+        slot:
+          $ref: "#/components/schemas/PulseSlotSummary"
+    MyPulseQueue:
+      type: object
+      additionalProperties: false
+      required: [cge_login, slot_starts_at, queued, modes, partner_mutual]
+      properties:
+        cge_login:
+          type: string
+        slot_starts_at:
+          type: string
+          format: date-time
+        queued:
+          type: boolean
+        modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulsePreferenceMode"
+        partner:
+          type: string
+          nullable: true
+        partner_mutual:
+          type: boolean
+        ready_at:
+          type: string
+          format: date-time
+          nullable: true
+    PulseQueueRequest:
+      type: object
+      additionalProperties: false
+      required: [modes]
+      properties:
+        modes:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/PulsePreferenceMode"
+        partner:
+          type: string
+          maxLength: 100
+          nullable: true
+    PulseMatchMode:
+      type: string
+      enum: ["1v1", "3p", "4p", "2v2"]
+    PulseMatchPlayer:
+      type: object
+      additionalProperties: false
+      required: [seat, player, cge_login, is_fixed_pair]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        cge_login:
+          type: string
+        team:
+          type: integer
+          nullable: true
+        is_fixed_pair:
+          type: boolean
+        result:
+          type: string
+          nullable: true
+        standing:
+          type: integer
+          nullable: true
+        score:
+          type: integer
+          nullable: true
+    PulseMatch:
+      type: object
+      additionalProperties: false
+      required: [match_id, season_slug, mode, game_name, state, created_at, ruling_note, players]
+      properties:
+        match_id:
+          type: integer
+          format: int64
+        season_slug:
+          type: string
+        mode:
+          $ref: "#/components/schemas/PulseMatchMode"
+        game_code:
+          type: string
+          nullable: true
+        game_name:
+          type: string
+        state:
+          type: string
+          enum: [prepared, running, finished, cancelled, failed]
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        team1_score:
+          type: integer
+          nullable: true
+        team2_score:
+          type: integer
+          nullable: true
+        team_outcome:
+          type: string
+          enum: [team1_win, team2_win, draw]
+          nullable: true
+        ruling_forfeit_team:
+          type: integer
+          nullable: true
+        ruling_forfeit_player:
+          type: string
+          nullable: true
+        ruling_note:
+          type: string
+        ruled_at:
+          type: string
+          format: date-time
+          nullable: true
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseMatchPlayer"
+    PulseMatchList:
+      type: object
+      additionalProperties: false
+      required: [matches]
+      properties:
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseMatch"
+    PulsePactReportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accused:
+          type: string
+          maxLength: 100
+          nullable: true
+        note:
+          type: string
+          maxLength: 1000
+    PulsePactReportCreated:
+      type: object
+      additionalProperties: false
+      required: [report_id]
+      properties:
+        report_id:
+          type: integer
+          format: int64
+    AdminPulseReport:
+      type: object
+      additionalProperties: false
+      required: [report_id, match_id, mode, reporter, note, state, created_at, resolved_note]
+      properties:
+        report_id:
+          type: integer
+          format: int64
+        match_id:
+          type: integer
+          format: int64
+        mode:
+          $ref: "#/components/schemas/PulseMatchMode"
+        game_code:
+          type: string
+          nullable: true
+        reporter:
+          type: string
+        accused:
+          type: string
+          nullable: true
+        note:
+          type: string
+        state:
+          type: string
+          enum: [open, upheld, dismissed]
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        resolved_note:
+          type: string
+    AdminPulseReportList:
+      type: object
+      additionalProperties: false
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPulseReport"
+    AdminPulseReportResolve:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [upheld, dismissed]
+        forfeit_player:
+          type: string
+          maxLength: 100
+          nullable: true
+        forfeit_team:
+          type: integer
+          minimum: 1
+          maximum: 2
+          nullable: true
+        note:
+          type: string
+          maxLength: 1000
+    PulseSeasonInfo:
+      type: object
+      additionalProperties: false
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, rating_model]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        speed:
+          type: string
+        card_set:
+          type: string
+        rules:
+          type: string
+        custom_reserve_seconds:
+          type: integer
+          nullable: true
+        seating_2v2:
+          type: string
+          enum: [random, abab, abba]
+        rating_model:
+          type: string
+          enum: [glicko2, elo, openskill]
+    PulseSeasonList:
+      type: object
+      additionalProperties: false
+      required: [seasons]
+      properties:
+        seasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseSeasonInfo"
+    PulseStandingRow:
+      type: object
+      additionalProperties: false
+      required: [rank, player, rating, games, wins, draws, losses]
+      properties:
+        rank:
+          type: integer
+        player:
+          type: string
+        rating:
+          type: number
+        rd:
+          type: number
+          nullable: true
+        games:
+          type: integer
+        wins:
+          type: integer
+        draws:
+          type: integer
+        losses:
+          type: integer
+    PulsePairStandingRow:
+      type: object
+      additionalProperties: false
+      required: [rank, player_a, player_b, rating, games, wins, draws, losses]
+      properties:
+        rank:
+          type: integer
+        player_a:
+          type: string
+        player_b:
+          type: string
+        rating:
+          type: number
+        rd:
+          type: number
+          nullable: true
+        games:
+          type: integer
+        wins:
+          type: integer
+        draws:
+          type: integer
+        losses:
+          type: integer
+    PulseLeaderboard:
+      type: object
+      additionalProperties: false
+      required: [season_slug, season_name, mode, rating_model, entries, pairs]
+      properties:
+        season_slug:
+          type: string
+        season_name:
+          type: string
+        mode:
+          $ref: "#/components/schemas/PulseMatchMode"
+        rating_model:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulseStandingRow"
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulsePairStandingRow"
