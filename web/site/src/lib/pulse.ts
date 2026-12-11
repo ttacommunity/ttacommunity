@@ -3,6 +3,7 @@ import type { components } from '@ttac/shared/api';
 
 export type PulsePreferenceMode = components['schemas']['PulsePreferenceMode'];
 export type PulseMatchMode = components['schemas']['PulseMatchMode'];
+export type PulseLeaderboardMode = components['schemas']['PulseLeaderboardMode'];
 export type PulseState = components['schemas']['PulseState'];
 export type PulseSlotSummary = components['schemas']['PulseSlotSummary'];
 export type MyPulseQueue = components['schemas']['MyPulseQueue'];
@@ -282,7 +283,7 @@ export async function fetchPulseSeasons(apiUrl: string): Promise<PulseSeasonInfo
 
 export async function fetchPulseLeaderboard(
   apiUrl: string,
-  mode: PulseMatchMode,
+  mode: PulseLeaderboardMode,
   season?: string,
 ): Promise<PulseLeaderboard | null> {
   const params = new URLSearchParams({ mode });
