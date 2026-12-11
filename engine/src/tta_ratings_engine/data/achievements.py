@@ -118,14 +118,9 @@ def campaign(name: str) -> tuple[str, str, str]:
         m = re.match(pattern, s, re.IGNORECASE)
         if m:
             return (tournament, f"Season {m.group(1)}", m.group(2) or default)
-    m = re.match(
-        r"Worlds\s+(\d+)(?:\s*[-–]\s*)?(stage\s*\d+)?(?:\s*[-–]\s*(.*))?",
-        s,
-        re.IGNORECASE,
-    )
+    m = re.match(r"Worlds\s+(\d+)\b", s, re.IGNORECASE)
     if m:
-        stage = m.group(2) or "Championship"
-        return (f"World Championship {m.group(1)}", stage.title(), m.group(3) or stage)
+        return (f"World Championship {m.group(1)}", "Championship", "Championship")
     # Upstream files NL_s under Sodium Ladder and calls DC_s "Diamond Cup"; here they are their own tournaments.
     for pattern, tournament, default in (
         (
