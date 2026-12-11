@@ -12,6 +12,7 @@ import {
   type PulseMatchPlayer,
 } from '../lib/pulse';
 import Panel from './Panel';
+import PlayerLink from './PlayerLink';
 
 interface SeatDraft {
   seat: number;
@@ -138,8 +139,11 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
 
       {match.manual && !creator && (
         <Note title="Manual launch">
-          <strong>{match.creator ?? 'Seat 1'}</strong> is creating this game in the TTA app and will invite you. Any
-          participant can submit the final scores once the game ends.
+          <strong>
+            {match.creator ? <PlayerLink name={match.creator} /> : 'Seat 1'}
+          </strong>{' '}
+          is creating this game in the TTA app and will invite you. Any participant can submit the final scores once the
+          game ends.
         </Note>
       )}
 
@@ -154,7 +158,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
                 <strong>{team.label}</strong>
                 {team.members.map((p) => (
                   <span key={p.seat} className="pulse-seat-chip">
-                    #{p.seat} {p.player}
+                    #{p.seat} <PlayerLink name={p.player} />
                     {isSelf(p, myCGELogin) && ' (you)'}
                     {p.is_fixed_pair && ' · fixed pair'}
                   </span>
@@ -168,7 +172,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
           {match.players.map((p) => (
             <Inset key={p.seat}>
               <span className="pulse-seat-chip">
-                <strong>Seat {p.seat}</strong> · {p.player}
+                <strong>Seat {p.seat}</strong> · <PlayerLink name={p.player} />
                 {isSelf(p, myCGELogin) && ' (you)'}
               </span>
             </Inset>

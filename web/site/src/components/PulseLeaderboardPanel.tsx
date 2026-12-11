@@ -10,6 +10,7 @@ import {
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
+import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
 const MODE_OPTIONS: Option<PulseMatchMode>[] = [
@@ -136,7 +137,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug }: Pro
                   <tr key={`${p.player_a}-${p.player_b}`}>
                     <td>{p.rank}</td>
                     <td>
-                      {p.player_a} &amp; {p.player_b}
+                      <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
                     </td>
                     <td>
                       {p.rating.toFixed(1)}
@@ -151,7 +152,9 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug }: Pro
               : board.entries.map((r) => (
                   <tr key={r.player}>
                     <td>{r.rank}</td>
-                    <td>{r.player}</td>
+                    <td>
+                      <PlayerLink name={r.player} />
+                    </td>
                     <td>
                       {r.rating.toFixed(1)}
                       {r.rd != null && <span className="pulse-mode-detail"> ±{r.rd.toFixed(0)}</span>}
