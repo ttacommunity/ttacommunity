@@ -1,0 +1,451 @@
+/** The Pulse admin tab: start/manage 3-month TTA Pulse seasons and review/rule on pact violation reports. */
+import { useCallback, useEffect, useState } from 'react';
+import type { Load } from '@ttac/shared/load';
+import CopyCode from '@ttac/shared/CopyCode';
+import { loadOf } from '../lib/admin-api';
+import * as req from '../lib/admin-requests';
+import {
+  defaultSeasonDraft,
+  seasonStatus,
+  slugifySeason,
+  type AdminPulseReport,
+  type AdminPulseSeasonCreate,
+  type PulseSeasonInfo,
+  type SeasonDraft,
+} from '../lib/pulse-admin';
+import AdminCard from './AdminCard';
+import AdminTable from './AdminTable';
+import { Loading } from './Notice';
+
+export default function PulsePanel() {
+  const [seasons, setSeasons] = useState<Load<PulseSeasonInfo[]>>({ kind: 'loading' });
+  const [reports, setReports] = useState<Load<AdminPulseReport[]>>({ kind: 'loading' });
+
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState<SeasonDraft>(() => defaultSeasonDraft());
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [rulingReportId, setRulingReportId] = useState<number | null>(null);
+  const [forfeitPlayer, setForfeitPlayer] = useState('');
+  const [forfeitTeam, setForfeitTeam] = useState('');
+  const [rulingNote, setRulingNote] = useState('');
+
+  const reload = useCallback(async () => {
+    const [sRes, rRes] = await Promise.all([
+      req.send<{ seasons: PulseSeasonInfo[] }>(req.pulseSeasons),
+      req.send<{ reports: AdminPulseReport[] }>(req.pulseReports('open')),
+    ]);
+    const sLoad = loadOf(sRes);
+    setSeasons(sLoad.kind === 'ready' ? { kind: 'ready', data: sLoad.data.seasons } : sLoad);
+    const rLoad = loadOf(rRes);
+    setReports(rLoad.kind === 'ready' ? { kind: 'ready', data: rLoad.data.reports } : rLoad);
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const handleCreateSeason = async () => {
+    const startsAt = new Date(draft.startsLocal);
+    const endsAt = new Date(draft.endsLocal);
+    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) {
+      setNotice('End date must be after start date.');
+      return;
+    }
+    const reserve = draft.customReserve.trim() === '' ? null : Number.parseInt(draft.customReserve.trim(), 10);
+    if (reserve !== null && (!Number.isFinite(reserve) || reserve < 60)) {
+      setNotice('Custom reserve must be at least 60 seconds (or blank for default).');
+      return;
+    }
+
+    setBusy(true);
+    setNotice(null);
+    const body: AdminPulseSeasonCreate = {
+      slug: draft.slug.trim(),
+      name: draft.name.trim(),
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      speed: draft.speed,
+      card_set: draft.cardSet,
+      rules: draft.rules,
+      custom_reserve_seconds: reserve,
+      seating_2v2: draft.seating2v2,
+      rating_model: draft.ratingModel,
+    };
+    const res = await req.send<PulseSeasonInfo>(req.createPulseSeason(body));
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setCreating(false);
+    setDraft(defaultSeasonDraft());
+    setSlugEdited(false);
+    setNotice(`Season "${res.data.name}" started! /pulse/ is now active.`);
+    await reload();
+  };
+
+  const handleEndNow = async (slug: string, name: string) => {
+    setBusy(true);
+    setNotice(null);
+    const res = await req.send<PulseSeasonInfo>(req.updatePulseSeason(slug, { ends_at: new Date().toISOString() }));
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setNotice(`Ended season "${name}".`);
+    await reload();
+  };
+
+  const handleResolve = async (reportId: number, decision: 'dismissed' | 'upheld') => {
+    setBusy(true);
+    setNotice(null);
+    const teamNum = forfeitTeam === '1' ? 1 : forfeitTeam === '2' ? 2 : null;
+    const res = await req.send<unknown>(
+      req.resolvePulseReport(reportId, {
+        decision,
+        forfeit_player: decision === 'upheld' && forfeitPlayer.trim() !== '' ? forfeitPlayer.trim() : null,
+        forfeit_team: decision === 'upheld' ? teamNum : null,
+        note: rulingNote.trim(),
+      }),
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setRulingReportId(null);
+    setForfeitPlayer('');
+    setForfeitTeam('');
+    setRulingNote('');
+    setNotice(decision === 'upheld' ? 'Pact ruling upheld and applied.' : 'Pact report dismissed.');
+    await reload();
+  };
+
+  const nowMs = Date.now();
+
+  return (
+    <>
+      <AdminCard id="pulse-seasons-heading" title="TTA Pulse seasons">
+        <p className="muted">
+          Start, schedule or end 3-month TTA Pulse seasons. When a season covers the next :00/:30 slot, /pulse/ opens
+          automatically.
+        </p>
+
+        <div className="format-bar">
+          <div className="format-bar-actions">
+            <button
+              type="button"
+              className="btn-antique"
+              onClick={() => {
+                if (!creating) {
+                  setDraft(defaultSeasonDraft());
+                  setSlugEdited(false);
+                }
+                setCreating((c) => !c);
+              }}
+              aria-expanded={creating}
+            >
+              {creating ? 'Cancel' : 'New season'}
+            </button>
+          </div>
+        </div>
+
+        {notice && (
+          <p role="status" className="muted">
+            {notice}
+          </p>
+        )}
+
+        {creating && (
+          <div className="admin-form-grid">
+            <label>
+              <span>Season name</span>
+              <input
+                type="text"
+                className="input-antique"
+                value={draft.name}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setDraft((d) => ({ ...d, name, slug: slugEdited ? d.slug : slugifySeason(name) }));
+                }}
+              />
+            </label>
+            <label>
+              <span>Slug</span>
+              <input
+                type="text"
+                className="input-antique"
+                value={draft.slug}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setDraft((d) => ({ ...d, slug: e.target.value }));
+                }}
+              />
+            </label>
+            <label>
+              <span>Starts at (local)</span>
+              <input
+                type="datetime-local"
+                className="input-antique"
+                value={draft.startsLocal}
+                onChange={(e) => setDraft((d) => ({ ...d, startsLocal: e.target.value }))}
+              />
+            </label>
+            <label>
+              <span>Ends at (local)</span>
+              <input
+                type="datetime-local"
+                className="input-antique"
+                value={draft.endsLocal}
+                onChange={(e) => setDraft((d) => ({ ...d, endsLocal: e.target.value }))}
+              />
+            </label>
+            <label>
+              <span>Speed</span>
+              <select
+                className="input-antique"
+                value={draft.speed}
+                onChange={(e) => setDraft((d) => ({ ...d, speed: e.target.value as SeasonDraft['speed'] }))}
+              >
+                <option value="superBlitz">superBlitz</option>
+                <option value="liveBlitz">liveBlitz</option>
+                <option value="liveStandard">liveStandard</option>
+                <option value="liveRelaxed">liveRelaxed</option>
+              </select>
+            </label>
+            <label>
+              <span>Card set</span>
+              <select
+                className="input-antique"
+                value={draft.cardSet}
+                onChange={(e) => setDraft((d) => ({ ...d, cardSet: e.target.value as SeasonDraft['cardSet'] }))}
+              >
+                <option value="mix">mix (Random Mix)</option>
+                <option value="expansion">expansion</option>
+                <option value="rebalanced">rebalanced</option>
+                <option value="original">original</option>
+              </select>
+            </label>
+            <label>
+              <span>2v2 seat order</span>
+              <select
+                className="input-antique"
+                value={draft.seating2v2}
+                onChange={(e) => setDraft((d) => ({ ...d, seating2v2: e.target.value as SeasonDraft['seating2v2'] }))}
+              >
+                <option value="random">random</option>
+                <option value="abab">abab</option>
+                <option value="abba">abba</option>
+              </select>
+            </label>
+            <label>
+              <span>Rating model</span>
+              <select
+                className="input-antique"
+                value={draft.ratingModel}
+                onChange={(e) => setDraft((d) => ({ ...d, ratingModel: e.target.value as SeasonDraft['ratingModel'] }))}
+              >
+                <option value="glicko2">glicko2</option>
+                <option value="elo">elo</option>
+              </select>
+            </label>
+            <label>
+              <span>Custom reserve seconds (optional)</span>
+              <input
+                type="number"
+                min={60}
+                className="input-antique"
+                placeholder="Default"
+                value={draft.customReserve}
+                onChange={(e) => setDraft((d) => ({ ...d, customReserve: e.target.value }))}
+              />
+            </label>
+            <div className="format-bar-actions">
+              <button type="button" className="btn-antique" disabled={busy} onClick={() => void handleCreateSeason()}>
+                Start season
+              </button>
+            </div>
+          </div>
+        )}
+
+        <Loading load={seasons} />
+        {seasons.kind === 'ready' && seasons.data.length === 0 && (
+          <p className="muted">No Pulse seasons yet. Click &ldquo;New season&rdquo; to launch one.</p>
+        )}
+        {seasons.kind === 'ready' && seasons.data.length > 0 && (
+          <AdminTable caption="TTA Pulse seasons">
+            <thead>
+              <tr>
+                <th>Season</th>
+                <th>Status</th>
+                <th>Window</th>
+                <th>Settings</th>
+                <th>2v2 / Model</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {seasons.data.map((s) => {
+                const st = seasonStatus(s, nowMs);
+                return (
+                  <tr key={s.slug}>
+                    <th scope="row">
+                      {s.name} <span className="muted">({s.slug})</span>
+                    </th>
+                    <td>
+                      <span className="pill">{st}</span>
+                    </td>
+                    <td>
+                      {new Date(s.starts_at).toLocaleDateString()} – {new Date(s.ends_at).toLocaleDateString()}
+                    </td>
+                    <td>
+                      {s.speed} · {s.card_set} · {s.rules}
+                      {s.custom_reserve_seconds != null && ` · ${s.custom_reserve_seconds}s`}
+                    </td>
+                    <td>
+                      {s.seating_2v2} / {s.rating_model}
+                    </td>
+                    <td>
+                      {st === 'active' && (
+                        <button
+                          type="button"
+                          className="btn-quiet btn-compact"
+                          disabled={busy}
+                          onClick={() => void handleEndNow(s.slug, s.name)}
+                        >
+                          End now
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </AdminTable>
+        )}
+      </AdminCard>
+
+      <AdminCard id="pulse-reports-heading" title="Open pact violation reports">
+        <p className="muted">
+          Participants can flag a Pulse match when an opponent accepts a forbidden pact. Upholding a report applies a
+          forfeit ruling while keeping the raw CGE scores visible.
+        </p>
+
+        <Loading load={reports} />
+        {reports.kind === 'ready' && reports.data.length === 0 && (
+          <p className="muted">No open pact reports.</p>
+        )}
+        {reports.kind === 'ready' && reports.data.length > 0 && (
+          <AdminTable caption="Open TTA Pulse pact violation reports">
+            <thead>
+              <tr>
+                <th>Match</th>
+                <th>Code</th>
+                <th>Reporter</th>
+                <th>Accused</th>
+                <th>Note</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reports.data.map((r) => (
+                <tr key={r.report_id}>
+                  <th scope="row">
+                    #{r.match_id} ({r.mode})
+                  </th>
+                  <td>
+                    <CopyCode code={r.game_code ?? null} what="game code" />
+                  </td>
+                  <td>{r.reporter}</td>
+                  <td>{r.accused ?? '—'}</td>
+                  <td>{r.note || '—'}</td>
+                  <td>
+                    {rulingReportId !== r.report_id ? (
+                      <div className="format-bar-actions">
+                        <button
+                          type="button"
+                          className="btn-antique btn-compact"
+                          disabled={busy}
+                          onClick={() => {
+                            setRulingReportId(r.report_id);
+                            setForfeitPlayer(r.accused ?? '');
+                            setForfeitTeam('');
+                            setRulingNote('');
+                          }}
+                        >
+                          Rule
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-quiet btn-compact"
+                          disabled={busy}
+                          onClick={() => void handleResolve(r.report_id, 'dismissed')}
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="admin-form-grid">
+                        {r.mode === '2v2' ? (
+                          <select
+                            aria-label="Forfeiting team"
+                            className="input-antique"
+                            value={forfeitTeam}
+                            onChange={(e) => setForfeitTeam(e.target.value)}
+                          >
+                            <option value="">Select forfeiting team…</option>
+                            <option value="1">Team 1 forfeits</option>
+                            <option value="2">Team 2 forfeits</option>
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            aria-label="Forfeiting player"
+                            className="input-antique"
+                            placeholder="Forfeiting player"
+                            value={forfeitPlayer}
+                            onChange={(e) => setForfeitPlayer(e.target.value)}
+                          />
+                        )}
+                        <input
+                          type="text"
+                          aria-label="Ruling note"
+                          className="input-antique"
+                          placeholder="Ruling note"
+                          value={rulingNote}
+                          onChange={(e) => setRulingNote(e.target.value)}
+                        />
+                        <div className="format-bar-actions">
+                          <button
+                            type="button"
+                            className="btn-antique btn-compact"
+                            disabled={busy}
+                            onClick={() => void handleResolve(r.report_id, 'upheld')}
+                          >
+                            Uphold forfeit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-quiet btn-compact"
+                            disabled={busy}
+                            onClick={() => setRulingReportId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </AdminTable>
+        )}
+      </AdminCard>
+    </>
+  );
+}

@@ -1808,6 +1808,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/pulse/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all TTA Pulse seasons in admin */
+        get: operations["getAdminPulseSeasons"];
+        put?: never;
+        /** Create a new TTA Pulse season */
+        post: operations["postAdminPulseSeason"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/pulse/seasons/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update an existing TTA Pulse season */
+        patch: operations["patchAdminPulseSeason"];
+        trace?: never;
+    };
     "/v1/admin/pulse/reports": {
         parameters: {
             query?: never;
@@ -9083,6 +9118,38 @@ export interface components {
             forfeit_team?: number | null;
             note?: string;
         };
+        AdminPulseSeasonCreate: {
+            slug: string;
+            name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /** @enum {string} */
+            speed?: "superBlitz" | "liveBlitz" | "liveStandard" | "liveRelaxed" | "asyncFaster" | "asyncMedium" | "asyncStandard" | "asyncLong" | "unlimited";
+            /** @enum {string} */
+            card_set?: "original" | "rebalanced" | "expansion" | "mix";
+            /** @enum {string} */
+            rules?: "digital" | "boardgame";
+            custom_reserve_seconds?: number | null;
+            /** @enum {string} */
+            seating_2v2?: "random" | "abab" | "abba";
+            /** @enum {string} */
+            rating_model?: "glicko2" | "elo" | "openskill";
+        };
+        AdminPulseSeasonPatch: {
+            name?: string;
+            /** Format: date-time */
+            starts_at?: string;
+            /** Format: date-time */
+            ends_at?: string;
+            custom_reserve_seconds?: number | null;
+            clear_custom_reserve?: boolean;
+            /** @enum {string} */
+            seating_2v2?: "random" | "abab" | "abba";
+            /** @enum {string} */
+            rating_model?: "glicko2" | "elo" | "openskill";
+        };
         PulseSeasonInfo: {
             slug: string;
             name: string;
@@ -11494,6 +11561,89 @@ export interface operations {
             403: components["responses"]["NotLinked"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getAdminPulseSeasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pulse seasons */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseSeasonList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminPulseSeason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPulseSeasonCreate"];
+            };
+        };
+        responses: {
+            /** @description Season created */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseSeasonInfo"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    patchAdminPulseSeason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPulseSeasonPatch"];
+            };
+        };
+        responses: {
+            /** @description Season updated */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseSeasonInfo"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getAdminPulseReports: {
@@ -16153,5 +16303,12 @@ export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<c
 export const pulseManualSeatResultResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseManualSeatResult"]["result"]> = ["finished", "resigned", "timed_out"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
+export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed", "asyncFaster", "asyncMedium", "asyncStandard", "asyncLong", "unlimited"];
+export const adminPulseSeasonCreateCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
+export const adminPulseSeasonCreateRulesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rules"]> = ["digital", "boardgame"];
+export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const adminPulseSeasonCreateRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rating_model"]> = ["glicko2", "elo", "openskill"];
+export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const adminPulseSeasonPatchRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["rating_model"]> = ["glicko2", "elo", "openskill"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseSeasonInfoRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["rating_model"]> = ["glicko2", "elo", "openskill"];

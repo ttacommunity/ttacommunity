@@ -104,6 +104,28 @@ func (f *fakeSignIns) ReportPulseManualResult(_ context.Context, _ []byte, _ int
 	return f.pulseErr
 }
 
+func (f *fakeAdmins) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, error) {
+	return nil, nil
+}
+
+func (f *fakeAdmins) CreatePulseSeason(_ context.Context, in store.PulseSeasonInput) (store.PulseSeasonRow, error) {
+	return store.PulseSeasonRow{
+		Slug: in.Slug, Name: in.Name, StartsAt: in.StartsAt, EndsAt: in.EndsAt,
+		Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", RatingModel: "glicko2",
+	}, nil
+}
+
+func (f *fakeAdmins) UpdatePulseSeason(_ context.Context, slug string, p store.PulseSeasonPatch) (store.PulseSeasonRow, error) {
+	row := store.PulseSeasonRow{Slug: slug, Name: "Updated", Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", RatingModel: "glicko2"}
+	if p.Name != nil {
+		row.Name = *p.Name
+	}
+	if p.EndsAt != nil {
+		row.EndsAt = *p.EndsAt
+	}
+	return row, nil
+}
+
 func (f *fakeAdmins) PulsePactReports(_ context.Context, _ string) ([]store.PulsePactReportRow, error) {
 	return f.pulseReports, nil
 }

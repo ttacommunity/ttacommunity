@@ -399,3 +399,13 @@ export const uploadImage = (bucket: ImageBucket, file: File, name: string): Requ
 });
 /** deleteImage deletes the image stored under key. */
 export const deleteImage = (bucket: ImageBucket, key: string) => to(`/api/images/${bucket}/${encodeURIComponent(key)}`, 'DELETE');
+
+/** TTA Pulse admin requests: seasons and pact violation reports. */
+export const pulseSeasons = get('/api/pulse/seasons');
+export const createPulseSeason = (body: Schemas['AdminPulseSeasonCreate']) => to('/api/pulse/seasons', 'POST', body);
+export const updatePulseSeason = (slug: string, body: Schemas['AdminPulseSeasonPatch']) =>
+  to(`/api/pulse/seasons/${encodeURIComponent(slug)}`, 'PATCH', body);
+export const pulseReports = (state: 'open' | 'upheld' | 'dismissed' | '' = 'open') =>
+  get(state ? `/api/pulse/reports?state=${encodeURIComponent(state)}` : '/api/pulse/reports');
+export const resolvePulseReport = (reportId: number, body: Schemas['AdminPulseReportResolve']) =>
+  to(`/api/pulse/reports/${reportId}/resolve`, 'POST', body);

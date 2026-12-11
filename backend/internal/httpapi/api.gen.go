@@ -220,6 +220,171 @@ func (e AdminPulseReportResolveDecision) Valid() bool {
 	}
 }
 
+// Defines values for AdminPulseSeasonCreateCardSet.
+const (
+	AdminPulseSeasonCreateCardSetExpansion  AdminPulseSeasonCreateCardSet = "expansion"
+	AdminPulseSeasonCreateCardSetMix        AdminPulseSeasonCreateCardSet = "mix"
+	AdminPulseSeasonCreateCardSetOriginal   AdminPulseSeasonCreateCardSet = "original"
+	AdminPulseSeasonCreateCardSetRebalanced AdminPulseSeasonCreateCardSet = "rebalanced"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonCreateCardSet enum.
+func (e AdminPulseSeasonCreateCardSet) Valid() bool {
+	switch e {
+	case AdminPulseSeasonCreateCardSetExpansion:
+		return true
+	case AdminPulseSeasonCreateCardSetMix:
+		return true
+	case AdminPulseSeasonCreateCardSetOriginal:
+		return true
+	case AdminPulseSeasonCreateCardSetRebalanced:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseSeasonCreateRatingModel.
+const (
+	AdminPulseSeasonCreateRatingModelElo       AdminPulseSeasonCreateRatingModel = "elo"
+	AdminPulseSeasonCreateRatingModelGlicko2   AdminPulseSeasonCreateRatingModel = "glicko2"
+	AdminPulseSeasonCreateRatingModelOpenskill AdminPulseSeasonCreateRatingModel = "openskill"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonCreateRatingModel enum.
+func (e AdminPulseSeasonCreateRatingModel) Valid() bool {
+	switch e {
+	case AdminPulseSeasonCreateRatingModelElo:
+		return true
+	case AdminPulseSeasonCreateRatingModelGlicko2:
+		return true
+	case AdminPulseSeasonCreateRatingModelOpenskill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseSeasonCreateRules.
+const (
+	Boardgame AdminPulseSeasonCreateRules = "boardgame"
+	Digital   AdminPulseSeasonCreateRules = "digital"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonCreateRules enum.
+func (e AdminPulseSeasonCreateRules) Valid() bool {
+	switch e {
+	case Boardgame:
+		return true
+	case Digital:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseSeasonCreateSeating2v2.
+const (
+	AdminPulseSeasonCreateSeating2v2Abab   AdminPulseSeasonCreateSeating2v2 = "abab"
+	AdminPulseSeasonCreateSeating2v2Abba   AdminPulseSeasonCreateSeating2v2 = "abba"
+	AdminPulseSeasonCreateSeating2v2Random AdminPulseSeasonCreateSeating2v2 = "random"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonCreateSeating2v2 enum.
+func (e AdminPulseSeasonCreateSeating2v2) Valid() bool {
+	switch e {
+	case AdminPulseSeasonCreateSeating2v2Abab:
+		return true
+	case AdminPulseSeasonCreateSeating2v2Abba:
+		return true
+	case AdminPulseSeasonCreateSeating2v2Random:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseSeasonCreateSpeed.
+const (
+	AsyncFaster   AdminPulseSeasonCreateSpeed = "asyncFaster"
+	AsyncLong     AdminPulseSeasonCreateSpeed = "asyncLong"
+	AsyncMedium   AdminPulseSeasonCreateSpeed = "asyncMedium"
+	AsyncStandard AdminPulseSeasonCreateSpeed = "asyncStandard"
+	LiveBlitz     AdminPulseSeasonCreateSpeed = "liveBlitz"
+	LiveRelaxed   AdminPulseSeasonCreateSpeed = "liveRelaxed"
+	LiveStandard  AdminPulseSeasonCreateSpeed = "liveStandard"
+	SuperBlitz    AdminPulseSeasonCreateSpeed = "superBlitz"
+	Unlimited     AdminPulseSeasonCreateSpeed = "unlimited"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonCreateSpeed enum.
+func (e AdminPulseSeasonCreateSpeed) Valid() bool {
+	switch e {
+	case AsyncFaster:
+		return true
+	case AsyncLong:
+		return true
+	case AsyncMedium:
+		return true
+	case AsyncStandard:
+		return true
+	case LiveBlitz:
+		return true
+	case LiveRelaxed:
+		return true
+	case LiveStandard:
+		return true
+	case SuperBlitz:
+		return true
+	case Unlimited:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseSeasonPatchRatingModel.
+const (
+	AdminPulseSeasonPatchRatingModelElo       AdminPulseSeasonPatchRatingModel = "elo"
+	AdminPulseSeasonPatchRatingModelGlicko2   AdminPulseSeasonPatchRatingModel = "glicko2"
+	AdminPulseSeasonPatchRatingModelOpenskill AdminPulseSeasonPatchRatingModel = "openskill"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonPatchRatingModel enum.
+func (e AdminPulseSeasonPatchRatingModel) Valid() bool {
+	switch e {
+	case AdminPulseSeasonPatchRatingModelElo:
+		return true
+	case AdminPulseSeasonPatchRatingModelGlicko2:
+		return true
+	case AdminPulseSeasonPatchRatingModelOpenskill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseSeasonPatchSeating2v2.
+const (
+	AdminPulseSeasonPatchSeating2v2Abab   AdminPulseSeasonPatchSeating2v2 = "abab"
+	AdminPulseSeasonPatchSeating2v2Abba   AdminPulseSeasonPatchSeating2v2 = "abba"
+	AdminPulseSeasonPatchSeating2v2Random AdminPulseSeasonPatchSeating2v2 = "random"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseSeasonPatchSeating2v2 enum.
+func (e AdminPulseSeasonPatchSeating2v2) Valid() bool {
+	switch e {
+	case AdminPulseSeasonPatchSeating2v2Abab:
+		return true
+	case AdminPulseSeasonPatchSeating2v2Abba:
+		return true
+	case AdminPulseSeasonPatchSeating2v2Random:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminRunStatus.
 const (
 	AdminRunStatusComplete AdminRunStatus = "complete"
@@ -1197,19 +1362,19 @@ func (e PulsePreferenceMode) Valid() bool {
 
 // Defines values for PulseSeasonInfoRatingModel.
 const (
-	Elo       PulseSeasonInfoRatingModel = "elo"
-	Glicko2   PulseSeasonInfoRatingModel = "glicko2"
-	Openskill PulseSeasonInfoRatingModel = "openskill"
+	PulseSeasonInfoRatingModelElo       PulseSeasonInfoRatingModel = "elo"
+	PulseSeasonInfoRatingModelGlicko2   PulseSeasonInfoRatingModel = "glicko2"
+	PulseSeasonInfoRatingModelOpenskill PulseSeasonInfoRatingModel = "openskill"
 )
 
 // Valid indicates whether the value is a known member of the PulseSeasonInfoRatingModel enum.
 func (e PulseSeasonInfoRatingModel) Valid() bool {
 	switch e {
-	case Elo:
+	case PulseSeasonInfoRatingModelElo:
 		return true
-	case Glicko2:
+	case PulseSeasonInfoRatingModelGlicko2:
 		return true
-	case Openskill:
+	case PulseSeasonInfoRatingModelOpenskill:
 		return true
 	default:
 		return false
@@ -2543,6 +2708,52 @@ type AdminPulseReportResolve struct {
 
 // AdminPulseReportResolveDecision defines model for AdminPulseReportResolve.Decision.
 type AdminPulseReportResolveDecision string
+
+// AdminPulseSeasonCreate defines model for AdminPulseSeasonCreate.
+type AdminPulseSeasonCreate struct {
+	CardSet              *AdminPulseSeasonCreateCardSet     `json:"card_set,omitempty"`
+	CustomReserveSeconds *int                               `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               time.Time                          `json:"ends_at"`
+	Name                 string                             `json:"name"`
+	RatingModel          *AdminPulseSeasonCreateRatingModel `json:"rating_model,omitempty"`
+	Rules                *AdminPulseSeasonCreateRules       `json:"rules,omitempty"`
+	Seating2v2           *AdminPulseSeasonCreateSeating2v2  `json:"seating_2v2,omitempty"`
+	Slug                 string                             `json:"slug"`
+	Speed                *AdminPulseSeasonCreateSpeed       `json:"speed,omitempty"`
+	StartsAt             time.Time                          `json:"starts_at"`
+}
+
+// AdminPulseSeasonCreateCardSet defines model for AdminPulseSeasonCreate.CardSet.
+type AdminPulseSeasonCreateCardSet string
+
+// AdminPulseSeasonCreateRatingModel defines model for AdminPulseSeasonCreate.RatingModel.
+type AdminPulseSeasonCreateRatingModel string
+
+// AdminPulseSeasonCreateRules defines model for AdminPulseSeasonCreate.Rules.
+type AdminPulseSeasonCreateRules string
+
+// AdminPulseSeasonCreateSeating2v2 defines model for AdminPulseSeasonCreate.Seating2v2.
+type AdminPulseSeasonCreateSeating2v2 string
+
+// AdminPulseSeasonCreateSpeed defines model for AdminPulseSeasonCreate.Speed.
+type AdminPulseSeasonCreateSpeed string
+
+// AdminPulseSeasonPatch defines model for AdminPulseSeasonPatch.
+type AdminPulseSeasonPatch struct {
+	ClearCustomReserve   *bool                             `json:"clear_custom_reserve,omitempty"`
+	CustomReserveSeconds *int                              `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               *time.Time                        `json:"ends_at,omitempty"`
+	Name                 *string                           `json:"name,omitempty"`
+	RatingModel          *AdminPulseSeasonPatchRatingModel `json:"rating_model,omitempty"`
+	Seating2v2           *AdminPulseSeasonPatchSeating2v2  `json:"seating_2v2,omitempty"`
+	StartsAt             *time.Time                        `json:"starts_at,omitempty"`
+}
+
+// AdminPulseSeasonPatchRatingModel defines model for AdminPulseSeasonPatch.RatingModel.
+type AdminPulseSeasonPatchRatingModel string
+
+// AdminPulseSeasonPatchSeating2v2 defines model for AdminPulseSeasonPatch.Seating2v2.
+type AdminPulseSeasonPatchSeating2v2 string
 
 // AdminRole defines model for AdminRole.
 type AdminRole struct {
@@ -7990,6 +8201,12 @@ type PutAdminNotificationEndpointJSONRequestBody = NotificationEndpointSetting
 // PostAdminPulseReportResolveJSONRequestBody defines body for PostAdminPulseReportResolve for application/json ContentType.
 type PostAdminPulseReportResolveJSONRequestBody = AdminPulseReportResolve
 
+// PostAdminPulseSeasonJSONRequestBody defines body for PostAdminPulseSeason for application/json ContentType.
+type PostAdminPulseSeasonJSONRequestBody = AdminPulseSeasonCreate
+
+// PatchAdminPulseSeasonJSONRequestBody defines body for PatchAdminPulseSeason for application/json ContentType.
+type PatchAdminPulseSeasonJSONRequestBody = AdminPulseSeasonPatch
+
 // PostAdminRssFeedJSONRequestBody defines body for PostAdminRssFeed for application/json ContentType.
 type PostAdminRssFeedJSONRequestBody = NewRSSFeed
 
@@ -8415,6 +8632,15 @@ type ServerInterface interface {
 	// PostAdminPulseReportResolve Resolve a TTA Pulse pact violation report
 	// (POST /v1/admin/pulse/reports/{report_id}/resolve)
 	PostAdminPulseReportResolve(w http.ResponseWriter, r *http.Request, reportId int64)
+	// GetAdminPulseSeasons List all TTA Pulse seasons in admin
+	// (GET /v1/admin/pulse/seasons)
+	GetAdminPulseSeasons(w http.ResponseWriter, r *http.Request)
+	// PostAdminPulseSeason Create a new TTA Pulse season
+	// (POST /v1/admin/pulse/seasons)
+	PostAdminPulseSeason(w http.ResponseWriter, r *http.Request)
+	// PatchAdminPulseSeason Update an existing TTA Pulse season
+	// (PATCH /v1/admin/pulse/seasons/{slug})
+	PatchAdminPulseSeason(w http.ResponseWriter, r *http.Request, slug string)
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(w http.ResponseWriter, r *http.Request)
@@ -12171,6 +12397,60 @@ func (siw *ServerInterfaceWrapper) PostAdminPulseReportResolve(w http.ResponseWr
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAdminPulseReportResolve(w, r, reportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminPulseSeasons operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminPulseSeasons(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminPulseSeasons(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminPulseSeason operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminPulseSeason(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminPulseSeason(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchAdminPulseSeason operation middleware
+func (siw *ServerInterfaceWrapper) PatchAdminPulseSeason(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchAdminPulseSeason(w, r, slug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17018,6 +17298,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/result", wrapper.PostMyPulseMatchResult)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.GetAdminPulseSeasons)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.PostAdminPulseSeason)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/pulse/seasons/{slug}", wrapper.PatchAdminPulseSeason)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.DeleteMyPulsePreferences)
@@ -25923,6 +26206,246 @@ func (response PostAdminPulseReportResolve409JSONResponse) VisitPostAdminPulseRe
 	return err
 }
 
+type GetAdminPulseSeasonsRequestObject struct {
+}
+
+type GetAdminPulseSeasonsResponseObject interface {
+	VisitGetAdminPulseSeasonsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminPulseSeasons200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminPulseSeasons200JSONResponse struct {
+	Body    PulseSeasonList
+	Headers GetAdminPulseSeasons200ResponseHeaders
+}
+
+func (response GetAdminPulseSeasons200JSONResponse) VisitGetAdminPulseSeasonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseSeasons401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminPulseSeasons401JSONResponse) VisitGetAdminPulseSeasonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseSeasons403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminPulseSeasons403JSONResponse) VisitGetAdminPulseSeasonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseSeasonRequestObject struct {
+	Body *PostAdminPulseSeasonJSONRequestBody
+}
+
+type PostAdminPulseSeasonResponseObject interface {
+	VisitPostAdminPulseSeasonResponse(w http.ResponseWriter) error
+}
+
+type PostAdminPulseSeason201ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostAdminPulseSeason201JSONResponse struct {
+	Body    PulseSeasonInfo
+	Headers PostAdminPulseSeason201ResponseHeaders
+}
+
+func (response PostAdminPulseSeason201JSONResponse) VisitPostAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseSeason400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminPulseSeason400JSONResponse) VisitPostAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseSeason401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminPulseSeason401JSONResponse) VisitPostAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseSeason403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminPulseSeason403JSONResponse) VisitPostAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseSeason409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminPulseSeason409JSONResponse) VisitPostAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminPulseSeasonRequestObject struct {
+	Slug string `json:"slug"`
+	Body *PatchAdminPulseSeasonJSONRequestBody
+}
+
+type PatchAdminPulseSeasonResponseObject interface {
+	VisitPatchAdminPulseSeasonResponse(w http.ResponseWriter) error
+}
+
+type PatchAdminPulseSeason200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PatchAdminPulseSeason200JSONResponse struct {
+	Body    PulseSeasonInfo
+	Headers PatchAdminPulseSeason200ResponseHeaders
+}
+
+func (response PatchAdminPulseSeason200JSONResponse) VisitPatchAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminPulseSeason400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PatchAdminPulseSeason400JSONResponse) VisitPatchAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminPulseSeason401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PatchAdminPulseSeason401JSONResponse) VisitPatchAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminPulseSeason403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PatchAdminPulseSeason403JSONResponse) VisitPatchAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminPulseSeason404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PatchAdminPulseSeason404JSONResponse) VisitPatchAdminPulseSeasonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminRegionsRequestObject struct {
 }
 
@@ -34634,6 +35157,15 @@ type StrictServerInterface interface {
 	// PostAdminPulseReportResolve Resolve a TTA Pulse pact violation report
 	// (POST /v1/admin/pulse/reports/{report_id}/resolve)
 	PostAdminPulseReportResolve(ctx context.Context, request PostAdminPulseReportResolveRequestObject) (PostAdminPulseReportResolveResponseObject, error)
+	// GetAdminPulseSeasons List all TTA Pulse seasons in admin
+	// (GET /v1/admin/pulse/seasons)
+	GetAdminPulseSeasons(ctx context.Context, request GetAdminPulseSeasonsRequestObject) (GetAdminPulseSeasonsResponseObject, error)
+	// PostAdminPulseSeason Create a new TTA Pulse season
+	// (POST /v1/admin/pulse/seasons)
+	PostAdminPulseSeason(ctx context.Context, request PostAdminPulseSeasonRequestObject) (PostAdminPulseSeasonResponseObject, error)
+	// PatchAdminPulseSeason Update an existing TTA Pulse season
+	// (PATCH /v1/admin/pulse/seasons/{slug})
+	PatchAdminPulseSeason(ctx context.Context, request PatchAdminPulseSeasonRequestObject) (PatchAdminPulseSeasonResponseObject, error)
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(ctx context.Context, request GetAdminRegionsRequestObject) (GetAdminRegionsResponseObject, error)
@@ -38322,6 +38854,94 @@ func (sh *strictHandler) PostAdminPulseReportResolve(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAdminPulseReportResolveResponseObject); ok {
 		if err := validResponse.VisitPostAdminPulseReportResolveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminPulseSeasons operation middleware
+func (sh *strictHandler) GetAdminPulseSeasons(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminPulseSeasonsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminPulseSeasons(ctx, request.(GetAdminPulseSeasonsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminPulseSeasons")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminPulseSeasonsResponseObject); ok {
+		if err := validResponse.VisitGetAdminPulseSeasonsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminPulseSeason operation middleware
+func (sh *strictHandler) PostAdminPulseSeason(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminPulseSeasonRequestObject
+
+	var body PostAdminPulseSeasonJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminPulseSeason(ctx, request.(PostAdminPulseSeasonRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminPulseSeason")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminPulseSeasonResponseObject); ok {
+		if err := validResponse.VisitPostAdminPulseSeasonResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchAdminPulseSeason operation middleware
+func (sh *strictHandler) PatchAdminPulseSeason(w http.ResponseWriter, r *http.Request, slug string) {
+	var request PatchAdminPulseSeasonRequestObject
+
+	request.Slug = slug
+
+	var body PatchAdminPulseSeasonJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PatchAdminPulseSeason(ctx, request.(PatchAdminPulseSeasonRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchAdminPulseSeason")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchAdminPulseSeasonResponseObject); ok {
+		if err := validResponse.VisitPatchAdminPulseSeasonResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

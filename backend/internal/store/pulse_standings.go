@@ -14,7 +14,11 @@ import (
 )
 
 // ErrPulseSeasonNotFound is returned when a requested Pulse season slug does not exist.
-var ErrPulseSeasonNotFound = errors.New("pulse season not found")
+var (
+	ErrPulseSeasonNotFound = errors.New("pulse season not found")
+	ErrPulseSeasonExists   = errors.New("pulse season slug already exists")
+	ErrPulseBadSeason      = errors.New("invalid pulse season settings")
+)
 
 // PulseSeasonRow describes one Pulse season for the season selector.
 type PulseSeasonRow struct {
@@ -169,4 +173,142 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		Individual:  standings.Individual,
 		Pairs:       standings.Pairs,
 	}, nil
+}
+
+// PulseSeasonInput holds fields for creating a Pulse season in admin.
+type PulseSeasonInput struct {
+	Slug                 string
+	Name                 string
+	StartsAt             time.Time
+	EndsAt               time.Time
+	Speed                string
+	CardSet              string
+	Rules                string
+	CustomReserveSeconds *int
+	Seating2v2           string
+	RatingModel          string
+}
+
+// PulseSeasonPatch holds optional fields for updating a Pulse season in admin.
+type PulseSeasonPatch struct {
+	Name                 *string
+	StartsAt             *time.Time
+	EndsAt               *time.Time
+	CustomReserveSeconds *int
+	ClearCustomReserve   bool
+	Seating2v2           *string
+	RatingModel          *string
+}
+
+// PulseSeasons lists all Pulse seasons for admin, newest first.
+func (a *AdminStore) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error) {
+	rows, err := a.pool.Query(ctx, `
+		SELECT slug, name, starts_at, ends_at, speed, card_set, rules,
+		       custom_reserve_seconds, seating_2v2, rating_model
+		FROM pulse_seasons
+		ORDER BY starts_at DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("admin pulse seasons query: %w", err)
+	}
+	defer rows.Close()
+
+	var out []PulseSeasonRow
+	for rows.Next() {
+		var s PulseSeasonRow
+		if err := rows.Scan(
+			&s.Slug, &s.Name, &s.StartsAt, &s.EndsAt,
+			&s.Speed, &s.CardSet, &s.Rules,
+			&s.CustomReserveSeconds, &s.Seating2v2, &s.RatingModel,
+		); err != nil {
+			return nil, fmt.Errorf("scan admin pulse season: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// CreatePulseSeason inserts a new Pulse season and returns it.
+func (a *AdminStore) CreatePulseSeason(ctx context.Context, in PulseSeasonInput) (PulseSeasonRow, error) {
+	slug := strings.TrimSpace(strings.ToLower(in.Slug))
+	name := strings.TrimSpace(in.Name)
+	if slug == "" || name == "" || !in.EndsAt.After(in.StartsAt) {
+		return PulseSeasonRow{}, ErrPulseBadSeason
+	}
+	if in.Speed == "" {
+		in.Speed = "superBlitz"
+	}
+	if in.CardSet == "" {
+		in.CardSet = "mix"
+	}
+	if in.Rules == "" {
+		in.Rules = "digital"
+	}
+	if in.Seating2v2 == "" {
+		in.Seating2v2 = "random"
+	}
+	if in.RatingModel == "" {
+		in.RatingModel = "glicko2"
+	}
+	var out PulseSeasonRow
+	err := a.pool.QueryRow(ctx, `
+		INSERT INTO pulse_seasons (slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, rating_model)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, rating_model`,
+		slug, name, in.StartsAt.UTC(), in.EndsAt.UTC(),
+		in.Speed, in.CardSet, in.Rules, in.CustomReserveSeconds, in.Seating2v2, in.RatingModel,
+	).Scan(
+		&out.Slug, &out.Name, &out.StartsAt, &out.EndsAt,
+		&out.Speed, &out.CardSet, &out.Rules,
+		&out.CustomReserveSeconds, &out.Seating2v2, &out.RatingModel,
+	)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return PulseSeasonRow{}, ErrPulseSeasonExists
+		}
+		if isCheckViolation(err) {
+			return PulseSeasonRow{}, ErrPulseBadSeason
+		}
+		return PulseSeasonRow{}, fmt.Errorf("create pulse season: %w", err)
+	}
+	return out, nil
+}
+
+// UpdatePulseSeason updates mutable fields of an existing Pulse season by slug.
+func (a *AdminStore) UpdatePulseSeason(ctx context.Context, slug string, p PulseSeasonPatch) (PulseSeasonRow, error) {
+	var out PulseSeasonRow
+	err := a.pool.QueryRow(ctx, `
+		UPDATE pulse_seasons
+		SET name = coalesce($2, name),
+		    starts_at = coalesce($3, starts_at),
+		    ends_at = coalesce($4, ends_at),
+		    custom_reserve_seconds = CASE WHEN $5 THEN NULL ELSE coalesce($6, custom_reserve_seconds) END,
+		    seating_2v2 = coalesce($7, seating_2v2),
+		    rating_model = coalesce($8, rating_model)
+		WHERE slug = $1
+		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, rating_model`,
+		strings.TrimSpace(slug), p.Name, p.StartsAt, p.EndsAt,
+		p.ClearCustomReserve, p.CustomReserveSeconds, p.Seating2v2, p.RatingModel,
+	).Scan(
+		&out.Slug, &out.Name, &out.StartsAt, &out.EndsAt,
+		&out.Speed, &out.CardSet, &out.Rules,
+		&out.CustomReserveSeconds, &out.Seating2v2, &out.RatingModel,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PulseSeasonRow{}, ErrPulseSeasonNotFound
+	}
+	if err != nil {
+		if isCheckViolation(err) {
+			return PulseSeasonRow{}, ErrPulseBadSeason
+		}
+		return PulseSeasonRow{}, fmt.Errorf("update pulse season: %w", err)
+	}
+	return out, nil
+}
+
+func isUniqueViolation(err error) bool {
+	return strings.Contains(err.Error(), "SQLSTATE 23505")
+}
+
+func isCheckViolation(err error) bool {
+	return strings.Contains(err.Error(), "SQLSTATE 23514")
 }
