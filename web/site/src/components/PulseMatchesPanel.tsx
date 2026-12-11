@@ -18,6 +18,7 @@ import {
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
+import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
 type ModeFilter = PulseMatchMode | 'all';
@@ -228,7 +229,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                       </Note>
                     ) : (
                       <span className="pulse-mode-detail">
-                        Assigned game creator: <strong>{m.creator}</strong>
+                        Assigned game creator: <strong><PlayerLink name={m.creator} /></strong>
                       </span>
                     )
                   )}
@@ -237,7 +238,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                     {m.players.map((p) => (
                       <span key={p.seat} className="pulse-seat-chip">
                         {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
-                        {p.player}
+                        <PlayerLink name={p.player} />
                         {m.manual && m.creator && m.creator.toLowerCase() === p.player.toLowerCase() && ' (creator)'}
                         {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
                         {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
