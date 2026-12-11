@@ -403,6 +403,16 @@ def _honour_rows(honours):
     return rows
 
 
+def _stage_rank(label: str, number: int | None) -> tuple[int, int, str]:
+    """Ranks a stage label for furthest-stage comparison: Finals above numbered stages."""
+    clean = label.strip()
+    is_finals = 1 if clean.lower() == "finals" else 0
+    if number is None:
+        m = re.search(r"stage\s*(\d+)", clean, re.IGNORECASE)
+        number = int(m.group(1)) if m else 0
+    return (is_finals, number, clean)
+
+
 def _campaign_rows(rows, keys, dates, group_of, group_standings, division_of):
     """Returns upstream's campaign rows, one for every match-name group a player played in, and what each
     official row (by its key in keys) takes from the games instead: its record, and a finish date.
@@ -420,7 +430,14 @@ def _campaign_rows(rows, keys, dates, group_of, group_standings, division_of):
         players = [(s.player, s.culture, s.place) for s in by_place(seats_of(r))]
         g["players"].update(p for p, _, _ in players)
         g["matches"].append(
-            {"id": r["match_id"], "date": str(r["date"]), "count": r["player_count"], "players": players}
+            {
+                "id": r["match_id"],
+                "date": str(r["date"]),
+                "count": r["player_count"],
+                "players": players,
+                "stage": r.get("catalogue_stage"),
+                "stage_number": r.get("catalogue_stage_number"),
+            }
         )  # fmt: skip
 
     out: list[dict[str, Any]] = []
@@ -430,17 +447,39 @@ def _campaign_rows(rows, keys, dates, group_of, group_standings, division_of):
         ladder = any(
             w in tournament.lower() or w in division.lower() for w in LADDER_WORDS
         )
+        worlds_season = (
+            tournament.startswith("World Championship ")
+            and season == "Championship"
+            and division == "Championship"
+        )
         played: dict[Player, dict[str, Any]] = {}
         for m in g["matches"]:
+            stage = m.get("stage")
+            stage_rank = (
+                _stage_rank(stage, m.get("stage_number"))
+                if worlds_season and stage
+                else None
+            )
             for rank, (p, score, place) in enumerate(m["players"], start=1):
                 pc = played.setdefault(
-                    p, {"games": 0, "wins": 0, "total": 0, "finish": m["date"]}
+                    p,
+                    {
+                        "games": 0,
+                        "wins": 0,
+                        "total": 0,
+                        "finish": m["date"],
+                        "stage_rank": None,
+                    },
                 )
                 pc["games"] += 1
                 pc["wins"] += 1 if place == 1 else 0
                 pc["total"] += score
                 pc["last"], pc["rank"], pc["count"] = score, rank, m["count"]
                 pc["finish"] = max(pc["finish"], m["date"])
+                if stage_rank is not None and (
+                    pc["stage_rank"] is None or stage_rank > pc["stage_rank"]
+                ):
+                    pc["stage_rank"] = stage_rank
         single = len(g["matches"]) == 1
         ranks = {}
         if not ladder and size > 1 and not single:
@@ -478,9 +517,14 @@ def _campaign_rows(rows, keys, dates, group_of, group_standings, division_of):
                     (f" • Record: {w}W - {n - w}L ({pct}% win rate)", finish),
                 )
                 continue
-            row = {"player": p, "tournament": tournament, "season": season, "division": division,
+            furthest = pc["stage_rank"][2] if pc["stage_rank"] is not None else None
+            row_division = furthest or division
+            details_prefix = (
+                f"Reached {furthest}" if furthest else f"Competed in {division}"
+            )
+            row = {"player": p, "tournament": tournament, "season": season, "division": row_division,
                    "placement": f"{place} / {of}", "points": points, "medal": None,
-                   "details": f"Competed in {division}: {_counted(n, 'match', 'matches')} played, {_counted(w, 'victory', 'victories')} ({pct}% win rate)",
+                   "details": f"{details_prefix}: {_counted(n, 'match', 'matches')} played, {_counted(w, 'victory', 'victories')} ({pct}% win rate)",
                    "finish_date": finish, "career": False, "series": league,
                    "series_division": league_division}  # fmt: skip
             if _cup_round(row):

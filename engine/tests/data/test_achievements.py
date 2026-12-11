@@ -696,3 +696,42 @@ def test_player_records_name_a_season_by_its_own_top_division():
         "Season 5": "Division 1",
         "Season 30": "Grandmaster",
     }
+
+
+def test_world_championship_records_show_the_furthest_stage_reached():
+    rows = [
+        {**match("Worlds 2026 Stage 1 - Group 1 game 1", ("ann", 100), ("bob", 80), day=date(2026, 2, 1), match_id=1),
+         "catalogue_stage": "Stage 1", "catalogue_stage_number": 1},
+        {**match("Worlds 2026 Stage 5 - Lower 1 game 1", ("ann", 100), ("cat", 80), day=date(2026, 6, 1), match_id=2),
+         "catalogue_stage": "Stage 5", "catalogue_stage_number": 5},
+        {**match("Worlds 2023 - game 1", ("ann", 100), ("bob", 80), day=date(2023, 3, 1), match_id=3),
+         "catalogue_stage": "Stage 6", "catalogue_stage_number": 6},
+        {**match("Worlds 2023 - finals game 1", ("ann", 100), ("bob", 80), day=date(2023, 12, 1), match_id=4),
+         "catalogue_stage": "Finals", "catalogue_stage_number": None},
+        match("Worlds 2022 - game 1", ("ann", 100), ("bob", 80), day=date(2022, 4, 1), match_id=5),
+    ]  # fmt: skip
+
+    got = player_records(group_of={}, group_standings={}, division_of={}, rows=rows, top_divisions=TOP, standings={},
+                         official={}, boards={}, honours=[], dates={})  # fmt: skip
+
+    by_player_tourney = {
+        (r["player"].name, r["tournament"]): (r["division"], r["details"])
+        for r in got
+        if not r["career"]
+    }
+    assert by_player_tourney[("ann", "World Championship 2026")] == (
+        "Stage 5",
+        "Reached Stage 5: 2 matches played, 2 victories (100.0% win rate)",
+    )
+    assert by_player_tourney[("bob", "World Championship 2026")] == (
+        "Stage 1",
+        "Reached Stage 1: 1 match played, 0 victories (0.0% win rate)",
+    )
+    assert by_player_tourney[("ann", "World Championship 2023")] == (
+        "Finals",
+        "Reached Finals: 2 matches played, 2 victories (100.0% win rate)",
+    )
+    assert by_player_tourney[("ann", "World Championship 2022")] == (
+        "Championship",
+        "Competed in Championship: 1 match played, 1 victory (100.0% win rate)",
+    )
