@@ -329,9 +329,9 @@ export default function PulsePanel() {
         )}
       </AdminCard>
 
-      <AdminCard id="pulse-reports-heading" title="Open pact violation reports">
+      <AdminCard id="pulse-reports-heading" title="Open pact violation reports (2v2)">
         <p className="muted">
-          Participants can flag a Pulse match when an opponent accepts a forbidden pact. Upholding a report applies a
+          Participants can flag a 2v2 Pulse match when an opponent accepts a forbidden pact. Upholding a report applies a
           forfeit ruling while keeping the raw CGE scores visible.
         </p>
 

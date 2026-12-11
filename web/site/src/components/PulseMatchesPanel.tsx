@@ -237,7 +237,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
                     ))}
                   </div>
 
-                  {canParticipate && reportingId !== m.match_id && resultMatchId !== m.match_id && (
+                  {canParticipate && (canSubmitManual || m.mode === '2v2') && reportingId !== m.match_id && resultMatchId !== m.match_id && (
                     <div className="pulse-match-actions">
                       {canSubmitManual && (
                         <button
@@ -248,13 +248,15 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
                           Report result
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="btn-text btn-compact"
-                        onClick={() => openReport(m)}
-                      >
-                        Report accepted pact
-                      </button>
+                      {m.mode === '2v2' && (
+                        <button
+                          type="button"
+                          className="btn-text btn-compact"
+                          onClick={() => openReport(m)}
+                        >
+                          Report accepted pact
+                        </button>
+                      )}
                     </div>
                   )}
 

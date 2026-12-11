@@ -45,16 +45,16 @@ export const PULSE_MODES: readonly PulseModeMeta[] = [
   {
     id: '2v2_fixed',
     label: '2v2 (Fixed Partner)',
-    detail: 'Team up with a chosen partner',
+    detail: 'Team up with a chosen partner · no pacts',
     tooltip:
-      'Requires mutual selection with your partner. If both of you are ready and at least one puts 2v2 (Fixed) at the same or higher tier than 1v1, the matchmaker prefers teaming you up against another fixed or random 2v2 pair.',
+      'Requires mutual selection with your partner. Pacts are forbidden in 2v2. If both of you are ready and at least one puts 2v2 (Fixed) at the same or higher tier than 1v1, the matchmaker prefers teaming you up against another fixed or random 2v2 pair.',
   },
   {
     id: '2v2_random',
     label: '2v2 (Random Partner)',
-    detail: 'Random teammate; team culture sum wins',
+    detail: 'Random teammate · no pacts · team culture sum wins',
     tooltip:
-      "Paired with a random teammate into balanced 2v2 teams. Team score is the sum of both teammates' culture (exact ties draw; a timeout forfeits the team).",
+      "Paired with a random teammate into balanced 2v2 teams. Pacts are forbidden in 2v2. Team score is the sum of both teammates' culture (exact ties draw; a timeout forfeits the team).",
   },
 ];
 
