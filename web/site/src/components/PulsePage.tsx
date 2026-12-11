@@ -13,6 +13,7 @@ import {
   leaveMyPulseQueue,
   saveMyPulseQueue,
   slotCountdown,
+  summarizePulseOptions,
   type MyPulseResult,
   type PulsePreferenceMode,
   type PulseState,
@@ -21,7 +22,6 @@ import {
   isReadySoundEnabled,
   playReadyCheckSound,
   READY_SOUND_REPEAT_MS,
-  setReadySoundEnabled,
   shouldPlayReadySound,
   unlockReadySound,
 } from '../lib/pulse-sound';
@@ -30,8 +30,6 @@ import Panel from './Panel';
 import Panels from './Panels';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
-import PulseModePicker from './PulseModePicker';
-import PulseSoundOption from './PulseSoundOption';
 import Waiting from './Waiting';
 import './PulsePage.css';
 
@@ -51,7 +49,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [partner, setPartner] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
+  const [readySound] = useState(() => isReadySoundEnabled());
   const prefilledDefaults = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -242,8 +240,8 @@ export default function PulsePage({ apiUrl }: Props) {
             <Panel
               id="pulse-queue"
               icon="🎯"
-              title={isQueued ? 'Your Queue Preferences' : 'Join the Next Slot'}
-              subtitle="Mark modes as Preferred (treated equally) or Fallback. Hover any mode or option for matchmaking details."
+              title={isQueued ? "You're in the Queue" : 'Join the Next Slot'}
+              subtitle="Pacts are strictly forbidden. 2v2 uses sum of both teammates' culture (ties draw; a timeout forfeits the team)."
               size="reading"
             >
               {myPulse?.kind === 'signed-out' && (
@@ -260,50 +258,28 @@ export default function PulsePage({ apiUrl }: Props) {
 
               {myPulse?.kind === 'ok' && (
                 <>
-                  <Note title="Fair play rule">
-                    Pacts are strictly forbidden in TTA Pulse. 2v2 uses sum of both teammates&apos; culture (ties draw; a
-                    timeout forfeits the team). You can also save your default preferences on your{' '}
-                    <a href="/account/">account page</a>.
-                  </Note>
-
-                  <PulseModePicker
-                    apiUrl={apiUrl}
-                    modes={modes}
-                    fallbackModes={fallbackModes}
-                    partner={partner}
-                    disabled={busy || countdown?.phase === 'launching'}
-                    partnerHint={
-                      isQueued && myPulse.queue.partner
-                        ? myPulse.queue.partner_mutual
-                          ? `Mutual partner confirmed with ${myPulse.queue.partner}.`
-                          : `Waiting for ${myPulse.queue.partner} to select you in 2v2 (Fixed Partner).`
-                        : null
-                    }
-                    onChange={({ preferred, fallback }) => {
-                      setModes(preferred);
-                      setFallbackModes(fallback);
-                    }}
-                    onPartnerChange={setPartner}
-                  />
-
-                  <PulseSoundOption
-                    enabled={readySound}
-                    onChange={(next) => {
-                      setReadySound(next);
-                      setReadySoundEnabled(next);
-                    }}
-                  />
+                  <p className="pulse-options-summary">
+                    {summarizePulseOptions(modes, fallbackModes, partner, readySound)}
+                  </p>
+                  {isQueued && myPulse.queue.partner && (
+                    <p className="pulse-mode-detail">
+                      {myPulse.queue.partner_mutual
+                        ? `Mutual partner confirmed with ${myPulse.queue.partner}.`
+                        : `Waiting for ${myPulse.queue.partner} to select you in 2v2 (Fixed Partner).`}
+                    </p>
+                  )}
 
                   <div className="pulse-actions">
-                    <button
-                      type="button"
-                      className="btn-antique"
-                      disabled={busy || !canJoinPulse(modes, fallbackModes, partner) || countdown?.phase === 'launching'}
-                      onClick={handleSave}
-                    >
-                      {isQueued ? 'Update Preferences' : 'Join Next Slot'}
-                    </button>
-                    {isQueued && (
+                    {!isQueued ? (
+                      <button
+                        type="button"
+                        className="btn-antique"
+                        disabled={busy || !canJoinPulse(modes, fallbackModes, partner) || countdown?.phase === 'launching'}
+                        onClick={handleSave}
+                      >
+                        Join Next Slot
+                      </button>
+                    ) : (
                       <button
                         type="button"
                         className="btn-quiet"
@@ -313,6 +289,9 @@ export default function PulsePage({ apiUrl }: Props) {
                         Leave Queue
                       </button>
                     )}
+                    <a className="btn-quiet" href="/account/?back=/pulse/#pulse-options">
+                      Queue options
+                    </a>
                   </div>
 
                   {feedback && (
