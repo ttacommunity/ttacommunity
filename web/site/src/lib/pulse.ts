@@ -10,6 +10,7 @@ export type PulseMatch = components['schemas']['PulseMatch'];
 export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
+export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
 
 export interface PulseModeMeta {
   id: PulsePreferenceMode;
@@ -143,6 +144,39 @@ export async function confirmPulseReady(apiUrl: string): Promise<MyPulseQueue> {
   });
   if (!res.ok) throw new Error(await readError(res));
   return (await res.json()) as MyPulseQueue;
+}
+
+export async function fetchMyPulsePreferences(apiUrl: string): Promise<MyPulsePreferences | null> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, { credentials: 'include', cache: 'no-store' });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as MyPulsePreferences;
+}
+
+export async function saveMyPulsePreferences(
+  apiUrl: string,
+  modes: readonly PulsePreferenceMode[],
+  partner: string,
+): Promise<MyPulsePreferences> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      modes,
+      partner: modes.includes('2v2_fixed') ? partner.trim() : null,
+    }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as MyPulsePreferences;
+}
+
+export async function clearMyPulsePreferences(apiUrl: string): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
 export async function fetchPulseMatches(

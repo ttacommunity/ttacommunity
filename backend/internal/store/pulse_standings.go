@@ -14,7 +14,7 @@ import (
 )
 
 // ErrPulseSeasonNotFound is returned when a requested Pulse season slug does not exist.
-var ErrPulseSeasonNotFound = errors.New("Pulse season not found")
+var ErrPulseSeasonNotFound = errors.New("pulse season not found")
 
 // PulseSeasonRow describes one Pulse season for the season selector.
 type PulseSeasonRow struct {

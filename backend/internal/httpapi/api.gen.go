@@ -5270,6 +5270,13 @@ type MyNostradamusEntry struct {
 // MyNostradamusEntryStatus defines model for MyNostradamusEntry.Status.
 type MyNostradamusEntryStatus string
 
+// MyPulsePreferences defines model for MyPulsePreferences.
+type MyPulsePreferences struct {
+	Modes     []PulsePreferenceMode `json:"modes"`
+	Partner   *string               `json:"partner,omitempty"`
+	UpdatedAt *time.Time            `json:"updated_at,omitempty"`
+}
+
 // MyPulseQueue defines model for MyPulseQueue.
 type MyPulseQueue struct {
 	CgeLogin      string                `json:"cge_login"`
@@ -8015,6 +8022,9 @@ type PutMyNostradamusAnswersJSONRequestBody = NostradamusAnswersGiven
 // PostMyPulsePactReportJSONRequestBody defines body for PostMyPulsePactReport for application/json ContentType.
 type PostMyPulsePactReportJSONRequestBody = PulsePactReportRequest
 
+// PutMyPulsePreferencesJSONRequestBody defines body for PutMyPulsePreferences for application/json ContentType.
+type PutMyPulsePreferencesJSONRequestBody = PulseQueueRequest
+
 // PutMyPulseQueueJSONRequestBody defines body for PutMyPulseQueue for application/json ContentType.
 type PutMyPulseQueueJSONRequestBody = PulseQueueRequest
 
@@ -8599,6 +8609,15 @@ type ServerInterface interface {
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64)
+	// DeleteMyPulsePreferences Clear your saved default TTA Pulse game preferences
+	// (DELETE /v1/me/pulse/preferences)
+	DeleteMyPulsePreferences(w http.ResponseWriter, r *http.Request)
+	// GetMyPulsePreferences Your saved default TTA Pulse game preferences
+	// (GET /v1/me/pulse/preferences)
+	GetMyPulsePreferences(w http.ResponseWriter, r *http.Request)
+	// PutMyPulsePreferences Save your default TTA Pulse game preferences
+	// (PUT /v1/me/pulse/preferences)
+	PutMyPulsePreferences(w http.ResponseWriter, r *http.Request)
 	// DeleteMyPulseQueue Leave the upcoming TTA Pulse slot queue
 	// (DELETE /v1/me/pulse/queue)
 	DeleteMyPulseQueue(w http.ResponseWriter, r *http.Request)
@@ -14290,6 +14309,48 @@ func (siw *ServerInterfaceWrapper) PostMyPulsePactReport(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteMyPulsePreferences operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyPulsePreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPulsePreferences operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPulsePreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyPulsePreferences operation middleware
+func (siw *ServerInterfaceWrapper) PutMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyPulsePreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMyPulseQueue operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMyPulseQueue(w http.ResponseWriter, r *http.Request) {
 
@@ -16883,6 +16944,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.DeleteMyPulsePreferences)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.GetMyPulsePreferences)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.PutMyPulsePreferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse", wrapper.GetMyPulseQueue)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/queue", wrapper.DeleteMyPulseQueue)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/queue", wrapper.PutMyPulseQueue)
@@ -31019,6 +31083,182 @@ func (response PostMyPulsePactReport409JSONResponse) VisitPostMyPulsePactReportR
 	return err
 }
 
+type DeleteMyPulsePreferencesRequestObject struct {
+}
+
+type DeleteMyPulsePreferencesResponseObject interface {
+	VisitDeleteMyPulsePreferencesResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyPulsePreferences204Response struct {
+}
+
+func (response DeleteMyPulsePreferences204Response) VisitDeleteMyPulsePreferencesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyPulsePreferences401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response DeleteMyPulsePreferences401JSONResponse) VisitDeleteMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPulsePreferences403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response DeleteMyPulsePreferences403JSONResponse) VisitDeleteMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulsePreferencesRequestObject struct {
+}
+
+type GetMyPulsePreferencesResponseObject interface {
+	VisitGetMyPulsePreferencesResponse(w http.ResponseWriter) error
+}
+
+type GetMyPulsePreferences200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyPulsePreferences200JSONResponse struct {
+	Body    MyPulsePreferences
+	Headers GetMyPulsePreferences200ResponseHeaders
+}
+
+func (response GetMyPulsePreferences200JSONResponse) VisitGetMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulsePreferences401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyPulsePreferences401JSONResponse) VisitGetMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulsePreferences403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response GetMyPulsePreferences403JSONResponse) VisitGetMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulsePreferencesRequestObject struct {
+	Body *PutMyPulsePreferencesJSONRequestBody
+}
+
+type PutMyPulsePreferencesResponseObject interface {
+	VisitPutMyPulsePreferencesResponse(w http.ResponseWriter) error
+}
+
+type PutMyPulsePreferences200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PutMyPulsePreferences200JSONResponse struct {
+	Body    MyPulsePreferences
+	Headers PutMyPulsePreferences200ResponseHeaders
+}
+
+func (response PutMyPulsePreferences200JSONResponse) VisitPutMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulsePreferences400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutMyPulsePreferences400JSONResponse) VisitPutMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulsePreferences401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PutMyPulsePreferences401JSONResponse) VisitPutMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulsePreferences403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PutMyPulsePreferences403JSONResponse) VisitPutMyPulsePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMyPulseQueueRequestObject struct {
 }
 
@@ -34467,6 +34707,15 @@ type StrictServerInterface interface {
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(ctx context.Context, request PostMyPulsePactReportRequestObject) (PostMyPulsePactReportResponseObject, error)
+	// DeleteMyPulsePreferences Clear your saved default TTA Pulse game preferences
+	// (DELETE /v1/me/pulse/preferences)
+	DeleteMyPulsePreferences(ctx context.Context, request DeleteMyPulsePreferencesRequestObject) (DeleteMyPulsePreferencesResponseObject, error)
+	// GetMyPulsePreferences Your saved default TTA Pulse game preferences
+	// (GET /v1/me/pulse/preferences)
+	GetMyPulsePreferences(ctx context.Context, request GetMyPulsePreferencesRequestObject) (GetMyPulsePreferencesResponseObject, error)
+	// PutMyPulsePreferences Save your default TTA Pulse game preferences
+	// (PUT /v1/me/pulse/preferences)
+	PutMyPulsePreferences(ctx context.Context, request PutMyPulsePreferencesRequestObject) (PutMyPulsePreferencesResponseObject, error)
 	// DeleteMyPulseQueue Leave the upcoming TTA Pulse slot queue
 	// (DELETE /v1/me/pulse/queue)
 	DeleteMyPulseQueue(ctx context.Context, request DeleteMyPulseQueueRequestObject) (DeleteMyPulseQueueResponseObject, error)
@@ -40121,6 +40370,85 @@ func (sh *strictHandler) PostMyPulsePactReport(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyPulsePactReportResponseObject); ok {
 		if err := validResponse.VisitPostMyPulsePactReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyPulsePreferences operation middleware
+func (sh *strictHandler) DeleteMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
+	var request DeleteMyPulsePreferencesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyPulsePreferences(ctx, request.(DeleteMyPulsePreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyPulsePreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyPulsePreferencesResponseObject); ok {
+		if err := validResponse.VisitDeleteMyPulsePreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyPulsePreferences operation middleware
+func (sh *strictHandler) GetMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPulsePreferencesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPulsePreferences(ctx, request.(GetMyPulsePreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPulsePreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPulsePreferencesResponseObject); ok {
+		if err := validResponse.VisitGetMyPulsePreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyPulsePreferences operation middleware
+func (sh *strictHandler) PutMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
+	var request PutMyPulsePreferencesRequestObject
+
+	var body PutMyPulsePreferencesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyPulsePreferences(ctx, request.(PutMyPulsePreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyPulsePreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyPulsePreferencesResponseObject); ok {
+		if err := validResponse.VisitPutMyPulsePreferencesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

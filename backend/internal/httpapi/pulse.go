@@ -159,6 +159,84 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 	}
 }
 
+func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
+	modes := make([]PulsePreferenceMode, len(p.Modes))
+	for i, m := range p.Modes {
+		modes[i] = PulsePreferenceMode(m)
+	}
+	return MyPulsePreferences{
+		Modes:     modes,
+		Partner:   p.PartnerName,
+		UpdatedAt: p.UpdatedAt,
+	}
+}
+
+func (s *server) GetMyPulsePreferences(ctx context.Context, _ GetMyPulsePreferencesRequestObject) (GetMyPulsePreferencesResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	p, err := s.signIns.MyPulsePreferences(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return GetMyPulsePreferences200JSONResponse{
+			Body:    toMyPulsePreferences(p),
+			Headers: GetMyPulsePreferences200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return GetMyPulsePreferences401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return GetMyPulsePreferences403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePreferencesRequestObject) (PutMyPulsePreferencesResponseObject, error) {
+	if req.Body == nil || len(req.Body.Modes) == 0 {
+		return PutMyPulsePreferences400JSONResponse{badRequest400("at least one mode is required")}, nil
+	}
+	modes := make([]string, len(req.Body.Modes))
+	for i, m := range req.Body.Modes {
+		modes[i] = string(m)
+	}
+	partner := ""
+	if req.Body.Partner != nil {
+		partner = *req.Body.Partner
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	now := s.now()
+	err := s.signIns.SavePulsePreferences(ctx, hash, modes, partner, now)
+	switch {
+	case err == nil:
+		p, err := s.signIns.MyPulsePreferences(ctx, hash, now)
+		if err != nil {
+			return nil, err
+		}
+		return PutMyPulsePreferences200JSONResponse{
+			Body:    toMyPulsePreferences(p),
+			Headers: PutMyPulsePreferences200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseBadModes), errors.Is(err, store.ErrPulseBadPartner):
+		return PutMyPulsePreferences400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PutMyPulsePreferences401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PutMyPulsePreferences403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+func (s *server) DeleteMyPulsePreferences(ctx context.Context, _ DeleteMyPulsePreferencesRequestObject) (DeleteMyPulsePreferencesResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.ClearPulsePreferences(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return DeleteMyPulsePreferences204Response{}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return DeleteMyPulsePreferences401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return DeleteMyPulsePreferences403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
 func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequestObject) (GetPulseMatchesResponseObject, error) {
 	season, mode, limit := "", "", 50
 	if req.Params.Season != nil {
