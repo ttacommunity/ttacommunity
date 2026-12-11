@@ -76,5 +76,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "3b4026049d69a1392950db87aae617fdfca47e444ab750550f3426b5e2932e34",
     "note": "a tournament's and a group's games and editions, and the Grand Slams and Ladders boards, come from the tournaments the catalogue places in each group, not from game names; every catalogue tournament and group with games gets figures"
+  },
+  "1.25.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "c8a39a5912028f8a7b961ce2cead410ca3157ca43d52d9789dc7bc880fe1eb55",
+    "note": "World Championship player records name the furthest stage reached when a season's games come from catalogue stages; no rating moved"
   }
 }

@@ -777,7 +777,7 @@ def _load_facts(conn: DictConnection) -> Facts:
     rows = conn.execute(
         f"SELECT m.game_id AS match_id, m.name AS tournament, m.date, m.finished_at, m.player_count, {SEAT_COLUMNS}, "
         "m.group_name AS group_label, t.slug AS catalogue_slug, t.name AS catalogue_name, "
-        "se.label AS catalogue_season, st.label AS catalogue_stage "
+        "se.label AS catalogue_season, st.label AS catalogue_stage, st.cge_stage_number AS catalogue_stage_number "
         "FROM game_lines m LEFT JOIN stages st ON st.stage_id = m.stage_id "
         "LEFT JOIN tournaments se ON se.tournament_id = m.tournament_id "
         "LEFT JOIN series t ON t.series_id = m.series_id WHERE m.state = 'played' ORDER BY m.game_id"
