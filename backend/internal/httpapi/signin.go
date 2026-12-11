@@ -57,12 +57,12 @@ type SignIns interface {
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
 	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
 	MyPulseQueue(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseMyQueue, error)
-	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes []string, partnerName string, now time.Time) error
+	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes, fallbackModes []string, partnerName string, now time.Time) error
 	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
 	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
 	ReportPulsePact(ctx context.Context, tokenHash []byte, matchID int64, accusedName, note string, now time.Time) (int64, error)
 	MyPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) (store.PulsePreferences, error)
-	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes []string, partnerName string, now time.Time) error
+	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes []string, partnerName string, now time.Time) error
 	ClearPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) error
 	ReportPulseManualResult(ctx context.Context, tokenHash []byte, matchID int64, gameCode string, results []store.ManualSeatResult, now time.Time) error
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.
