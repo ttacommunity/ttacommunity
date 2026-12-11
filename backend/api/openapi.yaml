@@ -15601,7 +15601,7 @@ components:
     PulseStandingRow:
       type: object
       additionalProperties: false
-      required: [rank, player, rating, conservative_rating, provisional, calibration_games, calibration_target, games, wins, draws, losses]
+      required: [rank, player, rating, conservative_rating, inactivity_tier, inactivity_penalty, provisional, calibration_games, calibration_target, games, wins, draws, losses]
       properties:
         rank:
           type: integer
@@ -15613,6 +15613,12 @@ components:
           type: number
           nullable: true
         conservative_rating:
+          type: number
+        inactivity_tier:
+          type: integer
+          minimum: 0
+          maximum: 5
+        inactivity_penalty:
           type: number
         provisional:
           type: boolean
@@ -15643,7 +15649,7 @@ components:
     PulsePairStandingRow:
       type: object
       additionalProperties: false
-      required: [rank, player_a, player_b, rating, conservative_rating, provisional, calibration_games, calibration_target, games, wins, draws, losses]
+      required: [rank, player_a, player_b, rating, conservative_rating, inactivity_tier, inactivity_penalty, provisional, calibration_games, calibration_target, games, wins, draws, losses]
       properties:
         rank:
           type: integer
@@ -15657,6 +15663,12 @@ components:
           type: number
           nullable: true
         conservative_rating:
+          type: number
+        inactivity_tier:
+          type: integer
+          minimum: 0
+          maximum: 5
+        inactivity_penalty:
           type: number
         provisional:
           type: boolean

@@ -273,3 +273,27 @@
 .pulse-delta-neg {
   color: var(--loss);
 }
+
+.pulse-activity-active {
+  font-size: 0.82rem;
+  color: var(--win);
+}
+
+.pulse-inactivity-badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pulse-inactivity-mild {
+  border: 1px solid var(--text-accent);
+  color: var(--text-accent);
+}
+
+.pulse-inactivity-high {
+  border: 1px solid var(--loss);
+  color: var(--loss);
+}

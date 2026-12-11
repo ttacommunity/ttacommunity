@@ -177,29 +177,44 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 		t.Errorf("match 100 delta should be finalized once both Alpha and Beta hit 5 games")
 	}
 
-	// Non-linear weekly inactivity drift: 3 weeks later, RD increases and conservative rating drops.
+	// Inactivity penalty: 3 idle weeks -> Tier 3 (-120 pts) WITHOUT changing true RD!
 	later := eng.RateAt(matches, t0.Add(22*24*time.Hour))
-	if *later.Individual[0].RD <= *out.Individual[0].RD {
-		t.Errorf("RD after 3 idle weeks = %.1f, want > %.1f", *later.Individual[0].RD, *out.Individual[0].RD)
+	if *later.Individual[0].RD != *out.Individual[0].RD {
+		t.Errorf("true RD changed during inactivity: got %.1f, want %.1f", *later.Individual[0].RD, *out.Individual[0].RD)
+	}
+	if later.Individual[0].InactivityTier != 3 || later.Individual[0].InactivityPenalty != 120 {
+		t.Errorf("Alpha after 3 idle weeks: tier=%d penalty=%.1f, want tier=3 penalty=120",
+			later.Individual[0].InactivityTier, later.Individual[0].InactivityPenalty)
 	}
 	if later.Individual[0].ConservativeRating >= out.Individual[0].ConservativeRating {
 		t.Errorf("ConservativeRating after 3 idle weeks = %.1f, want < %.1f", later.Individual[0].ConservativeRating, out.Individual[0].ConservativeRating)
 	}
+
+	// Playing 1 game after 3 idle weeks reduces tier by 1 (3 -> 2), not back to 0 at once.
+	matchesAfterBreak := append(append([]FinishedMatch(nil), matches...), FinishedMatch{
+		MatchID:    200,
+		Mode:       Match1v1,
+		FinishedAt: t0.Add(22 * 24 * time.Hour),
+		Players: []FinishedPlayer{
+			{PlayerID: 1, Name: "Alpha", Result: "finished", Standing: &st1, Score: intPtr(205)},
+			{PlayerID: 2, Name: "Beta", Result: "finished", Standing: &st2, Score: intPtr(155)},
+		},
+	})
+	recovered := eng.RateAt(matchesAfterBreak, t0.Add(22*24*time.Hour+time.Hour))
+	if recovered.Individual[0].InactivityTier != 2 || recovered.Individual[0].InactivityPenalty != 55 {
+		t.Errorf("Alpha after 1 comeback game: tier=%d penalty=%.1f, want tier=2 penalty=55",
+			recovered.Individual[0].InactivityTier, recovered.Individual[0].InactivityPenalty)
+	}
 }
 
-func TestWeeklyInactivityRDNonLinear(t *testing.T) {
-	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	d0 := WeeklyInactivityRD(80, t0, t0.Add(6*24*time.Hour)) - 80
-	d1 := WeeklyInactivityRD(80, t0, t0.Add(7*24*time.Hour)) - 80
-	d2 := WeeklyInactivityRD(80, t0, t0.Add(14*24*time.Hour)) - 80
-	d3 := WeeklyInactivityRD(80, t0, t0.Add(21*24*time.Hour)) - 80
-	if d0 != 0 {
-		t.Errorf("0 full weeks delta = %.2f, want 0", d0)
+func TestInactivityPenaltyTiers(t *testing.T) {
+	want := []float64{0, 15, 55, 120, 215, 350}
+	for tier, w := range want {
+		if got := InactivityPenaltyForTier(tier); got != w {
+			t.Errorf("InactivityPenaltyForTier(%d) = %.1f, want %.1f", tier, got, w)
+		}
 	}
-	if d1 <= 0 || (d2-d1) <= d1 || (d3-d2) <= (d2-d1) {
-		t.Errorf("weekly increments must be positive and strictly accelerating: d1=%.2f d2=%.2f d3=%.2f", d1, d2, d3)
-	}
-	if got := WeeklyInactivityRD(340, t0, t0.Add(90*24*time.Hour)); got != 350.0 {
-		t.Errorf("capped RD = %.1f, want 350.0", got)
+	if got := InactivityPenaltyForTier(99); got != 350 {
+		t.Errorf("InactivityPenaltyForTier(99) = %.1f, want 350", got)
 	}
 }

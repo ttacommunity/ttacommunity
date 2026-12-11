@@ -9181,6 +9181,8 @@ export interface components {
             rating: number;
             rd?: number | null;
             conservative_rating: number;
+            inactivity_tier: number;
+            inactivity_penalty: number;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
@@ -9200,6 +9202,8 @@ export interface components {
             rating: number;
             rd?: number | null;
             conservative_rating: number;
+            inactivity_tier: number;
+            inactivity_penalty: number;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;

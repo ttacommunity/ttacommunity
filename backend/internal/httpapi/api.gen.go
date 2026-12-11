@@ -6334,6 +6334,8 @@ type PulsePairStandingRow struct {
 	ConservativeRating float32  `json:"conservative_rating"`
 	Draws              int      `json:"draws"`
 	Games              int      `json:"games"`
+	InactivityPenalty  float32  `json:"inactivity_penalty"`
+	InactivityTier     int      `json:"inactivity_tier"`
 	Losses             int      `json:"losses"`
 	PlayerA            string   `json:"player_a"`
 	PlayerB            string   `json:"player_b"`
@@ -6418,6 +6420,8 @@ type PulseStandingRow struct {
 	ConservativeRating float32  `json:"conservative_rating"`
 	Draws              int      `json:"draws"`
 	Games              int      `json:"games"`
+	InactivityPenalty  float32  `json:"inactivity_penalty"`
+	InactivityTier     int      `json:"inactivity_tier"`
 	Losses             int      `json:"losses"`
 	Player             string   `json:"player"`
 	Provisional        bool     `json:"provisional"`

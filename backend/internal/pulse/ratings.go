@@ -16,7 +16,24 @@ const (
 	CalibrationThreshold = 5
 	// ConservativeMultiplier is the RD penalty factor for leaderboard ranking (r - 3*RD).
 	ConservativeMultiplier = 3.0
+	// MaxInactivityTier is the highest inactivity penalty tier a player can accumulate.
+	MaxInactivityTier = 5
 )
+
+// inactivityPenaltyPoints maps inactivity tier 0..5 to conservative ranking penalty points.
+// Scales non-linearly (roughly 3x our dampened weekly curve) without altering true Glicko-2 RD.
+var inactivityPenaltyPoints = [MaxInactivityTier + 1]float64{0, 15, 55, 120, 215, 350}
+
+// InactivityPenaltyForTier returns the ranking point penalty for inactivity tier 0..5.
+func InactivityPenaltyForTier(tier int) float64 {
+	if tier <= 0 {
+		return 0
+	}
+	if tier >= MaxInactivityTier {
+		return inactivityPenaltyPoints[MaxInactivityTier]
+	}
+	return inactivityPenaltyPoints[tier]
+}
 
 // FinishedPlayer holds one player's finished result in a completed Pulse match.
 type FinishedPlayer struct {
@@ -60,6 +77,8 @@ type StandingRow struct {
 	Rating             float64
 	RD                 *float64
 	ConservativeRating float64
+	InactivityTier     int
+	InactivityPenalty  float64
 	Provisional        bool
 	CalibrationGames   int
 	CalibrationTarget  int
@@ -81,6 +100,8 @@ type PairStandingRow struct {
 	Rating             float64
 	RD                 *float64
 	ConservativeRating float64
+	InactivityTier     int
+	InactivityPenalty  float64
 	Provisional        bool
 	CalibrationGames   int
 	CalibrationTarget  int
@@ -119,18 +140,19 @@ func NewRatingEngine(model string) RatingEngine {
 }
 
 type ratingState struct {
-	id         int64
-	name       string
-	nameB      string
-	rating     float64
-	rd         float64
-	vol        float64
-	games      int
-	wins       int
-	draws      int
-	losses     int
-	hasRD      bool
-	lastPlayed time.Time
+	id             int64
+	name           string
+	nameB          string
+	rating         float64
+	rd             float64
+	vol            float64
+	games          int
+	wins           int
+	draws          int
+	losses         int
+	hasRD          bool
+	lastPlayed     time.Time
+	inactivityTier int
 }
 
 type priorSnapshot struct {
@@ -237,24 +259,36 @@ func glickoG(phi float64) float64 {
 	return 1.0 / math.Sqrt(1.0+3.0*phi*phi/(math.Pi*math.Pi))
 }
 
-// WeeklyInactivityRD applies a dampened non-linear RD increase for each full
-// consecutive idle week since lastPlayed (capped at 350): +5 * w^1.35 per week.
-func WeeklyInactivityRD(rd float64, lastPlayed, asOf time.Time) float64 {
-	if asOf.IsZero() || lastPlayed.IsZero() || !asOf.After(lastPlayed) {
-		return rd
+// advanceInactivityTier adds one tier per full idle week elapsed between from and to (capped at MaxInactivityTier).
+func advanceInactivityTier(tier int, from, to time.Time) int {
+	if from.IsZero() || to.IsZero() || !to.After(from) {
+		return tier
 	}
-	weeks := int(asOf.Sub(lastPlayed) / (7 * 24 * time.Hour))
+	weeks := int(to.Sub(from) / (7 * 24 * time.Hour))
 	if weeks <= 0 {
-		return rd
+		return tier
 	}
-	out := rd
-	for w := 1; w <= weeks; w++ {
-		out += 5.0 * math.Pow(float64(w), 1.35)
-		if out >= 350.0 {
-			return 350.0
+	next := tier + weeks
+	if next > MaxInactivityTier {
+		return MaxInactivityTier
+	}
+	return next
+}
+
+// recordActivity updates a player's inactivity tier when playing a match at finishedAt:
+// first adds +1 tier per full idle week since their previous match, then reduces tier by 1 for playing.
+func recordActivity(st *ratingState, finishedAt time.Time) {
+	if !finishedAt.IsZero() {
+		if !st.lastPlayed.IsZero() && finishedAt.After(st.lastPlayed) {
+			st.inactivityTier = advanceInactivityTier(st.inactivityTier, st.lastPlayed, finishedAt)
+		}
+		if st.inactivityTier > 0 {
+			st.inactivityTier--
+		}
+		if finishedAt.After(st.lastPlayed) {
+			st.lastPlayed = finishedAt
 		}
 	}
-	return out
 }
 
 func updateGlicko2(st *ratingState, opps []oppOutcome) {
@@ -453,16 +487,14 @@ func buildStandings(
 	indRows := make([]StandingRow, 0, len(pass.indiv))
 	calibratedCount := 0
 	for _, st := range pass.indiv {
-		rdVal := st.rd
-		if st.hasRD {
-			rdVal = WeeklyInactivityRD(st.rd, st.lastPlayed, asOf)
-		}
+		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf)
+		penalty := InactivityPenaltyForTier(tier)
 		var rd *float64
-		cons := st.rating
+		cons := st.rating - penalty
 		if st.hasRD {
-			v := round1(rdVal)
+			v := round1(st.rd)
 			rd = &v
-			cons = st.rating - ConservativeMultiplier*rdVal
+			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
 		provisional := st.games < CalibrationThreshold
 		if !provisional {
@@ -478,10 +510,8 @@ func buildStandings(
 			if _, isUncalSelf := uncalPlayers[st.id]; !isUncalSelf {
 				if lSt, okL := lowPass.indiv[st.id]; okL {
 					if hSt, okH := highPass.indiv[st.id]; okH {
-						lRD := WeeklyInactivityRD(lSt.rd, lSt.lastPlayed, asOf)
-						hRD := WeeklyInactivityRD(hSt.rd, hSt.lastPlayed, asOf)
-						lCons := lSt.rating - ConservativeMultiplier*lRD
-						hCons := hSt.rating - ConservativeMultiplier*hRD
+						lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
+						hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty
 						cLo := round1(math.Min(lCons, hCons))
 						cHi := round1(math.Max(lCons, hCons))
 						rLo := round1(math.Min(lSt.rating, hSt.rating))
@@ -501,6 +531,8 @@ func buildStandings(
 			Rating:             round1(st.rating),
 			RD:                 rd,
 			ConservativeRating: round1(cons),
+			InactivityTier:     tier,
+			InactivityPenalty:  penalty,
 			Provisional:        provisional,
 			CalibrationGames:   calGames,
 			CalibrationTarget:  CalibrationThreshold,
@@ -545,16 +577,14 @@ func buildStandings(
 
 	pairRows := make([]PairStandingRow, 0, len(pass.pairs))
 	for _, st := range pass.pairs {
-		rdVal := st.rd
-		if st.hasRD {
-			rdVal = WeeklyInactivityRD(st.rd, st.lastPlayed, asOf)
-		}
+		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf)
+		penalty := InactivityPenaltyForTier(tier)
 		var rd *float64
-		cons := st.rating
+		cons := st.rating - penalty
 		if st.hasRD {
-			v := round1(rdVal)
+			v := round1(st.rd)
 			rd = &v
-			cons = st.rating - ConservativeMultiplier*rdVal
+			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
 		provisional := st.games < CalibrationThreshold
 		calGames := st.games
@@ -567,6 +597,8 @@ func buildStandings(
 			Rating:             round1(st.rating),
 			RD:                 rd,
 			ConservativeRating: round1(cons),
+			InactivityTier:     tier,
+			InactivityPenalty:  penalty,
 			Provisional:        provisional,
 			CalibrationGames:   calGames,
 			CalibrationTarget:  CalibrationThreshold,
@@ -683,9 +715,7 @@ func applyFFAMatch(
 		}
 
 		states[i].games++
-		if m.FinishedAt.After(states[i].lastPlayed) {
-			states[i].lastPlayed = m.FinishedAt
-		}
+		recordActivity(states[i], m.FinishedAt)
 		if capturePriors && states[i].games == CalibrationThreshold {
 			res.calibratedIndiv[states[i].id] = priorSnapshot{
 				rating: states[i].rating,
@@ -859,9 +889,7 @@ func apply2v2Match(
 
 func recordWDL(st *ratingState, score float64, finishedAt time.Time) {
 	st.games++
-	if finishedAt.After(st.lastPlayed) {
-		st.lastPlayed = finishedAt
-	}
+	recordActivity(st, finishedAt)
 	switch {
 	case score > 0.5:
 		st.wins++
