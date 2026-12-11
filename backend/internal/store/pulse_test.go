@@ -18,7 +18,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 
-	// Verify migrations 121, 122 and 123 cleanly migrate down and back up.
+	// Verify migrations 121..124 cleanly migrate down and back up.
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
 		_, err := p.DownTo(ctx, 120)
 		return err
@@ -26,10 +26,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Fatalf("DownTo(120): %v", err)
 	}
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
-		_, err := p.UpTo(ctx, 123)
+		_, err := p.UpTo(ctx, 124)
 		return err
 	}); err != nil {
-		t.Fatalf("UpTo(123): %v", err)
+		t.Fatalf("UpTo(124): %v", err)
 	}
 
 	// Create an active Pulse season.
@@ -222,5 +222,47 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	prefs, err = players.MyPulsePreferences(ctx, tokA, atOpen)
 	if err != nil || len(prefs.Modes) != 0 {
 		t.Errorf("MyPulsePreferences after clear = (%+v, %v), want empty", prefs, err)
+	}
+
+	// Manual mode: launch next slot with games=nil -> Seat 1 assigned as creator, participant reports result.
+	atNextOpen := time.Date(2026, 12, 10, 12, 40, 0, 0, time.UTC)
+	atNextReady := time.Date(2026, 12, 10, 12, 58, 0, 0, time.UTC)
+	atNextLaunch := time.Date(2026, 12, 10, 12, 59, 35, 0, time.UTC)
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, "", atNextOpen); err != nil {
+		t.Fatalf("JoinPulseQueue next A: %v", err)
+	}
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, "", atNextOpen); err != nil {
+		t.Fatalf("JoinPulseQueue next B: %v", err)
+	}
+	if err := players.MarkPulseReady(ctx, tokA, atNextReady); err != nil {
+		t.Fatalf("MarkPulseReady next A: %v", err)
+	}
+	if err := players.MarkPulseReady(ctx, tokB, atNextReady); err != nil {
+		t.Fatalf("MarkPulseReady next B: %v", err)
+	}
+	launchedManual, err := admins.LaunchDuePulseSlots(ctx, nil, atNextLaunch, rand.New(rand.NewPCG(9, 10)))
+	if err != nil || launchedManual != 1 {
+		t.Fatalf("LaunchDuePulseSlots manual = (%d, %v), want (1, nil)", launchedManual, err)
+	}
+	allMatches, err := reader.PulseMatches(ctx, "s1-2026", "1v1", 10)
+	if err != nil || len(allMatches) != 2 {
+		t.Fatalf("PulseMatches = (%d, %v), want 2", len(allMatches), err)
+	}
+	manualMatch := allMatches[0]
+	if !manualMatch.Manual || manualMatch.CreatorName == nil || *manualMatch.CreatorName != manualMatch.Players[0].PlayerName {
+		t.Fatalf("manualMatch = %+v, want manual=true with Seat 1 as creator", manualMatch)
+	}
+	sc1, sc2 := 210, 175
+	if err := players.ReportPulseManualResult(ctx, tokA, manualMatch.MatchID, "MANU99", []ManualSeatResult{
+		{Seat: 1, Result: "finished", Score: &sc1},
+		{Seat: 2, Result: "finished", Score: &sc2},
+	}, atNextLaunch.Add(20*time.Minute)); err != nil {
+		t.Fatalf("ReportPulseManualResult: %v", err)
+	}
+	if err := players.ReportPulseManualResult(ctx, tokB, manualMatch.MatchID, "MANU99", []ManualSeatResult{
+		{Seat: 1, Result: "finished", Score: &sc1},
+		{Seat: 2, Result: "finished", Score: &sc2},
+	}, atNextLaunch.Add(21*time.Minute)); !errors.Is(err, ErrPulseAlreadyFinished) {
+		t.Errorf("second ReportPulseManualResult err = %v, want ErrPulseAlreadyFinished", err)
 	}
 }

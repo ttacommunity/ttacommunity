@@ -1,14 +1,18 @@
-/** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and participant pact reporting. */
+/** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle, manual result reporting and pact reporting. */
 import { useCallback, useEffect, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
+import Note from '@ttac/shared/Note';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { browserStorage } from '@ttac/shared/storage';
 import {
   fetchPulseMatches,
   formatMatchResult,
+  isAssignedCreator,
   isMatchParticipant,
+  reportPulseManualResult,
   reportPulsePact,
+  type PulseManualSeatResult,
   type PulseMatch,
   type PulseMatchMode,
 } from '../lib/pulse';
@@ -28,6 +32,14 @@ const MODE_OPTIONS: Option<ModeFilter>[] = [
 
 const SPOILER_KEY = 'ttac.pulse.spoilerFree';
 
+interface SeatDraft {
+  seat: number;
+  player: string;
+  team?: number | null;
+  result: PulseManualSeatResult['result'];
+  score: string;
+}
+
 interface Props {
   apiUrl: string;
   seasonSlug?: string;
@@ -45,6 +57,11 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
   const [note, setNote] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
+
+  const [resultMatchId, setResultMatchId] = useState<number | null>(null);
+  const [resultCode, setResultCode] = useState('');
+  const [seatDrafts, setSeatDrafts] = useState<SeatDraft[]>([]);
+  const [resultBusy, setResultBusy] = useState(false);
 
   const loadMatches = useCallback(async () => {
     try {
@@ -69,9 +86,26 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
   };
 
   const openReport = (m: PulseMatch) => {
+    setResultMatchId(null);
     setReportingId(m.match_id);
     setAccused('');
     setNote('');
+    setReportNotice(null);
+  };
+
+  const openManualResult = (m: PulseMatch) => {
+    setReportingId(null);
+    setResultMatchId(m.match_id);
+    setResultCode(m.game_code ?? '');
+    setSeatDrafts(
+      m.players.map((p) => ({
+        seat: p.seat,
+        player: p.player,
+        team: p.team,
+        result: 'finished',
+        score: '',
+      })),
+    );
     setReportNotice(null);
   };
 
@@ -86,6 +120,35 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
       setReportNotice(err instanceof Error ? err.message : 'Could not submit pact report.');
     } finally {
       setReportBusy(false);
+    }
+  };
+
+  const submitManualResult = async (matchId: number) => {
+    const parsed: PulseManualSeatResult[] = [];
+    for (const d of seatDrafts) {
+      if (d.result === 'timed_out') {
+        parsed.push({ seat: d.seat, result: 'timed_out', score: null });
+        continue;
+      }
+      const num = Number.parseInt(d.score.trim(), 10);
+      if (!Number.isFinite(num)) {
+        setReportNotice(`Enter a numeric culture score for ${d.player} (negative if resigned).`);
+        return;
+      }
+      parsed.push({ seat: d.seat, result: d.result, score: num });
+    }
+
+    setResultBusy(true);
+    setReportNotice(null);
+    try {
+      await reportPulseManualResult(apiUrl, matchId, resultCode, parsed);
+      setResultMatchId(null);
+      setReportNotice('Match result recorded! Standings will reflect it right away.');
+      await loadMatches();
+    } catch (err) {
+      setReportNotice(err instanceof Error ? err.message : 'Could not record match result.');
+    } finally {
+      setResultBusy(false);
     }
   };
 
@@ -125,7 +188,9 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
       {load.kind === 'ready' && matches.length > 0 && (
         <div className="pulse-match-list">
           {matches.map((m) => {
-            const canReport = isMatchParticipant(m, myCGELogin);
+            const canParticipate = isMatchParticipant(m, myCGELogin);
+            const isCreator = isAssignedCreator(m, myCGELogin);
+            const canSubmitManual = canParticipate && m.manual && (m.state === 'running' || m.state === 'prepared');
             const others = m.players.filter(
               (p) => !myCGELogin || p.cge_login.toLowerCase() !== myCGELogin.toLowerCase(),
             );
@@ -134,6 +199,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
                 <div className="pulse-match-row">
                   <div className="pulse-match-head">
                     <span className="pill">{m.mode}</span>
+                    {m.manual && <span className="tag">Manual</span>}
                     <strong>{formatMatchResult(m, spoilerFree)}</strong>
                     <CopyCode code={m.game_code ?? null} what="game code" />
                     <span className="pulse-mode-detail">
@@ -146,19 +212,42 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
                     </span>
                   </div>
 
+                  {m.manual && m.state === 'running' && m.creator && (
+                    isCreator ? (
+                      <Note title="You are assigned to create this game">
+                        Create a <strong>Superblitz · Random Mix · Digital</strong> game named{' '}
+                        <code>{m.game_name}</code> in the Through the Ages app and invite the players below.
+                      </Note>
+                    ) : (
+                      <span className="pulse-mode-detail">
+                        Assigned game creator: <strong>{m.creator}</strong>
+                      </span>
+                    )
+                  )}
+
                   <div className="pulse-match-players">
                     {m.players.map((p) => (
                       <span key={p.seat} className="pulse-seat-chip">
                         {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
                         {p.player}
+                        {m.manual && m.creator && m.creator.toLowerCase() === p.player.toLowerCase() && ' (creator)'}
                         {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
                         {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
                       </span>
                     ))}
                   </div>
 
-                  {canReport && reportingId !== m.match_id && (
+                  {canParticipate && reportingId !== m.match_id && resultMatchId !== m.match_id && (
                     <div className="pulse-match-actions">
+                      {canSubmitManual && (
+                        <button
+                          type="button"
+                          className="btn-antique btn-compact"
+                          onClick={() => openManualResult(m)}
+                        >
+                          Report result
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-text btn-compact"
@@ -166,6 +255,77 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
                       >
                         Report accepted pact
                       </button>
+                    </div>
+                  )}
+
+                  {resultMatchId === m.match_id && (
+                    <div className="pulse-report-form">
+                      <label htmlFor={`pulse-code-${m.match_id}`}>TTA game / replay code (optional)</label>
+                      <input
+                        id={`pulse-code-${m.match_id}`}
+                        type="text"
+                        className="input-antique"
+                        maxLength={16}
+                        placeholder="e.g. KALOBE"
+                        value={resultCode}
+                        onChange={(e) => setResultCode(e.target.value)}
+                      />
+                      {seatDrafts.map((d, idx) => (
+                        <div key={d.seat} className="pulse-seat-result-row">
+                          <strong>
+                            {m.mode === '2v2' && d.team != null ? `T${d.team} · ` : `#${d.seat} `}
+                            {d.player}
+                          </strong>
+                          <select
+                            aria-label={`Result for ${d.player}`}
+                            className="input-antique"
+                            value={d.result}
+                            onChange={(e) =>
+                              setSeatDrafts((cur) =>
+                                cur.map((x, i) =>
+                                  i === idx ? { ...x, result: e.target.value as PulseManualSeatResult['result'] } : x,
+                                ),
+                              )
+                            }
+                          >
+                            <option value="finished">Finished</option>
+                            <option value="resigned">Resigned</option>
+                            <option value="timed_out">Timed out</option>
+                          </select>
+                          {d.result !== 'timed_out' && (
+                            <input
+                              type="number"
+                              aria-label={`Culture score for ${d.player}`}
+                              className="input-antique pulse-score-input"
+                              placeholder="Score"
+                              value={d.score}
+                              onChange={(e) =>
+                                setSeatDrafts((cur) =>
+                                  cur.map((x, i) => (i === idx ? { ...x, score: e.target.value } : x)),
+                                )
+                              }
+                            />
+                          )}
+                        </div>
+                      ))}
+                      <div className="pulse-actions">
+                        <button
+                          type="button"
+                          className="btn-antique btn-compact"
+                          disabled={resultBusy}
+                          onClick={() => void submitManualResult(m.match_id)}
+                        >
+                          Save result
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-quiet btn-compact"
+                          disabled={resultBusy}
+                          onClick={() => setResultMatchId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -185,7 +345,9 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
                           </option>
                         ))}
                       </select>
-                      <label htmlFor={`pulse-note-${m.match_id}`}>Turn / details (replay code {m.game_code ?? 'n/a'} is attached automatically)</label>
+                      <label htmlFor={`pulse-note-${m.match_id}`}>
+                        Turn / details (replay code {m.game_code ?? 'n/a'} is attached automatically)
+                      </label>
                       <input
                         id={`pulse-note-${m.match_id}`}
                         type="text"

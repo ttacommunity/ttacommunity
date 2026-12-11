@@ -289,6 +289,9 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 			RulingForfeitPlayer: m.RulingForfeitPlayer,
 			RulingNote:          m.RulingNote,
 			RuledAt:             m.RuledAt,
+			Manual:              m.Manual,
+			Creator:             m.CreatorName,
+			ReportedBy:          m.ReportedByName,
 			Players:             players,
 		}
 	}
@@ -326,6 +329,41 @@ func (s *server) PostMyPulsePactReport(ctx context.Context, req PostMyPulsePactR
 		return PostMyPulsePactReport404JSONResponse{notFound404(err.Error())}, nil
 	case errors.Is(err, store.ErrPulseAlreadyReported):
 		return PostMyPulsePactReport409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PostMyPulseMatchResult(ctx context.Context, req PostMyPulseMatchResultRequestObject) (PostMyPulseMatchResultResponseObject, error) {
+	if req.Body == nil || len(req.Body.Results) == 0 {
+		return PostMyPulseMatchResult400JSONResponse{badRequest400("results are required")}, nil
+	}
+	gameCode := ""
+	if req.Body.GameCode != nil {
+		gameCode = *req.Body.GameCode
+	}
+	results := make([]store.ManualSeatResult, len(req.Body.Results))
+	for i, r := range req.Body.Results {
+		results[i] = store.ManualSeatResult{
+			Seat:   r.Seat,
+			Result: string(r.Result),
+			Score:  r.Score,
+		}
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.ReportPulseManualResult(ctx, hash, req.MatchId, gameCode, results, s.now())
+	switch {
+	case err == nil:
+		return PostMyPulseMatchResult204Response{}, nil
+	case errors.Is(err, store.ErrPulseBadCode), errors.Is(err, store.ErrPulseBadResults):
+		return PostMyPulseMatchResult400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPulseMatchResult401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNotParticipant):
+		return PostMyPulseMatchResult403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseMatchNotFound):
+		return PostMyPulseMatchResult404JSONResponse{notFound404(err.Error())}, nil
+	case errors.Is(err, store.ErrPulseNotManual), errors.Is(err, store.ErrPulseAlreadyFinished), errors.Is(err, store.ErrPulseDuplicateCode):
+		return PostMyPulseMatchResult409JSONResponse{conflict409(err.Error())}, nil
 	}
 	return nil, err
 }

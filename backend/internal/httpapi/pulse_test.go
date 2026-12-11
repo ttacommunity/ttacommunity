@@ -99,6 +99,10 @@ func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.
 	return nil
 }
 
+func (f *fakeSignIns) ReportPulseManualResult(_ context.Context, _ []byte, _ int64, _ string, _ []store.ManualSeatResult, _ time.Time) error {
+	return f.pulseErr
+}
+
 func (f *fakeAdmins) PulsePactReports(_ context.Context, _ string) ([]store.PulsePactReportRow, error) {
 	return f.pulseReports, nil
 }
@@ -311,6 +315,17 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	rec = reqWithSession(http.MethodDelete, "/v1/me/pulse/preferences", nil, origin)
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE preferences status = %d, want 204", rec.Code)
+	}
+
+	// Manual match result submission returns 204; duplicate/finished returns 409.
+	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/result", []byte(`{"game_code":"MANU99","results":[{"seat":1,"result":"finished","score":190},{"seat":2,"result":"finished","score":150}]}`), origin)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("POST manual result status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	signIns.pulseErr = store.ErrPulseAlreadyFinished
+	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/result", []byte(`{"results":[{"seat":1,"result":"finished","score":190},{"seat":2,"result":"finished","score":150}]}`), origin)
+	if rec.Code != http.StatusConflict {
+		t.Errorf("finished POST manual result status = %d, want 409", rec.Code)
 	}
 }
 
