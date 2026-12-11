@@ -188,7 +188,7 @@ export default function PulsePage({ apiUrl }: Props) {
               id="pulse-next-slot"
               icon="⏱"
               title={`Next launch: ${slotTime}`}
-              subtitle={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules} · Pacts forbidden`}
+              subtitle={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules} · No pacts in 2v2`}
               aside={
                 countdown && (
                   <span className="pill">
@@ -243,7 +243,7 @@ export default function PulsePage({ apiUrl }: Props) {
               id="pulse-queue"
               icon="🎯"
               title={isQueued ? "You're in the Queue" : 'Join the Next Slot'}
-              subtitle="Pacts are strictly forbidden. 2v2 uses sum of both teammates' culture (ties draw; a timeout forfeits the team)."
+              subtitle="2v2 rules: pacts are forbidden, and team score is the sum of both teammates' culture (ties draw; a timeout forfeits the team)."
               size="reading"
             >
               {myPulse?.kind === 'signed-out' && (
