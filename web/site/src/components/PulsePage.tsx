@@ -188,7 +188,7 @@ export default function PulsePage({ apiUrl }: Props) {
               id="pulse-next-slot"
               icon="⏱"
               title={`Next launch: ${slotTime}`}
-              subtitle={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules} · No pacts in 2v2`}
+              subtitle={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
               aside={
                 countdown && (
                   <span className="pill">

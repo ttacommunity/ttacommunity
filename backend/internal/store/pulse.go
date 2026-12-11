@@ -39,6 +39,7 @@ type PulsePublicState struct {
 	Rules                string
 	CustomReserveSeconds *int
 	Seating2v2           string
+	SlotIntervalMinutes  int
 	SlotStartsAt         time.Time
 	ReadyCheckAt         time.Time
 	LockAt               time.Time
@@ -71,6 +72,7 @@ func (r *RatingsReader) PulseState(ctx context.Context, at time.Time) (PulsePubl
 	err := r.pool.QueryRow(ctx, `
 		SELECT season_slug, season_name, season_starts_at, season_ends_at,
 		       speed, card_set, rules, custom_reserve_seconds, seating_2v2,
+		       slot_interval_minutes,
 		       slot_starts_at, ready_check_at, lock_at, phase,
 		       queued_total, ready_total,
 		       count_1v1, count_3p, count_4p, count_2v2_fixed, count_2v2_random
@@ -78,6 +80,7 @@ func (r *RatingsReader) PulseState(ctx context.Context, at time.Time) (PulsePubl
 	).Scan(
 		&st.SeasonSlug, &st.SeasonName, &st.SeasonStartsAt, &st.SeasonEndsAt,
 		&st.Speed, &st.CardSet, &st.Rules, &st.CustomReserveSeconds, &st.Seating2v2,
+		&st.SlotIntervalMinutes,
 		&st.SlotStartsAt, &st.ReadyCheckAt, &st.LockAt, &st.Phase,
 		&st.QueuedTotal, &st.ReadyTotal,
 		&st.Count1v1, &st.Count3p, &st.Count4p, &st.Count2v2Fixed, &st.Count2v2Random,
