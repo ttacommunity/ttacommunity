@@ -2,10 +2,10 @@
 import { useEffect, useState } from 'react';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import {
-  canJoinPulse,
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
+  pulseJoinBlockReason,
   saveMyPulsePreferences,
   saveMyPulseQueue,
   type PulsePreferenceMode,
@@ -56,8 +56,10 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     }
   }, [loaded]);
 
+  const blockReason = pulseJoinBlockReason(modes, fallbackModes, partner);
+
   const handleSave = async () => {
-    if (!canJoinPulse(modes, fallbackModes, partner)) return;
+    if (blockReason !== null) return;
     setBusy(true);
     setOutcome(null);
     try {
@@ -130,7 +132,8 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         <button
           type="button"
           className="btn-antique"
-          disabled={busy || !canJoinPulse(modes, fallbackModes, partner)}
+          disabled={busy || blockReason !== null}
+          title={blockReason ?? undefined}
           onClick={() => void handleSave()}
         >
           {busy ? 'Saving…' : 'Save & Apply'}
@@ -151,6 +154,8 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           </a>
         )}
       </div>
+
+      {blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
 
       <div role="status">
         {outcome !== null && <OutcomeNotice kind={outcome.kind} text={outcome.text} onClose={() => setOutcome(null)} />}
