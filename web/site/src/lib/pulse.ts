@@ -13,40 +13,84 @@ export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
 export type PulseManualSeatResult = components['schemas']['PulseManualSeatResult'];
 
+export type PulseModeTier = 'off' | 'preferred' | 'fallback';
+
 export interface PulseModeMeta {
   id: PulsePreferenceMode;
   label: string;
   detail: string;
+  tooltip: string;
 }
 
 export const PULSE_MODES: readonly PulseModeMeta[] = [
-  { id: '1v1', label: '1v1 Duel', detail: 'Head-to-head superblitz' },
-  { id: '3p', label: '3-Player', detail: '3-player free-for-all' },
-  { id: '4p', label: '4-Player', detail: '4-player free-for-all' },
-  { id: '2v2_fixed', label: '2v2 (Fixed Partner)', detail: 'Team up with a chosen partner (mutual opt-in)' },
-  { id: '2v2_random', label: '2v2 (Random Partner)', detail: 'Paired with a random teammate; team sum wins' },
+  {
+    id: '1v1',
+    label: '1v1 Duel',
+    detail: 'Head-to-head superblitz',
+    tooltip:
+      'Head-to-head Superblitz paired by closest rating. When tied as Preferred with other modes, the matchmaker picks randomly based on pool fit and ratings.',
+  },
+  {
+    id: '3p',
+    label: '3-Player',
+    detail: '3-player free-for-all',
+    tooltip: '3-player free-for-all table. Often chosen when 3 players remain so nobody is left out of the slot.',
+  },
+  {
+    id: '4p',
+    label: '4-Player',
+    detail: '4-player free-for-all',
+    tooltip: '4-player free-for-all table, balanced by rating.',
+  },
+  {
+    id: '2v2_fixed',
+    label: '2v2 (Fixed Partner)',
+    detail: 'Team up with a chosen partner',
+    tooltip:
+      'Requires mutual selection with your partner. If both of you are ready and at least one puts 2v2 (Fixed) at the same or higher tier than 1v1, the matchmaker prefers teaming you up against another fixed or random 2v2 pair.',
+  },
+  {
+    id: '2v2_random',
+    label: '2v2 (Random Partner)',
+    detail: 'Random teammate; team culture sum wins',
+    tooltip:
+      "Paired with a random teammate into balanced 2v2 teams. Team score is the sum of both teammates' culture (exact ties draw; a timeout forfeits the team).",
+  },
 ];
 
-/** toggleMode adds mode to the end of selected, or removes it when already present. */
-export function toggleMode(selected: readonly PulsePreferenceMode[], mode: PulsePreferenceMode): PulsePreferenceMode[] {
-  if (selected.includes(mode)) return selected.filter((m) => m !== mode);
-  return [...selected, mode];
+/** modeTierOf returns whether mode is currently preferred, fallback or off. */
+export function modeTierOf(
+  preferred: readonly PulsePreferenceMode[],
+  fallback: readonly PulsePreferenceMode[],
+  mode: PulsePreferenceMode,
+): PulseModeTier {
+  if (preferred.includes(mode)) return 'preferred';
+  if (fallback.includes(mode)) return 'fallback';
+  return 'off';
 }
 
-/** moveMode shifts the mode at index up (-1) or down (+1) in preference order. */
-export function moveMode(selected: readonly PulsePreferenceMode[], index: number, step: -1 | 1): PulsePreferenceMode[] {
-  const next = index + step;
-  if (index < 0 || index >= selected.length || next < 0 || next >= selected.length) return [...selected];
-  const copy = [...selected];
-  const [item] = copy.splice(index, 1);
-  copy.splice(next, 0, item);
-  return copy;
+/** setModeTier moves mode into preferred, fallback or off while keeping both lists disjoint. */
+export function setModeTier(
+  preferred: readonly PulsePreferenceMode[],
+  fallback: readonly PulsePreferenceMode[],
+  mode: PulsePreferenceMode,
+  tier: PulseModeTier,
+): { preferred: PulsePreferenceMode[]; fallback: PulsePreferenceMode[] } {
+  const nextPref = preferred.filter((m) => m !== mode);
+  const nextFall = fallback.filter((m) => m !== mode);
+  if (tier === 'preferred') nextPref.push(mode);
+  if (tier === 'fallback') nextFall.push(mode);
+  return { preferred: nextPref, fallback: nextFall };
 }
 
-/** canJoinPulse reports whether a preference selection and optional partner name are ready to submit. */
-export function canJoinPulse(selected: readonly PulsePreferenceMode[], partner: string): boolean {
-  if (selected.length === 0) return false;
-  if (selected.includes('2v2_fixed') && partner.trim() === '') return false;
+/** canJoinPulse reports whether at least one mode is selected and fixed 2v2 has a partner name. */
+export function canJoinPulse(
+  preferred: readonly PulsePreferenceMode[],
+  fallback: readonly PulsePreferenceMode[],
+  partner: string,
+): boolean {
+  if (preferred.length + fallback.length === 0) return false;
+  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() === '') return false;
   return true;
 }
 
@@ -115,15 +159,18 @@ export async function fetchMyPulseQueue(apiUrl: string): Promise<MyPulseResult> 
 export async function saveMyPulseQueue(
   apiUrl: string,
   modes: readonly PulsePreferenceMode[],
+  fallbackModes: readonly PulsePreferenceMode[],
   partner: string,
 ): Promise<MyPulseQueue> {
+  const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const res = await fetch(`${apiUrl}/v1/me/pulse/queue`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       modes,
-      partner: modes.includes('2v2_fixed') ? partner.trim() : null,
+      fallback_modes: fallbackModes,
+      partner: hasFixed ? partner.trim() : null,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));
@@ -157,15 +204,18 @@ export async function fetchMyPulsePreferences(apiUrl: string): Promise<MyPulsePr
 export async function saveMyPulsePreferences(
   apiUrl: string,
   modes: readonly PulsePreferenceMode[],
+  fallbackModes: readonly PulsePreferenceMode[],
   partner: string,
 ): Promise<MyPulsePreferences> {
+  const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       modes,
-      partner: modes.includes('2v2_fixed') ? partner.trim() : null,
+      fallback_modes: fallbackModes,
+      partner: hasFixed ? partner.trim() : null,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));

@@ -15103,7 +15103,7 @@ components:
     MyPulseQueue:
       type: object
       additionalProperties: false
-      required: [cge_login, slot_starts_at, queued, modes, partner_mutual]
+      required: [cge_login, slot_starts_at, queued, modes, fallback_modes, partner_mutual]
       properties:
         cge_login:
           type: string
@@ -15113,6 +15113,10 @@ components:
         queued:
           type: boolean
         modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulsePreferenceMode"
+        fallback_modes:
           type: array
           items:
             $ref: "#/components/schemas/PulsePreferenceMode"
@@ -15132,7 +15136,13 @@ components:
       properties:
         modes:
           type: array
-          minItems: 1
+          minItems: 0
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/PulsePreferenceMode"
+        fallback_modes:
+          type: array
+          minItems: 0
           maxItems: 5
           items:
             $ref: "#/components/schemas/PulsePreferenceMode"
@@ -15143,9 +15153,13 @@ components:
     MyPulsePreferences:
       type: object
       additionalProperties: false
-      required: [modes]
+      required: [modes, fallback_modes]
       properties:
         modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulsePreferenceMode"
+        fallback_modes:
           type: array
           items:
             $ref: "#/components/schemas/PulsePreferenceMode"

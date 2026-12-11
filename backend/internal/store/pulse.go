@@ -58,6 +58,7 @@ type PulseMyQueue struct {
 	SlotStartsAt  time.Time
 	Queued        bool
 	Modes         []string
+	FallbackModes []string
 	PartnerName   *string
 	PartnerMutual bool
 	ReadyAt       *time.Time
@@ -96,11 +97,11 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	var cgeLogin *string
 	var out PulseMyQueue
 	err := s.pool.QueryRow(ctx, `
-		SELECT refusal, cge_login, slot_starts_at, queued, modes, partner_name, partner_mutual, ready_at
+		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_mutual, ready_at
 		FROM pulse_my_queue($1, $2)`, sessionHash, at.UTC(),
 	).Scan(
 		&refusal, &cgeLogin, &out.SlotStartsAt, &out.Queued,
-		&out.Modes, &out.PartnerName, &out.PartnerMutual, &out.ReadyAt,
+		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerMutual, &out.ReadyAt,
 	)
 	if err != nil {
 		return PulseMyQueue{}, fmt.Errorf("pulse_my_queue: %w", err)
@@ -114,14 +115,14 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	return out, nil
 }
 
-// JoinPulseQueue adds or updates the signed-in player's ranked mode preferences for the upcoming slot.
-func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes []string, partnerName string, at time.Time) error {
+// JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot.
+func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes []string, partnerName string, at time.Time) error {
 	var res string
-	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue($1, $2, $3, $4)`,
-		sessionHash, at.UTC(), modes, strings.TrimSpace(partnerName),
+	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue_tiered($1, $2, $3, $4, $5)`,
+		sessionHash, at.UTC(), modes, fallbackModes, strings.TrimSpace(partnerName),
 	).Scan(&res)
 	if err != nil {
-		return fmt.Errorf("pulse_join_queue: %w", err)
+		return fmt.Errorf("pulse_join_queue_tiered: %w", err)
 	}
 	return pulseRefusalError(res)
 }
@@ -244,7 +245,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, games cge.GamesCli
 
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.GamesClient, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.player_id, q.cge_login, q.modes, coalesce(q.partner_player_id, 0)
+		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0)
 		FROM pulse_queue_entries q
 		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL
 		ORDER BY q.joined_at, q.player_id`, sl.slotID)
@@ -254,12 +255,13 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 	var entries []pulse.Entry
 	for rows.Next() {
 		var (
-			pid       int64
-			login     string
-			rawModes  []string
-			partnerID int64
+			pid         int64
+			login       string
+			rawModes    []string
+			rawFallback []string
+			partnerID   int64
 		)
-		if err := rows.Scan(&pid, &login, &rawModes, &partnerID); err != nil {
+		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scan ready pulse entry: %w", err)
 		}
@@ -267,12 +269,17 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 		for i, m := range rawModes {
 			modes[i] = pulse.PreferenceMode(m)
 		}
+		fallback := make([]pulse.PreferenceMode, len(rawFallback))
+		for i, m := range rawFallback {
+			fallback[i] = pulse.PreferenceMode(m)
+		}
 		entries = append(entries, pulse.Entry{
-			PlayerID:  pid,
-			CGELogin:  login,
-			Rating:    1500,
-			Modes:     modes,
-			PartnerID: partnerID,
+			PlayerID:      pid,
+			CGELogin:      login,
+			Rating:        1500,
+			Modes:         modes,
+			FallbackModes: fallback,
+			PartnerID:     partnerID,
 		})
 	}
 	rows.Close()
