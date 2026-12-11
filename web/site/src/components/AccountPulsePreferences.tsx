@@ -7,7 +7,9 @@ import {
   saveMyPulsePreferences,
   type PulsePreferenceMode,
 } from '../lib/pulse';
+import { isReadySoundEnabled, setReadySoundEnabled } from '../lib/pulse-sound';
 import PulseModePicker from './PulseModePicker';
+import PulseSoundOption from './PulseSoundOption';
 
 interface Props {
   apiUrl: string;
@@ -21,6 +23,7 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
   const [partner, setPartner] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
 
   useEffect(() => {
     let active = true;
@@ -100,6 +103,14 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
           setFallbackModes(fallback);
         }}
         onPartnerChange={setPartner}
+      />
+
+      <PulseSoundOption
+        enabled={readySound}
+        onChange={(next) => {
+          setReadySound(next);
+          setReadySoundEnabled(next);
+        }}
       />
 
       <div className="pulse-actions">
