@@ -47,8 +47,11 @@ type Admins interface {
 	PulseAdmin
 }
 
-// PulseAdmin reviews TTA Pulse pact violation reports and records forfeit rulings.
+// PulseAdmin manages TTA Pulse seasons, pact violation reports and forfeit rulings.
 type PulseAdmin interface {
+	PulseSeasons(ctx context.Context) ([]store.PulseSeasonRow, error)
+	CreatePulseSeason(ctx context.Context, in store.PulseSeasonInput) (store.PulseSeasonRow, error)
+	UpdatePulseSeason(ctx context.Context, slug string, p store.PulseSeasonPatch) (store.PulseSeasonRow, error)
 	PulsePactReports(ctx context.Context, state string) ([]store.PulsePactReportRow, error)
 	ResolvePulsePactReport(ctx context.Context, reportID int64, decision, forfeitPlayerName string, forfeitTeam *int, note string, at time.Time) error
 }

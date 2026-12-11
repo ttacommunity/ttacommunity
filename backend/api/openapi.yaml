@@ -2587,6 +2587,90 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/pulse/seasons:
+    get:
+      operationId: getAdminPulseSeasons
+      tags: [admin]
+      summary: List all TTA Pulse seasons in admin
+      responses:
+        "200":
+          description: Pulse seasons
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseSeasonList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postAdminPulseSeason
+      tags: [admin]
+      summary: Create a new TTA Pulse season
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPulseSeasonCreate"
+      responses:
+        "201":
+          description: Season created
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseSeasonInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/admin/pulse/seasons/{slug}:
+    patch:
+      operationId: patchAdminPulseSeason
+      tags: [admin]
+      summary: Update an existing TTA Pulse season
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPulseSeasonPatch"
+      responses:
+        "200":
+          description: Season updated
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseSeasonInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/pulse/reports:
     get:
       operationId: getAdminPulseReports
@@ -15385,6 +15469,72 @@ components:
         note:
           type: string
           maxLength: 1000
+    AdminPulseSeasonCreate:
+      type: object
+      additionalProperties: false
+      required: [slug, name, starts_at, ends_at]
+      properties:
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        speed:
+          type: string
+          enum: [superBlitz, liveBlitz, liveStandard, liveRelaxed, asyncFaster, asyncMedium, asyncStandard, asyncLong, unlimited]
+        card_set:
+          type: string
+          enum: [original, rebalanced, expansion, mix]
+        rules:
+          type: string
+          enum: [digital, boardgame]
+        custom_reserve_seconds:
+          type: integer
+          minimum: 60
+          maximum: 31536000
+          nullable: true
+        seating_2v2:
+          type: string
+          enum: [random, abab, abba]
+        rating_model:
+          type: string
+          enum: [glicko2, elo, openskill]
+    AdminPulseSeasonPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        custom_reserve_seconds:
+          type: integer
+          minimum: 60
+          maximum: 31536000
+          nullable: true
+        clear_custom_reserve:
+          type: boolean
+        seating_2v2:
+          type: string
+          enum: [random, abab, abba]
+        rating_model:
+          type: string
+          enum: [glicko2, elo, openskill]
     PulseSeasonInfo:
       type: object
       additionalProperties: false

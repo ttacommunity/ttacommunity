@@ -1,4 +1,4 @@
-// Admin endpoints for reviewing and ruling on TTA Pulse pact violation reports.
+// Admin endpoints for managing TTA Pulse seasons and pact violation reports.
 package httpapi
 
 import (
@@ -7,6 +7,113 @@ import (
 
 	"ttacommunity/backend/internal/store"
 )
+
+func toPulseSeasonInfo(r store.PulseSeasonRow) PulseSeasonInfo {
+	return PulseSeasonInfo{
+		Slug:                 r.Slug,
+		Name:                 r.Name,
+		StartsAt:             r.StartsAt,
+		EndsAt:               r.EndsAt,
+		Speed:                r.Speed,
+		CardSet:              r.CardSet,
+		Rules:                r.Rules,
+		CustomReserveSeconds: r.CustomReserveSeconds,
+		Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
+		RatingModel:          PulseSeasonInfoRatingModel(r.RatingModel),
+	}
+}
+
+func (s *server) GetAdminPulseSeasons(ctx context.Context, _ GetAdminPulseSeasonsRequestObject) (GetAdminPulseSeasonsResponseObject, error) {
+	rows, err := s.admins.PulseSeasons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PulseSeasonInfo, len(rows))
+	for i, r := range rows {
+		out[i] = toPulseSeasonInfo(r)
+	}
+	return GetAdminPulseSeasons200JSONResponse{
+		Body:    PulseSeasonList{Seasons: out},
+		Headers: GetAdminPulseSeasons200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PostAdminPulseSeason(ctx context.Context, req PostAdminPulseSeasonRequestObject) (PostAdminPulseSeasonResponseObject, error) {
+	if req.Body == nil {
+		return PostAdminPulseSeason400JSONResponse{badRequest400("season body is required")}, nil
+	}
+	in := store.PulseSeasonInput{
+		Slug:                 req.Body.Slug,
+		Name:                 req.Body.Name,
+		StartsAt:             req.Body.StartsAt,
+		EndsAt:               req.Body.EndsAt,
+		CustomReserveSeconds: req.Body.CustomReserveSeconds,
+	}
+	if req.Body.Speed != nil {
+		in.Speed = string(*req.Body.Speed)
+	}
+	if req.Body.CardSet != nil {
+		in.CardSet = string(*req.Body.CardSet)
+	}
+	if req.Body.Rules != nil {
+		in.Rules = string(*req.Body.Rules)
+	}
+	if req.Body.Seating2v2 != nil {
+		in.Seating2v2 = string(*req.Body.Seating2v2)
+	}
+	if req.Body.RatingModel != nil {
+		in.RatingModel = string(*req.Body.RatingModel)
+	}
+	row, err := s.admins.CreatePulseSeason(ctx, in)
+	switch {
+	case err == nil:
+		return PostAdminPulseSeason201JSONResponse{
+			Body:    toPulseSeasonInfo(row),
+			Headers: PostAdminPulseSeason201ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseBadSeason):
+		return PostAdminPulseSeason400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrPulseSeasonExists):
+		return PostAdminPulseSeason409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PatchAdminPulseSeason(ctx context.Context, req PatchAdminPulseSeasonRequestObject) (PatchAdminPulseSeasonResponseObject, error) {
+	if req.Body == nil {
+		return PatchAdminPulseSeason400JSONResponse{badRequest400("season patch body is required")}, nil
+	}
+	patch := store.PulseSeasonPatch{
+		Name:                 req.Body.Name,
+		StartsAt:             req.Body.StartsAt,
+		EndsAt:               req.Body.EndsAt,
+		CustomReserveSeconds: req.Body.CustomReserveSeconds,
+	}
+	if req.Body.ClearCustomReserve != nil {
+		patch.ClearCustomReserve = *req.Body.ClearCustomReserve
+	}
+	if req.Body.Seating2v2 != nil {
+		v := string(*req.Body.Seating2v2)
+		patch.Seating2v2 = &v
+	}
+	if req.Body.RatingModel != nil {
+		v := string(*req.Body.RatingModel)
+		patch.RatingModel = &v
+	}
+	row, err := s.admins.UpdatePulseSeason(ctx, req.Slug, patch)
+	switch {
+	case err == nil:
+		return PatchAdminPulseSeason200JSONResponse{
+			Body:    toPulseSeasonInfo(row),
+			Headers: PatchAdminPulseSeason200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseBadSeason):
+		return PatchAdminPulseSeason400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrPulseSeasonNotFound):
+		return PatchAdminPulseSeason404JSONResponse{notFound404(err.Error())}, nil
+	}
+	return nil, err
+}
 
 func (s *server) GetAdminPulseReports(ctx context.Context, req GetAdminPulseReportsRequestObject) (GetAdminPulseReportsResponseObject, error) {
 	state := ""
