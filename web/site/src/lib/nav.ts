@@ -48,7 +48,7 @@ export const sections: readonly NavSection[] = [
     label: 'Pulse',
     pages: [
       { label: 'Lobby & Standings', href: '/pulse/', description: 'Scheduled Superblitz matchmaking, live queue and seasonal standings' },
-      { label: 'Rules & Rating Guide', href: '/pulse/info/', description: 'How TTA Pulse works: schedule, modes, 2v2 rules and RB48 Glicko-2' },
+      { label: 'Rules & Rating Guide', href: '/pulse/info/', description: 'How TTA Pulse works: schedule, modes, 2v2 rules and GlickoD ratings' },
     ],
   },
   { label: 'Movies', href: '/movies/', pages: [] },
