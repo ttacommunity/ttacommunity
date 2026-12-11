@@ -112,12 +112,12 @@ import Panel from '../../../components/Panel';
       </li>
     </ul>
 
-    <h2>5. Conservative Ranking &amp; Inactivity Drift</h2>
+    <h2>5. Conservative Ranking &amp; Inactivity Penalty</h2>
     <p>
-      Seasonal leaderboards rank players by their <strong>Conservative Rating</strong>:
+      Seasonal leaderboards rank players by their <strong>Conservative Ranking Score</strong>:
     </p>
     <p>
-      <code>C = r &minus; 3 &middot; RD</code>
+      <code>Score = r &minus; 3 &middot; RD &minus; Inactivity Penalty</code>
     </p>
     <p>
       Because a newcomer starts with high uncertainty (<code>RD = 350</code>), winning a few lucky games cannot claim
@@ -125,11 +125,15 @@ import Panel from '../../../components/Panel';
       <em>Conservative</em> and <em>Raw (r &plusmn; RD)</em> anytime in the standings <strong>Options</strong> menu.
     </p>
     <p>
-      To prevent rating camping, any player who goes a full week without playing in a mode receives a
-      <strong>non-linear weekly RD increase</strong> (<code>+5 &middot; w<sup>1.35</sup></code> per consecutive idle
-      week <code>w</code>, capped at 350): a gentle nudge after 1 week idle (<code>+5 RD</code>), growing more
-      noticeably after 2–3+ consecutive idle weeks. Playing a single game resets the idle streak immediately.
+      To prevent rating camping <strong>without distorting your true Glicko-2 RD</strong>, inactivity is tracked as an
+      explicit <strong>Inactivity Penalty Tier (0–5)</strong> that affects leaderboard sorting only:
     </p>
+    <ul>
+      <li><strong>+1 tier</strong> for each full week without playing a game in that mode (capped at <strong>Tier 5</strong>).</li>
+      <li><strong>&minus;1 tier</strong> each time you play a game in that mode (down to <strong>Tier 0</strong>), so returning from a long break gradually works off the penalty rather than wiping it in a single game.</li>
+      <li><strong>Tier penalties:</strong> Tier 0 = <code>0</code>, Tier 1 = <code>&minus;15</code>, Tier 2 = <code>&minus;55</code>, Tier 3 = <code>&minus;120</code>, Tier 4 = <code>&minus;215</code>, Tier 5 = <code>&minus;350</code>.</li>
+      <li>Every player&apos;s current tier is displayed directly in the standings <strong>Activity</strong> column.</li>
+    </ul>
 
     <h2>6. 5-Game Retrospective Calibration</h2>
     <p>

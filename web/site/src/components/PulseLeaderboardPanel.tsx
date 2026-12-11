@@ -47,6 +47,25 @@ interface Props {
   refreshKey?: number;
 }
 
+function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
+  if (tier <= 0) {
+    return (
+      <span className="pulse-activity-active" title="Active (Tier 0 — no inactivity penalty)">
+        Active
+      </span>
+    );
+  }
+  const severity = tier >= 3 ? 'pulse-inactivity-high' : 'pulse-inactivity-mild';
+  return (
+    <span
+      className={`pulse-inactivity-badge ${severity}`}
+      title={`Inactivity Penalty Tier ${tier} (−${penalty} pts). +1 tier per idle week (max 5), −1 tier per game played. Does not affect true Glicko-2 rating or RD.`}
+    >
+      Tier {tier} (−{penalty})
+    </span>
+  );
+}
+
 export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refreshKey = 0 }: Props) {
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
@@ -199,8 +218,11 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
             <tr>
               <th>#</th>
               <th>{showPairs ? 'Fixed Pair' : 'Player'}</th>
-              <th title={display === 'conservative' ? 'Conservative rating: r − 3·RD' : 'Raw Glicko-2 skill estimate (r ± RD)'}>
+              <th title={display === 'conservative' ? 'Ranking score: r − 3·RD − Inactivity Penalty' : 'Raw Glicko-2 skill estimate (r ± RD)'}>
                 {display === 'conservative' ? 'Conservative' : 'Rating'}
+              </th>
+              <th title="Inactivity Penalty tier (0–5): +1 per idle week, −1 per game played. Affects ranking order only, never true RD.">
+                Activity
               </th>
               <th>Games</th>
               <th>W–D–L</th>
@@ -225,7 +247,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                     <td
                       title={
                         p.rd != null
-                          ? `Raw ${p.rating.toFixed(1)} ± ${p.rd.toFixed(0)} · Conservative ${p.conservative_rating.toFixed(1)}`
+                          ? `Raw ${p.rating.toFixed(1)} ± ${p.rd.toFixed(0)}${p.inactivity_penalty > 0 ? ` · Inactivity −${p.inactivity_penalty}` : ''} · Ranking ${p.conservative_rating.toFixed(1)}`
                           : undefined
                       }
                     >
@@ -240,6 +262,9 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                           {p.rd != null && <span className="pulse-mode-detail"> ±{p.rd.toFixed(0)}</span>}
                         </>
                       )}
+                    </td>
+                    <td>
+                      <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} />
                     </td>
                     <td>{p.games}</td>
                     <td>
@@ -267,7 +292,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       <td
                         title={
                           r.rd != null
-                            ? `Raw ${r.rating.toFixed(1)} ± ${r.rd.toFixed(0)} · Conservative ${r.conservative_rating.toFixed(1)}`
+                            ? `Raw ${r.rating.toFixed(1)} ± ${r.rd.toFixed(0)}${r.inactivity_penalty > 0 ? ` · Inactivity −${r.inactivity_penalty}` : ''} · Ranking ${r.conservative_rating.toFixed(1)}`
                             : undefined
                         }
                       >
@@ -290,6 +315,9 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                             [{lo.toFixed(0)}–{hi.toFixed(0)}]
                           </span>
                         )}
+                      </td>
+                      <td>
+                        <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} />
                       </td>
                       <td>{r.games}</td>
                       <td>
