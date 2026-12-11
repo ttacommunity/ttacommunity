@@ -30,11 +30,6 @@ const TEAM_VIEW_OPTIONS: Option<TeamView>[] = [
   { value: 'pairs', label: 'Fixed Pairs' },
 ];
 
-const SCOPE_OPTIONS: Option<StandingsScope>[] = [
-  { value: 'all', label: 'All players' },
-  { value: 'ranked', label: 'Ranked (5+)' },
-];
-
 type RatingDisplay = 'conservative' | 'raw';
 
 const DISPLAY_OPTIONS: Option<RatingDisplay>[] = [
@@ -135,6 +130,12 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
     };
   }, [apiUrl, mode, season, refreshKey]);
 
+  const calTarget = board?.calibration_target ?? 5;
+  const scopeOptions: Option<StandingsScope>[] = [
+    { value: 'all', label: 'All players' },
+    { value: 'ranked', label: `Ranked (${calTarget}+)` },
+  ];
+
   const scope: StandingsScope = scopeOverride ?? defaultStandingsScope(board?.calibrated_count ?? 0);
   const showPairs = mode === '2v2' && teamView === 'pairs';
   const visiblePairs = (board?.pairs ?? []).filter((p) => scope === 'all' || !p.provisional);
@@ -144,7 +145,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const hasAnyRange = visibleEntries.some((r) => r.range_low != null && r.range_high != null);
 
   const viewSummary = [
-    scope === 'ranked' ? 'Ranked 5+' : 'All',
+    scope === 'ranked' ? `Ranked ${calTarget}+` : 'All',
     display === 'conservative' ? 'Conservative' : 'Raw',
     ...(showRange && !showPairs ? ['Range'] : []),
   ].join(' · ');
@@ -210,7 +211,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
             <Segmented
               label="Player calibration filter"
               look="choice"
-              options={SCOPE_OPTIONS}
+              options={scopeOptions}
               value={scope}
               onChange={setScopeOverride}
             />

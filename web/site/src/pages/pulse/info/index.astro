@@ -38,23 +38,20 @@ import PulseGuideSchedule from '../../../components/PulseGuideSchedule';
     </p>
     <ul>
       <li>
-        <strong>GlickoD with 5-Game Recalibration:</strong> Your first <strong>5 games</strong> in a mode establish
-        your calibrated baseline. Once you hit 5 games, those early matches are re-evaluated using your calibrated
-        strength so opponents who faced you on Day 1 get fair credit. Until then, you appear as
-        <strong>provisional</strong> (<code>k/5</code>) and your match deltas carry a <code>provisional</code> tag.
-      </li>
-      <li>
-        <strong>End-of-Season Calibration:</strong> Nobody is ever locked out of the queue. When a season ends, any
-        player who finished with 1–4 games is automatically calibrated at their final game count so every opponent&apos;s
-        final rating locks in cleanly (5+ games are still required to hold a ranked podium spot).
+        <strong>GlickoD Calibration:</strong> Every player starts with a short calibration period —
+        <strong>5 games</strong> in Overall, <code>1v1</code>, and <code>2v2</code>; <strong>4 games</strong> in
+        <code>3p</code>; and <strong>3 games</strong> in <code>4p</code>. Its purpose is fairness: once you finish
+        calibrating, your early matches are re-evaluated using your established strength so opponents you faced early
+        on receive accurate credit. Two weeks before a season ends, any remaining uncalibrated players are finalized at
+        their current game count so the closing weeks of the race are settled without pending shifts.
       </li>
       <li>
         <strong>Conservative Ranking:</strong> Standings rank players by
         <code>Score = r &minus; 3 &middot; RD &minus; Inactivity Penalty</code>, so climbing the leaderboard requires
-        both winning and playing enough games to shrink your uncertainty. You can switch between <em>Conservative</em>,
-        <em>Raw (r &plusmn; RD)</em>, <em>All players</em> vs. <em>Ranked (5+)</em>, and toggle the
-        <strong>Calibration Range</strong> (showing each player&apos;s possible low–high rating band from games against
-        still-uncalibrated opponents) in the standings <strong>Options</strong> menu.
+        both winning and playing enough games to shrink your uncertainty. In the standings <strong>Options</strong>
+        menu, you can switch between <em>Conservative</em> and <em>Raw (r &plusmn; RD)</em>, filter between
+        <em>All players</em> and <em>Ranked</em>, and toggle the <strong>Calibration Range</strong> to see each
+        player&apos;s possible rating band from games against still-uncalibrated opponents.
       </li>
       <li>
         <strong>Inactivity Penalty:</strong> To discourage rating camping without distorting your true Glicko-2 RD,
