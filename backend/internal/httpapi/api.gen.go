@@ -181,6 +181,45 @@ func (e AdminNostradamusStatusStatus) Valid() bool {
 	}
 }
 
+// Defines values for AdminPulseReportState.
+const (
+	AdminPulseReportStateDismissed AdminPulseReportState = "dismissed"
+	AdminPulseReportStateOpen      AdminPulseReportState = "open"
+	AdminPulseReportStateUpheld    AdminPulseReportState = "upheld"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseReportState enum.
+func (e AdminPulseReportState) Valid() bool {
+	switch e {
+	case AdminPulseReportStateDismissed:
+		return true
+	case AdminPulseReportStateOpen:
+		return true
+	case AdminPulseReportStateUpheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminPulseReportResolveDecision.
+const (
+	AdminPulseReportResolveDecisionDismissed AdminPulseReportResolveDecision = "dismissed"
+	AdminPulseReportResolveDecisionUpheld    AdminPulseReportResolveDecision = "upheld"
+)
+
+// Valid indicates whether the value is a known member of the AdminPulseReportResolveDecision enum.
+func (e AdminPulseReportResolveDecision) Valid() bool {
+	switch e {
+	case AdminPulseReportResolveDecisionDismissed:
+		return true
+	case AdminPulseReportResolveDecisionUpheld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminRunStatus.
 const (
 	AdminRunStatusComplete AdminRunStatus = "complete"
@@ -1036,6 +1075,189 @@ func (e PodiumSource) Valid() bool {
 	}
 }
 
+// Defines values for PulseMatchState.
+const (
+	PulseMatchStateCancelled PulseMatchState = "cancelled"
+	PulseMatchStateFailed    PulseMatchState = "failed"
+	PulseMatchStateFinished  PulseMatchState = "finished"
+	PulseMatchStatePrepared  PulseMatchState = "prepared"
+	PulseMatchStateRunning   PulseMatchState = "running"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchState enum.
+func (e PulseMatchState) Valid() bool {
+	switch e {
+	case PulseMatchStateCancelled:
+		return true
+	case PulseMatchStateFailed:
+		return true
+	case PulseMatchStateFinished:
+		return true
+	case PulseMatchStatePrepared:
+		return true
+	case PulseMatchStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseMatchTeamOutcome.
+const (
+	PulseMatchTeamOutcomeDraw     PulseMatchTeamOutcome = "draw"
+	PulseMatchTeamOutcomeTeam1Win PulseMatchTeamOutcome = "team1_win"
+	PulseMatchTeamOutcomeTeam2Win PulseMatchTeamOutcome = "team2_win"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchTeamOutcome enum.
+func (e PulseMatchTeamOutcome) Valid() bool {
+	switch e {
+	case PulseMatchTeamOutcomeDraw:
+		return true
+	case PulseMatchTeamOutcomeTeam1Win:
+		return true
+	case PulseMatchTeamOutcomeTeam2Win:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseMatchMode.
+const (
+	PulseMatchModeN1v1 PulseMatchMode = "1v1"
+	PulseMatchModeN2v2 PulseMatchMode = "2v2"
+	PulseMatchModeN3p  PulseMatchMode = "3p"
+	PulseMatchModeN4p  PulseMatchMode = "4p"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchMode enum.
+func (e PulseMatchMode) Valid() bool {
+	switch e {
+	case PulseMatchModeN1v1:
+		return true
+	case PulseMatchModeN2v2:
+		return true
+	case PulseMatchModeN3p:
+		return true
+	case PulseMatchModeN4p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulsePreferenceMode.
+const (
+	PulsePreferenceModeN1v1       PulsePreferenceMode = "1v1"
+	PulsePreferenceModeN2v2Fixed  PulsePreferenceMode = "2v2_fixed"
+	PulsePreferenceModeN2v2Random PulsePreferenceMode = "2v2_random"
+	PulsePreferenceModeN3p        PulsePreferenceMode = "3p"
+	PulsePreferenceModeN4p        PulsePreferenceMode = "4p"
+)
+
+// Valid indicates whether the value is a known member of the PulsePreferenceMode enum.
+func (e PulsePreferenceMode) Valid() bool {
+	switch e {
+	case PulsePreferenceModeN1v1:
+		return true
+	case PulsePreferenceModeN2v2Fixed:
+		return true
+	case PulsePreferenceModeN2v2Random:
+		return true
+	case PulsePreferenceModeN3p:
+		return true
+	case PulsePreferenceModeN4p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseSeasonInfoRatingModel.
+const (
+	Elo       PulseSeasonInfoRatingModel = "elo"
+	Glicko2   PulseSeasonInfoRatingModel = "glicko2"
+	Openskill PulseSeasonInfoRatingModel = "openskill"
+)
+
+// Valid indicates whether the value is a known member of the PulseSeasonInfoRatingModel enum.
+func (e PulseSeasonInfoRatingModel) Valid() bool {
+	switch e {
+	case Elo:
+		return true
+	case Glicko2:
+		return true
+	case Openskill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseSeasonInfoSeating2v2.
+const (
+	PulseSeasonInfoSeating2v2Abab   PulseSeasonInfoSeating2v2 = "abab"
+	PulseSeasonInfoSeating2v2Abba   PulseSeasonInfoSeating2v2 = "abba"
+	PulseSeasonInfoSeating2v2Random PulseSeasonInfoSeating2v2 = "random"
+)
+
+// Valid indicates whether the value is a known member of the PulseSeasonInfoSeating2v2 enum.
+func (e PulseSeasonInfoSeating2v2) Valid() bool {
+	switch e {
+	case PulseSeasonInfoSeating2v2Abab:
+		return true
+	case PulseSeasonInfoSeating2v2Abba:
+		return true
+	case PulseSeasonInfoSeating2v2Random:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseSeasonSummarySeating2v2.
+const (
+	PulseSeasonSummarySeating2v2Abab   PulseSeasonSummarySeating2v2 = "abab"
+	PulseSeasonSummarySeating2v2Abba   PulseSeasonSummarySeating2v2 = "abba"
+	PulseSeasonSummarySeating2v2Random PulseSeasonSummarySeating2v2 = "random"
+)
+
+// Valid indicates whether the value is a known member of the PulseSeasonSummarySeating2v2 enum.
+func (e PulseSeasonSummarySeating2v2) Valid() bool {
+	switch e {
+	case PulseSeasonSummarySeating2v2Abab:
+		return true
+	case PulseSeasonSummarySeating2v2Abba:
+		return true
+	case PulseSeasonSummarySeating2v2Random:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PulseSlotPhase.
+const (
+	PulseSlotPhaseLaunching  PulseSlotPhase = "launching"
+	PulseSlotPhaseOpen       PulseSlotPhase = "open"
+	PulseSlotPhaseReadyCheck PulseSlotPhase = "ready_check"
+)
+
+// Valid indicates whether the value is a known member of the PulseSlotPhase enum.
+func (e PulseSlotPhase) Valid() bool {
+	switch e {
+	case PulseSlotPhaseLaunching:
+		return true
+	case PulseSlotPhaseOpen:
+		return true
+	case PulseSlotPhaseReadyCheck:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RankingTrack.
 const (
 	Community           RankingTrack = "community"
@@ -1182,19 +1404,19 @@ func (e RunChangeSectionSection) Valid() bool {
 
 // Defines values for SeatOutcome.
 const (
-	Finished SeatOutcome = "finished"
-	Resigned SeatOutcome = "resigned"
-	TimedOut SeatOutcome = "timed_out"
+	SeatOutcomeFinished SeatOutcome = "finished"
+	SeatOutcomeResigned SeatOutcome = "resigned"
+	SeatOutcomeTimedOut SeatOutcome = "timed_out"
 )
 
 // Valid indicates whether the value is a known member of the SeatOutcome enum.
 func (e SeatOutcome) Valid() bool {
 	switch e {
-	case Finished:
+	case SeatOutcomeFinished:
 		return true
-	case Resigned:
+	case SeatOutcomeResigned:
 		return true
-	case TimedOut:
+	case SeatOutcomeTimedOut:
 		return true
 	default:
 		return false
@@ -1456,6 +1678,27 @@ func (e WinChanceRatingSource) Valid() bool {
 	case WinChanceRatingSourceDefault:
 		return true
 	case WinChanceRatingSourceFormat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminPulseReportsParamsState.
+const (
+	GetAdminPulseReportsParamsStateDismissed GetAdminPulseReportsParamsState = "dismissed"
+	GetAdminPulseReportsParamsStateOpen      GetAdminPulseReportsParamsState = "open"
+	GetAdminPulseReportsParamsStateUpheld    GetAdminPulseReportsParamsState = "upheld"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminPulseReportsParamsState enum.
+func (e GetAdminPulseReportsParamsState) Valid() bool {
+	switch e {
+	case GetAdminPulseReportsParamsStateDismissed:
+		return true
+	case GetAdminPulseReportsParamsStateOpen:
+		return true
+	case GetAdminPulseReportsParamsStateUpheld:
 		return true
 	default:
 		return false
@@ -2245,6 +2488,40 @@ type AdminPerson struct {
 	// Role What a person may do in admin
 	Role Role `json:"role"`
 }
+
+// AdminPulseReport defines model for AdminPulseReport.
+type AdminPulseReport struct {
+	Accused      *string               `json:"accused,omitempty"`
+	CreatedAt    time.Time             `json:"created_at"`
+	GameCode     *string               `json:"game_code,omitempty"`
+	MatchId      int64                 `json:"match_id"`
+	Mode         PulseMatchMode        `json:"mode"`
+	Note         string                `json:"note"`
+	ReportId     int64                 `json:"report_id"`
+	Reporter     string                `json:"reporter"`
+	ResolvedAt   *time.Time            `json:"resolved_at,omitempty"`
+	ResolvedNote string                `json:"resolved_note"`
+	State        AdminPulseReportState `json:"state"`
+}
+
+// AdminPulseReportState defines model for AdminPulseReport.State.
+type AdminPulseReportState string
+
+// AdminPulseReportList defines model for AdminPulseReportList.
+type AdminPulseReportList struct {
+	Reports []AdminPulseReport `json:"reports"`
+}
+
+// AdminPulseReportResolve defines model for AdminPulseReportResolve.
+type AdminPulseReportResolve struct {
+	Decision      AdminPulseReportResolveDecision `json:"decision"`
+	ForfeitPlayer *string                         `json:"forfeit_player,omitempty"`
+	ForfeitTeam   *int                            `json:"forfeit_team,omitempty"`
+	Note          *string                         `json:"note,omitempty"`
+}
+
+// AdminPulseReportResolveDecision defines model for AdminPulseReportResolve.Decision.
+type AdminPulseReportResolveDecision string
 
 // AdminRole defines model for AdminRole.
 type AdminRole struct {
@@ -4990,6 +5267,17 @@ type MyNostradamusEntry struct {
 // MyNostradamusEntryStatus defines model for MyNostradamusEntry.Status.
 type MyNostradamusEntryStatus string
 
+// MyPulseQueue defines model for MyPulseQueue.
+type MyPulseQueue struct {
+	CgeLogin      string                `json:"cge_login"`
+	Modes         []PulsePreferenceMode `json:"modes"`
+	Partner       *string               `json:"partner,omitempty"`
+	PartnerMutual bool                  `json:"partner_mutual"`
+	Queued        bool                  `json:"queued"`
+	ReadyAt       *time.Time            `json:"ready_at,omitempty"`
+	SlotStartsAt  time.Time             `json:"slot_starts_at"`
+}
+
 // MySignUp Where a player's sign-up for a tournament stands
 type MySignUp struct {
 	// Linked Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
@@ -5690,6 +5978,180 @@ type PreviousRating struct {
 	CRating float64 `json:"c_rating"`
 	Rating  float64 `json:"rating"`
 	Rd      float64 `json:"rd"`
+}
+
+// PulseLeaderboard defines model for PulseLeaderboard.
+type PulseLeaderboard struct {
+	Entries     []PulseStandingRow     `json:"entries"`
+	Mode        PulseMatchMode         `json:"mode"`
+	Pairs       []PulsePairStandingRow `json:"pairs"`
+	RatingModel string                 `json:"rating_model"`
+	SeasonName  string                 `json:"season_name"`
+	SeasonSlug  string                 `json:"season_slug"`
+}
+
+// PulseMatch defines model for PulseMatch.
+type PulseMatch struct {
+	CreatedAt           time.Time              `json:"created_at"`
+	FinishedAt          *time.Time             `json:"finished_at,omitempty"`
+	GameCode            *string                `json:"game_code,omitempty"`
+	GameName            string                 `json:"game_name"`
+	MatchId             int64                  `json:"match_id"`
+	Mode                PulseMatchMode         `json:"mode"`
+	Players             []PulseMatchPlayer     `json:"players"`
+	RuledAt             *time.Time             `json:"ruled_at,omitempty"`
+	RulingForfeitPlayer *string                `json:"ruling_forfeit_player,omitempty"`
+	RulingForfeitTeam   *int                   `json:"ruling_forfeit_team,omitempty"`
+	RulingNote          string                 `json:"ruling_note"`
+	SeasonSlug          string                 `json:"season_slug"`
+	StartedAt           *time.Time             `json:"started_at,omitempty"`
+	State               PulseMatchState        `json:"state"`
+	Team1Score          *int                   `json:"team1_score,omitempty"`
+	Team2Score          *int                   `json:"team2_score,omitempty"`
+	TeamOutcome         *PulseMatchTeamOutcome `json:"team_outcome,omitempty"`
+}
+
+// PulseMatchState defines model for PulseMatch.State.
+type PulseMatchState string
+
+// PulseMatchTeamOutcome defines model for PulseMatch.TeamOutcome.
+type PulseMatchTeamOutcome string
+
+// PulseMatchList defines model for PulseMatchList.
+type PulseMatchList struct {
+	Matches []PulseMatch `json:"matches"`
+}
+
+// PulseMatchMode defines model for PulseMatchMode.
+type PulseMatchMode string
+
+// PulseMatchPlayer defines model for PulseMatchPlayer.
+type PulseMatchPlayer struct {
+	CgeLogin    string  `json:"cge_login"`
+	IsFixedPair bool    `json:"is_fixed_pair"`
+	Player      string  `json:"player"`
+	Result      *string `json:"result,omitempty"`
+	Score       *int    `json:"score,omitempty"`
+	Seat        int     `json:"seat"`
+	Standing    *int    `json:"standing,omitempty"`
+	Team        *int    `json:"team,omitempty"`
+}
+
+// PulseModeCounts defines model for PulseModeCounts.
+type PulseModeCounts struct {
+	N1v1       int `json:"1v1"`
+	N2v2Fixed  int `json:"2v2_fixed"`
+	N2v2Random int `json:"2v2_random"`
+	N3p        int `json:"3p"`
+	N4p        int `json:"4p"`
+}
+
+// PulsePactReportCreated defines model for PulsePactReportCreated.
+type PulsePactReportCreated struct {
+	ReportId int64 `json:"report_id"`
+}
+
+// PulsePactReportRequest defines model for PulsePactReportRequest.
+type PulsePactReportRequest struct {
+	Accused *string `json:"accused,omitempty"`
+	Note    *string `json:"note,omitempty"`
+}
+
+// PulsePairStandingRow defines model for PulsePairStandingRow.
+type PulsePairStandingRow struct {
+	Draws   int      `json:"draws"`
+	Games   int      `json:"games"`
+	Losses  int      `json:"losses"`
+	PlayerA string   `json:"player_a"`
+	PlayerB string   `json:"player_b"`
+	Rank    int      `json:"rank"`
+	Rating  float32  `json:"rating"`
+	Rd      *float32 `json:"rd,omitempty"`
+	Wins    int      `json:"wins"`
+}
+
+// PulsePreferenceMode defines model for PulsePreferenceMode.
+type PulsePreferenceMode string
+
+// PulseQueueRequest defines model for PulseQueueRequest.
+type PulseQueueRequest struct {
+	Modes   []PulsePreferenceMode `json:"modes"`
+	Partner *string               `json:"partner,omitempty"`
+}
+
+// PulseSeasonInfo defines model for PulseSeasonInfo.
+type PulseSeasonInfo struct {
+	CardSet              string                     `json:"card_set"`
+	CustomReserveSeconds *int                       `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               time.Time                  `json:"ends_at"`
+	Name                 string                     `json:"name"`
+	RatingModel          PulseSeasonInfoRatingModel `json:"rating_model"`
+	Rules                string                     `json:"rules"`
+	Seating2v2           PulseSeasonInfoSeating2v2  `json:"seating_2v2"`
+	Slug                 string                     `json:"slug"`
+	Speed                string                     `json:"speed"`
+	StartsAt             time.Time                  `json:"starts_at"`
+}
+
+// PulseSeasonInfoRatingModel defines model for PulseSeasonInfo.RatingModel.
+type PulseSeasonInfoRatingModel string
+
+// PulseSeasonInfoSeating2v2 defines model for PulseSeasonInfo.Seating2v2.
+type PulseSeasonInfoSeating2v2 string
+
+// PulseSeasonList defines model for PulseSeasonList.
+type PulseSeasonList struct {
+	Seasons []PulseSeasonInfo `json:"seasons"`
+}
+
+// PulseSeasonSummary defines model for PulseSeasonSummary.
+type PulseSeasonSummary struct {
+	CardSet              string                       `json:"card_set"`
+	CustomReserveSeconds *int                         `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               time.Time                    `json:"ends_at"`
+	Name                 string                       `json:"name"`
+	Rules                string                       `json:"rules"`
+	Seating2v2           PulseSeasonSummarySeating2v2 `json:"seating_2v2"`
+	Slug                 string                       `json:"slug"`
+	Speed                string                       `json:"speed"`
+	StartsAt             time.Time                    `json:"starts_at"`
+}
+
+// PulseSeasonSummarySeating2v2 defines model for PulseSeasonSummary.Seating2v2.
+type PulseSeasonSummarySeating2v2 string
+
+// PulseSlotPhase defines model for PulseSlotPhase.
+type PulseSlotPhase string
+
+// PulseSlotSummary defines model for PulseSlotSummary.
+type PulseSlotSummary struct {
+	LockAt       time.Time       `json:"lock_at"`
+	ModeCounts   PulseModeCounts `json:"mode_counts"`
+	Phase        PulseSlotPhase  `json:"phase"`
+	QueuedTotal  int             `json:"queued_total"`
+	ReadyCheckAt time.Time       `json:"ready_check_at"`
+	ReadyTotal   int             `json:"ready_total"`
+	StartsAt     time.Time       `json:"starts_at"`
+}
+
+// PulseStandingRow defines model for PulseStandingRow.
+type PulseStandingRow struct {
+	Draws  int      `json:"draws"`
+	Games  int      `json:"games"`
+	Losses int      `json:"losses"`
+	Player string   `json:"player"`
+	Rank   int      `json:"rank"`
+	Rating float32  `json:"rating"`
+	Rd     *float32 `json:"rd,omitempty"`
+	Wins   int      `json:"wins"`
+}
+
+// PulseState defines model for PulseState.
+type PulseState struct {
+	Active     bool                `json:"active"`
+	Season     *PulseSeasonSummary `json:"season,omitempty"`
+	ServerTime time.Time           `json:"server_time"`
+	Slot       *PulseSlotSummary   `json:"slot,omitempty"`
 }
 
 // RSSFeed defines model for RSSFeed.
@@ -6953,6 +7415,14 @@ type GetAdminPeopleParams struct {
 	Q string `form:"q" json:"q"`
 }
 
+// GetAdminPulseReportsParams defines parameters for GetAdminPulseReports.
+type GetAdminPulseReportsParams struct {
+	State *GetAdminPulseReportsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// GetAdminPulseReportsParamsState defines parameters for GetAdminPulseReports.
+type GetAdminPulseReportsParamsState string
+
 // GetAdminRunChangesParams defines parameters for GetAdminRunChanges.
 type GetAdminRunChangesParams struct {
 	Against *int64 `form:"against,omitempty" json:"against,omitempty"`
@@ -7086,6 +7556,19 @@ type ConfirmMovieHubParams struct {
 	HubTopic        string `form:"hub.topic" json:"hub.topic"`
 	HubChallenge    string `form:"hub.challenge" json:"hub.challenge"`
 	HubLeaseSeconds *int   `form:"hub.lease_seconds,omitempty" json:"hub.lease_seconds,omitempty"`
+}
+
+// GetPulseLeaderboardParams defines parameters for GetPulseLeaderboard.
+type GetPulseLeaderboardParams struct {
+	Season *string        `form:"season,omitempty" json:"season,omitempty"`
+	Mode   PulseMatchMode `form:"mode" json:"mode"`
+}
+
+// GetPulseMatchesParams defines parameters for GetPulseMatches.
+type GetPulseMatchesParams struct {
+	Season *string         `form:"season,omitempty" json:"season,omitempty"`
+	Mode   *PulseMatchMode `form:"mode,omitempty" json:"mode,omitempty"`
+	Limit  *int            `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // GetCurrentRunParams defines parameters for GetCurrentRun.
@@ -7451,6 +7934,9 @@ type PostAdminNotificationEndpointJSONRequestBody = NotificationEndpointSetting
 // PutAdminNotificationEndpointJSONRequestBody defines body for PutAdminNotificationEndpoint for application/json ContentType.
 type PutAdminNotificationEndpointJSONRequestBody = NotificationEndpointSetting
 
+// PostAdminPulseReportResolveJSONRequestBody defines body for PostAdminPulseReportResolve for application/json ContentType.
+type PostAdminPulseReportResolveJSONRequestBody = AdminPulseReportResolve
+
 // PostAdminRssFeedJSONRequestBody defines body for PostAdminRssFeed for application/json ContentType.
 type PostAdminRssFeedJSONRequestBody = NewRSSFeed
 
@@ -7522,6 +8008,12 @@ type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
 
 // PutMyNostradamusAnswersJSONRequestBody defines body for PutMyNostradamusAnswers for application/json ContentType.
 type PutMyNostradamusAnswersJSONRequestBody = NostradamusAnswersGiven
+
+// PostMyPulsePactReportJSONRequestBody defines body for PostMyPulsePactReport for application/json ContentType.
+type PostMyPulsePactReportJSONRequestBody = PulsePactReportRequest
+
+// PutMyPulseQueueJSONRequestBody defines body for PutMyPulseQueue for application/json ContentType.
+type PutMyPulseQueueJSONRequestBody = PulseQueueRequest
 
 // PutMySignUpJSONRequestBody defines body for PutMySignUp for application/json ContentType.
 type PutMySignUpJSONRequestBody = SignUpGiven
@@ -7858,6 +8350,12 @@ type ServerInterface interface {
 	// GetAdminPeople The five members and players the ratings know who best match a name (admins and organisers)
 	// (GET /v1/admin/people)
 	GetAdminPeople(w http.ResponseWriter, r *http.Request, params GetAdminPeopleParams)
+	// GetAdminPulseReports List TTA Pulse pact violation reports
+	// (GET /v1/admin/pulse/reports)
+	GetAdminPulseReports(w http.ResponseWriter, r *http.Request, params GetAdminPulseReportsParams)
+	// PostAdminPulseReportResolve Resolve a TTA Pulse pact violation report
+	// (POST /v1/admin/pulse/reports/{report_id}/resolve)
+	PostAdminPulseReportResolve(w http.ResponseWriter, r *http.Request, reportId int64)
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(w http.ResponseWriter, r *http.Request)
@@ -8092,6 +8590,21 @@ type ServerInterface interface {
 	// PutMyNostradamusAnswers Answer an open Nostradamus round
 	// (PUT /v1/me/nostradamus/{edition}/rounds/{round}/answers)
 	PutMyNostradamusAnswers(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug, round NostradamusRoundId)
+	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
+	// (GET /v1/me/pulse)
+	GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
+	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
+	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
+	PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64)
+	// DeleteMyPulseQueue Leave the upcoming TTA Pulse slot queue
+	// (DELETE /v1/me/pulse/queue)
+	DeleteMyPulseQueue(w http.ResponseWriter, r *http.Request)
+	// PutMyPulseQueue Join or update your TTA Pulse queue preferences for the next slot
+	// (PUT /v1/me/pulse/queue)
+	PutMyPulseQueue(w http.ResponseWriter, r *http.Request)
+	// PostMyPulseReady Confirm ready during the TTA Pulse ready-check window
+	// (POST /v1/me/pulse/ready)
+	PostMyPulseReady(w http.ResponseWriter, r *http.Request)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
@@ -8116,6 +8629,18 @@ type ServerInterface interface {
 	// GetNostradamusGame A Nostradamus game's rounds and standings
 	// (GET /v1/nostradamus/{edition})
 	GetNostradamusGame(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug)
+	// GetPulseState Current TTA Pulse season, upcoming half-hour slot and queue counts
+	// (GET /v1/pulse)
+	GetPulseState(w http.ResponseWriter, r *http.Request)
+	// GetPulseLeaderboard Seasonal TTA Pulse leaderboard for one mode
+	// (GET /v1/pulse/leaderboard)
+	GetPulseLeaderboard(w http.ResponseWriter, r *http.Request, params GetPulseLeaderboardParams)
+	// GetPulseMatches Recent TTA Pulse matches
+	// (GET /v1/pulse/matches)
+	GetPulseMatches(w http.ResponseWriter, r *http.Request, params GetPulseMatchesParams)
+	// GetPulseSeasons List all TTA Pulse seasons
+	// (GET /v1/pulse/seasons)
+	GetPulseSeasons(w http.ResponseWriter, r *http.Request)
 	// GetCurrentRun The run the site shows now
 	// (GET /v1/runs/current)
 	GetCurrentRun(w http.ResponseWriter, r *http.Request, params GetCurrentRunParams)
@@ -11525,6 +12050,65 @@ func (siw *ServerInterfaceWrapper) GetAdminPeople(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminPulseReports operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminPulseReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminPulseReportsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminPulseReports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminPulseReportResolve operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminPulseReportResolve(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report_id" -------------
+	var reportId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report_id", r.PathValue("report_id"), &reportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminPulseReportResolve(w, r, reportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAdminRegions operation middleware
 func (siw *ServerInterfaceWrapper) GetAdminRegions(w http.ResponseWriter, r *http.Request) {
 
@@ -13663,6 +14247,88 @@ func (siw *ServerInterfaceWrapper) PutMyNostradamusAnswers(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyPulseQueue operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPulseQueue(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPulseQueue(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyPulsePactReport operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPulsePactReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "match_id" -------------
+	var matchId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "match_id", r.PathValue("match_id"), &matchId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPulsePactReport(w, r, matchId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyPulseQueue operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyPulseQueue(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyPulseQueue(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyPulseQueue operation middleware
+func (siw *ServerInterfaceWrapper) PutMyPulseQueue(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyPulseQueue(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyPulseReady operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPulseReady(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPulseReady(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMySignUp operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMySignUp(w http.ResponseWriter, r *http.Request) {
 
@@ -14048,6 +14714,139 @@ func (siw *ServerInterfaceWrapper) GetNostradamusGame(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetNostradamusGame(w, r, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPulseState operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseState(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulseState(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPulseLeaderboard operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseLeaderboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPulseLeaderboardParams
+
+	// ------------- Optional query parameter "season" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "season", r.URL.Query(), &params.Season, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "mode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "mode", r.URL.Query(), &params.Mode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulseLeaderboard(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPulseMatches operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPulseMatchesParams
+
+	// ------------- Optional query parameter "season" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "season", r.URL.Query(), &params.Season, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "mode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mode", r.URL.Query(), &params.Mode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulseMatches(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPulseSeasons operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseSeasons(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulseSeasons(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16074,6 +16873,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/details", wrapper.PatchMyDetails)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/logins/email", wrapper.PostMyEmailLogin)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/logins/{provider}", wrapper.DeleteMyLogin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse", wrapper.GetPulseState)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons", wrapper.GetPulseSeasons)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse", wrapper.GetMyPulseQueue)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/queue", wrapper.DeleteMyPulseQueue)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/queue", wrapper.PutMyPulseQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/ready", wrapper.PostMyPulseReady)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/challenges/entries", wrapper.PostMyChallengeEntries)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sign-ups/{tournament}/{season}", wrapper.DeleteMySignUp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sign-ups/{tournament}/{season}", wrapper.GetMySignUp)
@@ -24818,6 +25628,158 @@ func (response GetAdminPeople403JSONResponse) VisitGetAdminPeopleResponse(w http
 	return err
 }
 
+type GetAdminPulseReportsRequestObject struct {
+	Params GetAdminPulseReportsParams
+}
+
+type GetAdminPulseReportsResponseObject interface {
+	VisitGetAdminPulseReportsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminPulseReports200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminPulseReports200JSONResponse struct {
+	Body    AdminPulseReportList
+	Headers GetAdminPulseReports200ResponseHeaders
+}
+
+func (response GetAdminPulseReports200JSONResponse) VisitGetAdminPulseReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseReports401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminPulseReports401JSONResponse) VisitGetAdminPulseReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseReports403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminPulseReports403JSONResponse) VisitGetAdminPulseReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseReportResolveRequestObject struct {
+	ReportId int64 `json:"report_id"`
+	Body     *PostAdminPulseReportResolveJSONRequestBody
+}
+
+type PostAdminPulseReportResolveResponseObject interface {
+	VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error
+}
+
+type PostAdminPulseReportResolve204Response struct {
+}
+
+func (response PostAdminPulseReportResolve204Response) VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAdminPulseReportResolve400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminPulseReportResolve400JSONResponse) VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseReportResolve401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminPulseReportResolve401JSONResponse) VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseReportResolve403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminPulseReportResolve403JSONResponse) VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseReportResolve404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostAdminPulseReportResolve404JSONResponse) VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseReportResolve409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminPulseReportResolve409JSONResponse) VisitPostAdminPulseReportResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminRegionsRequestObject struct {
 }
 
@@ -29891,6 +30853,390 @@ func (response PutMyNostradamusAnswers409JSONResponse) VisitPutMyNostradamusAnsw
 	return err
 }
 
+type GetMyPulseQueueRequestObject struct {
+}
+
+type GetMyPulseQueueResponseObject interface {
+	VisitGetMyPulseQueueResponse(w http.ResponseWriter) error
+}
+
+type GetMyPulseQueue200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyPulseQueue200JSONResponse struct {
+	Body    MyPulseQueue
+	Headers GetMyPulseQueue200ResponseHeaders
+}
+
+func (response GetMyPulseQueue200JSONResponse) VisitGetMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulseQueue401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyPulseQueue401JSONResponse) VisitGetMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulseQueue403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response GetMyPulseQueue403JSONResponse) VisitGetMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulsePactReportRequestObject struct {
+	MatchId int64 `json:"match_id"`
+	Body    *PostMyPulsePactReportJSONRequestBody
+}
+
+type PostMyPulsePactReportResponseObject interface {
+	VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error
+}
+
+type PostMyPulsePactReport201ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyPulsePactReport201JSONResponse struct {
+	Body    PulsePactReportCreated
+	Headers PostMyPulsePactReport201ResponseHeaders
+}
+
+func (response PostMyPulsePactReport201JSONResponse) VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulsePactReport400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyPulsePactReport400JSONResponse) VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulsePactReport401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPulsePactReport401JSONResponse) VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulsePactReport403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPulsePactReport403JSONResponse) VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulsePactReport404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyPulsePactReport404JSONResponse) VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulsePactReport409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostMyPulsePactReport409JSONResponse) VisitPostMyPulsePactReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPulseQueueRequestObject struct {
+}
+
+type DeleteMyPulseQueueResponseObject interface {
+	VisitDeleteMyPulseQueueResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyPulseQueue204Response struct {
+}
+
+func (response DeleteMyPulseQueue204Response) VisitDeleteMyPulseQueueResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyPulseQueue401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response DeleteMyPulseQueue401JSONResponse) VisitDeleteMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPulseQueue403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response DeleteMyPulseQueue403JSONResponse) VisitDeleteMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPulseQueue409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteMyPulseQueue409JSONResponse) VisitDeleteMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulseQueueRequestObject struct {
+	Body *PutMyPulseQueueJSONRequestBody
+}
+
+type PutMyPulseQueueResponseObject interface {
+	VisitPutMyPulseQueueResponse(w http.ResponseWriter) error
+}
+
+type PutMyPulseQueue200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PutMyPulseQueue200JSONResponse struct {
+	Body    MyPulseQueue
+	Headers PutMyPulseQueue200ResponseHeaders
+}
+
+func (response PutMyPulseQueue200JSONResponse) VisitPutMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulseQueue400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutMyPulseQueue400JSONResponse) VisitPutMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulseQueue401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PutMyPulseQueue401JSONResponse) VisitPutMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulseQueue403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PutMyPulseQueue403JSONResponse) VisitPutMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulseQueue409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PutMyPulseQueue409JSONResponse) VisitPutMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseReadyRequestObject struct {
+}
+
+type PostMyPulseReadyResponseObject interface {
+	VisitPostMyPulseReadyResponse(w http.ResponseWriter) error
+}
+
+type PostMyPulseReady200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyPulseReady200JSONResponse struct {
+	Body    MyPulseQueue
+	Headers PostMyPulseReady200ResponseHeaders
+}
+
+func (response PostMyPulseReady200JSONResponse) VisitPostMyPulseReadyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseReady401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPulseReady401JSONResponse) VisitPostMyPulseReadyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseReady403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPulseReady403JSONResponse) VisitPostMyPulseReadyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseReady409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostMyPulseReady409JSONResponse) VisitPostMyPulseReadyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMySignUpRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Season     AdminSeasonLabel    `json:"season"`
@@ -30412,6 +31758,139 @@ func (response GetNostradamusGame404JSONResponse) VisitGetNostradamusGameRespons
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseStateRequestObject struct {
+}
+
+type GetPulseStateResponseObject interface {
+	VisitGetPulseStateResponse(w http.ResponseWriter) error
+}
+
+type GetPulseState200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulseState200JSONResponse struct {
+	Body    PulseState
+	Headers GetPulseState200ResponseHeaders
+}
+
+func (response GetPulseState200JSONResponse) VisitGetPulseStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseLeaderboardRequestObject struct {
+	Params GetPulseLeaderboardParams
+}
+
+type GetPulseLeaderboardResponseObject interface {
+	VisitGetPulseLeaderboardResponse(w http.ResponseWriter) error
+}
+
+type GetPulseLeaderboard200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulseLeaderboard200JSONResponse struct {
+	Body    PulseLeaderboard
+	Headers GetPulseLeaderboard200ResponseHeaders
+}
+
+func (response GetPulseLeaderboard200JSONResponse) VisitGetPulseLeaderboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseLeaderboard404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPulseLeaderboard404JSONResponse) VisitGetPulseLeaderboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseMatchesRequestObject struct {
+	Params GetPulseMatchesParams
+}
+
+type GetPulseMatchesResponseObject interface {
+	VisitGetPulseMatchesResponse(w http.ResponseWriter) error
+}
+
+type GetPulseMatches200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulseMatches200JSONResponse struct {
+	Body    PulseMatchList
+	Headers GetPulseMatches200ResponseHeaders
+}
+
+func (response GetPulseMatches200JSONResponse) VisitGetPulseMatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulseSeasonsRequestObject struct {
+}
+
+type GetPulseSeasonsResponseObject interface {
+	VisitGetPulseSeasonsResponse(w http.ResponseWriter) error
+}
+
+type GetPulseSeasons200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulseSeasons200JSONResponse struct {
+	Body    PulseSeasonList
+	Headers GetPulseSeasons200ResponseHeaders
+}
+
+func (response GetPulseSeasons200JSONResponse) VisitGetPulseSeasonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32739,6 +34218,12 @@ type StrictServerInterface interface {
 	// GetAdminPeople The five members and players the ratings know who best match a name (admins and organisers)
 	// (GET /v1/admin/people)
 	GetAdminPeople(ctx context.Context, request GetAdminPeopleRequestObject) (GetAdminPeopleResponseObject, error)
+	// GetAdminPulseReports List TTA Pulse pact violation reports
+	// (GET /v1/admin/pulse/reports)
+	GetAdminPulseReports(ctx context.Context, request GetAdminPulseReportsRequestObject) (GetAdminPulseReportsResponseObject, error)
+	// PostAdminPulseReportResolve Resolve a TTA Pulse pact violation report
+	// (POST /v1/admin/pulse/reports/{report_id}/resolve)
+	PostAdminPulseReportResolve(ctx context.Context, request PostAdminPulseReportResolveRequestObject) (PostAdminPulseReportResolveResponseObject, error)
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(ctx context.Context, request GetAdminRegionsRequestObject) (GetAdminRegionsResponseObject, error)
@@ -32973,6 +34458,21 @@ type StrictServerInterface interface {
 	// PutMyNostradamusAnswers Answer an open Nostradamus round
 	// (PUT /v1/me/nostradamus/{edition}/rounds/{round}/answers)
 	PutMyNostradamusAnswers(ctx context.Context, request PutMyNostradamusAnswersRequestObject) (PutMyNostradamusAnswersResponseObject, error)
+	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
+	// (GET /v1/me/pulse)
+	GetMyPulseQueue(ctx context.Context, request GetMyPulseQueueRequestObject) (GetMyPulseQueueResponseObject, error)
+	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
+	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
+	PostMyPulsePactReport(ctx context.Context, request PostMyPulsePactReportRequestObject) (PostMyPulsePactReportResponseObject, error)
+	// DeleteMyPulseQueue Leave the upcoming TTA Pulse slot queue
+	// (DELETE /v1/me/pulse/queue)
+	DeleteMyPulseQueue(ctx context.Context, request DeleteMyPulseQueueRequestObject) (DeleteMyPulseQueueResponseObject, error)
+	// PutMyPulseQueue Join or update your TTA Pulse queue preferences for the next slot
+	// (PUT /v1/me/pulse/queue)
+	PutMyPulseQueue(ctx context.Context, request PutMyPulseQueueRequestObject) (PutMyPulseQueueResponseObject, error)
+	// PostMyPulseReady Confirm ready during the TTA Pulse ready-check window
+	// (POST /v1/me/pulse/ready)
+	PostMyPulseReady(ctx context.Context, request PostMyPulseReadyRequestObject) (PostMyPulseReadyResponseObject, error)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(ctx context.Context, request DeleteMySignUpRequestObject) (DeleteMySignUpResponseObject, error)
@@ -32997,6 +34497,18 @@ type StrictServerInterface interface {
 	// GetNostradamusGame A Nostradamus game's rounds and standings
 	// (GET /v1/nostradamus/{edition})
 	GetNostradamusGame(ctx context.Context, request GetNostradamusGameRequestObject) (GetNostradamusGameResponseObject, error)
+	// GetPulseState Current TTA Pulse season, upcoming half-hour slot and queue counts
+	// (GET /v1/pulse)
+	GetPulseState(ctx context.Context, request GetPulseStateRequestObject) (GetPulseStateResponseObject, error)
+	// GetPulseLeaderboard Seasonal TTA Pulse leaderboard for one mode
+	// (GET /v1/pulse/leaderboard)
+	GetPulseLeaderboard(ctx context.Context, request GetPulseLeaderboardRequestObject) (GetPulseLeaderboardResponseObject, error)
+	// GetPulseMatches Recent TTA Pulse matches
+	// (GET /v1/pulse/matches)
+	GetPulseMatches(ctx context.Context, request GetPulseMatchesRequestObject) (GetPulseMatchesResponseObject, error)
+	// GetPulseSeasons List all TTA Pulse seasons
+	// (GET /v1/pulse/seasons)
+	GetPulseSeasons(ctx context.Context, request GetPulseSeasonsRequestObject) (GetPulseSeasonsResponseObject, error)
 	// GetCurrentRun The run the site shows now
 	// (GET /v1/runs/current)
 	GetCurrentRun(ctx context.Context, request GetCurrentRunRequestObject) (GetCurrentRunResponseObject, error)
@@ -36336,6 +37848,65 @@ func (sh *strictHandler) GetAdminPeople(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// GetAdminPulseReports operation middleware
+func (sh *strictHandler) GetAdminPulseReports(w http.ResponseWriter, r *http.Request, params GetAdminPulseReportsParams) {
+	var request GetAdminPulseReportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminPulseReports(ctx, request.(GetAdminPulseReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminPulseReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminPulseReportsResponseObject); ok {
+		if err := validResponse.VisitGetAdminPulseReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminPulseReportResolve operation middleware
+func (sh *strictHandler) PostAdminPulseReportResolve(w http.ResponseWriter, r *http.Request, reportId int64) {
+	var request PostAdminPulseReportResolveRequestObject
+
+	request.ReportId = reportId
+
+	var body PostAdminPulseReportResolveJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminPulseReportResolve(ctx, request.(PostAdminPulseReportResolveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminPulseReportResolve")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminPulseReportResolveResponseObject); ok {
+		if err := validResponse.VisitPostAdminPulseReportResolveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAdminRegions operation middleware
 func (sh *strictHandler) GetAdminRegions(w http.ResponseWriter, r *http.Request) {
 	var request GetAdminRegionsRequestObject
@@ -38497,6 +40068,142 @@ func (sh *strictHandler) PutMyNostradamusAnswers(w http.ResponseWriter, r *http.
 	}
 }
 
+// GetMyPulseQueue operation middleware
+func (sh *strictHandler) GetMyPulseQueue(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPulseQueueRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPulseQueue(ctx, request.(GetMyPulseQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPulseQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPulseQueueResponseObject); ok {
+		if err := validResponse.VisitGetMyPulseQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPulsePactReport operation middleware
+func (sh *strictHandler) PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64) {
+	var request PostMyPulsePactReportRequestObject
+
+	request.MatchId = matchId
+
+	var body PostMyPulsePactReportJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPulsePactReport(ctx, request.(PostMyPulsePactReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPulsePactReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPulsePactReportResponseObject); ok {
+		if err := validResponse.VisitPostMyPulsePactReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyPulseQueue operation middleware
+func (sh *strictHandler) DeleteMyPulseQueue(w http.ResponseWriter, r *http.Request) {
+	var request DeleteMyPulseQueueRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyPulseQueue(ctx, request.(DeleteMyPulseQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyPulseQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyPulseQueueResponseObject); ok {
+		if err := validResponse.VisitDeleteMyPulseQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyPulseQueue operation middleware
+func (sh *strictHandler) PutMyPulseQueue(w http.ResponseWriter, r *http.Request) {
+	var request PutMyPulseQueueRequestObject
+
+	var body PutMyPulseQueueJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyPulseQueue(ctx, request.(PutMyPulseQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyPulseQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyPulseQueueResponseObject); ok {
+		if err := validResponse.VisitPutMyPulseQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPulseReady operation middleware
+func (sh *strictHandler) PostMyPulseReady(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPulseReadyRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPulseReady(ctx, request.(PostMyPulseReadyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPulseReady")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPulseReadyResponseObject); ok {
+		if err := validResponse.VisitPostMyPulseReadyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteMySignUp operation middleware
 func (sh *strictHandler) DeleteMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel) {
 	var request DeleteMySignUpRequestObject
@@ -38706,6 +40413,106 @@ func (sh *strictHandler) GetNostradamusGame(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetNostradamusGameResponseObject); ok {
 		if err := validResponse.VisitGetNostradamusGameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulseState operation middleware
+func (sh *strictHandler) GetPulseState(w http.ResponseWriter, r *http.Request) {
+	var request GetPulseStateRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPulseState(ctx, request.(GetPulseStateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulseState")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulseStateResponseObject); ok {
+		if err := validResponse.VisitGetPulseStateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulseLeaderboard operation middleware
+func (sh *strictHandler) GetPulseLeaderboard(w http.ResponseWriter, r *http.Request, params GetPulseLeaderboardParams) {
+	var request GetPulseLeaderboardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPulseLeaderboard(ctx, request.(GetPulseLeaderboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulseLeaderboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulseLeaderboardResponseObject); ok {
+		if err := validResponse.VisitGetPulseLeaderboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulseMatches operation middleware
+func (sh *strictHandler) GetPulseMatches(w http.ResponseWriter, r *http.Request, params GetPulseMatchesParams) {
+	var request GetPulseMatchesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPulseMatches(ctx, request.(GetPulseMatchesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulseMatches")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulseMatchesResponseObject); ok {
+		if err := validResponse.VisitGetPulseMatchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulseSeasons operation middleware
+func (sh *strictHandler) GetPulseSeasons(w http.ResponseWriter, r *http.Request) {
+	var request GetPulseSeasonsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPulseSeasons(ctx, request.(GetPulseSeasonsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulseSeasons")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulseSeasonsResponseObject); ok {
+		if err := validResponse.VisitGetPulseSeasonsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

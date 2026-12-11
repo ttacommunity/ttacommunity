@@ -1,0 +1,170 @@
+/** Per-mode seasonal TTA Pulse leaderboard (1v1, 3p, 4p, and 2v2 Individual / Fixed Pairs) with season switcher. */
+import { useEffect, useState } from 'react';
+import Segmented, { type Option } from '@ttac/shared/Segmented';
+import {
+  fetchPulseLeaderboard,
+  fetchPulseSeasons,
+  type PulseLeaderboard,
+  type PulseMatchMode,
+  type PulseSeasonInfo,
+} from '../lib/pulse';
+import type { LoadState } from '../lib/waiting';
+import Panel from './Panel';
+import Waiting from './Waiting';
+
+const MODE_OPTIONS: Option<PulseMatchMode>[] = [
+  { value: '1v1', label: '1v1' },
+  { value: '3p', label: '3p' },
+  { value: '4p', label: '4p' },
+  { value: '2v2', label: '2v2' },
+];
+
+type TeamView = 'individual' | 'pairs';
+
+const TEAM_VIEW_OPTIONS: Option<TeamView>[] = [
+  { value: 'individual', label: 'Individual' },
+  { value: 'pairs', label: 'Fixed Pairs' },
+];
+
+interface Props {
+  apiUrl: string;
+  initialSeasonSlug?: string;
+}
+
+export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug }: Props) {
+  const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
+  const [season, setSeason] = useState(initialSeasonSlug ?? '');
+  const [mode, setMode] = useState<PulseMatchMode>('1v1');
+  const [teamView, setTeamView] = useState<TeamView>('individual');
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
+  const [board, setBoard] = useState<PulseLeaderboard | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPulseSeasons(apiUrl)
+      .then((list) => {
+        if (!active) return;
+        setSeasons(list);
+        if (!season && list.length > 0) setSeason(list[0].slug);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [apiUrl, season]);
+
+  useEffect(() => {
+    let active = true;
+    setLoad({ kind: 'loading' });
+    fetchPulseLeaderboard(apiUrl, mode, season || undefined)
+      .then((data) => {
+        if (!active) return;
+        setBoard(data);
+        setLoad({ kind: 'ready' });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiUrl, mode, season]);
+
+  const showPairs = mode === '2v2' && teamView === 'pairs';
+  const hasRows = board !== null && (showPairs ? board.pairs.length > 0 : board.entries.length > 0);
+
+  return (
+    <Panel
+      id="pulse-leaderboard"
+      icon="🏆"
+      title="Seasonal Standings"
+      subtitle="Separate ratings per mode and 3-month season."
+      aside={
+        <div className="pulse-board-aside">
+          {board?.rating_model && <span className="tag">{board.rating_model}</span>}
+          {seasons.length > 0 && (
+            <select
+              aria-label="Select Pulse season"
+              className="input-antique"
+              value={season}
+              onChange={(e) => setSeason(e.target.value)}
+            >
+              {seasons.map((s) => (
+                <option key={s.slug} value={s.slug}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      }
+    >
+      <div className="pulse-board-controls">
+        <Segmented label="Leaderboard mode" look="tabs" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+        {mode === '2v2' && (
+          <Segmented
+            label="2v2 ranking view"
+            look="choice"
+            options={TEAM_VIEW_OPTIONS}
+            value={teamView}
+            onChange={setTeamView}
+          />
+        )}
+      </div>
+
+      {load.kind !== 'ready' && <Waiting load={load} what="the seasonal leaderboard" form="inline" />}
+
+      {load.kind === 'ready' && !hasRows && (
+        <p className="pulse-mode-detail">No finished {mode} matches in this season yet.</p>
+      )}
+
+      {load.kind === 'ready' && board !== null && hasRows && (
+        <table className="leaderboard-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>{showPairs ? 'Fixed Pair' : 'Player'}</th>
+              <th>Rating</th>
+              <th>Games</th>
+              <th>W–D–L</th>
+            </tr>
+          </thead>
+          <tbody>
+            {showPairs
+              ? board.pairs.map((p) => (
+                  <tr key={`${p.player_a}-${p.player_b}`}>
+                    <td>{p.rank}</td>
+                    <td>
+                      {p.player_a} &amp; {p.player_b}
+                    </td>
+                    <td>
+                      {p.rating.toFixed(1)}
+                      {p.rd != null && <span className="pulse-mode-detail"> ±{p.rd.toFixed(0)}</span>}
+                    </td>
+                    <td>{p.games}</td>
+                    <td>
+                      {p.wins}–{p.draws}–{p.losses}
+                    </td>
+                  </tr>
+                ))
+              : board.entries.map((r) => (
+                  <tr key={r.player}>
+                    <td>{r.rank}</td>
+                    <td>{r.player}</td>
+                    <td>
+                      {r.rating.toFixed(1)}
+                      {r.rd != null && <span className="pulse-mode-detail"> ±{r.rd.toFixed(0)}</span>}
+                    </td>
+                    <td>{r.games}</td>
+                    <td>
+                      {r.wins}–{r.draws}–{r.losses}
+                    </td>
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
+}

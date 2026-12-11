@@ -1678,6 +1678,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current TTA Pulse season, upcoming half-hour slot and queue counts
+         * @description Public lobby state for TTA Pulse. Returns active=false when no season
+         *     covers the next :00 or :30 slot; otherwise returns the active season's
+         *     settings, the upcoming slot's timing windows and aggregate queue counts
+         *     per mode.
+         */
+        get: operations["getPulseState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pulse/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List all TTA Pulse seasons
+         * @description Returns all Pulse seasons newest first for the season switcher.
+         */
+        get: operations["getPulseSeasons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pulse/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Seasonal TTA Pulse leaderboard for one mode
+         * @description Computes seasonal standings for the requested mode (1v1, 3p, 4p or 2v2)
+         *     using the season's configured rating model. For 2v2, returns both
+         *     individual and fixed-pair rankings.
+         */
+        get: operations["getPulseLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pulse/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent TTA Pulse matches
+         * @description Returns recent Pulse matches with seated players, scores, computed 2v2
+         *     team sums/outcomes and any moderator pact rulings. Optionally filtered
+         *     by season slug and mode.
+         */
+        get: operations["getPulseMatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/matches/{match_id}/pact-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report an accepted pact violation in a Pulse match
+         * @description The Origin must be the site. For a signed-in participant of the match:
+         *     files a pact violation report for moderator review.
+         */
+        post: operations["postMyPulsePactReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/pulse/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List TTA Pulse pact violation reports */
+        get: operations["getAdminPulseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/pulse/reports/{report_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve a TTA Pulse pact violation report */
+        post: operations["postAdminPulseReportResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your TTA Pulse queue entry for the upcoming slot
+         * @description For a signed-in linked player: returns their linked CGE login and
+         *     current preference-ordered entry, mutual partner status and ready state
+         *     for the next :00 or :30 slot. Never cached.
+         */
+        get: operations["getMyPulseQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Join or update your TTA Pulse queue preferences for the next slot
+         * @description The Origin must be the site. Adds or updates the signed-in linked
+         *     player's preference-ordered mode list (and optional fixed 2v2 partner)
+         *     for the upcoming :00 or :30 slot.
+         */
+        put: operations["putMyPulseQueue"];
+        post?: never;
+        /**
+         * Leave the upcoming TTA Pulse slot queue
+         * @description The Origin must be the site. Removes the signed-in player from the
+         *     upcoming :00 or :30 slot unless it is already launching.
+         */
+        delete: operations["deleteMyPulseQueue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm ready during the TTA Pulse ready-check window
+         * @description The Origin must be the site. Marks the signed-in queued player as ready
+         *     during the 2-minute ready-check window before the slot launches.
+         */
+        post: operations["postMyPulseReady"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/challenges/entries": {
         parameters: {
             query?: never;
@@ -8658,6 +8870,190 @@ export interface components {
             /** @description A TTA username, or empty to unlink */
             member: string;
         };
+        /** @enum {string} */
+        PulsePreferenceMode: "1v1" | "3p" | "4p" | "2v2_fixed" | "2v2_random";
+        /** @enum {string} */
+        PulseSlotPhase: "open" | "ready_check" | "launching";
+        PulseSeasonSummary: {
+            slug: string;
+            name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            speed: string;
+            card_set: string;
+            rules: string;
+            custom_reserve_seconds?: number | null;
+            /** @enum {string} */
+            seating_2v2: "random" | "abab" | "abba";
+        };
+        PulseModeCounts: {
+            "1v1": number;
+            "3p": number;
+            "4p": number;
+            "2v2_fixed": number;
+            "2v2_random": number;
+        };
+        PulseSlotSummary: {
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ready_check_at: string;
+            /** Format: date-time */
+            lock_at: string;
+            phase: components["schemas"]["PulseSlotPhase"];
+            queued_total: number;
+            ready_total: number;
+            mode_counts: components["schemas"]["PulseModeCounts"];
+        };
+        PulseState: {
+            active: boolean;
+            /** Format: date-time */
+            server_time: string;
+            season?: components["schemas"]["PulseSeasonSummary"];
+            slot?: components["schemas"]["PulseSlotSummary"];
+        };
+        MyPulseQueue: {
+            cge_login: string;
+            /** Format: date-time */
+            slot_starts_at: string;
+            queued: boolean;
+            modes: components["schemas"]["PulsePreferenceMode"][];
+            partner?: string | null;
+            partner_mutual: boolean;
+            /** Format: date-time */
+            ready_at?: string | null;
+        };
+        PulseQueueRequest: {
+            modes: components["schemas"]["PulsePreferenceMode"][];
+            partner?: string | null;
+        };
+        /** @enum {string} */
+        PulseMatchMode: "1v1" | "3p" | "4p" | "2v2";
+        PulseMatchPlayer: {
+            seat: number;
+            player: string;
+            cge_login: string;
+            team?: number | null;
+            is_fixed_pair: boolean;
+            result?: string | null;
+            standing?: number | null;
+            score?: number | null;
+        };
+        PulseMatch: {
+            /** Format: int64 */
+            match_id: number;
+            season_slug: string;
+            mode: components["schemas"]["PulseMatchMode"];
+            game_code?: string | null;
+            game_name: string;
+            /** @enum {string} */
+            state: "prepared" | "running" | "finished" | "cancelled" | "failed";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            team1_score?: number | null;
+            team2_score?: number | null;
+            /** @enum {string|null} */
+            team_outcome?: "team1_win" | "team2_win" | "draw" | null;
+            ruling_forfeit_team?: number | null;
+            ruling_forfeit_player?: string | null;
+            ruling_note: string;
+            /** Format: date-time */
+            ruled_at?: string | null;
+            players: components["schemas"]["PulseMatchPlayer"][];
+        };
+        PulseMatchList: {
+            matches: components["schemas"]["PulseMatch"][];
+        };
+        PulsePactReportRequest: {
+            accused?: string | null;
+            note?: string;
+        };
+        PulsePactReportCreated: {
+            /** Format: int64 */
+            report_id: number;
+        };
+        AdminPulseReport: {
+            /** Format: int64 */
+            report_id: number;
+            /** Format: int64 */
+            match_id: number;
+            mode: components["schemas"]["PulseMatchMode"];
+            game_code?: string | null;
+            reporter: string;
+            accused?: string | null;
+            note: string;
+            /** @enum {string} */
+            state: "open" | "upheld" | "dismissed";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            resolved_note: string;
+        };
+        AdminPulseReportList: {
+            reports: components["schemas"]["AdminPulseReport"][];
+        };
+        AdminPulseReportResolve: {
+            /** @enum {string} */
+            decision: "upheld" | "dismissed";
+            forfeit_player?: string | null;
+            forfeit_team?: number | null;
+            note?: string;
+        };
+        PulseSeasonInfo: {
+            slug: string;
+            name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            speed: string;
+            card_set: string;
+            rules: string;
+            custom_reserve_seconds?: number | null;
+            /** @enum {string} */
+            seating_2v2: "random" | "abab" | "abba";
+            /** @enum {string} */
+            rating_model: "glicko2" | "elo" | "openskill";
+        };
+        PulseSeasonList: {
+            seasons: components["schemas"]["PulseSeasonInfo"][];
+        };
+        PulseStandingRow: {
+            rank: number;
+            player: string;
+            rating: number;
+            rd?: number | null;
+            games: number;
+            wins: number;
+            draws: number;
+            losses: number;
+        };
+        PulsePairStandingRow: {
+            rank: number;
+            player_a: string;
+            player_b: string;
+            rating: number;
+            rd?: number | null;
+            games: number;
+            wins: number;
+            draws: number;
+            losses: number;
+        };
+        PulseLeaderboard: {
+            season_slug: string;
+            season_name: string;
+            mode: components["schemas"]["PulseMatchMode"];
+            rating_model: string;
+            entries: components["schemas"]["PulseStandingRow"][];
+            pairs: components["schemas"]["PulsePairStandingRow"][];
+        };
     };
     responses: {
         /** @description A service this needs is not set up here or cannot be reached */
@@ -10867,6 +11263,281 @@ export interface operations {
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotFromSite"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getPulseState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current Pulse lobby state */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseState"];
+                };
+            };
+        };
+    };
+    getPulseSeasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pulse seasons */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseSeasonList"];
+                };
+            };
+        };
+    };
+    getPulseLeaderboard: {
+        parameters: {
+            query: {
+                season?: string;
+                mode: components["schemas"]["PulseMatchMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Seasonal leaderboard */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseLeaderboard"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPulseMatches: {
+        parameters: {
+            query?: {
+                season?: string;
+                mode?: components["schemas"]["PulseMatchMode"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent Pulse matches */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseMatchList"];
+                };
+            };
+        };
+    };
+    postMyPulsePactReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulsePactReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Report created */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulsePactReportCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAdminPulseReports: {
+        parameters: {
+            query?: {
+                state?: "open" | "upheld" | "dismissed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pulse pact reports */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPulseReportList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminPulseReportResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPulseReportResolve"];
+            };
+        };
+        responses: {
+            /** @description Report resolved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getMyPulseQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your Pulse queue status */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulseQueue"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    putMyPulseQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulseQueueRequest"];
+            };
+        };
+        responses: {
+            /** @description Queue entry saved */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulseQueue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteMyPulseQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Left the queue */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyPulseReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ready confirmed */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulseQueue"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
             409: components["responses"]["Conflict"];
         };
     };
@@ -15233,6 +15904,7 @@ export const pathsV1RunsRunLeaderboardCsvGetParametersQuerySortValues: ReadonlyA
 export const pathsV1RunsRunLeaderboardCsvGetParametersQueryOrderValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/leaderboard.csv"]["get"]["parameters"]["query"]["order"]> = ["asc", "desc"];
 export const pathsV1RunsRunLeaderboardCsvGetParametersQueryStats_viewValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/leaderboard.csv"]["get"]["parameters"]["query"]["stats_view"]> = ["season", "career"];
 export const pathsV1RunsRunAnalysisPercentilesGetParametersQueryBin_widthValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/analysis/percentiles"]["get"]["parameters"]["query"]["bin_width"]> = [25, 50, 100];
+export const pathsV1AdminPulseReportsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/admin/pulse/reports"]["get"]["parameters"]["query"]["state"]> = ["open", "upheld", "dismissed"];
 export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/twitch/eventsub"]["post"]["parameters"]["header"]["Twitch-Eventsub-Message-Type"]> = ["notification", "webhook_callback_verification", "revocation"];
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
@@ -15295,3 +15967,13 @@ export const adminNostradamusParticipantStatusValues: ReadonlyArray<FlattenedDee
 export const adminNostradamusQuestionDraftKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminNostradamusQuestionDraft"]["kind"]> = ["pick", "set", "number"];
 export const adminNostradamusEntrantBot_ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminNostradamusEntrant"]["bot_rule"]> = ["", "seed", "glicko", "leaderboard"];
 export const adminNostradamusStatusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminNostradamusStatus"]["status"]> = ["accepted", "refused"];
+export const pulsePreferenceModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulsePreferenceMode"]> = ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"];
+export const pulseSlotPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSlotPhase"]> = ["open", "ready_check", "launching"];
+export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonSummary"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
+export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
+export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
+export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
+export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
+export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const pulseSeasonInfoRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["rating_model"]> = ["glicko2", "elo", "openskill"];
