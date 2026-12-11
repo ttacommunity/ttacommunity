@@ -2,6 +2,7 @@
 import type { PulseSlotSummary } from './pulse';
 
 export const READY_SOUND_STORAGE_KEY = 'ttac:pulse:ready-sound';
+export const READY_SOUND_REPEAT_MS = 4000;
 
 interface AudioWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -43,20 +44,11 @@ export interface ReadySoundCheck {
   phase: PulseSlotSummary['phase'] | undefined;
   queued: boolean;
   ready: boolean;
-  slotStartsAt: string;
-  alreadyAlertedSlot: string | null;
 }
 
-/** shouldPlayReadySound reports whether the ready-check chime should fire once for the current slot. */
+/** shouldPlayReadySound reports whether the ready-check chime should keep repeating until the player readies up or leaves. */
 export function shouldPlayReadySound(input: ReadySoundCheck): boolean {
-  return (
-    input.enabled &&
-    input.phase === 'ready_check' &&
-    input.queued &&
-    !input.ready &&
-    input.slotStartsAt !== '' &&
-    input.slotStartsAt !== input.alreadyAlertedSlot
-  );
+  return input.enabled && input.phase === 'ready_check' && input.queued && !input.ready;
 }
 
 function getAudioContext(): AudioContext | null {
