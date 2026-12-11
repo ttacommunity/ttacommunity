@@ -18,7 +18,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 
-	// Verify migrations 121 and 122 cleanly migrate down and back up.
+	// Verify migrations 121, 122 and 123 cleanly migrate down and back up.
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
 		_, err := p.DownTo(ctx, 120)
 		return err
@@ -26,10 +26,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Fatalf("DownTo(120): %v", err)
 	}
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
-		_, err := p.UpTo(ctx, 122)
+		_, err := p.UpTo(ctx, 123)
 		return err
 	}); err != nil {
-		t.Fatalf("UpTo(122): %v", err)
+		t.Fatalf("UpTo(123): %v", err)
 	}
 
 	// Create an active Pulse season.
@@ -206,5 +206,21 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 	if len(board.Individual) != 2 || board.Individual[0].Name != "PulseAlpha" || board.Individual[0].Wins != 1 {
 		t.Errorf("PulseLeaderboard = %+v, want PulseAlpha #1 with 1 win", board.Individual)
+	}
+
+	// Player A saves, reads and clears default Pulse preferences.
+	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, "PulseBeta", atOpen); err != nil {
+		t.Fatalf("SavePulsePreferences: %v", err)
+	}
+	prefs, err := players.MyPulsePreferences(ctx, tokA, atOpen)
+	if err != nil || len(prefs.Modes) != 2 || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" {
+		t.Fatalf("MyPulsePreferences = (%+v, %v), want [2v2_fixed 1v1] with partner PulseBeta", prefs, err)
+	}
+	if err := players.ClearPulsePreferences(ctx, tokA, atOpen); err != nil {
+		t.Fatalf("ClearPulsePreferences: %v", err)
+	}
+	prefs, err = players.MyPulsePreferences(ctx, tokA, atOpen)
+	if err != nil || len(prefs.Modes) != 0 {
+		t.Errorf("MyPulsePreferences after clear = (%+v, %v), want empty", prefs, err)
 	}
 }
