@@ -127,6 +127,23 @@ export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;
 }
 
+/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partner and sound setting. */
+export function summarizePulseOptions(
+  preferred: readonly PulsePreferenceMode[],
+  fallback: readonly PulsePreferenceMode[],
+  partner: string,
+  soundEnabled: boolean,
+): string {
+  const parts: string[] = [];
+  if (preferred.length > 0) parts.push(`Preferred: ${preferred.map(modeLabel).join(', ')}`);
+  if (fallback.length > 0) parts.push(`Fallback: ${fallback.map(modeLabel).join(', ')}`);
+  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() !== '') {
+    parts.push(`Partner: ${partner.trim()}`);
+  }
+  parts.push(`Sound: ${soundEnabled ? 'On' : 'Off'}`);
+  return parts.join(' · ');
+}
+
 async function readError(res: Response): Promise<string> {
   try {
     const data = (await res.json()) as { error?: string };
