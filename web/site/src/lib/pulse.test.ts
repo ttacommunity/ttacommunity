@@ -6,6 +6,7 @@ import {
   isAssignedCreator,
   isMatchParticipant,
   modeTierOf,
+  pulseJoinBlockReason,
   setModeTier,
   slotCountdown,
   summarizePulseOptions,
@@ -42,6 +43,12 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
     { pref: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
   ])('canJoinPulse($pref, $fb, $partner) = $want', ({ pref, fb, partner, want }) => {
     expect(canJoinPulse(pref, fb, partner)).toBe(want);
+  });
+
+  it('explains why saving or joining is blocked', () => {
+    expect(pulseJoinBlockReason([], [], '')).toContain('at least one mode');
+    expect(pulseJoinBlockReason(['2v2_fixed'], [], '')).toContain('Fixed 2v2 partner');
+    expect(pulseJoinBlockReason(['1v1'], [], '')).toBeNull();
   });
 
   it.each([
