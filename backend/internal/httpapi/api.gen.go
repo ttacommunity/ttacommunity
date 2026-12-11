@@ -2718,6 +2718,7 @@ type AdminPulseSeasonCreate struct {
 	RatingModel          *AdminPulseSeasonCreateRatingModel `json:"rating_model,omitempty"`
 	Rules                *AdminPulseSeasonCreateRules       `json:"rules,omitempty"`
 	Seating2v2           *AdminPulseSeasonCreateSeating2v2  `json:"seating_2v2,omitempty"`
+	SlotIntervalMinutes  *int                               `json:"slot_interval_minutes,omitempty"`
 	Slug                 string                             `json:"slug"`
 	Speed                *AdminPulseSeasonCreateSpeed       `json:"speed,omitempty"`
 	StartsAt             time.Time                          `json:"starts_at"`
@@ -2746,6 +2747,7 @@ type AdminPulseSeasonPatch struct {
 	Name                 *string                           `json:"name,omitempty"`
 	RatingModel          *AdminPulseSeasonPatchRatingModel `json:"rating_model,omitempty"`
 	Seating2v2           *AdminPulseSeasonPatchSeating2v2  `json:"seating_2v2,omitempty"`
+	SlotIntervalMinutes  *int                              `json:"slot_interval_minutes,omitempty"`
 	StartsAt             *time.Time                        `json:"starts_at,omitempty"`
 }
 
@@ -6349,6 +6351,7 @@ type PulseSeasonInfo struct {
 	RatingModel          PulseSeasonInfoRatingModel `json:"rating_model"`
 	Rules                string                     `json:"rules"`
 	Seating2v2           PulseSeasonInfoSeating2v2  `json:"seating_2v2"`
+	SlotIntervalMinutes  int                        `json:"slot_interval_minutes"`
 	Slug                 string                     `json:"slug"`
 	Speed                string                     `json:"speed"`
 	StartsAt             time.Time                  `json:"starts_at"`
@@ -6373,6 +6376,7 @@ type PulseSeasonSummary struct {
 	Name                 string                       `json:"name"`
 	Rules                string                       `json:"rules"`
 	Seating2v2           PulseSeasonSummarySeating2v2 `json:"seating_2v2"`
+	SlotIntervalMinutes  int                          `json:"slot_interval_minutes"`
 	Slug                 string                       `json:"slug"`
 	Speed                string                       `json:"speed"`
 	StartsAt             time.Time                    `json:"starts_at"`

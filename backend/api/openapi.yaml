@@ -15109,7 +15109,7 @@ components:
     PulseSeasonSummary:
       type: object
       additionalProperties: false
-      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2]
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, slot_interval_minutes]
       properties:
         slug:
           type: string
@@ -15133,6 +15133,10 @@ components:
         seating_2v2:
           type: string
           enum: [random, abab, abba]
+        slot_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 60
     PulseModeCounts:
       type: object
       additionalProperties: false
@@ -15508,6 +15512,10 @@ components:
         rating_model:
           type: string
           enum: [glicko2, elo, openskill]
+        slot_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 60
     AdminPulseSeasonPatch:
       type: object
       additionalProperties: false
@@ -15535,10 +15543,14 @@ components:
         rating_model:
           type: string
           enum: [glicko2, elo, openskill]
+        slot_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 60
     PulseSeasonInfo:
       type: object
       additionalProperties: false
-      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, rating_model]
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, rating_model, slot_interval_minutes]
       properties:
         slug:
           type: string
@@ -15565,6 +15577,10 @@ components:
         rating_model:
           type: string
           enum: [glicko2, elo, openskill]
+        slot_interval_minutes:
+          type: integer
+          minimum: 5
+          maximum: 60
     PulseSeasonList:
       type: object
       additionalProperties: false

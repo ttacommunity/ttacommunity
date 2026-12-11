@@ -7,6 +7,15 @@ export type AdminPulseSeasonCreate = components['schemas']['AdminPulseSeasonCrea
 
 export type SeasonStatus = 'active' | 'scheduled' | 'ended';
 
+export const SLOT_INTERVAL_OPTIONS: readonly { value: number; label: string }[] = [
+  { value: 5, label: 'Every 5 min (testing)' },
+  { value: 10, label: 'Every 10 min' },
+  { value: 15, label: 'Every 15 min' },
+  { value: 20, label: 'Every 20 min' },
+  { value: 30, label: 'Every 30 min (:00 / :30)' },
+  { value: 60, label: 'Every 60 min (:00)' },
+];
+
 /** seasonStatus returns whether a season is currently active, scheduled in the future, or ended. */
 export function seasonStatus(season: Pick<PulseSeasonInfo, 'starts_at' | 'ends_at'>, nowMs: number): SeasonStatus {
   const start = Date.parse(season.starts_at);
@@ -43,6 +52,7 @@ export interface SeasonDraft {
   customReserve: string;
   seating2v2: NonNullable<AdminPulseSeasonCreate['seating_2v2']>;
   ratingModel: NonNullable<AdminPulseSeasonCreate['rating_model']>;
+  slotIntervalMinutes: number;
 }
 
 /** defaultSeasonDraft returns a ready-to-launch 3-month test season starting now. */
@@ -61,5 +71,6 @@ export function defaultSeasonDraft(now: Date = new Date()): SeasonDraft {
     customReserve: '',
     seating2v2: 'random',
     ratingModel: 'glicko2',
+    slotIntervalMinutes: 30,
   };
 }

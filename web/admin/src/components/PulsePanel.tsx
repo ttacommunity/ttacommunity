@@ -7,6 +7,7 @@ import * as req from '../lib/admin-requests';
 import {
   defaultSeasonDraft,
   seasonStatus,
+  SLOT_INTERVAL_OPTIONS,
   slugifySeason,
   type AdminPulseReport,
   type AdminPulseSeasonCreate,
@@ -73,6 +74,7 @@ export default function PulsePanel() {
       custom_reserve_seconds: reserve,
       seating_2v2: draft.seating2v2,
       rating_model: draft.ratingModel,
+      slot_interval_minutes: draft.slotIntervalMinutes,
     };
     const res = await req.send<PulseSeasonInfo>(req.createPulseSeason(body));
     setBusy(false);
@@ -97,6 +99,21 @@ export default function PulsePanel() {
       return;
     }
     setNotice(`Ended season "${name}".`);
+    await reload();
+  };
+
+  const handleChangeInterval = async (slug: string, name: string, slotIntervalMinutes: number) => {
+    setBusy(true);
+    setNotice(null);
+    const res = await req.send<PulseSeasonInfo>(
+      req.updatePulseSeason(slug, { slot_interval_minutes: slotIntervalMinutes }),
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setNotice(`Updated "${name}" timeslots to every ${slotIntervalMinutes} min.`);
     await reload();
   };
 
@@ -131,8 +148,8 @@ export default function PulsePanel() {
     <>
       <AdminCard id="pulse-seasons-heading" title="TTA Pulse seasons">
         <p className="muted">
-          Start, schedule or end 3-month TTA Pulse seasons. When a season covers the next :00/:30 slot, /pulse/ opens
-          automatically.
+          Start, schedule or end TTA Pulse seasons and adjust their timeslot cadence. When a season covers the next
+          scheduled slot, /pulse/ opens automatically.
         </p>
 
         <div className="format-bar">
@@ -254,6 +271,20 @@ export default function PulsePanel() {
               </select>
             </label>
             <label>
+              <span>Timeslots</span>
+              <select
+                className="input-antique"
+                value={draft.slotIntervalMinutes}
+                onChange={(e) => setDraft((d) => ({ ...d, slotIntervalMinutes: Number(e.target.value) }))}
+              >
+                {SLOT_INTERVAL_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               <span>Custom reserve seconds (optional)</span>
               <input
                 type="number"
@@ -283,6 +314,7 @@ export default function PulsePanel() {
                 <th>Season</th>
                 <th>Status</th>
                 <th>Window</th>
+                <th>Timeslots</th>
                 <th>Settings</th>
                 <th>2v2 / Model</th>
                 <th>Actions</th>
@@ -301,6 +333,25 @@ export default function PulsePanel() {
                     </td>
                     <td>
                       {new Date(s.starts_at).toLocaleDateString()} – {new Date(s.ends_at).toLocaleDateString()}
+                    </td>
+                    <td>
+                      {st === 'ended' ? (
+                        `Every ${s.slot_interval_minutes} min`
+                      ) : (
+                        <select
+                          className="input-antique"
+                          aria-label={`Timeslots for ${s.name}`}
+                          value={s.slot_interval_minutes}
+                          disabled={busy}
+                          onChange={(e) => void handleChangeInterval(s.slug, s.name, Number(e.target.value))}
+                        >
+                          {SLOT_INTERVAL_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                     <td>
                       {s.speed} · {s.card_set} · {s.rules}
