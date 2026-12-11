@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canJoinPulse,
+  findMyCurrentMatch,
   formatCountdown,
   formatMatchResult,
   isAssignedCreator,
@@ -159,5 +160,15 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(isAssignedCreator(manual, 'alpha')).toBe(true);
     expect(isAssignedCreator(manual, 'Beta')).toBe(false);
     expect(isAssignedCreator({ ...base2v2, creator: 'Alpha' }, 'Alpha')).toBe(false);
+  });
+
+  it('finds the player active match (prepared or running) and ignores finished matches', () => {
+    const running: PulseMatch = { ...base2v2, match_id: 2, state: 'running' };
+    const prepared: PulseMatch = { ...base2v2, match_id: 3, state: 'prepared' };
+    expect(findMyCurrentMatch([base2v2], 'Alpha')).toBeNull();
+    expect(findMyCurrentMatch([running, base2v2], 'alpha')?.match_id).toBe(2);
+    expect(findMyCurrentMatch([prepared, running], 'Beta')?.match_id).toBe(3);
+    expect(findMyCurrentMatch([running], 'Outsider')).toBeNull();
+    expect(findMyCurrentMatch([running], null)).toBeNull();
   });
 });

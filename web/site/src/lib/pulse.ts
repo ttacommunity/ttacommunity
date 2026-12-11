@@ -326,6 +326,17 @@ export function isAssignedCreator(match: PulseMatch, cgeLogin: string | null | u
   return match.creator.toLowerCase() === cgeLogin.toLowerCase();
 }
 
+/** findMyCurrentMatch returns the player's newest prepared or running Pulse match, or null when idle. */
+export function findMyCurrentMatch(
+  matches: readonly PulseMatch[],
+  cgeLogin: string | null | undefined,
+): PulseMatch | null {
+  if (!cgeLogin) return null;
+  return (
+    matches.find((m) => (m.state === 'prepared' || m.state === 'running') && isMatchParticipant(m, cgeLogin)) ?? null
+  );
+}
+
 export async function reportPulseManualResult(
   apiUrl: string,
   matchId: number,

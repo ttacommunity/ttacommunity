@@ -7,7 +7,9 @@ import {
   confirmPulseReady,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
+  fetchPulseMatches,
   fetchPulseState,
+  findMyCurrentMatch,
   formatCountdown,
   leaveMyPulseQueue,
   pulseJoinBlockReason,
@@ -15,6 +17,7 @@ import {
   slotCountdown,
   summarizePulseOptions,
   type MyPulseResult,
+  type PulseMatch,
   type PulsePreferenceMode,
   type PulseState,
 } from '../lib/pulse';
@@ -28,6 +31,7 @@ import {
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
 import Panels from './Panels';
+import PulseCurrentMatchCard from './PulseCurrentMatchCard';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
 import Waiting from './Waiting';
@@ -41,6 +45,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [state, setState] = useState<PulseState | null>(null);
   const [myPulse, setMyPulse] = useState<MyPulseResult | null>(null);
+  const [recentMatches, setRecentMatches] = useState<PulseMatch[]>([]);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -58,6 +63,8 @@ export default function PulsePage({ apiUrl }: Props) {
       setState(pub);
       setClockOffsetMs(Date.parse(pub.server_time) - Date.now());
       setMyPulse(mine);
+      const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
+      if (matchList !== null) setRecentMatches(matchList);
       if (mine.kind === 'ok') {
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
@@ -144,6 +151,8 @@ export default function PulsePage({ apiUrl }: Props) {
   };
 
   const slotTime = state?.slot ? new Date(state.slot.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
+  const currentMatch = useMemo(() => findMyCurrentMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
   const readyAlertActive = shouldPlayReadySound({
@@ -239,6 +248,16 @@ export default function PulsePage({ apiUrl }: Props) {
               </Panel>
             )}
 
+            {currentMatch !== null && myCGELogin !== null && (
+              <PulseCurrentMatchCard
+                apiUrl={apiUrl}
+                match={currentMatch}
+                myCGELogin={myCGELogin}
+                seasonRulesLabel={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules}`}
+                onUpdated={refresh}
+              />
+            )}
+
             <Panel
               id="pulse-queue"
               icon="🎯"
@@ -315,7 +334,9 @@ export default function PulsePage({ apiUrl }: Props) {
         <PulseMatchesPanel
           apiUrl={apiUrl}
           seasonSlug={state?.season?.slug}
-          myCGELogin={myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null}
+          myCGELogin={myCGELogin}
+          sharedMatches={recentMatches}
+          onMatchUpdated={refresh}
         />
       </Panels>
     </>
