@@ -3,6 +3,7 @@ import {
   canJoinPulse,
   formatCountdown,
   formatMatchResult,
+  isAssignedCreator,
   isMatchParticipant,
   moveMode,
   slotCountdown,
@@ -89,6 +90,7 @@ describe('pulse match results and spoiler-free mode', () => {
     team2_score: 340,
     team_outcome: 'draw',
     ruling_note: '',
+    manual: false,
     players: [
       { seat: 1, player: 'Alpha', cge_login: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
       { seat: 2, player: 'Beta', cge_login: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
@@ -111,5 +113,12 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(isMatchParticipant(base2v2, 'alpha')).toBe(true);
     expect(isMatchParticipant(base2v2, 'Outsider')).toBe(false);
     expect(isMatchParticipant(base2v2, null)).toBe(false);
+  });
+
+  it('identifies the assigned creator only on manual matches', () => {
+    const manual: PulseMatch = { ...base2v2, manual: true, creator: 'Alpha' };
+    expect(isAssignedCreator(manual, 'alpha')).toBe(true);
+    expect(isAssignedCreator(manual, 'Beta')).toBe(false);
+    expect(isAssignedCreator({ ...base2v2, creator: 'Alpha' }, 'Alpha')).toBe(false);
   });
 });
