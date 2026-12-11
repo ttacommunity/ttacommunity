@@ -1820,6 +1820,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/pulse/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your saved default TTA Pulse game preferences
+         * @description For a signed-in linked player: returns their saved default ranked mode
+         *     list and optional fixed 2v2 partner. Never cached.
+         */
+        get: operations["getMyPulsePreferences"];
+        /**
+         * Save your default TTA Pulse game preferences
+         * @description The Origin must be the site. Saves the signed-in linked player's
+         *     default ranked mode preferences (and optional fixed 2v2 partner),
+         *     which pre-fill the /pulse lobby.
+         */
+        put: operations["putMyPulsePreferences"];
+        post?: never;
+        /**
+         * Clear your saved default TTA Pulse game preferences
+         * @description The Origin must be the site. Removes the player's saved default Pulse preferences.
+         */
+        delete: operations["deleteMyPulsePreferences"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/pulse": {
         parameters: {
             query?: never;
@@ -8929,6 +8960,12 @@ export interface components {
             modes: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
         };
+        MyPulsePreferences: {
+            modes: components["schemas"]["PulsePreferenceMode"][];
+            partner?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
         /** @enum {string} */
         PulseMatchMode: "1v1" | "3p" | "4p" | "2v2";
         PulseMatchPlayer: {
@@ -11442,6 +11479,77 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getMyPulsePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved default Pulse preferences */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulsePreferences"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    putMyPulsePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulseQueueRequest"];
+            };
+        };
+        responses: {
+            /** @description Preferences saved */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulsePreferences"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    deleteMyPulsePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preferences cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
         };
     };
     getMyPulseQueue: {

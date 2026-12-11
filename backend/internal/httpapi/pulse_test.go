@@ -68,6 +68,37 @@ func (f *fakeSignIns) ReportPulsePact(_ context.Context, _ []byte, _ int64, _, _
 	return 42, nil
 }
 
+func (f *fakeSignIns) MyPulsePreferences(_ context.Context, _ []byte, _ time.Time) (store.PulsePreferences, error) {
+	if f.pulseErr != nil {
+		return store.PulsePreferences{}, f.pulseErr
+	}
+	return f.pulsePrefs, nil
+}
+
+func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes []string, partner string, now time.Time) error {
+	if f.pulseErr != nil {
+		return f.pulseErr
+	}
+	t := now.UTC()
+	f.pulsePrefs.Modes = append([]string(nil), modes...)
+	if partner != "" {
+		p := partner
+		f.pulsePrefs.PartnerName = &p
+	} else {
+		f.pulsePrefs.PartnerName = nil
+	}
+	f.pulsePrefs.UpdatedAt = &t
+	return nil
+}
+
+func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.Time) error {
+	if f.pulseErr != nil {
+		return f.pulseErr
+	}
+	f.pulsePrefs = store.PulsePreferences{}
+	return nil
+}
+
 func (f *fakeAdmins) PulsePactReports(_ context.Context, _ string) ([]store.PulsePactReportRow, error) {
 	return f.pulseReports, nil
 }
@@ -258,6 +289,28 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/pact-report", []byte(`{"accused":"PulseBeta"}`), origin)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("duplicate POST pact-report status = %d, want 409", rec.Code)
+	}
+
+	// Default Pulse preferences save, read and clear.
+	signIns.pulseErr = nil
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/preferences", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta"}`), origin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT preferences status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = reqWithSession(http.MethodGet, "/v1/me/pulse/preferences", nil, origin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET preferences status = %d", rec.Code)
+	}
+	var prefs MyPulsePreferences
+	if err := json.Unmarshal(rec.Body.Bytes(), &prefs); err != nil {
+		t.Fatalf("decode preferences: %v", err)
+	}
+	if len(prefs.Modes) != 2 || prefs.Partner == nil || *prefs.Partner != "PulseBeta" {
+		t.Errorf("GET preferences = %+v, want [2v2_fixed 1v1] with partner PulseBeta", prefs)
+	}
+	rec = reqWithSession(http.MethodDelete, "/v1/me/pulse/preferences", nil, origin)
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("DELETE preferences status = %d, want 204", rec.Code)
 	}
 }
 

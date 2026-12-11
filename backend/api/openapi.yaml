@@ -2608,6 +2608,70 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/me/pulse/preferences:
+    get:
+      operationId: getMyPulsePreferences
+      tags: [players]
+      summary: Your saved default TTA Pulse game preferences
+      description: |
+        For a signed-in linked player: returns their saved default ranked mode
+        list and optional fixed 2v2 partner. Never cached.
+      responses:
+        "200":
+          description: Saved default Pulse preferences
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulsePreferences"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+    put:
+      operationId: putMyPulsePreferences
+      tags: [players]
+      summary: Save your default TTA Pulse game preferences
+      description: |
+        The Origin must be the site. Saves the signed-in linked player's
+        default ranked mode preferences (and optional fixed 2v2 partner),
+        which pre-fill the /pulse lobby.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulseQueueRequest"
+      responses:
+        "200":
+          description: Preferences saved
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulsePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+    delete:
+      operationId: deleteMyPulsePreferences
+      tags: [players]
+      summary: Clear your saved default TTA Pulse game preferences
+      description: The Origin must be the site. Removes the player's saved default Pulse preferences.
+      responses:
+        "204":
+          description: Preferences cleared
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
   /v1/me/pulse:
     get:
       operationId: getMyPulseQueue
@@ -15039,6 +15103,22 @@ components:
         partner:
           type: string
           maxLength: 100
+          nullable: true
+    MyPulsePreferences:
+      type: object
+      additionalProperties: false
+      required: [modes]
+      properties:
+        modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PulsePreferenceMode"
+        partner:
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
           nullable: true
     PulseMatchMode:
       type: string

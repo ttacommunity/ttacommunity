@@ -15,7 +15,7 @@ import (
 
 // Pact report sentinel errors.
 var (
-	ErrPulseMatchNotFound   = errors.New("Pulse match not found")
+	ErrPulseMatchNotFound   = errors.New("pulse match not found")
 	ErrPulseNotParticipant  = errors.New("only participants of this match can report a pact")
 	ErrPulseBadAccused      = errors.New("accused player is not another participant in this match")
 	ErrPulseAlreadyReported = errors.New("you already have an open pact report for this match")

@@ -19,6 +19,7 @@ import Note from '@ttac/shared/Note';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from './Panel';
 import Panels from './Panels';
+import AccountPulsePreferences from './AccountPulsePreferences';
 
 
 type Props = { apiUrl: string; turnstileSitekey: string };
@@ -104,6 +105,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, back, refresh }: 
       {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
       <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
       <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
+      {state.kind === 'linked' && <AccountPulsePreferences apiUrl={apiUrl} />}
       <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
       <SignOut apiUrl={apiUrl} state={state} zone={me.zone} />
     </Panel>
