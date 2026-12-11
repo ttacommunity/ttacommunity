@@ -67,12 +67,13 @@ func (s *server) GetMyPulseQueue(ctx context.Context, _ GetMyPulseQueueRequestOb
 }
 
 func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequestObject) (PutMyPulseQueueResponseObject, error) {
-	if req.Body == nil || len(req.Body.Modes) == 0 {
+	if req.Body == nil || (len(req.Body.Modes) == 0 && (req.Body.FallbackModes == nil || len(*req.Body.FallbackModes) == 0)) {
 		return PutMyPulseQueue400JSONResponse{badRequest400("at least one mode is required")}, nil
 	}
-	modes := make([]string, len(req.Body.Modes))
-	for i, m := range req.Body.Modes {
-		modes[i] = string(m)
+	modes := toModeStrings(req.Body.Modes)
+	var fallback []string
+	if req.Body.FallbackModes != nil {
+		fallback = toModeStrings(*req.Body.FallbackModes)
 	}
 	partner := ""
 	if req.Body.Partner != nil {
@@ -80,7 +81,7 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.JoinPulseQueue(ctx, hash, modes, partner, now)
+	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partner, now)
 	switch {
 	case err == nil:
 		q, err := s.signIns.MyPulseQueue(ctx, hash, now)
@@ -143,16 +144,29 @@ func (s *server) PostMyPulseReady(ctx context.Context, _ PostMyPulseReadyRequest
 	return nil, err
 }
 
-func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
-	modes := make([]PulsePreferenceMode, len(q.Modes))
-	for i, m := range q.Modes {
-		modes[i] = PulsePreferenceMode(m)
+func toModeStrings(in []PulsePreferenceMode) []string {
+	out := make([]string, len(in))
+	for i, m := range in {
+		out[i] = string(m)
 	}
+	return out
+}
+
+func toPrefModes(in []string) []PulsePreferenceMode {
+	out := make([]PulsePreferenceMode, len(in))
+	for i, m := range in {
+		out[i] = PulsePreferenceMode(m)
+	}
+	return out
+}
+
+func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 	return MyPulseQueue{
 		CgeLogin:      q.CGELogin,
 		SlotStartsAt:  q.SlotStartsAt,
 		Queued:        q.Queued,
-		Modes:         modes,
+		Modes:         toPrefModes(q.Modes),
+		FallbackModes: toPrefModes(q.FallbackModes),
 		Partner:       q.PartnerName,
 		PartnerMutual: q.PartnerMutual,
 		ReadyAt:       q.ReadyAt,
@@ -160,14 +174,11 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 }
 
 func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
-	modes := make([]PulsePreferenceMode, len(p.Modes))
-	for i, m := range p.Modes {
-		modes[i] = PulsePreferenceMode(m)
-	}
 	return MyPulsePreferences{
-		Modes:     modes,
-		Partner:   p.PartnerName,
-		UpdatedAt: p.UpdatedAt,
+		Modes:         toPrefModes(p.Modes),
+		FallbackModes: toPrefModes(p.FallbackModes),
+		Partner:       p.PartnerName,
+		UpdatedAt:     p.UpdatedAt,
 	}
 }
 
@@ -189,12 +200,13 @@ func (s *server) GetMyPulsePreferences(ctx context.Context, _ GetMyPulsePreferen
 }
 
 func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePreferencesRequestObject) (PutMyPulsePreferencesResponseObject, error) {
-	if req.Body == nil || len(req.Body.Modes) == 0 {
+	if req.Body == nil || (len(req.Body.Modes) == 0 && (req.Body.FallbackModes == nil || len(*req.Body.FallbackModes) == 0)) {
 		return PutMyPulsePreferences400JSONResponse{badRequest400("at least one mode is required")}, nil
 	}
-	modes := make([]string, len(req.Body.Modes))
-	for i, m := range req.Body.Modes {
-		modes[i] = string(m)
+	modes := toModeStrings(req.Body.Modes)
+	var fallback []string
+	if req.Body.FallbackModes != nil {
+		fallback = toModeStrings(*req.Body.FallbackModes)
 	}
 	partner := ""
 	if req.Body.Partner != nil {
@@ -202,7 +214,7 @@ func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePrefer
 	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.SavePulsePreferences(ctx, hash, modes, partner, now)
+	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partner, now)
 	switch {
 	case err == nil:
 		p, err := s.signIns.MyPulsePreferences(ctx, hash, now)

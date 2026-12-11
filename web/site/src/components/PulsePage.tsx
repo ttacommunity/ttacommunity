@@ -38,6 +38,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
+  const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
   const [partner, setPartner] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -52,13 +53,15 @@ export default function PulsePage({ apiUrl }: Props) {
       if (mine.kind === 'ok') {
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
+          setFallbackModes(mine.queue.fallback_modes);
           setPartner(mine.queue.partner ?? '');
           prefilledDefaults.current = true;
         } else if (!prefilledDefaults.current) {
           prefilledDefaults.current = true;
           const prefs = await fetchMyPulsePreferences(apiUrl).catch(() => null);
-          if (prefs !== null && prefs.modes.length > 0) {
+          if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
             setModes(prefs.modes);
+            setFallbackModes(prefs.fallback_modes);
             setPartner(prefs.partner ?? '');
           }
         }
@@ -85,11 +88,11 @@ export default function PulsePage({ apiUrl }: Props) {
   }, [state, nowMs, clockOffsetMs]);
 
   const handleSave = async () => {
-    if (!canJoinPulse(modes, partner)) return;
+    if (!canJoinPulse(modes, fallbackModes, partner)) return;
     setBusy(true);
     setFeedback(null);
     try {
-      const saved = await saveMyPulseQueue(apiUrl, modes, partner);
+      const saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partner);
       setMyPulse({ kind: 'ok', queue: saved });
       setFeedback('Queue preferences saved for the next slot.');
       void refresh();
@@ -214,7 +217,7 @@ export default function PulsePage({ apiUrl }: Props) {
               id="pulse-queue"
               icon="🎯"
               title={isQueued ? 'Your Queue Preferences' : 'Join the Next Slot'}
-              subtitle="Select every mode you are willing to play and order them from highest to lowest preference."
+              subtitle="Mark modes as Preferred (treated equally) or Fallback. Hover any mode or option for matchmaking details."
               size="reading"
             >
               {myPulse?.kind === 'signed-out' && (
@@ -240,6 +243,7 @@ export default function PulsePage({ apiUrl }: Props) {
                   <PulseModePicker
                     apiUrl={apiUrl}
                     modes={modes}
+                    fallbackModes={fallbackModes}
                     partner={partner}
                     disabled={busy || countdown?.phase === 'launching'}
                     partnerHint={
@@ -249,7 +253,10 @@ export default function PulsePage({ apiUrl }: Props) {
                           : `Waiting for ${myPulse.queue.partner} to select you in 2v2 (Fixed Partner).`
                         : null
                     }
-                    onModesChange={setModes}
+                    onChange={({ preferred, fallback }) => {
+                      setModes(preferred);
+                      setFallbackModes(fallback);
+                    }}
                     onPartnerChange={setPartner}
                   />
 
@@ -257,7 +264,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     <button
                       type="button"
                       className="btn-antique"
-                      disabled={busy || !canJoinPulse(modes, partner) || countdown?.phase === 'launching'}
+                      disabled={busy || !canJoinPulse(modes, fallbackModes, partner) || countdown?.phase === 'launching'}
                       onClick={handleSave}
                     >
                       {isQueued ? 'Update Preferences' : 'Join Next Slot'}

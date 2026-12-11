@@ -9451,6 +9451,7 @@ export interface components {
             slot_starts_at: string;
             queued: boolean;
             modes: components["schemas"]["PulsePreferenceMode"][];
+            fallback_modes: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
             partner_mutual: boolean;
             /** Format: date-time */
@@ -9458,10 +9459,12 @@ export interface components {
         };
         PulseQueueRequest: {
             modes: components["schemas"]["PulsePreferenceMode"][];
+            fallback_modes?: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
+            fallback_modes: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
             /** Format: date-time */
             updated_at?: string | null;

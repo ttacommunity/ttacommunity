@@ -19,12 +19,14 @@ func DefaultConfig() Config {
 }
 
 // Entry is one ready player in a slot's matchmaking pool.
+// Modes are Preferred (tier 0) and FallbackModes are Fallback (tier 1).
 type Entry struct {
-	PlayerID  int64
-	CGELogin  string
-	Rating    float64
-	Modes     []PreferenceMode
-	PartnerID int64
+	PlayerID      int64
+	CGELogin      string
+	Rating        float64
+	Modes         []PreferenceMode
+	FallbackModes []PreferenceMode
+	PartnerID     int64
 }
 
 // SeatedPlayer is one participant placed into a proposed match.
@@ -119,12 +121,13 @@ func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, defe
 }
 
 func prefersFixedOver1v1(e Entry) bool {
-	rFixed := modeRank(e, Mode2v2Fixed)
+	rFixed := modeTier(e, Mode2v2Fixed)
 	if rFixed < 0 {
 		return false
 	}
-	r1v1 := modeRank(e, Mode1v1)
-	return r1v1 < 0 || rFixed < r1v1
+	r1v1 := modeTier(e, Mode1v1)
+	// When 2v2_fixed is at the same or higher tier than 1v1, keep mutual partners together.
+	return r1v1 < 0 || rFixed <= r1v1
 }
 
 func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, policy SeatingPolicy, rng *rand.Rand) []MatchProposal {
@@ -208,7 +211,7 @@ func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, 
 			markUsed(used, avail...)
 			break
 		}
-		best, ok := bestNextGroup(avail)
+		best, ok := bestNextGroup(avail, rng)
 		if !ok {
 			// Try any deferred fixed pairs if they can still form a 2v2 match.
 			extra := matchFixedTeams(deferredFixed, all, used, policy, rng)
@@ -229,7 +232,7 @@ func matchRemaining(all []Entry, deferredFixed []teamUnit, used map[int64]bool, 
 	return out
 }
 
-func bestNextGroup(avail []Entry) (candidateGroup, bool) {
+func bestNextGroup(avail []Entry, rng *rand.Rand) (candidateGroup, bool) {
 	specs := []struct {
 		pref MatchMode
 		mode PreferenceMode
@@ -240,6 +243,8 @@ func bestNextGroup(avail []Entry) (candidateGroup, bool) {
 		{Match4p, Mode4p, 4},
 		{Match2v2, Mode2v2Random, 4},
 	}
+	// Shuffle mode order per pass so tied Preferred modes vary randomly across slots.
+	rng.Shuffle(len(specs), func(i, j int) { specs[i], specs[j] = specs[j], specs[i] })
 
 	var best candidateGroup
 	found := false
@@ -251,7 +256,7 @@ func bestNextGroup(avail []Entry) (candidateGroup, bool) {
 		slices.SortFunc(eligible, func(a, b Entry) int { return cmp.Compare(a.Rating, b.Rating) })
 		for i := 0; i <= len(eligible)-sp.size; i++ {
 			win := eligible[i : i+sp.size]
-			cost := groupCost(win, sp.mode, len(avail)-sp.size)
+			cost := groupCost(win, sp.mode, len(avail)-sp.size) + rng.Float64()*1e-3
 			if !found || cost < best.cost {
 				found = true
 				best = candidateGroup{
@@ -266,18 +271,18 @@ func bestNextGroup(avail []Entry) (candidateGroup, bool) {
 }
 
 func groupCost(group []Entry, mode PreferenceMode, leftover int) float64 {
-	var prefSum float64
+	var tierSum float64
 	for _, e := range group {
-		prefSum += float64(modeRank(e, mode))
+		tierSum += float64(modeTier(e, mode))
 	}
-	avgPref := prefSum / float64(len(group))
+	avgTier := tierSum / float64(len(group))
 	spread := group[len(group)-1].Rating - group[0].Rating
 	// Strongly penalize leaving exactly 1 player stranded when a clean partition exists.
 	strandPenalty := 0.0
 	if leftover == 1 {
 		strandPenalty = 1000
 	}
-	return strandPenalty + avgPref*200 + spread
+	return strandPenalty + avgTier*200 + spread
 }
 
 func splitIntoBalancedTeams(four []Entry) (teamUnit, teamUnit) {
@@ -332,8 +337,19 @@ func build2v2(t1, t2 teamUnit, policy SeatingPolicy, rng *rand.Rand) MatchPropos
 	return MatchProposal{Mode: Match2v2, Players: seated}
 }
 
+// modeTier returns 0 for Preferred, 1 for Fallback, or -1 when unselected.
+func modeTier(e Entry, m PreferenceMode) int {
+	if slices.Contains(e.Modes, m) {
+		return 0
+	}
+	if slices.Contains(e.FallbackModes, m) {
+		return 1
+	}
+	return -1
+}
+
 func modeRank(e Entry, m PreferenceMode) int {
-	return slices.Index(e.Modes, m)
+	return modeTier(e, m)
 }
 
 func filterByMode(entries []Entry, m PreferenceMode) []Entry {

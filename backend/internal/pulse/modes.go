@@ -33,25 +33,28 @@ const (
 	SeatingABBA   SeatingPolicy = "abba"
 )
 
-// ValidatePreferences checks that modes are non-empty, unique, valid and consistent with partnerID.
-func ValidatePreferences(playerID int64, modes []PreferenceMode, partnerID int64) error {
-	if len(modes) == 0 {
+// ValidatePreferences checks that preferred and fallback modes are non-empty combined,
+// disjoint, unique, valid and consistent with partnerID.
+func ValidatePreferences(playerID int64, preferred, fallback []PreferenceMode, partnerID int64) error {
+	if len(preferred)+len(fallback) == 0 {
 		return fmt.Errorf("at least one mode is required")
 	}
-	seen := make(map[PreferenceMode]bool, len(modes))
+	seen := make(map[PreferenceMode]bool, len(preferred)+len(fallback))
 	hasFixed := false
-	for _, m := range modes {
-		switch m {
-		case Mode1v1, Mode3p, Mode4p, Mode2v2Random:
-		case Mode2v2Fixed:
-			hasFixed = true
-		default:
-			return fmt.Errorf("unknown mode %q", m)
+	for _, list := range [][]PreferenceMode{preferred, fallback} {
+		for _, m := range list {
+			switch m {
+			case Mode1v1, Mode3p, Mode4p, Mode2v2Random:
+			case Mode2v2Fixed:
+				hasFixed = true
+			default:
+				return fmt.Errorf("unknown mode %q", m)
+			}
+			if seen[m] {
+				return fmt.Errorf("duplicate mode %q", m)
+			}
+			seen[m] = true
 		}
-		if seen[m] {
-			return fmt.Errorf("duplicate mode %q", m)
-		}
-		seen[m] = true
 	}
 	if hasFixed && partnerID == 0 {
 		return fmt.Errorf("partner_player_id is required when 2v2_fixed is selected")
