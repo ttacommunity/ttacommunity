@@ -105,7 +105,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, back, refresh }: 
       {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
       <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
       <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
-      {state.kind === 'linked' && <AccountPulsePreferences apiUrl={apiUrl} />}
+      {state.kind === 'linked' && <AccountPulsePreferences apiUrl={apiUrl} back={back} />}
       <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
       <SignOut apiUrl={apiUrl} state={state} zone={me.zone} />
     </Panel>

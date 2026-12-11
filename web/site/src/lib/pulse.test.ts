@@ -8,6 +8,7 @@ import {
   modeTierOf,
   setModeTier,
   slotCountdown,
+  summarizePulseOptions,
   type PulseMatch,
   type PulsePreferenceMode,
   type PulseSlotSummary,
@@ -41,6 +42,35 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
     { pref: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
   ])('canJoinPulse($pref, $fb, $partner) = $want', ({ pref, fb, partner, want }) => {
     expect(canJoinPulse(pref, fb, partner)).toBe(want);
+  });
+
+  it.each([
+    [
+      'preferred only with sound on',
+      ['1v1'] as PulsePreferenceMode[],
+      [] as PulsePreferenceMode[],
+      '',
+      true,
+      'Preferred: 1v1 Duel · Sound: On',
+    ],
+    [
+      'preferred, fallback, fixed partner and sound off',
+      ['1v1', '2v2_fixed'] as PulsePreferenceMode[],
+      ['4p'] as PulsePreferenceMode[],
+      'PulseBeta',
+      false,
+      'Preferred: 1v1 Duel, 2v2 (Fixed Partner) · Fallback: 4-Player · Partner: PulseBeta · Sound: Off',
+    ],
+    [
+      'fallback only',
+      [] as PulsePreferenceMode[],
+      ['3p'] as PulsePreferenceMode[],
+      '',
+      true,
+      'Fallback: 3-Player · Sound: On',
+    ],
+  ])('summarizePulseOptions: %s', (_name, pref, fb, partner, sound, want) => {
+    expect(summarizePulseOptions(pref, fb, partner, sound)).toBe(want);
   });
 });
 

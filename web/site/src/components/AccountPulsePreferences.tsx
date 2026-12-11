@@ -1,10 +1,13 @@
-/** Account page section for saving default TTA Pulse game mode preferences (Preferred / Fallback) and fixed 2v2 partner. */
+/** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound. */
 import { useEffect, useState } from 'react';
+import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import {
   canJoinPulse,
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
+  fetchMyPulseQueue,
   saveMyPulsePreferences,
+  saveMyPulseQueue,
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import { isReadySoundEnabled, setReadySoundEnabled } from '../lib/pulse-sound';
@@ -13,16 +16,17 @@ import PulseSoundOption from './PulseSoundOption';
 
 interface Props {
   apiUrl: string;
+  back?: string | null;
 }
 
-export default function AccountPulsePreferences({ apiUrl }: Props) {
+export default function AccountPulsePreferences({ apiUrl, back = null }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
   const [partner, setPartner] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
 
   useEffect(() => {
@@ -46,19 +50,34 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
     };
   }, [apiUrl]);
 
+  useEffect(() => {
+    if (loaded && window.location.hash === '#pulse-options') {
+      document.getElementById('pulse-options')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [loaded]);
+
   const handleSave = async () => {
     if (!canJoinPulse(modes, fallbackModes, partner)) return;
     setBusy(true);
-    setNotice(null);
+    setOutcome(null);
     try {
+      setReadySoundEnabled(readySound);
       const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
       setPartner(saved.partner ?? '');
       setHasSaved(true);
-      setNotice('Default TTA Pulse preferences saved. They will pre-fill when you join on /pulse.');
+
+      // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
+      const current = await fetchMyPulseQueue(apiUrl).catch(() => null);
+      if (current?.kind === 'ok' && current.queue.queued) {
+        await saveMyPulseQueue(apiUrl, saved.modes, saved.fallback_modes, saved.partner ?? '');
+        setOutcome({ kind: 'done', text: 'TTA Pulse options saved and applied to your active queue.' });
+      } else {
+        setOutcome({ kind: 'done', text: 'TTA Pulse options saved.' });
+      }
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Could not save Pulse preferences.');
+      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save Pulse options.' });
     } finally {
       setBusy(false);
     }
@@ -66,16 +85,16 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
 
   const handleClear = async () => {
     setBusy(true);
-    setNotice(null);
+    setOutcome(null);
     try {
       await clearMyPulsePreferences(apiUrl);
       setModes(['1v1']);
       setFallbackModes([]);
       setPartner('');
       setHasSaved(false);
-      setNotice('Saved TTA Pulse preferences cleared.');
+      setOutcome({ kind: 'done', text: 'Saved TTA Pulse options cleared.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Could not clear Pulse preferences.');
+      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not clear Pulse options.' });
     } finally {
       setBusy(false);
     }
@@ -84,11 +103,11 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
   if (!loaded) return null;
 
   return (
-    <section aria-labelledby="account-pulse-heading">
-      <h2 id="account-pulse-heading">TTA Pulse game preferences</h2>
+    <section id="pulse-options" aria-labelledby="account-pulse-heading">
+      <h2 id="account-pulse-heading">TTA Pulse queue options</h2>
       <p className="account-muted">
         Mark modes as <strong>Preferred</strong> (treated equally) or <strong>Fallback</strong> (backup if Preferred
-        cannot match). Hover any mode or option for details. These pre-fill automatically on{' '}
+        cannot match). Hover any mode or option for details. Click <strong>Save &amp; Apply</strong> to use them on{' '}
         <a href="/pulse/">TTA Pulse</a>.
       </p>
 
@@ -105,13 +124,7 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
         onPartnerChange={setPartner}
       />
 
-      <PulseSoundOption
-        enabled={readySound}
-        onChange={(next) => {
-          setReadySound(next);
-          setReadySoundEnabled(next);
-        }}
-      />
+      <PulseSoundOption enabled={readySound} onChange={setReadySound} />
 
       <div className="pulse-actions">
         <button
@@ -120,7 +133,7 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
           disabled={busy || !canJoinPulse(modes, fallbackModes, partner)}
           onClick={() => void handleSave()}
         >
-          {hasSaved ? 'Save Pulse preferences' : 'Save as defaults'}
+          {busy ? 'Saving…' : 'Save & Apply'}
         </button>
         {hasSaved && (
           <button
@@ -129,16 +142,19 @@ export default function AccountPulsePreferences({ apiUrl }: Props) {
             disabled={busy}
             onClick={() => void handleClear()}
           >
-            Clear defaults
+            Reset defaults
           </button>
+        )}
+        {back === '/pulse/' && (
+          <a className="btn-quiet" href="/pulse/">
+            Back to TTA Pulse
+          </a>
         )}
       </div>
 
-      {notice && (
-        <p role="status" className="pulse-mode-detail">
-          {notice}
-        </p>
-      )}
+      <div role="status">
+        {outcome !== null && <OutcomeNotice kind={outcome.kind} text={outcome.text} onClose={() => setOutcome(null)} />}
+      </div>
     </section>
   );
 }
