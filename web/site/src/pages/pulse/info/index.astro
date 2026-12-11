@@ -1,171 +1,97 @@
 ---
-/** TTA Pulse rules, matchmaking and rating system documentation page. */
+/** Concise TTA Pulse rules, matchmaking and rating guide. */
+import { PUBLIC_API_URL } from 'astro:env/client';
 import PageHeader from '@ttac/shared/PageHeader';
 import SiteLayout from '../../../layouts/SiteLayout.astro';
 import Panel from '../../../components/Panel';
+import PulseGuideSchedule from '../../../components/PulseGuideSchedule';
 ---
 <SiteLayout
   title="TTA Pulse Guide | Through the Ages community"
-  description="How TTA Pulse works: scheduled Superblitz matchmaking, mode preference tiers, 2v2 rules, RB48 team Glicko-2, 5-game retrospective calibration and inactivity RD drift."
+  description="How TTA Pulse works: scheduled Superblitz matchmaking, mode preferences, GlickoD 5-game recalibration, inactivity tiers, and 2v2 rules."
   width="narrow"
 >
   <PageHeader
     icon="📖"
     title="TTA Pulse: Rules & Rating Guide"
-    subtitle="Everything about how the scheduled Superblitz queue, 2v2 rules, and seasonal Glicko-2 ladder work."
+    subtitle="How the scheduled Superblitz queue, seasonal GlickoD ladder, and 2v2 mode work."
   />
 
   <Panel label="TTA Pulse guide" holds="text">
-    <h2>1. Scheduled Time-Track Matchmaking</h2>
+    <h2>1. Schedule</h2>
+    <PulseGuideSchedule client:only="react" apiUrl={PUBLIC_API_URL} />
+
+    <h2>2. Mode Preferences</h2>
     <p>
-      Instead of waiting indefinitely in a blind lobby, TTA Pulse launches games on a fixed clock (normally every
-      <strong>30 minutes</strong> at <code>:00</code> and <code>:30</code>; admins can also adjust the cadence per
-      season, down to 5 minutes for testing).
+      In your <a href="/account/#pulse-options">queue options</a>, set each mode to <strong>Preferred</strong> (top
+      choices — ties are broken randomly for best table fit), <strong>Fallback</strong> (backup only if no Preferred
+      match can form), or <strong>Off</strong>.
+    </p>
+
+    <h2>3. Ratings &amp; Ranking</h2>
+    <p>
+      Each 3-month season runs a <strong>hard reset</strong> per mode (<code>1v1</code>, <code>3p</code>,
+      <code>4p</code>, and <code>2v2</code>), starting every player at <code>r = 1500</code>, <code>RD = 350</code>.
+      For fair early-season tables, the matchmaker may fall back to long-term community ratings for pairing only — never
+      for the seasonal leaderboard.
     </p>
     <ul>
-      <li><strong>Open Queue:</strong> Join the upcoming slot at any time before the ready-check closes.</li>
       <li>
-        <strong>Ready-Check:</strong> Opens <strong>2 minutes 30 seconds</strong> before launch and locks
-        <strong>30 seconds</strong> before launch. Only players who click <em>I&apos;m Ready</em> are matched.
+        <strong>GlickoD with 5-Game Recalibration:</strong> Your first <strong>5 games</strong> in a mode establish
+        your calibrated baseline. Once you hit 5 games, those early matches are re-evaluated using your calibrated
+        strength so opponents who faced you on Day 1 get fair credit. Until then, you appear as
+        <strong>provisional</strong> (<code>k/5</code>) and your match deltas carry a <code>provisional</code> tag.
       </li>
       <li>
-        <strong>Sound Alert:</strong> An optional repeating browser chime plays during ready-check until you click
-        ready or leave the queue. You can toggle or test it in your
-        <a href="/account/#pulse-options">Queue options</a>.
+        <strong>End-of-Season Calibration:</strong> Nobody is ever locked out of the queue. When a season ends, any
+        player who finished with 1–4 games is automatically calibrated at their final game count so every opponent&apos;s
+        final rating locks in cleanly (5+ games are still required to hold a ranked podium spot).
       </li>
       <li>
-        <strong>Launch:</strong> Games start in Through the Ages with <strong>Superblitz</strong>,
-        <strong>Random Mix</strong>, and <strong>Digital rules</strong>. While manual mode is active, Seat 1 is
-        assigned to create the game in the app and any participant can record the final scores.
+        <strong>Conservative Ranking:</strong> Standings rank players by
+        <code>Score = r &minus; 3 &middot; RD &minus; Inactivity Penalty</code>, so climbing the leaderboard requires
+        both winning and playing enough games to shrink your uncertainty. You can switch between <em>Conservative</em>,
+        <em>Raw (r &plusmn; RD)</em>, <em>All players</em> vs. <em>Ranked (5+)</em>, and toggle the
+        <strong>Calibration Range</strong> (showing each player&apos;s possible low–high rating band from games against
+        still-uncalibrated opponents) in the standings <strong>Options</strong> menu.
+      </li>
+      <li>
+        <strong>Inactivity Penalty (Tiers 0–5):</strong> To discourage rating camping without distorting your true
+        Glicko-2 RD, inactivity adds <strong>+1 tier per idle week</strong> (max Tier 5) and playing a game reduces it
+        by <strong>&minus;1 tier</strong>. Penalties apply to ranking order only: Tier 0 = <code>0</code>, Tier 1 =
+        <code>&minus;15</code>, Tier 2 = <code>&minus;55</code>, Tier 3 = <code>&minus;120</code>, Tier 4 =
+        <code>&minus;215</code>, Tier 5 = <code>&minus;350</code>.
       </li>
     </ul>
 
-    <h2>2. Mode Preferences &amp; Fixed 2v2 Partners</h2>
-    <p>
-      Configure your defaults on your <a href="/account/#pulse-options">account page</a> (one click from the Pulse
-      lobby). Each of the five modes can be set to <strong>Off</strong>, <strong>Preferred</strong>, or
-      <strong>Fallback</strong>:
-    </p>
+    <h2>4. 2v2 Mode</h2>
     <ul>
       <li>
-        <strong>Preferred:</strong> Your top choices. Multiple Preferred modes are treated equally — the matchmaker
-        breaks ties randomly while maximizing table quality and keeping everyone playing.
+        <strong>Fixed &amp; Random Partners:</strong> You can queue for <em>2v2 (Random Partner)</em>,
+        <em>2v2 (Fixed Partner)</em>, or both. Fixed Partner requires mutual selection — when both partners are ready
+        and at least one puts <em>2v2 (Fixed Partner)</em> at or above <em>1v1</em>, the matchmaker teams you up
+        against another fixed or random pair.
       </li>
       <li>
-        <strong>Fallback:</strong> Backup modes used only when none of your Preferred modes can form a valid match.
+        <strong>Pacts Forbidden (2v2 Only):</strong> Accepting a pact is strictly forbidden in 2v2 Pulse games
+        (declined offers are fine; 1v1, 3p, and 4p follow standard rules). Participants can flag an accepted pact for
+        moderator review and a team-forfeit ruling.
       </li>
       <li>
-        <strong>Fixed 2v2 Partner:</strong> Both players must select each other. When both are ready and at least one
-        places <em>2v2 (Fixed Partner)</em> at the same or higher tier than <em>1v1</em>, the matchmaker prefers
-        teaming you up against another fixed or random 2v2 pair instead of pitting you against each other in 1v1.
-      </li>
-    </ul>
-    <p>
-      For initial matchmaking on Day 1 of a fresh season (especially balancing 2v2 teams), the matchmaker falls back
-      to your long-term community rating when you are not yet calibrated in Pulse. This fallback affects pairings
-      only — never the seasonal leaderboard.
-    </p>
-
-    <h2>3. 2v2 Rules &amp; Fair Play</h2>
-    <ul>
-      <li>
-        <strong>Pacts are forbidden in 2v2 only:</strong> Offering a pact that is declined is fine, but
-        <strong>accepting a pact</strong> in a 2v2 Pulse game is a rule violation. Participants can flag an accepted
-        pact from the match card or Recent Matches; moderators review reports and can apply a team forfeit ruling
-        while preserving the raw game scores. (In 1v1, 3p, and 4p, standard Through the Ages rules apply.)
+        <strong>Scoring &amp; Timeouts:</strong> Team score is the <strong>sum of both teammates&apos; culture</strong>.
+        An exact tie is a <strong>draw</strong>; a timeout by either teammate forfeits the team.
       </li>
       <li>
-        <strong>Team Scoring:</strong> A team&apos;s score is the <strong>sum of both teammates&apos; culture</strong>.
-        An exact tie in team totals counts as a <strong>draw</strong>.
-      </li>
-      <li>
-        <strong>Timeouts:</strong> If either teammate times out, that team forfeits the match (if both teams suffer a
-        timeout, the match is scored as a draw).
-      </li>
-      <li>
-        <strong>Seat Order:</strong> 2v2 seat order defaults to random and can be configured per season
-        (<code>random</code>, <code>abab</code>, or <code>abba</code>).
-      </li>
-    </ul>
-
-    <h2>4. Seasonal Ratings: RB48 Team Glicko-2</h2>
-    <p>
-      Each 3-month Pulse season runs a <strong>hard reset</strong>: every player starts every mode (<code>1v1</code>,
-      <code>3p</code>, <code>4p</code>, <code>2v2 Individual</code>, and <code>2v2 Fixed Pairs</code>) fresh at
-      <code>r = 1500</code>, <code>RD = 350</code>, <code>&sigma; = 0.06</code>.
-    </p>
-    <ul>
-      <li>
-        <strong>1v1 &amp; 2v2 Fixed Pairs:</strong> Standard Glicko-2. Each fixed pair is rated as a single atomic unit.
-      </li>
-      <li>
-        <strong>3p &amp; 4p FFA:</strong> Pairwise Glicko-2 diluted by <code>1 / &radic;(N &minus; 1)</code> so
-        multiplayer tables do not shrink RD artificially faster than 1v1 duels.
-      </li>
-      <li>
-        <strong>2v2 Individual (RB48 Team Model):</strong> Team rating is the mean of both teammates, and team
-        uncertainty uses <strong>quadratic-mean (RMS) pooling</strong>
-        (<code>&radic;((RD<sub>1</sub>&sup2; + RD<sub>2</sub>&sup2;) / 2)</code>). Expected win probability scales by
-        <code>&radic;2</code>, and each individual&apos;s update weight is damped by
-        <code>(1 / &radic;2) &middot; g(&phi;<sub>teammate</sub>)</code> — so playing alongside an uncalibrated random
-        teammate naturally shields an established player from wild rating swings.
-      </li>
-    </ul>
-
-    <h2>5. Conservative Ranking &amp; Inactivity Penalty</h2>
-    <p>
-      Seasonal leaderboards rank players by their <strong>Conservative Ranking Score</strong>:
-    </p>
-    <p>
-      <code>Score = r &minus; 3 &middot; RD &minus; Inactivity Penalty</code>
-    </p>
-    <p>
-      Because a newcomer starts with high uncertainty (<code>RD = 350</code>), winning a few lucky games cannot claim
-      #1 — you must play consistently to shrink your RD and climb the table. You can switch between
-      <em>Conservative</em> and <em>Raw (r &plusmn; RD)</em> anytime in the standings <strong>Options</strong> menu.
-    </p>
-    <p>
-      To prevent rating camping <strong>without distorting your true Glicko-2 RD</strong>, inactivity is tracked as an
-      explicit <strong>Inactivity Penalty Tier (0–5)</strong> that affects leaderboard sorting only:
-    </p>
-    <ul>
-      <li><strong>+1 tier</strong> for each full week without playing a game in that mode (capped at <strong>Tier 5</strong>).</li>
-      <li><strong>&minus;1 tier</strong> each time you play a game in that mode (down to <strong>Tier 0</strong>), so returning from a long break gradually works off the penalty rather than wiping it in a single game.</li>
-      <li><strong>Tier penalties:</strong> Tier 0 = <code>0</code>, Tier 1 = <code>&minus;15</code>, Tier 2 = <code>&minus;55</code>, Tier 3 = <code>&minus;120</code>, Tier 4 = <code>&minus;215</code>, Tier 5 = <code>&minus;350</code>.</li>
-      <li>Every player&apos;s current tier is displayed directly in the standings <strong>Activity</strong> column.</li>
-    </ul>
-
-    <h2>6. 5-Game Retrospective Calibration</h2>
-    <p>
-      Pulse uses DANeo&apos;s <strong>Two-Pass Retrospective Prior Calibration (Option A* Surgical Split)</strong> with
-      a <strong>5-game</strong> threshold per mode:
-    </p>
-    <ul>
-      <li>
-        <strong>Pass 1 (Discovery):</strong> Runs chronologically to discover each player&apos;s calibrated prior at
-        their 5th game.
-      </li>
-      <li>
-        <strong>Pass 2 (Surgical Split):</strong> Players with 5+ games are anchored at their calibrated prior during
-        games 1–5 (so opponents who beat a strong player in Game 1 receive fair credit) and update dynamically from
-        Game 6 onward.
-      </li>
-      <li>
-        <strong>Provisional Players &amp; Deltas:</strong> Players under 5 games appear unranked (<code>&mdash;</code>,
-        <code>k/5</code>) and any match involving an uncalibrated participant tags its rating delta as
-        <code>provisional</code>. In the standings <strong>Options</strong> menu, you can toggle
-        <em>Show provisional opponent range</em> to inspect the estimated <code>[low&ndash;high]</code> band for
-        players whose opponents are still calibrating.
-      </li>
-      <li>
-        <strong>Auto-Filter:</strong> Early in a season, standings default to <em>All players</em> so everyone can
-        follow the action; once <strong>10 or more players</strong> are calibrated in a mode, the default switches to
-        <em>Ranked (5+)</em>.
+        <strong>Team Rating Adaptation:</strong> 2v2 Individual uses a custom multiplayer team Glicko-2 adaptation by
+        DANeo — pooling team rating by mean and team uncertainty by quadratic mean, scaling expected outcomes by
+        <code>&radic;2</code>, and damping individual updates by your teammate&apos;s certainty so playing alongside an
+        uncalibrated random partner does not swing an established player wildly. Fixed pairs also compete on their own
+        separate <strong>Fixed Pairs</strong> leaderboard.
       </li>
     </ul>
 
     <p>
-      Ready to play? Head back to the <a href="/pulse/">TTA Pulse lobby</a> or configure your
+      Ready to play? Head back to the <a href="/pulse/">TTA Pulse lobby</a> or update your
       <a href="/account/#pulse-options">queue options</a>.
     </p>
   </Panel>

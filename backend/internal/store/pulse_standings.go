@@ -171,10 +171,12 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 	}
 
 	effectiveAsOf := asOf
-	if !effectiveAsOf.IsZero() && !endsAt.IsZero() && effectiveAsOf.After(endsAt) {
+	seasonEnded := false
+	if !effectiveAsOf.IsZero() && !endsAt.IsZero() && !effectiveAsOf.Before(endsAt) {
+		seasonEnded = true
 		effectiveAsOf = endsAt
 	}
-	standings := pulse.NewRatingEngine(ratingModel).RateAt(matches, effectiveAsOf)
+	standings := pulse.NewRatingEngine(ratingModel).RateSeason(matches, effectiveAsOf, seasonEnded)
 	return PulseLeaderboard{
 		SeasonSlug:         foundSlug,
 		SeasonName:         foundName,
