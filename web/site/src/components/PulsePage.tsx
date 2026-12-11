@@ -20,6 +20,7 @@ import {
 import {
   isReadySoundEnabled,
   playReadyCheckSound,
+  READY_SOUND_REPEAT_MS,
   setReadySoundEnabled,
   shouldPlayReadySound,
   unlockReadySound,
@@ -52,7 +53,6 @@ export default function PulsePage({ apiUrl }: Props) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
   const prefilledDefaults = useRef(false);
-  const alertedSlotRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -144,25 +144,23 @@ export default function PulsePage({ apiUrl }: Props) {
   };
 
   const slotTime = state?.slot ? new Date(state.slot.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-  const slotStartsAt = state?.slot?.starts_at ?? '';
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
+  const readyAlertActive = shouldPlayReadySound({
+    enabled: readySound,
+    phase: countdown?.phase,
+    queued: isQueued,
+    ready: isReady,
+  });
 
   useEffect(() => {
-    if (
-      shouldPlayReadySound({
-        enabled: readySound,
-        phase: countdown?.phase,
-        queued: isQueued,
-        ready: isReady,
-        slotStartsAt,
-        alreadyAlertedSlot: alertedSlotRef.current,
-      })
-    ) {
-      alertedSlotRef.current = slotStartsAt;
+    if (!readyAlertActive) return;
+    playReadyCheckSound();
+    const id = window.setInterval(() => {
       playReadyCheckSound();
-    }
-  }, [readySound, countdown?.phase, isQueued, isReady, slotStartsAt]);
+    }, READY_SOUND_REPEAT_MS);
+    return () => window.clearInterval(id);
+  }, [readyAlertActive]);
 
   return (
     <>

@@ -62,20 +62,15 @@ describe('shouldPlayReadySound', () => {
     phase: 'ready_check' as const,
     queued: true,
     ready: false,
-    slotStartsAt: '2026-12-11T13:30:00Z',
-    alreadyAlertedSlot: null as string | null,
   };
 
   it.each([
-    ['plays when enabled, queued, not ready and not yet alerted', base, true],
-    ['skips when disabled', { ...base, enabled: false }, false],
-    ['skips before ready-check opens', { ...base, phase: 'open' as const }, false],
-    ['skips during launching phase', { ...base, phase: 'launching' as const }, false],
-    ['skips when not queued', { ...base, queued: false }, false],
-    ['skips when already ready', { ...base, ready: true }, false],
-    ['skips when this slot was already alerted', { ...base, alreadyAlertedSlot: base.slotStartsAt }, false],
-    ['plays again for a newer slot', { ...base, alreadyAlertedSlot: '2026-12-11T13:00:00Z' }, true],
-    ['skips when slot timestamp is empty', { ...base, slotStartsAt: '' }, false],
+    ['active while enabled, queued and not yet ready during ready-check', base, true],
+    ['stops when disabled', { ...base, enabled: false }, false],
+    ['stops before ready-check opens', { ...base, phase: 'open' as const }, false],
+    ['stops during launching phase', { ...base, phase: 'launching' as const }, false],
+    ['stops when queue is cancelled / not queued', { ...base, queued: false }, false],
+    ['stops once ready is clicked', { ...base, ready: true }, false],
   ])('%s', (_name, input, want) => {
     expect(shouldPlayReadySound(input)).toBe(want);
   });

@@ -11,7 +11,7 @@ export default function PulseSoundOption({ enabled, onChange }: Props) {
     <div className="pulse-sound-option">
       <label
         className="pulse-sound-toggle"
-        title="Play a short chime when the ready-check window opens while you are queued. Saved in this browser."
+        title="Repeat a short chime while the ready-check window is open until you click I'm Ready or leave the queue. Saved in this browser."
       >
         <input
           type="checkbox"
