@@ -11,6 +11,7 @@ export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
+export type PulseManualSeatResult = components['schemas']['PulseManualSeatResult'];
 
 export interface PulseModeMeta {
   id: PulsePreferenceMode;
@@ -239,6 +240,30 @@ export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | 
   if (!cgeLogin) return false;
   const target = cgeLogin.toLowerCase();
   return match.players.some((p) => p.cge_login.toLowerCase() === target || p.player.toLowerCase() === target);
+}
+
+/** isAssignedCreator reports whether cgeLogin is the designated player responsible for creating a manual match. */
+export function isAssignedCreator(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
+  if (!match.manual || !match.creator || !cgeLogin) return false;
+  return match.creator.toLowerCase() === cgeLogin.toLowerCase();
+}
+
+export async function reportPulseManualResult(
+  apiUrl: string,
+  matchId: number,
+  gameCode: string,
+  results: readonly PulseManualSeatResult[],
+): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/matches/${matchId}/result`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      game_code: gameCode.trim() === '' ? null : gameCode.trim().toUpperCase(),
+      results,
+    }),
+  });
+  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
 /** formatMatchResult summarizes a match's outcome, hiding scores and winners when spoilerFree is true. */

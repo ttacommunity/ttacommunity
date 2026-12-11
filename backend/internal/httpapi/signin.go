@@ -64,6 +64,7 @@ type SignIns interface {
 	MyPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) (store.PulsePreferences, error)
 	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes []string, partnerName string, now time.Time) error
 	ClearPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) error
+	ReportPulseManualResult(ctx context.Context, tokenHash []byte, matchID int64, gameCode string, results []store.ManualSeatResult, now time.Time) error
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.
 	SiteOrigin() string
 	// SupportAddress is where players write with trouble, or "" when none is set.

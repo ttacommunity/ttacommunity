@@ -2509,6 +2509,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseMatchList"
+  /v1/me/pulse/matches/{match_id}/result:
+    post:
+      operationId: postMyPulseMatchResult
+      tags: [players]
+      summary: Report the final scores and game code for a manual-mode Pulse match
+      description: |
+        The Origin must be the site. For a signed-in participant of an open
+        manual-mode Pulse match: submits each seat's outcome and culture score
+        (plus optional TTA game/replay code), marking the match finished.
+      parameters:
+        - name: match_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulseManualResultRequest"
+      responses:
+        "204":
+          description: Result recorded
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/pulse/matches/{match_id}/pact-report:
     post:
       operationId: postMyPulsePactReport
@@ -15151,7 +15187,7 @@ components:
     PulseMatch:
       type: object
       additionalProperties: false
-      required: [match_id, season_slug, mode, game_name, state, created_at, ruling_note, players]
+      required: [match_id, season_slug, mode, game_name, state, created_at, ruling_note, manual, players]
       properties:
         match_id:
           type: integer
@@ -15201,10 +15237,48 @@ components:
           type: string
           format: date-time
           nullable: true
+        manual:
+          type: boolean
+        creator:
+          type: string
+          nullable: true
+        reported_by:
+          type: string
+          nullable: true
         players:
           type: array
           items:
             $ref: "#/components/schemas/PulseMatchPlayer"
+    PulseManualSeatResult:
+      type: object
+      additionalProperties: false
+      required: [seat, result]
+      properties:
+        seat:
+          type: integer
+          minimum: 1
+          maximum: 4
+        result:
+          type: string
+          enum: [finished, resigned, timed_out]
+        score:
+          type: integer
+          nullable: true
+    PulseManualResultRequest:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        game_code:
+          type: string
+          maxLength: 16
+          nullable: true
+        results:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/PulseManualSeatResult"
     PulseMatchList:
       type: object
       additionalProperties: false
