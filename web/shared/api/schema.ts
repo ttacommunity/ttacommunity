@@ -8975,6 +8975,7 @@ export interface components {
             custom_reserve_seconds?: number | null;
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
+            slot_interval_minutes: number;
         };
         PulseModeCounts: {
             "1v1": number;
@@ -9134,6 +9135,7 @@ export interface components {
             seating_2v2?: "random" | "abab" | "abba";
             /** @enum {string} */
             rating_model?: "glicko2" | "elo" | "openskill";
+            slot_interval_minutes?: number;
         };
         AdminPulseSeasonPatch: {
             name?: string;
@@ -9147,6 +9149,7 @@ export interface components {
             seating_2v2?: "random" | "abab" | "abba";
             /** @enum {string} */
             rating_model?: "glicko2" | "elo" | "openskill";
+            slot_interval_minutes?: number;
         };
         PulseSeasonInfo: {
             slug: string;
@@ -9163,6 +9166,7 @@ export interface components {
             seating_2v2: "random" | "abab" | "abba";
             /** @enum {string} */
             rating_model: "glicko2" | "elo" | "openskill";
+            slot_interval_minutes: number;
         };
         PulseSeasonList: {
             seasons: components["schemas"]["PulseSeasonInfo"][];

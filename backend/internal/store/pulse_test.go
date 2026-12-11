@@ -18,7 +18,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
 
-	// Verify migrations 121..125 cleanly migrate down and back up.
+	// Verify migrations 121..126 cleanly migrate down and back up.
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
 		_, err := p.DownTo(ctx, 120)
 		return err
@@ -26,10 +26,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Fatalf("DownTo(120): %v", err)
 	}
 	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
-		_, err := p.UpTo(ctx, 125)
+		_, err := p.Up(ctx)
 		return err
 	}); err != nil {
-		t.Fatalf("UpTo(125): %v", err)
+		t.Fatalf("Up: %v", err)
 	}
 
 	// Create an active Pulse season.
@@ -264,5 +264,60 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		{Seat: 2, Result: "finished", Score: &sc2},
 	}, atNextLaunch.Add(21*time.Minute)); !errors.Is(err, ErrPulseAlreadyFinished) {
 		t.Errorf("second ReportPulseManualResult err = %v, want ErrPulseAlreadyFinished", err)
+	}
+}
+
+func TestPulseSeasonSlotInterval(t *testing.T) {
+	ctx := context.Background()
+	pool := alone(t) // touches pulse_seasons globally via pulse_public_state
+	admins := NewAdminStore(pool)
+	reader := NewRatingsReader(pool)
+
+	start := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	end := time.Date(2027, 3, 10, 10, 0, 0, 0, time.UTC)
+
+	bad := 7
+	if _, err := admins.CreatePulseSeason(ctx, PulseSeasonInput{
+		Slug: "bad-iv", Name: "Bad", StartsAt: start, EndsAt: end, SlotIntervalMinutes: bad,
+	}); !errors.Is(err, ErrPulseBadSeason) {
+		t.Fatalf("CreatePulseSeason(7) err = %v, want ErrPulseBadSeason", err)
+	}
+
+	created, err := admins.CreatePulseSeason(ctx, PulseSeasonInput{
+		Slug: "iv-test", Name: "Interval Test", StartsAt: start, EndsAt: end, SlotIntervalMinutes: 15,
+	})
+	if err != nil {
+		t.Fatalf("CreatePulseSeason(15): %v", err)
+	}
+	if created.SlotIntervalMinutes != 15 {
+		t.Fatalf("created.SlotIntervalMinutes = %d, want 15", created.SlotIntervalMinutes)
+	}
+
+	at := time.Date(2026, 12, 10, 12, 2, 0, 0, time.UTC)
+	st, ok, err := reader.PulseState(ctx, at)
+	if err != nil || !ok {
+		t.Fatalf("PulseState(15) = (%+v, %v, %v), want active", st, ok, err)
+	}
+	want15 := time.Date(2026, 12, 10, 12, 15, 0, 0, time.UTC)
+	if !st.SlotStartsAt.Equal(want15) || st.SlotIntervalMinutes != 15 {
+		t.Fatalf("PulseState(15) slot=%v interval=%d, want %v / 15", st.SlotStartsAt, st.SlotIntervalMinutes, want15)
+	}
+
+	// Update ongoing season to 5-minute slots and verify next slot immediately shifts to 12:05.
+	five := 5
+	updated, err := admins.UpdatePulseSeason(ctx, "iv-test", PulseSeasonPatch{SlotIntervalMinutes: &five})
+	if err != nil {
+		t.Fatalf("UpdatePulseSeason(5): %v", err)
+	}
+	if updated.SlotIntervalMinutes != 5 {
+		t.Fatalf("updated.SlotIntervalMinutes = %d, want 5", updated.SlotIntervalMinutes)
+	}
+	st, ok, err = reader.PulseState(ctx, at)
+	if err != nil || !ok {
+		t.Fatalf("PulseState(5) = (%+v, %v, %v), want active", st, ok, err)
+	}
+	want5 := time.Date(2026, 12, 10, 12, 5, 0, 0, time.UTC)
+	if !st.SlotStartsAt.Equal(want5) || st.SlotIntervalMinutes != 5 {
+		t.Fatalf("PulseState(5) slot=%v interval=%d, want %v / 5", st.SlotStartsAt, st.SlotIntervalMinutes, want5)
 	}
 }
