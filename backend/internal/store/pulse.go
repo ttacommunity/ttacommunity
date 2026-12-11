@@ -298,7 +298,10 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 	created := 0
 	for i, m := range res.Matches {
 		ref := fmt.Sprintf("pulse-%d-%d", sl.slotID, i+1)
-		gameName := fmt.Sprintf("Pulse %s - NO PACTS", m.Mode)
+		gameName := fmt.Sprintf("Pulse %s", m.Mode)
+		if m.Mode == pulse.Match2v2 {
+			gameName = "Pulse 2v2 - NO PACTS"
+		}
 		var (
 			gameCode  *string
 			state     string
