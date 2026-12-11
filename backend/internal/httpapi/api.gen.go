@@ -6225,12 +6225,15 @@ type PreviousRating struct {
 
 // PulseLeaderboard defines model for PulseLeaderboard.
 type PulseLeaderboard struct {
-	Entries     []PulseStandingRow     `json:"entries"`
-	Mode        PulseMatchMode         `json:"mode"`
-	Pairs       []PulsePairStandingRow `json:"pairs"`
-	RatingModel string                 `json:"rating_model"`
-	SeasonName  string                 `json:"season_name"`
-	SeasonSlug  string                 `json:"season_slug"`
+	CalibratedCount    int                    `json:"calibrated_count"`
+	CalibrationTarget  int                    `json:"calibration_target"`
+	ConservativeFactor float32                `json:"conservative_factor"`
+	Entries            []PulseStandingRow     `json:"entries"`
+	Mode               PulseMatchMode         `json:"mode"`
+	Pairs              []PulsePairStandingRow `json:"pairs"`
+	RatingModel        string                 `json:"rating_model"`
+	SeasonName         string                 `json:"season_name"`
+	SeasonSlug         string                 `json:"season_slug"`
 }
 
 // PulseManualResultRequest defines model for PulseManualResultRequest.
@@ -6289,14 +6292,16 @@ type PulseMatchMode string
 
 // PulseMatchPlayer defines model for PulseMatchPlayer.
 type PulseMatchPlayer struct {
-	CgeLogin    string  `json:"cge_login"`
-	IsFixedPair bool    `json:"is_fixed_pair"`
-	Player      string  `json:"player"`
-	Result      *string `json:"result,omitempty"`
-	Score       *int    `json:"score,omitempty"`
-	Seat        int     `json:"seat"`
-	Standing    *int    `json:"standing,omitempty"`
-	Team        *int    `json:"team,omitempty"`
+	CgeLogin         string   `json:"cge_login"`
+	DeltaProvisional *bool    `json:"delta_provisional,omitempty"`
+	IsFixedPair      bool     `json:"is_fixed_pair"`
+	Player           string   `json:"player"`
+	RatingDelta      *float32 `json:"rating_delta,omitempty"`
+	Result           *string  `json:"result,omitempty"`
+	Score            *int     `json:"score,omitempty"`
+	Seat             int      `json:"seat"`
+	Standing         *int     `json:"standing,omitempty"`
+	Team             *int     `json:"team,omitempty"`
 }
 
 // PulseModeCounts defines model for PulseModeCounts.
@@ -6321,15 +6326,19 @@ type PulsePactReportRequest struct {
 
 // PulsePairStandingRow defines model for PulsePairStandingRow.
 type PulsePairStandingRow struct {
-	Draws   int      `json:"draws"`
-	Games   int      `json:"games"`
-	Losses  int      `json:"losses"`
-	PlayerA string   `json:"player_a"`
-	PlayerB string   `json:"player_b"`
-	Rank    int      `json:"rank"`
-	Rating  float32  `json:"rating"`
-	Rd      *float32 `json:"rd,omitempty"`
-	Wins    int      `json:"wins"`
+	CalibrationGames   int      `json:"calibration_games"`
+	CalibrationTarget  int      `json:"calibration_target"`
+	ConservativeRating float32  `json:"conservative_rating"`
+	Draws              int      `json:"draws"`
+	Games              int      `json:"games"`
+	Losses             int      `json:"losses"`
+	PlayerA            string   `json:"player_a"`
+	PlayerB            string   `json:"player_b"`
+	Provisional        bool     `json:"provisional"`
+	Rank               int      `json:"rank"`
+	Rating             float32  `json:"rating"`
+	Rd                 *float32 `json:"rd,omitempty"`
+	Wins               int      `json:"wins"`
 }
 
 // PulsePreferenceMode defines model for PulsePreferenceMode.
@@ -6401,14 +6410,22 @@ type PulseSlotSummary struct {
 
 // PulseStandingRow defines model for PulseStandingRow.
 type PulseStandingRow struct {
-	Draws  int      `json:"draws"`
-	Games  int      `json:"games"`
-	Losses int      `json:"losses"`
-	Player string   `json:"player"`
-	Rank   int      `json:"rank"`
-	Rating float32  `json:"rating"`
-	Rd     *float32 `json:"rd,omitempty"`
-	Wins   int      `json:"wins"`
+	CalibrationGames   int      `json:"calibration_games"`
+	CalibrationTarget  int      `json:"calibration_target"`
+	ConservativeRating float32  `json:"conservative_rating"`
+	Draws              int      `json:"draws"`
+	Games              int      `json:"games"`
+	Losses             int      `json:"losses"`
+	Player             string   `json:"player"`
+	Provisional        bool     `json:"provisional"`
+	RangeHigh          *float32 `json:"range_high,omitempty"`
+	RangeLow           *float32 `json:"range_low,omitempty"`
+	Rank               int      `json:"rank"`
+	Rating             float32  `json:"rating"`
+	RawRangeHigh       *float32 `json:"raw_range_high,omitempty"`
+	RawRangeLow        *float32 `json:"raw_range_low,omitempty"`
+	Rd                 *float32 `json:"rd,omitempty"`
+	Wins               int      `json:"wins"`
 }
 
 // PulseState defines model for PulseState.

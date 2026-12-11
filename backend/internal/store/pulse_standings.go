@@ -37,12 +37,16 @@ type PulseSeasonRow struct {
 
 // PulseLeaderboard holds one season and mode's computed standings.
 type PulseLeaderboard struct {
-	SeasonSlug  string
-	SeasonName  string
-	Mode        string
-	RatingModel string
-	Individual  []pulse.StandingRow
-	Pairs       []pulse.PairStandingRow
+	SeasonSlug         string
+	SeasonName         string
+	Mode               string
+	RatingModel        string
+	CalibratedCount    int
+	CalibrationTarget  int
+	ConservativeFactor float64
+	Individual         []pulse.StandingRow
+	Pairs              []pulse.PairStandingRow
+	MatchDeltas        map[pulse.MatchPlayerKey]pulse.MatchDelta
 }
 
 // PulseSeasons lists all Pulse seasons, newest first.
@@ -72,29 +76,30 @@ func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, err
 	return out, rows.Err()
 }
 
-// PulseLeaderboard computes seasonal standings for seasonSlug (or latest season if empty) and mode.
-func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode string) (PulseLeaderboard, error) {
+// PulseLeaderboard computes seasonal standings for seasonSlug (or latest season if empty) and mode as of asOf.
+func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
 	slug := strings.TrimSpace(seasonSlug)
 	var (
 		seasonID    int64
 		foundSlug   string
 		foundName   string
 		ratingModel string
+		endsAt      time.Time
 	)
 	var err error
 	if slug == "" {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, rating_model
+			SELECT season_id, slug, name, rating_model, ends_at
 			FROM pulse_seasons
 			ORDER BY starts_at DESC
 			LIMIT 1`,
-		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel)
+		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &endsAt)
 	} else {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, rating_model
+			SELECT season_id, slug, name, rating_model, ends_at
 			FROM pulse_seasons
 			WHERE slug = $1`, slug,
-		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel)
+		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &endsAt)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
@@ -165,14 +170,22 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		}
 	}
 
-	standings := pulse.NewRatingEngine(ratingModel).Rate(matches)
+	effectiveAsOf := asOf
+	if !effectiveAsOf.IsZero() && !endsAt.IsZero() && effectiveAsOf.After(endsAt) {
+		effectiveAsOf = endsAt
+	}
+	standings := pulse.NewRatingEngine(ratingModel).RateAt(matches, effectiveAsOf)
 	return PulseLeaderboard{
-		SeasonSlug:  foundSlug,
-		SeasonName:  foundName,
-		Mode:        mode,
-		RatingModel: standings.Model,
-		Individual:  standings.Individual,
-		Pairs:       standings.Pairs,
+		SeasonSlug:         foundSlug,
+		SeasonName:         foundName,
+		Mode:               mode,
+		RatingModel:        standings.Model,
+		CalibratedCount:    standings.CalibratedCount,
+		CalibrationTarget:  standings.CalibrationTarget,
+		ConservativeFactor: standings.ConservativeFactor,
+		Individual:         standings.Individual,
+		Pairs:              standings.Pairs,
+		MatchDeltas:        standings.MatchDeltas,
 	}, nil
 }
 

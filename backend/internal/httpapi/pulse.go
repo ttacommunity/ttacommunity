@@ -270,14 +270,16 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 		players := make([]PulseMatchPlayer, len(m.Players))
 		for j, p := range m.Players {
 			players[j] = PulseMatchPlayer{
-				Seat:        p.Seat,
-				Player:      p.PlayerName,
-				CgeLogin:    p.CGELogin,
-				Team:        p.Team,
-				IsFixedPair: p.IsFixedPair,
-				Result:      p.Result,
-				Standing:    p.Standing,
-				Score:       p.Score,
+				Seat:             p.Seat,
+				Player:           p.PlayerName,
+				CgeLogin:         p.CGELogin,
+				Team:             p.Team,
+				IsFixedPair:      p.IsFixedPair,
+				Result:           p.Result,
+				Standing:         p.Standing,
+				Score:            p.Score,
+				RatingDelta:      floatPtr32(p.RatingDelta),
+				DeltaProvisional: boolPtr(p.DeltaProvisional),
 			}
 		}
 		var teamOutcome *PulseMatchTeamOutcome
@@ -408,12 +410,24 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 	}, nil
 }
 
+func floatPtr32(v *float64) *float32 {
+	if v == nil {
+		return nil
+	}
+	f := float32(*v)
+	return &f
+}
+
+func boolPtr(v bool) *bool {
+	return &v
+}
+
 func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboardRequestObject) (GetPulseLeaderboardResponseObject, error) {
 	season := ""
 	if req.Params.Season != nil {
 		season = *req.Params.Season
 	}
-	board, err := s.ratings.PulseLeaderboard(ctx, season, string(req.Params.Mode))
+	board, err := s.ratings.PulseLeaderboard(ctx, season, string(req.Params.Mode), s.now().UTC())
 	if errors.Is(err, store.ErrPulseSeasonNotFound) {
 		return GetPulseLeaderboard404JSONResponse{notFound404(err.Error())}, nil
 	}
@@ -422,49 +436,54 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 	}
 	entries := make([]PulseStandingRow, len(board.Individual))
 	for i, r := range board.Individual {
-		var rd *float32
-		if r.RD != nil {
-			v := float32(*r.RD)
-			rd = &v
-		}
 		entries[i] = PulseStandingRow{
-			Rank:   r.Rank,
-			Player: r.Name,
-			Rating: float32(r.Rating),
-			Rd:     rd,
-			Games:  r.Games,
-			Wins:   r.Wins,
-			Draws:  r.Draws,
-			Losses: r.Losses,
+			Rank:               r.Rank,
+			Player:             r.Name,
+			Rating:             float32(r.Rating),
+			Rd:                 floatPtr32(r.RD),
+			ConservativeRating: float32(r.ConservativeRating),
+			Provisional:        r.Provisional,
+			CalibrationGames:   r.CalibrationGames,
+			CalibrationTarget:  r.CalibrationTarget,
+			RangeLow:           floatPtr32(r.RangeLow),
+			RangeHigh:          floatPtr32(r.RangeHigh),
+			RawRangeLow:        floatPtr32(r.RawRangeLow),
+			RawRangeHigh:       floatPtr32(r.RawRangeHigh),
+			Games:              r.Games,
+			Wins:               r.Wins,
+			Draws:              r.Draws,
+			Losses:             r.Losses,
 		}
 	}
 	pairs := make([]PulsePairStandingRow, len(board.Pairs))
 	for i, p := range board.Pairs {
-		var rd *float32
-		if p.RD != nil {
-			v := float32(*p.RD)
-			rd = &v
-		}
 		pairs[i] = PulsePairStandingRow{
-			Rank:    p.Rank,
-			PlayerA: p.PlayerA,
-			PlayerB: p.PlayerB,
-			Rating:  float32(p.Rating),
-			Rd:      rd,
-			Games:   p.Games,
-			Wins:    p.Wins,
-			Draws:   p.Draws,
-			Losses:  p.Losses,
+			Rank:               p.Rank,
+			PlayerA:            p.PlayerA,
+			PlayerB:            p.PlayerB,
+			Rating:             float32(p.Rating),
+			Rd:                 floatPtr32(p.RD),
+			ConservativeRating: float32(p.ConservativeRating),
+			Provisional:        p.Provisional,
+			CalibrationGames:   p.CalibrationGames,
+			CalibrationTarget:  p.CalibrationTarget,
+			Games:              p.Games,
+			Wins:               p.Wins,
+			Draws:              p.Draws,
+			Losses:             p.Losses,
 		}
 	}
 	return GetPulseLeaderboard200JSONResponse{
 		Body: PulseLeaderboard{
-			SeasonSlug:  board.SeasonSlug,
-			SeasonName:  board.SeasonName,
-			Mode:        PulseMatchMode(board.Mode),
-			RatingModel: board.RatingModel,
-			Entries:     entries,
-			Pairs:       pairs,
+			SeasonSlug:         board.SeasonSlug,
+			SeasonName:         board.SeasonName,
+			Mode:               PulseMatchMode(board.Mode),
+			RatingModel:        board.RatingModel,
+			CalibratedCount:    board.CalibratedCount,
+			CalibrationTarget:  board.CalibrationTarget,
+			ConservativeFactor: float32(board.ConservativeFactor),
+			Entries:            entries,
+			Pairs:              pairs,
 		},
 		Headers: GetPulseLeaderboard200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
