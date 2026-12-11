@@ -30,10 +30,11 @@ import PulseGuideSchedule from '../../../components/PulseGuideSchedule';
 
     <h2>3. Ratings &amp; Ranking</h2>
     <p>
-      Each 3-month season runs a <strong>hard reset</strong> per mode (<code>1v1</code>, <code>3p</code>,
-      <code>4p</code>, and <code>2v2</code>), starting every player at <code>r = 1500</code>, <code>RD = 350</code>.
-      For fair early-season tables, the matchmaker may fall back to long-term community ratings for pairing only — never
-      for the seasonal leaderboard.
+      Each 3-month season runs a <strong>hard reset</strong>, starting every player at <code>r = 1500</code>,
+      <code>RD = 350</code>. Standings track an <strong>Overall</strong> rating across all free-for-all games
+      (<code>1v1</code>, <code>3p</code>, and <code>4p</code> combined), alongside separate per-mode tables for
+      <code>1v1</code>, <code>3p</code>, <code>4p</code>, and <code>2v2</code>. For fair early-season tables, the
+      matchmaker may fall back to long-term community ratings for pairing only — never for the seasonal leaderboard.
     </p>
     <ul>
       <li>
@@ -56,11 +57,11 @@ import PulseGuideSchedule from '../../../components/PulseGuideSchedule';
         still-uncalibrated opponents) in the standings <strong>Options</strong> menu.
       </li>
       <li>
-        <strong>Inactivity Penalty (Tiers 0–5):</strong> To discourage rating camping without distorting your true
-        Glicko-2 RD, inactivity adds <strong>+1 tier per idle week</strong> (max Tier 5) and playing a game reduces it
-        by <strong>&minus;1 tier</strong>. Penalties apply to ranking order only: Tier 0 = <code>0</code>, Tier 1 =
-        <code>&minus;15</code>, Tier 2 = <code>&minus;55</code>, Tier 3 = <code>&minus;120</code>, Tier 4 =
-        <code>&minus;215</code>, Tier 5 = <code>&minus;350</code>.
+        <strong>Inactivity Penalty:</strong> To discourage rating camping without distorting your true Glicko-2 RD,
+        inactivity adds <strong>+1 tier per idle week</strong> and playing a game reduces it by
+        <strong>&minus;1 tier</strong>. Overall, <code>1v1</code>, and <code>2v2</code> cap at
+        <strong>Tier 5</strong> (<code>0 / &minus;15 / &minus;55 / &minus;120 / &minus;215 / &minus;350</code>), while
+        <code>3p</code> and <code>4p</code> cap at <strong>Tier 3</strong> (<code>&minus;120</code> max).
       </li>
     </ul>
 

@@ -481,11 +481,12 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 		Body: PulseLeaderboard{
 			SeasonSlug:         board.SeasonSlug,
 			SeasonName:         board.SeasonName,
-			Mode:               PulseMatchMode(board.Mode),
+			Mode:               PulseLeaderboardMode(board.Mode),
 			RatingModel:        board.RatingModel,
 			CalibratedCount:    board.CalibratedCount,
 			CalibrationTarget:  board.CalibrationTarget,
 			ConservativeFactor: float32(board.ConservativeFactor),
+			MaxInactivityTier:  board.MaxInactivityTier,
 			Entries:            entries,
 			Pairs:              pairs,
 		},

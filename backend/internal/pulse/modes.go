@@ -18,10 +18,11 @@ const (
 type MatchMode string
 
 const (
-	Match1v1 MatchMode = "1v1"
-	Match3p  MatchMode = "3p"
-	Match4p  MatchMode = "4p"
-	Match2v2 MatchMode = "2v2"
+	MatchOverall MatchMode = "overall"
+	Match1v1     MatchMode = "1v1"
+	Match3p      MatchMode = "3p"
+	Match4p      MatchMode = "4p"
+	Match2v2     MatchMode = "2v2"
 )
 
 // SeatingPolicy controls how 2v2 teammates are placed into seats 1..4.
