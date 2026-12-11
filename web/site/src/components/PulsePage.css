@@ -122,7 +122,20 @@
 
 .pulse-match-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.pulse-seat-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pulse-score-input {
+  width: 6.5rem;
 }
 
 .pulse-report-form {

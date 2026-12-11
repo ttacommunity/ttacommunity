@@ -14,23 +14,26 @@ import (
 )
 
 func openPulseCGE(addr string, log *slog.Logger) cge.GamesClient {
-	id := strings.TrimSpace(os.Getenv("CGE_CLIENT_ID"))
-	secret := strings.TrimSpace(os.Getenv("CGE_CLIENT_SECRET"))
-	if id != "" && secret != "" {
-		return cge.NewHTTPClient(cge.GamesConfig{
-			BaseURL:     strings.TrimSpace(os.Getenv("CGE_API_BASE_URL")),
-			Credentials: cge.Credentials{ClientID: id, ClientSecret: secret},
-		})
+	if os.Getenv("PULSE_CGE_GAMES") == "1" {
+		id := strings.TrimSpace(os.Getenv("CGE_CLIENT_ID"))
+		secret := strings.TrimSpace(os.Getenv("CGE_CLIENT_SECRET"))
+		if id != "" && secret != "" {
+			return cge.NewHTTPClient(cge.GamesConfig{
+				BaseURL:     strings.TrimSpace(os.Getenv("CGE_API_BASE_URL")),
+				Credentials: cge.Credentials{ClientID: id, ClientSecret: secret},
+			})
+		}
 	}
 	if os.Getenv("PULSE_DEV_MOCK") == "1" && strings.HasPrefix(addr, "127.0.0.1:") && os.Getenv("KUBERNETES_SERVICE_HOST") == "" {
 		log.Warn("TTA Pulse is using the in-memory mock CGE client for local development (PULSE_DEV_MOCK=1)")
 		return cge.NewMockClient(time.Now)
 	}
+	log.Info("TTA Pulse running in manual game-creation mode (set PULSE_CGE_GAMES=1 to launch games via CGE API)")
 	return nil
 }
 
 func runPulseLoop(ctx context.Context, admins *store.AdminStore, games cge.GamesClient, log *slog.Logger) {
-	if admins == nil || games == nil {
+	if admins == nil {
 		return
 	}
 	launchTick := time.NewTicker(10 * time.Second)

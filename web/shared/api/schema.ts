@@ -1765,6 +1765,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/pulse/matches/{match_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report the final scores and game code for a manual-mode Pulse match
+         * @description The Origin must be the site. For a signed-in participant of an open
+         *     manual-mode Pulse match: submits each seat's outcome and culture score
+         *     (plus optional TTA game/replay code), marking the match finished.
+         */
+        post: operations["postMyPulseMatchResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/pulse/matches/{match_id}/pact-report": {
         parameters: {
             query?: never;
@@ -9004,7 +9026,20 @@ export interface components {
             ruling_note: string;
             /** Format: date-time */
             ruled_at?: string | null;
+            manual: boolean;
+            creator?: string | null;
+            reported_by?: string | null;
             players: components["schemas"]["PulseMatchPlayer"][];
+        };
+        PulseManualSeatResult: {
+            seat: number;
+            /** @enum {string} */
+            result: "finished" | "resigned" | "timed_out";
+            score?: number | null;
+        };
+        PulseManualResultRequest: {
+            game_code?: string | null;
+            results: components["schemas"]["PulseManualSeatResult"][];
         };
         PulseMatchList: {
             matches: components["schemas"]["PulseMatch"][];
@@ -11395,6 +11430,35 @@ export interface operations {
                     "application/json": components["schemas"]["PulseMatchList"];
                 };
             };
+        };
+    };
+    postMyPulseMatchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulseManualResultRequest"];
+            };
+        };
+        responses: {
+            /** @description Result recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     postMyPulsePactReport: {
@@ -16083,6 +16147,7 @@ export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepReq
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
+export const pulseManualSeatResultResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseManualSeatResult"]["result"]> = ["finished", "resigned", "timed_out"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];

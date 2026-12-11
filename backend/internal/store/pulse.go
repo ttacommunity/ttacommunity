@@ -292,26 +292,45 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 	for i, m := range res.Matches {
 		ref := fmt.Sprintf("pulse-%d-%d", sl.slotID, i+1)
 		gameName := fmt.Sprintf("Pulse %s - NO PACTS", m.Mode)
-		logins := make([]string, len(m.Players))
-		for j, p := range m.Players {
-			logins[j] = p.CGELogin
-		}
-
-		game, err := games.CreateGame(ctx, cge.CreateGameRequest{
-			Players:              logins,
-			Speed:                sl.speed,
-			CardSet:              sl.cardSet,
-			Rules:                sl.rules,
-			CustomReserveSeconds: sl.customRes,
-			Name:                 gameName,
-			Reference:            ref,
-		})
-		if err != nil {
-			continue
-		}
-		started, startErr := games.StartGame(ctx, game.Code)
-		if startErr == nil {
-			game = started
+		var (
+			gameCode  *string
+			state     string
+			startedAt *time.Time
+			manual    bool
+			creatorID *int64
+		)
+		if games == nil {
+			manual = true
+			state = "running"
+			t := now
+			startedAt = &t
+			cid := m.Players[0].PlayerID
+			creatorID = &cid
+		} else {
+			logins := make([]string, len(m.Players))
+			for j, p := range m.Players {
+				logins[j] = p.CGELogin
+			}
+			game, err := games.CreateGame(ctx, cge.CreateGameRequest{
+				Players:              logins,
+				Speed:                sl.speed,
+				CardSet:              sl.cardSet,
+				Rules:                sl.rules,
+				CustomReserveSeconds: sl.customRes,
+				Name:                 gameName,
+				Reference:            ref,
+			})
+			if err != nil {
+				continue
+			}
+			started, startErr := games.StartGame(ctx, game.Code)
+			if startErr == nil {
+				game = started
+			}
+			code := game.Code
+			gameCode = &code
+			state = game.State
+			startedAt = game.StartedAt
 		}
 
 		tx, err := a.pool.Begin(ctx)
@@ -320,10 +339,10 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 		}
 		var matchID int64
 		err = tx.QueryRow(ctx, `
-			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, cge_game_code, game_name, state, created_at, started_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, cge_game_code, game_name, state, created_at, started_at, manual, creator_player_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			RETURNING match_id`,
-			sl.seasonID, sl.slotID, string(m.Mode), ref, game.Code, gameName, game.State, now, game.StartedAt,
+			sl.seasonID, sl.slotID, string(m.Mode), ref, gameCode, gameName, state, now, startedAt, manual, creatorID,
 		).Scan(&matchID)
 		if err != nil {
 			_ = tx.Rollback(ctx)
@@ -360,12 +379,15 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 	return created, nil
 }
 
-// PollPulseMatches queries CGE for active prepared/running Pulse matches and updates finished results.
+// PollPulseMatches queries CGE for active prepared/running API-managed Pulse matches and updates finished results.
 func (a *AdminStore) PollPulseMatches(ctx context.Context, games cge.GamesClient, now time.Time) (int, error) {
+	if games == nil {
+		return 0, nil
+	}
 	rows, err := a.pool.Query(ctx, `
 		SELECT match_id, cge_game_code
 		FROM pulse_matches
-		WHERE state IN ('prepared', 'running') AND cge_game_code IS NOT NULL
+		WHERE NOT manual AND state IN ('prepared', 'running') AND cge_game_code IS NOT NULL
 		ORDER BY created_at`)
 	if err != nil {
 		return 0, fmt.Errorf("query active pulse matches: %w", err)
