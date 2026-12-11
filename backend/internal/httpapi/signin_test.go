@@ -51,6 +51,7 @@ type fakeSignIns struct {
 	signUpErr error
 
 	pulseQueue store.PulseMyQueue
+	pulsePrefs store.PulsePreferences
 	pulseErr   error
 }
 

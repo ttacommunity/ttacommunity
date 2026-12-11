@@ -1,22 +1,18 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
 import Inset from '@ttac/shared/Inset';
-import MoveButtons from '@ttac/shared/MoveButtons';
 import {
-  PULSE_MODES,
   canJoinPulse,
   confirmPulseReady,
+  fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchPulseState,
   formatCountdown,
   leaveMyPulseQueue,
-  modeLabel,
-  moveMode,
   saveMyPulseQueue,
   slotCountdown,
-  toggleMode,
   type MyPulseResult,
   type PulsePreferenceMode,
   type PulseState,
@@ -24,10 +20,9 @@ import {
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
 import Panels from './Panels';
-import PlayerSearch from './PlayerSearch';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
-import usePlayerSearch from './usePlayerSearch';
+import PulseModePicker from './PulseModePicker';
 import Waiting from './Waiting';
 import './PulsePage.css';
 
@@ -44,11 +39,9 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [partner, setPartner] = useState('');
-  const [partnerFocus, setPartnerFocus] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  const knownPlayers = usePlayerSearch(apiUrl, partnerFocus || partner.length > 0);
+  const prefilledDefaults = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -56,9 +49,19 @@ export default function PulsePage({ apiUrl }: Props) {
       setState(pub);
       setClockOffsetMs(Date.parse(pub.server_time) - Date.now());
       setMyPulse(mine);
-      if (mine.kind === 'ok' && mine.queue.queued) {
-        setModes(mine.queue.modes);
-        setPartner(mine.queue.partner ?? '');
+      if (mine.kind === 'ok') {
+        if (mine.queue.queued) {
+          setModes(mine.queue.modes);
+          setPartner(mine.queue.partner ?? '');
+          prefilledDefaults.current = true;
+        } else if (!prefilledDefaults.current) {
+          prefilledDefaults.current = true;
+          const prefs = await fetchMyPulsePreferences(apiUrl).catch(() => null);
+          if (prefs !== null && prefs.modes.length > 0) {
+            setModes(prefs.modes);
+            setPartner(prefs.partner ?? '');
+          }
+        }
       }
       setLoad({ kind: 'ready' });
     } catch (err) {
@@ -230,81 +233,25 @@ export default function PulsePage({ apiUrl }: Props) {
                 <>
                   <Note title="Fair play rule">
                     Pacts are strictly forbidden in TTA Pulse. 2v2 uses sum of both teammates&apos; culture (ties draw; a
-                    timeout forfeits the team).
+                    timeout forfeits the team). You can also save your default preferences on your{' '}
+                    <a href="/account/">account page</a>.
                   </Note>
 
-                  <div className="pulse-mode-list">
-                    {PULSE_MODES.map((m) => {
-                      const checked = modes.includes(m.id);
-                      return (
-                        <Inset key={m.id}>
-                          <div className="pulse-mode-row">
-                            <div className="pulse-mode-label">
-                              <input
-                                id={`pulse-mode-${m.id}`}
-                                type="checkbox"
-                                checked={checked}
-                                disabled={busy || countdown?.phase === 'launching'}
-                                onChange={() => setModes((cur) => toggleMode(cur, m.id))}
-                              />
-                              <span className="pulse-mode-text">
-                                <label htmlFor={`pulse-mode-${m.id}`}>
-                                  <strong>{m.label}</strong>
-                                </label>
-                                <span className="pulse-mode-detail">{m.detail}</span>
-                              </span>
-                            </div>
-                          </div>
-                        </Inset>
-                      );
-                    })}
-                  </div>
-
-                  {modes.length > 0 && (
-                    <>
-                      <h3>Preference order</h3>
-                      <ol className="pulse-priority-list">
-                        {modes.map((m, idx) => (
-                          <li key={m}>
-                            <Inset>
-                              <div className="pulse-priority-row">
-                                <span className="pulse-priority-left">
-                                  <span className="pill">#{idx + 1}</span>
-                                  <strong>{modeLabel(m)}</strong>
-                                </span>
-                                <MoveButtons
-                                  index={idx}
-                                  count={modes.length}
-                                  what={modeLabel(m)}
-                                  onMove={(step) => setModes((cur) => moveMode(cur, idx, step))}
-                                />
-                              </div>
-                            </Inset>
-                          </li>
-                        ))}
-                      </ol>
-                    </>
-                  )}
-
-                  {modes.includes('2v2_fixed') && (
-                    <div className="pulse-partner-field">
-                      <label htmlFor="pulse-partner">Fixed 2v2 partner (must also select you)</label>
-                      <PlayerSearch
-                        id="pulse-partner"
-                        players={knownPlayers}
-                        value={partner}
-                        onChange={setPartner}
-                        onFocus={() => setPartnerFocus(true)}
-                      />
-                      {isQueued && myPulse.queue.partner && (
-                        <span className="pulse-mode-detail">
-                          {myPulse.queue.partner_mutual
-                            ? `Mutual partner confirmed with ${myPulse.queue.partner}.`
-                            : `Waiting for ${myPulse.queue.partner} to select you in 2v2 (Fixed Partner).`}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  <PulseModePicker
+                    apiUrl={apiUrl}
+                    modes={modes}
+                    partner={partner}
+                    disabled={busy || countdown?.phase === 'launching'}
+                    partnerHint={
+                      isQueued && myPulse.queue.partner
+                        ? myPulse.queue.partner_mutual
+                          ? `Mutual partner confirmed with ${myPulse.queue.partner}.`
+                          : `Waiting for ${myPulse.queue.partner} to select you in 2v2 (Fixed Partner).`
+                        : null
+                    }
+                    onModesChange={setModes}
+                    onPartnerChange={setPartner}
+                  />
 
                   <div className="pulse-actions">
                     <button
