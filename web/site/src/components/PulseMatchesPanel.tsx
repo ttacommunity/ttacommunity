@@ -44,13 +44,15 @@ interface Props {
   apiUrl: string;
   seasonSlug?: string;
   myCGELogin?: string | null;
+  sharedMatches?: readonly PulseMatch[];
+  onMatchUpdated?: () => Promise<void> | void;
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Props) {
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, sharedMatches, onMatchUpdated }: Props) {
   const [mode, setMode] = useState<ModeFilter>('all');
   const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
-  const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
-  const [matches, setMatches] = useState<PulseMatch[]>([]);
+  const [load, setLoad] = useState<LoadState>(() => (sharedMatches !== undefined ? { kind: 'ready' } : { kind: 'loading' }));
+  const [matches, setMatches] = useState<PulseMatch[]>(() => (sharedMatches !== undefined ? [...sharedMatches] : []));
 
   const [reportingId, setReportingId] = useState<number | null>(null);
   const [accused, setAccused] = useState('');
@@ -74,8 +76,13 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
   }, [apiUrl, seasonSlug, mode]);
 
   useEffect(() => {
+    if (sharedMatches !== undefined && mode === 'all') {
+      setMatches([...sharedMatches]);
+      setLoad({ kind: 'ready' });
+      return;
+    }
     void loadMatches();
-  }, [loadMatches]);
+  }, [loadMatches, sharedMatches, mode]);
 
   const toggleSpoiler = () => {
     setSpoilerFree((cur) => {
@@ -145,6 +152,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin }: Pr
       setResultMatchId(null);
       setReportNotice('Match result recorded! Standings will reflect it right away.');
       await loadMatches();
+      await onMatchUpdated?.();
     } catch (err) {
       setReportNotice(err instanceof Error ? err.message : 'Could not record match result.');
     } finally {
