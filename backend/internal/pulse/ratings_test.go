@@ -205,6 +205,19 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 		t.Errorf("Alpha after 1 comeback game: tier=%d penalty=%.1f, want tier=2 penalty=55",
 			recovered.Individual[0].InactivityTier, recovered.Individual[0].InactivityPenalty)
 	}
+
+	// End-of-season seal (Option B): 1..4-game players calibrate for opponent credit,
+	// clearing provisional deltas and opponent ranges while keeping <5-game players unranked.
+	sealed := eng.RateSeason(matches, now, true)
+	if sealed.MatchDeltas[MatchPlayerKey{MatchID: 199, PlayerID: 1}].Provisional {
+		t.Errorf("match 199 delta should be finalized once season ends")
+	}
+	if sealed.Individual[0].RangeLow != nil || sealed.Individual[0].RangeHigh != nil {
+		t.Errorf("Alpha range after season end = (%v, %v), want nil", sealed.Individual[0].RangeLow, sealed.Individual[0].RangeHigh)
+	}
+	if !sealed.Individual[2].Provisional || sealed.Individual[2].Rank != 0 {
+		t.Errorf("Gamma (<5 games) should remain unranked on final podium: %+v", sealed.Individual[2])
+	}
 }
 
 func TestInactivityPenaltyTiers(t *testing.T) {

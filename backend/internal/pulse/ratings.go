@@ -127,6 +127,7 @@ type RatingEngine interface {
 	Name() string
 	Rate(matches []FinishedMatch) SeasonStandings
 	RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings
+	RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
 }
 
 // NewRatingEngine returns the RatingEngine for model ("elo" or "glicko2", defaulting to Glicko-2).
@@ -182,7 +183,11 @@ func (e *eloEngine) Rate(matches []FinishedMatch) SeasonStandings {
 	return e.RateAt(matches, time.Time{})
 }
 
-func (e *eloEngine) RateAt(matches []FinishedMatch, _ time.Time) SeasonStandings {
+func (e *eloEngine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings {
+	return e.RateSeason(matches, asOf, false)
+}
+
+func (e *eloEngine) RateSeason(matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
 	pass := runPass(false, matches, updateElo, nil, nil, nil, false)
 	return buildStandings("elo", pass, nil, nil, nil, time.Time{})
 }
@@ -212,26 +217,55 @@ func (g *glicko2Engine) Rate(matches []FinishedMatch) SeasonStandings {
 }
 
 func (g *glicko2Engine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings {
+	return g.RateSeason(matches, asOf, false)
+}
+
+func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
 	// Pass 1 (Discovery): chronological run from default priors; snapshots each
 	// player's and fixed pair's latent skill at their 5th game.
 	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true)
 
-	// Pass 2 (Option A* Surgical Split): calibrated entities load their Pass-1
-	// prior from game 1, stay frozen during games 1..5, and update dynamically from game 6+.
-	pass2 := runPass(true, matches, updateGlicko2, pass1.calibratedIndiv, pass1.calibratedPairs, pass1.deltas, false)
+	// When a season has ended, finalize every remaining 1..4-game player at their
+	// actual season game count so all opponent ratings lock in cleanly with no lockout.
+	indivPriors := pass1.calibratedIndiv
+	pairPriors := pass1.calibratedPairs
+	if seasonEnded {
+		indivPriors = make(map[int64]priorSnapshot, len(pass1.indiv))
+		for id, st := range pass1.indiv {
+			if pr, ok := pass1.calibratedIndiv[id]; ok {
+				indivPriors[id] = pr
+			} else if st.games > 0 {
+				indivPriors[id] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
+			}
+		}
+		pairPriors = make(map[pairKey]priorSnapshot, len(pass1.pairs))
+		for k, st := range pass1.pairs {
+			if pr, ok := pass1.calibratedPairs[k]; ok {
+				pairPriors[k] = pr
+			} else if st.games > 0 {
+				pairPriors[k] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
+			}
+		}
+	}
 
-	// Identify which players faced at least one currently-uncalibrated opponent (< 5 games).
+	// Pass 2: calibrated entities load their Pass-1 prior from game 1, stay frozen
+	// during their calibration window (1..5), and update dynamically from game 6+.
+	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, pass1.deltas, false)
+
+	// Identify players still uncalibrated (< 5 games during an active season).
 	uncalPlayers := make(map[int64]*ratingState)
-	for id, st := range pass1.indiv {
-		if st.games < CalibrationThreshold {
-			uncalPlayers[id] = st
+	if !seasonEnded {
+		for id, st := range pass1.indiv {
+			if st.games < CalibrationThreshold {
+				uncalPlayers[id] = st
+			}
 		}
 	}
 	var lowPass, highPass *passResult
 	if len(uncalPlayers) > 0 {
-		lowPriors := make(map[int64]priorSnapshot, len(pass1.calibratedIndiv)+len(uncalPlayers))
-		highPriors := make(map[int64]priorSnapshot, len(pass1.calibratedIndiv)+len(uncalPlayers))
-		for id, pr := range pass1.calibratedIndiv {
+		lowPriors := make(map[int64]priorSnapshot, len(indivPriors)+len(uncalPlayers))
+		highPriors := make(map[int64]priorSnapshot, len(indivPriors)+len(uncalPlayers))
+		for id, pr := range indivPriors {
 			lowPriors[id] = pr
 			highPriors[id] = pr
 		}
@@ -241,8 +275,8 @@ func (g *glicko2Engine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonSt
 			lowPriors[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
 			highPriors[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
 		}
-		lp := runPass(true, matches, updateGlicko2, lowPriors, pass1.calibratedPairs, nil, false)
-		hp := runPass(true, matches, updateGlicko2, highPriors, pass1.calibratedPairs, nil, false)
+		lp := runPass(true, matches, updateGlicko2, lowPriors, pairPriors, nil, false)
+		hp := runPass(true, matches, updateGlicko2, highPriors, pairPriors, nil, false)
 		lowPass, highPass = &lp, &hp
 	}
 
