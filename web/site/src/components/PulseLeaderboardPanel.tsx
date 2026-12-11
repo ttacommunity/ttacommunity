@@ -1,4 +1,4 @@
-/** Per-mode seasonal TTA Pulse leaderboard with options menu (Ranked vs All, Conservative vs Raw, provisional opponent range). */
+/** Per-mode seasonal TTA Pulse leaderboard with options menu (Ranked vs All, Conservative vs Raw, calibration range, Activity tiers). */
 import { useEffect, useState } from 'react';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
@@ -59,10 +59,35 @@ function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
   return (
     <span
       className={`pulse-inactivity-badge ${severity}`}
-      title={`Inactivity Penalty Tier ${tier} (−${penalty} pts). +1 tier per idle week (max 5), −1 tier per game played. Does not affect true Glicko-2 rating or RD.`}
+      title={`Inactivity Penalty Tier ${tier} (−${penalty} pts). +1 tier per idle week (max 5), −1 tier per game played. True Glicko-2 rating and RD are unaffected.`}
     >
       Tier {tier} (−{penalty})
     </span>
+  );
+}
+
+function RankBadge({ rank, provisional }: { rank: number; provisional: boolean }) {
+  if (provisional || rank <= 0) {
+    return <span className="pulse-rank-unranked">—</span>;
+  }
+  const medal = rank === 1 ? ' pulse-rank-1' : rank === 2 ? ' pulse-rank-2' : rank === 3 ? ' pulse-rank-3' : '';
+  return <span className={`pulse-rank-num${medal}`}>{rank}</span>;
+}
+
+function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
+  const spread = Math.round((hi - lo) / 2);
+  return (
+    <div
+      className="pulse-range-band"
+      title={`Open calibration range: ${lo.toFixed(0)} to ${hi.toFixed(0)} (±${spread} pts) depending on how still-uncalibrated opponents finish their 5 games (or at season end).`}
+    >
+      <span className="pulse-range-bound">{lo.toFixed(0)}</span>
+      <span className="pulse-range-track" aria-hidden="true">
+        <span className="pulse-range-dot" />
+      </span>
+      <span className="pulse-range-bound">{hi.toFixed(0)}</span>
+      <span className="pulse-range-spread">±{spread}</span>
+    </div>
   );
 }
 
@@ -115,16 +140,25 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const visibleEntries = (board?.entries ?? []).filter((r) => scope === 'all' || !r.provisional);
   const hasRows = showPairs ? visiblePairs.length > 0 : visibleEntries.length > 0;
   const totalCount = showPairs ? (board?.pairs.length ?? 0) : (board?.entries.length ?? 0);
+  const hasAnyRange = visibleEntries.some((r) => r.range_low != null && r.range_high != null);
+
+  const viewSummary = [
+    scope === 'ranked' ? 'Ranked 5+' : 'All',
+    display === 'conservative' ? 'Conservative' : 'Raw',
+    ...(showRange && !showPairs ? ['Range'] : []),
+  ].join(' · ');
 
   return (
     <Panel
       id="pulse-leaderboard"
       icon="🏆"
       title="Seasonal Standings"
-      subtitle="Hard-reset 3-month Glicko-2 ratings (r − 3·RD conservative ranking, 5-game calibration)."
+      subtitle="GlickoD with 5-game recalibration, conservative ranking (r − 3·RD), and inactivity tiers."
       aside={
         <div className="pulse-board-aside">
-          {board?.rating_model && <span className="tag">{board.rating_model}</span>}
+          <span className="tag" title="Current leaderboard view settings">
+            {viewSummary}
+          </span>
           <button
             type="button"
             className="btn-quiet btn-compact"
@@ -189,15 +223,18 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
           {!showPairs && (
             <label
               className="pulse-sound-toggle"
-              title="Show the possible rating band for players who faced still-uncalibrated opponents (< 5 games)."
+              title="Show the possible low–high rating band for players who faced still-uncalibrated opponents (< 5 games)."
             >
               <input
                 type="checkbox"
                 checked={showRange}
                 onChange={(e) => setShowRange(e.target.checked)}
               />
-              <span>Show provisional opponent range</span>
+              <span>Show calibration range</span>
             </label>
+          )}
+          {showRange && !showPairs && !hasAnyRange && load.kind === 'ready' && (
+            <span className="pulse-mode-detail">No open calibration ranges in this view.</span>
           )}
         </div>
       )}
@@ -213,7 +250,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       )}
 
       {load.kind === 'ready' && board !== null && hasRows && (
-        <table className="leaderboard-table">
+        <table className="leaderboard-table pulse-standings-table">
           <thead>
             <tr>
               <th>#</th>
@@ -224,60 +261,75 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               <th title="Inactivity Penalty tier (0–5): +1 per idle week, −1 per game played. Affects ranking order only, never true RD.">
                 Activity
               </th>
-              <th>Games</th>
-              <th>W–D–L</th>
+              <th className="pulse-num-col">Games</th>
+              <th className="pulse-num-col">W–D–L</th>
             </tr>
           </thead>
           <tbody>
             {showPairs
-              ? visiblePairs.map((p) => (
-                  <tr key={`${p.player_a}-${p.player_b}`} className={p.provisional ? 'pulse-row-provisional' : undefined}>
-                    <td>{p.provisional ? '—' : p.rank}</td>
-                    <td>
-                      <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
-                      {p.provisional && (
-                        <span
-                          className="pulse-prov-tag"
-                          title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
-                        >
-                          {p.calibration_games}/{p.calibration_target}
-                        </span>
-                      )}
-                    </td>
-                    <td
-                      title={
-                        p.rd != null
-                          ? `Raw ${p.rating.toFixed(1)} ± ${p.rd.toFixed(0)}${p.inactivity_penalty > 0 ? ` · Inactivity −${p.inactivity_penalty}` : ''} · Ranking ${p.conservative_rating.toFixed(1)}`
-                          : undefined
-                      }
+              ? visiblePairs.map((p, idx) => {
+                  const firstProv = p.provisional && idx > 0 && !visiblePairs[idx - 1].provisional;
+                  return (
+                    <tr
+                      key={`${p.player_a}-${p.player_b}`}
+                      className={`${p.provisional ? 'pulse-row-provisional' : ''}${firstProv ? ' pulse-row-divider' : ''}`}
                     >
-                      {display === 'conservative' ? (
-                        <>
-                          <strong>{p.conservative_rating.toFixed(1)}</strong>
-                          {p.rd != null && <span className="pulse-mode-detail"> ({p.rating.toFixed(0)} ±{p.rd.toFixed(0)})</span>}
-                        </>
-                      ) : (
-                        <>
-                          <strong>{p.rating.toFixed(1)}</strong>
-                          {p.rd != null && <span className="pulse-mode-detail"> ±{p.rd.toFixed(0)}</span>}
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} />
-                    </td>
-                    <td>{p.games}</td>
-                    <td>
-                      {p.wins}–{p.draws}–{p.losses}
-                    </td>
-                  </tr>
-                ))
-              : visibleEntries.map((r) => {
+                      <td>
+                        <RankBadge rank={p.rank} provisional={p.provisional} />
+                      </td>
+                      <td>
+                        <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
+                        {p.provisional && (
+                          <span
+                            className="pulse-prov-tag"
+                            title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
+                          >
+                            {p.calibration_games}/{p.calibration_target}
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        className="pulse-rating-cell"
+                        title={
+                          p.rd != null
+                            ? `Raw ${p.rating.toFixed(1)} ± ${p.rd.toFixed(0)}${p.inactivity_penalty > 0 ? ` · Inactivity −${p.inactivity_penalty}` : ''} · Ranking ${p.conservative_rating.toFixed(1)}`
+                            : undefined
+                        }
+                      >
+                        {display === 'conservative' ? (
+                          <>
+                            <strong className="pulse-rating-primary">{p.conservative_rating.toFixed(1)}</strong>
+                            {p.rd != null && <span className="pulse-mode-detail"> ({p.rating.toFixed(0)} ±{p.rd.toFixed(0)})</span>}
+                          </>
+                        ) : (
+                          <>
+                            <strong className="pulse-rating-primary">{p.rating.toFixed(1)}</strong>
+                            {p.rd != null && <span className="pulse-mode-detail"> ±{p.rd.toFixed(0)}</span>}
+                          </>
+                        )}
+                      </td>
+                      <td>
+                        <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} />
+                      </td>
+                      <td className="pulse-num-col">{p.games}</td>
+                      <td className="pulse-num-col">
+                        {p.wins}–{p.draws}–{p.losses}
+                      </td>
+                    </tr>
+                  );
+                })
+              : visibleEntries.map((r, idx) => {
                   const lo = display === 'conservative' ? r.range_low : r.raw_range_low;
                   const hi = display === 'conservative' ? r.range_high : r.raw_range_high;
+                  const firstProv = r.provisional && idx > 0 && !visibleEntries[idx - 1].provisional;
                   return (
-                    <tr key={r.player} className={r.provisional ? 'pulse-row-provisional' : undefined}>
-                      <td>{r.provisional ? '—' : r.rank}</td>
+                    <tr
+                      key={r.player}
+                      className={`${r.provisional ? 'pulse-row-provisional' : ''}${firstProv ? ' pulse-row-divider' : ''}`}
+                    >
+                      <td>
+                        <RankBadge rank={r.rank} provisional={r.provisional} />
+                      </td>
                       <td>
                         <PlayerLink name={r.player} />
                         {r.provisional && (
@@ -290,37 +342,33 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         )}
                       </td>
                       <td
+                        className="pulse-rating-cell"
                         title={
                           r.rd != null
                             ? `Raw ${r.rating.toFixed(1)} ± ${r.rd.toFixed(0)}${r.inactivity_penalty > 0 ? ` · Inactivity −${r.inactivity_penalty}` : ''} · Ranking ${r.conservative_rating.toFixed(1)}`
                             : undefined
                         }
                       >
-                        {display === 'conservative' ? (
-                          <>
-                            <strong>{r.conservative_rating.toFixed(1)}</strong>
-                            {r.rd != null && <span className="pulse-mode-detail"> ({r.rating.toFixed(0)} ±{r.rd.toFixed(0)})</span>}
-                          </>
-                        ) : (
-                          <>
-                            <strong>{r.rating.toFixed(1)}</strong>
-                            {r.rd != null && <span className="pulse-mode-detail"> ±{r.rd.toFixed(0)}</span>}
-                          </>
-                        )}
-                        {showRange && lo != null && hi != null && (
-                          <span
-                            className="pulse-range-tag"
-                            title="Estimated range depending on how still-uncalibrated opponents finish their 5 calibration games."
-                          >
-                            [{lo.toFixed(0)}–{hi.toFixed(0)}]
-                          </span>
-                        )}
+                        <div>
+                          {display === 'conservative' ? (
+                            <>
+                              <strong className="pulse-rating-primary">{r.conservative_rating.toFixed(1)}</strong>
+                              {r.rd != null && <span className="pulse-mode-detail"> ({r.rating.toFixed(0)} ±{r.rd.toFixed(0)})</span>}
+                            </>
+                          ) : (
+                            <>
+                              <strong className="pulse-rating-primary">{r.rating.toFixed(1)}</strong>
+                              {r.rd != null && <span className="pulse-mode-detail"> ±{r.rd.toFixed(0)}</span>}
+                            </>
+                          )}
+                        </div>
+                        {showRange && lo != null && hi != null && <CalibrationRangeBand lo={lo} hi={hi} />}
                       </td>
                       <td>
                         <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} />
                       </td>
-                      <td>{r.games}</td>
-                      <td>
+                      <td className="pulse-num-col">{r.games}</td>
+                      <td className="pulse-num-col">
                         {r.wins}–{r.draws}–{r.losses}
                       </td>
                     </tr>
