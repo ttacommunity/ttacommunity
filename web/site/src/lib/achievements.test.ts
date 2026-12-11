@@ -447,6 +447,22 @@ describe('tournamentOverviews', () => {
     expect(qd?.wins).toBe(0);
     expect(qd?.losses).toBe(2);
   });
+
+  it('picks the furthest World Championship stage over an earlier stage with a better placement', () => {
+    const overviews = tournamentOverviews([
+      rec({ tournament: 'World Championship 2', season: 'Stage 1', division: 'stage 1', placement: '1 / 800' }),
+      rec({ tournament: 'World Championship 2', season: 'Stage 6', division: 'stage 6', placement: '3 / 16' }),
+      rec({ tournament: 'World Championship 2024', season: 'Championship', division: 'Stage 4', placement: '47 / 1120' }),
+    ]);
+    expect(overviews[0].bestRecord.division).toBe('stage 6');
+    expect(overviews[0].bestRecord.placement).toBe('3 / 16');
+
+    const withFinal = tournamentOverviews([
+      rec({ tournament: 'World Championship 2024', season: 'Championship', division: 'Stage 8', placement: '4 / 1120' }),
+      rec({ tournament: 'World Championship', season: '2024', division: 'Championship Final', placement: '4 / 4' }),
+    ]);
+    expect(withFinal[0].bestRecord.division).toBe('Championship Final');
+  });
 });
 
 describe('sortTournaments', () => {

@@ -353,6 +353,9 @@ function divisionScore(d: string): number {
   const rank = DIVISION_RANKS.indexOf(dl.split(' ')[0] ?? '');
   if (rank >= 0) return 1000 - rank;
   if (dl.includes('premier')) return 99;
+  if (dl === 'championship final' || dl === 'finals') return 90;
+  const stage = /\bstage\s*(\d+)\b/.exec(dl);
+  if (stage) return Number(stage[1]);
   const n = /\b(?:tier|division) (\d+)\b/.exec(dl);
   return n ? 100 - Number(n[1]) : 0;
 }

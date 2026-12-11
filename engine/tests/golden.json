@@ -81,5 +81,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "c8a39a5912028f8a7b961ce2cead410ca3157ca43d52d9789dc7bc880fe1eb55",
     "note": "World Championship player records name the furthest stage reached when a season's games come from catalogue stages; no rating moved"
+  },
+  "1.26.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "c8a39a5912028f8a7b961ce2cead410ca3157ca43d52d9789dc7bc880fe1eb55",
+    "note": "World Championship Edition 2 stages group into one tournament row like later editions; the invented season has no Edition 2 games, so no hash moved"
   }
 }
