@@ -1,0 +1,233 @@
+/** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
+import type { components } from '@ttac/shared/api';
+
+export type PulsePreferenceMode = components['schemas']['PulsePreferenceMode'];
+export type PulseMatchMode = components['schemas']['PulseMatchMode'];
+export type PulseState = components['schemas']['PulseState'];
+export type PulseSlotSummary = components['schemas']['PulseSlotSummary'];
+export type MyPulseQueue = components['schemas']['MyPulseQueue'];
+export type PulseMatch = components['schemas']['PulseMatch'];
+export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
+export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
+export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
+
+export interface PulseModeMeta {
+  id: PulsePreferenceMode;
+  label: string;
+  detail: string;
+}
+
+export const PULSE_MODES: readonly PulseModeMeta[] = [
+  { id: '1v1', label: '1v1 Duel', detail: 'Head-to-head superblitz' },
+  { id: '3p', label: '3-Player', detail: '3-player free-for-all' },
+  { id: '4p', label: '4-Player', detail: '4-player free-for-all' },
+  { id: '2v2_fixed', label: '2v2 (Fixed Partner)', detail: 'Team up with a chosen partner (mutual opt-in)' },
+  { id: '2v2_random', label: '2v2 (Random Partner)', detail: 'Paired with a random teammate; team sum wins' },
+];
+
+/** toggleMode adds mode to the end of selected, or removes it when already present. */
+export function toggleMode(selected: readonly PulsePreferenceMode[], mode: PulsePreferenceMode): PulsePreferenceMode[] {
+  if (selected.includes(mode)) return selected.filter((m) => m !== mode);
+  return [...selected, mode];
+}
+
+/** moveMode shifts the mode at index up (-1) or down (+1) in preference order. */
+export function moveMode(selected: readonly PulsePreferenceMode[], index: number, step: -1 | 1): PulsePreferenceMode[] {
+  const next = index + step;
+  if (index < 0 || index >= selected.length || next < 0 || next >= selected.length) return [...selected];
+  const copy = [...selected];
+  const [item] = copy.splice(index, 1);
+  copy.splice(next, 0, item);
+  return copy;
+}
+
+/** canJoinPulse reports whether a preference selection and optional partner name are ready to submit. */
+export function canJoinPulse(selected: readonly PulsePreferenceMode[], partner: string): boolean {
+  if (selected.length === 0) return false;
+  if (selected.includes('2v2_fixed') && partner.trim() === '') return false;
+  return true;
+}
+
+/** formatCountdown turns a millisecond duration into MM:SS, clamped at 00:00. */
+export function formatCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export interface SlotCountdown {
+  label: string;
+  remainingMs: number;
+  phase: PulseSlotSummary['phase'];
+}
+
+/** slotCountdown computes the current phase and remaining time until the next boundary. */
+export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountdown {
+  const readyAt = Date.parse(slot.ready_check_at);
+  const lockAt = Date.parse(slot.lock_at);
+  const startsAt = Date.parse(slot.starts_at);
+  if (nowMs >= lockAt) {
+    return { label: 'Launching games in', remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
+  }
+  if (nowMs >= readyAt) {
+    return { label: 'Ready-check closes in', remainingMs: Math.max(0, lockAt - nowMs), phase: 'ready_check' };
+  }
+  return { label: 'Ready-check opens in', remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
+}
+
+/** modeLabel returns the human-readable label for a PulsePreferenceMode. */
+export function modeLabel(id: PulsePreferenceMode): string {
+  return PULSE_MODES.find((m) => m.id === id)?.label ?? id;
+}
+
+async function readError(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: string };
+    if (typeof data.error === 'string' && data.error !== '') return data.error;
+  } catch {
+    // Fall back to HTTP status text when body is not JSON.
+  }
+  return `Request failed (${res.status})`;
+}
+
+export async function fetchPulseState(apiUrl: string): Promise<PulseState> {
+  const res = await fetch(`${apiUrl}/v1/pulse`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as PulseState;
+}
+
+export type MyPulseResult =
+  | { kind: 'ok'; queue: MyPulseQueue }
+  | { kind: 'signed-out' }
+  | { kind: 'not-linked'; message: string };
+
+export async function fetchMyPulseQueue(apiUrl: string): Promise<MyPulseResult> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse`, { credentials: 'include', cache: 'no-store' });
+  if (res.status === 401) return { kind: 'signed-out' };
+  if (res.status === 403) return { kind: 'not-linked', message: await readError(res) };
+  if (!res.ok) throw new Error(await readError(res));
+  return { kind: 'ok', queue: (await res.json()) as MyPulseQueue };
+}
+
+export async function saveMyPulseQueue(
+  apiUrl: string,
+  modes: readonly PulsePreferenceMode[],
+  partner: string,
+): Promise<MyPulseQueue> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/queue`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      modes,
+      partner: modes.includes('2v2_fixed') ? partner.trim() : null,
+    }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as MyPulseQueue;
+}
+
+export async function leaveMyPulseQueue(apiUrl: string): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/queue`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
+}
+
+export async function confirmPulseReady(apiUrl: string): Promise<MyPulseQueue> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/ready`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as MyPulseQueue;
+}
+
+export async function fetchPulseMatches(
+  apiUrl: string,
+  season?: string,
+  mode?: PulseMatchMode | 'all',
+): Promise<PulseMatch[]> {
+  const params = new URLSearchParams();
+  if (season) params.set('season', season);
+  if (mode && mode !== 'all') params.set('mode', mode);
+  const qs = params.toString();
+  const res = await fetch(`${apiUrl}/v1/pulse/matches${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as { matches: PulseMatch[] };
+  return data.matches;
+}
+
+export async function fetchPulseSeasons(apiUrl: string): Promise<PulseSeasonInfo[]> {
+  const res = await fetch(`${apiUrl}/v1/pulse/seasons`);
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as { seasons: PulseSeasonInfo[] };
+  return data.seasons;
+}
+
+export async function fetchPulseLeaderboard(
+  apiUrl: string,
+  mode: PulseMatchMode,
+  season?: string,
+): Promise<PulseLeaderboard | null> {
+  const params = new URLSearchParams({ mode });
+  if (season) params.set('season', season);
+  const res = await fetch(`${apiUrl}/v1/pulse/leaderboard?${params.toString()}`, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as PulseLeaderboard;
+}
+
+export async function reportPulsePact(
+  apiUrl: string,
+  matchId: number,
+  accused: string,
+  note: string,
+): Promise<number> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/matches/${matchId}/pact-report`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      accused: accused.trim() === '' ? null : accused.trim(),
+      note: note.trim(),
+    }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as { report_id: number };
+  return data.report_id;
+}
+
+/** isMatchParticipant reports whether cgeLogin is seated in match. */
+export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
+  if (!cgeLogin) return false;
+  const target = cgeLogin.toLowerCase();
+  return match.players.some((p) => p.cge_login.toLowerCase() === target || p.player.toLowerCase() === target);
+}
+
+/** formatMatchResult summarizes a match's outcome, hiding scores and winners when spoilerFree is true. */
+export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): string {
+  if (match.state === 'prepared') return 'Prepared';
+  if (match.state === 'running') return 'In progress';
+  if (match.state === 'cancelled') return 'Cancelled';
+  if (match.state === 'failed') return 'Launch failed';
+  if (spoilerFree) return 'Finished (results hidden)';
+  if (match.ruling_forfeit_team != null) {
+    return `Pact ruling: Team ${match.ruling_forfeit_team} forfeited`;
+  }
+  if (match.ruling_forfeit_player != null) {
+    return `Pact ruling: ${match.ruling_forfeit_player} forfeited`;
+  }
+  if (match.mode === '2v2') {
+    const t1 = match.team1_score ?? 0;
+    const t2 = match.team2_score ?? 0;
+    if (match.team_outcome === 'draw') return `Draw (${t1} – ${t2})`;
+    const winner = match.team_outcome === 'team1_win' ? 'Team 1' : 'Team 2';
+    return `${winner} wins (${t1} – ${t2})`;
+  }
+  const winner = match.players.find((p) => p.standing === 1);
+  if (!winner) return 'Finished';
+  return winner.score != null ? `${winner.player} won (${winner.score})` : `${winner.player} won`;
+}

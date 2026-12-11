@@ -55,6 +55,12 @@ type SignIns interface {
 	SignUp(ctx context.Context, tokenHash []byte, slug, edition, name string, now time.Time) (string, error)
 	WithdrawSignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) error
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
+	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
+	MyPulseQueue(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseMyQueue, error)
+	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes []string, partnerName string, now time.Time) error
+	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
+	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
+	ReportPulsePact(ctx context.Context, tokenHash []byte, matchID int64, accusedName, note string, now time.Time) (int64, error)
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.
 	SiteOrigin() string
 	// SupportAddress is where players write with trouble, or "" when none is set.

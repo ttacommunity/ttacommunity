@@ -49,6 +49,9 @@ type fakeSignIns struct {
 	// withdrawing answer, when set (sign_ups_test.go).
 	pending   *store.PendingSignUp
 	signUpErr error
+
+	pulseQueue store.PulseMyQueue
+	pulseErr   error
 }
 
 func newFakeSignIns() *fakeSignIns {

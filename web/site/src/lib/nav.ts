@@ -44,6 +44,7 @@ export const sections: readonly NavSection[] = [
       { label: 'Challenges', href: '/challenges/', description: 'Highscores, players, the weekly winners, and submitting yours' },
     ],
   },
+  { label: 'Pulse', href: '/pulse/', pages: [] },
   { label: 'Movies', href: '/movies/', pages: [] },
 ];
 
