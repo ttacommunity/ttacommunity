@@ -83,15 +83,26 @@ export function setModeTier(
   return { preferred: nextPref, fallback: nextFall };
 }
 
+/** pulseJoinBlockReason explains why the current mode/partner selection cannot be saved or queued, or null when valid. */
+export function pulseJoinBlockReason(
+  preferred: readonly PulsePreferenceMode[],
+  fallback: readonly PulsePreferenceMode[],
+  partner: string,
+): string | null {
+  if (preferred.length + fallback.length === 0) return 'Select at least one mode as Preferred or Fallback.';
+  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() === '') {
+    return 'Enter a Fixed 2v2 partner name, or set 2v2 (Fixed Partner) to Off.';
+  }
+  return null;
+}
+
 /** canJoinPulse reports whether at least one mode is selected and fixed 2v2 has a partner name. */
 export function canJoinPulse(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
   partner: string,
 ): boolean {
-  if (preferred.length + fallback.length === 0) return false;
-  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() === '') return false;
-  return true;
+  return pulseJoinBlockReason(preferred, fallback, partner) === null;
 }
 
 /** formatCountdown turns a millisecond duration into MM:SS, clamped at 00:00. */
