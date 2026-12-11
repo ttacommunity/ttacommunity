@@ -44,6 +44,7 @@ type PulseLeaderboard struct {
 	CalibratedCount    int
 	CalibrationTarget  int
 	ConservativeFactor float64
+	MaxInactivityTier  int
 	Individual         []pulse.StandingRow
 	Pairs              []pulse.PairStandingRow
 	MatchDeltas        map[pulse.MatchPlayerKey]pulse.MatchDelta
@@ -108,12 +109,22 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		return PulseLeaderboard{}, fmt.Errorf("load pulse season for leaderboard: %w", err)
 	}
 
-	mrows, err := r.pool.Query(ctx, `
-		SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
-		FROM pulse_matches
-		WHERE season_id = $1 AND mode = $2 AND state = 'finished'
-		ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`,
-		seasonID, mode)
+	var mrows pgx.Rows
+	if mode == string(pulse.MatchOverall) {
+		mrows, err = r.pool.Query(ctx, `
+			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
+			FROM pulse_matches
+			WHERE season_id = $1 AND mode IN ('1v1', '3p', '4p') AND state = 'finished'
+			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`,
+			seasonID)
+	} else {
+		mrows, err = r.pool.Query(ctx, `
+			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
+			FROM pulse_matches
+			WHERE season_id = $1 AND mode = $2 AND state = 'finished'
+			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`,
+			seasonID, mode)
+	}
 	if err != nil {
 		return PulseLeaderboard{}, fmt.Errorf("load finished pulse matches: %w", err)
 	}
@@ -176,7 +187,7 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		seasonEnded = true
 		effectiveAsOf = endsAt
 	}
-	standings := pulse.NewRatingEngine(ratingModel).RateSeason(matches, effectiveAsOf, seasonEnded)
+	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, seasonEnded)
 	return PulseLeaderboard{
 		SeasonSlug:         foundSlug,
 		SeasonName:         foundName,
@@ -185,6 +196,7 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		CalibratedCount:    standings.CalibratedCount,
 		CalibrationTarget:  standings.CalibrationTarget,
 		ConservativeFactor: standings.ConservativeFactor,
+		MaxInactivityTier:  standings.MaxInactivityTier,
 		Individual:         standings.Individual,
 		Pairs:              standings.Pairs,
 		MatchDeltas:        standings.MatchDeltas,

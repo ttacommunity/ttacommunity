@@ -9029,6 +9029,8 @@ export interface components {
         };
         /** @enum {string} */
         PulseMatchMode: "1v1" | "3p" | "4p" | "2v2";
+        /** @enum {string} */
+        PulseLeaderboardMode: "overall" | "1v1" | "3p" | "4p" | "2v2";
         PulseMatchPlayer: {
             seat: number;
             player: string;
@@ -9213,11 +9215,12 @@ export interface components {
         PulseLeaderboard: {
             season_slug: string;
             season_name: string;
-            mode: components["schemas"]["PulseMatchMode"];
+            mode: components["schemas"]["PulseLeaderboardMode"];
             rating_model: string;
             calibrated_count: number;
             calibration_target: number;
             conservative_factor: number;
+            max_inactivity_tier: number;
             entries: components["schemas"]["PulseStandingRow"][];
             pairs: components["schemas"]["PulsePairStandingRow"][];
         };
@@ -11479,7 +11482,7 @@ export interface operations {
         parameters: {
             query: {
                 season?: string;
-                mode: components["schemas"]["PulseMatchMode"];
+                mode: components["schemas"]["PulseLeaderboardMode"];
             };
             header?: never;
             path?: never;
@@ -16321,6 +16324,7 @@ export const pulsePreferenceModeValues: ReadonlyArray<FlattenedDeepRequired<comp
 export const pulseSlotPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSlotPhase"]> = ["open", "ready_check", "launching"];
 export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonSummary"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
+export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
 export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
 export const pulseManualSeatResultResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseManualSeatResult"]["result"]> = ["finished", "resigned", "timed_out"];

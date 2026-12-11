@@ -230,4 +230,11 @@ func TestInactivityPenaltyTiers(t *testing.T) {
 	if got := InactivityPenaltyForTier(99); got != 350 {
 		t.Errorf("InactivityPenaltyForTier(99) = %.1f, want 350", got)
 	}
+	if MaxInactivityTierForMode(Match3p) != 3 || MaxInactivityTierForMode(Match4p) != 3 {
+		t.Errorf("3p/4p max tier = (%d, %d), want (3, 3)", MaxInactivityTierForMode(Match3p), MaxInactivityTierForMode(Match4p))
+	}
+	if MaxInactivityTierForMode(MatchOverall) != 5 || MaxInactivityTierForMode(Match1v1) != 5 || MaxInactivityTierForMode(Match2v2) != 5 {
+		t.Errorf("overall/1v1/2v2 max tier = (%d, %d, %d), want (5, 5, 5)",
+			MaxInactivityTierForMode(MatchOverall), MaxInactivityTierForMode(Match1v1), MaxInactivityTierForMode(Match2v2))
+	}
 }
