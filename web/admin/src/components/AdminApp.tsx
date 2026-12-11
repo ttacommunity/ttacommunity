@@ -26,6 +26,7 @@ import NewsPanel from './NewsPanel';
 import DiscordBotPanel from './DiscordBotPanel';
 import CommunityPanel from './CommunityPanel';
 import BlitzPanel from './BlitzPanel';
+import PulsePanel from './PulsePanel';
 import ChallengesPanel from './ChallengesPanel';
 import NostradamusPanel from './NostradamusPanel';
 import MembersPanel from './MembersPanel';
@@ -102,6 +103,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <CommunityPanel />;
     case 'blitz':
       return <BlitzPanel editions={blitz} />;
+    case 'pulse':
+      return <PulsePanel />;
     case 'nostradamus':
       return <NostradamusPanel />;
     case 'challenges':
