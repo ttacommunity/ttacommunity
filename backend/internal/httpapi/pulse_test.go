@@ -269,7 +269,16 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 		t.Fatalf("bad origin PUT status = %d, want 403", rec.Code)
 	}
 
-	// Join queue with 2v2_fixed + 1v1.
+	// Joining without a connected CGE account is refused when CGE OAuth is enabled.
+	if rec := reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), origin); rec.Code != http.StatusForbidden {
+		t.Fatalf("no CGE login PUT status = %d, want 403", rec.Code)
+	}
+
+	// Connect CGE login, then join queue with 2v2_fixed + 1v1.
+	acc := signIns.sessions[string(hashToken("live-session"))]
+	acc.Logins = []store.LoginName{{Provider: "cge", Username: "PulseAlpha"}}
+	signIns.sessions[string(hashToken("live-session"))] = acc
+
 	rec := reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta"}`), origin)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT queue status = %d, body = %s", rec.Code, rec.Body.String())

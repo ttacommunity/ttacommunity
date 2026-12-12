@@ -423,3 +423,43 @@ export function seatOutcomeTone(match: PulseMatch, player: PulseMatchPlayer, spo
   if (player.standing != null) return 'loss';
   return 'neutral';
 }
+
+export type PulseOnboardingStep = 'sign-in' | 'connect-cge' | 'link-member' | 'ready';
+
+export interface PulseOnboardingState {
+  needsOnboarding: boolean;
+  step: PulseOnboardingStep;
+  signedIn: boolean;
+  cgeConnected: boolean;
+  memberLinked: boolean;
+  prefsReady: boolean;
+}
+
+/** pulseOnboardingState derives which setup steps a player still needs before joining TTA Pulse. */
+export function pulseOnboardingState(input: {
+  signedIn: boolean;
+  cgeReady: boolean;
+  hasCGELogin: boolean;
+  memberLinked: boolean;
+  hasSavedPrefs: boolean;
+  queued: boolean;
+}): PulseOnboardingState {
+  const cgeConnected = !input.cgeReady || input.hasCGELogin;
+  const prefsReady = input.hasSavedPrefs || input.queued;
+  if (!input.signedIn) {
+    return { needsOnboarding: true, step: 'sign-in', signedIn: false, cgeConnected: false, memberLinked: false, prefsReady: false };
+  }
+  if (!cgeConnected) {
+    return { needsOnboarding: true, step: 'connect-cge', signedIn: true, cgeConnected: false, memberLinked: input.memberLinked, prefsReady };
+  }
+  if (!input.memberLinked) {
+    return { needsOnboarding: true, step: 'link-member', signedIn: true, cgeConnected: true, memberLinked: false, prefsReady };
+  }
+  return { needsOnboarding: false, step: 'ready', signedIn: true, cgeConnected: true, memberLinked: true, prefsReady };
+}
+
+/** connectCGEHref returns the CGE OAuth URL to connect a CGE account to an already signed-in profile and return to back. */
+export function connectCGEHref(apiUrl: string, back: string): string {
+  const params = new URLSearchParams({ add: 'true', return: back });
+  return `${apiUrl.replace(/\/+$/, '')}/v1/auth/cge?${params}`;
+}

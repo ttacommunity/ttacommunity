@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -341,11 +342,24 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 				Reference:            ref,
 			})
 			if err != nil {
+				var apiErr *cge.APIError
+				if errors.As(err, &apiErr) {
+					slog.Warn("pulse cge create game failed", "mode", m.Mode, "reference", ref, "status", apiErr.Status, "cge_code", apiErr.Code)
+				} else {
+					slog.Warn("pulse cge create game failed", "mode", m.Mode, "reference", ref, "err", err)
+				}
 				continue
 			}
 			started, startErr := games.StartGame(ctx, game.Code)
 			if startErr == nil {
 				game = started
+			} else {
+				var apiErr *cge.APIError
+				if errors.As(startErr, &apiErr) {
+					slog.Warn("pulse cge start game failed", "mode", m.Mode, "game_code", game.Code, "status", apiErr.Status, "cge_code", apiErr.Code)
+				} else {
+					slog.Warn("pulse cge start game failed", "mode", m.Mode, "game_code", game.Code, "err", startErr)
+				}
 			}
 			code := game.Code
 			gameCode = &code
