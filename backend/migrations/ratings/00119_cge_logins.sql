@@ -1,10 +1,11 @@
--- A CGE account as a way in: a login keyed by the player's CGE login, which CGE vouches for. It links the account
--- to the member of that name at once, adding the member when there is none.
+-- A CGE account as a way in: a login keyed by CGE's id for the player (32 lowercase hexadecimal characters), named
+-- by the player's CGE login, which CGE vouches for. It links the account to the member of that name at once,
+-- adding the member when there is none.
 -- +goose Up
 ALTER TABLE logins
     DROP CONSTRAINT logins_provider_check,
     ADD CONSTRAINT logins_provider_check CHECK (provider IN ('discord', 'email', 'microsoft', 'google', 'cge')),
-    ADD CONSTRAINT logins_cge_check CHECK (provider <> 'cge' OR (subject = lower(username) AND char_length(username) <= 100));
+    ADD CONSTRAINT logins_cge_check CHECK (provider <> 'cge' OR (subject ~ '^[0-9a-f]{32}$' AND char_length(username) <= 100));
 ALTER TABLE accounts
     DROP CONSTRAINT accounts_linked_how_check,
     ADD CONSTRAINT accounts_linked_how_check CHECK (linked_how IN ('match', 'approved', 'cge'));

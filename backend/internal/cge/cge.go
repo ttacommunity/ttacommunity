@@ -1,6 +1,6 @@
 // Package cge connects a player's CGE account: the authorization code flow with state and PKCE at CGE Account,
-// asking for the player's login and their leave to be put into games, then reading the login. The tokens are used
-// once and not kept.
+// asking for the player's login and their leave to be put into games, then reading the login and CGE's id for the
+// player. The tokens are used once and not kept.
 package cge
 
 import (
@@ -78,35 +78,45 @@ func (c *Client) AuthCodeURL(state, verifier string) string {
 	return c.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
 }
 
-// Login exchanges the code CGE sent back, with the verifier its challenge came from, and returns the CGE login of
-// the player who signed in. No login, one over 100 characters or one with a control character is an error.
-func (c *Client) Login(ctx context.Context, code, verifier string) (string, error) {
+// Login exchanges the code CGE sent back, with the verifier its challenge came from, and returns CGE's id for the
+// player who signed in (32 lowercase hexadecimal characters, the application's own for that player) and their
+// login. Another id, no login, one over 100 characters or one with a control character is an error.
+func (c *Client) Login(ctx context.Context, code, verifier string) (id, login string, err error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, c.http)
 	tok, err := c.oauth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return "", fmt.Errorf("cge: exchanging the code: %w", err)
+		return "", "", fmt.Errorf("cge: exchanging the code: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.api+"/me", nil)
 	if err != nil {
-		return "", fmt.Errorf("cge: asking who signed in: %w", err)
+		return "", "", fmt.Errorf("cge: asking who signed in: %w", err)
 	}
 	tok.SetAuthHeader(req)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("cge: asking who signed in: %w", err)
+		return "", "", fmt.Errorf("cge: asking who signed in: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("cge: asking who signed in: status %d", resp.StatusCode)
+		return "", "", fmt.Errorf("cge: asking who signed in: status %d", resp.StatusCode)
 	}
 	var me struct {
+		ID    string `json:"id"`
 		Login string `json:"login"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&me); err != nil {
-		return "", fmt.Errorf("cge: reading who signed in: %w", err)
+		return "", "", fmt.Errorf("cge: reading who signed in: %w", err)
 	}
 	if me.Login == "" || utf8.RuneCountInString(me.Login) > 100 || strings.ContainsFunc(me.Login, unicode.IsControl) {
-		return "", errors.New("cge: the account has no usable login")
+		return "", "", errors.New("cge: the account has no usable login")
 	}
-	return me.Login, nil
+	if !isPlayerID(me.ID) {
+		return "", "", errors.New("cge: the account has no usable id")
+	}
+	return me.ID, me.Login, nil
+}
+
+// isPlayerID reports whether id is 32 lowercase hexadecimal characters, as CGE's id for a player is.
+func isPlayerID(id string) bool {
+	return len(id) == 32 && !strings.ContainsFunc(id, func(r rune) bool { return !strings.ContainsRune("0123456789abcdef", r) })
 }

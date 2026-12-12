@@ -7976,7 +7976,7 @@ export interface components {
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
             provider: components["schemas"]["LoginProvider"];
-            /** @description Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or the CGE login in lower case */
+            /** @description Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or CGE's id for the player with this site */
             id: string;
             username: string;
             /** @description Empty when they have none */

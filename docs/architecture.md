@@ -468,9 +468,12 @@ A player can sign in with **their CGE account**, or connect it to an
 account they are signed in to (`/v1/auth/cge`): the
 same code flow with state and PKCE at CGE Account, asking for `profile`
 (their login) and `games` (their leave to be put into games). CGE answers
-with the login alone, which is the TTA username, so nothing is typed and
-nobody approves it. The login is kept as a login of provider `cge`; CGE's
-tokens are dropped once it is read. It is refused when that member is
+with the login, which is the TTA username, so nothing is typed and
+nobody approves it, and with its id for the player: one it makes for this
+site alone, which never changes. The login is kept as a login of provider
+`cge` keyed by that id, never by the name, since a deleted account's name
+can be registered again by someone else; CGE's tokens are dropped once
+both are read. It is refused when that member is
 another account's, or the account is another member's. Where no CGE
 application is configured, the page offers nothing.
 The api exchanges at most 5 sign-in codes a minute for one visitor, and 12 a

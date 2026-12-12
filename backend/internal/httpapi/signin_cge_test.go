@@ -12,8 +12,9 @@ import (
 	"ttacommunity/backend/internal/store"
 )
 
-// The fake's CGE: good-code is the player whose login is Player_One, and only with the verifier its last authorize
-// URL carried.
+// The fake's CGE: good-code is the player whose login is Player_One and whose id is cgePlayerOne, and only with the
+// verifier its last authorize URL carried.
+const cgePlayerOne = "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35"
 
 func (f *fakeSignIns) CGEReady() bool { return !f.cgeOff }
 
@@ -22,12 +23,12 @@ func (f *fakeSignIns) CGEAuthURL(state, verifier string) string {
 	return "https://cge.example/oauth/authorize?state=" + url.QueryEscape(state)
 }
 
-func (f *fakeSignIns) CGELogin(_ context.Context, code, verifier string) (string, error) {
+func (f *fakeSignIns) CGELogin(_ context.Context, code, verifier string) (string, string, error) {
 	f.cgeAsked++
 	if verifier != f.verifier || code != "good-code" {
-		return "", errors.New("invalid_grant")
+		return "", "", errors.New("invalid_grant")
 	}
-	return "Player_One", nil
+	return cgePlayerOne, "Player_One", nil
 }
 
 // startedCGE opens /v1/auth/cge with query and returns the flow cookie and the state sent to CGE.
@@ -82,7 +83,7 @@ func TestConnectingACGEAccountFromTheAccountPage(t *testing.T) {
 			}
 			wantNote := ""
 			if tt.added {
-				wantNote = "add cge Player_One as player_one"
+				wantNote = "add cge Player_One as " + cgePlayerOne
 			}
 			if got := strings.Join(f.notes, "|"); got != wantNote {
 				t.Errorf("changes = %q, want %q", got, wantNote)
@@ -94,11 +95,11 @@ func TestConnectingACGEAccountFromTheAccountPage(t *testing.T) {
 	}
 }
 
-func TestSigningInWithCGEIsKeyedByTheLoginInLowerCase(t *testing.T) {
+func TestSigningInWithCGEIsKeyedByCGEsIDForThePlayer(t *testing.T) {
 	f := newFakeSignIns()
 	flow, state := startedCGE(t, f, "")
 	rec := playerDo(t, f, http.MethodGet, "/v1/auth/cge/callback?code=good-code&state="+url.QueryEscape(state), "", "", flow)
-	want := []store.Identity{{Provider: "cge", Subject: "player_one", Username: "Player_One"}}
+	want := []store.Identity{{Provider: "cge", Subject: cgePlayerOne, Username: "Player_One"}}
 	if !reflect.DeepEqual(f.signedIn, want) || cookieNamed(rec, sessionCookie) == nil {
 		t.Errorf("signed in %+v with session cookie %v, want %+v and a session", f.signedIn, cookieNamed(rec, sessionCookie), want)
 	}

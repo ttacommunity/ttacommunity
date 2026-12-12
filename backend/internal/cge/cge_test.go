@@ -77,28 +77,34 @@ func TestTheAuthorizeURLAsksForTheLoginAndGamesWithStateAndPKCE(t *testing.T) {
 }
 
 func TestLoginIsWhoSignedIn(t *testing.T) {
+	const id = "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35"
 	tests := []struct {
 		name           string
 		code, verifier string
 		me             any
 		meStatus       int
-		want           string
+		wantID, want   string
 		wantErr        bool
 	}{
-		{"the code and verifier CGE expects", "good-code", "the-verifier", map[string]any{"login": "Player"}, http.StatusOK, "Player", false},
-		{"another code", "bad-code", "the-verifier", map[string]any{"login": "Player"}, http.StatusOK, "", true},
-		{"another verifier", "good-code", "other-verifier", map[string]any{"login": "Player"}, http.StatusOK, "", true},
-		{"CGE refuses the token", "good-code", "the-verifier", map[string]any{"login": "Player"}, http.StatusUnauthorized, "", true},
-		{"no login", "good-code", "the-verifier", map[string]any{"login": ""}, http.StatusOK, "", true},
-		{"a login that is no string", "good-code", "the-verifier", map[string]any{"login": 7}, http.StatusOK, "", true},
-		{"a login over 100 characters", "good-code", "the-verifier", map[string]any{"login": strings.Repeat("x", 101)}, http.StatusOK, "", true},
-		{"a login with a line break", "good-code", "the-verifier", map[string]any{"login": "Play\ner"}, http.StatusOK, "", true},
+		{"the code and verifier CGE expects", "good-code", "the-verifier", map[string]any{"id": id, "login": "Player"}, http.StatusOK, id, "Player", false},
+		{"another code", "bad-code", "the-verifier", map[string]any{"id": id, "login": "Player"}, http.StatusOK, "", "", true},
+		{"another verifier", "good-code", "other-verifier", map[string]any{"id": id, "login": "Player"}, http.StatusOK, "", "", true},
+		{"CGE refuses the token", "good-code", "the-verifier", map[string]any{"id": id, "login": "Player"}, http.StatusUnauthorized, "", "", true},
+		{"no login", "good-code", "the-verifier", map[string]any{"id": id, "login": ""}, http.StatusOK, "", "", true},
+		{"a login that is no string", "good-code", "the-verifier", map[string]any{"id": id, "login": 7}, http.StatusOK, "", "", true},
+		{"a login over 100 characters", "good-code", "the-verifier", map[string]any{"id": id, "login": strings.Repeat("x", 101)}, http.StatusOK, "", "", true},
+		{"a login with a line break", "good-code", "the-verifier", map[string]any{"id": id, "login": "Play\ner"}, http.StatusOK, "", "", true},
+		{"no id", "good-code", "the-verifier", map[string]any{"login": "Player"}, http.StatusOK, "", "", true},
+		{"a numeric id", "good-code", "the-verifier", map[string]any{"id": 501, "login": "Player"}, http.StatusOK, "", "", true},
+		{"an id of 31 characters", "good-code", "the-verifier", map[string]any{"id": id[1:], "login": "Player"}, http.StatusOK, "", "", true},
+		{"an id in capitals", "good-code", "the-verifier", map[string]any{"id": strings.ToUpper(id), "login": "Player"}, http.StatusOK, "", "", true},
+		{"an id that is not hexadecimal", "good-code", "the-verifier", map[string]any{"id": "g" + id[1:], "login": "Player"}, http.StatusOK, "", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := client(t, stub(t, tt.me, tt.meStatus)).Login(context.Background(), tt.code, tt.verifier)
-			if got != tt.want || (err != nil) != tt.wantErr {
-				t.Errorf("Login = %q, %v; want %q, error %v", got, err, tt.want, tt.wantErr)
+			gotID, got, err := client(t, stub(t, tt.me, tt.meStatus)).Login(context.Background(), tt.code, tt.verifier)
+			if gotID != tt.wantID || got != tt.want || (err != nil) != tt.wantErr {
+				t.Errorf("Login = %q, %q, %v; want %q, %q, error %v", gotID, got, err, tt.wantID, tt.want, tt.wantErr)
 			}
 		})
 	}

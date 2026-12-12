@@ -4,14 +4,22 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
 )
 
-// cgeID is an invented CGE account whose login is login.
+// cgeID is an invented CGE account whose login is login, with an id made from the login in lower case.
 func cgeID(login string) Identity {
-	return Identity{Provider: "cge", Subject: strings.ToLower(login), Username: login}
+	return cgeIDFrom(strings.ToLower(login), login)
+}
+
+// cgeIDFrom is an invented CGE account whose login is login, with an id made from seed.
+func cgeIDFrom(seed, login string) Identity {
+	sum := sha256.Sum256([]byte(seed))
+	return Identity{Provider: "cge", Subject: hex.EncodeToString(sum[:16]), Username: login}
 }
 
 func TestConnectingACGEAccountLinksTheMemberItsLoginNames(t *testing.T) {
@@ -118,5 +126,40 @@ func TestSigningInWithCGELeavesAnAccountAnAdminUnlinked(t *testing.T) {
 		"UPDATE accounts SET member_id = NULL, linked_how = NULL, linked_at = NULL, auto_link = false WHERE account_id = $1", first.ID)
 	if again := signedIn(t, p, cgeID(b.n("Ann")), b.n("later")); again.Member != nil {
 		t.Errorf("signing in again = member %+v, want none: an admin unlinked it", again.Member)
+	}
+}
+
+func TestALoginRegisteredAgainAtCGEIsAnotherAccountAndTakesNoMember(t *testing.T) {
+	_, _, p, b := playersFixture(t)
+	first := signedIn(t, p, cgeID(b.n("Ann")), b.n("token"))
+	again := signedIn(t, p, cgeIDFrom(b.n("a later account"), b.n("Ann")), b.n("later"))
+	if again.ID == first.ID || again.Member != nil {
+		t.Errorf("the login under another CGE id = account %d, member %+v; want an account other than %d with no member",
+			again.ID, again.Member, first.ID)
+	}
+}
+
+func TestACGESignInIsKeptOnlyUnderCGEsID(t *testing.T) {
+	const id = "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35"
+	tests := []struct {
+		name string
+		// subject is the key tried for the account whose login is login.
+		subject func(login string) string
+	}{
+		{"the login in lower case", strings.ToLower},
+		{"an id in capitals", func(string) string { return strings.ToUpper(id) }},
+		{"an id of 31 characters", func(string) string { return id[1:] }},
+		{"an id that is not hexadecimal", func(string) string { return "g" + id[1:] }},
+		{"CGE's number for the account", func(string) string { return "501" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, p, b := playersFixture(t)
+			subject := tt.subject(b.n("Ann"))
+			_, err := p.SignIn(context.Background(), Identity{Provider: "cge", Subject: subject, Username: b.n("Ann")}, tokenHash(b.n("token")), signInAt)
+			if err == nil {
+				t.Errorf("SignIn with the CGE subject %q was kept, want it refused", subject)
+			}
+		})
 	}
 }

@@ -13362,7 +13362,7 @@ components:
         provider:
           $ref: "#/components/schemas/LoginProvider"
         id:
-          description: Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or the CGE login in lower case
+          description: Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or CGE's id for the player with this site
           type: string
         username:
           type: string

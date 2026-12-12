@@ -21,7 +21,7 @@ const PROVIDERS: Record<Provider, { name: string; id: string }> = {
   email: { name: 'Email', id: 'Your email address' },
   microsoft: { name: 'Microsoft', id: 'The id Microsoft gives you for this site alone' },
   google: { name: 'Google', id: "Your Google account's id" },
-  cge: { name: 'CGE', id: 'Your CGE login, in lower case' },
+  cge: { name: 'CGE', id: 'The id CGE gives you for this site alone' },
 };
 
 const fact = (key: string, label: string, value: string, note = ''): Fact => ({ key, label, value, note });

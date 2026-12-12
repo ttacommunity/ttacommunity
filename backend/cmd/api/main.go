@@ -4,6 +4,8 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -379,7 +381,7 @@ type openIDSignIn interface {
 // cgeSignIn starts and finishes connecting a CGE account, or with devCGE standing in for CGE.
 type cgeSignIn interface {
 	AuthCodeURL(state, verifier string) string
-	Login(ctx context.Context, code, verifier string) (string, error)
+	Login(ctx context.Context, code, verifier string) (id, login string, err error)
 }
 
 // signInDeps signs players in with Discord, Microsoft or Google (openID holds those set up, by provider) or an
@@ -415,8 +417,8 @@ func (d signInDeps) CGEAuthURL(state, verifier string) string {
 	return d.cge.AuthCodeURL(state, verifier)
 }
 
-// CGELogin finishes connecting with the code CGE sent back, and returns the player's CGE login.
-func (d signInDeps) CGELogin(ctx context.Context, code, verifier string) (string, error) {
+// CGELogin finishes connecting with the code CGE sent back, and returns CGE's id for the player and their CGE login.
+func (d signInDeps) CGELogin(ctx context.Context, code, verifier string) (id, login string, err error) {
 	return d.cge.Login(ctx, code, verifier)
 }
 
@@ -597,7 +599,8 @@ func openCGE(getenv func(string) string, site, api string) (cgeSignIn, error) {
 	return c, nil
 }
 
-// devCGE stands in for CGE in local development, as devDiscord does for Discord: everyone has the CGE login login.
+// devCGE stands in for CGE in local development, as devDiscord does for Discord: everyone has the CGE login login,
+// and an id made from it.
 type devCGE struct {
 	callback, login string
 }
@@ -606,11 +609,12 @@ func (d devCGE) AuthCodeURL(state, _ string) string {
 	return d.callback + "?code=dev&state=" + url.QueryEscape(state)
 }
 
-func (d devCGE) Login(_ context.Context, code, _ string) (string, error) {
+func (d devCGE) Login(_ context.Context, code, _ string) (id, login string, err error) {
 	if code != "dev" {
-		return "", errors.New("the CGE stand-in sent no such code")
+		return "", "", errors.New("the CGE stand-in sent no such code")
 	}
-	return d.login, nil
+	sum := sha256.Sum256([]byte(strings.ToLower(d.login)))
+	return hex.EncodeToString(sum[:16]), d.login, nil
 }
 
 // devGuard refuses setting, a stand-in for local development, unless the api listens on 127.0.0.1 (API_ADDR), the

@@ -4846,7 +4846,7 @@ type MyDataLogin struct {
 	// Email The address Microsoft or Google vouched for; empty when none
 	Email string `json:"email"`
 
-	// Id Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or the CGE login in lower case
+	// Id Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or CGE's id for the player with this site
 	Id string `json:"id"`
 
 	// Provider Where a player signs in
