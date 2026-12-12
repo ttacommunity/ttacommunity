@@ -12,9 +12,10 @@ ALTER TABLE accounts
     ADD CONSTRAINT accounts_linked_how_check CHECK (linked_how IN ('match', 'approved', 'cge'));
 
 -- link_own_by_cge links the account of a session to the member its CGE login names, and says how that went:
--- 'linked' (now, or to that member before), 'other-member' (the account is another member's), 'name-linked'
--- (the member is another account's), 'unlinked' (an admin unlinked the account, and the player did not ask),
--- or 'none' (no session, or no CGE login). asked is whether the player connected the CGE account just now.
+-- 'linked' (now, or to that member before, a link CGE proves from then on), 'other-member' (the account is
+-- another member's), 'name-linked' (the member is another account's), 'unlinked' (an admin unlinked the
+-- account, and the player did not ask), or 'none' (no session, or no CGE login). asked is whether the player
+-- connected the CGE account just now.
 -- +goose StatementBegin
 CREATE FUNCTION link_own_by_cge(session bytea, asked boolean, at timestamptz) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
@@ -36,8 +37,16 @@ BEGIN
         RETURN 'none';
     END IF;
     mem := named_member(cge_login);
+    IF held IS DISTINCT FROM mem AND held IS NOT NULL THEN
+        RETURN 'other-member';
+    END IF;
     IF held IS NOT NULL THEN
-        RETURN CASE WHEN held = mem THEN 'linked' ELSE 'other-member' END;
+        UPDATE accounts SET linked_how = 'cge', linked_at = at WHERE account_id = acc AND linked_how <> 'cge';
+        IF FOUND THEN
+            INSERT INTO admin_audit (at, discord_id, action, target, detail)
+            VALUES (at, '', 'account.link.cge', acc::text, jsonb_build_object('member', mem));
+        END IF;
+        RETURN 'linked';
     END IF;
     IF NOT (asked OR auto) THEN
         RETURN 'unlinked';

@@ -116,6 +116,26 @@ func TestConnectingACGEAccountOverridesAnUnlinkAndEndsAPendingRequest(t *testing
 	}
 }
 
+func TestConnectingACGEAccountProvesALinkMadeAnotherWay(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"match", "approved"} {
+		t.Run("a link by "+how, func(t *testing.T) {
+			pool, a, p, b := playersFixture(t)
+			addMembers(t, pool, member{Name: b.n("Ann")})
+			me := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			exec(t, pool, "linking the account to Ann by "+how,
+				"UPDATE accounts SET member_id = (SELECT member_id FROM members WHERE tta_name = $2), linked_how = $3, linked_at = $4 WHERE account_id = $1",
+				me.ID, b.n("Ann"), how, signInAt)
+			if err := p.AddLogin(context.Background(), tokenHash(b.n("token")), cgeID(b.n("Ann")), signInAt); err != nil {
+				t.Fatalf("AddLogin: %v", err)
+			}
+			if rows := accountsOf(t, a, me.ID); len(rows) != 1 || rows[0].LinkedHow != "cge" {
+				t.Errorf("accounts = %+v, want the link to Ann now by cge", rows)
+			}
+		})
+	}
+}
+
 func TestSigningInWithCGELeavesAnAccountAnAdminUnlinked(t *testing.T) {
 	pool, _, p, b := playersFixture(t)
 	first := signedIn(t, p, cgeID(b.n("Ann")), b.n("token"))
