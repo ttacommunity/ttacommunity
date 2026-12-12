@@ -64,7 +64,7 @@ func (m *MockClient) CreateGame(_ context.Context, req CreateGameRequest) (Manag
 	code := fmt.Sprintf("MOCK%04d", m.seq)
 	players := make([]ManagedGamePlayer, len(req.Players))
 	for i, login := range req.Players {
-		players[i] = ManagedGamePlayer{Seat: i + 1, Player: login}
+		players[i] = ManagedGamePlayer{Seat: i + 1, Player: Player{Login: login}}
 	}
 	g := ManagedGame{
 		Code:      code,
