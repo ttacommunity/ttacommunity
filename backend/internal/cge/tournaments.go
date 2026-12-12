@@ -41,18 +41,25 @@ type TournamentRef struct {
 	ChangedAt time.Time `json:"changed_at"`
 }
 
-// Tournament is a tournament's detail. Organiser, Moderators and Winner are logins.
+// Player is a player as CGE names them everywhere: its id for them with this application, which never changes, and
+// their login, empty for a deleted account.
+type Player struct {
+	ID    string `json:"id"`
+	Login string `json:"login"`
+}
+
+// Tournament is a tournament's detail. Winner is nil until it finishes.
 type Tournament struct {
 	TournamentRef
 	Format       string     `json:"format"`
 	StagesTotal  *int       `json:"stages_total"`
 	CurrentStage *int       `json:"current_stage"`
-	Organiser    string     `json:"organiser"`
-	Moderators   []string   `json:"moderators"`
+	Organiser    *Player    `json:"organiser"`
+	Moderators   []Player   `json:"moderators"`
 	CreatedAt    *time.Time `json:"created_at"`
 	StartedAt    *time.Time `json:"started_at"`
 	FinishedAt   *time.Time `json:"finished_at"`
-	Winner       string     `json:"winner"`
+	Winner       *Player    `json:"winner"`
 }
 
 // StageRef is a stage, or a league's season, as a tournament's list of stages names it.
@@ -69,7 +76,7 @@ type Stage struct {
 	Groups []Group `json:"groups"`
 }
 
-// Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players, by login.
+// Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players.
 type Group struct {
 	Name          string     `json:"name"`
 	Type          string     `json:"type"`
@@ -77,13 +84,13 @@ type Group struct {
 	GamesFinished int        `json:"games_finished"`
 	GamesTotal    int        `json:"games_total"`
 	Standings     []Standing `json:"standings"`
-	Players       []string   `json:"players"`
+	Players       []Player   `json:"players"`
 }
 
 // Standing is a player's place in a group.
 type Standing struct {
 	Position      int     `json:"position"`
-	Player        string  `json:"player"`
+	Player        Player  `json:"player"`
 	Points        float64 `json:"points"`
 	GamesPlayed   int     `json:"games_played"`
 	GamesTimedOut int     `json:"games_timed_out"`
@@ -95,22 +102,24 @@ type GameGroup struct {
 	Games []Game `json:"games"`
 }
 
-// Game is a tournament game. ShareCode is empty unless anyone may spectate it.
+// Game is a tournament game, named as CGE's site and the game show it. ShareCode is empty unless anyone may
+// spectate it.
 type Game struct {
+	Name       string     `json:"name"`
 	State      string     `json:"state"`
 	FinishedAt *time.Time `json:"finished_at"`
 	ShareCode  string     `json:"share_code"`
 	Players    []Seat     `json:"players"`
 }
 
-// Seat is a player's seat in a game. Player is empty for a removed player, Result until the game finishes, and
-// Standing and Score are nil until then and for a player who timed out.
+// Seat is a player's seat in a game. Player is nil for a seat without any account, Result is empty until the game
+// finishes, and Standing and Score are nil until then and for a player who timed out.
 type Seat struct {
-	Seat     int    `json:"seat"`
-	Player   string `json:"player"`
-	Result   string `json:"result"`
-	Standing *int   `json:"standing"`
-	Score    *int   `json:"score"`
+	Seat     int     `json:"seat"`
+	Player   *Player `json:"player"`
+	Result   string  `json:"result"`
+	Standing *int    `json:"standing"`
+	Score    *int    `json:"score"`
 }
 
 // NewApp returns the application's client for cfg, calling CGE through hc and waiting between requests with
