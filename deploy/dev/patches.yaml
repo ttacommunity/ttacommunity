@@ -98,6 +98,8 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: cge-signin-dev
+            - name: PULSE_CGE_GAMES
+              value: "1"
             - name: MOVIES_HUB_SECRET
               valueFrom:
                 secretKeyRef:

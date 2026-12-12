@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canJoinPulse,
+  connectCGEHref,
   defaultStandingsScope,
   findMyCurrentMatch,
   formatCountdown,
@@ -10,6 +11,7 @@ import {
   isMatchParticipant,
   modeTierOf,
   pulseJoinBlockReason,
+  pulseOnboardingState,
   seatOutcomeTone,
   setModeTier,
   slotCountdown,
@@ -192,5 +194,36 @@ describe('pulse match results and spoiler-free mode', () => {
     const t1Win: PulseMatch = { ...base2v2, team_outcome: 'team1_win' };
     expect(seatOutcomeTone(t1Win, t1Win.players[0], false)).toBe('win');
     expect(seatOutcomeTone(t1Win, t1Win.players[2], false)).toBe('loss');
+  });
+
+  it.each([
+    [
+      'signed out -> sign-in step',
+      { signedIn: false, cgeReady: true, hasCGELogin: false, memberLinked: false, hasSavedPrefs: false, queued: false },
+      { needsOnboarding: true, step: 'sign-in' },
+    ],
+    [
+      'signed in via Discord without CGE when CGE is ready -> connect-cge step',
+      { signedIn: true, cgeReady: true, hasCGELogin: false, memberLinked: true, hasSavedPrefs: true, queued: false },
+      { needsOnboarding: true, step: 'connect-cge' },
+    ],
+    [
+      'signed in with CGE not ready and no linked member -> link-member step',
+      { signedIn: true, cgeReady: false, hasCGELogin: false, memberLinked: false, hasSavedPrefs: false, queued: false },
+      { needsOnboarding: true, step: 'link-member' },
+    ],
+    [
+      'signed in with CGE login and linked member -> ready',
+      { signedIn: true, cgeReady: true, hasCGELogin: true, memberLinked: true, hasSavedPrefs: false, queued: false },
+      { needsOnboarding: false, step: 'ready' },
+    ],
+  ])('pulseOnboardingState: %s', (_name, input, want) => {
+    const got = pulseOnboardingState(input);
+    expect(got.needsOnboarding).toBe(want.needsOnboarding);
+    expect(got.step).toBe(want.step);
+  });
+
+  it('connectCGEHref builds the add=true CGE connect URL with return path', () => {
+    expect(connectCGEHref('https://api.example/', '/pulse/')).toBe('https://api.example/v1/auth/cge?add=true&return=%2Fpulse%2F');
   });
 });
