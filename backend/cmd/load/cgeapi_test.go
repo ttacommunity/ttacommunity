@@ -1,0 +1,215 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/cge"
+	"ttacommunity/backend/internal/store"
+)
+
+// fakeCGE answers as CGE's API with the tournaments, stages and games it is given, and records what was asked.
+type fakeCGE struct {
+	list   []cge.TournamentRef
+	stages map[int][]cge.StageRef
+	games  map[[2]int][]cge.GameGroup
+	fail   string
+	asked  []string
+	since  time.Time
+}
+
+func (f *fakeCGE) ask(what string) error {
+	f.asked = append(f.asked, what)
+	if what == f.fail {
+		return errors.New("CGE is down")
+	}
+	return nil
+}
+
+func (f *fakeCGE) Tournaments(_ context.Context, since time.Time) ([]cge.TournamentRef, error) {
+	f.since = since
+	return f.list, f.ask("list")
+}
+
+func (f *fakeCGE) Tournament(_ context.Context, id int) (cge.Tournament, error) {
+	return cge.Tournament{TournamentRef: cge.TournamentRef{ID: id}}, f.ask("detail")
+}
+
+func (f *fakeCGE) Stages(_ context.Context, id int) ([]cge.StageRef, error) {
+	return f.stages[id], f.ask("stages")
+}
+
+func (f *fakeCGE) Stage(_ context.Context, _, number int) (cge.Stage, error) {
+	return cge.Stage{StageRef: cge.StageRef{Number: number}}, f.ask("stage")
+}
+
+func (f *fakeCGE) StageGames(_ context.Context, id, number int) ([]cge.GameGroup, error) {
+	return f.games[[2]int{id, number}], f.ask("games")
+}
+
+func (f *fakeCGE) Requests() int { return len(f.asked) }
+
+func at(day int) *time.Time {
+	t := time.Date(2031, 3, day, 12, 0, 0, 0, time.UTC)
+	return &t
+}
+
+func TestFetchCGEReadsTheStagesThatCouldHaveChanged(t *testing.T) {
+	stages := []cge.StageRef{
+		{Number: 1, State: "finished", FinishedAt: at(1)},
+		{Number: 2, State: "finished", FinishedAt: at(10)},
+		{Number: 3, State: "running"},
+		{Number: 4, State: "planned"},
+	}
+	tests := []struct {
+		name        string
+		since       time.Time
+		wantStages  []int
+		wantLeftOut int
+	}{
+		{"since a day between two stages' finishes: the earlier one is left out", *at(5), []int{2, 3, 4}, 1},
+		{"since the moment a stage finished: it is read", *at(10), []int{2, 3, 4}, 1},
+		{"since no time: every stage", time.Time{}, []int{1, 2, 3, 4}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := &fakeCGE{list: []cge.TournamentRef{{ID: 42}}, stages: map[int][]cge.StageRef{42: stages}}
+			got, err := fetchTournaments(context.Background(), src, tt.since)
+			if err != nil {
+				t.Fatalf("fetchTournaments: %v", err)
+			}
+			var read []int
+			for _, s := range got.Tournaments[0].Stages {
+				read = append(read, s.Number)
+			}
+			if !slices.Equal(read, tt.wantStages) || got.StagesLeftOut != tt.wantLeftOut {
+				t.Errorf("stages read = %v with %d left out, want %v with %d", read, got.StagesLeftOut, tt.wantStages, tt.wantLeftOut)
+			}
+			if !src.since.Equal(tt.since) {
+				t.Errorf("the list was asked for changes since %v, want %v", src.since, tt.since)
+			}
+		})
+	}
+}
+
+func TestFetchCGEAsksOnceForEachPart(t *testing.T) {
+	src := &fakeCGE{
+		list:   []cge.TournamentRef{{ID: 42}, {ID: 7}},
+		stages: map[int][]cge.StageRef{42: {{Number: 1, State: "running"}}, 7: {{Number: 1, State: "running"}, {Number: 2, State: "planned"}}},
+	}
+	got, err := fetchTournaments(context.Background(), src, time.Time{})
+	if err != nil {
+		t.Fatalf("fetchTournaments: %v", err)
+	}
+	want := []string{"list", "detail", "stages", "stage", "games", "detail", "stages", "stage", "games", "stage", "games"}
+	if !slices.Equal(src.asked, want) || got.Requests != len(want) {
+		t.Errorf("asked %v (%d requests counted), want %v", src.asked, got.Requests, want)
+	}
+}
+
+func TestFetchCGEStopsAtTheFirstFailure(t *testing.T) {
+	for _, part := range []string{"list", "detail", "stages", "stage", "games"} {
+		t.Run(part, func(t *testing.T) {
+			src := &fakeCGE{list: []cge.TournamentRef{{ID: 42}}, stages: map[int][]cge.StageRef{42: {{Number: 1}}}, fail: part}
+			if _, err := fetchTournaments(context.Background(), src, time.Time{}); err == nil {
+				t.Errorf("fetchTournaments with CGE failing on the %s = no error", part)
+			}
+			if last := src.asked[len(src.asked)-1]; last != part {
+				t.Errorf("after the %s failed, %s was still asked for", part, last)
+			}
+		})
+	}
+}
+
+func TestTallyCGECountsGamesPlayersAndCodes(t *testing.T) {
+	standing, score := 1, 187
+	player := func(id, login string) *cge.Player { return &cge.Player{ID: id, Login: login} }
+	fetched := cgeFetched{Tournaments: []cgeTournament{
+		{Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: 42}, Organiser: player("id-organiser", "Organiser")}, Stages: []cgeStage{{
+			Stage: cge.Stage{Groups: []cge.Group{
+				{Type: "regular", Standings: []cge.Standing{{Player: cge.Player{ID: "id-player", Login: "Player"}}}},
+				{Type: "bye", Players: []cge.Player{{ID: "id-resting", Login: "Resting"}}}}},
+			Games: []cge.GameGroup{{Name: "Group A", Games: []cge.Game{
+				{State: "finished", ShareCode: "KALOBE", Players: []cge.Seat{
+					{Seat: 1, Player: player("id-player", "Player"), Standing: &standing, Score: &score},
+					{Seat: 2, Player: player("id-other", "Other")}, {Seat: 3}}},
+				{State: "finished", Players: []cge.Seat{{Seat: 1, Player: player("id-gone", "")}, {Seat: 2, Player: player("id-other", "Other")}}},
+				{State: "prepared", Players: []cge.Seat{{Seat: 1, Player: player("id-gone", "")}, {Seat: 2, Player: player("id-third", "Third")}}},
+			}}},
+		}}},
+		{Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: 7}}},
+	}}
+	got := tallyCGE(fetched)
+	if want := []int{7, 42}; !slices.Equal(got.Tournaments, want) {
+		t.Errorf("tournaments = %v, want %v", got.Tournaments, want)
+	}
+	if got.Stages != 1 || got.Games != 3 || got.States["finished"] != 2 || got.States["prepared"] != 1 {
+		t.Errorf("stages %d, games %d by state %v; want 1 stage and 3 games, 2 finished and 1 prepared", got.Stages, got.Games, got.States)
+	}
+	if got.Finished != 2 || !slices.Equal(got.Codes, []string{"KALOBE"}) {
+		t.Errorf("finished %d with codes %v, want 2 finished and the one code KALOBE", got.Finished, got.Codes)
+	}
+	if got.Players != 5 || got.Deleted != 1 {
+		t.Errorf("players %d, %d of them deleted; want 5 ids of seats, standings and byes (no organiser), 1 without a login", got.Players, got.Deleted)
+	}
+	if want := []string{"Other", "Player", "Resting", "Third"}; !slices.Equal(got.Logins, want) {
+		t.Errorf("logins = %v, want %v: each player's once, none for the deleted account", got.Logins, want)
+	}
+	if got.SeatsWithoutPlayer != 1 {
+		t.Errorf("seats without a player = %d, want 1", got.SeatsWithoutPlayer)
+	}
+}
+
+func TestTheCGESummaryNamesPlayersOnlyWhenAsked(t *testing.T) {
+	tally := cgeTally{Tournaments: []int{42}, Stages: 1, Games: 2, Finished: 1, States: map[string]int{"finished": 1, "running": 1},
+		Logins: []string{"Player", "Stranger"}, Codes: []string{"KALOBE"}}
+	gaps := store.CGEAPIGaps{NewTournaments: []int{42}, NoAccount: []string{"Stranger"}, NewCodes: []string{"KALOBE"}}
+	fetched := cgeFetched{Since: *at(5), Requests: 5, Took: 4 * time.Second}
+	tests := []struct {
+		name  string
+		names bool
+		want  bool
+	}{
+		{"by default", false, false},
+		{"with -names", true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			writeCGESummary(&out, fetched, tally, gaps, tt.names)
+			if got := strings.Contains(out.String(), "Stranger"); got != tt.want {
+				t.Errorf("the summary names the unmatched login = %v, want %v:\n%s", got, tt.want, out.String())
+			}
+			if !strings.Contains(out.String(), "5 requests") {
+				t.Errorf("the summary lacks the requests used:\n%s", out.String())
+			}
+		})
+	}
+}
+
+func TestParseSince(t *testing.T) {
+	tests := []struct {
+		name, in string
+		want     time.Time
+		wantErr  bool
+	}{
+		{"nothing: every tournament", "", time.Time{}, false},
+		{"a day", "2031-03-05", time.Date(2031, 3, 5, 0, 0, 0, 0, time.UTC), false},
+		{"a time with a zone", "2031-03-05T12:00:00+01:00", time.Date(2031, 3, 5, 11, 0, 0, 0, time.UTC), false},
+		{"a time with no zone", "2031-03-05T12:00:00", time.Time{}, true},
+		{"words", "yesterday", time.Time{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseSince(tt.in)
+			if !got.Equal(tt.want) || (err != nil) != tt.wantErr {
+				t.Errorf("parseSince(%q) = %v, %v; want %v, error %v", tt.in, got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}

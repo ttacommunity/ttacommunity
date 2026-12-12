@@ -98,6 +98,19 @@ var commands = []command{
 		}
 		return loadCGEExtract(os.Stdout, fs.Arg(0), *pairs, *apply, *asJSON)
 	}},
+	{"cge-api", "[-since <day or time>] [-names]", "read the tournaments shared with our application from CGE's API, those changed since the day or time (all without it), and sum up what a load would meet: tournaments, stages, games, the players and games we do not hold, and the requests it took. It writes nothing; needs CGE_CLIENT_ID and CGE_CLIENT_SECRET, and applies no migration", func(fs *flag.FlagSet, args []string) error {
+		since := fs.String("since", "", "a day (2026-11-03) or a time with its zone (2026-11-03T18:00:00Z)")
+		names := fs.Bool("names", false, "list the tournaments and players' logins the database lacks, not only count them")
+		if err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		from, err := parseSince(*since)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return errUsage
+		}
+		return runCGEAPI(os.Stdout, from, *names, time.Now)
+	}},
 	{"challenges", "<JSON file>", "replace the challenges with the JSON list (web/site/src/data/challenges.json)", func(fs *flag.FlagSet, args []string) error {
 		if err := parse(fs, args, 1); err != nil {
 			return err
