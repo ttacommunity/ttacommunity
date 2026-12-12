@@ -15,9 +15,10 @@ ALTER TABLE accounts
 -- 'linked' (now, or to that member before, a link CGE proves from then on), 'other-member' (the account is
 -- another member's), 'name-linked' (the member is another account's), 'unlinked' (an admin unlinked the
 -- account, and the player did not ask), or 'none' (no session, or no CGE login). asked is whether the player
--- connected the CGE account just now.
+-- connected the CGE account just now; was the login this CGE account signed in with last time, or empty. A member
+-- CGE proved, still named by that last login, takes a changed login as its name unless another member holds it.
 -- +goose StatementBegin
-CREATE FUNCTION link_own_by_cge(session bytea, asked boolean, at timestamptz) RETURNS text
+CREATE FUNCTION link_own_by_cge(session bytea, asked boolean, was text, at timestamptz) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO public, pg_temp
     AS $$
@@ -27,16 +28,29 @@ DECLARE
     auto boolean;
     cge_login text;
     mem bigint;
+    renamed boolean;
 BEGIN
-    SELECT a.account_id, a.member_id, a.auto_link, c.username INTO acc, held, auto, cge_login
+    SELECT a.account_id, a.member_id, a.auto_link, c.username,
+           a.linked_how = 'cge' AND was <> '' AND lower(m.tta_name) = lower(was) AND lower(was) <> lower(c.username)
+    INTO acc, held, auto, cge_login, renamed
     FROM player_sessions s JOIN logins l USING (login_id) JOIN accounts a USING (account_id)
     JOIN logins c ON c.account_id = a.account_id AND c.provider = 'cge'
+    LEFT JOIN members m ON m.member_id = a.member_id
     WHERE s.token_hash = session AND s.expires_at > at
     FOR UPDATE OF a;
     IF NOT FOUND THEN
         RETURN 'none';
     END IF;
     mem := named_member(cge_login);
+    IF renamed AND mem IS NULL THEN
+        UPDATE members SET tta_name = cge_login WHERE member_id = held;
+        INSERT INTO admin_audit (at, discord_id, action, target, detail)
+        VALUES (at, '', 'member.rename.cge', held::text, jsonb_build_object('account', acc));
+        RETURN 'linked';
+    ELSIF renamed THEN
+        INSERT INTO admin_audit (at, discord_id, action, target, detail)
+        VALUES (at, '', 'member.rename.cge.refused', held::text, jsonb_build_object('account', acc, 'holder', mem));
+    END IF;
     IF held IS DISTINCT FROM mem AND held IS NOT NULL THEN
         RETURN 'other-member';
     END IF;
@@ -71,8 +85,8 @@ END
 $$;
 -- +goose StatementEnd
 
-REVOKE ALL ON FUNCTION link_own_by_cge(bytea, boolean, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION link_own_by_cge(bytea, boolean, timestamptz) TO ratings_player;
+REVOKE ALL ON FUNCTION link_own_by_cge(bytea, boolean, text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION link_own_by_cge(bytea, boolean, text, timestamptz) TO ratings_player;
 
 -- delete_own_account deletes the account of a session, with its ways in, sessions and emailed links, and clears
 -- its member's Discord name, email, country and zone. It answers whether there was such a session.
@@ -134,7 +148,7 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
-DROP FUNCTION link_own_by_cge(bytea, boolean, timestamptz);
+DROP FUNCTION link_own_by_cge(bytea, boolean, text, timestamptz);
 UPDATE accounts SET linked_how = 'approved' WHERE linked_how = 'cge';
 DELETE FROM logins WHERE provider = 'cge';
 DELETE FROM accounts a WHERE NOT EXISTS (SELECT FROM logins l WHERE l.account_id = a.account_id);

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // cgeID is an invented CGE account whose login is login, with an id made from the login in lower case.
@@ -133,6 +135,59 @@ func TestConnectingACGEAccountProvesALinkMadeAnotherWay(t *testing.T) {
 				t.Errorf("accounts = %+v, want the link to Ann now by cge", rows)
 			}
 		})
+	}
+}
+
+func TestALoginRenamedAtCGERenamesItsMember(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// taken is whether another member holds the new login; moved whether an admin linked the account to Bob since.
+		taken, moved bool
+		want         string
+	}{
+		{"to a login no member holds: the member takes it", false, false, "Zed"},
+		{"to a login another member holds: the member keeps its name", true, false, "Ann"},
+		{"on an account linked to another member since: that member keeps its name", false, true, "Bob"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, _, p, b := playersFixture(t)
+			first := signedIn(t, p, cgeID(b.n("Ann")), b.n("token"))
+			if tt.taken {
+				addMembers(t, pool, member{Name: b.n("Zed")})
+			}
+			if tt.moved {
+				addMembers(t, pool, member{Name: b.n("Bob")})
+				exec(t, pool, "linking the account to Bob as an admin does",
+					"UPDATE accounts SET member_id = (SELECT member_id FROM members WHERE tta_name = $2), linked_how = 'approved' WHERE account_id = $1",
+					first.ID, b.n("Bob"))
+			}
+			renamed := cgeIDFrom(strings.ToLower(b.n("Ann")), b.n("Zed"))
+			if again := signedIn(t, p, renamed, b.n("later")); again.Member == nil || again.Member.Name != b.n(tt.want) {
+				t.Errorf("the member after CGE's rename = %+v, want %s", again.Member, tt.want)
+			}
+		})
+	}
+}
+
+func TestALoadKeepsTheNameCGEGaveAtSignIn(t *testing.T) {
+	pool := alone(t) // links every member
+	_, _, p, b := playersFixture(t)
+	ctx := context.Background()
+	ensurePlayers(t, pool, b.n("Ann"))
+	addAccounts(t, pool, cgeAccount{CGEUser: int64(b.num(1)), Player: b.n("Ann")})
+	signedIn(t, p, cgeID(b.n("Ann")), b.n("token"))
+	signedIn(t, p, cgeIDFrom(strings.ToLower(b.n("Ann")), b.n("Zed")), b.n("later"))
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, err := linkMembers(ctx, tx)
+		return err
+	}); err != nil {
+		t.Fatalf("linkMembers: %v", err)
+	}
+	got, err := p.Session(ctx, tokenHash(b.n("later")), signInAt)
+	if err != nil || got.Member == nil || got.Member.Name != b.n("Zed") {
+		t.Errorf("the member after a load whose data still says Ann = %+v, %v; want Zed", got.Member, err)
 	}
 }
 
