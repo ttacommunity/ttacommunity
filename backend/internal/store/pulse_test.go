@@ -134,8 +134,8 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	st1, st2 := 1, 2
 	r1, r2 := "finished", "finished"
 	if err := mockCGE.FinishGame(code, []cge.ManagedGamePlayer{
-		{Seat: 1, Player: "PulseAlpha", Result: &r1, Standing: &st1, Score: &s1},
-		{Seat: 2, Player: "PulseBeta", Result: &r2, Standing: &st2, Score: &s2},
+		{Seat: 1, Player: cge.Player{Login: "PulseAlpha"}, Result: &r1, Standing: &st1, Score: &s1},
+		{Seat: 2, Player: cge.Player{Login: "PulseBeta"}, Result: &r2, Standing: &st2, Score: &s2},
 	}); err != nil {
 		t.Fatalf("FinishGame: %v", err)
 	}

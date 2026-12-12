@@ -59,7 +59,7 @@ type CreateGameRequest struct {
 // ManagedGamePlayer is one seated participant in a CGE managed game response.
 type ManagedGamePlayer struct {
 	Seat     int     `json:"seat"`
-	Player   string  `json:"player"`
+	Player   Player  `json:"player"`
 	Result   *string `json:"result"`
 	Standing *int    `json:"standing"`
 	Score    *int    `json:"score"`
