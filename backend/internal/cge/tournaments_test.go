@@ -106,7 +106,8 @@ func TestTournamentsWithNoTimeAsksForAll(t *testing.T) {
 func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 	answers := map[string]string{
 		"/api/v1/tournaments/42": `{"id": 42, "name": "Winter Cup", "state": "running", "changed_at": "2026-11-03T18:22:05Z",
-			"format": "stages", "stages_total": 3, "current_stage": 2, "organiser": "Organiser", "moderators": ["Mod"],
+			"format": "stages", "stages_total": 3, "current_stage": 2, "organiser": {"id": "8b1e4d7a02c95f36e0a7d4c1b9f2e508", "login": "Organiser"},
+			"moderators": [{"id": "c4a91f0e6d2b78a35e1f09c7d4b6a281", "login": "Mod"}],
 			"created_at": "2026-10-01T10:00:00Z", "started_at": "2026-10-05T18:00:00Z", "finished_at": null, "winner": null}`,
 		"/api/v1/tournaments/42/stages": `{"data": [
 			{"number": 1, "state": "finished", "started_at": "2026-10-05T18:00:00Z", "finished_at": "2026-10-20T21:00:00Z"},
@@ -114,14 +115,15 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 		"/api/v1/tournaments/42/stages/2": `{"number": 2, "state": "running", "started_at": "2026-10-21T18:00:00Z", "finished_at": null,
 			"groups": [
 				{"name": "Group A", "type": "regular", "state": "running", "games_finished": 5, "games_total": 6,
-				 "standings": [{"position": 1, "player": "Player", "points": 12, "games_played": 2, "games_timed_out": 0}]},
-				{"name": "Bye Players Group", "type": "bye", "players": ["Other"]}]}`,
+				 "standings": [{"position": 1, "player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "points": 12, "games_played": 2, "games_timed_out": 0}]},
+				{"name": "Bye Players Group", "type": "bye", "players": [{"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "login": "Other"}]}]}`,
 		"/api/v1/tournaments/42/stages/2/games": `{"groups": [{"name": "Group A", "games": [
-			{"state": "finished", "finished_at": "2026-10-29T20:11:00Z", "share_code": "KALOBE", "players": [
-				{"seat": 1, "player": "Player", "result": "finished", "standing": 1, "score": 187},
-				{"seat": 2, "player": null, "result": "timed_out", "standing": null, "score": null}]},
-			{"state": "prepared", "finished_at": null, "share_code": null, "players": [
-				{"seat": 1, "player": "Other", "result": null, "standing": null, "score": null}]}]}]}`,
+			{"name": "Group A - Game 1", "state": "finished", "finished_at": "2026-10-29T20:11:00Z", "share_code": "KALOBE", "players": [
+				{"seat": 1, "player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "result": "finished", "standing": 1, "score": 187},
+				{"seat": 2, "player": {"id": "5d0c8e2a9f71b46c03e8d5a1b7f4c962", "login": null}, "result": "timed_out", "standing": null, "score": null},
+				{"seat": 3, "player": null, "result": "timed_out", "standing": null, "score": null}]},
+			{"name": "Group A - Game 2", "state": "prepared", "finished_at": null, "share_code": null, "players": [
+				{"seat": 1, "player": {"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "login": "Other"}, "result": null, "standing": null, "score": null}]}]}]}`,
 	}
 	s := shared(t, func(_ int, w http.ResponseWriter, r *http.Request) {
 		body, ok := answers[r.URL.RequestURI()]
@@ -137,9 +139,13 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Tournament: %v", err)
 	}
-	if tournament.Name != "Winter Cup" || tournament.Organiser != "Organiser" || tournament.FinishedAt != nil ||
+	organiser := cge.Player{ID: "8b1e4d7a02c95f36e0a7d4c1b9f2e508", Login: "Organiser"}
+	if tournament.Name != "Winter Cup" || tournament.Organiser == nil || *tournament.Organiser != organiser || tournament.FinishedAt != nil ||
 		tournament.StartedAt == nil || !tournament.StartedAt.Equal(time.Date(2026, 10, 5, 18, 0, 0, 0, time.UTC)) {
 		t.Errorf("Tournament = %+v, want Winter Cup by Organiser, started 2026-10-05 18:00 and not finished", tournament)
+	}
+	if mod := (cge.Player{ID: "c4a91f0e6d2b78a35e1f09c7d4b6a281", Login: "Mod"}); !slices.Equal(tournament.Moderators, []cge.Player{mod}) || tournament.Winner != nil {
+		t.Errorf("Tournament's moderators = %+v and winner = %+v, want Mod alone and no winner", tournament.Moderators, tournament.Winner)
 	}
 
 	stages, err := a.Stages(ctx, 42)
@@ -154,8 +160,9 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stage: %v", err)
 	}
-	if len(stage.Groups) != 2 || stage.Groups[0].Standings[0].Player != "Player" || stage.Groups[0].Standings[0].Points != 12 ||
-		stage.Groups[1].Type != "bye" || !slices.Equal(stage.Groups[1].Players, []string{"Other"}) {
+	player, other := cge.Player{ID: "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", Login: "Player"}, cge.Player{ID: "e27b5c90a14f6d38b2c0e9a7f15d4c63", Login: "Other"}
+	if len(stage.Groups) != 2 || stage.Groups[0].Standings[0].Player != player || stage.Groups[0].Standings[0].Points != 12 ||
+		stage.Groups[1].Type != "bye" || !slices.Equal(stage.Groups[1].Players, []cge.Player{other}) {
 		t.Errorf("Stage's groups = %+v, want Group A led by Player on 12 points and a bye group of Other", stage.Groups)
 	}
 
@@ -167,12 +174,17 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 		t.Fatalf("StageGames = %+v, want Group A's two games", groups)
 	}
 	played, prepared := groups[0].Games[0], groups[0].Games[1]
-	if played.ShareCode != "KALOBE" || played.FinishedAt == nil || played.Players[0].Player != "Player" ||
+	if played.Name != "Group A - Game 1" || played.ShareCode != "KALOBE" || played.FinishedAt == nil ||
+		played.Players[0].Player == nil || *played.Players[0].Player != player ||
 		played.Players[0].Standing == nil || *played.Players[0].Standing != 1 || *played.Players[0].Score != 187 {
-		t.Errorf("the played game = %+v, want KALOBE won by Player on 187", played)
+		t.Errorf("the played game = %+v, want Group A - Game 1, KALOBE, won by Player on 187", played)
 	}
-	if removed := played.Players[1]; removed.Player != "" || removed.Result != "timed_out" || removed.Standing != nil || removed.Score != nil {
-		t.Errorf("the removed player's seat = %+v, want no player, timed out, no standing or score", removed)
+	deleted := cge.Player{ID: "5d0c8e2a9f71b46c03e8d5a1b7f4c962"}
+	if seat := played.Players[1]; seat.Player == nil || *seat.Player != deleted || seat.Result != "timed_out" || seat.Standing != nil || seat.Score != nil {
+		t.Errorf("the deleted account's seat = %+v, want its id with no login, timed out, no standing or score", seat)
+	}
+	if seat := played.Players[2]; seat.Player != nil {
+		t.Errorf("the seat without an account = %+v, want no player", seat)
 	}
 	if prepared.State != "prepared" || prepared.ShareCode != "" || prepared.FinishedAt != nil || prepared.Players[0].Result != "" {
 		t.Errorf("the prepared game = %+v, want no code, finish or result", prepared)

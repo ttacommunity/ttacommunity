@@ -128,14 +128,18 @@ func TestFetchCGEStopsAtTheFirstFailure(t *testing.T) {
 
 func TestTallyCGECountsGamesPlayersAndCodes(t *testing.T) {
 	standing, score := 1, 187
+	player := func(id, login string) *cge.Player { return &cge.Player{ID: id, Login: login} }
 	fetched := cgeFetched{Tournaments: []cgeTournament{
-		{Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: 42}, Organiser: "Organiser"}, Stages: []cgeStage{{
-			Stage: cge.Stage{Groups: []cge.Group{{Type: "bye", Players: []string{"Resting"}}}},
+		{Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: 42}, Organiser: player("id-organiser", "Organiser")}, Stages: []cgeStage{{
+			Stage: cge.Stage{Groups: []cge.Group{
+				{Type: "regular", Standings: []cge.Standing{{Player: cge.Player{ID: "id-player", Login: "Player"}}}},
+				{Type: "bye", Players: []cge.Player{{ID: "id-resting", Login: "Resting"}}}}},
 			Games: []cge.GameGroup{{Name: "Group A", Games: []cge.Game{
 				{State: "finished", ShareCode: "KALOBE", Players: []cge.Seat{
-					{Seat: 1, Player: "Player", Standing: &standing, Score: &score}, {Seat: 2, Player: "Other"}, {Seat: 3}}},
-				{State: "finished", Players: []cge.Seat{{Seat: 1, Player: "player"}, {Seat: 2, Player: "Other"}}},
-				{State: "prepared", Players: []cge.Seat{{Seat: 1, Player: "Player"}, {Seat: 2, Player: "Third"}}},
+					{Seat: 1, Player: player("id-player", "Player"), Standing: &standing, Score: &score},
+					{Seat: 2, Player: player("id-other", "Other")}, {Seat: 3}}},
+				{State: "finished", Players: []cge.Seat{{Seat: 1, Player: player("id-gone", "")}, {Seat: 2, Player: player("id-other", "Other")}}},
+				{State: "prepared", Players: []cge.Seat{{Seat: 1, Player: player("id-gone", "")}, {Seat: 2, Player: player("id-third", "Third")}}},
 			}}},
 		}}},
 		{Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: 7}}},
@@ -150,8 +154,11 @@ func TestTallyCGECountsGamesPlayersAndCodes(t *testing.T) {
 	if got.Finished != 2 || !slices.Equal(got.Codes, []string{"KALOBE"}) {
 		t.Errorf("finished %d with codes %v, want 2 finished and the one code KALOBE", got.Finished, got.Codes)
 	}
+	if got.Players != 5 || got.Deleted != 1 {
+		t.Errorf("players %d, %d of them deleted; want 5 ids of seats, standings and byes (no organiser), 1 without a login", got.Players, got.Deleted)
+	}
 	if want := []string{"Other", "Player", "Resting", "Third"}; !slices.Equal(got.Logins, want) {
-		t.Errorf("logins = %v, want %v: each once in the case first seen, seats and byes, no organiser", got.Logins, want)
+		t.Errorf("logins = %v, want %v: each player's once, none for the deleted account", got.Logins, want)
 	}
 	if got.SeatsWithoutPlayer != 1 {
 		t.Errorf("seats without a player = %d, want 1", got.SeatsWithoutPlayer)

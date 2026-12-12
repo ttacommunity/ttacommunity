@@ -92,25 +92,24 @@ func fetchTournaments(ctx context.Context, src cgeSource, since time.Time) (cgeF
 }
 
 // cgeTally counts what a sync read: its tournaments' ids, stages and games (by state, and those finished), the
-// share codes of its games, the players' logins (each once, sorted) and the seats of removed players.
+// share codes of its games, its players by CGE's id and how many of them are deleted accounts, the logins of the
+// rest (sorted) and the seats without any account.
 type cgeTally struct {
 	Tournaments        []int
 	Stages, Games      int
 	Finished           int
 	States             map[string]int
 	Codes, Logins      []string
+	Players, Deleted   int
 	SeatsWithoutPlayer int
 }
 
-// tallyCGE counts what f holds. A login met in two cases counts once, as first met; organisers and moderators
-// are not players.
+// tallyCGE counts what f holds. A player is counted once, by CGE's id; organisers and moderators are not players.
 func tallyCGE(f cgeFetched) cgeTally {
 	tally := cgeTally{States: map[string]int{}}
 	logins := map[string]string{}
-	meet := func(login string) {
-		if _, met := logins[strings.ToLower(login)]; !met && login != "" {
-			logins[strings.ToLower(login)] = login
-		}
+	meet := func(p cge.Player) {
+		logins[p.ID] = p.Login
 	}
 	for _, t := range f.Tournaments {
 		tally.Tournaments = append(tally.Tournaments, t.ID)
@@ -135,10 +134,11 @@ func tallyCGE(f cgeFetched) cgeTally {
 						tally.Codes = append(tally.Codes, g.ShareCode)
 					}
 					for _, seat := range g.Players {
-						if seat.Player == "" {
+						if seat.Player == nil {
 							tally.SeatsWithoutPlayer++
+							continue
 						}
-						meet(seat.Player)
+						meet(*seat.Player)
 					}
 				}
 			}
@@ -146,7 +146,15 @@ func tallyCGE(f cgeFetched) cgeTally {
 	}
 	slices.Sort(tally.Tournaments)
 	slices.Sort(tally.Codes)
-	tally.Logins = slices.Sorted(maps.Values(logins))
+	tally.Players = len(logins)
+	for _, login := range logins {
+		if login == "" {
+			tally.Deleted++
+			continue
+		}
+		tally.Logins = append(tally.Logins, login)
+	}
+	slices.Sort(tally.Logins)
 	return tally
 }
 
@@ -169,8 +177,10 @@ func writeCGESummary(w io.Writer, f cgeFetched, tally cgeTally, gaps store.CGEAP
 	fmt.Fprintf(w, "  games        %d: %s\n", tally.Games, cmp.Or(strings.Join(states, ", "), "none"))
 	fmt.Fprintf(w, "  share codes  %d games carry one (%d games finished): %d are of no game of ours\n",
 		len(tally.Codes), tally.Finished, len(gaps.NewCodes))
-	fmt.Fprintf(w, "  players      %d logins: %d match no account, %d match several; %d seats have no player\n",
-		len(tally.Logins), len(gaps.NoAccount), len(gaps.SeveralAccounts), tally.SeatsWithoutPlayer)
+	fmt.Fprintf(w, "  players      %d by CGE's id, %d of them deleted accounts; %d seats have no account\n",
+		tally.Players, tally.Deleted, tally.SeatsWithoutPlayer)
+	fmt.Fprintf(w, "  logins       %d: %d match no account of ours, %d match several\n",
+		len(tally.Logins), len(gaps.NoAccount), len(gaps.SeveralAccounts))
 	if !names {
 		return
 	}
