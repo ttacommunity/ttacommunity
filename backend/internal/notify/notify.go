@@ -38,7 +38,7 @@ type RefusedError struct{ Status int }
 func (e *RefusedError) Error() string { return fmt.Sprintf("Discord answered %d", e.Status) }
 
 // signInNames are how the message names each way an account signs in.
-var signInNames = map[string]string{"discord": "Discord", "email": "email", "microsoft": "Microsoft", "google": "Google"}
+var signInNames = map[string]string{"discord": "Discord", "email": "email", "microsoft": "Microsoft", "google": "Google", "cge": "CGE"}
 
 // list joins items as a sentence does: "a", "a and b", "a, b and c".
 func list(items []string) string {
@@ -79,6 +79,8 @@ func parts(n store.Notification, admin string) (string, string) {
 			linked = fmt.Sprintf("was linked automatically to **%s**", esc(n.Name))
 		case "approved":
 			linked = fmt.Sprintf("was linked by an admin to **%s**", esc(n.Name))
+		case "cge":
+			linked = fmt.Sprintf("was linked by their CGE account to **%s**", esc(n.Name))
 		}
 		return "New player", fmt.Sprintf("someone signed in with %s for the first time and %s. <%s/#members>", list(ways), linked, admin)
 	case "link_request":

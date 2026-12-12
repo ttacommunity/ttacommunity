@@ -694,6 +694,7 @@ func (e ImageBucket) Valid() bool {
 // Defines values for LinkedHow.
 const (
 	LinkedHowApproved LinkedHow = "approved"
+	LinkedHowCge      LinkedHow = "cge"
 	LinkedHowMatch    LinkedHow = "match"
 )
 
@@ -701,6 +702,8 @@ const (
 func (e LinkedHow) Valid() bool {
 	switch e {
 	case LinkedHowApproved:
+		return true
+	case LinkedHowCge:
 		return true
 	case LinkedHowMatch:
 		return true
@@ -711,6 +714,7 @@ func (e LinkedHow) Valid() bool {
 
 // Defines values for LoginProvider.
 const (
+	LoginProviderCge       LoginProvider = "cge"
 	LoginProviderDiscord   LoginProvider = "discord"
 	LoginProviderEmail     LoginProvider = "email"
 	LoginProviderGoogle    LoginProvider = "google"
@@ -720,6 +724,8 @@ const (
 // Valid indicates whether the value is a known member of the LoginProvider enum.
 func (e LoginProvider) Valid() bool {
 	switch e {
+	case LoginProviderCge:
+		return true
 	case LoginProviderDiscord:
 		return true
 	case LoginProviderEmail:
@@ -1649,7 +1655,7 @@ type AdminAccountLogin struct {
 	Provider   LoginProvider `json:"provider"`
 	SignedInAt time.Time     `json:"signed_in_at"`
 
-	// Username The Discord username, the email address, or the Microsoft or Google account's name
+	// Username The Discord username, the email address, the Microsoft or Google account's name, or the CGE login
 	Username string `json:"username"`
 }
 
@@ -4508,7 +4514,7 @@ type LinkRequestAsk struct {
 	Name string `json:"name"`
 }
 
-// LinkedHow How an account was linked to its member
+// LinkedHow How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
 type LinkedHow string
 
 // LoginProvider Where a player signs in
@@ -4536,6 +4542,9 @@ type MatrixCell struct {
 // role in admin (null if none)
 type Me struct {
 	AdminRole *Role `json:"admin_role"`
+
+	// CgeReady Whether a CGE account can be connected here; false where CGE is not set up
+	CgeReady bool `json:"cge_ready"`
 
 	// Country Their country as a two-letter ISO code, or null; the member's once linked, until then the one they gave
 	Country *string `json:"country"`
@@ -4837,7 +4846,7 @@ type MyDataLogin struct {
 	// Email The address Microsoft or Google vouched for; empty when none
 	Email string `json:"email"`
 
-	// Id Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, or the email address
+	// Id Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or CGE's id for the player with this site
 	Id string `json:"id"`
 
 	// Provider Where a player signs in
@@ -4865,11 +4874,8 @@ type MyDataMember struct {
 	// DiscordName The Discord name recorded, by an admin or from a sign-in; empty when none
 	DiscordName string `json:"discord_name"`
 
-	// Email The email recorded, by an admin or from a sign-in; empty when none
+	// Email The email recorded, by an admin or from a sign-in; empty when none. Deleting the account clears it, with the Discord name, country and zone; the rest stays
 	Email string `json:"email"`
-
-	// EmailCleared Whether deleting the account clears the email, as it does one of the account's ways in gave; the Discord name, country and zone are always cleared, the rest always stays
-	EmailCleared bool `json:"email_cleared"`
 
 	// Name The TTA username
 	Name string `json:"name"`
@@ -4948,7 +4954,7 @@ type MyLogin struct {
 	// Provider Where a player signs in
 	Provider LoginProvider `json:"provider"`
 
-	// Username The Discord username, the email address, or the Microsoft or Google account's name ("Microsoft account" or "Google account" when it has none)
+	// Username The Discord username, the email address, the Microsoft or Google account's name, or the CGE login ("Microsoft account" or "Google account" when it has none)
 	Username string `json:"username"`
 }
 
@@ -6952,6 +6958,22 @@ type GetAdminRunChangesParams struct {
 	Against *int64 `form:"against,omitempty" json:"against,omitempty"`
 }
 
+// StartCGESignInParams defines parameters for StartCGESignIn.
+type StartCGESignInParams struct {
+	// Add Connect the CGE account to the signed-in player's account, rather than sign in
+	Add *bool `form:"add,omitempty" json:"add,omitempty"`
+
+	// Return The site path, with any query, to come back to, such as /ratings/player/?name=ann; anything else comes back to /account/
+	Return *string `form:"return,omitempty" json:"return,omitempty"`
+}
+
+// FinishCGESignInParams defines parameters for FinishCGESignIn.
+type FinishCGESignInParams struct {
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
 // StartDiscordSignInParams defines parameters for StartDiscordSignIn.
 type StartDiscordSignInParams struct {
 	// Add Add Discord to the signed-in player's account, rather than sign in
@@ -7950,6 +7972,12 @@ type ServerInterface interface {
 	// GetAssets The images in the assets bucket, newest first
 	// (GET /v1/assets)
 	GetAssets(w http.ResponseWriter, r *http.Request)
+	// StartCGESignIn Start connecting a CGE account
+	// (GET /v1/auth/cge)
+	StartCGESignIn(w http.ResponseWriter, r *http.Request, params StartCGESignInParams)
+	// FinishCGESignIn Where CGE Account sends the player back
+	// (GET /v1/auth/cge/callback)
+	FinishCGESignIn(w http.ResponseWriter, r *http.Request, params FinishCGESignInParams)
 	// StartDiscordSignIn Start signing in with Discord
 	// (GET /v1/auth/discord)
 	StartDiscordSignIn(w http.ResponseWriter, r *http.Request, params StartDiscordSignInParams)
@@ -12414,6 +12442,111 @@ func (siw *ServerInterfaceWrapper) GetAssets(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// StartCGESignIn operation middleware
+func (siw *ServerInterfaceWrapper) StartCGESignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartCGESignInParams
+
+	// ------------- Optional query parameter "add" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "add", r.URL.Query(), &params.Add, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "add"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "add", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "return" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "return", r.URL.Query(), &params.Return, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "return"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "return", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartCGESignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishCGESignIn operation middleware
+func (siw *ServerInterfaceWrapper) FinishCGESignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishCGESignInParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishCGESignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StartDiscordSignIn operation middleware
 func (siw *ServerInterfaceWrapper) StartDiscordSignIn(w http.ResponseWriter, r *http.Request) {
 
@@ -15924,6 +16057,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/microsoft/callback", wrapper.FinishMicrosoftSignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google", wrapper.StartGoogleSignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google/callback", wrapper.FinishGoogleSignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/cge", wrapper.StartCGESignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/cge/callback", wrapper.FinishCGESignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email", wrapper.SendEmailSignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/finish", wrapper.FinishEmailSignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/sign-out", wrapper.SignOut)
@@ -27516,6 +27651,84 @@ func (response GetAssets503JSONResponse) VisitGetAssetsResponse(w http.ResponseW
 	return err
 }
 
+type StartCGESignInRequestObject struct {
+	Params StartCGESignInParams
+}
+
+type StartCGESignInResponseObject interface {
+	VisitStartCGESignInResponse(w http.ResponseWriter) error
+}
+
+type StartCGESignIn302ResponseHeaders struct {
+	CacheControl string
+	Location     string
+}
+
+type StartCGESignIn302Response struct {
+	Headers StartCGESignIn302ResponseHeaders
+}
+
+func (response StartCGESignIn302Response) VisitStartCGESignInResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartCGESignIn503JSONResponse struct{ NotSetUpJSONResponse }
+
+func (response StartCGESignIn503JSONResponse) VisitStartCGESignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishCGESignInRequestObject struct {
+	Params FinishCGESignInParams
+}
+
+type FinishCGESignInResponseObject interface {
+	VisitFinishCGESignInResponse(w http.ResponseWriter) error
+}
+
+type FinishCGESignIn302ResponseHeaders struct {
+	CacheControl string
+	Location     string
+}
+
+type FinishCGESignIn302Response struct {
+	Headers FinishCGESignIn302ResponseHeaders
+}
+
+func (response FinishCGESignIn302Response) VisitFinishCGESignInResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishCGESignIn503JSONResponse struct{ NotSetUpJSONResponse }
+
+func (response FinishCGESignIn503JSONResponse) VisitFinishCGESignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartDiscordSignInRequestObject struct {
 	Params StartDiscordSignInParams
 }
@@ -32640,6 +32853,12 @@ type StrictServerInterface interface {
 	// GetAssets The images in the assets bucket, newest first
 	// (GET /v1/assets)
 	GetAssets(ctx context.Context, request GetAssetsRequestObject) (GetAssetsResponseObject, error)
+	// StartCGESignIn Start connecting a CGE account
+	// (GET /v1/auth/cge)
+	StartCGESignIn(ctx context.Context, request StartCGESignInRequestObject) (StartCGESignInResponseObject, error)
+	// FinishCGESignIn Where CGE Account sends the player back
+	// (GET /v1/auth/cge/callback)
+	FinishCGESignIn(ctx context.Context, request FinishCGESignInRequestObject) (FinishCGESignInResponseObject, error)
 	// StartDiscordSignIn Start signing in with Discord
 	// (GET /v1/auth/discord)
 	StartDiscordSignIn(ctx context.Context, request StartDiscordSignInRequestObject) (StartDiscordSignInResponseObject, error)
@@ -37174,6 +37393,58 @@ func (sh *strictHandler) GetAssets(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAssetsResponseObject); ok {
 		if err := validResponse.VisitGetAssetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartCGESignIn operation middleware
+func (sh *strictHandler) StartCGESignIn(w http.ResponseWriter, r *http.Request, params StartCGESignInParams) {
+	var request StartCGESignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartCGESignIn(ctx, request.(StartCGESignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartCGESignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartCGESignInResponseObject); ok {
+		if err := validResponse.VisitStartCGESignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishCGESignIn operation middleware
+func (sh *strictHandler) FinishCGESignIn(w http.ResponseWriter, r *http.Request, params FinishCGESignInParams) {
+	var request FinishCGESignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FinishCGESignIn(ctx, request.(FinishCGESignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishCGESignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishCGESignInResponseObject); ok {
+		if err := validResponse.VisitFinishCGESignInResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

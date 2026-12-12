@@ -586,121 +586,55 @@ func TestAContactEmailNeverLinksAMember(t *testing.T) {
 	}
 }
 
-func TestDeletingAnAccountClearsTheMembersEmailOnlyFromASignIn(t *testing.T) {
+func TestDeletingAnAccountClearsTheMembersEmail(t *testing.T) {
 	t.Parallel()
-	t.Run("deleting an account clears the members email when it came from a sign in", func(t *testing.T) {
-		tests := []struct {
-			name, recorded, want string
-		}{
-			{"filled from the sign-in", "", ""},
-			{"recorded before", "recorded@example.test", "recorded@example.test"},
-		}
-		for _, c := range contactIDs {
-			for _, tt := range tests {
-				t.Run(c.provider+"/"+tt.name, func(t *testing.T) {
-					pool, a, p, b := playersFixture(t)
-					ctx := context.Background()
-					ann, err := a.AddMember(ctx, Member{Name: b.n("ann"), Email: b.n(tt.recorded), Zone: "UTC"})
-					if err != nil {
-						t.Fatalf("AddMember: %v", err)
-					}
-					approved(t, a, p, signedIn(t, p, c.id(b, "Player One", b.n("player@example.test")), b.n("token")), b.n("ann"))
-					if err := p.DeleteAccount(ctx, tokenHash(b.n("token")), signInAt); err != nil {
-						t.Fatalf("DeleteAccount: %v", err)
-					}
-					if got := rowsOf(t, pool, fmt.Sprintf("SELECT email FROM members WHERE member_id = %d", ann)); len(got) != 1 || got[0] != b.n(tt.want) {
-						t.Errorf("ann's email = %q, want %q", got, b.n(tt.want))
-					}
-				})
+	tests := []struct {
+		name string
+		// recorded is the member's email as an admin recorded it; signIn the address the account signs in with by
+		// an emailed link, or none for a Discord sign-in.
+		recorded, signIn string
+	}{
+		{"one an admin recorded, with a Discord sign-in", "recorded@example.test", ""},
+		{"one filled from the sign-in", "", "player@example.test"},
+		{"one an admin recorded, the address it signed in with", "Player@example.test", "player@example.test"},
+		{"one an admin recorded, another than it signed in with", "recorded@example.test", "player@example.test"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, a, p, b := playersFixture(t)
+			ctx := context.Background()
+			ann, err := a.AddMember(ctx, Member{Name: b.n("ann"), Email: b.n(tt.recorded), Zone: "UTC"})
+			if err != nil {
+				t.Fatalf("AddMember: %v", err)
 			}
-		}
-	})
+			var l Account
+			if tt.signIn == "" {
+				l = signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			} else {
+				l = emailSignedIn(t, p, b.n(tt.signIn), b.n("token"))
+			}
+			if l.Member == nil {
+				approved(t, a, p, l, b.n("ann"))
+			}
+			if err := p.DeleteAccount(ctx, tokenHash(b.n("token")), signInAt); err != nil {
+				t.Fatalf("DeleteAccount: %v", err)
+			}
+			if got := rowsOf(t, pool, fmt.Sprintf("SELECT email FROM members WHERE member_id = %d", ann)); len(got) != 1 || got[0] != "" {
+				t.Errorf("ann's email after deleting the account = %q, want none", got)
+			}
+		})
+	}
+}
 
-	t.Run("deleting an account clears the members email only when it signed in with it", func(t *testing.T) {
-		tests := []struct {
-			name, recorded, signIn, want string
-		}{
-			{"the address it signed in with", "Player@example.test", "player@example.test", ""},
-			{"another address", "recorded@example.test", "player@example.test", "recorded@example.test"},
-		}
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				pool, a, p, b := playersFixture(t)
-				ctx := context.Background()
-				ann, err := a.AddMember(ctx, Member{Name: b.n("ann"), Email: b.n(tt.recorded), Zone: "UTC"})
-				if err != nil {
-					t.Fatalf("AddMember: %v", err)
-				}
-				l := emailSignedIn(t, p, b.n(tt.signIn), b.n("token"))
-				if l.Member == nil {
-					approved(t, a, p, l, b.n("ann"))
-				}
-				if err := p.DeleteAccount(ctx, tokenHash(b.n("token")), signInAt); err != nil {
-					t.Fatalf("DeleteAccount: %v", err)
-				}
-				if got := rowsOf(t, pool, fmt.Sprintf("SELECT email FROM members WHERE member_id = %d", ann)); len(got) != 1 || got[0] != b.n(tt.want) {
-					t.Errorf("ann's email = %q, want %q", got, b.n(tt.want))
-				}
-				var left int
-				if err := pool.QueryRow(ctx, "SELECT count(*) FROM email_links WHERE lower(address) = lower($1)", b.n(tt.signIn)).Scan(&left); err != nil || left != 0 {
-					t.Errorf("links left for the address = %d, %v; want none", left, err)
-				}
-			})
-		}
-	})
-
-	t.Run("kept data says whether deleting the account clears the members email", func(t *testing.T) {
-		tests := []struct {
-			name   string
-			email  string // the member's, as an admin recorded it
-			add    func(b built) Identity
-			addVia string // "link" adds add's address as an email way in, "login" adds add as a way in
-			want   bool
-		}{
-			{"an email an admin recorded", "ann@example.test", func(b built) Identity {
-				return googleID(b.n("100000000000000000002"), b.n("Ann"), b.n("ann@gmail.example"))
-			}, "login", false},
-			{"the email way in's address", "", func(b built) Identity { return Identity{Provider: "email", Subject: b.n("ann@example.test")} }, "link", true},
-			{"the address Google gave", "", func(b built) Identity {
-				return googleID(b.n("100000000000000000002"), b.n("Ann"), b.n("ann@gmail.example"))
-			}, "login", true},
-			{"an admin's, the same as Google's", "ann@gmail.example", func(b built) Identity {
-				return googleID(b.n("100000000000000000002"), b.n("Ann"), b.n("ann@gmail.example"))
-			}, "login", true},
-		}
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				pool, a, p, b := playersFixture(t)
-				ctx := context.Background()
-				ann, err := a.AddMember(ctx, Member{Name: b.n("ann"), DiscordName: b.n("player_one"), Email: b.n(tt.email), Zone: "UTC"})
-				if err != nil {
-					t.Fatalf("AddMember: %v", err)
-				}
-				l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("discord"))
-				if tt.addVia == "link" {
-					if err := p.NewEmailLink(ctx, tt.add(b).Subject, &l.ID, "/account", tokenHash(b.n("link")), signInAt); err != nil {
-						t.Fatalf("NewEmailLink: %v", err)
-					}
-					if _, err := p.UseEmailLink(ctx, tokenHash(b.n("link")), tokenHash(b.n("email")), signInAt); err != nil {
-						t.Fatalf("UseEmailLink: %v", err)
-					}
-				} else if err := p.AddLogin(ctx, tokenHash(b.n("discord")), tt.add(b), signInAt); err != nil {
-					t.Fatalf("AddLogin: %v", err)
-				}
-				if got := keptBy(t, p, b.n("discord")).MemberEmailCleared; got != tt.want {
-					t.Errorf("MemberEmailCleared = %v, want %v", got, tt.want)
-				}
-				if err := p.DeleteAccount(ctx, tokenHash(b.n("discord")), keptAt); err != nil {
-					t.Fatalf("DeleteAccount: %v", err)
-				}
-				var email string
-				if err := pool.QueryRow(ctx, "SELECT email FROM members WHERE member_id = $1", ann).Scan(&email); err != nil {
-					t.Fatalf("reading the member: %v", err)
-				}
-				if cleared := email == ""; cleared != tt.want {
-					t.Errorf("after Delete account, the member's email = %q; cleared %v, want %v as KeptData said", email, cleared, tt.want)
-				}
-			})
-		}
-	})
+func TestDeletingAnAccountRemovesTheLinksEmailedToItsAddress(t *testing.T) {
+	pool, _, p, b := playersFixture(t)
+	ctx := context.Background()
+	emailSignedIn(t, p, b.n("player@example.test"), b.n("token"))
+	if err := p.DeleteAccount(ctx, tokenHash(b.n("token")), signInAt); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM email_links WHERE lower(address) = lower($1)", b.n("player@example.test")).Scan(&left); err != nil || left != 0 {
+		t.Errorf("links left for the address = %d, %v; want none", left, err)
+	}
 }

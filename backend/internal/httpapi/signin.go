@@ -67,7 +67,12 @@ type SignIns interface {
 	OpenIDReady(provider string) bool
 	OpenIDAuthURL(provider, state, verifier, nonce string) string
 	OpenIDUser(ctx context.Context, provider, code, verifier, nonce string) (openid.User, error)
-	// AddLogin adds a Discord, Microsoft or Google account to the account whose session hashes to tokenHash.
+	// CGEReady reports whether connecting a CGE account is set up here; CGEAuthURL and CGELogin start and finish
+	// one, CGELogin answering CGE's id for the player and their CGE login.
+	CGEReady() bool
+	CGEAuthURL(state, verifier string) string
+	CGELogin(ctx context.Context, code, verifier string) (id, login string, err error)
+	// AddLogin adds a Discord, Microsoft, Google or CGE account to the account whose session hashes to tokenHash.
 	AddLogin(ctx context.Context, tokenHash []byte, id store.Identity, now time.Time) error
 	// RemoveOwnLogin removes one way into the account whose session hashes to tokenHash.
 	RemoveOwnLogin(ctx context.Context, tokenHash []byte, provider string, now time.Time) error
@@ -87,6 +92,7 @@ const (
 	sessionCookie = "ttac_session"
 	flowCookie    = "ttac_signin"
 	discordPath   = "/v1/auth/discord"
+	cgePath       = "/v1/auth/cge"
 	flowLife      = 10 * time.Minute
 	// cookieLife outlasts any session: the session itself ends after store.SessionLife unused.
 	cookieLife = 400 * 24 * time.Hour
@@ -124,7 +130,7 @@ func signInGate(next http.Handler, signIns SignIns, now func() time.Time, log *s
 			writeError(w, http.StatusServiceUnavailable, "player sign-in is not set up here")
 			return
 		}
-		ctx := r.Context()
+		ctx := withVisitor(r.Context(), r)
 		if c, err := r.Cookie(flowCookie); err == nil {
 			ctx = context.WithValue(ctx, flowKey{}, c.Value)
 		}
@@ -218,6 +224,8 @@ func (r redirect) VisitStartMicrosoftSignInResponse(w http.ResponseWriter) error
 func (r redirect) VisitFinishMicrosoftSignInResponse(w http.ResponseWriter) error { return r.visit(w) }
 func (r redirect) VisitStartGoogleSignInResponse(w http.ResponseWriter) error     { return r.visit(w) }
 func (r redirect) VisitFinishGoogleSignInResponse(w http.ResponseWriter) error    { return r.visit(w) }
+func (r redirect) VisitStartCGESignInResponse(w http.ResponseWriter) error        { return r.visit(w) }
+func (r redirect) VisitFinishCGESignInResponse(w http.ResponseWriter) error       { return r.visit(w) }
 
 // signedOut answers a sign-out or a deleted account, clearing the session cookie.
 type signedOut struct{}
@@ -368,7 +376,8 @@ func readFlow(ctx context.Context) (state, verifier, back string, add, ok bool) 
 
 // finishFlow finishes a sign-in with provider whose flow cookie is on path: it checks the state the provider sent
 // back against the cookie, asks who for the identity behind the code, and signs them in, or adds the identity to the
-// signed-in account. Anything wrong leaves the player signed out, back on the site.
+// signed-in account. Anything wrong leaves the player signed out, back on the site; a visitor, or everyone at CGE,
+// past the minute's limit of exchanges is sent back with signin=busy before the provider is asked.
 func (s *server) finishFlow(ctx context.Context, provider, path string, code, state, declined *string,
 	who func(code, verifier string) (store.Identity, error)) redirect {
 	wantState, verifier, back, add, ok := readFlow(ctx)
@@ -385,6 +394,10 @@ func (s *server) finishFlow(ctx context.Context, provider, path string, code, st
 	if !ok || declined != nil || code == nil || state == nil || subtle.ConstantTimeCompare([]byte(*state), []byte(wantState)) != 1 {
 		s.log.Info("sign-in refused: declined, or no matching state", "provider", provider)
 		return outcome("failed")
+	}
+	if !s.exchanges.allow(visitorFrom(ctx), s.now()) || (provider == "cge" && !s.cgeExchanges.allow("", s.now())) {
+		s.log.Info("sign-in refused: too many code exchanges this minute", "provider", provider)
+		return outcome("busy")
 	}
 	id, err := who(*code, verifier)
 	if err != nil {
@@ -443,6 +456,25 @@ func (s *server) finishOpenID(ctx context.Context, provider, name string, code, 
 	})
 }
 
+func (s *server) StartCGESignIn(_ context.Context, req StartCGESignInRequestObject) (StartCGESignInResponseObject, error) {
+	if !s.signIns.CGEReady() {
+		return StartCGESignIn503JSONResponse{notSetUp("CGE")}, nil
+	}
+	return startFlow(cgePath, req.Params.Return, req.Params.Add, s.signIns.CGEAuthURL), nil
+}
+
+// FinishCGESignIn records the player by CGE's id for them, with their CGE login as the name.
+func (s *server) FinishCGESignIn(ctx context.Context, req FinishCGESignInRequestObject) (FinishCGESignInResponseObject, error) {
+	if !s.signIns.CGEReady() {
+		return FinishCGESignIn503JSONResponse{notSetUp("CGE")}, nil
+	}
+	p := req.Params
+	return s.finishFlow(ctx, "cge", cgePath, p.Code, p.State, p.Error, func(code, verifier string) (store.Identity, error) {
+		id, login, err := s.signIns.CGELogin(ctx, code, verifier)
+		return store.Identity{Provider: "cge", Subject: id, Username: login}, err
+	}), nil
+}
+
 // addLogin adds id to the signed-in account and goes back to the account page saying how that went, and which way in.
 func (s *server) addLogin(ctx context.Context, id store.Identity, cookies []*http.Cookie) redirect {
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
@@ -453,6 +485,10 @@ func (s *server) addLogin(ctx context.Context, id store.Identity, cookies []*htt
 		outcome = "taken"
 	case errors.Is(err, store.ErrHasLoginOfKind):
 		outcome = "has-kind"
+	case errors.Is(err, store.ErrNameLinked):
+		outcome = "name-linked"
+	case errors.Is(err, store.ErrLinkedToOther):
+		outcome = "other-member"
 	case errors.Is(err, store.ErrNoSession):
 		outcome = "failed"
 	case err != nil:

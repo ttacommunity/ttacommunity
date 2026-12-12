@@ -90,13 +90,15 @@ func TestTheDiscordStandInIsOnlyForThisMachine(t *testing.T) {
 	}
 }
 
-// openIDApps are the env prefixes of the sign-ins set up by a client id and secret, each with an invented client id.
+// openIDApps are the env prefixes of the sign-ins set up by a client id and secret (Microsoft, Google and CGE), each
+// with an invented client id.
 var openIDApps = []struct{ prefix, clientID string }{
 	{"MICROSOFT", "00000000-0000-0000-0000-000000000099"},
 	{"GOOGLE", "100000000099-test.apps.googleusercontent.com"},
+	{"CGE", "test-client"},
 }
 
-func TestMicrosoftAndGoogleSignInAreOffOrFullySetUp(t *testing.T) {
+func TestMicrosoftGoogleAndCGEAreOffOrFullySetUp(t *testing.T) {
 	full := map[string]string{
 		"SITE_ORIGIN":                 "https://site.example",
 		"API_ORIGIN":                  "https://api.example",
@@ -137,7 +139,7 @@ func TestMicrosoftAndGoogleSignInAreOffOrFullySetUp(t *testing.T) {
 	}
 }
 
-func TestTheMicrosoftAndGoogleStandInsAreOnlyForThisMachine(t *testing.T) {
+func TestTheMicrosoftGoogleAndCGEStandInsAreOnlyForThisMachine(t *testing.T) {
 	tests := []struct {
 		name, key, value string // a key starting with _ follows the provider's prefix
 	}{

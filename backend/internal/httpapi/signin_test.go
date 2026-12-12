@@ -40,6 +40,9 @@ type fakeSignIns struct {
 	// microsoftOff and googleOff turn their sign-in off; nonce is the one the last authorize URL carried.
 	microsoftOff, googleOff bool
 	nonce                   string
+	// cgeOff turns connecting a CGE account off; cgeAsked counts the codes CGE was asked to exchange.
+	cgeOff   bool
+	cgeAsked int
 	// kept is what KeptData answers for any live session.
 	kept store.KeptData
 	// pending is the session's pending sign-up for us_open 2026, nil for none; signUpErr what signing up and
@@ -506,11 +509,10 @@ func TestMyDataAnswersWithEverythingKept(t *testing.T) {
 			CreatedAt: at, SignedInAt: later}},
 		Member: &store.Member{Name: "Ann", CGEUser: &cge, Player: "Ann", DiscordName: "player_one", Email: "ann@example.test",
 			Country: "NZ", Zone: "Pacific/Auckland", Banned: true, BanReason: "Abusive", BannedAt: &later, CreatedAt: at},
-		MemberEmailCleared: true,
-		Requests:           []store.KeptRequest{{Name: "Ann", Status: "approved", RequestedAt: at, DecidedAt: &later}},
-		SignUps:            []store.KeptSignUp{{Tournament: "US Open 2026", Name: "Ann", SignedUpAt: at}},
-		Sessions:           []store.KeptSession{{Provider: "discord", CreatedAt: at, Ends: at.Add(store.SessionLife), ThisBrowser: true}},
-		EmailLinks:         []store.KeptEmailLink{{Address: "ann@example.test", ReturnPath: "/account", CreatedAt: at, ExpiresAt: later, KeptUntil: at.Add(48 * time.Hour)}},
+		Requests:   []store.KeptRequest{{Name: "Ann", Status: "approved", RequestedAt: at, DecidedAt: &later}},
+		SignUps:    []store.KeptSignUp{{Tournament: "US Open 2026", Name: "Ann", SignedUpAt: at}},
+		Sessions:   []store.KeptSession{{Provider: "discord", CreatedAt: at, Ends: at.Add(store.SessionLife), ThisBrowser: true}},
+		EmailLinks: []store.KeptEmailLink{{Address: "ann@example.test", ReturnPath: "/account", CreatedAt: at, ExpiresAt: later, KeptUntil: at.Add(48 * time.Hour)}},
 	}
 	rec := playerDo(t, f, http.MethodGet, "/v1/me/data", siteOrigin, "", sessionFor(f, "token", store.Account{ID: 7}))
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != cacheNone {
@@ -526,7 +528,6 @@ func TestMyDataAnswersWithEverythingKept(t *testing.T) {
 		"logins.0.signed_in_at":    `"2026-10-18T13:00:00Z"`,
 		"member.email":             `"ann@example.test"`,
 		"member.cge_user":          `501`,
-		"member.email_cleared":     `true`,
 		"member.country":           `"NZ"`,
 		"member.banned_at":         `"2026-10-18T13:00:00Z"`,
 		"requests.0.decided_at":    `"2026-10-18T13:00:00Z"`,

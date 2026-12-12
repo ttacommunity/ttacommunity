@@ -149,7 +149,8 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 }
 
 func registerRoutes(router ServeMux, ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, now func() time.Time) {
-	srv := &server{ratings: ratings, admins: admins, signIns: signIns, discord: discord, movieHub: hub, twitch: twitch, visits: visits, images: images, log: log, agreement: runcache.New[Format, analysis.Agreement](), now: now}
+	srv := &server{ratings: ratings, admins: admins, signIns: signIns, discord: discord, movieHub: hub, twitch: twitch, visits: visits, images: images, log: log, agreement: runcache.New[Format, analysis.Agreement](), now: now,
+		exchanges: newLimiter(exchangesPerVisitor, time.Minute), cgeExchanges: newLimiter(cgeExchangesPerMinute, time.Minute)}
 	strict := NewStrictHandlerWithOptions(srv, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError(log),
@@ -316,6 +317,8 @@ type server struct {
 	agreement *runcache.Cache[Format, analysis.Agreement]
 	// now is the clock, for what depends on the time of the request (a time zone's offset today).
 	now func() time.Time
+	// exchanges limits each visitor's sign-in code exchanges, and cgeExchanges all of those with CGE (limit.go).
+	exchanges, cgeExchanges *limiter
 }
 
 // GetHealthz reports that the process is up. It checks no dependency, so a

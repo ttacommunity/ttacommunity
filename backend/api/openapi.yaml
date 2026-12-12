@@ -1817,6 +1817,91 @@ paths:
               $ref: "#/components/headers/CacheControl"
         "503":
           $ref: "#/components/responses/NotSetUp"
+  /v1/auth/cge:
+    get:
+      operationId: startCGESignIn
+      tags: [players]
+      summary: Start connecting a CGE account
+      description: |
+        Opened as a page, not fetched: sends the browser to CGE Account,
+        asking for the player's login (profile) and their leave to be put
+        into games (games), with a state and a PKCE challenge whose secrets
+        wait in a short-lived cookie for the callback. Without add it signs
+        the player in; with add, a signed-in player connects their CGE
+        account to their account as another way in. 503 when CGE is not set
+        up here. Never cached.
+      parameters:
+        - name: add
+          in: query
+          required: false
+          description: Connect the CGE account to the signed-in player's account, rather than sign in
+          schema:
+            type: boolean
+        - name: return
+          in: query
+          required: false
+          description: The site path, with any query, to come back to, such as /ratings/player/?name=ann; anything else comes back to /account/
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "302":
+          description: To CGE Account
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "503":
+          $ref: "#/components/responses/NotSetUp"
+  /v1/auth/cge/callback:
+    get:
+      operationId: finishCGESignIn
+      tags: [players]
+      summary: Where CGE Account sends the player back
+      description: |
+        Checks the state against the cookie, exchanges the code with its
+        verifier, and asks CGE for the player's login; CGE's tokens are
+        then dropped, never kept. The login is recorded by itself, which
+        CGE vouches for, and links the account to the member of that name
+        at once, adding the member when there is none. The browser goes
+        back to the site with the same signin outcomes as Discord: ok,
+        first, failed, and when adding, added, taken, has-kind (another CGE
+        account already), name-linked (that member is another account's),
+        other-member (the account is another member's) or failed, with
+        way=cge. A visitor past 5 code exchanges a minute, or the api past
+        12 a minute with CGE, comes back with signin=busy and CGE is not
+        asked; the visitor's limit holds for Discord, Microsoft and Google
+        too.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4000
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "302":
+          description: Back to the site, connected or not
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "503":
+          $ref: "#/components/responses/NotSetUp"
   /v1/auth/email:
     post:
       operationId: sendEmailSignIn
@@ -10753,9 +10838,9 @@ components:
       type: string
       enum: [pending, approved, refused]
     LinkedHow:
-      description: How an account was linked to its member
+      description: How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
       type: string
-      enum: [match, approved]
+      enum: [match, approved, cge]
     Title:
       description: The tournament title the run derived for the player, if any
       type: object
@@ -13066,7 +13151,7 @@ components:
         member they are linked to (null until linked), their latest request to be linked (null if none), and their
         role in admin (null if none)
       type: object
-      required: [provider, username, display_name, logins, member, request, admin_role, country, zone]
+      required: [provider, username, display_name, logins, member, request, admin_role, country, zone, cge_ready]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -13090,6 +13175,9 @@ components:
         unseen_movies:
           description: Number of visible Movies uploaded since the player last visited Movies
           type: integer
+        cge_ready:
+          description: Whether a CGE account can be connected here; false where CGE is not set up
+          type: boolean
         member:
           allOf:
             - $ref: "#/components/schemas/MyMember"
@@ -13105,7 +13193,7 @@ components:
     LoginProvider:
       description: Where a player signs in
       type: string
-      enum: [discord, email, microsoft, google]
+      enum: [discord, email, microsoft, google, cge]
     MyLogin:
       description: A way into the signed-in player's account
       type: object
@@ -13114,7 +13202,7 @@ components:
         provider:
           $ref: "#/components/schemas/LoginProvider"
         username:
-          description: The Discord username, the email address, or the Microsoft or Google account's name ("Microsoft account" or "Google account" when it has none)
+          description: The Discord username, the email address, the Microsoft or Google account's name, or the CGE login ("Microsoft account" or "Google account" when it has none)
           type: string
         display_name:
           description: Empty when they have none
@@ -13274,7 +13362,7 @@ components:
         provider:
           $ref: "#/components/schemas/LoginProvider"
         id:
-          description: Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, or the email address
+          description: Its id for the player there; Discord's user id, Microsoft's id for this site, Google's account id, the email address, or CGE's id for the player with this site
           type: string
         username:
           type: string
@@ -13294,7 +13382,7 @@ components:
     MyDataMember:
       description: The member the account is linked to, with every field it holds
       type: object
-      required: [name, cge_user, player, discord_name, email, email_cleared, country, zone, banned, ban_reason, banned_at, created_at]
+      required: [name, cge_user, player, discord_name, email, country, zone, banned, ban_reason, banned_at, created_at]
       properties:
         name:
           description: The TTA username
@@ -13310,11 +13398,8 @@ components:
           description: The Discord name recorded, by an admin or from a sign-in; empty when none
           type: string
         email:
-          description: The email recorded, by an admin or from a sign-in; empty when none
+          description: The email recorded, by an admin or from a sign-in; empty when none. Deleting the account clears it, with the Discord name, country and zone; the rest stays
           type: string
-        email_cleared:
-          description: Whether deleting the account clears the email, as it does one of the account's ways in gave; the Discord name, country and zone are always cleared, the rest always stays
-          type: boolean
         country:
           description: A two-letter ISO code, or null
           type: string
@@ -13570,7 +13655,7 @@ components:
         provider:
           $ref: "#/components/schemas/LoginProvider"
         username:
-          description: The Discord username, the email address, or the Microsoft or Google account's name
+          description: The Discord username, the email address, the Microsoft or Google account's name, or the CGE login
           type: string
         display_name:
           type: string

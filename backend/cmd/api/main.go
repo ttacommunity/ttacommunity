@@ -4,6 +4,8 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,6 +24,7 @@ import (
 
 	"ttacommunity/backend/internal/access"
 	"ttacommunity/backend/internal/adminroles"
+	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/discord"
 	"ttacommunity/backend/internal/discordbot"
 	"ttacommunity/backend/internal/discordcommands"
@@ -120,6 +123,9 @@ func main() {
 	}
 	if os.Getenv("GOOGLE_DEV_USER") != "" {
 		log.Warn("Google sign-in is a stand-in for local development (GOOGLE_DEV_USER)")
+	}
+	if os.Getenv("CGE_DEV_USER") != "" {
+		log.Warn("CGE is a stand-in for local development (CGE_DEV_USER)")
 	}
 	discord, err := openDiscord(os.Getenv, signIns.PlayerStore, signIns.SiteOrigin())
 	if err != nil {
@@ -372,12 +378,20 @@ type openIDSignIn interface {
 	User(ctx context.Context, code, verifier, nonce string) (openid.User, error)
 }
 
+// cgeSignIn starts and finishes connecting a CGE account, or with devCGE standing in for CGE.
+type cgeSignIn interface {
+	AuthCodeURL(state, verifier string) string
+	Login(ctx context.Context, code, verifier string) (id, login string, err error)
+}
+
 // signInDeps signs players in with Discord, Microsoft or Google (openID holds those set up, by provider) or an
-// emailed link, keeps their sessions through the player login, and knows the site.
+// emailed link, connects their CGE accounts (cge, nil when not set up), keeps their sessions through the player
+// login, and knows the site.
 type signInDeps struct {
 	*store.PlayerStore
 	discord discordSignIn
 	openID  map[string]openIDSignIn
+	cge     cgeSignIn
 	email   emailSignIn
 	site    string
 }
@@ -393,6 +407,19 @@ func (d signInDeps) OpenIDAuthURL(provider, state, verifier, nonce string) strin
 // OpenIDUser finishes a sign-in with the code provider sent back.
 func (d signInDeps) OpenIDUser(ctx context.Context, provider, code, verifier, nonce string) (openid.User, error) {
 	return d.openID[provider].User(ctx, code, verifier, nonce)
+}
+
+// CGEReady reports whether connecting a CGE account is set up.
+func (d signInDeps) CGEReady() bool { return d.cge != nil }
+
+// CGEAuthURL is where connecting a CGE account sends the browser.
+func (d signInDeps) CGEAuthURL(state, verifier string) string {
+	return d.cge.AuthCodeURL(state, verifier)
+}
+
+// CGELogin finishes connecting with the code CGE sent back, and returns CGE's id for the player and their CGE login.
+func (d signInDeps) CGELogin(ctx context.Context, code, verifier string) (id, login string, err error) {
+	return d.cge.Login(ctx, code, verifier)
 }
 
 // SupportAddress is where players write with trouble: EMAIL_SUPPORT, or "" when email sign-in is off.
@@ -444,8 +471,8 @@ func (d devDiscord) User(_ context.Context, code, _ string) (discord.User, error
 }
 
 // openSignIns builds player sign-in from getenv's SITE_ORIGIN, API_ORIGIN (this api's public origin, for the
-// callbacks), RATINGS_PLAYER_DATABASE_URL, DISCORD_CLIENT_ID and _SECRET, Microsoft's and Google's (openOpenID) and
-// email's (openEmail). DISCORD_DEV_USER, instead of the Discord app, signs everyone in as that invented account, and
+// callbacks), RATINGS_PLAYER_DATABASE_URL, DISCORD_CLIENT_ID and _SECRET, Microsoft's and Google's (openOpenID),
+// CGE's (openCGE) and email's (openEmail). DISCORD_DEV_USER, instead of the Discord app, signs everyone in as that invented account, and
 // only on this machine (devGuard). Anything missing or wrong, or a player login that can change more than sign-in
 // needs, is an error: sign-in never starts open. It returns sign-in and its pool, for the caller to close.
 func openSignIns(ctx context.Context, getenv func(string) string) (signInDeps, *pgxpool.Pool, error) {
@@ -472,6 +499,10 @@ func openSignIns(ctx context.Context, getenv func(string) string) (signInDeps, *
 		if c != nil {
 			openID[strings.ToLower(p.name)] = c
 		}
+	}
+	cgeAccounts, err := openCGE(getenv, site, api)
+	if err != nil {
+		return signInDeps{}, nil, err
 	}
 	var dc discordSignIn
 	if dev := getenv("DISCORD_DEV_USER"); dev != "" {
@@ -503,7 +534,7 @@ func openSignIns(ctx context.Context, getenv func(string) string) (signInDeps, *
 		pool.Close()
 		return signInDeps{}, nil, err
 	}
-	return signInDeps{PlayerStore: p, discord: dc, openID: openID, email: email, site: site}, pool, nil
+	return signInDeps{PlayerStore: p, discord: dc, openID: openID, cge: cgeAccounts, email: email, site: site}, pool, nil
 }
 
 // openOpenID builds sign-in with provider, called name, from getenv's <NAME>_CLIENT_ID and _SECRET, both or neither:
@@ -545,6 +576,45 @@ func (d devOpenID) User(_ context.Context, code, _, _ string) (openid.User, erro
 	h := fnv.New64a()
 	h.Write([]byte(d.name))
 	return openid.User{Subject: fmt.Sprintf("dev-%016x", h.Sum64()), Name: d.name, Email: d.email}, nil
+}
+
+// openCGE builds connecting a CGE account from getenv's CGE_CLIENT_ID and _SECRET, both or neither: neither leaves it
+// off (nil). CGE_DEV_USER, instead of the application registered with CGE, connects everyone as the CGE login of
+// that name, on this machine alone (devGuard).
+func openCGE(getenv func(string) string, site, api string) (cgeSignIn, error) {
+	id, secret, callback := getenv("CGE_CLIENT_ID"), getenv("CGE_CLIENT_SECRET"), api+"/v1/auth/cge/callback"
+	if dev := getenv("CGE_DEV_USER"); dev != "" {
+		if err := devGuard(getenv, site, "CGE_DEV_USER", "CGE application", id != ""); err != nil {
+			return nil, err
+		}
+		return devCGE{callback: callback, login: dev}, nil
+	}
+	if id == "" && secret == "" {
+		return nil, nil
+	}
+	c, err := cge.New(cge.Config{ClientID: id, ClientSecret: secret, RedirectURL: callback}, &http.Client{Timeout: 10 * time.Second})
+	if err != nil {
+		return nil, fmt.Errorf("CGE_CLIENT_ID and _SECRET: %w", err)
+	}
+	return c, nil
+}
+
+// devCGE stands in for CGE in local development, as devDiscord does for Discord: everyone has the CGE login login,
+// and an id made from it.
+type devCGE struct {
+	callback, login string
+}
+
+func (d devCGE) AuthCodeURL(state, _ string) string {
+	return d.callback + "?code=dev&state=" + url.QueryEscape(state)
+}
+
+func (d devCGE) Login(_ context.Context, code, _ string) (id, login string, err error) {
+	if code != "dev" {
+		return "", "", errors.New("the CGE stand-in sent no such code")
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(d.login)))
+	return hex.EncodeToString(sum[:16]), d.login, nil
 }
 
 // devGuard refuses setting, a stand-in for local development, unless the api listens on 127.0.0.1 (API_ADDR), the
