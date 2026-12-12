@@ -1,6 +1,7 @@
 -- A CGE account as a way in: a login keyed by CGE's id for the player (32 lowercase hexadecimal characters), named
 -- by the player's CGE login, which CGE vouches for. It links the account to the member of that name at once,
--- adding the member when there is none.
+-- adding the member when there is none. Deleting an account now clears its member's email always, whoever
+-- recorded it.
 -- +goose Up
 ALTER TABLE logins
     DROP CONSTRAINT logins_provider_check,
@@ -64,7 +65,66 @@ $$;
 REVOKE ALL ON FUNCTION link_own_by_cge(bytea, boolean, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION link_own_by_cge(bytea, boolean, timestamptz) TO ratings_player;
 
+-- delete_own_account deletes the account of a session, with its ways in, sessions and emailed links, and clears
+-- its member's Discord name, email, country and zone. It answers whether there was such a session.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION delete_own_account(session bytea, at timestamptz) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    account bigint;
+    member bigint;
+BEGIN
+    SELECT a.account_id, a.member_id INTO account, member
+    FROM player_sessions s JOIN logins l USING (login_id) JOIN accounts a USING (account_id)
+    WHERE s.token_hash = session AND s.expires_at > at
+    FOR UPDATE OF a;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    UPDATE members SET discord_name = '', email = '', country_code = NULL, zone = 'Unknown' WHERE member_id = member;
+    DELETE FROM email_links WHERE account_id = account
+       OR address IN (SELECT subject FROM logins WHERE account_id = account AND provider = 'email');
+    DELETE FROM accounts WHERE account_id = account;
+    INSERT INTO admin_audit (at, discord_id, action, target, detail)
+    VALUES (at, '', 'account.delete-own', account::text, CASE WHEN member IS NULL THEN '{}' ELSE jsonb_build_object('member', member) END);
+    RETURN true;
+END
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION delete_own_account(session bytea, at timestamptz) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    account bigint;
+    member bigint;
+BEGIN
+    SELECT a.account_id, a.member_id INTO account, member
+    FROM player_sessions s JOIN logins l USING (login_id) JOIN accounts a USING (account_id)
+    WHERE s.token_hash = session AND s.expires_at > at
+    FOR UPDATE OF a;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    UPDATE members SET discord_name = '', country_code = NULL, zone = 'Unknown',
+        email = CASE WHEN lower(btrim(email)) IN (SELECT CASE provider WHEN 'email' THEN subject ELSE email END FROM logins
+                                                  WHERE account_id = account AND provider IN ('email', 'microsoft', 'google'))
+                     THEN '' ELSE email END
+    WHERE member_id = member;
+    DELETE FROM email_links WHERE account_id = account
+       OR address IN (SELECT subject FROM logins WHERE account_id = account AND provider = 'email');
+    DELETE FROM accounts WHERE account_id = account;
+    INSERT INTO admin_audit (at, discord_id, action, target, detail)
+    VALUES (at, '', 'account.delete-own', account::text, CASE WHEN member IS NULL THEN '{}' ELSE jsonb_build_object('member', member) END);
+    RETURN true;
+END
+$$;
+-- +goose StatementEnd
 DROP FUNCTION link_own_by_cge(bytea, boolean, timestamptz);
 UPDATE accounts SET linked_how = 'approved' WHERE linked_how = 'cge';
 DELETE FROM logins WHERE provider = 'cge';

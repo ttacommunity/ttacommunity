@@ -12,7 +12,6 @@ const member: NonNullable<MyData['member']> = {
   player: 'Ann',
   discord_name: 'player_one',
   email: 'ann@example.test',
-  email_cleared: false,
   country: 'NZ',
   zone: 'Pacific/Auckland',
   banned: false,
@@ -97,13 +96,10 @@ describe('keptGroups', () => {
     expect(fact(groups, 'logins', 'google', 'display_name')).toBeUndefined();
   });
 
-  it.each([
-    ['an email an admin recorded', false, 'stays'],
-    ["an email a way in gave", true, 'cleared'],
-  ])('splits the player record by what deleting the account does: %s', (_name, cleared, list) => {
-    const groups = keptGroups({ ...data, member: { ...member, email_cleared: cleared } }, ZONE, country);
-    expect(fact(groups, 'member', list, 'email')).toBe('ann@example.test');
-    expect(fact(groups, 'member', list === 'stays' ? 'cleared' : 'stays', 'email')).toBeUndefined();
+  it("lists the player record's email as cleared by deleting the account", () => {
+    const groups = keptGroups({ ...data, member }, ZONE, country);
+    expect(fact(groups, 'member', 'cleared', 'email')).toBe('ann@example.test');
+    expect(fact(groups, 'member', 'stays', 'email')).toBeUndefined();
   });
 
   it.each([

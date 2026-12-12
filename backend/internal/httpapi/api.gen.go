@@ -4874,11 +4874,8 @@ type MyDataMember struct {
 	// DiscordName The Discord name recorded, by an admin or from a sign-in; empty when none
 	DiscordName string `json:"discord_name"`
 
-	// Email The email recorded, by an admin or from a sign-in; empty when none
+	// Email The email recorded, by an admin or from a sign-in; empty when none. Deleting the account clears it, with the Discord name, country and zone; the rest stays
 	Email string `json:"email"`
-
-	// EmailCleared Whether deleting the account clears the email, as it does one of the account's ways in gave; the Discord name, country and zone are always cleared, the rest always stays
-	EmailCleared bool `json:"email_cleared"`
 
 	// Name The TTA username
 	Name string `json:"name"`
