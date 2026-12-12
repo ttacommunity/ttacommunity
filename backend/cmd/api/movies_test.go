@@ -32,7 +32,7 @@ func TestTheMovieHubIsOffOrHasALongSecretAndAKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env := map[string]string{"MOVIES_HUB_SECRET": tt.secret, "YOUTUBE_API_KEY": tt.key}
 			getenv := func(k string) string { return env[k] }
-			hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), slog.New(slog.DiscardHandler))
+			hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), nil, nil, slog.New(slog.DiscardHandler))
 			if (err != nil) != (tt.wantErrNaming != "") {
 				t.Fatalf("openMovieHub error = %v, want one naming %q", err, tt.wantErrNaming)
 			}
@@ -61,7 +61,7 @@ func TestOpenYouTubeNeedsAKey(t *testing.T) {
 func TestTheMovieHubNeverPrintsItsSecret(t *testing.T) {
 	secret := strings.Repeat("s", 32)
 	getenv := func(string) string { return secret }
-	hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), slog.New(slog.DiscardHandler))
+	hub, err := openMovieHub(getenv, nil, nil, openYouTube(getenv), nil, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("openMovieHub: %v", err)
 	}
@@ -225,5 +225,101 @@ func TestStartMovieJobWithoutACronJobIsNotSetUp(t *testing.T) {
 	}
 	if _, err := (adminDeps{}).MovieJobGoing(context.Background()); !errors.Is(err, enginejob.ErrNotSetUp) {
 		t.Errorf("MovieJobGoing error = %v, want %v", err, enginejob.ErrNotSetUp)
+	}
+}
+
+func TestTheTaggerIsOffWithoutItsKeyLoginOrDataAPI(t *testing.T) {
+	youtube := movies.NewYouTube(nil, movies.DataAPI, "invented-api-key")
+	admin := &store.AdminStore{}
+	key := func(name string) string { return map[string]string{"ANTHROPIC_API_KEY": "invented-claude-key"}[name] }
+	none := func(string) string { return "" }
+	tests := []struct {
+		name    string
+		getenv  func(string) string
+		admin   *store.AdminStore
+		youtube *movies.YouTube
+		wantOn  bool
+	}{
+		{"all three", key, admin, youtube, true},
+		{"no key", none, admin, youtube, false},
+		{"no admin login", key, nil, youtube, false},
+		{"no Data API", key, admin, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := openTagger(tt.getenv, tt.admin, tt.youtube); (got != nil) != tt.wantOn {
+				t.Errorf("openTagger = %v, want it on: %v", got, tt.wantOn)
+			}
+		})
+	}
+}
+
+func TestTagPushedTagsInTheBackgroundAndStartsFramesOnlyWhenAsked(t *testing.T) {
+	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name        string
+		needsFrames bool
+		tagErr      error
+		noStarter   bool
+		want        []string
+	}{
+		{name: "a replay code in the text", want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
+		{name: "no replay code", needsFrames: true, want: []string{"tag vid00000001 2026-12-05T09:00:00Z", "frames vid00000001"}},
+		{name: "no replay code, no frames job here", needsFrames: true, noStarter: true, want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
+		{name: "tagging failed", needsFrames: true, tagErr: errors.New("the Claude API answered HTTP 529 (overloaded_error)"), want: []string{"tag vid00000001 2026-12-05T09:00:00Z"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			did := make(chan string, 2)
+			done := make(chan struct{})
+			d := &movieHubDeps{log: slog.New(slog.DiscardHandler), now: func() time.Time { return at }}
+			d.tag = func(_ context.Context, videoID string, now time.Time) (bool, bool, error) {
+				did <- "tag " + videoID + " " + now.Format(time.RFC3339)
+				if !tt.needsFrames || tt.noStarter || tt.tagErr != nil {
+					defer close(done)
+				}
+				return tt.tagErr == nil, tt.needsFrames, tt.tagErr
+			}
+			if !tt.noStarter {
+				d.frames = func(_ context.Context, videoID string) error {
+					defer close(done)
+					did <- "frames " + videoID
+					return nil
+				}
+			}
+			d.TagPushed("vid00000001")
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("tagging did not finish within 5 seconds")
+			}
+			close(did)
+			var got []string
+			for s := range did {
+				got = append(got, s)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("did %q, want %q", got, tt.want)
+			}
+		})
+	}
+	(&movieHubDeps{log: slog.New(slog.DiscardHandler)}).TagPushed("vid00000001")
+}
+
+func TestTheFramesJobIsStartedForOneVideoBesideAnyGoing(t *testing.T) {
+	if frames, err := openFrames(func(string) string { return "" }, nil); frames != nil || err != nil {
+		t.Errorf("openFrames without MOVIE_FRAMES_CRONJOB = %v, %v, want nil", frames != nil, err)
+	}
+	var made *enginejob.Starter
+	_, err := openFrames(func(string) string { return "movie-frames" }, func(cj string) (*enginejob.Starter, error) {
+		made = &enginejob.Starter{CronJob: cj}
+		return made, nil
+	})
+	if err != nil || made == nil || made.CronJob != "movie-frames" || !made.Overlap || made.Container != "list" {
+		t.Errorf("openFrames = %v with starter %+v, want one for movie-frames that overlaps and sends its args to the list container", err, made)
+	}
+	down := errors.New("not in a cluster")
+	if _, err := openFrames(func(string) string { return "movie-frames" }, func(string) (*enginejob.Starter, error) { return nil, down }); !errors.Is(err, down) {
+		t.Errorf("openFrames outside a cluster = %v, want its error", err)
 	}
 }
