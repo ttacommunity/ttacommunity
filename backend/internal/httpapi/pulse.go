@@ -68,6 +68,11 @@ func (s *server) GetMyPulseQueue(ctx context.Context, _ GetMyPulseQueueRequestOb
 }
 
 func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequestObject) (PutMyPulseQueueResponseObject, error) {
+	if s.signIns.CGEReady() {
+		if acc, err := accountFrom(ctx); err == nil && !hasCGELogin(acc) {
+			return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: "connect your CGE account to join TTA Pulse"}}, nil
+		}
+	}
 	if req.Body == nil || (len(req.Body.Modes) == 0 && (req.Body.FallbackModes == nil || len(*req.Body.FallbackModes) == 0)) {
 		return PutMyPulseQueue400JSONResponse{badRequest400("at least one mode is required")}, nil
 	}
@@ -143,6 +148,18 @@ func (s *server) PostMyPulseReady(ctx context.Context, _ PostMyPulseReadyRequest
 		return PostMyPulseReady409JSONResponse{conflict409(err.Error())}, nil
 	}
 	return nil, err
+}
+
+func hasCGELogin(acc store.Account) bool {
+	if acc.Provider == "cge" {
+		return true
+	}
+	for _, w := range acc.Logins {
+		if w.Provider == "cge" {
+			return true
+		}
+	}
+	return false
 }
 
 func toModeStrings(in []PulsePreferenceMode) []string {
