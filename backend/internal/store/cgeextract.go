@@ -42,7 +42,7 @@ const cgeFirstDay = "2020-04-15"
 // PlanCGEExtract reads our games and matches the extract's to them, confirmed pairs first, writing nothing.
 // The games of a CGE tournament linked to a season run on this site are left out.
 func PlanCGEExtract(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extract, confirmed map[string]int64) (CGEPlan, error) {
-	plan := CGEPlan{Names: map[string][]int{}, Series: map[int]int64{}}
+	plan := CGEPlan{Names: map[string][]int{}}
 	rows, err := pool.Query(ctx, `SELECT c.cge_tournament FROM cge_tournaments c JOIN tournaments t USING (tournament_id) WHERE t.run_here`)
 	if err != nil {
 		return CGEPlan{}, fmt.Errorf("reading the CGE tournaments run on this site: %w", err)
@@ -78,25 +78,7 @@ func PlanCGEExtract(ctx context.Context, pool *pgxpool.Pool, x cgeextract.Extrac
 		return CGEPlan{}, fmt.Errorf("reading the names accounts played under: %w", err)
 	}
 
-	// A CGE tournament is linked through the catalogue, or through the stages and groups its games sit in.
-	rows, err = pool.Query(ctx, `
-		SELECT cge_tournament, series_id FROM cge_tournaments WHERE series_id IS NOT NULL
-		UNION SELECT st.cge_tournament, t.series_id FROM stages st JOIN tournaments t USING (tournament_id)
-		      WHERE st.cge_tournament IS NOT NULL
-		UNION SELECT gr.cge_tournament, t.series_id FROM groups gr JOIN stages st USING (stage_id)
-		      JOIN tournaments t USING (tournament_id) WHERE gr.cge_tournament IS NOT NULL`)
-	if err != nil {
-		return CGEPlan{}, fmt.Errorf("reading the CGE tournaments we link: %w", err)
-	}
-	var cgeTournament int
-	var series int64
-	for rows.Next() {
-		if err := rows.Scan(&cgeTournament, &series); err != nil {
-			return CGEPlan{}, fmt.Errorf("reading the CGE tournaments we link: %w", err)
-		}
-		plan.Series[cgeTournament] = series
-	}
-	if err := rows.Err(); err != nil {
+	if plan.Series, err = cgeSeries(ctx, pool); err != nil {
 		return CGEPlan{}, fmt.Errorf("reading the CGE tournaments we link: %w", err)
 	}
 

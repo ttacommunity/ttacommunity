@@ -192,6 +192,34 @@ func TestTheCGESummaryNamesPlayersOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+func TestTheCGELoadSummarySaysWhetherItWroteAndListsHeldGamesOnlyWhenAsked(t *testing.T) {
+	plan := store.CGEAPIPlan{Games: []store.CGEAPIGame{
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: cge.Game{Name: "Group A - Game 7"}, Held: store.HeldPlayer},
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: cge.Game{Name: "Group A - Game 8"}}}}
+	got := store.CGEAPIApplied{BatchID: 9, Added: 1, Held: map[string]int{store.HeldPlayer: 1}}
+	tests := []struct {
+		name         string
+		apply, names bool
+		want, wantNo string
+	}{
+		{"a dry run", false, false, "nothing is written without -apply", "Game 7"},
+		{"a load", true, false, "loaded as import batch 9", "Game 7"},
+		{"with -names", true, true, "tournament 42, stage 2, Group A, Group A - Game 7: " + store.HeldPlayer, "Game 8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			writeCGELoad(&out, plan, got, tt.apply, tt.names)
+			if !strings.Contains(out.String(), tt.want) || strings.Contains(out.String(), tt.wantNo) {
+				t.Errorf("the summary lacks %q or holds %q:\n%s", tt.want, tt.wantNo, out.String())
+			}
+			if !strings.Contains(out.String(), "held back    1 games: 1 "+store.HeldPlayer) {
+				t.Errorf("the summary lacks the count of games held back and why:\n%s", out.String())
+			}
+		})
+	}
+}
+
 func TestParseSince(t *testing.T) {
 	tests := []struct {
 		name, in string

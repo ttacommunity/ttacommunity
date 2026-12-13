@@ -98,9 +98,10 @@ var commands = []command{
 		}
 		return loadCGEExtract(os.Stdout, fs.Arg(0), *pairs, *apply, *asJSON)
 	}},
-	{"cge-api", "[-since <day or time>] [-names]", "read the tournaments shared with our application from CGE's API, those changed since the day or time (all without it), and sum up what a load would meet: tournaments, stages, games, the players and games we do not hold, and the requests it took. It writes nothing; needs CGE_CLIENT_ID and CGE_CLIENT_SECRET, and applies no migration", func(fs *flag.FlagSet, args []string) error {
+	{"cge-api", "[-since <day or time>] [-names] [-apply]", "load the tournaments shared with our application from CGE's API, those changed since the day or time (all without it), and sum up what it read and what the load changes: games matched to ours, added and held back, and the requests it took. It writes only with -apply, and without it refuses a database whose schema is behind the code; needs CGE_CLIENT_ID and CGE_CLIENT_SECRET", func(fs *flag.FlagSet, args []string) error {
 		since := fs.String("since", "", "a day (2026-11-03) or a time with its zone (2026-11-03T18:00:00Z)")
-		names := fs.Bool("names", false, "list the tournaments and players' logins the database lacks, not only count them")
+		names := fs.Bool("names", false, "list the tournaments and players' logins the database lacks and the games held back, not only count them")
+		apply := fs.Bool("apply", false, "write the load (without it, the load is rolled back)")
 		if err := parse(fs, args, 0); err != nil {
 			return err
 		}
@@ -109,7 +110,7 @@ var commands = []command{
 			fmt.Fprintln(os.Stderr, err)
 			return errUsage
 		}
-		return runCGEAPI(os.Stdout, from, *names, time.Now)
+		return runCGEAPI(os.Stdout, from, *names, *apply, time.Now)
 	}},
 	{"challenges", "<JSON file>", "replace the challenges with the JSON list (web/site/src/data/challenges.json)", func(fs *flag.FlagSet, args []string) error {
 		if err := parse(fs, args, 1); err != nil {

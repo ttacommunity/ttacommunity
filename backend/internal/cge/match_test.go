@@ -64,8 +64,14 @@ func TestMatchGames(t *testing.T) {
 		{"not with another player",
 			[]Game{finished("Group A - Game 1", "", seat(1, "ann", "finished", 200), seat(2, "cat", "finished", 150))},
 			[]OurGame{ours(10, "", "", true, held...)}, map[int]int64{}},
-		{"not with a player we cannot tell",
+		{"a player we cannot tell is our seat's at the same starting position",
 			[]Game{finished("Group A - Game 1", "", seat(1, "ann", "finished", 200), seat(2, "stranger", "finished", 150))},
+			[]OurGame{ours(10, "", "", true, held...)}, map[int]int64{0: 10}},
+		{"not with a player we cannot tell where ours records no starting positions",
+			[]Game{finished("Group A - Game 1", "", seat(1, "ann", "finished", 200), seat(2, "stranger", "finished", 150))},
+			[]OurGame{ours(10, "", "", true, OurSeat{Player: 1, Culture: 200}, OurSeat{Player: 2, Culture: 150})}, map[int]int64{}},
+		{"not with no player we can tell",
+			[]Game{finished("Group A - Game 1", "", seat(1, "stranger", "finished", 200), seat(2, "other", "finished", 150))},
 			[]OurGame{ours(10, "", "", true, held...)}, map[int]int64{}},
 		{"not with another share code",
 			[]Game{finished("Group A - Game 1", "KALOBE", annBob...)},
@@ -117,6 +123,28 @@ func TestSeatPlayers(t *testing.T) {
 					t.Errorf("SeatPlayers = %v, want %v", got, tt.want)
 					break
 				}
+			}
+		})
+	}
+}
+
+func TestSamePlayers(t *testing.T) {
+	who := func(p Player) int64 { return map[string]int64{"ann": 1, "bob": 2}[p.ID] }
+	game := Game{State: "finished", Players: []Seat{seat(1, "ann", "finished", 200), seat(2, "bob", "finished", 150)}}
+	tests := []struct {
+		name string
+		ours OurGame
+		want bool
+	}{
+		{"the same players in the same seats, with other scores", ours(10, "", "", true, OurSeat{Player: 1, Position: 1, Culture: 90}, OurSeat{Player: 2, Position: 2, Culture: 80}), true},
+		{"a player more", ours(10, "", "", true, OurSeat{Player: 1, Position: 1}, OurSeat{Player: 2, Position: 2}, OurSeat{Player: 3, Position: 3}), false},
+		{"the seats the other way round", ours(10, "", "", true, OurSeat{Player: 2, Position: 1}, OurSeat{Player: 1, Position: 2}), false},
+		{"a game that has one of CGE's names", ours(10, "Group A - Game 7", "", true, OurSeat{Player: 1, Position: 1}, OurSeat{Player: 2, Position: 2}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SamePlayers(game, tt.ours, who); got != tt.want {
+				t.Errorf("SamePlayers = %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -28,7 +28,7 @@ const (
 )
 
 // MatchGames matches a CGE group's games to ours of that group, each of ours once, and returns our game's id by
-// the index of CGE's: first by CGE's name, then by share code, then by the players in their seats, with their
+// the index of CGE's: first by CGE's name, then by share code, then by its players (SamePlayers), with their
 // scores for a game we hold as played, before one not played yet. who gives our player for CGE's, 0 when we
 // cannot tell. Games alike in all of that are matched in order.
 func MatchGames(games []Game, ours []OurGame, who func(Player) int64) map[int]int64 {
@@ -54,44 +54,76 @@ func MatchGames(games []Game, ours []OurGame, who func(Player) int64) map[int]in
 	return matched
 }
 
-// fit says whether a game of ours with none of CGE's names could be CGE's game g: the same players, each known
-// to us, in the same starting positions where ours records them, no other share code, and for a game of ours
-// that was played, g finished with the same culture in every seat.
+// fit says whether a game of ours with none of CGE's names could be CGE's game g: SamePlayers, no other share
+// code, and for a game of ours that was played, g finished with the same culture in every seat.
 func fit(g Game, o OurGame, who func(Player) int64) int {
-	if o.Name != "" || (g.ShareCode != "" && o.ShareCode != "" && g.ShareCode != o.ShareCode) {
+	seats, ok := pairSeats(g, o, who)
+	if !ok || (g.ShareCode != "" && o.ShareCode != "" && g.ShareCode != o.ShareCode) {
 		return noFit
 	}
-	if o.Played && g.State != "finished" {
+	if !o.Played {
+		return fitsUnplayed
+	}
+	if g.State != "finished" {
 		return noFit
 	}
-	left := slices.Clone(o.Seats)
-	for _, s := range g.Players {
-		if s.Player == nil {
-			continue
-		}
-		player := who(*s.Player)
-		at := slices.IndexFunc(left, func(h OurSeat) bool {
-			return player != 0 && h.Player == player && (h.Position == 0 || h.Position == s.Seat)
-		})
-		if at < 0 {
-			return noFit
-		}
+	for i, s := range g.Players {
 		culture := 0.0
 		if s.Result == "finished" && s.Score != nil {
 			culture = float64(*s.Score)
 		}
-		if o.Played && left[at].Culture != culture {
+		if s.Player != nil && seats[i].Culture != culture {
 			return noFit
 		}
+	}
+	return fitsPlayed
+}
+
+// SamePlayers reports whether a game of ours with none of CGE's names has the players of CGE's game g: each one
+// we can tell in a seat of ours, at the same starting position where ours records it, and each one we cannot
+// tell (a deleted account, a login new to us) at the starting position of a seat of ours left over, with at least
+// one we can tell. A seat of g without an account is none of ours.
+func SamePlayers(g Game, o OurGame, who func(Player) int64) bool {
+	_, ok := pairSeats(g, o, who)
+	return ok
+}
+
+// pairSeats returns our seat for each of g's (none for a seat without an account), and whether SamePlayers holds.
+func pairSeats(g Game, o OurGame, who func(Player) int64) ([]OurSeat, bool) {
+	if o.Name != "" {
+		return nil, false
+	}
+	left := slices.Clone(o.Seats)
+	paired := make([]OurSeat, len(g.Players))
+	take := func(i int, fits func(OurSeat) bool) bool {
+		at := slices.IndexFunc(left, fits)
+		if at < 0 {
+			return false
+		}
+		paired[i] = left[at]
 		left = slices.Delete(left, at, at+1)
+		return true
 	}
-	if len(left) > 0 {
-		return noFit
+	told := 0
+	for i, s := range g.Players {
+		if s.Player == nil || who(*s.Player) == 0 {
+			continue
+		}
+		player := who(*s.Player)
+		if !take(i, func(h OurSeat) bool { return h.Player == player && (h.Position == 0 || h.Position == s.Seat) }) {
+			return nil, false
+		}
+		told++
 	}
-	if o.Played {
-		return fitsPlayed
+	for i, s := range g.Players {
+		if s.Player == nil || who(*s.Player) != 0 {
+			continue
+		}
+		if !take(i, func(h OurSeat) bool { return h.Position == s.Seat }) {
+			return nil, false
+		}
 	}
-	return fitsUnplayed
+	return paired, told > 0 && len(left) == 0
 }
 
 // SeatPlayers returns our player for each seat of CGE's game g, 0 for a seat without an account or a player we

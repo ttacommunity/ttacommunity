@@ -221,8 +221,22 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 	if err != pgx.ErrNoRows {
 		return 0, err
 	}
-	slug := fmt.Sprintf("cge_%d", g.TournamentID)
-	series := plan.Series[g.TournamentID]
+	name := in.Extract.Tournaments[g.TournamentID].Name
+	if name == "" {
+		name = g.Seats[0].TournamentName
+	}
+	return makeStage(ctx, tx, plan.Series, g.TournamentID, g.StageNumber, name, &got.SeriesAdded)
+}
+
+// makeStage makes our stage for CGE tournament cge's stage number, which we hold none for, and returns it, or 0
+// when a league's season cannot be told from its other stages: "Stage N" of the tournament the catalogue links,
+// else a season of the linked series, else of a hidden series of its own, made when needed (named name, added to
+// series and counted in seriesAdded).
+func makeStage(ctx context.Context, tx pgx.Tx, linked map[int]int64, cge, number int, name string, seriesAdded *int) (int64, error) {
+	var stage int64
+	var err error
+	slug := fmt.Sprintf("cge_%d", cge)
+	series := linked[cge]
 	var own int64
 	if err := tx.QueryRow(ctx, "SELECT series_id FROM series WHERE slug = $1", slug).Scan(&own); err != nil && err != pgx.ErrNoRows {
 		return 0, err
@@ -230,41 +244,33 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 	hidden := series == 0 || series == own
 	var tournament *int64
 	if !hidden {
-		if err := tx.QueryRow(ctx, "SELECT tournament_id FROM cge_tournaments WHERE cge_tournament = $1", g.TournamentID).Scan(&tournament); err != nil && err != pgx.ErrNoRows {
+		if err := tx.QueryRow(ctx, "SELECT tournament_id FROM cge_tournaments WHERE cge_tournament = $1", cge).Scan(&tournament); err != nil && err != pgx.ErrNoRows {
 			return 0, err
 		}
 	} else {
-		name := in.Extract.Tournaments[g.TournamentID].Name
-		if name == "" {
-			name = g.Seats[0].TournamentName
-		}
 		tag, err := tx.Exec(ctx, `INSERT INTO series (slug, name, original_name, visible) VALUES ($1, $2, $2, false)
 			ON CONFLICT (slug) DO NOTHING`, slug, name)
 		if err != nil {
 			return 0, err
 		}
-		got.SeriesAdded += int(tag.RowsAffected())
+		*seriesAdded += int(tag.RowsAffected())
 		if err := tx.QueryRow(ctx, "SELECT series_id FROM series WHERE slug = $1", slug).Scan(&series); err != nil {
 			return 0, err
 		}
-		plan.Series[g.TournamentID] = series
+		linked[cge] = series
 	}
 	var offsets []int
 	if tournament == nil && !hidden {
-		if offsets, err = seasonOffsets(ctx, tx, g.TournamentID); err != nil {
+		if offsets, err = seasonOffsets(ctx, tx, cge); err != nil {
 			return 0, err
 		}
 	}
-	label, stageLabel, ok := stageLabels(tournament != nil, hidden, offsets, g.StageNumber)
+	label, stageLabel, ok := stageLabels(tournament != nil, hidden, offsets, number)
 	if !ok {
 		return 0, nil
 	}
 	if tournament != nil {
-		name := in.Extract.Tournaments[g.TournamentID].Name
-		if name == "" {
-			name = g.Seats[0].TournamentName
-		}
-		if stageLabel, err = linkedStageLabel(ctx, tx, *tournament, g.TournamentID, name, g.StageNumber); err != nil {
+		if stageLabel, err = linkedStageLabel(ctx, tx, *tournament, cge, name, number); err != nil {
 			return 0, err
 		}
 	}
@@ -279,7 +285,7 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 	err = tx.QueryRow(ctx, `INSERT INTO stages (tournament_id, label, original_name, cge_tournament, cge_stage_number)
 		VALUES ($1, $2, $2, $3, $4)
 		ON CONFLICT (tournament_id, label) DO UPDATE SET label = excluded.label RETURNING stage_id`,
-		*tournament, stageLabel, g.TournamentID, g.StageNumber).Scan(&stage)
+		*tournament, stageLabel, cge, number).Scan(&stage)
 	return stage, err
 }
 

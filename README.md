@@ -533,15 +533,22 @@ go run ./cmd/load cge-extract [-pairs <file>] [-apply] [-json] ../../ttac-rating
 **Fetch tournaments from CGE's API.** `load cge-api` reads the tournaments
 shared with our application from CGE's API (`CGE_CLIENT_ID` and
 `CGE_CLIENT_SECRET` of an application allowed `tournaments:read`), those
-changed since a day or time, and sums up what a load would meet: the
-tournaments, stages and games, the players and games the database does not
-hold, and the requests it took. It writes nothing. It asks one request a
-second, half of what CGE allows; `-names` lists the tournaments and logins
-it counts:
+changed since a day or time, and loads their games as one import batch.
+It leaves out the seasons run on this site. A game of CGE's is one of
+ours by CGE's name for it in its group, else its share code, else its
+players in their seats and their scores; a game we lack is added, in its
+group, which is made with its stage as the extract load makes them. While
+a game of ours is prepared or running it takes CGE's state and result; a
+played game keeps its result. CGE's id for each player is learned from
+the seats. A game is held back, never guessed, when a player cannot be
+told (a login no player or several have, a deleted account we never
+met), or when it may be a copy of a game of ours. It writes only with
+`-apply`; `-names` lists the games held back and the logins we lack. It
+asks one request a second, half of what CGE allows:
 
 ```bash
 cd backend && set -a && . ../.env && set +a
-go run ./cmd/load cge-api [-since 2026-11-03] [-names]
+go run ./cmd/load cge-api [-since 2026-11-03] [-names] [-apply]
 ```
 
 **Any other change: a script in the data repository.** A correction, a fact

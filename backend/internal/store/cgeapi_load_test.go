@@ -1,0 +1,329 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ttacommunity/backend/internal/cge"
+)
+
+// apiPlayer is CGE's player whose login is name, with an id made from it.
+func apiPlayer(name string) *cge.Player {
+	return &cge.Player{ID: cgeIDFrom(name, name).Subject, Login: name}
+}
+
+// apiDone is a seat that finished at standing with score; apiSeat, one with no result yet.
+func apiDone(seat int, p *cge.Player, standing, score int) cge.Seat {
+	return cge.Seat{Seat: seat, Player: p, Result: "finished", Standing: &standing, Score: &score}
+}
+
+func apiSeat(seat int, p *cge.Player) cge.Seat { return cge.Seat{Seat: seat, Player: p} }
+
+// apiGame is a finished game of CGE's, on 2031-03-05.
+func apiGame(name, code string, seats ...cge.Seat) cge.Game {
+	at := time.Date(2031, 3, 5, 21, 0, 0, 0, time.UTC)
+	return cge.Game{Name: name, State: "finished", FinishedAt: &at, ShareCode: code, Players: seats}
+}
+
+// apiAnswer is CGE tournament id, "Snail Cup", with games in one group of one stage.
+func apiAnswer(id, stage int, group string, games ...cge.Game) []CGEAPITournament {
+	return []CGEAPITournament{{
+		Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: id, Name: "Snail Cup"}},
+		Stages:     []CGEAPIStage{{StageRef: cge.StageRef{Number: stage}, Groups: []cge.GameGroup{{Name: group, Games: games}}}},
+	}}
+}
+
+// heldGame adds a game of ours named name, in state, to group "Bronze 1" of the test's own Intermezzo season 24,
+// which it links to stage 19 of CGE tournament cgeT; its seats are in starting order.
+func heldGame(t *testing.T, pool *pgxpool.Pool, b built, cgeT int, name, state string, seats ...Seat) {
+	t.Helper()
+	addSampleGames(t, pool, game{name, b.n("intermezzo"), "24", "", "Bronze 1", 0, day("2031-03-01")})
+	setSeats(t, pool, name, seats...)
+	exec(t, pool, "linking the game's group to CGE's and setting its state", `
+		WITH g AS (UPDATE games SET state = $2 WHERE name = $1 RETURNING game_id, group_id),
+		     s AS (UPDATE seats SET starting_position = seat - 1 WHERE game_id = (SELECT game_id FROM g))
+		UPDATE groups SET cge_tournament = $3, cge_stage_number = 19 WHERE group_id = (SELECT group_id FROM g)`, name, state, cgeT)
+}
+
+// loadAPI plans and applies answer.
+func loadAPI(t *testing.T, pool *pgxpool.Pool, answer []CGEAPITournament) (CGEAPIPlan, CGEAPIApplied) {
+	t.Helper()
+	ctx := context.Background()
+	plan, err := PlanCGEAPI(ctx, pool, answer)
+	if err != nil {
+		t.Fatalf("PlanCGEAPI: %v", err)
+	}
+	got, err := ApplyCGEAPI(ctx, pool, answer, plan, time.Date(2031, 3, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("ApplyCGEAPI: %v", err)
+	}
+	return plan, got
+}
+
+// apiGames lists the games of CGE tournament cgeT's groups: name, number, state, CGE's name, code and seats.
+func apiGames(t *testing.T, pool *pgxpool.Pool, b built, cgeT int) []string {
+	t.Helper()
+	rows := rowsOf(t, pool, fmt.Sprintf(`
+		SELECT concat_ws(' | ', g.name, g.game_number, g.state, coalesce(g.cge_name, '-'), coalesce(g.share_code, '-'), g.date,
+		       (SELECT string_agg(concat_ws(' ', p.name, 'place', s.place, 'culture', s.culture, s.outcome, 'starts', s.starting_position), ', ' ORDER BY s.seat)
+		        FROM seats s JOIN players p USING (player_id) WHERE s.game_id = g.game_id))
+		FROM games g JOIN groups gr USING (group_id) WHERE gr.cge_tournament = %d ORDER BY g.game_id`, cgeT))
+	for i := range rows {
+		rows[i] = b.plain(rows[i])
+	}
+	return rows
+}
+
+func TestApplyCGEAPILearnsCGEsIDFromTheSeatOfAMatchedGame(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT, name := b.num(19), b.n("Intermezzo S24 - Bronze 1")+" game 1"
+	heldGame(t, pool, b, cgeT, name, "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	gone := &cge.Player{ID: apiPlayer(b.n("bob")).ID}
+
+	_, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, gone, 2, 150))))
+
+	ids := rowsOf(t, pool, fmt.Sprintf(`SELECT p.name FROM cge_ids c JOIN players p USING (player_id) WHERE c.cge_id IN ('%s', '%s') ORDER BY 1`,
+		apiPlayer(b.n("ann")).ID, gone.ID))
+	if want := []string{b.n("ann"), b.n("bob")}; !slices.Equal(ids, want) || got.IDsLearned != 2 {
+		t.Errorf("players CGE's ids are held for = %v (%d learned), want %v: one by its login, the deleted account by its seat", ids, got.IDsLearned, want)
+	}
+	want := "Intermezzo S24 - Bronze 1 game 1 | played | Bronze 1 - Game 1 | - | 2031-03-01 | ann place 1 culture 200 starts 0, bob place 2 culture 150 starts 1"
+	if games := apiGames(t, pool, b, cgeT); len(games) != 1 || games[0] != want || got.Matched != 1 || got.Added != 0 {
+		t.Errorf("our game after the load = %q (%d matched, %d added), want only %q: a played game keeps all but CGE's name", games, got.Matched, got.Added, want)
+	}
+}
+
+func TestApplyCGEAPIGivesAGameNotYetPlayedCGEsResult(t *testing.T) {
+	resigned, minus := 2, -9
+	tests := []struct {
+		name  string
+		admin bool
+		game  func(ann, bob *cge.Player) cge.Game
+		want  string
+	}{
+		{"a finished game", false, func(ann, bob *cge.Player) cge.Game {
+			return apiGame("Bronze 1 - Game 1", "KALOBE", apiDone(1, ann, 1, 187), cge.Seat{Seat: 2, Player: bob, Result: "resigned", Standing: &resigned, Score: &minus})
+		}, "played | Bronze 1 - Game 1 | KALOBE | 2031-03-05 | ann place 1 culture 187 finished starts 0, bob place 2 culture 0 resigned starts 1"},
+		{"a cancelled game", false, func(ann, bob *cge.Player) cge.Game {
+			return cge.Game{Name: "Bronze 1 - Game 1", State: "cancelled", Players: []cge.Seat{apiSeat(1, ann), apiSeat(2, bob)}}
+		}, "never_played | Bronze 1 - Game 1 | - | 2031-03-01 | ann place 1 culture 0 starts 0, bob place 1 culture 0 starts 1"},
+		{"a game still running", false, func(ann, bob *cge.Player) cge.Game {
+			return cge.Game{Name: "Bronze 1 - Game 1", State: "running", Players: []cge.Seat{apiSeat(1, ann), apiSeat(2, bob)}}
+		}, "running | Bronze 1 - Game 1 | - | 2031-03-01 | ann place 1 culture 0 starts 0, bob place 1 culture 0 starts 1"},
+		{"a finished game, of ours changed in admin: its state is kept", true, func(ann, bob *cge.Player) cge.Game {
+			return apiGame("Bronze 1 - Game 1", "", apiDone(1, ann, 1, 187), apiDone(2, bob, 2, 150))
+		}, "running | Bronze 1 - Game 1 | - | 2031-03-01 | ann place 1 culture 0 starts 0, bob place 1 culture 0 starts 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT, name := b.num(19), b.n("Intermezzo S24 - Bronze 1")+" game 1"
+			heldGame(t, pool, b, cgeT, name, "running", Seat{b.n("ann"), 0}, Seat{b.n("bob"), 0})
+			if tt.admin {
+				exec(t, pool, "recording a change in admin", `INSERT INTO game_changes (action, added_game_id, reason)
+					SELECT 'add', game_id, 'added by hand' FROM games WHERE name = $1`, name)
+			}
+
+			loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", tt.game(apiPlayer(b.n("ann")), apiPlayer(b.n("bob")))))
+
+			want := "Intermezzo S24 - Bronze 1 game 1 | " + tt.want
+			if games := apiGames(t, pool, b, cgeT); len(games) != 1 || games[0] != want {
+				t.Errorf("our running game after CGE's answer = %q, want only %q", games, want)
+			}
+		})
+	}
+}
+
+func TestApplyCGEAPIAddsAGameOnlyCGEHas(t *testing.T) {
+	tests := []struct {
+		name       string
+		stage      int
+		group      string
+		wantPlace  string
+		wantGame   string
+		wantGroups int
+	}{
+		{"in a group we hold: numbered as CGE names it, named as the group's games are", 19, "Bronze 1",
+			"intermezzo false / 24 /  / Bronze 1", "Intermezzo S24 - Bronze 1 game 7 | 7", 0},
+		{"in a new group of a stage we hold: the group is made", 19, "Bronze 2",
+			"intermezzo false / 24 /  / Bronze 2", "Intermezzo S24 - Bronze 2 game 7 | 7", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT := b.num(19)
+			heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+			ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+			game := apiGame(tt.group+" - Game 7", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("cat")), 2, 150), apiDone(2, apiPlayer(b.n("dan")), 1, 187), cge.Seat{Seat: 3})
+
+			_, got := loadAPI(t, pool, apiAnswer(cgeT, tt.stage, tt.group, game))
+
+			want := tt.wantGame + " | played | " + tt.group + " - Game 7 | KALOBE | 2031-03-05 | cat place 2 culture 150 finished starts 0, dan place 1 culture 187 finished starts 1"
+			games := apiGames(t, pool, b, cgeT)
+			if len(games) != 2 || games[1] != want || got.Added != 1 || got.GroupsAdded != tt.wantGroups {
+				t.Errorf("games of the tournament = %q (%d added, %d groups made), want ours and %q with %d groups made", games, got.Added, got.GroupsAdded, want, tt.wantGroups)
+			}
+			place := rowsOf(t, pool, fmt.Sprintf(`SELECT concat_ws(' / ', se.slug || ' ' || se.visible, t.label, st.label, gr.name)
+				FROM games g JOIN groups gr USING (group_id) JOIN stages st USING (stage_id) JOIN tournaments t USING (tournament_id)
+				JOIN series se USING (series_id) WHERE gr.cge_tournament = %d AND g.cge_name IS NOT NULL`, cgeT))
+			if len(place) != 1 || b.plain(place[0]) != tt.wantPlace {
+				t.Errorf("the new game sits in %q, want %q (series and whether shown / season / stage / group)", place, tt.wantPlace)
+			}
+			members := rowsOf(t, pool, fmt.Sprintf(`SELECT p.name FROM group_members m JOIN players p USING (player_id) JOIN groups gr USING (group_id)
+				WHERE gr.cge_tournament = %d AND gr.name = '%s' AND p.name IN ('%s', '%s') ORDER BY 1`, cgeT, tt.group, b.n("cat"), b.n("dan")))
+			if len(members) != 2 {
+				t.Errorf("the group's members among the new game's players = %v, want both", members)
+			}
+		})
+	}
+}
+
+func TestApplyCGEAPIPlacesATournamentNewToUsInAHiddenSeriesOfItsOwn(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(77)
+	ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+
+	_, got := loadAPI(t, pool, apiAnswer(cgeT, 2, "Group A", apiGame("Group A - Game 1", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))))
+
+	place := rowsOf(t, pool, fmt.Sprintf(`SELECT concat_ws(' / ', se.slug || ' ' || se.visible, se.name, t.label, st.label, gr.name, g.name, c.name || ' ' || c.status)
+		FROM games g JOIN groups gr USING (group_id) JOIN stages st USING (stage_id) JOIN tournaments t USING (tournament_id)
+		JOIN series se USING (series_id) JOIN cge_tournaments c ON c.cge_tournament = gr.cge_tournament WHERE gr.cge_tournament = %d`, cgeT))
+	want := fmt.Sprintf("cge_%d false / Snail Cup / 1 / Stage 2 / Group A / Snail Cup Stage 2 - Group A game 1 / Snail Cup running", cgeT)
+	if len(place) != 1 || place[0] != want || got.SeriesAdded != 1 || got.TournamentsAdded != 1 {
+		t.Errorf("the game sits in %q (%d series and %d catalogue tournaments made), want %q with one of each", place, got.SeriesAdded, got.TournamentsAdded, want)
+	}
+}
+
+func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, pool *pgxpool.Pool, b built, cgeT int)
+		game  func(b built) cge.Game
+		want  string
+	}{
+		{"a login no player has", nil, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("stranger")), 2, 100))
+		}, HeldPlayer},
+		{"a deleted account whose id we do not hold", nil, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, &cge.Player{ID: apiPlayer(b.n("dan")).ID}, 2, 100))
+		}, HeldPlayer},
+		{"a login a player has as their name and another's account has as its name", func(t *testing.T, pool *pgxpool.Pool, b built, _ int) {
+			exec(t, pool, "naming ann's account as cat", `INSERT INTO player_accounts (cge_user, player_id, name)
+				SELECT $1, player_id, $3 FROM players WHERE name = $2`, cgeUser(), b.n("ann"), b.n("cat"))
+		}, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
+		}, HeldPlayer},
+		{"a group name two of our groups have", func(t *testing.T, pool *pgxpool.Pool, _ built, cgeT int) {
+			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_tournament, cge_stage_number, cge_group)
+				SELECT stage_id, name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
+		}, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
+		}, HeldGroup},
+		{"a share code another game of ours has", func(t *testing.T, pool *pgxpool.Pool, b built, _ int) {
+			addSampleGames(t, pool, game{b.n("International 2031 - Final game 1"), b.n("international"), "2031", "", "Final", 1, day("2031-03-01")})
+			exec(t, pool, "giving the other game the code", "UPDATE games SET share_code = $2 WHERE name = $1", b.n("International 2031 - Final game 1"), b.code("KALOBE"))
+		}, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
+		}, HeldCode},
+		{"a finished seat with no standing", nil, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), cge.Seat{Seat: 2, Player: apiPlayer(b.n("dan")), Result: "finished"})
+		}, HeldResult},
+		{"the players of a played game of ours, with another result", nil, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("ann")), 1, 201), apiDone(2, apiPlayer(b.n("bob")), 2, 150))
+		}, HeldCopy},
+		{"the players of a game of ours in a group of the stage CGE names otherwise", func(t *testing.T, pool *pgxpool.Pool, _ built, cgeT int) {
+			exec(t, pool, "renaming our group", "UPDATE groups SET name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
+		}, func(b built) cge.Game {
+			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150))
+		}, HeldCopy},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT := b.num(19)
+			heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+			ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+			if tt.setup != nil {
+				tt.setup(t, pool, b, cgeT)
+			}
+
+			plan, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", tt.game(b)))
+
+			if len(plan.Games) != 1 || plan.Games[0].Held != tt.want {
+				t.Fatalf("the plan for the game = %+v, want it held back as %q", plan.Games, tt.want)
+			}
+			if games := apiGames(t, pool, b, cgeT); len(games) != 1 || got.Added != 0 || got.Held[tt.want] != 1 || got.IDsLearned != 0 {
+				t.Errorf("after the load the tournament has %d games (%d added, held %v, %d ids learned), want ours alone, the game counted as held and no id learned",
+					len(games), got.Added, got.Held, got.IDsLearned)
+			}
+		})
+	}
+}
+
+func TestPlanCGEAPILeavesOutATournamentRunOnThisSite(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	exec(t, pool, "running the season here", `
+		WITH t AS (UPDATE tournaments SET run_here = true WHERE tournament_id = (SELECT st.tournament_id FROM groups gr JOIN stages st USING (stage_id)
+			WHERE gr.cge_tournament = $1) RETURNING tournament_id, series_id)
+		INSERT INTO cge_tournaments (cge_tournament, name, status, series_id, tournament_id) SELECT $1, 'Snail Cup', 'running', series_id, tournament_id FROM t`, cgeT)
+
+	plan, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("ann")), 1, 150), apiDone(2, apiPlayer(b.n("bob")), 2, 100))))
+
+	if !slices.Equal(plan.RunHere, []int{cgeT}) || len(plan.Games) != 0 || got.Added+got.Matched != 0 {
+		t.Errorf("the plan leaves out %v and holds %d games (%d written), want the tournament left out and none", plan.RunHere, len(plan.Games), got.Added+got.Matched)
+	}
+}
+
+func TestApplyCGEAPIASecondTimeWritesNothingNew(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	answer := apiAnswer(cgeT, 19, "Bronze 1",
+		apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150)),
+		apiGame("Bronze 1 - Game 2", "", apiDone(1, apiPlayer(b.n("bob")), 1, 180), apiDone(2, apiPlayer(b.n("ann")), 2, 120)))
+	loadAPI(t, pool, answer)
+	before := apiGames(t, pool, b, cgeT)
+
+	_, got := loadAPI(t, pool, answer)
+
+	after := apiGames(t, pool, b, cgeT)
+	loads := rowsOf(t, pool, fmt.Sprintf("SELECT batch_id::text FROM data_loads WHERE batch_id = %d", got.BatchID))
+	if !slices.Equal(before, after) || len(after) != 2 || got.Matched != 2 || got.Added+got.Updated+got.IDsLearned != 0 || len(loads) != 0 {
+		t.Errorf("the second load: games %q, before %q; %+v; %d data loads recorded; want the same two games, both matched, nothing written and no data load",
+			after, before, got, len(loads))
+	}
+}
+
+func TestDryRunCGEAPIWritesNothing(t *testing.T) {
+	pool, b := catalogue(t)
+	ctx := context.Background()
+	cgeT := b.num(77)
+	ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+	answer := apiAnswer(cgeT, 2, "Group A", apiGame("Group A - Game 1", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100)))
+	plan, err := PlanCGEAPI(ctx, pool, answer)
+	if err != nil {
+		t.Fatalf("PlanCGEAPI: %v", err)
+	}
+
+	got, err := DryRunCGEAPI(ctx, pool, answer, plan, time.Date(2031, 3, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("DryRunCGEAPI: %v", err)
+	}
+
+	left := rowsOf(t, pool, fmt.Sprintf(`SELECT 'tournament' FROM cge_tournaments WHERE cge_tournament = %d
+		UNION ALL SELECT 'id' FROM cge_ids WHERE cge_id = '%s' UNION ALL SELECT 'batch' FROM import_batches WHERE batch_id = %d`,
+		cgeT, apiPlayer(b.n("cat")).ID, got.BatchID))
+	if got.Added != 1 || len(left) != 0 {
+		t.Errorf("the dry run counted %d added and left %s, want 1 counted and nothing left", got.Added, strings.Join(left, ", "))
+	}
+}
