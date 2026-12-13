@@ -64,18 +64,16 @@ function RankBadge({ rank, provisional }: { rank: number; provisional: boolean }
 }
 
 function CalibrationRangeBand({ lo, hi, calTarget }: { lo: number; hi: number; calTarget: number }) {
-  const spread = Math.round((hi - lo) / 2);
   return (
     <div
       className="pulse-range-band"
-      title={`Estimated rating band (${lo.toFixed(0)}–${hi.toFixed(0)}, ±${spread} pts): how far this rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
+      title={`Estimated rating band (${lo.toFixed(0)}–${hi.toFixed(0)}): how far this rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
     >
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
       <span className="pulse-range-track" aria-hidden="true">
         <span className="pulse-range-dot" />
       </span>
       <span className="pulse-range-bound">{hi.toFixed(0)}</span>
-      <span className="pulse-range-spread">±{spread}</span>
     </div>
   );
 }
