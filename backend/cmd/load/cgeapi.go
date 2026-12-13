@@ -165,7 +165,7 @@ func writeCGESummary(w io.Writer, f cgeFetched, tally cgeTally, gaps store.CGEAP
 	if !f.Since.IsZero() {
 		since = "tournaments changed since " + f.Since.UTC().Format(time.RFC3339)
 	}
-	fmt.Fprintf(w, "CGE's API, %s (nothing is written)\n", since)
+	fmt.Fprintf(w, "CGE's API, %s\n", since)
 	fmt.Fprintf(w, "  cost         %d requests in %s\n", f.Requests, f.Took.Round(time.Second))
 	fmt.Fprintf(w, "  tournaments  %d: %d new to us, %d run on this site (a load leaves those out)\n",
 		len(tally.Tournaments), len(gaps.NewTournaments), len(gaps.RunHere))
@@ -188,6 +188,50 @@ func writeCGESummary(w io.Writer, f cgeFetched, tally cgeTally, gaps store.CGEAP
 	fmt.Fprintf(w, "tournaments run on this site: %v\n", gaps.RunHere)
 	fmt.Fprintf(w, "logins of no account: %s\n", strings.Join(gaps.NoAccount, ", "))
 	fmt.Fprintf(w, "logins of several accounts: %s\n", strings.Join(gaps.SeveralAccounts, ", "))
+}
+
+// loadInput is what f read, as the store loads it: each tournament's stages with their games by group.
+func loadInput(f cgeFetched) []store.CGEAPITournament {
+	var in []store.CGEAPITournament
+	for _, t := range f.Tournaments {
+		loaded := store.CGEAPITournament{Tournament: t.Tournament}
+		for _, s := range t.Stages {
+			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Groups: s.Games})
+		}
+		in = append(in, loaded)
+	}
+	return in
+}
+
+// writeCGELoad writes what a load of the answer wrote, or with a dry run would write. The games held back are
+// listed, by tournament, stage, group and name, only with names.
+func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, apply, names bool) {
+	if apply {
+		fmt.Fprintf(w, "\nloaded as import batch %d\n", got.BatchID)
+	} else {
+		fmt.Fprint(w, "\na load would write (nothing is written without -apply)\n")
+	}
+	fmt.Fprintf(w, "  matched      %d games of ours: %d took CGE's state or result\n", got.Matched, got.Updated)
+	fmt.Fprintf(w, "  added        %d games, in %d new groups, %d new hidden series; %d tournaments new to the catalogue\n",
+		got.Added, got.GroupsAdded, got.SeriesAdded, got.TournamentsAdded)
+	held := 0
+	var reasons []string
+	for _, reason := range slices.Sorted(maps.Keys(got.Held)) {
+		held += got.Held[reason]
+		reasons = append(reasons, fmt.Sprintf("%d %s", got.Held[reason], reason))
+	}
+	fmt.Fprintf(w, "  held back    %d games: %s\n", held, cmp.Or(strings.Join(reasons, "; "), "none"))
+	fmt.Fprintf(w, "  unplaced     %d games of a league season we cannot tell from its other stages\n", got.Unplaced)
+	fmt.Fprintf(w, "  CGE's ids    %d learned for our players\n", got.IDsLearned)
+	if !names {
+		return
+	}
+	fmt.Fprint(w, "\ngames held back:\n")
+	for _, g := range plan.Games {
+		if g.Held != "" {
+			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s: %s\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Held)
+		}
+	}
 }
 
 // parseSince reads -since: a day (2026-11-03, from 00:00 UTC) or a time with its zone (RFC 3339); nothing is the
@@ -219,9 +263,9 @@ func wait(ctx context.Context, d time.Duration) error {
 }
 
 // runCGEAPI fetches the tournaments changed since a time from CGE's API, as the application of CGE_CLIENT_ID and
-// CGE_CLIENT_SECRET, compares them with the database and writes the summary to w. It writes nothing to the
-// database and applies no migration.
-func runCGEAPI(w io.Writer, since time.Time, names bool, now func() time.Time) error {
+// CGE_CLIENT_SECRET, loads them and writes the summary to w. Without apply the load is rolled back, and a database
+// whose schema is behind the code is refused; with it, the pending migrations are applied first.
+func runCGEAPI(w io.Writer, since time.Time, names, apply bool, now func() time.Time) error {
 	id, secret := os.Getenv("CGE_CLIENT_ID"), os.Getenv("CGE_CLIENT_SECRET")
 	if id == "" || secret == "" {
 		return errors.New("CGE_CLIENT_ID and CGE_CLIENT_SECRET are not both set")
@@ -230,14 +274,18 @@ func runCGEAPI(w io.Writer, since time.Time, names bool, now func() time.Time) e
 	if err != nil {
 		return err
 	}
-	return withCurrentRatings(func(ctx context.Context, pool *pgxpool.Pool) error {
-		return compareTournaments(ctx, w, app, pool, since, names, now)
+	with := withCurrentRatings
+	if apply {
+		with = withRatings
+	}
+	return with(func(ctx context.Context, pool *pgxpool.Pool) error {
+		return loadTournaments(ctx, w, app, pool, since, names, apply, now)
 	})
 }
 
-// compareTournaments fetches the tournaments changed since a time from src, compares them with pool's database
-// and writes the summary to w.
-func compareTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxpool.Pool, since time.Time, names bool, now func() time.Time) error {
+// loadTournaments fetches the tournaments changed since a time from src, compares them with pool's database,
+// loads them (rolled back without apply) and writes the summary to w.
+func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxpool.Pool, since time.Time, names, apply bool, now func() time.Time) error {
 	start := now()
 	fetched, err := fetchTournaments(ctx, src, since)
 	if err != nil {
@@ -250,5 +298,19 @@ func compareTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *p
 		return err
 	}
 	writeCGESummary(w, fetched, tally, gaps, names)
+	in := loadInput(fetched)
+	plan, err := store.PlanCGEAPI(ctx, pool, in)
+	if err != nil {
+		return err
+	}
+	load := store.DryRunCGEAPI
+	if apply {
+		load = store.ApplyCGEAPI
+	}
+	got, err := load(ctx, pool, in, plan, now())
+	if err != nil {
+		return err
+	}
+	writeCGELoad(w, plan, got, apply, names)
 	return nil
 }
