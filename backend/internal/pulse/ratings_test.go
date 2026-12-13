@@ -242,3 +242,44 @@ func TestInactivityPenaltyTiers(t *testing.T) {
 			CalibrationThresholdForMode(Match4p), CalibrationThresholdForMode(Match3p), CalibrationThresholdForMode(Match1v1))
 	}
 }
+
+func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
+	eng := NewRatingEngine("glicko2")
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	st1, st2 := 1, 2
+
+	// Two provisional players (4/5 games each, 3-1 record) facing each other.
+	matches := make([]FinishedMatch, 0, 4)
+	for i := 0; i < 4; i++ {
+		p1Standing, p2Standing := st1, st2
+		if i == 3 {
+			p1Standing, p2Standing = st2, st1
+		}
+		matches = append(matches, FinishedMatch{
+			MatchID:    int64(i + 1),
+			Mode:       Match1v1,
+			FinishedAt: t0.Add(time.Duration(i) * time.Hour),
+			Players: []FinishedPlayer{
+				{PlayerID: 1, Name: "Alpha", Result: "finished", Standing: &p1Standing, Score: intPtr(180)},
+				{PlayerID: 2, Name: "Beta", Result: "finished", Standing: &p2Standing, Score: intPtr(160)},
+			},
+		})
+	}
+
+	got := eng.RateMode(Match1v1, matches, t0.Add(5*time.Hour), false)
+	if len(got.Individual) != 2 {
+		t.Fatalf("individual len = %d, want 2", len(got.Individual))
+	}
+	for _, row := range got.Individual {
+		if !row.Provisional {
+			t.Errorf("%s should still be provisional (4/5)", row.Name)
+		}
+		if row.RangeLow == nil || row.RangeHigh == nil {
+			t.Errorf("%s RangeLow/RangeHigh = (%v, %v), want non-nil opponent calibration band", row.Name, row.RangeLow, row.RangeHigh)
+			continue
+		}
+		if *row.RangeHigh <= *row.RangeLow {
+			t.Errorf("%s range = [%.1f, %.1f], want high > low", row.Name, *row.RangeLow, *row.RangeHigh)
+		}
+	}
+}
