@@ -368,11 +368,18 @@
   font-family: var(--font-stats);
 }
 
+.pulse-rating-penalized {
+  color: var(--text-accent);
+}
+
+.pulse-rating-penalized-high {
+  color: var(--loss);
+}
+
 .pulse-range-band {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin-top: 0.25rem;
   padding: 0.1rem 0.45rem;
   border: 1px solid var(--calibration-edge);
   background: var(--calibration-tint);
