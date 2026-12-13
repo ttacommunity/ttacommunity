@@ -240,24 +240,29 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                     {m.players.map((p) => {
                       const tone = seatOutcomeTone(m, p, spoilerFree);
                       const deltaText = !spoilerFree && m.state === 'finished' ? formatRatingDelta(p.rating_delta) : null;
+                      const isProvDelta = deltaText !== null && Boolean(p.delta_provisional);
                       const deltaClass =
                         p.rating_delta != null && p.rating_delta > 0
-                          ? 'pulse-delta-pos'
+                          ? isProvDelta
+                            ? 'pulse-delta-pos-provisional'
+                            : 'pulse-delta-pos'
                           : p.rating_delta != null && p.rating_delta < 0
-                            ? 'pulse-delta-neg'
+                            ? isProvDelta
+                              ? 'pulse-delta-neg-provisional'
+                              : 'pulse-delta-neg'
                             : 'pulse-mode-detail';
                       return (
-                        <span key={p.seat} className={`pulse-seat-chip pulse-seat-${tone}`}>
+                        <span key={p.seat} className={`pulse-seat-chip pulse-seat-${tone}${isProvDelta ? ' pulse-seat-provisional' : ''}`}>
                           {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
                           <PlayerLink name={p.player} />
                           {m.manual && m.creator && m.creator.toLowerCase() === p.player.toLowerCase() && ' (creator)'}
                           {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
                           {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
-                          {deltaText !== null && p.delta_provisional && (
+                          {isProvDelta && (
                             <span
                               className="pulse-prov-tag"
-                              title="Provisional delta: at least one participant has fewer than 5 calibration games in this mode."
+                              title="Provisional delta: at least one participant is still in calibration in this mode."
                             >
                               provisional
                             </span>
