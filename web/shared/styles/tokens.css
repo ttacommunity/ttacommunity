@@ -42,6 +42,8 @@
   --sky: #38bdf8;
   --sky-light: #7dd3fc;
   --sky-soft: #4fc3f7;
+  --blue-deep: #1e3a8a;
+  --blue-steel: #60a5fa;
   --yellow: #eab308;
   --yellow-light: #fde047;
   --slate: #94a3b8;
@@ -143,6 +145,12 @@
   --loss-light: var(--red-light);
   --loss-edge: var(--red-deep);
   --draw: var(--orange);
+  /* Calibration band (dark-blue family) and provisional match deltas (win/loss mixed with calibration blue). */
+  --calibration: var(--blue-steel);
+  --calibration-edge: color-mix(in srgb, var(--blue-steel) 55%, var(--blue-deep));
+  --calibration-tint: color-mix(in srgb, var(--blue-deep) 45%, transparent);
+  --win-provisional: color-mix(in srgb, var(--green) 55%, var(--blue-steel));
+  --loss-provisional: color-mix(in srgb, var(--red) 55%, var(--blue-steel));
   /* Medals and places: gold, silver and bronze, and a medal badge's fill, edge and text. */
   --medal-gold: var(--gold);
   --medal-silver: var(--silver);

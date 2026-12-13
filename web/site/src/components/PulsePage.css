@@ -230,9 +230,10 @@
   margin-left: 0.4rem;
   padding: 0.05rem 0.4rem;
   font-size: 0.75rem;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--calibration-edge);
+  background: var(--calibration-tint);
   border-radius: 999px;
-  color: var(--text-muted);
+  color: var(--calibration);
 }
 
 .pulse-range-tag {
@@ -272,6 +273,22 @@
 
 .pulse-delta-neg {
   color: var(--loss);
+}
+
+.pulse-delta-pos-provisional {
+  color: var(--win-provisional);
+}
+
+.pulse-delta-neg-provisional {
+  color: var(--loss-provisional);
+}
+
+.pulse-seat-win.pulse-seat-provisional {
+  border-left-color: var(--win-provisional);
+}
+
+.pulse-seat-loss.pulse-seat-provisional {
+  border-left-color: var(--loss-provisional);
 }
 
 .pulse-activity-active {
@@ -357,15 +374,16 @@
   gap: 0.35rem;
   margin-top: 0.25rem;
   padding: 0.1rem 0.45rem;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--calibration-edge);
+  background: var(--calibration-tint);
   border-radius: 999px;
   font-family: var(--font-stats);
   font-size: 0.76rem;
-  color: var(--text-soft);
+  color: var(--calibration);
 }
 
 .pulse-range-bound {
-  color: var(--text-muted);
+  color: var(--calibration);
 }
 
 .pulse-range-track {
@@ -373,7 +391,7 @@
   display: inline-block;
   width: 2.2rem;
   height: 2px;
-  background: var(--border-subtle);
+  background: var(--calibration-edge);
   border-radius: 999px;
 }
 
@@ -385,11 +403,11 @@
   height: 6px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: var(--text-accent);
+  background: var(--calibration);
 }
 
 .pulse-range-spread {
-  color: var(--text-accent);
+  color: var(--calibration);
   font-weight: 600;
 }
 
