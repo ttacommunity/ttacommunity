@@ -224,8 +224,8 @@ func (e *eloEngine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEn
 func (e *eloEngine) RateMode(mode MatchMode, matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
-	pass := runPass(false, matches, updateElo, nil, nil, nil, false, maxTier, calTarget)
-	return buildStandings("elo", pass, nil, nil, nil, time.Time{}, maxTier, calTarget)
+	pass := runPass(false, matches, updateElo, nil, nil, nil, nil, false, maxTier, calTarget)
+	return buildStandings("elo", pass, nil, nil, time.Time{}, maxTier, calTarget)
 }
 
 func updateElo(st *ratingState, opps []oppOutcome) {
@@ -265,7 +265,7 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 	calTarget := CalibrationThresholdForMode(mode)
 	// Pass 1 (Discovery): chronological run from default priors; snapshots each
 	// player's and fixed pair's latent skill at their calTarget-th game.
-	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true, maxTier, calTarget)
+	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, nil, true, maxTier, calTarget)
 
 	// In the final 2 weeks of a season (seasonEnded == true), finalize every remaining
 	// uncalibrated player at their current game count so the closing title race has no pending swings.
@@ -292,7 +292,7 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 
 	// Pass 2: calibrated entities load their Pass-1 prior from game 1, stay frozen
 	// during their calibration window (1..calTarget), and update dynamically afterward.
-	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, pass1.deltas, false, maxTier, calTarget)
+	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, nil, pass1.deltas, false, maxTier, calTarget)
 
 	// Identify players still uncalibrated (< calTarget games before the 2-week cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
@@ -305,24 +305,20 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 	}
 	var lowPass, highPass *passResult
 	if len(uncalPlayers) > 0 {
-		lowPriors := make(map[int64]priorSnapshot, len(indivPriors)+len(uncalPlayers))
-		highPriors := make(map[int64]priorSnapshot, len(indivPriors)+len(uncalPlayers))
-		for id, pr := range indivPriors {
-			lowPriors[id] = pr
-			highPriors[id] = pr
-		}
+		lowOverrides := make(map[int64]priorSnapshot, len(uncalPlayers))
+		highOverrides := make(map[int64]priorSnapshot, len(uncalPlayers))
 		for id, st := range uncalPlayers {
 			lo := math.Max(1000, math.Min(2000, st.rating-st.rd))
 			hi := math.Max(1000, math.Min(2000, st.rating+st.rd))
-			lowPriors[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
-			highPriors[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
+			lowOverrides[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
+			highOverrides[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
 		}
-		lp := runPass(true, matches, updateGlicko2, lowPriors, pairPriors, nil, false, maxTier, calTarget)
-		hp := runPass(true, matches, updateGlicko2, highPriors, pairPriors, nil, false, maxTier, calTarget)
+		lp := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, lowOverrides, nil, false, maxTier, calTarget)
+		hp := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, highOverrides, nil, false, maxTier, calTarget)
 		lowPass, highPass = &lp, &hp
 	}
 
-	return buildStandings("glicko2", pass2, lowPass, highPass, uncalPlayers, asOf, maxTier, calTarget)
+	return buildStandings("glicko2", pass2, lowPass, highPass, asOf, maxTier, calTarget)
 }
 
 const (
@@ -469,6 +465,7 @@ func runPass(
 	updater func(*ratingState, []oppOutcome),
 	indivPriors map[int64]priorSnapshot,
 	pairPriors map[pairKey]priorSnapshot,
+	oppOverrides map[int64]priorSnapshot,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
 	capturePriors bool,
 	maxTier int,
@@ -528,26 +525,31 @@ func runPass(
 	}
 
 	for _, m := range matches {
-		// Record whether any participant in this match lacks a calibrated prior (in Pass 2).
+		// Record whether any participant in this match lacks a calibrated prior (in Pass 2),
+		// and mark each player who faced at least one OTHER uncalibrated participant.
 		anyUncal := false
 		if indivPriors != nil {
+			uncalCount := 0
 			for _, p := range m.Players {
 				if _, ok := indivPriors[p.PlayerID]; !ok {
-					anyUncal = true
-					break
+					uncalCount++
 				}
 			}
+			anyUncal = uncalCount > 0
 			if anyUncal {
 				for _, p := range m.Players {
-					res.facedUncal[p.PlayerID] = true
+					_, selfCal := indivPriors[p.PlayerID]
+					if selfCal || uncalCount > 1 {
+						res.facedUncal[p.PlayerID] = true
+					}
 				}
 			}
 		}
 
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, getIndiv, getPair, updater, indivFrozen, pairFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, calTarget, &res)
+			apply2v2Match(m, getIndiv, getPair, updater, indivFrozen, pairFrozen, oppOverrides, capturePriors, anyUncal, fallbackDeltas, maxTier, calTarget, &res)
 		} else {
-			applyFFAMatch(m, getIndiv, updater, indivFrozen, capturePriors, anyUncal, fallbackDeltas, maxTier, calTarget, &res)
+			applyFFAMatch(m, getIndiv, updater, indivFrozen, oppOverrides, capturePriors, anyUncal, fallbackDeltas, maxTier, calTarget, &res)
 		}
 	}
 
@@ -559,7 +561,6 @@ func buildStandings(
 	pass passResult,
 	lowPass *passResult,
 	highPass *passResult,
-	uncalPlayers map[int64]*ratingState,
 	asOf time.Time,
 	maxTier int,
 	calTarget int,
@@ -587,19 +588,17 @@ func buildStandings(
 
 		var rangeLow, rangeHigh, rawLow, rawHigh *float64
 		if st.hasRD && lowPass != nil && highPass != nil && pass.facedUncal[st.id] {
-			if _, isUncalSelf := uncalPlayers[st.id]; !isUncalSelf {
-				if lSt, okL := lowPass.indiv[st.id]; okL {
-					if hSt, okH := highPass.indiv[st.id]; okH {
-						lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
-						hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty
-						cLo := round1(math.Min(lCons, hCons))
-						cHi := round1(math.Max(lCons, hCons))
-						rLo := round1(math.Min(lSt.rating, hSt.rating))
-						rHi := round1(math.Max(lSt.rating, hSt.rating))
-						if cHi-cLo >= 0.5 || rHi-rLo >= 0.5 {
-							rangeLow, rangeHigh = &cLo, &cHi
-							rawLow, rawHigh = &rLo, &rHi
-						}
+			if lSt, okL := lowPass.indiv[st.id]; okL {
+				if hSt, okH := highPass.indiv[st.id]; okH {
+					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
+					hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty
+					cLo := round1(math.Min(lCons, hCons))
+					cHi := round1(math.Max(lCons, hCons))
+					rLo := round1(math.Min(lSt.rating, hSt.rating))
+					rHi := round1(math.Max(lSt.rating, hSt.rating))
+					if cHi-cLo >= 0.5 || rHi-rLo >= 0.5 {
+						rangeLow, rangeHigh = &cLo, &cHi
+						rawLow, rawHigh = &rLo, &rHi
 					}
 				}
 			}
@@ -735,6 +734,7 @@ func applyFFAMatch(
 	getIndiv func(FinishedPlayer) *ratingState,
 	updater func(*ratingState, []oppOutcome),
 	frozen func(*ratingState) bool,
+	oppOverrides map[int64]priorSnapshot,
 	capturePriors bool,
 	anyUncal bool,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
@@ -754,6 +754,10 @@ func applyFFAMatch(
 		states[i] = getIndiv(p)
 		snapRating[i] = states[i].rating
 		snapRD[i] = states[i].rd
+		if pr, ok := oppOverrides[states[i].id]; ok && states[i].games < calTarget {
+			snapRating[i] = pr.rating
+			snapRD[i] = pr.rd
+		}
 		rankKey[i] = effectiveRankKey(p, m.RulingForfeitPlayerID)
 	}
 
@@ -845,6 +849,7 @@ func apply2v2Match(
 	updater func(*ratingState, []oppOutcome),
 	indivFrozen func(*ratingState) bool,
 	pairFrozen func(pairKey, *ratingState) bool,
+	oppOverrides map[int64]priorSnapshot,
 	capturePriors bool,
 	anyUncal bool,
 	fallbackDeltas map[MatchPlayerKey]MatchDelta,
@@ -886,10 +891,20 @@ func apply2v2Match(
 	// RB48 team pooling: arithmetic mean rating, quadratic-mean (RMS) team RD.
 	t1States := []*ratingState{getIndiv(t1[0]), getIndiv(t1[1])}
 	t2States := []*ratingState{getIndiv(t2[0]), getIndiv(t2[1])}
-	t1SnapR := [2]float64{t1States[0].rating, t1States[1].rating}
-	t2SnapR := [2]float64{t2States[0].rating, t2States[1].rating}
-	t1SnapRD := [2]float64{t1States[0].rd, t1States[1].rd}
-	t2SnapRD := [2]float64{t2States[0].rd, t2States[1].rd}
+	snapFor := func(st *ratingState) (float64, float64) {
+		if pr, ok := oppOverrides[st.id]; ok && st.games < calTarget {
+			return pr.rating, pr.rd
+		}
+		return st.rating, st.rd
+	}
+	t1R0, t1RD0 := snapFor(t1States[0])
+	t1R1, t1RD1 := snapFor(t1States[1])
+	t2R0, t2RD0 := snapFor(t2States[0])
+	t2R1, t2RD1 := snapFor(t2States[1])
+	t1SnapR := [2]float64{t1R0, t1R1}
+	t2SnapR := [2]float64{t2R0, t2R1}
+	t1SnapRD := [2]float64{t1RD0, t1RD1}
+	t2SnapRD := [2]float64{t2RD0, t2RD1}
 
 	t1AvgR := (t1SnapR[0] + t1SnapR[1]) / 2.0
 	t2AvgR := (t2SnapR[0] + t2SnapR[1]) / 2.0
