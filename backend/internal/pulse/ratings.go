@@ -224,7 +224,7 @@ func (e *eloEngine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEn
 func (e *eloEngine) RateMode(mode MatchMode, matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
-	pass := runPass(false, matches, updateElo, nil, nil, nil, false, maxTier, calTarget)
+	pass := runPass(false, false, matches, updateElo, nil, nil, nil, false, false, maxTier, calTarget)
 	return buildStandings("elo", pass, nil, nil, time.Time{}, maxTier, calTarget)
 }
 
@@ -263,42 +263,18 @@ func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seas
 func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
-	// Pass 1 (Discovery): chronological run from default priors; snapshots each
-	// player's and fixed pair's latent skill at their calTarget-th game.
-	pass1 := runPass(true, matches, updateGlicko2, nil, nil, nil, true, maxTier, calTarget)
 
-	// In the final 2 weeks of a season (seasonEnded == true), finalize every remaining
-	// uncalibrated player at their current game count so the closing title race has no pending swings.
-	indivPriors := pass1.calibratedIndiv
-	pairPriors := pass1.calibratedPairs
-	if seasonEnded {
-		indivPriors = make(map[int64]priorSnapshot, len(pass1.indiv))
-		for id, st := range pass1.indiv {
-			if pr, ok := pass1.calibratedIndiv[id]; ok {
-				indivPriors[id] = pr
-			} else if st.games > 0 {
-				indivPriors[id] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
-			}
-		}
-		pairPriors = make(map[pairKey]priorSnapshot, len(pass1.pairs))
-		for k, st := range pass1.pairs {
-			if pr, ok := pass1.calibratedPairs[k]; ok {
-				pairPriors[k] = pr
-			} else if st.games > 0 {
-				pairPriors[k] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
-			}
-		}
-	}
+	// Solve converged batch calibration priors via damped fixed-point relaxation (alpha = 0.5).
+	indivPriors, pairPriors := solveCalibratedPriors(matches, nil, maxTier, calTarget, seasonEnded)
 
-	// Pass 2: every player updates chronologically from (1500, 350), while any opponent
-	// currently in their calibration window (games < calTarget) is evaluated at their
-	// discovered Pass-1 prior so early matches reflect opponents' established strength.
-	pass2 := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, maxTier, calTarget)
+	// Final pass: calibrated players hold their converged prior across games 1..calTarget
+	// (preventing double valuation) and update chronologically from game calTarget+1 onward.
+	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, seasonEnded, maxTier, calTarget)
 
 	// Identify players still uncalibrated (< calTarget games before the 2-week cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
 	if !seasonEnded {
-		for id, st := range pass1.indiv {
+		for id, st := range pass2.indiv {
 			if st.games < calTarget {
 				uncalPlayers[id] = st
 			}
@@ -314,12 +290,90 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 			lowOverrides[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
 			highOverrides[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
 		}
-		lp := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, lowOverrides, false, maxTier, calTarget)
-		hp := runPass(true, matches, updateGlicko2, indivPriors, pairPriors, highOverrides, false, maxTier, calTarget)
+		lowIndiv, lowPair := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, false)
+		highIndiv, highPair := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, false)
+		lp := runPass(true, true, matches, updateGlicko2, lowIndiv, lowPair, lowOverrides, false, false, maxTier, calTarget)
+		hp := runPass(true, true, matches, updateGlicko2, highIndiv, highPair, highOverrides, false, false, maxTier, calTarget)
 		lowPass, highPass = &lp, &hp
 	}
 
 	return buildStandings("glicko2", pass2, lowPass, highPass, asOf, maxTier, calTarget)
+}
+
+// solveCalibratedPriors finds fixed-point batch calibration priors using damped relaxation (alpha = 0.5).
+func solveCalibratedPriors(
+	matches []FinishedMatch,
+	oppOverrides map[int64]priorSnapshot,
+	maxTier int,
+	calTarget int,
+	finalizeAll bool,
+) (map[int64]priorSnapshot, map[pairKey]priorSnapshot) {
+	const (
+		maxIter    = 8
+		relaxAlpha = 0.5
+		tolerance  = 0.5
+	)
+	var indivPriors map[int64]priorSnapshot
+	var pairPriors map[pairKey]priorSnapshot
+
+	for it := 0; it < maxIter; it++ {
+		pass := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, oppOverrides, true, finalizeAll, maxTier, calTarget)
+		if len(pass.calibratedIndiv) == 0 && len(pass.calibratedPairs) == 0 {
+			return pass.calibratedIndiv, pass.calibratedPairs
+		}
+		if it == 0 {
+			indivPriors = pass.calibratedIndiv
+			pairPriors = pass.calibratedPairs
+			continue
+		}
+		maxDiff := 0.0
+		nextIndiv := make(map[int64]priorSnapshot, len(pass.calibratedIndiv))
+		for id, next := range pass.calibratedIndiv {
+			if cur, ok := indivPriors[id]; ok {
+				dr := math.Abs(next.rating - cur.rating)
+				drd := math.Abs(next.rd - cur.rd)
+				if dr > maxDiff {
+					maxDiff = dr
+				}
+				if drd > maxDiff {
+					maxDiff = drd
+				}
+				nextIndiv[id] = priorSnapshot{
+					rating: (1.0-relaxAlpha)*cur.rating + relaxAlpha*next.rating,
+					rd:     (1.0-relaxAlpha)*cur.rd + relaxAlpha*next.rd,
+					vol:    next.vol,
+				}
+			} else {
+				nextIndiv[id] = next
+			}
+		}
+		nextPairs := make(map[pairKey]priorSnapshot, len(pass.calibratedPairs))
+		for k, next := range pass.calibratedPairs {
+			if cur, ok := pairPriors[k]; ok {
+				dr := math.Abs(next.rating - cur.rating)
+				drd := math.Abs(next.rd - cur.rd)
+				if dr > maxDiff {
+					maxDiff = dr
+				}
+				if drd > maxDiff {
+					maxDiff = drd
+				}
+				nextPairs[k] = priorSnapshot{
+					rating: (1.0-relaxAlpha)*cur.rating + relaxAlpha*next.rating,
+					rd:     (1.0-relaxAlpha)*cur.rd + relaxAlpha*next.rd,
+					vol:    next.vol,
+				}
+			} else {
+				nextPairs[k] = next
+			}
+		}
+		indivPriors = nextIndiv
+		pairPriors = nextPairs
+		if maxDiff < tolerance {
+			break
+		}
+	}
+	return indivPriors, pairPriors
 }
 
 const (
@@ -364,33 +418,47 @@ func recordActivity(st *ratingState, finishedAt time.Time, maxTier int) {
 	}
 }
 
-func updateGlicko2(st *ratingState, opps []oppOutcome) {
-	if len(opps) == 0 {
-		return
+type matchOppGroup struct {
+	matchID     int64
+	provisional bool
+	opps        []oppOutcome
+}
+
+// updateGlicko2Batch evaluates one or more matches as a single Glicko-2 rating period
+// from (r, rd, vol) and returns the new (r, rd, vol) plus each match's exact additive rating delta.
+func updateGlicko2Batch(r, rd, vol float64, groups []matchOppGroup) (float64, float64, float64, map[int64]float64) {
+	if len(groups) == 0 {
+		return r, rd, vol, nil
 	}
-	mu := (st.rating - 1500.0) / glickoScale
-	phi := st.rd / glickoScale
-	sigma := st.vol
+	mu := (r - 1500.0) / glickoScale
+	phi := rd / glickoScale
+	sigma := vol
 
 	var vInv, deltaSum float64
-	for _, o := range opps {
-		muJ := (o.rating - 1500.0) / glickoScale
-		phiJ := o.rd / glickoScale
-		g := glickoG(phiJ)
-		teamScale := o.teamScale
-		if teamScale == 0 {
-			teamScale = 1.0
+	matchSums := make([]float64, len(groups))
+	for gi, grp := range groups {
+		var mSum float64
+		for _, o := range grp.opps {
+			muJ := (o.rating - 1500.0) / glickoScale
+			phiJ := o.rd / glickoScale
+			g := glickoG(phiJ)
+			teamScale := o.teamScale
+			if teamScale == 0 {
+				teamScale = 1.0
+			}
+			weight := o.weight
+			if weight == 0 {
+				weight = 1.0
+			}
+			e := 1.0 / (1.0 + math.Exp(-teamScale*g*(mu-muJ)))
+			vInv += weight * g * g * e * (1.0 - e)
+			mSum += weight * g * (o.score - e)
 		}
-		weight := o.weight
-		if weight == 0 {
-			weight = 1.0
-		}
-		e := 1.0 / (1.0 + math.Exp(-teamScale*g*(mu-muJ)))
-		vInv += weight * g * g * e * (1.0 - e)
-		deltaSum += weight * g * (o.score - e)
+		matchSums[gi] = mSum
+		deltaSum += mSum
 	}
 	if vInv <= 0 {
-		return
+		return r, rd, vol, nil
 	}
 	v := 1.0 / vInv
 	delta := v * deltaSum
@@ -432,9 +500,21 @@ func updateGlicko2(st *ratingState, opps []oppOutcome) {
 	phiPrime := 1.0 / math.Sqrt(1.0/(phiStar*phiStar)+1.0/v)
 	muPrime := mu + phiPrime*phiPrime*deltaSum
 
-	st.rating = 1500.0 + glickoScale*muPrime
-	st.rd = math.Max(30.0, glickoScale*phiPrime)
-	st.vol = sigmaPrime
+	deltas := make(map[int64]float64, len(groups))
+	for gi, grp := range groups {
+		deltas[grp.matchID] = glickoScale * phiPrime * phiPrime * matchSums[gi]
+	}
+	return 1500.0 + glickoScale*muPrime, math.Max(30.0, glickoScale*phiPrime), sigmaPrime, deltas
+}
+
+func updateGlicko2(st *ratingState, opps []oppOutcome) {
+	if len(opps) == 0 {
+		return
+	}
+	r, rd, vol, _ := updateGlicko2Batch(st.rating, st.rd, st.vol, []matchOppGroup{{opps: opps}})
+	st.rating = r
+	st.rd = rd
+	st.vol = vol
 }
 
 // --- Shared Match Processing & Two-Pass Runner ---
@@ -462,12 +542,14 @@ func newRatingState(id int64, name, nameB string, hasRD bool) *ratingState {
 
 func runPass(
 	hasRD bool,
+	batchCal bool,
 	matches []FinishedMatch,
 	updater func(*ratingState, []oppOutcome),
 	indivPriors map[int64]priorSnapshot,
 	pairPriors map[pairKey]priorSnapshot,
 	oppOverrides map[int64]priorSnapshot,
 	capturePriors bool,
+	finalizeAll bool,
 	maxTier int,
 	calTarget int,
 ) passResult {
@@ -479,11 +561,18 @@ func runPass(
 		deltas:          make(map[MatchPlayerKey]MatchDelta),
 		facedUncal:      make(map[int64]bool),
 	}
+	calGroupsIndiv := make(map[int64][]matchOppGroup)
+	calGroupsPairs := make(map[pairKey][]matchOppGroup)
 
 	getIndiv := func(p FinishedPlayer) *ratingState {
 		st, ok := res.indiv[p.PlayerID]
 		if !ok {
 			st = newRatingState(p.PlayerID, p.Name, "", hasRD)
+			if batchCal {
+				if pr, has := indivPriors[p.PlayerID]; has {
+					st.rating, st.rd, st.vol = pr.rating, pr.rd, pr.vol
+				}
+			}
 			res.indiv[p.PlayerID] = st
 		}
 		return st
@@ -493,13 +582,18 @@ func runPass(
 		st, ok := res.pairs[k]
 		if !ok {
 			st = newRatingState(0, na, nb, hasRD)
+			if batchCal {
+				if pr, has := pairPriors[k]; has {
+					st.rating, st.rd, st.vol = pr.rating, pr.rd, pr.vol
+				}
+			}
 			res.pairs[k] = st
 		}
 		return st
 	}
 
 	// snapIndiv returns the (rating, RD) other participants see for st:
-	// during st's calibration window, use oppOverrides (for band passes) or Pass-1 indivPriors.
+	// during st's calibration window, use oppOverrides (for band passes) or converged indivPriors.
 	snapIndiv := func(st *ratingState) (float64, float64) {
 		if st.games < calTarget {
 			if pr, ok := oppOverrides[st.id]; ok {
@@ -521,10 +615,10 @@ func runPass(
 	}
 
 	for _, m := range matches {
-		// Record whether any participant in this match lacks a calibrated prior (in Pass 2),
+		// Record whether any participant in this match lacks a calibrated prior (in final pass),
 		// and mark each player who faced at least one OTHER uncalibrated participant.
 		anyUncal := false
-		if indivPriors != nil {
+		if !capturePriors && hasRD {
 			uncalCount := 0
 			for _, p := range m.Players {
 				if _, ok := indivPriors[p.PlayerID]; !ok {
@@ -543,9 +637,42 @@ func runPass(
 		}
 
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, getIndiv, getPair, updater, snapIndiv, snapPair, capturePriors, anyUncal, maxTier, calTarget, &res)
+			apply2v2Match(m, batchCal, getIndiv, getPair, updater, snapIndiv, snapPair, indivPriors, pairPriors, calGroupsIndiv, calGroupsPairs, anyUncal, maxTier, calTarget, &res)
 		} else {
-			applyFFAMatch(m, getIndiv, updater, snapIndiv, capturePriors, anyUncal, maxTier, calTarget, &res)
+			applyFFAMatch(m, batchCal, getIndiv, updater, snapIndiv, indivPriors, calGroupsIndiv, anyUncal, maxTier, calTarget, &res)
+		}
+	}
+
+	if batchCal {
+		for id, groups := range calGroupsIndiv {
+			rB, rdB, volB, bDeltas := updateGlicko2Batch(1500, 350, 0.06, groups)
+			st := res.indiv[id]
+			if capturePriors && (st.games >= calTarget || (finalizeAll && st.games > 0)) {
+				res.calibratedIndiv[id] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
+			}
+			if !capturePriors {
+				for _, grp := range groups {
+					res.deltas[MatchPlayerKey{MatchID: grp.matchID, PlayerID: id}] = MatchDelta{
+						Delta:       round1(bDeltas[grp.matchID]),
+						Provisional: grp.provisional,
+					}
+				}
+				if _, hasPrior := indivPriors[id]; !hasPrior {
+					st.rating, st.rd, st.vol = rB, rdB, volB
+				}
+			}
+		}
+		for k, groups := range calGroupsPairs {
+			rB, rdB, volB, _ := updateGlicko2Batch(1500, 350, 0.06, groups)
+			st := res.pairs[k]
+			if capturePriors && (st.games >= calTarget || (finalizeAll && st.games > 0)) {
+				res.calibratedPairs[k] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
+			}
+			if !capturePriors {
+				if _, hasPrior := pairPriors[k]; !hasPrior {
+					st.rating, st.rd, st.vol = rB, rdB, volB
+				}
+			}
 		}
 	}
 
@@ -727,10 +854,12 @@ func round1(v float64) float64 {
 
 func applyFFAMatch(
 	m FinishedMatch,
+	batchCal bool,
 	getIndiv func(FinishedPlayer) *ratingState,
 	updater func(*ratingState, []oppOutcome),
 	snapIndiv func(*ratingState) (float64, float64),
-	capturePriors bool,
+	indivPriors map[int64]priorSnapshot,
+	calGroupsIndiv map[int64][]matchOppGroup,
 	anyUncal bool,
 	maxTier int,
 	calTarget int,
@@ -776,20 +905,24 @@ func applyFFAMatch(
 			})
 		}
 
-		key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: states[i].id}
-		before := states[i].rating
-		updater(states[i], opps)
-		res.deltas[key] = MatchDelta{Delta: round1(states[i].rating - before), Provisional: anyUncal}
-
-		states[i].games++
-		recordActivity(states[i], m.FinishedAt, maxTier)
-		if capturePriors && states[i].games == calTarget {
-			res.calibratedIndiv[states[i].id] = priorSnapshot{
-				rating: states[i].rating,
-				rd:     states[i].rd,
-				vol:    states[i].vol,
-			}
+		st := states[i]
+		if batchCal && st.games < calTarget {
+			calGroupsIndiv[st.id] = append(calGroupsIndiv[st.id], matchOppGroup{
+				matchID:     m.MatchID,
+				provisional: anyUncal,
+				opps:        opps,
+			})
 		}
+		_, hasPrior := indivPriors[st.id]
+		if !(batchCal && hasPrior && st.games < calTarget) {
+			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
+			before := st.rating
+			updater(st, opps)
+			res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
+		}
+
+		st.games++
+		recordActivity(st, m.FinishedAt, maxTier)
 
 		if rankKey[i] == minRank {
 			tiedFirst := 0
@@ -799,12 +932,12 @@ func applyFFAMatch(
 				}
 			}
 			if tiedFirst == 1 {
-				states[i].wins++
+				st.wins++
 			} else {
-				states[i].draws++
+				st.draws++
 			}
 		} else {
-			states[i].losses++
+			st.losses++
 		}
 	}
 }
@@ -824,12 +957,16 @@ func effectiveRankKey(p FinishedPlayer, forfeitPID *int64) int {
 
 func apply2v2Match(
 	m FinishedMatch,
+	batchCal bool,
 	getIndiv func(FinishedPlayer) *ratingState,
 	getPair func(a, b FinishedPlayer) *ratingState,
 	updater func(*ratingState, []oppOutcome),
 	snapIndiv func(*ratingState) (float64, float64),
 	snapPair func(pairKey, *ratingState) (float64, float64),
-	capturePriors bool,
+	indivPriors map[int64]priorSnapshot,
+	pairPriors map[pairKey]priorSnapshot,
+	calGroupsIndiv map[int64][]matchOppGroup,
+	calGroupsPairs map[pairKey][]matchOppGroup,
 	anyUncal bool,
 	maxTier int,
 	calTarget int,
@@ -891,20 +1028,28 @@ func apply2v2Match(
 		for i, st := range team {
 			mateRD := snapRD[1-i]
 			wTeam := glickoG(mateRD / glickoScale)
-			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
-			before := st.rating
-			updater(st, []oppOutcome{{
+			opps := []oppOutcome{{
 				rating:    oppR,
 				rd:        oppRD,
 				score:     score,
 				teamScale: sqrt2,
 				weight:    invSqrt2 * wTeam,
-			}})
-			res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
-			recordWDL(st, score, m.FinishedAt, maxTier)
-			if capturePriors && st.games == calTarget {
-				res.calibratedIndiv[st.id] = priorSnapshot{rating: st.rating, rd: st.rd, vol: st.vol}
+			}}
+			if batchCal && st.games < calTarget {
+				calGroupsIndiv[st.id] = append(calGroupsIndiv[st.id], matchOppGroup{
+					matchID:     m.MatchID,
+					provisional: anyUncal,
+					opps:        opps,
+				})
 			}
+			_, hasPrior := indivPriors[st.id]
+			if !(batchCal && hasPrior && st.games < calTarget) {
+				key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
+				before := st.rating
+				updater(st, opps)
+				res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
+			}
+			recordWDL(st, score, m.FinishedAt, maxTier)
 		}
 	}
 
@@ -929,19 +1074,26 @@ func apply2v2Match(
 			p2 = getPair(t2[0], t2[1])
 			p2R, p2RD = snapPair(k2, p2)
 		}
-		if p1 != nil {
-			updater(p1, []oppOutcome{{rating: p2R, rd: p2RD, score: s1Score, teamScale: 1.0, weight: 1.0}})
-			recordWDL(p1, s1Score, m.FinishedAt, maxTier)
-			if capturePriors && p1.games == calTarget {
-				res.calibratedPairs[k1] = priorSnapshot{rating: p1.rating, rd: p1.rd, vol: p1.vol}
+		updateFixedPair := func(k pairKey, st *ratingState, oppR, oppRD, score float64) {
+			opps := []oppOutcome{{rating: oppR, rd: oppRD, score: score, teamScale: 1.0, weight: 1.0}}
+			if batchCal && st.games < calTarget {
+				calGroupsPairs[k] = append(calGroupsPairs[k], matchOppGroup{
+					matchID:     m.MatchID,
+					provisional: anyUncal,
+					opps:        opps,
+				})
 			}
+			_, hasPrior := pairPriors[k]
+			if !(batchCal && hasPrior && st.games < calTarget) {
+				updater(st, opps)
+			}
+			recordWDL(st, score, m.FinishedAt, maxTier)
+		}
+		if p1 != nil {
+			updateFixedPair(k1, p1, p2R, p2RD, s1Score)
 		}
 		if p2 != nil {
-			updater(p2, []oppOutcome{{rating: p1R, rd: p1RD, score: s2Score, teamScale: 1.0, weight: 1.0}})
-			recordWDL(p2, s2Score, m.FinishedAt, maxTier)
-			if capturePriors && p2.games == calTarget {
-				res.calibratedPairs[k2] = priorSnapshot{rating: p2.rating, rd: p2.rd, vol: p2.vol}
-			}
+			updateFixedPair(k2, p2, p1R, p1RD, s2Score)
 		}
 	}
 }
