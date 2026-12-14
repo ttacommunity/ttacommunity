@@ -282,4 +282,30 @@ func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 			t.Errorf("%s range = [%.1f, %.1f], want high > low", row.Name, *row.RangeLow, *row.RangeHigh)
 		}
 	}
+
+	// Now Beta plays a 5th game against newcomer Gamma (1/5): Beta calibrates (5/5),
+	// so Alpha (4/5) and Gamma (1/5) only faced calibrated Beta (no band),
+	// while calibrated Beta faced uncalibrated Alpha & Gamma and MUST show a rating band.
+	matches = append(matches, FinishedMatch{
+		MatchID:    5,
+		Mode:       Match1v1,
+		FinishedAt: t0.Add(6 * time.Hour),
+		Players: []FinishedPlayer{
+			{PlayerID: 2, Name: "Beta", Result: "resigned", Standing: &st2, Score: intPtr(-9)},
+			{PlayerID: 3, Name: "Gamma", Result: "finished", Standing: &st1, Score: intPtr(32)},
+		},
+	})
+	after := eng.RateMode(Match1v1, matches, t0.Add(7*time.Hour), false)
+	byName := make(map[string]StandingRow, len(after.Individual))
+	for _, r := range after.Individual {
+		byName[r.Name] = r
+	}
+	if b := byName["Beta"]; b.Provisional || b.RangeLow == nil || b.RangeHigh == nil || *b.RangeHigh <= *b.RangeLow {
+		t.Errorf("calibrated Beta (5 games vs uncalibrated opponents) = %+v, want non-nil band", b)
+	}
+	for _, name := range []string{"Alpha", "Gamma"} {
+		if r := byName[name]; r.RangeLow != nil || r.RangeHigh != nil {
+			t.Errorf("%s only faced calibrated Beta, got range (%v, %v), want nil", name, r.RangeLow, r.RangeHigh)
+		}
+	}
 }

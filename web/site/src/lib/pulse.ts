@@ -356,6 +356,16 @@ export async function reportPulseManualResult(
   if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
+/** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
+export function formatSeatScore(player: Pick<PulseMatchPlayer, 'result' | 'score'>): string {
+  if (player.result === 'resigned') return ' (resigned)';
+  if (player.result === 'timed_out') return ' (timed out)';
+  if (player.score == null) return '';
+  if (player.score === -9) return ' (resigned)';
+  if (player.score < 0) return ' (timed out)';
+  return ` (${player.score})`;
+}
+
 /** formatMatchResult summarizes a match's outcome, hiding scores and winners when spoilerFree is true. */
 export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): string {
   if (match.state === 'prepared') return 'Prepared';
