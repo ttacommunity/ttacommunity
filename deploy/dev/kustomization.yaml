@@ -46,11 +46,11 @@ patches:
 # The dev site's images: the same as production's on main; a trial on branch dev pins its own here.
 images:
   - name: ghcr.io/ttacommunity/ttacommunity/api
-    newTag: sha-da176e99
-    digest: sha256:4e29b24dccfa90e3ba271f3a0079f3b32a360e4edbf3a4d2e463b1cd3b9e77e7
+    newTag: sha-f739417b
+    digest: sha256:4578e55ae26388826dbd04855ccf1c11acd9f2cb0770957acf56aff272f0d843
   - name: ghcr.io/ttacommunity/ttacommunity/load
-    newTag: sha-da176e99
-    digest: sha256:49cd51561e16cabdb890c088d5c95ab89c7a9927de541bb1c34d58b5ab6c16b3
+    newTag: sha-f739417b
+    digest: sha256:c2cda0ba6cc15f8b71f24d886ec15183768ebb5f36a23bc10cda51ff4b6e285c
   - name: ghcr.io/ttacommunity/ttacommunity/engine
     newTag: sha-3b6a37e6
     digest: sha256:0de7467ac5c000f588a5191a10e501994a4930adc6a36e38224ee99c1c316082
