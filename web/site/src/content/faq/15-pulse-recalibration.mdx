@@ -1,0 +1,81 @@
+---
+tab: pulse-recalibration
+label: '⚡ Pulse Recalibration'
+order: 15
+---
+
+import Panel from '../../components/Panel';
+
+<Panel icon="⚖️" title="Why Pulse Recalibrates: Fairness Over Instant Permanence" stripe="bronze" holds="text">
+  <p>
+    Every TTA Pulse season starts with a <strong>hard reset</strong>: all players begin at $1500$ with maximum uncertainty ($\mathrm{RD} = 350$). That keeps each 3-month season fresh, but it also creates a well-known fairness problem: early in a season — or whenever a strong player joins mid-season — a player's displayed rating of $1500$ does not reflect their true strength yet.
+  </p>
+  <p>
+    Without recalibration, the outcome of a season can be heavily distorted by <strong>who happened to face whom in Game 1</strong>:
+  </p>
+  <ul class="faq-list">
+    <li>
+      <strong>Example 1 (The Strong Newcomer / Late-Season Entrant):</strong> Suppose you are an established $1700$ contender in Week 8, and a strong veteran (or smurf) enters Pulse for the first time at $1500$ ($\mathrm{RD} = 350$). They beat you in their opening game. Standard Glicko-2 treats that as an upset loss to an average $1500$ player and docks you heavily. Four games later, that newcomer finishes $5\text{–}0$ and calibrates at $1800$. With Pulse recalibration, your earlier match is re-evaluated as a loss to an $1800$ player instead — cutting the unfair penalty roughly in half.
+    </li>
+    <li>
+      <strong>Example 2 (The Struggling Newcomer):</strong> Conversely, suppose you beat a newcomer in their first game at $1500$, and they go on to finish $0\text{–}5$ and calibrate at $1250$. Recalibration trims that inflated early windfall so the podium isn't decided by who drew the easiest opening matchups.
+    </li>
+  </ul>
+  <p>
+    In short, recalibration ensures your standing reflects <strong>how strong your opponents actually were</strong>, not merely what the placeholder $1500$ label said on the day you met them.
+  </p>
+</Panel>
+
+<Panel icon="⚙️" title="How Pulse Recalibration Works" stripe="bronze" holds="text">
+  <p>
+    Pulse uses the same core philosophy as main <a href="#recalibration-15">Glicko-D Recalibration</a>, adapted for shorter 3-month seasons and live match updates:
+  </p>
+  <ul class="faq-list">
+    <li>
+      <strong>Calibration Windows:</strong> Every player completes a short calibration period — <strong>5 games</strong> in Overall, <code>1v1</code>, and <code>2v2</code>; <strong>4 games</strong> in <code>3p</code>; and <strong>3 games</strong> in <code>4p</code>. Until you finish those games, you appear as provisional (unranked) on the leaderboard.
+    </li>
+    <li>
+      <strong>Order-Independent Batch Calibration:</strong> Your calibration games are evaluated together as a <strong>single Glicko-2 rating period</strong> rather than one game at a time. Going <code>W–L–W–W</code> produces the exact same calibrated rating as <code>W–W–W–L</code>, and each calibration match in Recent Matches displays its exact additive share of your total change.
+    </li>
+    <li>
+      <strong>Converged Equilibrium (No Overshoot):</strong> Early in a season, two uncalibrated players often meet each other repeatedly. A naive two-pass update can overshoot (pushing one player too low in Pass 1, then under-crediting the winner in Pass 2). Pulse solves calibration priors with <strong>damped fixed-point relaxation</strong> ($\alpha = 0.5$) until all calibrated ratings settle at a self-consistent equilibrium — the exact same safeguard used in main Glicko-D.
+    </li>
+    <li>
+      <strong>No Double Valuation:</strong> Once calibrated, your converged calibration rating anchors your first $N$ games, and normal chronological Glicko-2 updates resume cleanly from game $N + 1$ onward.
+    </li>
+  </ul>
+</Panel>
+
+<Panel icon="❓" title="Common Questions & Confusing Cases" stripe="bronze" holds="text">
+  <ul class="faq-list">
+    <li>
+      <strong>"Why did my rating shift slightly even though I didn't play?"</strong><br />
+      One of your past opponents — who was still calibrating when you played them — just finished calibrating (or played another game that moved their estimate). In a very small early-season pool, you can also see a small <strong>second-order ripple</strong>: if you played Opponent A during A's calibration window, and A's own calibration included an uncalibrated Opponent B, then when B finishes calibrating, A's prior settles slightly and ripples into your games against A. As the player pool fills out and players calibrate, these ripples shrink to a few points and then vanish.
+    </li>
+    <li>
+      <strong>"What is the blue Rating Band, and why can two players' bands overlap even when one can't pass the other?"</strong><br />
+      Whenever you have faced a still-uncalibrated opponent, the leaderboard shows a blue <strong>Rating Band</strong> estimating your pessimistic-to-optimistic conservative rating once your uncalibrated opponents settle (modeled at realistic freshly-calibrated uncertainty: $\mathrm{RD} \approx 175$ for 5-game tracks, $185$ for <code>3p</code>, $195$ for <code>4p</code>). However, if two players share an uncalibrated opponent (directly or indirectly), that opponent cannot finish <em>both</em> weak and strong at the same time — so you cannot pair Player A's low end with Player B's high end.
+    </li>
+    <li>
+      <strong>"Why are some match deltas tinted blue with a <code>provisional</code> tag?"</strong><br />
+      A match keeps its blue <code>provisional</code> tag as long as at least one participant in that game has not finished calibrating yet. Once every participant in that match is calibrated (or the season seals), the tag disappears and that match's delta is locked in.
+    </li>
+  </ul>
+</Panel>
+
+<Panel icon="🏁" title="The Trade-Off: Temporary Fluidity vs. End-of-Season Integrity" stripe="bronze" holds="text">
+  <p>
+    Recalibration makes an explicit, intentional trade-off:
+  </p>
+  <ul class="faq-list">
+    <li>
+      <strong>The Cost:</strong> Ratings are not permanently "frozen" the instant a match ends while opponents are still calibrating. Seeing a rating adjust retroactively can feel unfamiliar if you are used to traditional ladders where every game's points are carved in stone immediately. Pulse mitigates this by surfacing the blue <strong>Rating Band</strong> and <code>provisional</code> tags so you always know which games can still shift and by how much.
+    </li>
+    <li>
+      <strong>The Benefit:</strong> The standings stay remarkably resilient against early-season luck of the draw and against strong newcomers or smurfs entering mid-season and wildly swinging a tight race.
+    </li>
+    <li>
+      <strong>The 2-Week Season Seal:</strong> Two weeks before a season ends, all remaining uncalibrated players are finalized at their current game count. Every provisional tag and Rating Band clears at that point so the closing two weeks of the title race are played with settled, predictable ratings and no last-minute retroactive surprises.
+    </li>
+  </ul>
+</Panel>
