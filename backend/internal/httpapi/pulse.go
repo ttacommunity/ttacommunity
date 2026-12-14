@@ -85,9 +85,10 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 	if req.Body.Partner != nil {
 		partner = *req.Body.Partner
 	}
+	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partner, now)
+	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partner, autoRequeue, now)
 	switch {
 	case err == nil:
 		q, err := s.signIns.MyPulseQueue(ctx, hash, now)
@@ -179,6 +180,7 @@ func toPrefModes(in []string) []PulsePreferenceMode {
 }
 
 func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
+	ar := q.AutoRequeue
 	return MyPulseQueue{
 		CgeLogin:      q.CGELogin,
 		SlotStartsAt:  q.SlotStartsAt,
@@ -188,15 +190,18 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 		Partner:       q.PartnerName,
 		PartnerMutual: q.PartnerMutual,
 		ReadyAt:       q.ReadyAt,
+		AutoRequeue:   &ar,
 	}
 }
 
 func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
+	ar := p.AutoRequeue
 	return MyPulsePreferences{
 		Modes:         toPrefModes(p.Modes),
 		FallbackModes: toPrefModes(p.FallbackModes),
 		Partner:       p.PartnerName,
 		UpdatedAt:     p.UpdatedAt,
+		AutoRequeue:   &ar,
 	}
 }
 
@@ -230,9 +235,10 @@ func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePrefer
 	if req.Body.Partner != nil {
 		partner = *req.Body.Partner
 	}
+	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partner, now)
+	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partner, autoRequeue, now)
 	switch {
 	case err == nil:
 		p, err := s.signIns.MyPulsePreferences(ctx, hash, now)

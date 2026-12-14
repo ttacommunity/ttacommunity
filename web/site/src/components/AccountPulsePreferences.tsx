@@ -10,7 +10,15 @@ import {
   saveMyPulseQueue,
   type PulsePreferenceMode,
 } from '../lib/pulse';
-import { isReadySoundEnabled, setReadySoundEnabled } from '../lib/pulse-sound';
+import {
+  isBrowserNotifEnabled,
+  isReadySoundEnabled,
+  requestBrowserNotifPermission,
+  sendReadyCheckBrowserNotification,
+  setBrowserNotifEnabled,
+  setReadySoundEnabled,
+  supportsBrowserNotifications,
+} from '../lib/pulse-sound';
 import PulseModePicker from './PulseModePicker';
 import PulseSoundOption from './PulseSoundOption';
 
@@ -25,9 +33,12 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
   const [partner, setPartner] = useState('');
+  const [autoRequeue, setAutoRequeue] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
+  const [browserNotif, setBrowserNotif] = useState(() => isBrowserNotifEnabled());
+  const canNotify = supportsBrowserNotifications();
 
   useEffect(() => {
     let active = true;
@@ -38,6 +49,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           setModes(prefs.modes);
           setFallbackModes(prefs.fallback_modes);
           setPartner(prefs.partner ?? '');
+          setAutoRequeue(Boolean(prefs.auto_requeue));
           setHasSaved(true);
         }
         setLoaded(true);
@@ -64,16 +76,18 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     setOutcome(null);
     try {
       setReadySoundEnabled(readySound);
-      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner);
+      setBrowserNotifEnabled(browserNotif);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner, autoRequeue);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
       setPartner(saved.partner ?? '');
+      setAutoRequeue(Boolean(saved.auto_requeue));
       setHasSaved(true);
 
       // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
       const current = await fetchMyPulseQueue(apiUrl).catch(() => null);
       if (current?.kind === 'ok' && current.queue.queued) {
-        await saveMyPulseQueue(apiUrl, saved.modes, saved.fallback_modes, saved.partner ?? '');
+        await saveMyPulseQueue(apiUrl, saved.modes, saved.fallback_modes, saved.partner ?? '', Boolean(saved.auto_requeue));
         setOutcome({ kind: 'done', text: 'TTA Pulse options saved and applied to your active queue.' });
       } else {
         setOutcome({ kind: 'done', text: 'TTA Pulse options saved.' });
@@ -93,6 +107,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       setModes(['1v1']);
       setFallbackModes([]);
       setPartner('');
+      setAutoRequeue(false);
       setHasSaved(false);
       setOutcome({ kind: 'done', text: 'Saved TTA Pulse options cleared.' });
     } catch (err) {
@@ -126,7 +141,60 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         onPartnerChange={setPartner}
       />
 
+      <div className="pulse-sound-option">
+        <label
+          className="pulse-sound-toggle"
+          title="If you confirmed ready for a slot and no match could form, automatically roll your queue entry into the next slot. You will still need to confirm ready again (missing a ready-check always drops you from the queue)."
+        >
+          <input
+            type="checkbox"
+            checked={autoRequeue}
+            disabled={busy}
+            onChange={(e) => setAutoRequeue(e.target.checked)}
+          />
+          <span>Stay queued for the next slot if unmatched</span>
+        </label>
+      </div>
+
       <PulseSoundOption enabled={readySound} onChange={setReadySound} />
+
+      {canNotify && (
+        <div className="pulse-sound-option">
+          <label
+            className="pulse-sound-toggle"
+            title="Show a desktop/mobile browser notification when the ready-check window opens while the Pulse tab is open."
+          >
+            <input
+              type="checkbox"
+              checked={browserNotif}
+              disabled={busy}
+              onChange={(e) => {
+                const next = e.target.checked;
+                if (!next) {
+                  setBrowserNotif(false);
+                  return;
+                }
+                void requestBrowserNotifPermission().then((granted) => {
+                  setBrowserNotif(granted);
+                  if (!granted) {
+                    setOutcome({ kind: 'refused', text: 'Browser notifications were blocked. Allow them in your browser site settings.' });
+                  }
+                });
+              }}
+            />
+            <span>Browser ready-check notification</span>
+          </label>
+          {browserNotif && (
+            <button
+              type="button"
+              className="btn-quiet"
+              onClick={() => sendReadyCheckBrowserNotification('')}
+            >
+              Test notification
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="pulse-actions">
         <button

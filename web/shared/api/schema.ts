@@ -9492,11 +9492,13 @@ export interface components {
             partner_mutual: boolean;
             /** Format: date-time */
             ready_at?: string | null;
+            auto_requeue?: boolean;
         };
         PulseQueueRequest: {
             modes: components["schemas"]["PulsePreferenceMode"][];
             fallback_modes?: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
+            auto_requeue?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
@@ -9504,6 +9506,7 @@ export interface components {
             partner?: string | null;
             /** Format: date-time */
             updated_at?: string | null;
+            auto_requeue?: boolean;
         };
         /** @enum {string} */
         PulseMatchMode: "1v1" | "3p" | "4p" | "2v2";

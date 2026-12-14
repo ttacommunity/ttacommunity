@@ -15913,6 +15913,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        auto_requeue:
+          type: boolean
     PulseQueueRequest:
       type: object
       additionalProperties: false
@@ -15934,6 +15936,8 @@ components:
           type: string
           maxLength: 100
           nullable: true
+        auto_requeue:
+          type: boolean
     MyPulsePreferences:
       type: object
       additionalProperties: false
@@ -15954,6 +15958,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        auto_requeue:
+          type: boolean
     PulseMatchMode:
       type: string
       enum: ["1v1", "3p", "4p", "2v2"]

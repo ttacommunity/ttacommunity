@@ -2,6 +2,7 @@
 import type { PulseSlotSummary } from './pulse';
 
 export const READY_SOUND_STORAGE_KEY = 'ttac:pulse:ready-sound';
+export const READY_NOTIF_STORAGE_KEY = 'ttac:pulse:ready-notif';
 export const READY_SOUND_REPEAT_MS = 4000;
 
 interface AudioWindow extends Window {
@@ -96,4 +97,64 @@ export function playReadyCheckSound(): boolean {
     osc.stop(start + 0.35);
   });
   return true;
+}
+
+/** supportsBrowserNotifications reports whether the Notification Web API is available in this browser. */
+export function supportsBrowserNotifications(): boolean {
+  return typeof window !== 'undefined' && typeof window.Notification === 'function';
+}
+
+/** isBrowserNotifEnabled returns true when the player enabled OS/browser notifications for ready-check in this browser. */
+export function isBrowserNotifEnabled(storage: Storage | undefined = defaultStorage()): boolean {
+  if (storage === undefined) return false;
+  try {
+    return storage.getItem(READY_NOTIF_STORAGE_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+/** setBrowserNotifEnabled persists the player's browser notification preference in localStorage. */
+export function setBrowserNotifEnabled(enabled: boolean, storage: Storage | undefined = defaultStorage()): void {
+  if (storage === undefined) return;
+  try {
+    storage.setItem(READY_NOTIF_STORAGE_KEY, enabled ? 'on' : 'off');
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+/** requestBrowserNotifPermission prompts the user for Notification permission if needed and returns whether granted. */
+export async function requestBrowserNotifPermission(): Promise<boolean> {
+  if (!supportsBrowserNotifications()) return false;
+  if (window.Notification.permission === 'granted') return true;
+  if (window.Notification.permission === 'denied') return false;
+  try {
+    const res = await window.Notification.requestPermission();
+    return res === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** sendReadyCheckBrowserNotification fires a native OS/browser notification for an open ready-check window. */
+export function sendReadyCheckBrowserNotification(slotTime: string): boolean {
+  if (!supportsBrowserNotifications() || window.Notification.permission !== 'granted') return false;
+  try {
+    const body = slotTime
+      ? `Click to confirm you're ready for the ${slotTime} TTA Pulse slot.`
+      : "Click to confirm you're ready for the upcoming TTA Pulse slot.";
+    const n = new window.Notification('⚡ TTA Pulse Ready-Check Open', {
+      body,
+      tag: 'ttac-pulse-ready-check',
+      requireInteraction: true,
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+    return true;
+  } catch {
+    return false;
+  }
 }

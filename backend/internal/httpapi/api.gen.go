@@ -5755,6 +5755,7 @@ type MyNostradamusEntryStatus string
 
 // MyPulsePreferences defines model for MyPulsePreferences.
 type MyPulsePreferences struct {
+	AutoRequeue   *bool                 `json:"auto_requeue,omitempty"`
 	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
 	Modes         []PulsePreferenceMode `json:"modes"`
 	Partner       *string               `json:"partner,omitempty"`
@@ -5763,6 +5764,7 @@ type MyPulsePreferences struct {
 
 // MyPulseQueue defines model for MyPulseQueue.
 type MyPulseQueue struct {
+	AutoRequeue   *bool                 `json:"auto_requeue,omitempty"`
 	CgeLogin      string                `json:"cge_login"`
 	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
 	Modes         []PulsePreferenceMode `json:"modes"`
@@ -6671,6 +6673,7 @@ type PulsePreferenceMode string
 
 // PulseQueueRequest defines model for PulseQueueRequest.
 type PulseQueueRequest struct {
+	AutoRequeue   *bool                  `json:"auto_requeue,omitempty"`
 	FallbackModes *[]PulsePreferenceMode `json:"fallback_modes,omitempty"`
 	Modes         []PulsePreferenceMode  `json:"modes"`
 	Partner       *string                `json:"partner,omitempty"`
