@@ -123,9 +123,15 @@ export default function PulsePage({ apiUrl }: Props) {
     setBusy(true);
     setFeedback(null);
     try {
-      const saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partner);
-      setMyPulse({ kind: 'ok', queue: saved });
-      setFeedback('Queue preferences saved for the next slot.');
+      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partner);
+      if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
+        saved = await confirmPulseReady(apiUrl);
+        setMyPulse({ kind: 'ok', queue: saved });
+        setFeedback('Joined and marked ready! Stay tuned for your game to launch in the TTA app.');
+      } else {
+        setMyPulse({ kind: 'ok', queue: saved });
+        setFeedback('Queue preferences saved for the next slot.');
+      }
       void refresh();
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Could not save queue preferences.');
@@ -328,10 +334,14 @@ export default function PulsePage({ apiUrl }: Props) {
                           type="button"
                           className="btn-antique"
                           disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
-                          title={blockReason ?? undefined}
+                          title={
+                            countdown?.phase === 'launching'
+                              ? 'Current slot is launching — the next slot opens in a few seconds.'
+                              : (blockReason ?? undefined)
+                          }
                           onClick={handleSave}
                         >
-                          Join Next Slot
+                          {countdown?.phase === 'ready_check' ? 'Join & Ready Up' : 'Join Next Slot'}
                         </button>
                       ) : (
                         <button
@@ -348,6 +358,11 @@ export default function PulsePage({ apiUrl }: Props) {
                       </a>
                     </div>
 
+                    {!isQueued && countdown?.phase === 'launching' && (
+                      <p className="pulse-mode-detail">
+                        This slot is launching games now — the next slot opens in a few seconds.
+                      </p>
+                    )}
                     {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
 
                     {feedback && (
