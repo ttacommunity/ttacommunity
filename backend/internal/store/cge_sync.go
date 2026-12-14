@@ -102,8 +102,7 @@ func NewestRun(ctx context.Context, pool *pgxpool.Pool, ranking string) (int64, 
 // ErrNoNewRun means a ranking's newest run is the one it had before the engine ran.
 var ErrNoNewRun = errors.New("the engine left no new run")
 
-// PublishNewRun publishes a ranking's newest run, as an admin's publish does, with an audit entry, and returns
-// it. before is the ranking's newest run before the engine ran: it returns ErrNoNewRun when that is still the
+// PublishNewRun publishes a ranking's newest run, queueing no news of it, with an audit entry, and returns it. before is the ranking's newest run before the engine ran: it returns ErrNoNewRun when that is still the
 // newest, and ErrRunNotComplete when the new run did not complete.
 func PublishNewRun(ctx context.Context, pool *pgxpool.Pool, ranking string, before int64) (int64, error) {
 	run, status, err := NewestRun(ctx, pool, ranking)
@@ -114,7 +113,7 @@ func PublishNewRun(ctx context.Context, pool *pgxpool.Pool, ranking string, befo
 		return 0, ErrNoNewRun
 	}
 	err = NewAdminStore(pool).InTx(ctx, func(tx *AdminStore) error {
-		if err := tx.Publish(ctx, run); err != nil {
+		if err := tx.PublishQuietly(ctx, run); err != nil {
 			return err
 		}
 		return tx.Audit(ctx, "", "run.publish", fmt.Sprint(run), map[string]any{"by": "sync"})

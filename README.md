@@ -537,7 +537,7 @@ job. It fetches the tournaments shared with our application from CGE's API
 import batch, then anonymises the players who deleted their CGE account.
 When the load changed a game or a stage's settings, it then rates each
 ranking of `-rankings` (`community` unless told) with the engine and
-publishes the run, as publishing in admin does; a sync after one that did
+publishes the run, with no news of it posted; a sync after one that did
 not complete rates whatever it loads. In the cluster the engine runs as a
 Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
 the folder `ENGINE_DIR` names.

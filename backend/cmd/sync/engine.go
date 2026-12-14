@@ -123,8 +123,8 @@ func notRated(rankings []string, owed bool, got store.CGEAPIApplied) string {
 	return ""
 }
 
-// rate rates each ranking with eng and publishes the run it wrote, as an admin's publish does, writing a line for
-// each to w. It stops at the first ranking whose engine fails or leaves no complete run.
+// rate rates each ranking with eng and publishes the run it wrote, with no news of it, writing a line for each
+// to w. It stops at the first ranking whose engine fails or leaves no complete run.
 func rate(ctx context.Context, w io.Writer, eng engine, pool *pgxpool.Pool, rankings []string) error {
 	admin := store.NewAdminStore(pool)
 	for _, ranking := range rankings {

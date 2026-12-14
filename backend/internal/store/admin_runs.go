@@ -60,6 +60,16 @@ func (a *AdminStore) Runs(ctx context.Context) ([]AdminRun, error) {
 // published for the first time queues its news, compared with the run current before it: ratings_run, and
 // ratings_top10 when there was one. It returns ErrRunNotFound or ErrRunNotComplete.
 func (a *AdminStore) Publish(ctx context.Context, run int64) error {
+	return a.publish(ctx, run, false)
+}
+
+// PublishQuietly publishes a run as Publish does, but queues no news of it.
+func (a *AdminStore) PublishQuietly(ctx context.Context, run int64) error {
+	return a.publish(ctx, run, true)
+}
+
+// publish makes a complete run its ranking's current one, queueing its news unless quiet.
+func (a *AdminStore) publish(ctx context.Context, run int64, quiet bool) error {
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		var status string
 		var community bool
@@ -86,7 +96,7 @@ func (a *AdminStore) Publish(ctx context.Context, run int64) error {
 		if err != nil {
 			return fmt.Errorf("publishing run %d: %w", run, err)
 		}
-		for _, kind := range publishNotices(tag.RowsAffected() > 0, community, before) {
+		for _, kind := range publishNotices(tag.RowsAffected() > 0 && !quiet, community, before) {
 			if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, published_run_id, before_run_id, created_at, next_at)
 				VALUES ($1, $2, $3, now(), now())`, kind, run, before); err != nil {
 				return fmt.Errorf("queueing run %d's news: %w", run, err)

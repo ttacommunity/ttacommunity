@@ -76,3 +76,22 @@ func TestPublishNewRunPublishesOnlyANewRunThatCompleted(t *testing.T) {
 		})
 	}
 }
+
+func TestPublishNewRunQueuesNoNewsOfACommunityRun(t *testing.T) {
+	pool := alone(t) // publishes runs of the community ranking, which every shared test reads
+	ctx := context.Background()
+	news := func(run int64) []string {
+		return rowsOf(t, pool, fmt.Sprintf("SELECT kind FROM notification_outbox WHERE published_run_id = %d ORDER BY 1", run))
+	}
+	byAdmin := addRun(t, pool, "complete", time.Time{})
+	if err := NewAdminStore(pool).Publish(ctx, byAdmin); err != nil || len(news(byAdmin)) == 0 {
+		t.Fatalf("an admin's publish = %v with news %v, want its news queued", err, news(byAdmin))
+	}
+	bySync := addRun(t, pool, "complete", time.Time{})
+
+	run, err := PublishNewRun(ctx, pool, "community", byAdmin)
+
+	if err != nil || run != bySync || len(news(bySync)) != 0 {
+		t.Errorf("PublishNewRun = run %d, %v, with news %v; want run %d published and no news of it", run, err, news(bySync), bySync)
+	}
+}
