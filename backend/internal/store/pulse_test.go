@@ -208,13 +208,13 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Errorf("PulseLeaderboard = %+v, want PulseAlpha #1 with 1 win", board.Individual)
 	}
 
-	// Player A saves, reads and clears default Pulse preferences (Preferred + Fallback + auto_requeue).
-	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, "PulseBeta", true, atOpen); err != nil {
+	// Player A saves, reads and clears default Pulse preferences (Preferred + Fallback + auto_requeue + notify_discord).
+	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, "PulseBeta", true, true, atOpen); err != nil {
 		t.Fatalf("SavePulsePreferences: %v", err)
 	}
 	prefs, err := players.MyPulsePreferences(ctx, tokA, atOpen)
-	if err != nil || len(prefs.Modes) != 2 || len(prefs.FallbackModes) != 1 || !prefs.AutoRequeue || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" {
-		t.Fatalf("MyPulsePreferences = (%+v, %v), want [2v2_fixed 1v1] fallback [4p] autoRequeue=true with partner PulseBeta", prefs, err)
+	if err != nil || len(prefs.Modes) != 2 || len(prefs.FallbackModes) != 1 || !prefs.AutoRequeue || !prefs.NotifyDiscord || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" {
+		t.Fatalf("MyPulsePreferences = (%+v, %v), want [2v2_fixed 1v1] fallback [4p] autoRequeue=true notifyDiscord=true with partner PulseBeta", prefs, err)
 	}
 	if err := players.ClearPulsePreferences(ctx, tokA, atOpen); err != nil {
 		t.Fatalf("ClearPulsePreferences: %v", err)

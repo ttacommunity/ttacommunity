@@ -203,12 +203,15 @@ export default function PulsePage({ apiUrl }: Props) {
       }),
     [me, myPulse, hasSavedPrefs, isQueued],
   );
-  const readyAlertActive = shouldPlayReadySound({
-    enabled: readySound,
-    phase: countdown?.phase,
-    queued: isQueued,
-    ready: isReady,
-  });
+  const hasPotentialMatch = (state?.slot?.queued_total ?? 0) >= 2;
+  const readyAlertActive =
+    hasPotentialMatch &&
+    shouldPlayReadySound({
+      enabled: readySound,
+      phase: countdown?.phase,
+      queued: isQueued,
+      ready: isReady,
+    });
 
   useEffect(() => {
     if (!readyAlertActive) return;
@@ -221,11 +224,11 @@ export default function PulsePage({ apiUrl }: Props) {
 
   useEffect(() => {
     const slotKey = state?.slot?.starts_at ?? null;
-    if (!browserNotif || countdown?.phase !== 'ready_check' || !isQueued || isReady || slotKey === null) return;
+    if (!hasPotentialMatch || !browserNotif || countdown?.phase !== 'ready_check' || !isQueued || isReady || slotKey === null) return;
     if (notifiedSlotRef.current === slotKey) return;
     notifiedSlotRef.current = slotKey;
     sendReadyCheckBrowserNotification(slotTime);
-  }, [browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
+  }, [hasPotentialMatch, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
   return (
     <>

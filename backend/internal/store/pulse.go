@@ -438,8 +438,8 @@ func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, ma
 		FROM pulse_queue_entries q
 		CROSS JOIN target t
 		WHERE q.slot_id = $4
-		  AND q.ready_at IS NOT NULL
 		  AND q.auto_requeue = true
+		  AND (q.ready_at IS NOT NULL OR (SELECT count(*) FROM pulse_queue_entries q2 WHERE q2.slot_id = $4) = 1)
 		  AND NOT (q.player_id = ANY($5::bigint[]))
 		ON CONFLICT (slot_id, player_id) DO NOTHING`,
 		sl.startsAt, sl.seasonID, now, sl.slotID, matchedIDs,

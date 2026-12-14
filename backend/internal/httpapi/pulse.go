@@ -196,13 +196,63 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 
 func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
 	ar := p.AutoRequeue
+	nd := p.NotifyDiscord
 	return MyPulsePreferences{
 		Modes:         toPrefModes(p.Modes),
 		FallbackModes: toPrefModes(p.FallbackModes),
 		Partner:       p.PartnerName,
 		UpdatedAt:     p.UpdatedAt,
 		AutoRequeue:   &ar,
+		NotifyDiscord: &nd,
 	}
+}
+
+func (s *server) GetPulsePushKey(_ context.Context, _ GetPulsePushKeyRequestObject) (GetPulsePushKeyResponseObject, error) {
+	key := ""
+	if s.signIns != nil {
+		key = s.signIns.PushPublicKey()
+	}
+	return GetPulsePushKey200JSONResponse{
+		Body:    PulsePushKey{Enabled: key != "", PublicKey: key},
+		Headers: GetPulsePushKey200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PutMyPulsePush(ctx context.Context, req PutMyPulsePushRequestObject) (PutMyPulsePushResponseObject, error) {
+	if req.Body == nil || req.Body.Endpoint == "" || req.Body.P256dh == "" || req.Body.Auth == "" {
+		return PutMyPulsePush400JSONResponse{badRequest400("endpoint, p256dh and auth are required")}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.SavePulsePushSubscription(ctx, hash, req.Body.Endpoint, req.Body.P256dh, req.Body.Auth, s.now())
+	switch {
+	case err == nil:
+		return PutMyPulsePush204Response{}, nil
+	case errors.Is(err, store.ErrPulseBadPush):
+		return PutMyPulsePush400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PutMyPulsePush401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PutMyPulsePush403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+func (s *server) DeleteMyPulsePush(ctx context.Context, req DeleteMyPulsePushRequestObject) (DeleteMyPulsePushResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	endpoint := ""
+	if req.Params.Endpoint != nil {
+		endpoint = *req.Params.Endpoint
+	}
+	err := s.signIns.DeletePulsePushSubscription(ctx, hash, endpoint, s.now())
+	switch {
+	case err == nil:
+		return DeleteMyPulsePush204Response{}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return DeleteMyPulsePush401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return DeleteMyPulsePush403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
 }
 
 func (s *server) GetMyPulsePreferences(ctx context.Context, _ GetMyPulsePreferencesRequestObject) (GetMyPulsePreferencesResponseObject, error) {
@@ -236,9 +286,10 @@ func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePrefer
 		partner = *req.Body.Partner
 	}
 	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
+	notifyDiscord := req.Body.NotifyDiscord != nil && *req.Body.NotifyDiscord
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partner, autoRequeue, now)
+	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partner, autoRequeue, notifyDiscord, now)
 	switch {
 	case err == nil:
 		p, err := s.signIns.MyPulsePreferences(ctx, hash, now)

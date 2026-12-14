@@ -111,8 +111,16 @@ func main() {
 	}
 	defer playerPool.Close()
 	reg.AddPool("ratings_player", playerPool)
+	pushSender := openPulseWebPush(log)
+	if pushSender != nil {
+		signIns.pushKey = pushSender.PublicKey()
+	}
+	var pulseDM pulseDMBot
+	if dmBot, ok := admins.bot.(pulseDMBot); ok {
+		pulseDM = dmBot
+	}
 	go sendNotifications(ctx, admins.AdminStore, ratings, admins.poster, admins.bot, admins.origin, signIns.SiteOrigin(), log)
-	go runPulseLoop(ctx, admins.AdminStore, openPulseCGE(addr, log), log)
+	go runPulseLoop(ctx, admins.AdminStore, openPulseCGE(addr, log), pulseDM, pushSender, signIns.SiteOrigin(), log)
 	if os.Getenv("EMAIL_DEV_MAIL") != "" {
 		log.Warn("email sign-in prints its links for local development (EMAIL_DEV_MAIL)")
 	}
@@ -422,7 +430,11 @@ type signInDeps struct {
 	cge     cgeSignIn
 	email   emailSignIn
 	site    string
+	pushKey string
 }
+
+// PushPublicKey returns the base64url VAPID applicationServerKey when Web Push is configured, or "" when disabled.
+func (d signInDeps) PushPublicKey() string { return d.pushKey }
 
 // OpenIDReady reports whether signing in with provider is set up.
 func (d signInDeps) OpenIDReady(provider string) bool { return d.openID[provider] != nil }

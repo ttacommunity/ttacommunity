@@ -2890,6 +2890,61 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/pulse/push-key:
+    get:
+      operationId: getPulsePushKey
+      tags: [pulse]
+      summary: Public VAPID key for TTA Pulse Web Push notifications
+      description: |
+        Returns whether Web Push is configured on this server and the base64url
+        VAPID applicationServerKey browsers need to subscribe.
+      responses:
+        "200":
+          description: Web Push configuration
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulsePushKey"
+  /v1/me/pulse/push:
+    put:
+      operationId: putMyPulsePush
+      tags: [players]
+      summary: Register a Web Push subscription for TTA Pulse ready-check alerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulsePushSubscriptionRequest"
+      responses:
+        "204":
+          description: Subscription saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+    delete:
+      operationId: deleteMyPulsePush
+      tags: [players]
+      summary: Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+      parameters:
+        - name: endpoint
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Subscription removed
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
   /v1/me/pulse/preferences:
     get:
       operationId: getMyPulsePreferences
@@ -15938,6 +15993,8 @@ components:
           nullable: true
         auto_requeue:
           type: boolean
+        notify_discord:
+          type: boolean
     MyPulsePreferences:
       type: object
       additionalProperties: false
@@ -15960,6 +16017,31 @@ components:
           nullable: true
         auto_requeue:
           type: boolean
+        notify_discord:
+          type: boolean
+    PulsePushKey:
+      type: object
+      additionalProperties: false
+      required: [enabled, public_key]
+      properties:
+        enabled:
+          type: boolean
+        public_key:
+          type: string
+    PulsePushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, p256dh, auth]
+      properties:
+        endpoint:
+          type: string
+          maxLength: 2048
+        p256dh:
+          type: string
+          maxLength: 256
+        auth:
+          type: string
+          maxLength: 128
     PulseMatchMode:
       type: string
       enum: ["1v1", "3p", "4p", "2v2"]

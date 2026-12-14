@@ -2036,6 +2036,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pulse/push-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public VAPID key for TTA Pulse Web Push notifications
+         * @description Returns whether Web Push is configured on this server and the base64url
+         *     VAPID applicationServerKey browsers need to subscribe.
+         */
+        get: operations["getPulsePushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register a Web Push subscription for TTA Pulse ready-check alerts */
+        put: operations["putMyPulsePush"];
+        post?: never;
+        /** Remove a Web Push subscription (or all subscriptions when endpoint is omitted) */
+        delete: operations["deleteMyPulsePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/pulse/preferences": {
         parameters: {
             query?: never;
@@ -9499,6 +9538,7 @@ export interface components {
             fallback_modes?: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
             auto_requeue?: boolean;
+            notify_discord?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
@@ -9507,6 +9547,16 @@ export interface components {
             /** Format: date-time */
             updated_at?: string | null;
             auto_requeue?: boolean;
+            notify_discord?: boolean;
+        };
+        PulsePushKey: {
+            enabled: boolean;
+            public_key: string;
+        };
+        PulsePushSubscriptionRequest: {
+            endpoint: string;
+            p256dh: string;
+            auth: string;
         };
         /** @enum {string} */
         PulseMatchMode: "1v1" | "3p" | "4p" | "2v2";
@@ -12371,6 +12421,74 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getPulsePushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Web Push configuration */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulsePushKey"];
+                };
+            };
+        };
+    };
+    putMyPulsePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulsePushSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Subscription saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    deleteMyPulsePush: {
+        parameters: {
+            query?: {
+                endpoint?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Subscription removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
         };
     };
     getMyPulsePreferences: {
