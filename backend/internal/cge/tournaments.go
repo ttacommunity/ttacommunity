@@ -24,8 +24,8 @@ const (
 	maxAnswer = 64 << 20
 )
 
-// App reads the tournaments shared with the application, with the application's own token, one request at a time
-// and a second apart. It is not safe for use by several goroutines.
+// App reads the tournaments shared with the application and the players who deleted their account, with the
+// application's own token, one request at a time and a second apart. It is not safe for use by several goroutines.
 type App struct {
 	api      string
 	http     *http.Client
@@ -156,7 +156,7 @@ func NewApp(cfg Config, hc *http.Client, pause func(context.Context, time.Durati
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
 		TokenURL:     base + "/oauth/token",
-		Scopes:       []string{"tournaments:read"},
+		Scopes:       []string{"tournaments:read", "deleted-players:read"},
 		AuthStyle:    oauth2.AuthStyleInHeader,
 	}
 	return &App{
@@ -219,6 +219,42 @@ func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, erro
 		Groups []GameGroup `json:"groups"`
 	}
 	return list.Groups, a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/games", id, number), &list)
+}
+
+// Deleted is a player who approved the application and has deleted their CGE account, with when.
+type Deleted struct {
+	ID        string    `json:"id"`
+	DeletedAt time.Time `json:"deleted_at"`
+}
+
+// DeletedPlayers lists the players who deleted their account at or after since, oldest first, each once. It
+// reads on from the last deletion while CGE says there are more, and is an error when that moves no further.
+func (a *App) DeletedPlayers(ctx context.Context, since time.Time) ([]Deleted, error) {
+	var all []Deleted
+	seen := map[string]bool{}
+	for {
+		var page struct {
+			Data    []Deleted `json:"data"`
+			HasMore bool      `json:"has_more"`
+		}
+		q := url.Values{"limit": {"1000"}, "since": {since.UTC().Format(time.RFC3339)}}
+		if err := a.get(ctx, "/deleted-players?"+q.Encode(), &page); err != nil {
+			return nil, err
+		}
+		for _, d := range page.Data {
+			if !seen[d.ID] {
+				seen[d.ID] = true
+				all = append(all, d)
+			}
+		}
+		if !page.HasMore {
+			return all, nil
+		}
+		if len(page.Data) == 0 || !page.Data[len(page.Data)-1].DeletedAt.After(since) {
+			return nil, errors.New("cge: asking for /deleted-players: more than a page of players deleted at one time")
+		}
+		since = page.Data[len(page.Data)-1].DeletedAt
+	}
 }
 
 // get reads path's JSON into into, a second after the request before it. An answer of "too many requests" is
