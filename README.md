@@ -553,6 +553,23 @@ cd backend && set -a && . ../.env && set +a
 go run ./cmd/load cge-api [-since 2026-11-03] [-names] [-apply]
 ```
 
+**Anonymise players who deleted their CGE account.** `load cge-deleted`
+asks CGE's API which players who approved our application have deleted
+their account, in the last 90 days unless told since when, and makes
+anonymous what we keep about each. Their CGE sign-in is deleted, with the
+site account when it has no other way in; any other account is unlinked
+from the member. The member, the player and their CGE accounts are renamed
+(`deleted_member_…`, `deleted_player_…`), the member's details cleared,
+earlier names deleted and copies of the name replaced. Games, results and
+ratings stay, and the site shows the player as a deleted player. Running
+it again changes nothing. It writes only with `-apply`, and prints counts,
+never a name; export a new baseline after one that wrote:
+
+```bash
+cd backend && set -a && . ../.env && set +a
+go run ./cmd/load cge-deleted [-since 2026-11-03] [-apply]
+```
+
 **Any other change: a script in the data repository.** A correction, a fact
 the organisers recorded, a list from another site: each is a one-off script,
 kept in the data repository with its inputs (`corrections/<date>-<what>/`),
