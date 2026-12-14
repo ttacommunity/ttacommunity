@@ -161,11 +161,11 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 // steps runs a sync's steps in order, stopping at the first that fails. owed means the last sync did not
 // complete, so what it loaded is rated now whatever this one loads.
 func steps(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpool.Pool, since, played time.Time, owed bool, o options, now func() time.Time) error {
-	loaded, err := loadTournaments(ctx, w, src, pool, since, played, o.names, o.apply, now)
+	loaded, gone, err := loadTournaments(ctx, w, src, pool, since, played, o.names, o.apply, now)
 	if err != nil {
 		return fmt.Errorf("fetching tournaments: %w", err)
 	}
-	if err := anonymiseDeleted(ctx, w, src, pool, o.apply, now); err != nil {
+	if err := anonymiseDeleted(ctx, w, src, pool, gone, o.apply, now); err != nil {
 		return fmt.Errorf("anonymising deleted players: %w", err)
 	}
 	switch why := notRated(o.rankings, owed, loaded); {

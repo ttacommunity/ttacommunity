@@ -100,6 +100,8 @@ type cgeTally struct {
 	Codes, Logins      []string
 	Players, Deleted   int
 	SeatsWithoutPlayer int
+	// DeletedIDs are CGE's ids of the players with no login, sorted: deleted accounts.
+	DeletedIDs []string
 }
 
 // tallyCGE counts what f holds. A player is counted once, by CGE's id; organisers and moderators are not players.
@@ -145,14 +147,16 @@ func tallyCGE(f cgeFetched) cgeTally {
 	slices.Sort(tally.Tournaments)
 	slices.Sort(tally.Codes)
 	tally.Players = len(logins)
-	for _, login := range logins {
+	for id, login := range logins {
 		if login == "" {
 			tally.Deleted++
+			tally.DeletedIDs = append(tally.DeletedIDs, id)
 			continue
 		}
 		tally.Logins = append(tally.Logins, login)
 	}
 	slices.Sort(tally.Logins)
+	slices.Sort(tally.DeletedIDs)
 	return tally
 }
 
@@ -268,24 +272,24 @@ func wait(ctx context.Context, d time.Duration) error {
 
 // loadTournaments fetches the tournaments changed since a time from src, with their stages not finished before
 // played, compares them with pool's database, loads them (rolled back without apply) and writes the summary to w.
-// It returns what the load wrote, or without apply would write.
-func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxpool.Pool, since, played time.Time, names, apply bool, now func() time.Time) (store.CGEAPIApplied, error) {
+// It returns what the load wrote, or without apply would write, and CGE's ids of the deleted accounts it read.
+func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxpool.Pool, since, played time.Time, names, apply bool, now func() time.Time) (store.CGEAPIApplied, []string, error) {
 	start := now()
 	fetched, err := fetchTournaments(ctx, src, since, played)
 	if err != nil {
-		return store.CGEAPIApplied{}, fmt.Errorf("after %d requests: %w", src.Requests(), err)
+		return store.CGEAPIApplied{}, nil, fmt.Errorf("after %d requests: %w", src.Requests(), err)
 	}
 	fetched.Took = now().Sub(start)
 	tally := tallyCGE(fetched)
 	gaps, err := store.CGEAPIKnown(ctx, pool, tally.Tournaments, tally.Logins, tally.Codes)
 	if err != nil {
-		return store.CGEAPIApplied{}, err
+		return store.CGEAPIApplied{}, nil, err
 	}
 	writeCGESummary(w, fetched, tally, gaps, names)
 	in := loadInput(fetched)
 	plan, err := store.PlanCGEAPI(ctx, pool, in)
 	if err != nil {
-		return store.CGEAPIApplied{}, err
+		return store.CGEAPIApplied{}, nil, err
 	}
 	load := store.DryRunCGEAPI
 	if apply {
@@ -293,8 +297,8 @@ func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxp
 	}
 	got, err := load(ctx, pool, in, plan, now())
 	if err != nil {
-		return store.CGEAPIApplied{}, err
+		return store.CGEAPIApplied{}, nil, err
 	}
 	writeCGELoad(w, plan, got, apply, names)
-	return got, nil
+	return got, tally.DeletedIDs, nil
 }

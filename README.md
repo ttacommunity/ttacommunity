@@ -575,7 +575,8 @@ ENGINE_DIR=../engine go run ./cmd/sync -all -apply   # the whole sync here, engi
 
 Anonymising: the same sync
 asks CGE's API which players who approved our application have deleted
-their account in the last 90 days, and makes
+their account in the last 90 days, adds the deleted accounts the
+tournaments it read hold (a player with CGE's id and no login), and makes
 anonymous what we keep about each. Their CGE sign-in is deleted, with the
 site account when it has no other way in; any other account is unlinked
 from the member. The member, the player and their CGE accounts are renamed

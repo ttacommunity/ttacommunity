@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,18 +23,16 @@ type deletedSource interface {
 	DeletedPlayers(ctx context.Context, since time.Time) ([]cge.Deleted, error)
 }
 
-// anonymiseDeleted asks src for the players who deleted their CGE account in the time CGE lists them for,
-// anonymises them in pool's database (rolled back without apply) and writes the counts to w.
-func anonymiseDeleted(ctx context.Context, w io.Writer, src deletedSource, pool *pgxpool.Pool, apply bool, now func() time.Time) error {
+// anonymiseDeleted asks src for the players who deleted their CGE account in the time CGE lists them for, adds
+// seen, the deleted accounts the tournaments just read hold (CGE lists only players who approved our
+// application), anonymises them all in pool's database (rolled back without apply) and writes the counts to w.
+func anonymiseDeleted(ctx context.Context, w io.Writer, src deletedSource, pool *pgxpool.Pool, seen []string, apply bool, now func() time.Time) error {
 	from := now().Add(-deletedWindow)
 	deleted, err := src.DeletedPlayers(ctx, from)
 	if err != nil {
 		return err
 	}
-	ids := make([]string, len(deleted))
-	for i, d := range deleted {
-		ids[i] = d.ID
-	}
+	ids := deletedIDs(deleted, seen)
 	anonymise := store.DryRunAnonymiseCGEPlayers
 	if apply {
 		anonymise = store.AnonymiseCGEPlayers
@@ -42,13 +41,32 @@ func anonymiseDeleted(ctx context.Context, w io.Writer, src deletedSource, pool 
 	if err != nil {
 		return err
 	}
-	writeCGEDeleted(w, from, len(ids), got, apply)
+	writeCGEDeleted(w, from, len(deleted), len(ids)-len(deleted), got, apply)
 	return nil
 }
 
-// writeCGEDeleted writes what anonymising n deleted players wrote, or with a dry run would write. It names no one.
-func writeCGEDeleted(w io.Writer, since time.Time, n int, got store.CGEAnonymised, apply bool) {
-	fmt.Fprintf(w, "CGE lists %d players who deleted their account since %s\n", n, since.UTC().Format(time.RFC3339))
+// deletedIDs returns CGE's ids of the players to anonymise, each once: those CGE listed, then those of seen it
+// did not list.
+func deletedIDs(listed []cge.Deleted, seen []string) []string {
+	var ids []string
+	for _, d := range listed {
+		if !slices.Contains(ids, d.ID) {
+			ids = append(ids, d.ID)
+		}
+	}
+	for _, id := range seen {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// writeCGEDeleted writes what anonymising the n deleted players CGE listed and the seen more the tournaments
+// held wrote, or with a dry run would write. It names no one.
+func writeCGEDeleted(w io.Writer, since time.Time, n, seen int, got store.CGEAnonymised, apply bool) {
+	fmt.Fprintf(w, "CGE lists %d players who deleted their account since %s; the tournaments read hold %d more deleted accounts\n",
+		n, since.UTC().Format(time.RFC3339), seen)
 	if apply {
 		fmt.Fprint(w, "anonymised\n")
 	} else {

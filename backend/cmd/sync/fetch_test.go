@@ -162,6 +162,9 @@ func TestTallyCGECountsGamesPlayersAndCodes(t *testing.T) {
 	if want := []string{"Other", "Player", "Resting", "Third"}; !slices.Equal(got.Logins, want) {
 		t.Errorf("logins = %v, want %v: each player's once, none for the deleted account", got.Logins, want)
 	}
+	if want := []string{"id-gone"}; !slices.Equal(got.DeletedIDs, want) {
+		t.Errorf("deleted accounts' ids = %v, want %v: the one player with no login", got.DeletedIDs, want)
+	}
 	if got.SeatsWithoutPlayer != 1 {
 		t.Errorf("seats without a player = %d, want 1", got.SeatsWithoutPlayer)
 	}
