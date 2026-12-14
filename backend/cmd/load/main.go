@@ -112,6 +112,19 @@ var commands = []command{
 		}
 		return runCGEAPI(os.Stdout, from, *names, *apply, time.Now)
 	}},
+	{"cge-deleted", "[-since <day or time>] [-apply]", "ask CGE's API which players deleted their CGE account since the day or time (the last 90 days without it) and anonymise what we keep about each: their CGE sign-in, member, names and earlier names, keeping their games and results. It writes only with -apply, and names no one; needs CGE_CLIENT_ID and CGE_CLIENT_SECRET", func(fs *flag.FlagSet, args []string) error {
+		since := fs.String("since", "", "a day (2026-11-03) or a time with its zone (2026-11-03T18:00:00Z)")
+		apply := fs.Bool("apply", false, "write the changes (without it, they are rolled back)")
+		if err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		from, err := parseSince(*since)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return errUsage
+		}
+		return runCGEDeleted(os.Stdout, from, *apply, time.Now)
+	}},
 	{"challenges", "<JSON file>", "replace the challenges with the JSON list (web/site/src/data/challenges.json)", func(fs *flag.FlagSet, args []string) error {
 		if err := parse(fs, args, 1); err != nil {
 			return err
