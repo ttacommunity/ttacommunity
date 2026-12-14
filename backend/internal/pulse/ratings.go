@@ -40,6 +40,19 @@ func CalibrationThresholdForMode(mode MatchMode) int {
 	}
 }
 
+// expectedCalibratedRD returns the typical Glicko-2 RD of a freshly calibrated player
+// for calTarget games (3p/4p are diluted by 1/sqrt(n-1), leaving slightly higher RD).
+func expectedCalibratedRD(calTarget int) float64 {
+	switch calTarget {
+	case CalibrationThreshold4p:
+		return 195
+	case CalibrationThreshold3p:
+		return 185
+	default:
+		return 175
+	}
+}
+
 // MaxInactivityTierForMode returns 3 for 3p/4p and 5 for overall/1v1/2v2.
 func MaxInactivityTierForMode(mode MatchMode) int {
 	if mode == Match3p || mode == Match4p {
@@ -282,13 +295,14 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 	}
 	var lowPass, highPass *passResult
 	if len(uncalPlayers) > 0 {
+		calRD := expectedCalibratedRD(calTarget)
 		lowOverrides := make(map[int64]priorSnapshot, len(uncalPlayers))
 		highOverrides := make(map[int64]priorSnapshot, len(uncalPlayers))
 		for id, st := range uncalPlayers {
 			lo := math.Max(1000, math.Min(2000, st.rating-st.rd))
 			hi := math.Max(1000, math.Min(2000, st.rating+st.rd))
-			lowOverrides[id] = priorSnapshot{rating: lo, rd: 120, vol: 0.06}
-			highOverrides[id] = priorSnapshot{rating: hi, rd: 120, vol: 0.06}
+			lowOverrides[id] = priorSnapshot{rating: lo, rd: calRD, vol: 0.06}
+			highOverrides[id] = priorSnapshot{rating: hi, rd: calRD, vol: 0.06}
 		}
 		lowIndiv, lowPair := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, false)
 		highIndiv, highPair := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, false)
