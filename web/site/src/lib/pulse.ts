@@ -145,6 +145,7 @@ export function summarizePulseOptions(
   fallback: readonly PulsePreferenceMode[],
   partner: string,
   soundEnabled: boolean,
+  autoRequeue = false,
 ): string {
   const parts: string[] = [];
   if (preferred.length > 0) parts.push(`Preferred: ${preferred.map(modeLabel).join(', ')}`);
@@ -152,6 +153,7 @@ export function summarizePulseOptions(
   if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() !== '') {
     parts.push(`Partner: ${partner.trim()}`);
   }
+  if (autoRequeue) parts.push('Auto-requeue: On');
   parts.push(`Sound: ${soundEnabled ? 'On' : 'Off'}`);
   return parts.join(' · ');
 }
@@ -190,6 +192,7 @@ export async function saveMyPulseQueue(
   modes: readonly PulsePreferenceMode[],
   fallbackModes: readonly PulsePreferenceMode[],
   partner: string,
+  autoRequeue = false,
 ): Promise<MyPulseQueue> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const res = await fetch(`${apiUrl}/v1/me/pulse/queue`, {
@@ -200,6 +203,7 @@ export async function saveMyPulseQueue(
       modes,
       fallback_modes: fallbackModes,
       partner: hasFixed ? partner.trim() : null,
+      auto_requeue: autoRequeue,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));
@@ -235,6 +239,7 @@ export async function saveMyPulsePreferences(
   modes: readonly PulsePreferenceMode[],
   fallbackModes: readonly PulsePreferenceMode[],
   partner: string,
+  autoRequeue = false,
 ): Promise<MyPulsePreferences> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, {
@@ -245,6 +250,7 @@ export async function saveMyPulsePreferences(
       modes,
       fallback_modes: fallbackModes,
       partner: hasFixed ? partner.trim() : null,
+      auto_requeue: autoRequeue,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));

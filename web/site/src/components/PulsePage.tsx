@@ -24,9 +24,11 @@ import {
   type PulseState,
 } from '../lib/pulse';
 import {
+  isBrowserNotifEnabled,
   isReadySoundEnabled,
   playReadyCheckSound,
   READY_SOUND_REPEAT_MS,
+  sendReadyCheckBrowserNotification,
   shouldPlayReadySound,
   unlockReadySound,
 } from '../lib/pulse-sound';
@@ -56,12 +58,15 @@ export default function PulsePage({ apiUrl }: Props) {
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
   const [partner, setPartner] = useState('');
+  const [autoRequeue, setAutoRequeue] = useState(false);
   const [hasSavedPrefs, setHasSavedPrefs] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [readySound] = useState(() => isReadySoundEnabled());
+  const [browserNotif] = useState(() => isBrowserNotifEnabled());
   const [boardRevision, setBoardRevision] = useState(0);
   const prefilledDefaults = useRef(false);
+  const notifiedSlotRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -81,6 +86,7 @@ export default function PulsePage({ apiUrl }: Props) {
           setModes(mine.queue.modes);
           setFallbackModes(mine.queue.fallback_modes);
           setPartner(mine.queue.partner ?? '');
+          setAutoRequeue(Boolean(mine.queue.auto_requeue));
           setHasSavedPrefs(true);
           prefilledDefaults.current = true;
         } else if (!prefilledDefaults.current) {
@@ -90,6 +96,7 @@ export default function PulsePage({ apiUrl }: Props) {
             setModes(prefs.modes);
             setFallbackModes(prefs.fallback_modes);
             setPartner(prefs.partner ?? '');
+            setAutoRequeue(Boolean(prefs.auto_requeue));
             setHasSavedPrefs(true);
           }
         }
@@ -123,7 +130,7 @@ export default function PulsePage({ apiUrl }: Props) {
     setBusy(true);
     setFeedback(null);
     try {
-      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partner);
+      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partner, autoRequeue);
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
@@ -211,6 +218,14 @@ export default function PulsePage({ apiUrl }: Props) {
     }, READY_SOUND_REPEAT_MS);
     return () => window.clearInterval(id);
   }, [readyAlertActive]);
+
+  useEffect(() => {
+    const slotKey = state?.slot?.starts_at ?? null;
+    if (!browserNotif || countdown?.phase !== 'ready_check' || !isQueued || isReady || slotKey === null) return;
+    if (notifiedSlotRef.current === slotKey) return;
+    notifiedSlotRef.current = slotKey;
+    sendReadyCheckBrowserNotification(slotTime);
+  }, [browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
   return (
     <>
@@ -312,7 +327,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 myPulse?.kind === 'ok' && (
                   <>
                     <p className="pulse-options-summary">
-                      {summarizePulseOptions(modes, fallbackModes, partner, readySound)}
+                      {summarizePulseOptions(modes, fallbackModes, partner, readySound, autoRequeue)}
                     </p>
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">

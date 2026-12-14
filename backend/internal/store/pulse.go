@@ -64,6 +64,7 @@ type PulseMyQueue struct {
 	PartnerName   *string
 	PartnerMutual bool
 	ReadyAt       *time.Time
+	AutoRequeue   bool
 }
 
 // PulseState returns the active season and aggregate queue counts for the next :00/:30 slot.
@@ -101,11 +102,11 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	var cgeLogin *string
 	var out PulseMyQueue
 	err := s.pool.QueryRow(ctx, `
-		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_mutual, ready_at
+		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_mutual, ready_at, auto_requeue
 		FROM pulse_my_queue($1, $2)`, sessionHash, at.UTC(),
 	).Scan(
 		&refusal, &cgeLogin, &out.SlotStartsAt, &out.Queued,
-		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerMutual, &out.ReadyAt,
+		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerMutual, &out.ReadyAt, &out.AutoRequeue,
 	)
 	if err != nil {
 		return PulseMyQueue{}, fmt.Errorf("pulse_my_queue: %w", err)
@@ -120,10 +121,10 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 }
 
 // JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot.
-func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes []string, partnerName string, at time.Time) error {
+func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes []string, partnerName string, autoRequeue bool, at time.Time) error {
 	var res string
-	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue_tiered($1, $2, $3, $4, $5)`,
-		sessionHash, at.UTC(), modes, fallbackModes, strings.TrimSpace(partnerName),
+	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue_tiered($1, $2, $3, $4, $5, $6)`,
+		sessionHash, at.UTC(), modes, fallbackModes, strings.TrimSpace(partnerName), autoRequeue,
 	).Scan(&res)
 	if err != nil {
 		return fmt.Errorf("pulse_join_queue_tiered: %w", err)
@@ -299,14 +300,8 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 	}
 
 	res := pulse.Match(entries, pulse.Config{Seating2v2: pulse.SeatingPolicy(sl.seating2v2)}, rng)
-	if len(res.Matches) == 0 {
-		if _, err := a.pool.Exec(ctx, `UPDATE pulse_slots SET state = 'skipped', launched_at = $2 WHERE slot_id = $1`, sl.slotID, now); err != nil {
-			return 0, fmt.Errorf("mark slot skipped: %w", err)
-		}
-		return 0, nil
-	}
-
 	created := 0
+	var matchedIDs []int64
 	for i, m := range res.Matches {
 		ref := fmt.Sprintf("pulse-%d-%d", sl.slotID, i+1)
 		gameName := fmt.Sprintf("Pulse %s", m.Mode)
@@ -400,6 +395,9 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 		if err := tx.Commit(ctx); err != nil {
 			return created, fmt.Errorf("commit pulse match: %w", err)
 		}
+		for _, p := range m.Players {
+			matchedIDs = append(matchedIDs, p.PlayerID)
+		}
 		created++
 	}
 
@@ -410,7 +408,43 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 	if _, err := a.pool.Exec(ctx, `UPDATE pulse_slots SET state = $2, launched_at = $3 WHERE slot_id = $1`, sl.slotID, finalState, now); err != nil {
 		return created, fmt.Errorf("mark slot %s: %w", finalState, err)
 	}
+	if err := a.carryOverUnmatched(ctx, sl, matchedIDs, now); err != nil {
+		slog.Warn("pulse auto-requeue carry-over failed", "slot_id", sl.slotID, "err", err)
+	}
 	return created, nil
+}
+
+// carryOverUnmatched rolls over ready-but-unmatched players who opted into auto_requeue
+// into the next scheduled slot (with ready_at reset to NULL so they must confirm ready again).
+func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, matchedIDs []int64, now time.Time) error {
+	if matchedIDs == nil {
+		matchedIDs = []int64{}
+	}
+	_, err := a.pool.Exec(ctx, `
+		WITH next_slot AS (
+			SELECT pulse_next_slot_start($1) AS starts_at
+		),
+		target AS (
+			INSERT INTO pulse_slots (season_id, starts_at, state)
+			SELECT se.season_id, ns.starts_at, 'open'
+			FROM next_slot ns
+			JOIN pulse_seasons se ON se.season_id = $2
+			WHERE se.starts_at <= ns.starts_at AND se.ends_at > ns.starts_at
+			ON CONFLICT (starts_at) DO UPDATE SET state = pulse_slots.state
+			RETURNING slot_id
+		)
+		INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes, fallback_modes, partner_player_id, joined_at, auto_requeue)
+		SELECT t.slot_id, q.player_id, q.cge_login, q.modes, q.fallback_modes, q.partner_player_id, $3, q.auto_requeue
+		FROM pulse_queue_entries q
+		CROSS JOIN target t
+		WHERE q.slot_id = $4
+		  AND q.ready_at IS NOT NULL
+		  AND q.auto_requeue = true
+		  AND NOT (q.player_id = ANY($5::bigint[]))
+		ON CONFLICT (slot_id, player_id) DO NOTHING`,
+		sl.startsAt, sl.seasonID, now, sl.slotID, matchedIDs,
+	)
+	return err
 }
 
 // PollPulseMatches queries CGE for active prepared/running API-managed Pulse matches and updates finished results.
