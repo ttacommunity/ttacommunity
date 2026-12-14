@@ -222,6 +222,34 @@ func TestApplyCGEAPIAddsAPlayerForALoginNoPlayerHasWhenItsGameIsWritten(t *testi
 	}
 }
 
+func TestApplyCGEAPIWritesAStagesSettingsAndTimes(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	least := 40.0
+	started, finished := time.Date(2031, 3, 1, 18, 0, 0, 0, time.UTC), time.Date(2031, 3, 9, 20, 0, 0, 0, time.UTC)
+	answer := apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150)))
+	answer[0].Stages[0].StartedAt, answer[0].Stages[0].FinishedAt = &started, &finished
+	answer[0].Stages[0].Settings = &cge.StageSettings{
+		GamesPerPlayer: map[int]int{2: 0, 3: 0, 4: 3}, Scoring: map[int][]float64{4: {6, 3, 1, 0}}, TimeoutPenalty: -2, IgnoreAI: true,
+		Tiebreakers:        cge.Tiebreakers{TwoPlayers: []string{"duelPositionsComparison", "winnerScore"}, ThreePlusPlayers: []string{"positions"}},
+		WinnerScoreMinimum: &least}
+
+	_, first := loadAPI(t, pool, answer)
+	_, second := loadAPI(t, pool, answer)
+
+	got := rowsOf(t, pool, fmt.Sprintf(`SELECT concat_ws(' | ', ss.timeout_penalty, ss.points_2p, ss.points_4p, ss.ignore_ai_players, ss.each_plays_3p, ss.each_plays_4p,
+		       ss.tiebreak_2p, ss.tiebreak_3p_plus, ss.winner_score_minimum, s.source,
+		       to_char(st.cge_started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), to_char(st.cge_finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'))
+		FROM stages st JOIN stage_settings ss USING (stage_id) JOIN settings s USING (stage_id)
+		WHERE st.stage_id IN (SELECT stage_id FROM groups WHERE cge_tournament = %d)`, cgeT))
+	want := "-2 | {} | {6,3,1,0} | t | 0 | 3 | duelPositionsComparison, winnerScore | positions | 40 | cge | 2031-03-01 18:00 | 2031-03-09 20:00"
+	if len(got) != 1 || got[0] != want || first.SettingsWritten != 1 || second.SettingsWritten != 0 {
+		t.Errorf("the stage's settings and times = %q (%d stages written by the first load, %d by the second), want %q written once",
+			got, first.SettingsWritten, second.SettingsWritten, want)
+	}
+}
+
 func TestApplyCGEAPIPlacesATournamentNewToUsInAHiddenSeriesOfItsOwn(t *testing.T) {
 	pool, b := catalogue(t)
 	cgeT := b.num(77)

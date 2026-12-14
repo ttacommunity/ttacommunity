@@ -70,10 +70,29 @@ type StageRef struct {
 	FinishedAt *time.Time `json:"finished_at"`
 }
 
-// Stage is a stage with its groups and their standings.
+// Stage is a stage with its settings, its groups and their standings.
 type Stage struct {
 	StageRef
-	Groups []Group `json:"groups"`
+	Settings *StageSettings `json:"settings"`
+	Groups   []Group        `json:"groups"`
+}
+
+// StageSettings is how CGE scores a stage's groups: the games each player plays and the points for each place, by
+// players in a game; the points for a game timed out; whether players replaced by AI are skipped in placing; the
+// rules for equal points; and the lowest relative score counted for winnerScore (nil for none).
+type StageSettings struct {
+	GamesPerPlayer     map[int]int       `json:"games_per_player"`
+	Scoring            map[int][]float64 `json:"scoring"`
+	TimeoutPenalty     float64           `json:"timeout_penalty"`
+	IgnoreAI           bool              `json:"ignore_ai_in_scoring"`
+	Tiebreakers        Tiebreakers       `json:"tiebreakers"`
+	WinnerScoreMinimum *float64          `json:"winner_score_minimum"`
+}
+
+// Tiebreakers are the rules for equal points, in order, for two tied players and for three or more.
+type Tiebreakers struct {
+	TwoPlayers       []string `json:"two_players"`
+	ThreePlusPlayers []string `json:"three_plus_players"`
 }
 
 // Group is a group of a stage: a regular one has Standings; a bye or dropped one only Players.

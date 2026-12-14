@@ -25,10 +25,11 @@ type CGEAPITournament struct {
 	Stages []CGEAPIStage
 }
 
-// CGEAPIStage is a stage with its games by group.
+// CGEAPIStage is a stage with its settings (nil for none read) and its games by group.
 type CGEAPIStage struct {
 	cge.StageRef
-	Groups []cge.GameGroup
+	Settings *cge.StageSettings
+	Groups   []cge.GameGroup
 }
 
 // Why a load leaves a game of CGE's unwritten.
@@ -275,10 +276,12 @@ func pairs[K comparable](ctx context.Context, pool *pgxpool.Pool, query string, 
 // (Unplaced), CGE's ids learned, the players added for logins no player had, and the groups, hidden series and
 // catalogue tournaments made.
 type CGEAPIApplied struct {
-	BatchID                                    int64
-	Matched, Updated, Added, Unplaced          int
-	Held                                       map[string]int
-	IDsLearned, PlayersAdded                   int
+	BatchID                           int64
+	Matched, Updated, Added, Unplaced int
+	Held                              map[string]int
+	IDsLearned, PlayersAdded          int
+	// SettingsWritten counts our stages whose settings changed.
+	SettingsWritten                            int
 	GroupsAdded, SeriesAdded, TournamentsAdded int
 }
 
@@ -366,6 +369,9 @@ func applyCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITo
 			return CGEAPIApplied{}, fmt.Errorf("writing CGE tournament %d's stage %d: %w", g.Tournament, g.Stage, err)
 		}
 	}
+	if err := l.stageSettings(ctx, tournaments, plan.RunHere); err != nil {
+		return CGEAPIApplied{}, fmt.Errorf("writing the stages' settings: %w", err)
+	}
 	if l.got.Added+l.got.Updated > 0 && !l.lastGame.IsZero() {
 		if _, err := tx.Exec(ctx, "INSERT INTO data_loads (batch_id, last_game) VALUES ($1, $2)", l.got.BatchID, l.lastGame); err != nil {
 			return CGEAPIApplied{}, fmt.Errorf("recording the data load: %w", err)
@@ -402,6 +408,49 @@ func (l *apiLoad) addPlayers(ctx context.Context, logins map[string]string) erro
 		l.got.IDsLearned++
 	}
 	return nil
+}
+
+// stageSettings writes, on our stage for each stage of tournaments but those run here, CGE's settings as the
+// extract load merges them, and its times, widened and never narrowed.
+func (l *apiLoad) stageSettings(ctx context.Context, tournaments []CGEAPITournament, runHere []int) error {
+	var settings []cgeextract.StageSettings
+	for _, t := range tournaments {
+		if slices.Contains(runHere, t.ID) {
+			continue
+		}
+		for _, st := range t.Stages {
+			ours, err := cgeStage(ctx, l.tx, t.ID, st.Number)
+			if err != nil {
+				return err
+			}
+			if ours == 0 {
+				continue
+			}
+			if err := stageTimes(ctx, l.tx, ours, st.StartedAt, st.FinishedAt); err != nil {
+				return err
+			}
+			if st.Settings != nil {
+				settings = append(settings, extractSettings(t.ID, st.Number, *st.Settings))
+			}
+		}
+	}
+	writes, err := mergeStages(ctx, l.tx, settings)
+	if err != nil {
+		return err
+	}
+	l.got.SettingsWritten, err = writeStageSettings(ctx, l.tx, writes)
+	return err
+}
+
+// extractSettings is CGE's settings of a tournament's stage as the extract load holds them.
+func extractSettings(tournament, stage int, s cge.StageSettings) cgeextract.StageSettings {
+	x := cgeextract.StageSettings{TournamentID: tournament, StageNumber: stage, TimeoutPenalty: s.TimeoutPenalty, IgnoreAI: s.IgnoreAI,
+		Points: map[int][]float64{}, EachPlays: map[int]int{}, WinnerScoreMinimum: s.WinnerScoreMinimum,
+		Tiebreak2p: strings.Join(s.Tiebreakers.TwoPlayers, ", "), Tiebreak3pPlus: strings.Join(s.Tiebreakers.ThreePlusPlayers, ", ")}
+	for n := 2; n <= 4; n++ {
+		x.EachPlays[n], x.Points[n] = s.GamesPerPlayer[n], append([]float64{}, s.Scoring[n]...)
+	}
+	return x
 }
 
 // seated returns g with the players this load added in their seats.
