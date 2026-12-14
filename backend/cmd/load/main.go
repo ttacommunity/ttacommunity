@@ -98,33 +98,6 @@ var commands = []command{
 		}
 		return loadCGEExtract(os.Stdout, fs.Arg(0), *pairs, *apply, *asJSON)
 	}},
-	{"cge-api", "[-since <day or time>] [-names] [-apply]", "load the tournaments shared with our application from CGE's API, those changed since the day or time (all without it), and sum up what it read and what the load changes: games matched to ours, added and held back, and the requests it took. It writes only with -apply, and without it refuses a database whose schema is behind the code; needs CGE_CLIENT_ID and CGE_CLIENT_SECRET", func(fs *flag.FlagSet, args []string) error {
-		since := fs.String("since", "", "a day (2026-11-03) or a time with its zone (2026-11-03T18:00:00Z)")
-		names := fs.Bool("names", false, "list the tournaments and players' logins the database lacks and the games held back, not only count them")
-		apply := fs.Bool("apply", false, "write the load (without it, the load is rolled back)")
-		if err := parse(fs, args, 0); err != nil {
-			return err
-		}
-		from, err := parseSince(*since)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return errUsage
-		}
-		return runCGEAPI(os.Stdout, from, *names, *apply, time.Now)
-	}},
-	{"cge-deleted", "[-since <day or time>] [-apply]", "ask CGE's API which players deleted their CGE account since the day or time (the last 90 days without it) and anonymise what we keep about each: their CGE sign-in, member, names and earlier names, keeping their games and results. It writes only with -apply, and names no one; needs CGE_CLIENT_ID and CGE_CLIENT_SECRET", func(fs *flag.FlagSet, args []string) error {
-		since := fs.String("since", "", "a day (2026-11-03) or a time with its zone (2026-11-03T18:00:00Z)")
-		apply := fs.Bool("apply", false, "write the changes (without it, they are rolled back)")
-		if err := parse(fs, args, 0); err != nil {
-			return err
-		}
-		from, err := parseSince(*since)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return errUsage
-		}
-		return runCGEDeleted(os.Stdout, from, *apply, time.Now)
-	}},
 	{"challenges", "<JSON file>", "replace the challenges with the JSON list (web/site/src/data/challenges.json)", func(fs *flag.FlagSet, args []string) error {
 		if err := parse(fs, args, 1); err != nil {
 			return err
