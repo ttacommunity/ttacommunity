@@ -9,33 +9,38 @@ import (
 	"time"
 )
 
-func TestLastCGESyncIsWhenTheNewestSyncThatCompletedStarted(t *testing.T) {
+func TestLastCGESyncIsWhenTheNewestSyncThatCompletedStartedAndWhetherOneSinceDidNot(t *testing.T) {
 	pool := alone(t) // reads the newest row of the whole table
 	ctx := context.Background()
 	at := func(day int) time.Time { return time.Date(2031, 3, day, 0, 0, 0, 0, time.UTC) }
-	if last, err := LastCGESync(ctx, pool); err != nil || !last.IsZero() {
-		t.Fatalf("LastCGESync before any sync = %v, %v; want the zero time", last, err)
-	}
-	for _, s := range []struct {
-		day      int
-		finished bool
-		ok       bool
-	}{{1, true, true}, {2, true, true}, {3, true, false}, {4, false, false}} {
-		id, err := StartCGESync(ctx, pool, at(s.day))
+	sync := func(day int, finished, ok bool) {
+		t.Helper()
+		id, err := StartCGESync(ctx, pool, at(day))
+		if err == nil && finished {
+			err = FinishCGESync(ctx, pool, id, at(day).Add(time.Hour), ok)
+		}
 		if err != nil {
-			t.Fatalf("StartCGESync: %v", err)
-		}
-		if s.finished {
-			if err := FinishCGESync(ctx, pool, id, at(s.day).Add(time.Hour), s.ok); err != nil {
-				t.Fatalf("FinishCGESync: %v", err)
-			}
+			t.Fatalf("recording day %d's sync: %v", day, err)
 		}
 	}
-
-	last, err := LastCGESync(ctx, pool)
-
-	if err != nil || !last.Equal(at(2)) {
-		t.Errorf("LastCGESync after syncs that completed on days 1 and 2, failed on 3 and still run on 4 = %v, %v; want day 2's start", last, err)
+	steps := []struct {
+		name     string
+		add      func()
+		want     time.Time
+		wantOwed bool
+	}{
+		{"before any sync", func() {}, time.Time{}, false},
+		{"after syncs completed on days 1 and 2", func() { sync(1, true, true); sync(2, true, true) }, at(2), false},
+		{"after day 3's failed", func() { sync(3, true, false) }, at(2), true},
+		{"after day 4's died while running", func() { sync(4, false, false) }, at(2), true},
+		{"after day 5's completed", func() { sync(5, true, true) }, at(5), false},
+	}
+	for _, step := range steps {
+		step.add()
+		last, owed, err := LastCGESync(ctx, pool)
+		if err != nil || !last.Equal(step.want) || owed != step.wantOwed {
+			t.Errorf("LastCGESync %s = %v, owed %v, %v; want %v, owed %v", step.name, last, owed, err, step.want, step.wantOwed)
+		}
 	}
 }
 

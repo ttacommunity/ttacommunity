@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ type options struct {
 	since        time.Time
 	all          bool
 	names, apply bool
+	rankings     []string
 }
 
 func main() {
@@ -39,8 +41,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "usage: sync [-all] [-since <day or time>] [-names] [-apply]\n"+
 			"Fetch the tournaments shared with our application from CGE's API, those changed since the last sync, and load them;\n"+
-			"then anonymise the players who deleted their CGE account. It writes only with -apply.\n"+
-			"Needs RATINGS_DATABASE_URL, CGE_CLIENT_ID and CGE_CLIENT_SECRET.\n")
+			"then anonymise the players who deleted their CGE account. When the load changed a game or a stage's settings,\n"+
+			"rate each ranking with the engine and publish the run. It writes only with -apply.\n"+
+			"Needs RATINGS_DATABASE_URL, CGE_CLIENT_ID and CGE_CLIENT_SECRET; and to rate, ENGINE_CRONJOB (in the cluster)\n"+
+			"or ENGINE_DIR (the engine's folder, to run it here with uv).\n")
 		fs.PrintDefaults()
 	}
 	var o options
@@ -48,6 +52,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&o.all, "all", false, "list every tournament again, not only those changed: the daily sync, for what CGE does not report as a change")
 	fs.BoolVar(&o.names, "names", false, "list the tournaments and players' logins the database lacks and the games held back, not only count them")
 	fs.BoolVar(&o.apply, "apply", false, "write the sync (without it, every change is rolled back)")
+	rankings := fs.String("rankings", "community", "the rankings to rate after a load that changed something, separated by commas; \"\" rates none")
 	err := fs.Parse(args)
 	if err == nil && fs.NArg() > 0 {
 		err = fmt.Errorf("unexpected argument %q", fs.Arg(0))
@@ -55,6 +60,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if err == nil {
 		if o.since, err = parseSince(*since); err != nil {
+			fmt.Fprintln(stderr, err)
+		}
+	}
+	if err == nil {
+		if o.rankings, err = parseRankings(*rankings); err != nil {
 			fmt.Fprintln(stderr, err)
 		}
 	}
@@ -78,6 +88,13 @@ func syncFromEnv(w io.Writer, o options, now func() time.Time) error {
 	if dbURL == "" || id == "" || secret == "" {
 		return errors.New("RATINGS_DATABASE_URL, CGE_CLIENT_ID and CGE_CLIENT_SECRET are not all set")
 	}
+	eng, err := engineFromEnv(w)
+	if err != nil {
+		return err
+	}
+	if eng == nil && o.apply && len(o.rankings) > 0 {
+		return errors.New("neither ENGINE_CRONJOB nor ENGINE_DIR is set, so no ranking can be rated: set one, or pass -rankings \"\"")
+	}
 	app, err := cge.NewApp(cge.Config{ClientID: id, ClientSecret: secret}, &http.Client{Timeout: 2 * time.Minute}, wait)
 	if err != nil {
 		return err
@@ -92,7 +109,7 @@ func syncFromEnv(w io.Writer, o options, now func() time.Time) error {
 	if err := store.WaitForDatabase(ctx, pool); err != nil {
 		return err
 	}
-	return syncCGE(ctx, w, app, pool, o, now)
+	return syncCGE(ctx, w, app, eng, pool, o, now)
 }
 
 // cgeAPI is what a sync reads of CGE's API: cge.App's.
@@ -103,7 +120,7 @@ type cgeAPI interface {
 
 // syncCGE syncs pool's database with src and writes the summary to w. It refuses a database whose schema is
 // behind the code, and a second sync while one is going. With o.apply it records the sync, complete or failed.
-func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, pool *pgxpool.Pool, o options, now func() time.Time) error {
+func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpool.Pool, o options, now func() time.Time) error {
 	pending, err := store.PendingRatingsMigrations(ctx, pool)
 	if err != nil {
 		return err
@@ -111,13 +128,13 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, pool *pgxpool.Pool, o
 	if len(pending) > 0 {
 		return fmt.Errorf("the database's schema is behind this code (%d migrations not applied): apply them first", len(pending))
 	}
-	last, err := store.LastCGESync(ctx, pool)
+	last, owed, err := store.LastCGESync(ctx, pool)
 	if err != nil {
 		return err
 	}
 	since, played := sinces(last, o.since, o.all)
 	if !o.apply {
-		return steps(ctx, w, src, pool, since, played, o, now)
+		return steps(ctx, w, src, eng, pool, since, played, owed, o, now)
 	}
 	release, err := store.LockCGESync(ctx, pool)
 	if err != nil {
@@ -128,22 +145,32 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, pool *pgxpool.Pool, o
 	if err != nil {
 		return err
 	}
-	err = steps(ctx, w, src, pool, since, played, o, now)
+	err = steps(ctx, w, src, eng, pool, since, played, owed, o, now)
 	// The sync's end is recorded even when the sync was stopped.
 	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return errors.Join(err, store.FinishCGESync(end, pool, id, now(), err == nil))
 }
 
-// steps runs a sync's steps in order, stopping at the first that fails.
-func steps(ctx context.Context, w io.Writer, src cgeAPI, pool *pgxpool.Pool, since, played time.Time, o options, now func() time.Time) error {
-	if err := loadTournaments(ctx, w, src, pool, since, played, o.names, o.apply, now); err != nil {
+// steps runs a sync's steps in order, stopping at the first that fails. owed means the last sync did not
+// complete, so what it loaded is rated now whatever this one loads.
+func steps(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpool.Pool, since, played time.Time, owed bool, o options, now func() time.Time) error {
+	loaded, err := loadTournaments(ctx, w, src, pool, since, played, o.names, o.apply, now)
+	if err != nil {
 		return fmt.Errorf("fetching tournaments: %w", err)
 	}
 	if err := anonymiseDeleted(ctx, w, src, pool, o.apply, now); err != nil {
 		return fmt.Errorf("anonymising deleted players: %w", err)
 	}
-	return nil
+	if why := notRated(o.rankings, owed, loaded); why != "" {
+		fmt.Fprintln(w, "no ranking is rated:", why)
+		return nil
+	}
+	if !o.apply {
+		fmt.Fprintf(w, "the engine would rate %s and the runs be published (nothing is rated without -apply)\n", strings.Join(o.rankings, ", "))
+		return nil
+	}
+	return rate(ctx, w, eng, pool, o.rankings)
 }
 
 // sinces returns the two times a sync asks CGE from: the tournaments changed since the first (every one for the

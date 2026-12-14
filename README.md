@@ -535,6 +535,12 @@ job. It fetches the tournaments shared with our application from CGE's API
 (`CGE_CLIENT_ID` and `CGE_CLIENT_SECRET` of an application allowed
 `tournaments:read` and `deleted-players:read`) and loads their games as one
 import batch, then anonymises the players who deleted their CGE account.
+When the load changed a game or a stage's settings, it then rates each
+ranking of `-rankings` (`community` unless told) with the engine and
+publishes the run, as publishing in admin does; a sync after one that did
+not complete rates whatever it loads. In the cluster the engine runs as a
+Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
+the folder `ENGINE_DIR` names.
 Each sync that writes is recorded, and the next asks only for the
 tournaments changed since it started; `-all` lists every tournament again
 (the daily sync, for the edits CGE does not report as a change), still
@@ -559,7 +565,8 @@ asks one request a second, half of what CGE allows:
 
 ```bash
 cd backend && set -a && . ../.env && set +a
-go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-apply]
+go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-rankings community] [-apply]
+ENGINE_DIR=../engine go run ./cmd/sync -all -apply   # the whole sync here, engine included
 ```
 
 Anonymising: the same sync

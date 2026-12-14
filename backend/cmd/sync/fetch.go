@@ -268,23 +268,24 @@ func wait(ctx context.Context, d time.Duration) error {
 
 // loadTournaments fetches the tournaments changed since a time from src, with their stages not finished before
 // played, compares them with pool's database, loads them (rolled back without apply) and writes the summary to w.
-func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxpool.Pool, since, played time.Time, names, apply bool, now func() time.Time) error {
+// It returns what the load wrote, or without apply would write.
+func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxpool.Pool, since, played time.Time, names, apply bool, now func() time.Time) (store.CGEAPIApplied, error) {
 	start := now()
 	fetched, err := fetchTournaments(ctx, src, since, played)
 	if err != nil {
-		return fmt.Errorf("after %d requests: %w", src.Requests(), err)
+		return store.CGEAPIApplied{}, fmt.Errorf("after %d requests: %w", src.Requests(), err)
 	}
 	fetched.Took = now().Sub(start)
 	tally := tallyCGE(fetched)
 	gaps, err := store.CGEAPIKnown(ctx, pool, tally.Tournaments, tally.Logins, tally.Codes)
 	if err != nil {
-		return err
+		return store.CGEAPIApplied{}, err
 	}
 	writeCGESummary(w, fetched, tally, gaps, names)
 	in := loadInput(fetched)
 	plan, err := store.PlanCGEAPI(ctx, pool, in)
 	if err != nil {
-		return err
+		return store.CGEAPIApplied{}, err
 	}
 	load := store.DryRunCGEAPI
 	if apply {
@@ -292,8 +293,8 @@ func loadTournaments(ctx context.Context, w io.Writer, src cgeSource, pool *pgxp
 	}
 	got, err := load(ctx, pool, in, plan, now())
 	if err != nil {
-		return err
+		return store.CGEAPIApplied{}, err
 	}
 	writeCGELoad(w, plan, got, apply, names)
-	return nil
+	return got, nil
 }
