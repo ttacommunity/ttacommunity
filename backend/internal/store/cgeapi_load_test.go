@@ -186,6 +186,42 @@ func TestApplyCGEAPIAddsAGameOnlyCGEHas(t *testing.T) {
 	}
 }
 
+func TestApplyCGEAPIAddsAPlayerForALoginNoPlayerHasWhenItsGameIsWritten(t *testing.T) {
+	tests := []struct {
+		name        string
+		seat        func(p *cge.Player) cge.Seat
+		wantPlayers []string
+		wantAdded   int
+	}{
+		{"a game that is added: the player is added, with CGE's id", func(p *cge.Player) cge.Seat { return apiDone(2, p, 2, 100) }, []string{"stranger"}, 1},
+		{"a game held back: no player is added", func(p *cge.Player) cge.Seat { return cge.Seat{Seat: 2, Player: p, Result: "finished"} }, nil, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT := b.num(19)
+			heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+			ensurePlayers(t, pool, b.n("cat"))
+			stranger := apiPlayer(b.n("Stranger"))
+
+			_, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), tt.seat(stranger))))
+
+			players := rowsOf(t, pool, fmt.Sprintf(`SELECT lower(p.name) FROM players p JOIN cge_ids c USING (player_id) JOIN seats s USING (player_id)
+				WHERE c.cge_id = '%s' AND lower(p.name) = lower('%s')`, stranger.ID, stranger.Login))
+			for i := range players {
+				players[i] = b.plain(players[i])
+			}
+			if !slices.Equal(players, tt.wantPlayers) || got.PlayersAdded != tt.wantAdded || got.Added != tt.wantAdded {
+				t.Errorf("players of the new login holding CGE's id and a seat = %v (%d players and %d games added), want %v with %d of each",
+					players, got.PlayersAdded, got.Added, tt.wantPlayers, tt.wantAdded)
+			}
+			if named := rowsOf(t, pool, fmt.Sprintf("SELECT name FROM players WHERE lower(name) = lower('%s')", stranger.Login)); len(named) != tt.wantAdded {
+				t.Errorf("players of the new login = %v, want %d", named, tt.wantAdded)
+			}
+		})
+	}
+}
+
 func TestApplyCGEAPIPlacesATournamentNewToUsInAHiddenSeriesOfItsOwn(t *testing.T) {
 	pool, b := catalogue(t)
 	cgeT := b.num(77)
@@ -209,9 +245,6 @@ func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
 		game  func(b built) cge.Game
 		want  string
 	}{
-		{"a login no player has", nil, func(b built) cge.Game {
-			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("stranger")), 2, 100))
-		}, HeldPlayer},
 		{"a deleted account whose id we do not hold", nil, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, &cge.Player{ID: apiPlayer(b.n("dan")).ID}, 2, 100))
 		}, HeldPlayer},
