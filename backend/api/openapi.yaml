@@ -2945,6 +2945,28 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotLinked"
+  /v1/me/pulse/test-discord:
+    post:
+      operationId: postMyPulseTestDiscord
+      tags: [players]
+      summary: Send a test TTA Pulse ready-check DM to your linked Discord account
+      description: |
+        Rate-limited per account (30s cooldown) to prevent Discord spam flags.
+      responses:
+        "204":
+          description: Test DM sent
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "429":
+          description: Cooldown active — wait before sending another test DM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/me/pulse/preferences:
     get:
       operationId: getMyPulsePreferences

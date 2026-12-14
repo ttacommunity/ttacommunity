@@ -118,6 +118,8 @@ func main() {
 	var pulseDM pulseDMBot
 	if dmBot, ok := admins.bot.(pulseDMBot); ok {
 		pulseDM = dmBot
+		signIns.pulseDM = dmBot
+		signIns.dmLimiter = newPulseTestDMLimiter(30 * time.Second)
 	}
 	go sendNotifications(ctx, admins.AdminStore, ratings, admins.poster, admins.bot, admins.origin, signIns.SiteOrigin(), log)
 	go runPulseLoop(ctx, admins.AdminStore, openPulseCGE(addr, log), pulseDM, pushSender, signIns.SiteOrigin(), log)
@@ -425,16 +427,48 @@ type cgeSignIn interface {
 // login, and knows the site.
 type signInDeps struct {
 	*store.PlayerStore
-	discord discordSignIn
-	openID  map[string]openIDSignIn
-	cge     cgeSignIn
-	email   emailSignIn
-	site    string
-	pushKey string
+	discord   discordSignIn
+	openID    map[string]openIDSignIn
+	cge       cgeSignIn
+	email     emailSignIn
+	site      string
+	pushKey   string
+	pulseDM   pulseDMBot
+	dmLimiter *pulseTestDMLimiter
 }
 
 // PushPublicKey returns the base64url VAPID applicationServerKey when Web Push is configured, or "" when disabled.
 func (d signInDeps) PushPublicKey() string { return d.pushKey }
+
+// SendPulseTestDiscordDM sends a rate-limited test ready-check DM to the signed-in player's linked Discord account.
+func (d signInDeps) SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte, now time.Time) error {
+	if d.pulseDM == nil {
+		return store.ErrPulseBotUnavailable
+	}
+	k, err := d.KeptData(ctx, tokenHash, now)
+	if err != nil {
+		return err
+	}
+	var discordID string
+	for _, l := range k.Logins {
+		if l.Provider == "discord" && l.Subject != "" {
+			discordID = l.Subject
+			break
+		}
+	}
+	if discordID == "" {
+		return store.ErrPulseNoDiscord
+	}
+	if d.dmLimiter != nil && !d.dmLimiter.Allow(discordID, now) {
+		return store.ErrPulseTestCooldown
+	}
+	pulseURL := strings.TrimRight(d.site, "/") + "/pulse/"
+	msg := fmt.Sprintf("⚡ **TTA Pulse Test Ping** — Your Discord ready-check DMs are working! When a slot enters ready-check with 2+ players queued, you'll be pinged here: %s", pulseURL)
+	if err := d.pulseDM.SendDM(ctx, discordID, msg); err != nil {
+		return fmt.Errorf("discord rejected the DM (make sure you share the TTA Community server with the bot and allow server DMs): %w", err)
+	}
+	return nil
+}
 
 // OpenIDReady reports whether signing in with provider is set up.
 func (d signInDeps) OpenIDReady(provider string) bool { return d.openID[provider] != nil }

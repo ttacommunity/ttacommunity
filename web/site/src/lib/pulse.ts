@@ -349,6 +349,15 @@ export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
+/** sendMyPulseTestDiscord triggers a rate-limited test ready-check DM to the player's linked Discord account. */
+export async function sendMyPulseTestDiscord(apiUrl: string): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/test-discord`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
+}
+
 export async function clearMyPulsePreferences(apiUrl: string): Promise<void> {
   const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, {
     method: 'DELETE',

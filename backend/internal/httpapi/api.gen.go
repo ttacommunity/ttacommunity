@@ -9386,6 +9386,9 @@ type ServerInterface interface {
 	// PostMyPulseReady Confirm ready during the TTA Pulse ready-check window
 	// (POST /v1/me/pulse/ready)
 	PostMyPulseReady(w http.ResponseWriter, r *http.Request)
+	// PostMyPulseTestDiscord Send a test TTA Pulse ready-check DM to your linked Discord account
+	// (POST /v1/me/pulse/test-discord)
+	PostMyPulseTestDiscord(w http.ResponseWriter, r *http.Request)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
@@ -15479,6 +15482,20 @@ func (siw *ServerInterfaceWrapper) PostMyPulseReady(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// PostMyPulseTestDiscord operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPulseTestDiscord(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPulseTestDiscord(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMySignUp operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMySignUp(w http.ResponseWriter, r *http.Request) {
 
@@ -18126,6 +18143,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/push-key", wrapper.GetPulsePushKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/push", wrapper.DeleteMyPulsePush)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/push", wrapper.PutMyPulsePush)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/test-discord", wrapper.PostMyPulseTestDiscord)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.DeleteMyPulsePreferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.GetMyPulsePreferences)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.PutMyPulsePreferences)
@@ -33727,6 +33745,79 @@ func (response PostMyPulseReady409JSONResponse) VisitPostMyPulseReadyResponse(w 
 	return err
 }
 
+type PostMyPulseTestDiscordRequestObject struct {
+}
+
+type PostMyPulseTestDiscordResponseObject interface {
+	VisitPostMyPulseTestDiscordResponse(w http.ResponseWriter) error
+}
+
+type PostMyPulseTestDiscord204Response struct {
+}
+
+func (response PostMyPulseTestDiscord204Response) VisitPostMyPulseTestDiscordResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyPulseTestDiscord400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyPulseTestDiscord400JSONResponse) VisitPostMyPulseTestDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTestDiscord401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPulseTestDiscord401JSONResponse) VisitPostMyPulseTestDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTestDiscord403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPulseTestDiscord403JSONResponse) VisitPostMyPulseTestDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTestDiscord429JSONResponse Error
+
+func (response PostMyPulseTestDiscord429JSONResponse) VisitPostMyPulseTestDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMySignUpRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Season     AdminSeasonLabel    `json:"season"`
@@ -37180,6 +37271,9 @@ type StrictServerInterface interface {
 	// PostMyPulseReady Confirm ready during the TTA Pulse ready-check window
 	// (POST /v1/me/pulse/ready)
 	PostMyPulseReady(ctx context.Context, request PostMyPulseReadyRequestObject) (PostMyPulseReadyResponseObject, error)
+	// PostMyPulseTestDiscord Send a test TTA Pulse ready-check DM to your linked Discord account
+	// (POST /v1/me/pulse/test-discord)
+	PostMyPulseTestDiscord(ctx context.Context, request PostMyPulseTestDiscordRequestObject) (PostMyPulseTestDiscordResponseObject, error)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(ctx context.Context, request DeleteMySignUpRequestObject) (DeleteMySignUpResponseObject, error)
@@ -43435,6 +43529,30 @@ func (sh *strictHandler) PostMyPulseReady(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyPulseReadyResponseObject); ok {
 		if err := validResponse.VisitPostMyPulseReadyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPulseTestDiscord operation middleware
+func (sh *strictHandler) PostMyPulseTestDiscord(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPulseTestDiscordRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPulseTestDiscord(ctx, request.(PostMyPulseTestDiscordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPulseTestDiscord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPulseTestDiscordResponseObject); ok {
+		if err := validResponse.VisitPostMyPulseTestDiscordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
