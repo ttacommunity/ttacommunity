@@ -27,6 +27,7 @@ type options struct {
 	all          bool
 	names, apply bool
 	rankings     []string
+	keep         int
 }
 
 func main() {
@@ -42,7 +43,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, "usage: sync [-all] [-since <day or time>] [-names] [-apply]\n"+
 			"Fetch the tournaments shared with our application from CGE's API, those changed since the last sync, and load them;\n"+
 			"then anonymise the players who deleted their CGE account. When the load changed a game or a stage's settings,\n"+
-			"rate each ranking with the engine and publish the run. It writes only with -apply.\n"+
+			"rate each ranking with the engine and publish the run. Last, delete the old runs. It writes only with -apply.\n"+
 			"Needs RATINGS_DATABASE_URL, CGE_CLIENT_ID and CGE_CLIENT_SECRET; and to rate, ENGINE_CRONJOB (in the cluster)\n"+
 			"or ENGINE_DIR (the engine's folder, to run it here with uv).\n")
 		fs.PrintDefaults()
@@ -52,6 +53,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&o.all, "all", false, "list every tournament again, not only those changed: the daily sync, for what CGE does not report as a change")
 	fs.BoolVar(&o.names, "names", false, "list the tournaments and players' logins the database lacks and the games held back, not only count them")
 	fs.BoolVar(&o.apply, "apply", false, "write the sync (without it, every change is rolled back)")
+	fs.IntVar(&o.keep, "keep", 5, "after the sync, delete every run but each ranking's newest so many, the protected, the current and the running ones; 0 deletes none")
 	rankings := fs.String("rankings", "community", "the rankings to rate after a load that changed something, separated by commas; \"\" rates none")
 	err := fs.Parse(args)
 	if err == nil && fs.NArg() > 0 {
@@ -67,6 +69,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if o.rankings, err = parseRankings(*rankings); err != nil {
 			fmt.Fprintln(stderr, err)
 		}
+	}
+	if err == nil && o.keep < 0 {
+		err = errors.New("-keep is below 0")
+		fmt.Fprintln(stderr, err)
 	}
 	switch {
 	case errors.Is(err, flag.ErrHelp):
@@ -162,15 +168,20 @@ func steps(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpo
 	if err := anonymiseDeleted(ctx, w, src, pool, o.apply, now); err != nil {
 		return fmt.Errorf("anonymising deleted players: %w", err)
 	}
-	if why := notRated(o.rankings, owed, loaded); why != "" {
+	switch why := notRated(o.rankings, owed, loaded); {
+	case why != "":
 		fmt.Fprintln(w, "no ranking is rated:", why)
-		return nil
-	}
-	if !o.apply {
+	case !o.apply:
 		fmt.Fprintf(w, "the engine would rate %s and the runs be published (nothing is rated without -apply)\n", strings.Join(o.rankings, ", "))
-		return nil
+	default:
+		if err := rate(ctx, w, eng, pool, o.rankings); err != nil {
+			return err
+		}
 	}
-	return rate(ctx, w, eng, pool, o.rankings)
+	if err := cleanUp(ctx, w, pool, o.keep, o.apply); err != nil {
+		return fmt.Errorf("deleting old runs: %w", err)
+	}
+	return nil
 }
 
 // sinces returns the two times a sync asks CGE from: the tournaments changed since the first (every one for the

@@ -538,7 +538,9 @@ import batch, then anonymises the players who deleted their CGE account.
 When the load changed a game or a stage's settings, it then rates each
 ranking of `-rankings` (`community` unless told) with the engine and
 publishes the run, with no news of it posted; a sync after one that did
-not complete rates whatever it loads. In the cluster the engine runs as a
+not complete rates whatever it loads. Last, it deletes the old runs: every
+run but each ranking's 5 newest (`-keep`; 0 deletes none), the protected,
+the current and the running ones. In the cluster the engine runs as a
 Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
 the folder `ENGINE_DIR` names.
 Each sync that writes is recorded, and the next asks only for the
@@ -565,7 +567,7 @@ asks one request a second, half of what CGE allows:
 
 ```bash
 cd backend && set -a && . ../.env && set +a
-go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-rankings community] [-apply]
+go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-rankings community] [-keep 5] [-apply]
 ENGINE_DIR=../engine go run ./cmd/sync -all -apply   # the whole sync here, engine included
 ```
 

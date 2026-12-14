@@ -40,6 +40,7 @@ func TestRunRefusesABadCommandLineOrMissingSettings(t *testing.T) {
 		{"an unknown flag", []string{"-publish"}, 2, "flag provided but not defined"},
 		{"a since that is no time", []string{"-since", "yesterday"}, 2, "neither a day"},
 		{"an argument", []string{"now"}, 2, `unexpected argument "now"`},
+		{"keeping fewer than no runs", []string{"-keep", "-1"}, 2, "-keep is below 0"},
 		{"no database or CGE application set", nil, 1, "are not all set"},
 	}
 	for _, tt := range tests {

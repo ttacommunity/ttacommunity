@@ -1,0 +1,41 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestDeleteOldRunsKeepsEachRankingsNewestAndProtectedCurrentAndRunningRuns(t *testing.T) {
+	pool := alone(t) // deletes runs of every ranking
+	ctx := context.Background()
+	exec(t, pool, "adding a ranking", "INSERT INTO rankings (slug, name) VALUES ('snails', 'Snails')")
+	other := addRunOf(t, pool, "snails", "complete")
+	running := addRun(t, pool, "running", time.Time{})
+	protected := addRun(t, pool, "complete", time.Time{})
+	current := addRun(t, pool, "complete", time.Time{})
+	old := addRun(t, pool, "failed", time.Time{})
+	newest := []int64{addRun(t, pool, "complete", time.Time{}), addRun(t, pool, "complete", time.Time{})}
+	exec(t, pool, "protecting a run", "UPDATE rating_runs SET protected = true WHERE run_id = $1", protected)
+	exec(t, pool, "publishing a run", "INSERT INTO current_run (ranking_id, run_id) SELECT ranking_id, run_id FROM rating_runs WHERE run_id = $1", current)
+
+	would, err := OldRuns(ctx, pool, 2)
+	deleted, busy, derr := DeleteOldRuns(ctx, pool, 2)
+
+	if err != nil || derr != nil || !slices.Equal(would, []int64{old}) || !slices.Equal(deleted, []int64{old}) || len(busy) != 0 {
+		t.Errorf("OldRuns = %v (%v) and DeleteOldRuns deleted %v, busy %v (%v); want only run %d, the one old run nothing keeps", would, err, deleted, busy, derr, old)
+	}
+	left := rowsOf(t, pool, "SELECT run_id::text FROM rating_runs ORDER BY run_id")
+	want := []string{fmt.Sprint(other), fmt.Sprint(running), fmt.Sprint(protected), fmt.Sprint(current), fmt.Sprint(newest[0]), fmt.Sprint(newest[1])}
+	if !slices.Equal(left, want) {
+		t.Errorf("runs left = %v, want %v: another ranking's only run, a running, a protected and the current one, and the 2 newest", left, want)
+	}
+	audited := rowsOf(t, pool, fmt.Sprintf("SELECT detail->>'by' FROM admin_audit WHERE action = 'run.delete' AND target = '%d'", old))
+	if !slices.Equal(audited, []string{"sync"}) {
+		t.Errorf("the delete's audit entries = %v, want one, by the sync", audited)
+	}
+}

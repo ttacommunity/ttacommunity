@@ -146,3 +146,23 @@ func rate(ctx context.Context, w io.Writer, eng engine, pool *pgxpool.Pool, rank
 	}
 	return nil
 }
+
+// cleanUp deletes the old runs, keeping each ranking's keep newest (none is deleted when keep is 0), and writes
+// how many to w. Without apply it only counts them.
+func cleanUp(ctx context.Context, w io.Writer, pool *pgxpool.Pool, keep int, apply bool) error {
+	if keep == 0 {
+		fmt.Fprintln(w, "no old run is deleted: -keep is 0")
+		return nil
+	}
+	if !apply {
+		old, err := store.OldRuns(ctx, pool, keep)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%d old runs would be deleted, keeping each ranking's newest %d (nothing is deleted without -apply)\n", len(old), keep)
+		return nil
+	}
+	deleted, left, err := store.DeleteOldRuns(ctx, pool, keep)
+	fmt.Fprintf(w, "%d old runs deleted, keeping each ranking's newest %d; %d could not go now and stay\n", len(deleted), keep, len(left))
+	return err
+}
