@@ -137,18 +137,34 @@ export async function requestBrowserNotifPermission(): Promise<boolean> {
   }
 }
 
-/** sendReadyCheckBrowserNotification fires a native OS/browser notification for an open ready-check window. */
-export function sendReadyCheckBrowserNotification(slotTime: string): boolean {
+/** sendReadyCheckBrowserNotification fires a native OS/browser notification for an open ready-check window.
+ * Prefers ServiceWorkerRegistration.showNotification (required on Android Chrome) and falls back to new Notification(). */
+export async function sendReadyCheckBrowserNotification(slotTime: string): Promise<boolean> {
   if (!supportsBrowserNotifications() || window.Notification.permission !== 'granted') return false;
+  const title = '⚡ TTA Pulse Ready-Check Open';
+  const body = slotTime
+    ? `Click to confirm you're ready for the ${slotTime} TTA Pulse slot.`
+    : "Click to confirm you're ready for the upcoming TTA Pulse slot.";
+  const opts: NotificationOptions = {
+    body,
+    icon: '/favicon.png',
+    tag: 'ttac-pulse-ready-check',
+    requireInteraction: true,
+    data: { url: '/pulse/' },
+  };
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = (await navigator.serviceWorker.getRegistration('/')) ?? (await navigator.serviceWorker.register('/sw.js', { scope: '/' }));
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, opts);
+        return true;
+      }
+    } catch {
+      // Fall through to window.Notification on desktop browsers without SW.
+    }
+  }
   try {
-    const body = slotTime
-      ? `Click to confirm you're ready for the ${slotTime} TTA Pulse slot.`
-      : "Click to confirm you're ready for the upcoming TTA Pulse slot.";
-    const n = new window.Notification('⚡ TTA Pulse Ready-Check Open', {
-      body,
-      tag: 'ttac-pulse-ready-check',
-      requireInteraction: true,
-    });
+    const n = new window.Notification(title, opts);
     n.onclick = () => {
       window.focus();
       n.close();
