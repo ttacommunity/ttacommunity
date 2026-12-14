@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -52,18 +53,21 @@ type CGEAPIGame struct {
 }
 
 // CGEAPIPlan is how CGE's games meet ours, before anything is written: the tournaments left out as seasons run on
-// this site, every other game, and our player for each of CGE's ids not held yet.
+// this site, every other game, our player for each of CGE's ids not held yet, and the login of each of CGE's ids
+// to add a player for.
 type CGEAPIPlan struct {
 	RunHere []int
 	Games   []CGEAPIGame
 	Learned map[string]int64
+	New     map[string]string
 }
 
 // PlanCGEAPI matches the games of tournaments to ours, writing nothing. A group is ours by its CGE tournament,
 // stage number and name; a game by cge.MatchGames. A player is ours by CGE's id, else by the seat of the matched
-// game, else by a login only one player has as a name; a game with a player none of those tell is held back.
+// game, else by a login only one player has as a name. A login no player has is a player to add, whose seats hold
+// 0 until then; a game with a player none of those tell (a login several have, a deleted account) is held back.
 func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITournament) (CGEAPIPlan, error) {
-	plan := CGEAPIPlan{Learned: map[string]int64{}}
+	plan := CGEAPIPlan{Learned: map[string]int64{}, New: map[string]string{}}
 	var all []int
 	var ids, logins, codes []string
 	for _, t := range tournaments {
@@ -94,10 +98,10 @@ func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITou
 		return CGEAPIPlan{}, fmt.Errorf("reading the CGE ids we hold: %w", err)
 	}
 	named, err := pairs[string](ctx, pool, `
-		SELECT x, min(p.player_id) FROM (SELECT DISTINCT unnest($1::text[])) AS l(x) JOIN LATERAL (
+		SELECT x, CASE WHEN count(*) = 1 THEN min(p.player_id) ELSE 0 END FROM (SELECT DISTINCT unnest($1::text[])) AS l(x) JOIN LATERAL (
 			SELECT player_id FROM player_accounts WHERE lower(name) = x AND NOT deleted
 			UNION SELECT player_id FROM players WHERE lower(name) = x) p ON true
-		WHERE x <> '' GROUP BY x HAVING count(*) = 1`, logins)
+		WHERE x <> '' GROUP BY x`, logins)
 	if err != nil {
 		return CGEAPIPlan{}, fmt.Errorf("reading the players of the logins: %w", err)
 	}
@@ -114,13 +118,17 @@ func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITou
 		}
 		return named[strings.ToLower(p.Login)]
 	}
+	fresh := func(p cge.Player) bool {
+		_, has := named[strings.ToLower(p.Login)]
+		return p.Login != "" && !has && known[p.ID] == 0
+	}
 	for _, t := range tournaments {
 		if slices.Contains(plan.RunHere, t.ID) {
 			continue
 		}
 		for _, st := range t.Stages {
 			for _, gr := range st.Groups {
-				if err := planGroup(ctx, pool, &plan, t.ID, st.Number, gr, who, known, taken); err != nil {
+				if err := planGroup(ctx, pool, &plan, t.ID, st.Number, gr, who, fresh, known, taken); err != nil {
 					return CGEAPIPlan{}, fmt.Errorf("matching CGE tournament %d's stage %d: %w", t.ID, st.Number, err)
 				}
 			}
@@ -129,9 +137,10 @@ func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITou
 	return plan, nil
 }
 
-// planGroup adds one CGE group's games to plan, matched to ours of the group we hold for it.
+// planGroup adds one CGE group's games to plan, matched to ours of the group we hold for it. who tells our player
+// for CGE's, and fresh whether CGE's player is one to add.
 func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tournament, stage int, gr cge.GameGroup,
-	who func(cge.Player) int64, known map[string]int64, taken []string) error {
+	who func(cge.Player) int64, fresh func(cge.Player) bool, known map[string]int64, taken []string) error {
 	rows, err := pool.Query(ctx, `SELECT group_id FROM groups WHERE cge_tournament = $1 AND cge_stage_number = $2 AND name = $3
 		ORDER BY 1`, tournament, stage, gr.Name)
 	if err != nil {
@@ -178,7 +187,7 @@ func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tourna
 		e.Players = cge.SeatPlayers(g, seats[e.OurGame], who)
 		untold := false
 		for n, s := range g.Players {
-			untold = untold || (s.Player != nil && e.Players[n] == 0)
+			untold = untold || (s.Player != nil && e.Players[n] == 0 && !fresh(*s.Player))
 		}
 		switch {
 		case len(groups) > 1:
@@ -196,7 +205,11 @@ func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tourna
 		}
 		if e.Held == "" {
 			for n, s := range g.Players {
-				if s.Player != nil && known[s.Player.ID] == 0 && plan.Learned[s.Player.ID] == 0 {
+				switch {
+				case s.Player == nil || known[s.Player.ID] != 0 || plan.Learned[s.Player.ID] != 0:
+				case e.Players[n] == 0:
+					plan.New[s.Player.ID] = s.Player.Login
+				default:
 					plan.Learned[s.Player.ID] = e.Players[n]
 				}
 			}
@@ -259,17 +272,18 @@ func pairs[K comparable](ctx context.Context, pool *pgxpool.Pool, query string, 
 
 // CGEAPIApplied counts what a load of CGE's API answer wrote: the games matched to ours and how many of those took
 // a new state, the games added, those held back by reason, those of a league season that cannot be told
-// (Unplaced), CGE's ids learned, and the groups, hidden series and catalogue tournaments made.
+// (Unplaced), CGE's ids learned, the players added for logins no player had, and the groups, hidden series and
+// catalogue tournaments made.
 type CGEAPIApplied struct {
 	BatchID                                    int64
 	Matched, Updated, Added, Unplaced          int
 	Held                                       map[string]int
-	IDsLearned                                 int
+	IDsLearned, PlayersAdded                   int
 	GroupsAdded, SeriesAdded, TournamentsAdded int
 }
 
 // ApplyCGEAPI writes plan (PlanCGEAPI's, of the same tournaments) as one import batch, in one transaction: CGE's
-// id for each player learned; each matched game's CGE name, its share code where ours has none, and, while ours
+// id for each player learned; a player, with CGE's id, for each login to add; each matched game's CGE name, its share code where ours has none, and, while ours
 // is not played yet, its state and result; each new game with its seats, in our group for its CGE group, made
 // with its stage as the extract load makes them; and the tournaments in the catalogue. A game we hold as played
 // keeps its result, and one changed in admin its state. now dates a game with no time of its own.
@@ -297,6 +311,7 @@ type apiLoad struct {
 	prefixes map[int64]string
 	stages   map[int64]*string
 	lastGame time.Time
+	added    map[string]int64
 }
 
 // applyCGEAPI is ApplyCGEAPI, committing only with commit.
@@ -322,6 +337,9 @@ func applyCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITo
 		}
 		l.got.IDsLearned += int(tag.RowsAffected())
 	}
+	if err := l.addPlayers(ctx, plan.New); err != nil {
+		return CGEAPIApplied{}, fmt.Errorf("adding the players new to us: %w", err)
+	}
 	of := map[[2]int]apiStage{}
 	for _, t := range tournaments {
 		if slices.Contains(plan.RunHere, t.ID) {
@@ -340,9 +358,9 @@ func applyCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITo
 			l.got.Held[g.Held]++
 			continue
 		case g.OurGame != 0:
-			err = l.update(ctx, g)
+			err = l.update(ctx, l.seated(g))
 		default:
-			err = l.add(ctx, g, of[[2]int{g.Tournament, g.Stage}], i+1)
+			err = l.add(ctx, l.seated(g), of[[2]int{g.Tournament, g.Stage}], i+1)
 		}
 		if err != nil {
 			return CGEAPIApplied{}, fmt.Errorf("writing CGE tournament %d's stage %d: %w", g.Tournament, g.Stage, err)
@@ -360,6 +378,41 @@ func applyCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITo
 		return CGEAPIApplied{}, fmt.Errorf("committing the load of CGE's API: %w", err)
 	}
 	return l.got, nil
+}
+
+// addPlayers adds a player named by each login of logins (by CGE's id) that no player has yet, whatever its
+// capitals, and records CGE's id for the player of the login.
+func (l *apiLoad) addPlayers(ctx context.Context, logins map[string]string) error {
+	l.added = map[string]int64{}
+	for _, id := range slices.Sorted(maps.Keys(logins)) {
+		tag, err := l.tx.Exec(ctx, `INSERT INTO players (name) SELECT $1 WHERE NOT EXISTS (SELECT FROM players WHERE lower(name) = lower($1))`,
+			logins[id])
+		if err != nil {
+			return err
+		}
+		l.got.PlayersAdded += int(tag.RowsAffected())
+		var player int64
+		if err := l.tx.QueryRow(ctx, `
+			WITH p AS (SELECT min(player_id) AS player_id FROM players WHERE lower(name) = lower($2))
+			INSERT INTO cge_ids (cge_id, player_id, batch_id) SELECT $1, player_id, $3 FROM p RETURNING player_id`,
+			id, logins[id], l.got.BatchID).Scan(&player); err != nil {
+			return err
+		}
+		l.added[id] = player
+		l.got.IDsLearned++
+	}
+	return nil
+}
+
+// seated returns g with the players this load added in their seats.
+func (l *apiLoad) seated(g CGEAPIGame) CGEAPIGame {
+	g.Players = slices.Clone(g.Players)
+	for i, s := range g.Game.Players {
+		if s.Player != nil && g.Players[i] == 0 {
+			g.Players[i] = l.added[s.Player.ID]
+		}
+	}
+	return g
 }
 
 // apiStage is a stage with its tournament, as a game's date and name need them.

@@ -223,6 +223,7 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 	fmt.Fprintf(w, "  held back    %d games: %s\n", held, cmp.Or(strings.Join(reasons, "; "), "none"))
 	fmt.Fprintf(w, "  unplaced     %d games of a league season we cannot tell from its other stages\n", got.Unplaced)
 	fmt.Fprintf(w, "  CGE's ids    %d learned for our players\n", got.IDsLearned)
+	fmt.Fprintf(w, "  players      %d added for logins no player had\n", got.PlayersAdded)
 	if !names {
 		return
 	}

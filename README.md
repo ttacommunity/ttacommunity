@@ -540,9 +540,10 @@ players in their seats and their scores; a game we lack is added, in its
 group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
 played game keeps its result. CGE's id for each player is learned from
-the seats. A game is held back, never guessed, when a player cannot be
-told (a login no player or several have, a deleted account we never
-met), or when it may be a copy of a game of ours. It writes only with
+the seats, and a login no player has is added as a player with the game
+it played. A game is held back, never guessed, when a player cannot be
+told (a login several players have, a deleted account we never met), or
+when it may be a copy of a game of ours. It writes only with
 `-apply`; `-names` lists the games held back and the logins we lack. It
 asks one request a second, half of what CGE allows:
 
