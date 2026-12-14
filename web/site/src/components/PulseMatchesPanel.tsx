@@ -9,6 +9,7 @@ import {
   fetchPulseMatches,
   formatMatchResult,
   formatRatingDelta,
+  formatSeatScore,
   isAssignedCreator,
   isMatchParticipant,
   reportPulseManualResult,
@@ -256,8 +257,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                           {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
                           <PlayerLink name={p.player} />
                           {m.manual && m.creator && m.creator.toLowerCase() === p.player.toLowerCase() && ' (creator)'}
-                          {!spoilerFree && m.state === 'finished' && p.score != null && ` (${p.score})`}
-                          {!spoilerFree && p.result === 'timed_out' && ' [timeout]'}
+                          {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
                           {isProvDelta && (
                             <span

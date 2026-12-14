@@ -7,6 +7,7 @@ import {
   formatCountdown,
   formatMatchResult,
   formatRatingDelta,
+  formatSeatScore,
   isAssignedCreator,
   isMatchParticipant,
   modeTierOf,
@@ -225,5 +226,17 @@ describe('pulse match results and spoiler-free mode', () => {
 
   it('connectCGEHref builds the add=true CGE connect URL with return path', () => {
     expect(connectCGEHref('https://api.example/', '/pulse/')).toBe('https://api.example/v1/auth/cge?add=true&return=%2Fpulse%2F');
+  });
+
+  it.each([
+    ['normal culture score', { result: 'finished', score: 187 }, ' (187)'],
+    ['resigned with -9 sentinel', { result: 'resigned', score: -9 }, ' (resigned)'],
+    ['resigned with -10 sentinel (first of two)', { result: 'resigned', score: -10 }, ' (resigned)'],
+    ['timed_out with null score', { result: 'timed_out', score: null }, ' (timed out)'],
+    ['negative -9 fallback without resigned result', { result: 'finished', score: -9 }, ' (resigned)'],
+    ['other negative timeout sentinel', { result: 'finished', score: -10 }, ' (timed out)'],
+    ['missing score', { result: 'finished', score: null }, ''],
+  ])('formatSeatScore: %s', (_name, seat, want) => {
+    expect(formatSeatScore(seat)).toBe(want);
   });
 });
