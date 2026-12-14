@@ -10,7 +10,12 @@ import (
 )
 
 // ErrPulseBadPush reports an invalid Web Push endpoint or key material.
-var ErrPulseBadPush = errors.New("invalid push subscription")
+var (
+	ErrPulseBadPush        = errors.New("invalid push subscription")
+	ErrPulseNoDiscord      = errors.New("link your Discord account in Ways in above before testing Discord DMs")
+	ErrPulseTestCooldown   = errors.New("please wait 30 seconds between test Discord DMs")
+	ErrPulseBotUnavailable = errors.New("Discord bot is not configured on this server")
+)
 
 // PulsePreferences holds a player's saved default Preferred and Fallback modes, optional fixed 2v2 partner, auto-requeue, and Discord DM toggle.
 type PulsePreferences struct {

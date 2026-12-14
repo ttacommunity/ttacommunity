@@ -10,12 +10,33 @@ import (
 	"math/rand/v2"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/webpush"
 )
+
+type pulseTestDMLimiter struct {
+	mu       sync.Mutex
+	cooldown time.Duration
+	last     map[string]time.Time
+}
+
+func newPulseTestDMLimiter(cooldown time.Duration) *pulseTestDMLimiter {
+	return &pulseTestDMLimiter{cooldown: cooldown, last: make(map[string]time.Time)}
+}
+
+func (l *pulseTestDMLimiter) Allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if prev, ok := l.last[key]; ok && now.Sub(prev) < l.cooldown {
+		return false
+	}
+	l.last[key] = now
+	return true
+}
 
 type pulseDMBot interface {
 	SendDM(ctx context.Context, userID, content string) error

@@ -255,6 +255,24 @@ func (s *server) DeleteMyPulsePush(ctx context.Context, req DeleteMyPulsePushReq
 	return nil, err
 }
 
+func (s *server) PostMyPulseTestDiscord(ctx context.Context, _ PostMyPulseTestDiscordRequestObject) (PostMyPulseTestDiscordResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.SendPulseTestDiscordDM(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return PostMyPulseTestDiscord204Response{}, nil
+	case errors.Is(err, store.ErrPulseNoDiscord), errors.Is(err, store.ErrPulseBotUnavailable):
+		return PostMyPulseTestDiscord400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPulseTestDiscord401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PostMyPulseTestDiscord403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseTestCooldown):
+		return PostMyPulseTestDiscord429JSONResponse{Error: err.Error()}, nil
+	}
+	return nil, err
+}
+
 func (s *server) GetMyPulsePreferences(ctx context.Context, _ GetMyPulsePreferencesRequestObject) (GetMyPulsePreferencesResponseObject, error) {
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	p, err := s.signIns.MyPulsePreferences(ctx, hash, s.now())

@@ -112,6 +112,10 @@ func (f *fakeSignIns) DeletePulsePushSubscription(_ context.Context, _ []byte, _
 
 func (f *fakeSignIns) PushPublicKey() string { return "" }
 
+func (f *fakeSignIns) SendPulseTestDiscordDM(_ context.Context, _ []byte, _ time.Time) error {
+	return f.pulseErr
+}
+
 func (f *fakeSignIns) ReportPulseManualResult(_ context.Context, _ []byte, _ int64, _ string, _ []store.ManualSeatResult, _ time.Time) error {
 	return f.pulseErr
 }

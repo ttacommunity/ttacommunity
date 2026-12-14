@@ -10,6 +10,7 @@ import {
   pulseJoinBlockReason,
   saveMyPulsePreferences,
   saveMyPulseQueue,
+  sendMyPulseTestDiscord,
   subscribePulsePush,
   supportsWebPush,
   unsubscribePulsePush,
@@ -47,8 +48,20 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
   const [browserNotif, setBrowserNotif] = useState(() => isBrowserNotifEnabled());
+  const [browserNotifCooldown, setBrowserNotifCooldown] = useState(0);
+  const [discordTestCooldown, setDiscordTestCooldown] = useState(0);
+  const [discordTestBusy, setDiscordTestBusy] = useState(false);
   const canNotify = supportsBrowserNotifications();
   const canWebPush = supportsWebPush();
+
+  useEffect(() => {
+    if (browserNotifCooldown <= 0 && discordTestCooldown <= 0) return;
+    const id = window.setInterval(() => {
+      setBrowserNotifCooldown((s) => (s > 0 ? s - 1 : 0));
+      setDiscordTestCooldown((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [browserNotifCooldown > 0, discordTestCooldown > 0]);
 
   useEffect(() => {
     let active = true;
@@ -188,6 +201,37 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           />
           <span>Discord DM ready-check ping</span>
         </label>
+        {notifyDiscord && (
+          <button
+            type="button"
+            className="btn-quiet"
+            disabled={busy || discordTestBusy || discordTestCooldown > 0}
+            title={
+              discordTestCooldown > 0
+                ? 'On a 30-second cooldown between test DMs to avoid Discord spam and rate-limit flags.'
+                : 'Send a test DM from the TTA Community bot to your linked Discord account (30s cooldown to prevent spam flags).'
+            }
+            onClick={() => {
+              setDiscordTestBusy(true);
+              setOutcome(null);
+              void sendMyPulseTestDiscord(apiUrl)
+                .then(() => {
+                  setDiscordTestCooldown(30);
+                  setOutcome({ kind: 'done', text: 'Test Discord DM sent! Check your Discord messages.' });
+                })
+                .catch((err) => {
+                  setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not send test Discord DM.' });
+                })
+                .finally(() => setDiscordTestBusy(false));
+            }}
+          >
+            {discordTestBusy
+              ? 'Sending…'
+              : discordTestCooldown > 0
+                ? `Test Discord DM (${discordTestCooldown}s)`
+                : 'Test Discord DM'}
+          </button>
+        )}
       </div>
 
       {canWebPush && pushKey !== '' && (
@@ -266,13 +310,20 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
             <button
               type="button"
               className="btn-quiet"
+              disabled={browserNotifCooldown > 0}
+              title={
+                browserNotifCooldown > 0
+                  ? 'On a 15-second cooldown between test notifications so your browser/OS does not flag them as spam.'
+                  : 'Send a test browser notification (15s cooldown to prevent mobile/browser spam warnings).'
+              }
               onClick={() => {
+                setBrowserNotifCooldown(15);
                 void sendReadyCheckBrowserNotification('').then((ok) => {
                   setOutcome(
                     ok
                       ? {
                           kind: 'done',
-                          text: "Test notification sent! If you didn't see a popup, check that notifications are enabled for your browser in your OS settings (and Do Not Disturb is off).",
+                          text: "Test notification sent! If you didn't see a popup on desktop, check that notifications are enabled for your browser in Windows/OS Settings (and Do Not Disturb is off).",
                         }
                       : {
                           kind: 'refused',
@@ -282,7 +333,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
                 });
               }}
             >
-              Test notification
+              {browserNotifCooldown > 0 ? `Test notification (${browserNotifCooldown}s)` : 'Test notification'}
             </button>
           )}
         </div>
