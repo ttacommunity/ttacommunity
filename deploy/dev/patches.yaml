@@ -100,6 +100,18 @@ spec:
                   name: cge-signin-dev
             - name: PULSE_CGE_GAMES
               value: "1"
+            - name: VAPID_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pulse-vapid-dev
+                  key: VAPID_PUBLIC_KEY
+                  optional: true
+            - name: VAPID_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pulse-vapid-dev
+                  key: VAPID_PRIVATE_KEY
+                  optional: true
             - name: MOVIES_HUB_SECRET
               valueFrom:
                 secretKeyRef:

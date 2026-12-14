@@ -5,9 +5,14 @@ import {
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
+  fetchPulsePushKey,
+  hasActivePulsePushSubscription,
   pulseJoinBlockReason,
   saveMyPulsePreferences,
   saveMyPulseQueue,
+  subscribePulsePush,
+  supportsWebPush,
+  unsubscribePulsePush,
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import {
@@ -34,24 +39,36 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
   const [partner, setPartner] = useState('');
   const [autoRequeue, setAutoRequeue] = useState(false);
+  const [notifyDiscord, setNotifyDiscord] = useState(false);
+  const [pushKey, setPushKey] = useState('');
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
   const [browserNotif, setBrowserNotif] = useState(() => isBrowserNotifEnabled());
   const canNotify = supportsBrowserNotifications();
+  const canWebPush = supportsWebPush();
 
   useEffect(() => {
     let active = true;
-    fetchMyPulsePreferences(apiUrl)
-      .then((prefs) => {
+    Promise.all([
+      fetchMyPulsePreferences(apiUrl),
+      fetchPulsePushKey(apiUrl).catch(() => ({ enabled: false, public_key: '' })),
+      hasActivePulsePushSubscription(),
+    ])
+      .then(([prefs, pk, subbed]) => {
         if (!active) return;
         if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
           setFallbackModes(prefs.fallback_modes);
           setPartner(prefs.partner ?? '');
           setAutoRequeue(Boolean(prefs.auto_requeue));
+          setNotifyDiscord(Boolean(prefs.notify_discord));
           setHasSaved(true);
         }
+        if (pk.enabled && pk.public_key) setPushKey(pk.public_key);
+        setPushSubscribed(subbed);
         setLoaded(true);
       })
       .catch(() => {
@@ -77,11 +94,12 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     try {
       setReadySoundEnabled(readySound);
       setBrowserNotifEnabled(browserNotif);
-      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner, autoRequeue);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner, autoRequeue, notifyDiscord);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
       setPartner(saved.partner ?? '');
       setAutoRequeue(Boolean(saved.auto_requeue));
+      setNotifyDiscord(Boolean(saved.notify_discord));
       setHasSaved(true);
 
       // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
@@ -108,6 +126,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       setFallbackModes([]);
       setPartner('');
       setAutoRequeue(false);
+      setNotifyDiscord(false);
       setHasSaved(false);
       setOutcome({ kind: 'done', text: 'Saved TTA Pulse options cleared.' });
     } catch (err) {
@@ -144,7 +163,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       <div className="pulse-sound-option">
         <label
           className="pulse-sound-toggle"
-          title="If you confirmed ready for a slot and no match could form, automatically roll your queue entry into the next slot. You will still need to confirm ready again (missing a ready-check always drops you from the queue)."
+          title="If you confirmed ready for a slot (or were the only player in the queue) and no match formed, automatically roll your queue entry into the next slot. Whenever 2+ players are queued, missing a ready-check still drops you from the queue."
         >
           <input
             type="checkbox"
@@ -155,6 +174,65 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           <span>Stay queued for the next slot if unmatched</span>
         </label>
       </div>
+
+      <div className="pulse-sound-option">
+        <label
+          className="pulse-sound-toggle"
+          title="Receive a Discord DM from the TTA Community bot when a ready-check opens with 2+ players queued (requires Discord linked in Ways in above — triggers native mobile push on iOS & Android)."
+        >
+          <input
+            type="checkbox"
+            checked={notifyDiscord}
+            disabled={busy}
+            onChange={(e) => setNotifyDiscord(e.target.checked)}
+          />
+          <span>Discord DM ready-check ping</span>
+        </label>
+      </div>
+
+      {canWebPush && pushKey !== '' && (
+        <div className="pulse-sound-option">
+          <label
+            className="pulse-sound-toggle"
+            title="Receive native mobile/desktop push notifications for ready-checks even when the browser is closed. On iPhone/iPad, tap Share → Add to Home Screen first."
+          >
+            <input
+              type="checkbox"
+              checked={pushSubscribed}
+              disabled={busy || pushBusy}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setPushBusy(true);
+                setOutcome(null);
+                const task = next
+                  ? requestBrowserNotifPermission().then((granted) => {
+                      if (!granted) throw new Error('Notification permission was denied in this browser.');
+                      return subscribePulsePush(apiUrl, pushKey);
+                    })
+                  : unsubscribePulsePush(apiUrl);
+                void task
+                  .then(() => {
+                    setPushSubscribed(next);
+                    setOutcome({
+                      kind: 'done',
+                      text: next
+                        ? 'Mobile/desktop push notifications enabled on this device.'
+                        : 'Mobile/desktop push notifications disabled on this device.',
+                    });
+                  })
+                  .catch((err) => {
+                    setOutcome({
+                      kind: 'refused',
+                      text: err instanceof Error ? err.message : 'Could not update push subscription.',
+                    });
+                  })
+                  .finally(() => setPushBusy(false));
+              }}
+            />
+            <span>Mobile / desktop push notification (even when closed)</span>
+          </label>
+        </div>
+      )}
 
       <PulseSoundOption enabled={readySound} onChange={setReadySound} />
 

@@ -1,0 +1,16 @@
+{
+  "name": "Through the Ages Community",
+  "short_name": "TTA Hub",
+  "start_url": "/pulse/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1c130d",
+  "theme_color": "#1c130d",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

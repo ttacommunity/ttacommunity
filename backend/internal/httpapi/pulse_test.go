@@ -75,7 +75,7 @@ func (f *fakeSignIns) MyPulsePreferences(_ context.Context, _ []byte, _ time.Tim
 	return f.pulsePrefs, nil
 }
 
-func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback []string, partner string, autoRequeue bool, now time.Time) error {
+func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback []string, partner string, autoRequeue, notifyDiscord bool, now time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
@@ -83,6 +83,7 @@ func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, f
 	f.pulsePrefs.Modes = append([]string(nil), modes...)
 	f.pulsePrefs.FallbackModes = append([]string(nil), fallback...)
 	f.pulsePrefs.AutoRequeue = autoRequeue
+	f.pulsePrefs.NotifyDiscord = notifyDiscord
 	if partner != "" {
 		p := partner
 		f.pulsePrefs.PartnerName = &p
@@ -100,6 +101,16 @@ func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.
 	f.pulsePrefs = store.PulsePreferences{}
 	return nil
 }
+
+func (f *fakeSignIns) SavePulsePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
+	return f.pulseErr
+}
+
+func (f *fakeSignIns) DeletePulsePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
+	return f.pulseErr
+}
+
+func (f *fakeSignIns) PushPublicKey() string { return "" }
 
 func (f *fakeSignIns) ReportPulseManualResult(_ context.Context, _ []byte, _ int64, _ string, _ []store.ManualSeatResult, _ time.Time) error {
 	return f.pulseErr
