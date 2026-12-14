@@ -171,7 +171,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
             disabled={busy}
             onChange={(e) => setAutoRequeue(e.target.checked)}
           />
-          <span>Stay queued for the next slot if unmatched</span>
+          <span>Stay in queue if no opponent was found</span>
         </label>
       </div>
 
@@ -266,7 +266,21 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
             <button
               type="button"
               className="btn-quiet"
-              onClick={() => sendReadyCheckBrowserNotification('')}
+              onClick={() => {
+                void sendReadyCheckBrowserNotification('').then((ok) => {
+                  setOutcome(
+                    ok
+                      ? {
+                          kind: 'done',
+                          text: "Test notification sent! If you didn't see a popup, check that notifications are enabled for your browser in your OS settings (and Do Not Disturb is off).",
+                        }
+                      : {
+                          kind: 'refused',
+                          text: 'Could not display a notification. Make sure notifications are allowed for this site in your browser settings.',
+                        },
+                  );
+                });
+              }}
             >
               Test notification
             </button>

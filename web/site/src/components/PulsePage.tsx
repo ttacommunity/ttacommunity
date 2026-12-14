@@ -227,7 +227,7 @@ export default function PulsePage({ apiUrl }: Props) {
     if (!hasPotentialMatch || !browserNotif || countdown?.phase !== 'ready_check' || !isQueued || isReady || slotKey === null) return;
     if (notifiedSlotRef.current === slotKey) return;
     notifiedSlotRef.current = slotKey;
-    sendReadyCheckBrowserNotification(slotTime);
+    void sendReadyCheckBrowserNotification(slotTime);
   }, [hasPotentialMatch, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
   return (
