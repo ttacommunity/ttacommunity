@@ -4480,6 +4480,9 @@ type DataSummary struct {
 	// RunsDiskBytes What the runs take on disk added up, as each recorded as it ended. The database is larger by its input data and the room deleted runs left
 	RunsDiskBytes int64 `json:"runs_disk_bytes"`
 
+	// SyncRunning Whether a sync with CGE's API is going; false where syncs are not set up
+	SyncRunning bool `json:"sync_running"`
+
 	// Unplaced Games in no tournament; a rating run refuses to start while any are
 	Unplaced int `json:"unplaced"`
 }
@@ -7036,6 +7039,12 @@ type StartedRun struct {
 	Job string `json:"job"`
 }
 
+// StartedSync defines model for StartedSync.
+type StartedSync struct {
+	// Job The sync Job's name
+	Job string `json:"job"`
+}
+
 // StoredImage defines model for StoredImage.
 type StoredImage struct {
 	// Key Its name in the bucket
@@ -8759,6 +8768,9 @@ type ServerInterface interface {
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(w http.ResponseWriter, r *http.Request)
+	// PostAdminSync Start a sync with CGE's API now (admins only)
+	// (POST /v1/admin/sync)
+	PostAdminSync(w http.ResponseWriter, r *http.Request)
 	// GetAdminTitles Titles set in admin, by player (admins only)
 	// (GET /v1/admin/titles)
 	GetAdminTitles(w http.ResponseWriter, r *http.Request)
@@ -12824,6 +12836,20 @@ func (siw *ServerInterfaceWrapper) GetAdminStandingsCheck(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminStandingsCheck(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminSync operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminSync(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17536,6 +17562,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/regions", wrapper.GetAdminRegions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/export", wrapper.GetAdminExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/data", wrapper.GetAdminData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/game-changes", wrapper.GetAdminGameChanges)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/game-changes", wrapper.PostAdminGameChange)
@@ -27566,6 +27593,87 @@ func (response GetAdminStandingsCheck403JSONResponse) VisitGetAdminStandingsChec
 	return err
 }
 
+type PostAdminSyncRequestObject struct {
+}
+
+type PostAdminSyncResponseObject interface {
+	VisitPostAdminSyncResponse(w http.ResponseWriter) error
+}
+
+type PostAdminSync202JSONResponse StartedSync
+
+func (response PostAdminSync202JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminSync401JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminSync403JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminSync409JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync503JSONResponse struct{ NotSetUpJSONResponse }
+
+func (response PostAdminSync503JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminTitlesRequestObject struct {
 }
 
@@ -35582,6 +35690,9 @@ type StrictServerInterface interface {
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(ctx context.Context, request GetAdminStandingsCheckRequestObject) (GetAdminStandingsCheckResponseObject, error)
+	// PostAdminSync Start a sync with CGE's API now (admins only)
+	// (POST /v1/admin/sync)
+	PostAdminSync(ctx context.Context, request PostAdminSyncRequestObject) (PostAdminSyncResponseObject, error)
 	// GetAdminTitles Titles set in admin, by player (admins only)
 	// (GET /v1/admin/titles)
 	GetAdminTitles(ctx context.Context, request GetAdminTitlesRequestObject) (GetAdminTitlesResponseObject, error)
@@ -39689,6 +39800,30 @@ func (sh *strictHandler) GetAdminStandingsCheck(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminStandingsCheckResponseObject); ok {
 		if err := validResponse.VisitGetAdminStandingsCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminSync operation middleware
+func (sh *strictHandler) PostAdminSync(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminSyncRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminSync(ctx, request.(PostAdminSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminSyncResponseObject); ok {
+		if err := validResponse.VisitPostAdminSyncResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

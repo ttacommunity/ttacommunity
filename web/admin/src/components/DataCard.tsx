@@ -1,4 +1,4 @@
-/** The loaded data at a glance: games, players, and when they were last loaded. */
+/** The loaded data at a glance: games, players, and when they were last loaded; and the sync with CGE's API. */
 import { useEffect, useState } from 'react';
 import type { components } from '@ttac/shared/api';
 import { count, counted } from '@ttac/shared/numbers';
@@ -13,8 +13,10 @@ import AdminCard from './AdminCard';
 
 type DataSummary = components['schemas']['DataSummary'];
 
+/** POLL_MS is how often the card asks again while a sync is running. */
+const POLL_MS = 10_000;
 
-/** DataCard loads the summary once and shows it, warning when games sit in no tournament. */
+/** DataCard loads the summary and shows it, again every POLL_MS while a sync runs, warning when games sit in no tournament. */
 export default function DataCard() {
   const [d, setD] = useState<DataSummary | null>(null);
   const [message, setMessage] = useState('');
@@ -30,9 +32,21 @@ export default function DataCard() {
     a.click();
     URL.revokeObjectURL(url);
   };
+  const load = () => req.send<DataSummary>(req.dataSummary).then((r) => (r.ok ? setD(r.data) : setMessage(r.message)));
+  const startSync = async () => {
+    const done = 'The sync started: it fetches from CGE, and rates and publishes if anything changed.';
+    await saving.run(() => req.send<unknown>(req.startSync), { done, working: 'Starting the sync…' });
+    await load();
+  };
   useEffect(() => {
-    void req.send<DataSummary>(req.dataSummary).then((r) => (r.ok ? setD(r.data) : setMessage(r.message)));
+    void load();
   }, []);
+  const syncing = d !== null && d.sync_running;
+  useEffect(() => {
+    if (!syncing) return;
+    const timer = window.setInterval(() => void load(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [syncing]);
 
   return (
     <AdminCard id="data-heading" title="Data">
@@ -77,6 +91,9 @@ export default function DataCard() {
           <SaveBar save={saving}>
             <button type="button" className="btn-antique" onClick={() => void takeExport()}>
               Download all data (.zip)
+            </button>
+            <button type="button" className="btn-antique" disabled={syncing} onClick={() => void startSync()}>
+              {syncing ? 'A sync with CGE is running…' : 'Sync with CGE now'}
             </button>
           </SaveBar>
           {d.unplaced > 0 && (

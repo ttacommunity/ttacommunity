@@ -542,7 +542,9 @@ not complete rates whatever it loads. Last, it deletes the old runs: every
 run but each ranking's 5 newest (`-keep`; 0 deletes none), the protected,
 the current and the running ones. In the cluster the engine runs as a
 Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
-the folder `ENGINE_DIR` names.
+the folder `ENGINE_DIR` names. Admin's Data card starts the same sync with
+**Sync with CGE now**, where the api's `SYNC_CRONJOB` names the sync's
+CronJob.
 Each sync that writes is recorded, and the next asks only for the
 tournaments changed since it started; `-all` lists every tournament again
 (the daily sync, for the edits CGE does not report as a change), still

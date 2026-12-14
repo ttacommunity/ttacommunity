@@ -4552,6 +4552,31 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/sync:
+    post:
+      operationId: postAdminSync
+      tags: [admin]
+      summary: Start a sync with CGE's API now (admins only)
+      description: >-
+        Starts the sync as a Job from its CronJob, as the daily one runs: it fetches the tournaments shared with
+        our application and loads them, anonymises the players who deleted their CGE account, rates and
+        publishes when the load changed something, and deletes the old runs. One sync runs at a time. Audited.
+        The Origin must be the admin site.
+      responses:
+        "202":
+          description: The sync's Job was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartedSync"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/NotSetUp"
   /v1/admin/standings-check:
     get:
       operationId: getAdminStandingsCheck
@@ -7899,8 +7924,11 @@ components:
           maxLength: 1000
     DataSummary:
       type: object
-      required: [games, never_played, unplaced, players, latest_game, last_load, last_load_refused, database_bytes, runs_disk_bytes]
+      required: [games, never_played, unplaced, players, latest_game, last_load, last_load_refused, database_bytes, runs_disk_bytes, sync_running]
       properties:
+        sync_running:
+          description: Whether a sync with CGE's API is going; false where syncs are not set up
+          type: boolean
         database_bytes:
           description: The ratings database's size on disk
           type: integer
@@ -7936,6 +7964,13 @@ components:
         last_load_refused:
           description: Rows the last load refused
           type: integer
+    StartedSync:
+      type: object
+      required: [job]
+      properties:
+        job:
+          description: The sync Job's name
+          type: string
     StandingsCheck:
       type: object
       required: [stages, stages_only_on_cge]

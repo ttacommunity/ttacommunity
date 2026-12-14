@@ -72,6 +72,11 @@ type MovieAdmin interface {
 	StartMovieJob(ctx context.Context, channelID string) (string, error)
 	// MovieJobGoing reports whether a Movies Job has not finished: enginejob.ErrNotSetUp as StartMovieJob.
 	MovieJobGoing(ctx context.Context) (bool, error)
+	// StartSync starts a sync with CGE's API now and returns the Job's name: enginejob.ErrRunning while one is
+	// going, enginejob.ErrNotSetUp when no sync CronJob is set up here.
+	StartSync(ctx context.Context) (string, error)
+	// SyncGoing reports whether a sync's Job has not finished: enginejob.ErrNotSetUp as StartSync.
+	SyncGoing(ctx context.Context) (bool, error)
 }
 
 // TwitchAdmin is the Twitch streamers whose streams are posted: the feeds, and Twitch's side of them, looking a

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"slices"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"ttacommunity/backend/internal/enginejob"
 )
 
 func TestAdminDataSummaryIsForAdminsAndOrganisers(t *testing.T) {
@@ -100,5 +103,71 @@ func TestAnExportThatFailsPartWayIsAborted(t *testing.T) {
 	}
 	if len(requests.got) != 1 || requests.got[0].status != 0 {
 		t.Errorf("reported %+v, want one with status 0 (aborted)", requests.got)
+	}
+}
+
+func (f *fakeAdmins) StartSync(context.Context) (string, error) {
+	if f.syncErr != nil {
+		return "", f.syncErr
+	}
+	f.notes = append(f.notes, "start sync")
+	return "sync-admin-x1y2z", nil
+}
+
+func (f *fakeAdmins) SyncGoing(context.Context) (bool, error) {
+	return f.syncGoing, f.syncErr
+}
+
+func TestAnAdminStartsASync(t *testing.T) {
+	const site, owner, org = "https://ttac-admin.example", "111111111111111111", "222222222222222222"
+	tests := []struct {
+		name, as string
+		err      error
+		wantCode int
+		started  bool
+	}{
+		{"an admin", owner, nil, http.StatusAccepted, true},
+		{"a sync already going", owner, enginejob.ErrRunning, http.StatusConflict, false},
+		{"no sync set up here", owner, enginejob.ErrNotSetUp, http.StatusServiceUnavailable, false},
+		{"an organiser", org, nil, http.StatusForbidden, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeAdmins{syncErr: tt.err}
+			rec := adminDoAs(t, f, tt.as, http.MethodPost, "/v1/admin/sync", site, "")
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d %s, want %d", rec.Code, rec.Body, tt.wantCode)
+			}
+			wantNotes, wantAudits := []string(nil), []string(nil)
+			if tt.started {
+				wantJSON(t, rec.Body.Bytes(), "", `{"job": "sync-admin-x1y2z"}`)
+				wantNotes, wantAudits = []string{"start sync"}, []string{owner + " sync.start sync-admin-x1y2z"}
+			}
+			if !slices.Equal(f.notes, wantNotes) || !slices.Equal(f.audits, wantAudits) {
+				t.Errorf("notes %q, audits %q; want %q, %q", f.notes, f.audits, wantNotes, wantAudits)
+			}
+		})
+	}
+}
+
+func TestAdminDataSaysWhetherASyncIsGoing(t *testing.T) {
+	tests := []struct {
+		name string
+		f    *fakeAdmins
+		want string
+	}{
+		{"a sync going", &fakeAdmins{syncGoing: true}, "true"},
+		{"none going", &fakeAdmins{}, "false"},
+		{"syncs not set up here", &fakeAdmins{syncErr: enginejob.ErrNotSetUp}, "false"},
+		{"the cluster answers with an error", &fakeAdmins{syncGoing: true, syncErr: errors.New("no answer")}, "false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := adminDoAs(t, tt.f, "111111111111111111", http.MethodGet, "/v1/admin/data", "", "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET data = %d %s", rec.Code, rec.Body)
+			}
+			wantJSON(t, rec.Body.Bytes(), "sync_running", tt.want)
+		})
 	}
 }

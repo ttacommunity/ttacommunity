@@ -238,6 +238,8 @@ type adminDeps struct {
 	youtube *movies.YouTube
 	// movieStarter starts Movies Jobs; nil without MOVIES_CRONJOB.
 	movieStarter *enginejob.Starter
+	// syncStarter starts syncs with CGE's API; nil without SYNC_CRONJOB.
+	syncStarter *enginejob.Starter
 	// appID is the Discord application's id, DISCORD_APP_ID; "" when none is set up.
 	appID string
 	// twitch is Twitch as set up here; zero when it is not.
@@ -273,6 +275,24 @@ func (d adminDeps) StartMovieJob(ctx context.Context, channelID string) (string,
 		return "", enginejob.ErrNotSetUp
 	}
 	return startMovieJob(ctx, d.AdminStore, d.movieStarter, channelID)
+}
+
+// StartSync starts a sync with CGE's API as the CronJob runs it, or returns enginejob.ErrNotSetUp when
+// SYNC_CRONJOB is not set.
+func (d adminDeps) StartSync(ctx context.Context) (string, error) {
+	if d.syncStarter == nil {
+		return "", enginejob.ErrNotSetUp
+	}
+	return d.syncStarter.StartWith(ctx)
+}
+
+// SyncGoing reports whether a sync's Job is unfinished, or returns enginejob.ErrNotSetUp when SYNC_CRONJOB is
+// not set.
+func (d adminDeps) SyncGoing(ctx context.Context) (bool, error) {
+	if d.syncStarter == nil {
+		return false, enginejob.ErrNotSetUp
+	}
+	return d.syncStarter.Going(ctx)
 }
 
 // MovieJobGoing reports whether a Movies Job is unfinished, or returns enginejob.ErrNotSetUp when MOVIES_CRONJOB
@@ -319,7 +339,8 @@ func (d adminDeps) EngineGoing(ctx context.Context) (bool, error) {
 // openAdmin builds admin from ACCESS_TEAM, ACCESS_AUD, ADMIN_ORIGIN and RATINGS_ADMIN_DATABASE_URL. Any of them
 // unset, or an admin login that can change more than admin edits, is an error: admin never starts open.
 // ENGINE_CRONJOB, when set, names the CronJob admin starts runs from, in the pod's namespace.
-// MOVIES_CRONJOB, when set, names the CronJob admin starts Movies jobs from, in the same namespace.
+// MOVIES_CRONJOB, when set, names the CronJob admin starts Movies jobs from, in the same namespace, and
+// SYNC_CRONJOB the one it starts syncs with CGE's API from.
 // ADMIN_DEV_USER, when set, bypasses Access for local development; addr must then be 127.0.0.1.
 // The DISCORD_ROLES settings, when set, let people in by their role in a Discord server (openRoles).
 // It returns admin and its pool, for the caller to close and report on.
@@ -357,7 +378,7 @@ func openAdmin(ctx context.Context, addr string) (adminDeps, *pgxpool.Pool, erro
 		pool.Close()
 		return adminDeps{}, nil, err
 	}
-	var starter, movieStarter *enginejob.Starter
+	var starter, movieStarter, syncStarter *enginejob.Starter
 	if cj := os.Getenv("ENGINE_CRONJOB"); cj != "" {
 		if starter, err = enginejob.InCluster(cj); err != nil {
 			pool.Close()
@@ -370,11 +391,17 @@ func openAdmin(ctx context.Context, addr string) (adminDeps, *pgxpool.Pool, erro
 			return adminDeps{}, nil, err
 		}
 	}
+	if cj := os.Getenv("SYNC_CRONJOB"); cj != "" {
+		if syncStarter, err = enginejob.InCluster(cj); err != nil {
+			pool.Close()
+			return adminDeps{}, nil, err
+		}
+	}
 	var bot threadBot
 	if token := os.Getenv("DISCORD_BOT_TOKEN"); token != "" {
 		bot = notify.NewBot(&http.Client{Timeout: 10 * time.Second}, notify.DiscordAPI, token)
 	}
-	return adminDeps{v, a, origin, starter, notify.NewDiscord(&http.Client{Timeout: 10 * time.Second}), bot, nil, movieStarter, os.Getenv("DISCORD_APP_ID"), twitchSetup{}, roles}, pool, nil
+	return adminDeps{v, a, origin, starter, notify.NewDiscord(&http.Client{Timeout: 10 * time.Second}), bot, nil, movieStarter, syncStarter, os.Getenv("DISCORD_APP_ID"), twitchSetup{}, roles}, pool, nil
 }
 
 // discordSignIn starts and finishes sign-ins with Discord, or with devDiscord standing in for it.

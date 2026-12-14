@@ -8,8 +8,39 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/enginejob"
 	"ttacommunity/backend/internal/store"
 )
+
+const onlyAdminsSync = "only admins start a sync"
+
+func (s *server) PostAdminSync(ctx context.Context, _ PostAdminSyncRequestObject) (PostAdminSyncResponseObject, error) {
+	me, ok, err := adminOnly(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return PostAdminSync403JSONResponse{forbidden(onlyAdminsSync)}, nil
+	}
+	// The Job starts before the commit, so it runs unaudited only if the audit row or the commit fails.
+	var job string
+	err = s.admins.Change(ctx, func(tx Admins) error {
+		var err error
+		if job, err = tx.StartSync(ctx); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "sync.start", job, map[string]any{})
+	})
+	switch {
+	case errors.Is(err, enginejob.ErrRunning):
+		return PostAdminSync409JSONResponse{conflict409("a sync is already going")}, nil
+	case errors.Is(err, enginejob.ErrNotSetUp):
+		return PostAdminSync503JSONResponse{NotSetUpJSONResponse{Body: Error{Error: "starting a sync is not set up here"}, Headers: NotSetUpResponseHeaders{CacheControl: cacheNone}}}, nil
+	case err != nil:
+		return nil, err
+	}
+	return PostAdminSync202JSONResponse{Job: job}, nil
+}
 
 func (s *server) GetAdminData(ctx context.Context, _ GetAdminDataRequestObject) (GetAdminDataResponseObject, error) {
 	d, err := s.admins.DataSummary(ctx)
@@ -23,6 +54,11 @@ func (s *server) GetAdminData(ctx context.Context, _ GetAdminDataRequestObject) 
 	if d.LatestGame != nil {
 		body.LatestGame = &openapi_types.Date{Time: *d.LatestGame}
 	}
+	going, err := s.admins.SyncGoing(ctx)
+	if err != nil && !errors.Is(err, enginejob.ErrNotSetUp) {
+		s.log.Error("asking the cluster whether a sync is going failed; it is shown as not running", "err", err)
+	}
+	body.SyncRunning = going && err == nil
 	return GetAdminData200JSONResponse{Body: body, Headers: GetAdminData200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 

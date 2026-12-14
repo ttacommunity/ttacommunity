@@ -3085,6 +3085,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a sync with CGE's API now (admins only)
+         * @description Starts the sync as a Job from its CronJob, as the daily one runs: it fetches the tournaments shared with our application and loads them, anonymises the players who deleted their CGE account, rates and publishes when the load changed something, and deletes the old runs. One sync runs at a time. Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/standings-check": {
         parameters: {
             query?: never;
@@ -4910,6 +4930,8 @@ export interface components {
             summary: string;
         };
         DataSummary: {
+            /** @description Whether a sync with CGE's API is going; false where syncs are not set up */
+            sync_running: boolean;
             /**
              * Format: int64
              * @description The ratings database's size on disk
@@ -4939,6 +4961,10 @@ export interface components {
             last_load: string | null;
             /** @description Rows the last load refused */
             last_load_refused: number;
+        };
+        StartedSync: {
+            /** @description The sync Job's name */
+            job: string;
         };
         StandingsCheck: {
             /** @description Every CGE stage both hold, in CGE's order */
@@ -13608,6 +13634,30 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sync's Job was created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedSync"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["NotSetUp"];
         };
     };
     getAdminStandingsCheck: {
