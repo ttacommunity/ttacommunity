@@ -154,3 +154,40 @@ func TestAnonymiseCGEPlayersHidesAPlayerTheExtractsNeverHeld(t *testing.T) {
 		t.Errorf("the player is now named %v and hidden = %v (%v), want renamed and hidden", name, hidden, err)
 	}
 }
+
+func TestAnonymiseCGEPlayersReplacesTheCopiesOfTheirName(t *testing.T) {
+	pool, b := catalogue(t)
+	id, account := deletedPlayer(t, pool, b, true)
+	ann, challenge, week, edition := b.n("ann"), b.n("2ai"), b.num(31), gameSlug(b, "snail-2031")
+	addChallenges(t, pool, challengeRow{ID: challenge, Name: "Two snails"})
+	addChallengeEntries(t, pool, challengeEntryRow{Challenge: challenge, Name: ann, Domination: 90, At: day("2031-02-01"), Source: "site"})
+	exec(t, pool, "copying the player's name where the site keeps one", `
+		WITH s AS (INSERT INTO series (slug, name) VALUES ($1, 'Snail Open') RETURNING series_id),
+		     t AS (INSERT INTO tournaments (series_id, label, organiser) SELECT series_id, '2031', $2 FROM s RETURNING tournament_id),
+		     e AS (INSERT INTO nostradamus_editions (slug, name, tournament_id) SELECT $6, 'Nostradamus', tournament_id FROM t RETURNING edition_id),
+		     n AS (INSERT INTO nostradamus_participants (edition_id, name) SELECT edition_id, $2 FROM e),
+		     u AS (INSERT INTO tournament_sign_ups (tournament_id, account_id, tta_name, signed_up_at) SELECT tournament_id, $3, $2, '2031-02-01' FROM t),
+		     r AS (INSERT INTO link_requests (tta_name, requested_at, account_id) VALUES ($2, '2031-02-01', $3)),
+		     w AS (INSERT INTO challenge_weeks (week, week_of, challenge_id) VALUES ($4, '2031-02-02', $5))
+		INSERT INTO challenge_week_places (week, place, position, name, domination) VALUES ($4, 'winner', 0, $2, 90)`,
+		b.slug, ann, account, week, challenge, edition)
+	copies := fmt.Sprintf(`
+		SELECT 'link request: ' || tta_name FROM link_requests WHERE account_id = %[1]d
+		UNION ALL SELECT 'sign-up: ' || tta_name FROM tournament_sign_ups WHERE account_id = %[1]d
+		UNION ALL SELECT 'challenge entry: ' || name FROM challenge_entries WHERE challenge_id = '%[2]s'
+		UNION ALL SELECT 'week place: ' || name FROM challenge_week_places WHERE week = %[3]d
+		UNION ALL SELECT 'Nostradamus: ' || p.name FROM nostradamus_participants p JOIN nostradamus_editions e USING (edition_id) WHERE e.slug = '%[5]s'
+		UNION ALL SELECT 'organiser: ' || t.organiser FROM tournaments t JOIN series s USING (series_id) WHERE s.slug = '%[4]s'
+		ORDER BY 1`, account, challenge, week, b.slug, edition)
+	if before := rowsOf(t, pool, copies); len(before) != 6 {
+		t.Fatalf("the copies of the name before anonymising = %v, want six", before)
+	}
+
+	anonymise(t, pool, id)
+
+	label := rowsOf(t, pool, fmt.Sprintf("SELECT p.name FROM cge_ids c JOIN players p USING (player_id) WHERE c.cge_id = '%s'", id))[0]
+	want := []string{"Nostradamus: " + label, "challenge entry: " + label, "link request: " + label, "organiser: ", "sign-up: " + label, "week place: " + label}
+	if got := rowsOf(t, pool, copies); !slices.Equal(got, want) {
+		t.Errorf("the copies of the name after anonymising = %v, want %v", got, want)
+	}
+}
