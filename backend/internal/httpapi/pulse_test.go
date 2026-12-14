@@ -333,6 +333,13 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 		t.Errorf("POST ready outside window status = %d, want 409", rec.Code)
 	}
 
+	// New player joining during the final 2-week cutoff maps to 409 Conflict.
+	signIns.pulseErr = store.ErrPulseSeasonClosing
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), origin)
+	if rec.Code != http.StatusConflict {
+		t.Errorf("PUT queue during season closing status = %d, want 409", rec.Code)
+	}
+
 	// Pact report happy path returns 201 with report_id; duplicate returns 409.
 	signIns.pulseErr = nil
 	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/pact-report", []byte(`{"accused":"PulseBeta","note":"Age II pact"}`), origin)

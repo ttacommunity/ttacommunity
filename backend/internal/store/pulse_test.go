@@ -265,6 +265,34 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}, atNextLaunch.Add(21*time.Minute)); !errors.Is(err, ErrPulseAlreadyFinished) {
 		t.Errorf("second ReportPulseManualResult err = %v, want ErrPulseAlreadyFinished", err)
 	}
+
+	// Final 2-week entry cutoff: Season 1 ends 2027-03-01, so on 2027-02-20 a newcomer
+	// with 0 finished games is refused (ErrPulseSeasonClosing), while PulseAlpha (who already
+	// finished a game in Season 1) may still join.
+	atClosing := time.Date(2027, 2, 20, 12, 10, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `INSERT INTO players (name) VALUES ('PulseGamma')`); err != nil {
+		t.Fatalf("insert PulseGamma: %v", err)
+	}
+	tokC := tokenHash("pulse-tok-c")
+	if _, err := players.SignIn(ctx, discordID("100000000000000103", "pulse_c", "PulseC"), tokC, atClosing); err != nil {
+		t.Fatalf("SignIn C: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH m AS (INSERT INTO members (tta_name) VALUES ('PulseGamma') RETURNING member_id)
+		UPDATE accounts a SET member_id = m.member_id, linked_at = now(), linked_how = 'approved'
+		FROM logins l, m WHERE l.account_id = a.account_id AND l.subject = '100000000000000103'`); err != nil {
+		t.Fatalf("link PulseGamma: %v", err)
+	}
+	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, "", false, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
+		t.Errorf("newcomer JoinPulseQueue during final 2 weeks err = %v, want ErrPulseSeasonClosing", err)
+	}
+	tokA2 := tokenHash("pulse-tok-a-closing")
+	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA2, atClosing); err != nil {
+		t.Fatalf("SignIn A at closing: %v", err)
+	}
+	if err := players.JoinPulseQueue(ctx, tokA2, []string{"1v1"}, nil, "", false, atClosing); err != nil {
+		t.Errorf("established player JoinPulseQueue during final 2 weeks err = %v, want nil", err)
+	}
 }
 
 func TestPulseSeasonSlotInterval(t *testing.T) {

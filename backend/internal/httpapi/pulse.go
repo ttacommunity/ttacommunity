@@ -105,7 +105,7 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 		return PutMyPulseQueue401JSONResponse{signedOut401("not signed in")}, nil
 	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
 		return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
-	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked):
+	case errors.Is(err, store.ErrPulseNoSeason), errors.Is(err, store.ErrPulseSlotLocked), errors.Is(err, store.ErrPulseSeasonClosing):
 		return PutMyPulseQueue409JSONResponse{conflict409(err.Error())}, nil
 	}
 	return nil, err

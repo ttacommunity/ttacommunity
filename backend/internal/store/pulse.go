@@ -20,6 +20,7 @@ import (
 var (
 	ErrPulseNoSeason       = errors.New("no active Pulse season")
 	ErrPulseSlotLocked     = errors.New("this slot is already launching")
+	ErrPulseSeasonClosing  = errors.New("new entries for this season are closed during the final 2 weeks — join next season")
 	ErrPulseBadModes       = errors.New("invalid or duplicate mode preferences")
 	ErrPulseBadPartner     = errors.New("invalid fixed 2v2 partner")
 	ErrPulseNotReadyWindow = errors.New("ready-check is not open yet")
@@ -166,6 +167,8 @@ func pulseRefusalError(code string) error {
 		return ErrPulseNoSeason
 	case "slot-locked":
 		return ErrPulseSlotLocked
+	case "season-closing":
+		return ErrPulseSeasonClosing
 	case "bad-modes":
 		return ErrPulseBadModes
 	case "bad-partner":
