@@ -98,17 +98,18 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
-		       m.created_at, m.started_at, m.finished_at,
+		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
 		       m.ruling_forfeit_team, fp.name, m.ruling_note, m.ruled_at,
 		       m.manual, cp.name, rp.name
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
+		LEFT JOIN pulse_slots sl USING (slot_id)
 		LEFT JOIN players fp ON fp.player_id = m.ruling_forfeit_player_id
 		LEFT JOIN players cp ON cp.player_id = m.creator_player_id
 		LEFT JOIN players rp ON rp.player_id = m.reported_by_player_id
 		WHERE ($1 = '' OR s.slug = $1)
 		  AND ($2 = '' OR m.mode = $2)
-		ORDER BY m.created_at DESC, m.match_id DESC
+		ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
 		LIMIT $3`, strings.TrimSpace(seasonSlug), strings.TrimSpace(mode), limit)
 	if err != nil {
 		return nil, fmt.Errorf("pulse matches query: %w", err)
