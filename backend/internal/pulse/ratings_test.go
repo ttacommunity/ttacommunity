@@ -309,3 +309,92 @@ func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
+	eng := NewRatingEngine("glicko2")
+	t0 := time.Date(2026, 12, 11, 14, 0, 0, 0, time.UTC)
+	st1, st2 := 1, 2
+
+	makeGame := func(id int64, offset time.Duration, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: t0.Add(offset),
+			Players: []FinishedPlayer{
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &st1, Score: intPtr(200)},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &st2, Score: intPtr(150)},
+			},
+		}
+	}
+
+	// Order 1: Alpha beats Beta in G1, loses G2, wins G3 & G4 (3-1), plus G5/G6 (Beta vs Gamma 1-1) & G7 (Alpha beats Delta).
+	order1 := []FinishedMatch{
+		makeGame(1, 0, 1, "Alpha", 2, "Beta"),
+		makeGame(2, 10*time.Minute, 2, "Beta", 1, "Alpha"),
+		makeGame(3, 8*time.Hour, 1, "Alpha", 2, "Beta"),
+		makeGame(4, 48*time.Hour, 1, "Alpha", 2, "Beta"),
+		makeGame(5, 70*time.Hour, 3, "Gamma", 2, "Beta"),
+		makeGame(6, 71*time.Hour, 2, "Beta", 3, "Gamma"),
+		makeGame(7, 74*time.Hour, 1, "Alpha", 4, "Delta"),
+	}
+	// Order 2: Same 4 Alpha-Beta outcomes, but Beta's win is in G4 instead of G2 (W-W-W-L).
+	order2 := []FinishedMatch{
+		makeGame(1, 0, 1, "Alpha", 2, "Beta"),
+		makeGame(2, 10*time.Minute, 1, "Alpha", 2, "Beta"),
+		makeGame(3, 8*time.Hour, 1, "Alpha", 2, "Beta"),
+		makeGame(4, 48*time.Hour, 2, "Beta", 1, "Alpha"),
+		makeGame(5, 70*time.Hour, 3, "Gamma", 2, "Beta"),
+		makeGame(6, 71*time.Hour, 2, "Beta", 3, "Gamma"),
+		makeGame(7, 74*time.Hour, 1, "Alpha", 4, "Delta"),
+	}
+
+	now := t0.Add(75 * time.Hour)
+	out1 := eng.RateMode(Match1v1, order1, now, false)
+	out2 := eng.RateMode(Match1v1, order2, now, false)
+
+	byName := func(rows []StandingRow) map[string]StandingRow {
+		m := make(map[string]StandingRow, len(rows))
+		for _, r := range rows {
+			m[r.Name] = r
+		}
+		return m
+	}
+	m1, m2 := byName(out1.Individual), byName(out2.Individual)
+
+	// 1. Damped convergence avoids cobweb overshoot: 4-1 Alpha is well above 2-4 Beta (>120 raw gap).
+	if m1["Alpha"].Rating < 1600 {
+		t.Errorf("Alpha (4-1) rating = %.1f, want >= 1600", m1["Alpha"].Rating)
+	}
+	if gap := m1["Alpha"].Rating - m1["Beta"].Rating; gap < 120 {
+		t.Errorf("Alpha - Beta gap = %.1f (%.1f vs %.1f), want >= 120", gap, m1["Alpha"].Rating, m1["Beta"].Rating)
+	}
+
+	// 2. Order-independent calibration: W-L-W-W and W-W-W-L yield identical ratings for Alpha & Beta.
+	if m1["Alpha"].Rating != m2["Alpha"].Rating || m1["Beta"].Rating != m2["Beta"].Rating {
+		t.Errorf("order-dependent calibration: order1=(%.1f, %.1f), order2=(%.1f, %.1f)",
+			m1["Alpha"].Rating, m1["Beta"].Rating, m2["Alpha"].Rating, m2["Beta"].Rating)
+	}
+
+	// 3. Additive batch deltas: Alpha's 3 wins vs Beta have identical delta and all 5 sum to Rating - 1500.
+	d1 := out1.MatchDeltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].Delta
+	d2 := out1.MatchDeltas[MatchPlayerKey{MatchID: 2, PlayerID: 1}].Delta
+	d3 := out1.MatchDeltas[MatchPlayerKey{MatchID: 3, PlayerID: 1}].Delta
+	d4 := out1.MatchDeltas[MatchPlayerKey{MatchID: 4, PlayerID: 1}].Delta
+	d7 := out1.MatchDeltas[MatchPlayerKey{MatchID: 7, PlayerID: 1}].Delta
+	if d1 != d3 || d1 != d4 {
+		t.Errorf("Alpha wins vs Beta deltas = (%.1f, %.1f, %.1f), want identical batch contributions", d1, d3, d4)
+	}
+	sumDelta := d1 + d2 + d3 + d4 + d7
+	wantSum := m1["Alpha"].Rating - 1500.0
+	if diff := sumDelta - wantSum; diff < -0.5 || diff > 0.5 {
+		t.Errorf("sum of Alpha calibration deltas = %.1f, want %.1f (Rating - 1500)", sumDelta, wantSum)
+	}
+
+	// 4. Both calibrated players faced an uncalibrated opponent -> both have non-empty Rating Bands.
+	for _, name := range []string{"Alpha", "Beta"} {
+		r := m1[name]
+		if r.RangeLow == nil || r.RangeHigh == nil || *r.RangeHigh <= *r.RangeLow {
+			t.Errorf("%s Range = (%v, %v), want non-empty opponent calibration band", name, r.RangeLow, r.RangeHigh)
+		}
+	}
+}
