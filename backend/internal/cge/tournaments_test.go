@@ -113,6 +113,9 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 			{"number": 1, "state": "finished", "started_at": "2026-10-05T18:00:00Z", "finished_at": "2026-10-20T21:00:00Z"},
 			{"number": 2, "state": "running", "started_at": "2026-10-21T18:00:00Z", "finished_at": null}]}`,
 		"/api/v1/tournaments/42/stages/2": `{"number": 2, "state": "running", "started_at": "2026-10-21T18:00:00Z", "finished_at": null,
+			"settings": {"players_in_group": 4, "groups": 8, "games_per_player": {"2": 0, "3": 0, "4": 3}, "scoring": {"4": [6, 3, 1, 0]},
+				"timeout_penalty": -2, "ignore_ai_in_scoring": true,
+				"tiebreakers": {"two_players": ["duelPositionsComparison"], "three_plus_players": ["positions", "winnerScore"]}, "winner_score_minimum": null},
 			"groups": [
 				{"name": "Group A", "type": "regular", "state": "running", "games_finished": 5, "games_total": 6,
 				 "standings": [{"position": 1, "player": {"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "login": "Player"}, "points": 12, "games_played": 2, "games_timed_out": 0}]},
@@ -164,6 +167,11 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 	if len(stage.Groups) != 2 || stage.Groups[0].Standings[0].Player != player || stage.Groups[0].Standings[0].Points != 12 ||
 		stage.Groups[1].Type != "bye" || !slices.Equal(stage.Groups[1].Players, []cge.Player{other}) {
 		t.Errorf("Stage's groups = %+v, want Group A led by Player on 12 points and a bye group of Other", stage.Groups)
+	}
+
+	if set := stage.Settings; set == nil || set.GamesPerPlayer[4] != 3 || !slices.Equal(set.Scoring[4], []float64{6, 3, 1, 0}) || set.TimeoutPenalty != -2 ||
+		!set.IgnoreAI || !slices.Equal(set.Tiebreakers.ThreePlusPlayers, []string{"positions", "winnerScore"}) || set.WinnerScoreMinimum != nil {
+		t.Errorf("Stage's settings = %+v, want 3 four-player games each on 6-3-1-0, -2 for a timeout, AI ignored, ties by positions then winnerScore", set)
 	}
 
 	groups, err := a.StageGames(ctx, 42, 2)

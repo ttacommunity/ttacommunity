@@ -196,7 +196,7 @@ func loadInput(f cgeFetched) []store.CGEAPITournament {
 	for _, t := range f.Tournaments {
 		loaded := store.CGEAPITournament{Tournament: t.Tournament}
 		for _, s := range t.Stages {
-			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Groups: s.Games})
+			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games})
 		}
 		in = append(in, loaded)
 	}
@@ -224,6 +224,7 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 	fmt.Fprintf(w, "  unplaced     %d games of a league season we cannot tell from its other stages\n", got.Unplaced)
 	fmt.Fprintf(w, "  CGE's ids    %d learned for our players\n", got.IDsLearned)
 	fmt.Fprintf(w, "  players      %d added for logins no player had\n", got.PlayersAdded)
+	fmt.Fprintf(w, "  settings     %d stages took CGE's settings\n", got.SettingsWritten)
 	if !names {
 		return
 	}
