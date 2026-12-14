@@ -539,7 +539,8 @@ ours by CGE's name for it in its group, else its share code, else its
 players in their seats and their scores; a game we lack is added, in its
 group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
-played game keeps its result. CGE's id for each player is learned from
+played game keeps its result, and each stage takes CGE's settings and
+times. CGE's id for each player is learned from
 the seats, and a login no player has is added as a player with the game
 it played. A game is held back, never guessed, when a player cannot be
 told (a login several players have, a deleted account we never met), or

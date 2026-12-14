@@ -18,7 +18,7 @@ import (
 func shared(t *testing.T, answer func(n int, w http.ResponseWriter, r *http.Request)) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	token := oauthtest.TokenHandler(t, map[string]string{"grant_type": "client_credentials", "scope": "tournaments:read"}, func() any {
+	token := oauthtest.TokenHandler(t, map[string]string{"grant_type": "client_credentials", "scope": "tournaments:read deleted-players:read"}, func() any {
 		return map[string]any{"access_token": "app-1", "token_type": "Bearer", "expires_in": 900}
 	})
 	mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +86,48 @@ func TestTournamentsReadsEveryPageOfThoseChangedSince(t *testing.T) {
 	}
 	if !slices.Equal(asked, wantAsked) {
 		t.Errorf("Tournaments asked for %q, want %q", asked, wantAsked)
+	}
+}
+
+func TestDeletedPlayersReadsOnFromTheLastDeletionUntilNoMore(t *testing.T) {
+	var asked []string
+	s := shared(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if n == 0 {
+			_, _ = w.Write([]byte(`{"data": [{"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "deleted_at": "2026-12-10T08:15:00Z"},
+				{"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "deleted_at": "2026-12-11T09:00:00Z"}], "has_more": true}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data": [{"id": "e27b5c90a14f6d38b2c0e9a7f15d4c63", "deleted_at": "2026-12-11T09:00:00Z"},
+			{"id": "5d0c8e2a9f71b46c03e8d5a1b7f4c962", "deleted_at": "2026-12-12T10:30:00Z"}], "has_more": false}`))
+	})
+	got, err := app(t, s, nil).DeletedPlayers(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("DeletedPlayers: %v", err)
+	}
+	want := []cge.Deleted{
+		{ID: "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", DeletedAt: time.Date(2026, 12, 10, 8, 15, 0, 0, time.UTC)},
+		{ID: "e27b5c90a14f6d38b2c0e9a7f15d4c63", DeletedAt: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)},
+		{ID: "5d0c8e2a9f71b46c03e8d5a1b7f4c962", DeletedAt: time.Date(2026, 12, 12, 10, 30, 0, 0, time.UTC)},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("DeletedPlayers = %+v, want %+v: each player once, oldest first", got, want)
+	}
+	wantAsked := []string{
+		"/api/v1/deleted-players?limit=1000&since=2026-12-01T00%3A00%3A00Z",
+		"/api/v1/deleted-players?limit=1000&since=2026-12-11T09%3A00%3A00Z",
+	}
+	if !slices.Equal(asked, wantAsked) {
+		t.Errorf("DeletedPlayers asked for %q, want %q", asked, wantAsked)
+	}
+}
+
+func TestDeletedPlayersStopsWhenAFullPageIsOfOneSecond(t *testing.T) {
+	s := shared(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data": [{"id": "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", "deleted_at": "2026-12-10T08:15:00Z"}], "has_more": true}`))
+	})
+	if got, err := app(t, s, nil).DeletedPlayers(context.Background(), time.Date(2026, 12, 10, 8, 15, 0, 0, time.UTC)); err == nil {
+		t.Errorf("DeletedPlayers with more promised and no later deletion to ask from = %+v and no error, want an error, not an endless loop", got)
 	}
 }
 
