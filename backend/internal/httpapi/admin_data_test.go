@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"ttacommunity/backend/internal/enginejob"
+	"ttacommunity/backend/internal/store"
 )
 
 func TestAdminDataSummaryIsForAdminsAndOrganisers(t *testing.T) {
@@ -118,6 +119,10 @@ func (f *fakeAdmins) SyncGoing(context.Context) (bool, error) {
 	return f.syncGoing, f.syncErr
 }
 
+func (f *fakeAdmins) NewestCGESync(context.Context) (store.CGESyncState, bool, error) {
+	return f.sync, f.sync.Status != "", nil
+}
+
 func TestAnAdminStartsASync(t *testing.T) {
 	const site, owner, org = "https://ttac-admin.example", "111111111111111111", "222222222222222222"
 	tests := []struct {
@@ -169,5 +174,32 @@ func TestAdminDataSaysWhetherASyncIsGoing(t *testing.T) {
 			}
 			wantJSON(t, rec.Body.Bytes(), "sync_running", tt.want)
 		})
+	}
+}
+
+func TestAnAdminSeesWhereTheNewestSyncIs(t *testing.T) {
+	const owner, org = "111111111111111111", "222222222222222222"
+	going := store.CGESyncState{
+		StartedAt: time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC), Status: "running", Log: "fetched\n",
+		Step: store.CGESyncStep{Number: 4, Of: 5, Name: "Rating and publishing", Done: 9, Total: 31},
+	}
+
+	rec := adminDoAs(t, &fakeAdmins{sync: going, syncGoing: true}, owner, http.MethodGet, "/v1/admin/sync", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET sync = %d %s", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "running", `true`)
+	wantJSON(t, rec.Body.Bytes(), "last.step", `{"number": 4, "of": 5, "name": "Rating and publishing", "done": 9, "total": 31}`)
+	wantJSON(t, rec.Body.Bytes(), "last.log", `"fetched\n"`)
+
+	rec = adminDoAs(t, &fakeAdmins{}, owner, http.MethodGet, "/v1/admin/sync", "", "")
+	wantJSON(t, rec.Body.Bytes(), "", `{"running": false, "last": null}`)
+
+	// Where no Job runs the sync, its record says whether it is going.
+	rec = adminDoAs(t, &fakeAdmins{sync: going, syncErr: enginejob.ErrNotSetUp}, owner, http.MethodGet, "/v1/admin/sync", "", "")
+	wantJSON(t, rec.Body.Bytes(), "running", `true`)
+
+	if rec := adminDoAs(t, &fakeAdmins{sync: going}, org, http.MethodGet, "/v1/admin/sync", "", ""); rec.Code != http.StatusForbidden {
+		t.Errorf("an organiser's GET sync = %d, want 403", rec.Code)
 	}
 }

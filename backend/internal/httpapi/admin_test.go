@@ -55,6 +55,7 @@ type fakeAdmins struct {
 	// syncErr is what starting a sync answers; syncGoing what SyncGoing does.
 	syncErr   error
 	syncGoing bool
+	sync      store.CGESyncState
 	// engine is what EngineGoing answers: "" for a run going, "ended" for none, "unset" for not set up,
 	// "unreachable" for an error.
 	engine string

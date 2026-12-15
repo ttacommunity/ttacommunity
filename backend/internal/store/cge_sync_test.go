@@ -66,3 +66,55 @@ func TestLockCGESyncRefusesASecondSyncUntilTheFirstEnds(t *testing.T) {
 		again()
 	}
 }
+
+func TestTheNewestSyncShowsItsStepAndOnlyItKeepsALog(t *testing.T) {
+	pool := alone(t) // reads the newest sync of all, which other tests' syncs would be
+	ctx := context.Background()
+	if _, found, err := NewestCGESync(ctx, pool); err != nil || found {
+		t.Fatalf("NewestCGESync before any sync = found %v, %v; want none", found, err)
+	}
+	first, err := StartCGESync(ctx, pool, time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("StartCGESync: %v", err)
+	}
+	step := CGESyncStep{Number: 1, Of: 5, Name: "Fetching from CGE", Done: 12, Total: 30}
+	if err := SetCGESyncStep(ctx, pool, first, step); err != nil {
+		t.Fatalf("SetCGESyncStep: %v", err)
+	}
+	for _, line := range []string{"fetched\n", "loaded\n"} {
+		if err := AppendCGESyncLog(ctx, pool, first, line); err != nil {
+			t.Fatalf("AppendCGESyncLog: %v", err)
+		}
+	}
+
+	got, found, err := NewestCGESync(ctx, pool)
+	if err != nil || !found || got.Status != "running" || got.Step != step || got.Log != "fetched\nloaded\n" {
+		t.Errorf("NewestCGESync = %+v, found %v, %v; want it running at %+v with both log lines", got, found, err, step)
+	}
+
+	if err := FinishCGESync(ctx, pool, first, time.Date(2026, 12, 15, 1, 7, 0, 0, time.UTC), true); err != nil {
+		t.Fatalf("FinishCGESync: %v", err)
+	}
+	if _, err := StartCGESync(ctx, pool, time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("StartCGESync: %v", err)
+	}
+	var kept int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM cge_syncs WHERE log <> ''").Scan(&kept); err != nil || kept != 0 {
+		t.Errorf("%d syncs keep a log after a new one started (%v), want the earlier one's cleared", kept, err)
+	}
+}
+
+func TestRunStepReadsHowFarARankingsRunningRunIs(t *testing.T) {
+	pool := alone(t) // reads the community ranking's running run, which other tests make too
+	ctx := context.Background()
+	if _, _, ok, err := RunStep(ctx, pool, "community"); err != nil || ok {
+		t.Fatalf("RunStep with no run going = ok %v, %v; want none", ok, err)
+	}
+	run := addRun(t, pool, "running", time.Time{})
+	exec(t, pool, "reporting the run's progress", "INSERT INTO run_progress (run_id, line) VALUES ($1, '[9/31] titles | elapsed 1m02s')", run)
+
+	done, total, ok, err := RunStep(ctx, pool, "community")
+	if err != nil || !ok || done != 9 || total != 31 {
+		t.Errorf("RunStep = %d of %d, ok %v, %v; want 9 of 31", done, total, ok, err)
+	}
+}

@@ -4703,6 +4703,27 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/admin/sync:
+    get:
+      operationId: getAdminSync
+      tags: [admin]
+      summary: The newest sync with CGE's API (admins only)
+      description: >-
+        Whether a sync is running, and the newest one recorded: when it started and ended, the step it is on or
+        ended at with how far through it, and what it has written so far. Only the newest sync keeps its log.
+      responses:
+        "200":
+          description: The newest sync
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncState"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       operationId: postAdminSync
       tags: [admin]
@@ -8113,6 +8134,58 @@ components:
           nullable: true
         last_load_refused:
           description: Rows the last load refused
+          type: integer
+    SyncState:
+      type: object
+      required: [running, last]
+      properties:
+        running:
+          description: Whether a sync is running now
+          type: boolean
+        last:
+          $ref: "#/components/schemas/SyncRecord"
+    SyncRecord:
+      description: The newest sync recorded; null when none ever was
+      type: object
+      nullable: true
+      required: [started_at, finished_at, status, step, log]
+      properties:
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: "#/components/schemas/SyncStatus"
+        step:
+          $ref: "#/components/schemas/SyncStep"
+        log:
+          description: What the sync has written so far, counts only
+          type: string
+    SyncStatus:
+      description: How a sync stands
+      type: string
+      enum: [running, complete, failed]
+    SyncStep:
+      description: The step a sync is on or ended at; null before its first
+      type: object
+      nullable: true
+      required: [number, of, name, done, total]
+      properties:
+        number:
+          type: integer
+        of:
+          description: How many steps a sync has
+          type: integer
+        name:
+          type: string
+        done:
+          description: How far through the step, of total
+          type: integer
+        total:
+          description: 0 for a step that is one action
           type: integer
     StartedSync:
       type: object

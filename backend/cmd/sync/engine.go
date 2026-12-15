@@ -125,14 +125,17 @@ func notRated(rankings []string, owed bool, got store.CGEAPIApplied) string {
 
 // rate rates each ranking with eng and publishes the run it wrote, with no news of it, writing a line for each
 // to w. It stops at the first ranking whose engine fails or leaves no complete run.
-func rate(ctx context.Context, w io.Writer, eng engine, pool *pgxpool.Pool, rankings []string) error {
+func rate(ctx context.Context, w *progress, eng engine, pool *pgxpool.Pool, rankings []string) error {
 	admin := store.NewAdminStore(pool)
 	for _, ranking := range rankings {
 		before, _, err := store.NewestRun(ctx, pool, ranking)
 		if err != nil {
 			return err
 		}
-		if err := eng.Rate(ctx, ranking); err != nil {
+		stop := w.watchRun(ctx, ranking, runWatchEvery)
+		err = eng.Rate(ctx, ranking)
+		stop()
+		if err != nil {
 			return fmt.Errorf("rating %s: %w", ranking, err)
 		}
 		run, err := store.PublishNewRun(ctx, pool, ranking, before)
@@ -146,6 +149,9 @@ func rate(ctx context.Context, w io.Writer, eng engine, pool *pgxpool.Pool, rank
 	}
 	return nil
 }
+
+// runWatchEvery is how often a sync reads how far the engine's run is.
+const runWatchEvery = 5 * time.Second
 
 // cleanUp deletes the old runs, keeping each ranking's keep newest (none is deleted when keep is 0), and writes
 // how many to w. Without apply it only counts them.

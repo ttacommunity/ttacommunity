@@ -58,13 +58,95 @@ func LastCGESync(ctx context.Context, pool *pgxpool.Pool) (time.Time, bool, erro
 	return last.UTC(), owed, nil
 }
 
-// StartCGESync records a sync starting at now and returns its id.
+// StartCGESync records a sync starting at now and returns its id. Only the newest sync keeps a log, so the
+// earlier ones' are cleared.
 func StartCGESync(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {
 	var id int64
-	if err := pool.QueryRow(ctx, "INSERT INTO cge_syncs (started_at) VALUES ($1) RETURNING sync_id", now).Scan(&id); err != nil {
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE cge_syncs SET log = '' WHERE log <> ''"); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "INSERT INTO cge_syncs (started_at) VALUES ($1) RETURNING sync_id", now).Scan(&id)
+	})
+	if err != nil {
 		return 0, fmt.Errorf("recording the sync with CGE's API: %w", err)
 	}
 	return id, nil
+}
+
+// CGESyncStep is where a sync is: its step's number among Of and its name, and how far through it, Done of
+// Total (Total 0 for a step that is one action).
+type CGESyncStep struct {
+	Number, Of  int
+	Name        string
+	Done, Total int
+}
+
+// SetCGESyncStep records the step a sync is on and how far through it.
+func SetCGESyncStep(ctx context.Context, pool *pgxpool.Pool, id int64, s CGESyncStep) error {
+	_, err := pool.Exec(ctx, "UPDATE cge_syncs SET step_number = $2, steps = $3, step = $4, done = $5, total = $6 WHERE sync_id = $1",
+		id, s.Number, s.Of, s.Name, s.Done, s.Total)
+	if err != nil {
+		return fmt.Errorf("recording the sync's step: %w", err)
+	}
+	return nil
+}
+
+// AppendCGESyncLog adds text to what a sync has written so far.
+func AppendCGESyncLog(ctx context.Context, pool *pgxpool.Pool, id int64, text string) error {
+	if _, err := pool.Exec(ctx, "UPDATE cge_syncs SET log = log || $2 WHERE sync_id = $1", id, text); err != nil {
+		return fmt.Errorf("recording the sync's log: %w", err)
+	}
+	return nil
+}
+
+// CGESyncState is the newest sync as admin shows it: when it started and ended, its status (running, complete
+// or failed), the step it is on or ended at, and its log.
+type CGESyncState struct {
+	StartedAt  time.Time
+	FinishedAt *time.Time
+	Status     string
+	Step       CGESyncStep
+	Log        string
+}
+
+// NewestCGESync returns the newest sync, and false when none was ever recorded.
+func NewestCGESync(ctx context.Context, pool interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}) (CGESyncState, bool, error) {
+	var s CGESyncState
+	err := pool.QueryRow(ctx, `
+		SELECT started_at, finished_at, status, step_number, steps, step, done, total, log
+		FROM cge_syncs ORDER BY sync_id DESC LIMIT 1`).
+		Scan(&s.StartedAt, &s.FinishedAt, &s.Status, &s.Step.Number, &s.Step.Of, &s.Step.Name, &s.Step.Done, &s.Step.Total, &s.Log)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CGESyncState{}, false, nil
+	}
+	if err != nil {
+		return CGESyncState{}, false, fmt.Errorf("reading the newest sync with CGE's API: %w", err)
+	}
+	return s, true, nil
+}
+
+// RunStep returns how far a ranking's running run is, as the engine reports it ("[9/31] …"): its step and how
+// many there are, or false when no run of it is going or it has reported none yet.
+func RunStep(ctx context.Context, pool *pgxpool.Pool, ranking string) (done, total int, ok bool, err error) {
+	var line string
+	err = pool.QueryRow(ctx, `
+		SELECT p.line FROM run_progress p
+		JOIN rating_runs r USING (run_id) JOIN rankings k USING (ranking_id)
+		WHERE k.slug = $1 AND r.status = 'running'
+		ORDER BY r.run_id DESC LIMIT 1`, ranking).Scan(&line)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("reading %s's run progress: %w", ranking, err)
+	}
+	if _, err := fmt.Sscanf(line, "[%d/%d]", &done, &total); err != nil {
+		return 0, 0, false, nil
+	}
+	return done, total, true, nil
 }
 
 // FinishCGESync records that a sync ended at now: complete when ok, failed otherwise.
@@ -122,4 +204,9 @@ func PublishNewRun(ctx context.Context, pool *pgxpool.Pool, ranking string, befo
 		return run, fmt.Errorf("publishing run %d, which ended %s: %w", run, status, err)
 	}
 	return run, nil
+}
+
+// NewestCGESync returns the newest sync with CGE's API recorded, and false when none ever was.
+func (a *AdminStore) NewestCGESync(ctx context.Context) (CGESyncState, bool, error) {
+	return NewestCGESync(ctx, a.pool)
 }

@@ -1696,6 +1696,27 @@ func (e StandingDifferenceKind) Valid() bool {
 	}
 }
 
+// Defines values for SyncStatus.
+const (
+	SyncStatusComplete SyncStatus = "complete"
+	SyncStatusFailed   SyncStatus = "failed"
+	SyncStatusRunning  SyncStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the SyncStatus enum.
+func (e SyncStatus) Valid() bool {
+	switch e {
+	case SyncStatusComplete:
+		return true
+	case SyncStatusFailed:
+		return true
+	case SyncStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TitleCode.
 const (
 	TitleCodeB   TitleCode = "B"
@@ -7169,6 +7190,47 @@ type Story struct {
 	Title  string `json:"title"`
 }
 
+// SyncRecord The newest sync recorded; null when none ever was
+type SyncRecord struct {
+	FinishedAt *time.Time `json:"finished_at"`
+
+	// Log What the sync has written so far, counts only
+	Log       string    `json:"log"`
+	StartedAt time.Time `json:"started_at"`
+
+	// Status How a sync stands
+	Status SyncStatus `json:"status"`
+
+	// Step The step a sync is on or ended at; null before its first
+	Step *SyncStep `json:"step"`
+}
+
+// SyncState defines model for SyncState.
+type SyncState struct {
+	// Last The newest sync recorded; null when none ever was
+	Last *SyncRecord `json:"last"`
+
+	// Running Whether a sync is running now
+	Running bool `json:"running"`
+}
+
+// SyncStatus How a sync stands
+type SyncStatus string
+
+// SyncStep The step a sync is on or ended at; null before its first
+type SyncStep struct {
+	// Done How far through the step, of total
+	Done   int    `json:"done"`
+	Name   string `json:"name"`
+	Number int    `json:"number"`
+
+	// Of How many steps a sync has
+	Of int `json:"of"`
+
+	// Total 0 for a step that is one action
+	Total int `json:"total"`
+}
+
 // Title The tournament title the run derived for the player, if any
 type Title struct {
 	Code TitleCode `json:"code"`
@@ -8891,6 +8953,9 @@ type ServerInterface interface {
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(w http.ResponseWriter, r *http.Request)
+	// GetAdminSync The newest sync with CGE's API (admins only)
+	// (GET /v1/admin/sync)
+	GetAdminSync(w http.ResponseWriter, r *http.Request)
 	// PostAdminSync Start a sync with CGE's API now (admins only)
 	// (POST /v1/admin/sync)
 	PostAdminSync(w http.ResponseWriter, r *http.Request)
@@ -12996,6 +13061,20 @@ func (siw *ServerInterfaceWrapper) GetAdminStandingsCheck(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminStandingsCheck(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminSync operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminSync(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17795,6 +17874,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/regions", wrapper.GetAdminRegions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/export", wrapper.GetAdminExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/data", wrapper.GetAdminData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/sync", wrapper.GetAdminSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/game-changes", wrapper.GetAdminGameChanges)
@@ -27975,6 +28055,65 @@ func (response GetAdminStandingsCheck403JSONResponse) VisitGetAdminStandingsChec
 	return err
 }
 
+type GetAdminSyncRequestObject struct {
+}
+
+type GetAdminSyncResponseObject interface {
+	VisitGetAdminSyncResponse(w http.ResponseWriter) error
+}
+
+type GetAdminSync200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminSync200JSONResponse struct {
+	Body    SyncState
+	Headers GetAdminSync200ResponseHeaders
+}
+
+func (response GetAdminSync200JSONResponse) VisitGetAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSync401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminSync401JSONResponse) VisitGetAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSync403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminSync403JSONResponse) VisitGetAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostAdminSyncRequestObject struct {
 }
 
@@ -36344,6 +36483,9 @@ type StrictServerInterface interface {
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(ctx context.Context, request GetAdminStandingsCheckRequestObject) (GetAdminStandingsCheckResponseObject, error)
+	// GetAdminSync The newest sync with CGE's API (admins only)
+	// (GET /v1/admin/sync)
+	GetAdminSync(ctx context.Context, request GetAdminSyncRequestObject) (GetAdminSyncResponseObject, error)
 	// PostAdminSync Start a sync with CGE's API now (admins only)
 	// (POST /v1/admin/sync)
 	PostAdminSync(ctx context.Context, request PostAdminSyncRequestObject) (PostAdminSyncResponseObject, error)
@@ -40518,6 +40660,30 @@ func (sh *strictHandler) GetAdminStandingsCheck(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminStandingsCheckResponseObject); ok {
 		if err := validResponse.VisitGetAdminStandingsCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminSync operation middleware
+func (sh *strictHandler) GetAdminSync(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminSyncRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminSync(ctx, request.(GetAdminSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminSyncResponseObject); ok {
+		if err := validResponse.VisitGetAdminSyncResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

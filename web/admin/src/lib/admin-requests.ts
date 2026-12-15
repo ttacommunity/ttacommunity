@@ -205,6 +205,8 @@ export const youtubeFeeds = get('/api/youtube-feeds');
 export const discordBot = get('/api/discord-bot');
 /** dataSummary counts what the database holds. */
 export const dataSummary = get('/api/data');
+/** syncState is whether a sync with CGE's API is running, and the newest one's step and log. */
+export const syncState = get('/api/sync');
 /** startSync starts a sync with CGE's API now. */
 export const startSync = to('/api/sync', 'POST');
 /** exportPath is where every input table downloads, as a zip. */

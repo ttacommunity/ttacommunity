@@ -140,7 +140,7 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 	}
 	since, played := sinces(last, o.since, o.all)
 	if !o.apply {
-		return steps(ctx, w, src, eng, pool, since, played, owed, o, now)
+		return steps(ctx, &progress{out: w}, src, eng, pool, since, played, owed, o, now)
 	}
 	release, err := store.LockCGESync(ctx, pool)
 	if err != nil {
@@ -151,20 +151,22 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 	if err != nil {
 		return err
 	}
-	err = steps(ctx, w, src, eng, pool, since, played, owed, o, now)
+	err = steps(ctx, &progress{out: w, pool: pool, id: id}, src, eng, pool, since, played, owed, o, now)
 	// The sync's end is recorded even when the sync was stopped.
 	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return errors.Join(err, store.FinishCGESync(end, pool, id, now(), err == nil))
 }
 
-// steps runs a sync's steps in order, stopping at the first that fails. owed means the last sync did not
-// complete, so what it loaded is rated now whatever this one loads.
-func steps(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpool.Pool, since, played time.Time, owed bool, o options, now func() time.Time) error {
+// steps runs a sync's steps in order, stopping at the first that fails, writing its summary to w and recording
+// each step there as it starts. owed means the last sync did not complete, so what it loaded is rated now
+// whatever this one loads.
+func steps(ctx context.Context, w *progress, src cgeAPI, eng engine, pool *pgxpool.Pool, since, played time.Time, owed bool, o options, now func() time.Time) error {
 	loaded, gone, err := loadTournaments(ctx, w, src, pool, since, played, o.names, o.apply, now)
 	if err != nil {
 		return fmt.Errorf("fetching tournaments: %w", err)
 	}
+	w.start(ctx, stepAnonymise)
 	if err := anonymiseDeleted(ctx, w, src, pool, gone, o.apply, now); err != nil {
 		return fmt.Errorf("anonymising deleted players: %w", err)
 	}
@@ -174,10 +176,12 @@ func steps(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgxpo
 	case !o.apply:
 		fmt.Fprintf(w, "the engine would rate %s and the runs be published (nothing is rated without -apply)\n", strings.Join(o.rankings, ", "))
 	default:
+		w.start(ctx, stepRate)
 		if err := rate(ctx, w, eng, pool, o.rankings); err != nil {
 			return err
 		}
 	}
+	w.start(ctx, stepCleanUp)
 	if err := cleanUp(ctx, w, pool, o.keep, o.apply); err != nil {
 		return fmt.Errorf("deleting old runs: %w", err)
 	}

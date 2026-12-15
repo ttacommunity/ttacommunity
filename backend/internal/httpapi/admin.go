@@ -177,6 +177,8 @@ type TournamentAdmin interface {
 // DataAdmin is the data as a whole: its summary, the standings check and the export.
 type DataAdmin interface {
 	DataSummary(ctx context.Context) (store.DataSummary, error)
+	// NewestCGESync returns the newest sync with CGE's API recorded, and false when none ever was.
+	NewestCGESync(ctx context.Context) (store.CGESyncState, bool, error)
 	CheckStandings(ctx context.Context) (store.StandingsCheck, error)
 	// ExportZip writes every input table, as the load job's export, as a zip to w.
 	ExportZip(ctx context.Context, w io.Writer) error

@@ -42,6 +42,36 @@ func (s *server) PostAdminSync(ctx context.Context, _ PostAdminSyncRequestObject
 	return PostAdminSync202JSONResponse{Job: job}, nil
 }
 
+// GetAdminSync returns whether a sync is running and the newest one recorded, for admins.
+func (s *server) GetAdminSync(ctx context.Context, _ GetAdminSyncRequestObject) (GetAdminSyncResponseObject, error) {
+	if _, ok, err := adminOnly(ctx); err != nil {
+		return nil, err
+	} else if !ok {
+		return GetAdminSync403JSONResponse{forbidden(onlyAdminsSync)}, nil
+	}
+	last, found, err := s.admins.NewestCGESync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	going, err := s.admins.SyncGoing(ctx)
+	if errors.Is(err, enginejob.ErrNotSetUp) {
+		// Where no Job runs the sync, its own record says whether it is going.
+		going, err = found && last.Status == "running", nil
+	}
+	if err != nil {
+		s.log.Error("asking the cluster whether a sync is going failed; it is shown as not running", "err", err)
+		going = false
+	}
+	body := SyncState{Running: going}
+	if found {
+		body.Last = &SyncRecord{StartedAt: last.StartedAt, FinishedAt: last.FinishedAt, Status: SyncStatus(last.Status), Log: last.Log}
+		if st := last.Step; st.Number > 0 {
+			body.Last.Step = &SyncStep{Number: st.Number, Of: st.Of, Name: st.Name, Done: st.Done, Total: st.Total}
+		}
+	}
+	return GetAdminSync200JSONResponse{Body: body, Headers: GetAdminSync200ResponseHeaders{CacheControl: cacheNone}}, nil
+}
+
 func (s *server) GetAdminData(ctx context.Context, _ GetAdminDataRequestObject) (GetAdminDataResponseObject, error) {
 	d, err := s.admins.DataSummary(ctx)
 	if err != nil {
