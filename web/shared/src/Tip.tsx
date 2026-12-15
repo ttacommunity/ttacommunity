@@ -26,6 +26,22 @@ export default function Tip({ note, children }: { note: string | undefined; chil
   );
 }
 
+/** ColumnNote is the ⓘ beside a column's name that opens the column's note on a tap, hover or keyboard focus; with no note, nothing. */
+export function ColumnNote({ note }: { note: string | undefined }) {
+  const id = useId();
+  if (note === undefined) return null;
+  // The ⓘ is text after a no-break space, so it stays on the line of the name it follows; the button lies over it.
+  return (
+    <span className="col-note-slot">
+      {'\u00A0'}
+      <span aria-hidden="true">ⓘ</span>
+      <button type="button" className="col-note" aria-label="About this column" {...tipProps(id, note)}>
+        <TipNote id={id} note={note} />
+      </button>
+    </span>
+  );
+}
+
 /** TipNote is a control's tooltip for screen readers, hidden on screen: the control points at id with aria-describedby. */
 export function TipNote({ id, note }: { id: string; note: string | undefined }) {
   if (note === undefined) return null;

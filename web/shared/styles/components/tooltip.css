@@ -1,4 +1,4 @@
-/* Upstream's tooltips: data-tooltip text shown in one gold-edged box, placed by the page script inside the viewport; a note a button opens (admin's InfoTip) is the same box. */
+/* Upstream's tooltips: data-tooltip text shown in one gold-edged box, placed by the page script inside the viewport; a note a button opens (admin's InfoTip) is the same box. A column's note opens from the ⓘ beside its name. */
 [data-tooltip] {
   position: relative;
 }
@@ -30,12 +30,40 @@ span[data-tooltip],
   width: max-content;
   max-width: 340px;
   pointer-events: none;
+  cursor: default;
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.15s ease, visibility 0.15s ease;
 }
 
 .site-tooltip.visible {
+  pointer-events: auto;
   opacity: 1;
   visibility: visible;
+}
+
+/* A column's ⓘ is text, so it never wraps away from the name; its button lies over it, big enough to tap. */
+.col-note-slot {
+  position: relative;
+  font-weight: 400;
+  text-transform: none;
+  opacity: 0.75;
+}
+
+.col-note-slot:hover,
+.col-note-slot:focus-within {
+  opacity: 1;
+}
+
+.col-note {
+  position: absolute;
+  top: 50%;
+  right: -0.35rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  transform: translateY(-50%);
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: help;
 }

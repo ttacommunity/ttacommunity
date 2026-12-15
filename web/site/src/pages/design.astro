@@ -4,7 +4,7 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import '../components/Blitz.css';
 import Segmented from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
-import Tip from '@ttac/shared/Tip';
+import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import TitleSearch from '../components/TitleSearch';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
@@ -588,7 +588,7 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Tooltip">
-        <p slot="about">Text with a note is a <code>Tip</code>: the note shows on hover and on keyboard focus, and screen readers read it. A button or link takes its note as an option instead (<code>hint</code> on a sort header, <code>tooltip</code> on a <code>Segmented</code> option).</p>
+        <p slot="about">Text with a note is a <code>Tip</code>: the note shows on hover and on keyboard focus, and screen readers read it. A button or link takes its note as an option instead (<code>tooltip</code> on a <code>Segmented</code> option). A table column's note sits behind an ⓘ beside its name (<code>ColumnNote</code>, or <code>hint</code> on a sort header), which also opens on a tap; a column with no note shows none.</p>
         <p class="design-row">
           <Tip note="Upstream's hover tooltip, in a gold-edged box.">Hover over or tab to this text</Tip>
         </p>
@@ -607,7 +607,7 @@ const rows = [
             <caption class="visually-hidden">Sample leaderboard</caption>
             <thead>
               <tr>
-                <th scope="col"><Tip note="Current competitive ranking.">Rank</Tip></th>
+                <th scope="col">Rank<ColumnNote note="Current competitive ranking." /></th>
                 <th scope="col">Flag</th>
                 <th scope="col">Player</th>
                 <th scope="col">Title</th>
@@ -616,7 +616,7 @@ const rows = [
                 <th scope="col">Opps</th>
                 <th scope="col">W-L-D</th>
                 <th scope="col">Win %</th>
-                <th scope="col"><Tip note="Date of the most recent match.">Last Played</Tip></th>
+                <th scope="col">Last Played<ColumnNote note="Date of the most recent match." /></th>
               </tr>
             </thead>
             <tbody>

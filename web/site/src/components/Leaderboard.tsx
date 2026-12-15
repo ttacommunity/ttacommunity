@@ -54,7 +54,7 @@ import {
   type View,
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
-import Tip, { useTip } from '@ttac/shared/Tip';
+import { ColumnNote, useTip } from '@ttac/shared/Tip';
 import { remember } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
 import './Leaderboard.css';
@@ -267,6 +267,11 @@ const headers: [SortKey | null, string, string][] = [
   ['last_played', 'Last Played', "Date of player's most recent competitive match. Players without games in > 12 months are retired."],
 ];
 
+/** unbroken is a column's name with hyphens a line cannot break at, so C-Rating and W-L-D stay whole. */
+function unbroken(name: string): string {
+  return name.replaceAll('-', '\u2011');
+}
+
 /** wldName is the W-L-D heading: in a year's archive it names the year, or the career. */
 function wldName(view: View): string {
   if (view.year === null) return 'W-L-D';
@@ -357,10 +362,13 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
             {headers.map(([key, name, tip], i) => (
               <th key={name} scope="col" className={i === 0 ? 'col-pinned' : undefined} aria-sort={key === null ? undefined : sortWay(view, key)}>
                 {key === null ? (
-                  <Tip note={name === 'W-L-D' ? wldTip(view) : tip}>{name === 'W-L-D' ? wldName(view) : name}</Tip>
+                  <>
+                    {unbroken(name === 'W-L-D' ? wldName(view) : name)}
+                    <ColumnNote note={name === 'W-L-D' ? wldTip(view) : tip} />
+                  </>
                 ) : (
                   <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={tip}>
-                    {name}
+                    {unbroken(name)}
                   </SortLink>
                 )}
               </th>
@@ -411,7 +419,8 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
                 <Change value={changes?.get(p.name)?.c_rating} what="C-Rating" />
               </td>
               <td>
-                <span className="rating-primary">{show.rating(p.rating)}</span>{' '}
+                <span className="rating-primary">{show.rating(p.rating)}</span>
+                {'\u00A0'}
                 <span className="rating-rd">{show.rd(p.rd)}</span>
                 <Change value={changes?.get(p.name)?.rating} what="Rating" />
               </td>

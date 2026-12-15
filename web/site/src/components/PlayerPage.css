@@ -143,12 +143,6 @@
   text-decoration: underline;
 }
 
-.delta-info-icon {
-  font-size: 0.8em;
-  opacity: 0.85;
-  vertical-align: baseline;
-}
-
 .seat {
   color: var(--text-muted);
 }

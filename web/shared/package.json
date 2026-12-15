@@ -22,6 +22,7 @@
     "./SubTabs": "./src/SubTabs.tsx",
     "./ToggleGroup": "./src/ToggleGroup.tsx",
     "./Tip": "./src/Tip.tsx",
+    "./tooltip": "./src/tooltip.ts",
     "./BackLink": "./src/BackLink.tsx",
     "./Dialog": "./src/Dialog.tsx",
     "./CopyCode": "./src/CopyCode.tsx",
