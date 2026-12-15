@@ -101,8 +101,8 @@ export function EntrantsPanel({ at, ed, regions, countries, onReload, outcome, s
               <SortHeader col="rating" sort={sort} onSort={sortBy}>
                 Rating
               </SortHeader>
-              <SortHeader col="rank" sort={sort} onSort={sortBy}>
-                <abbr title="Starting rank">{startLabel(ed.ranks_fixed_by) ?? 'Rank'}</abbr>
+              <SortHeader col="rank" sort={sort} onSort={sortBy} hint="Starting rank">
+                {startLabel(ed.ranks_fixed_by) ?? 'Rank'}
               </SortHeader>
               <SortHeader col="status" sort={sort} onSort={sortBy}>
                 Status
