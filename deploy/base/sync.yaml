@@ -1,6 +1,6 @@
 # The sync with CGE's API: fetches every tournament shared with us, loads what changed, anonymises deleted
 # accounts, rates and publishes when a game changed, and deletes old runs. Its own account may start the engine's
-# runs, nothing else. Suspended, so it runs only when admin starts it ("Sync with CGE now") or by hand:
+# runs, nothing else. It runs every night; admin can start it too ("Sync with CGE now"), or by hand:
 #   kubectl -n ttacommunity create job --from=cronjob/sync sync-manual-1
 ---
 apiVersion: v1
@@ -44,7 +44,6 @@ metadata:
   name: sync
   namespace: ttacommunity
 spec:
-  suspend: true
   schedule: "0 0 * * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid

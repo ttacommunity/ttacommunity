@@ -164,14 +164,15 @@ spec:
                     secretKeyRef:
                       name: ratings-dev-engine
 ---
-# Runs every night on dev, as ratings_dev, with the application CGE registered for dev.
+# Two hours before production's, so a fault shows on dev first; as ratings_dev, with the application CGE
+# registered for dev.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: sync
   namespace: ttacommunity
 spec:
-  suspend: false
+  schedule: "0 22 * * *"
   jobTemplate:
     spec:
       template:
