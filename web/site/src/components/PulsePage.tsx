@@ -47,6 +47,11 @@ interface Props {
   apiUrl: string;
 }
 
+function formatSpeedLabel(speed: string): string {
+  if (speed === 'superBlitz') return 'SuperBlitz';
+  return speed.length > 0 ? speed[0].toUpperCase() + speed.slice(1) : speed;
+}
+
 export default function PulsePage({ apiUrl }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [state, setState] = useState<PulseState | null>(null);
@@ -257,7 +262,7 @@ export default function PulsePage({ apiUrl }: Props) {
               id="pulse-next-slot"
               icon="⏱"
               title={`Next launch: ${slotTime}`}
-              subtitle={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
+              subtitle={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
               aside={
                 countdown && (
                   <span className="pill">
@@ -313,7 +318,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 apiUrl={apiUrl}
                 match={currentMatch}
                 myCGELogin={myCGELogin}
-                seasonRulesLabel={`${state.season.speed} · ${state.season.card_set} · ${state.season.rules}`}
+                seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
                 onUpdated={handleMatchUpdated}
               />
             )}
