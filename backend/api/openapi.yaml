@@ -11501,11 +11501,13 @@ components:
           type: string
     Player:
       type: object
-      required: [run_id, name, country, title, peak, last_played, newest_game, games, ratings, has_videos]
+      required: [run_id, list, name, country, title, peak, last_played, newest_game, games, ratings, has_videos]
       properties:
         run_id:
           type: integer
           format: int64
+        list:
+          $ref: "#/components/schemas/RatingList"
         name:
           description: The player's name as stored, whatever case was asked for
           type: string
@@ -11573,10 +11575,36 @@ components:
         pairs:
           description: The one-to-one pairs the engine rated from those games
           type: integer
-    PlayerRating:
+    PlayerListFigures:
+      description: >-
+        A player's figures in the run's monthly list, the official ones. Null for a player first rated since
+        it closed, and in a run that kept none
       type: object
-      required: [model, format, rank, rating, rd, c_rating, opponents, win_rate]
+      nullable: true
+      required: [rating, rd, c_rating, rank]
       properties:
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        c_rating:
+          type: number
+          format: double
+        rank:
+          description: Their rank on the list among the players the default leaderboard shows; null when they are not one
+          type: integer
+          nullable: true
+    PlayerRating:
+      description: >-
+        A player's Live figures in one model and format (every game the run rated, this month's so far
+        included), and those in the run's monthly list
+      type: object
+      required: [model, format, rank, rating, rd, c_rating, opponents, win_rate, list]
+      properties:
+        list:
+          $ref: "#/components/schemas/PlayerListFigures"
         model:
           $ref: "#/components/schemas/Model"
         format:

@@ -135,6 +135,17 @@ export function listLine(list: RatingList, live: boolean): string {
   return `${monthName(list.month)} list · games to ${dayName(list.through)}`;
 }
 
+/**
+ * ratedInLists says which monthly lists games played from first to last ('YYYY-MM-DD') count in: each game in the
+ * list of the month after it finished. Nothing without both dates.
+ */
+export function ratedInLists(first: string | null, last: string | null): string {
+  if (first === null || last === null) return '';
+  const from = nextMonth(first.slice(0, 7));
+  const to = nextMonth(last.slice(0, 7));
+  return from === to ? `rated in the ${monthName(from)} list` : `rated in the lists of ${monthName(from)} to ${monthName(to)}`;
+}
+
 /** ratingNote is a rating column's note, saying on the list what the figure and the bracketed Live one beside it are. */
 export function ratingNote(note: string, list: RatingList, live: boolean): string {
   if (list === null || live) return note;

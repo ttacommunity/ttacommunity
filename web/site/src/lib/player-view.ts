@@ -75,13 +75,28 @@ export function ratingIn(player: Player, model: Model, format: Format): PlayerRa
   return player.ratings.find((r) => r.model === model && r.format === format);
 }
 
+/** A rating as a card shows it: the list's figures, the Live ones beside them when the rating has moved since, and whether the player is not on the list yet. */
+export type ShownRating = PlayerRating & { liveNow: { rating: number; c_rating: number } | null; unlisted: boolean };
+
+/**
+ * shownRating is a rating as the run's monthly list has it, the official figures and rank; a player first rated since
+ * the list closed keeps their figures so far, unranked; a run that kept no list (list null) shows its only figures.
+ */
+export function shownRating(r: PlayerRating | undefined, list: Player['list']): ShownRating | undefined {
+  if (r === undefined) return undefined;
+  if (list === null) return { ...r, liveNow: null, unlisted: false };
+  if (r.list === null) return { ...r, rank: null, liveNow: null, unlisted: true };
+  const moved = r.list.rating !== r.rating;
+  return { ...r, ...r.list, liveNow: moved ? { rating: r.rating, c_rating: r.c_rating } : null, unlisted: false };
+}
+
 /** FormatCard is one of upstream's GlickoD cards on a player's page: a format, how it is labelled, and the rating if any. */
 export interface FormatCard {
   format: Format;
   label: string;
   icon: string;
   description: string;
-  rating: PlayerRating | undefined;
+  rating: ShownRating | undefined;
 }
 
 const FORMAT_CARDS: Omit<FormatCard, 'rating'>[] = [
@@ -94,7 +109,7 @@ const FORMAT_CARDS: Omit<FormatCard, 'rating'>[] = [
 /** formatCards returns the player's GlickoD rating in each format for the reset mode, as upstream's four cards show them. */
 export function formatCards(player: Player, reset: ResetMode): FormatCard[] {
   const model = pageModel('glicko2_daneo', reset);
-  return FORMAT_CARDS.map((c) => ({ ...c, rating: ratingIn(player, model, c.format) }));
+  return FORMAT_CARDS.map((c) => ({ ...c, rating: shownRating(ratingIn(player, model, c.format), player.list) }));
 }
 
 const DAY = 86_400_000;
@@ -125,6 +140,17 @@ export interface ChartSeriesLine {
   curve: 'expected' | 'conservative';
   data: (number | null)[];
   points?: ChartPoint[];
+}
+
+/** isLivePoint reports whether a history point is Live: dated after the run's list closed (liveAfter, null for a run that kept none). */
+export function isLivePoint(date: string | undefined, liveAfter: string | null): boolean {
+  return date !== undefined && liveAfter !== null && date > liveAfter;
+}
+
+/** pointTitle names a history point in the chart's tooltip: its date, marked when it is Live. */
+export function pointTitle(date: string | undefined, liveAfter: string | null): string {
+  if (date === undefined) return '';
+  return isLivePoint(date, liveAfter) ? `${date} · Live: this month so far` : date;
 }
 
 /** The chart's lines: one value per label and engine, null where the engine has none. */

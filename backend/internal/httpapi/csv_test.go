@@ -107,3 +107,21 @@ func TestLeaderboardCSVIsTheListUnlessAskedForLive(t *testing.T) {
 		})
 	}
 }
+
+func TestPlayerGivesTheirFiguresInTheRunsList(t *testing.T) {
+	closed := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	rank := 4
+	players := &fakePlayers{player: store.Player{Name: "ann", ListDay: &closed, Ratings: []store.PlayerRating{
+		{Model: "glicko2_daneo", Rating: 2010, List: &store.PlayerListFigures{Rating: 2000, RD: 31, CRating: 1907, Rank: &rank}},
+		{Model: "glicko2_daneo", Format: 2, Rating: 1500},
+	}}}
+
+	rec, _ := serve(t, readsOnly{RunReads: &fakeRatings{}, PlayerReads: players}, "/v1/runs/7/players/ann")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET player = %d %s, want 200", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "list", `{"month": "2027-01", "through": "2026-12-31"}`)
+	wantJSON(t, rec.Body.Bytes(), "ratings.0.list", `{"rating": 2000, "rd": 31, "c_rating": 1907, "rank": 4}`)
+	wantJSON(t, rec.Body.Bytes(), "ratings.1.list", `null`)
+}

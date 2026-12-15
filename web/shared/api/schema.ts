@@ -6999,6 +6999,7 @@ export interface components {
         Player: {
             /** Format: int64 */
             run_id: number;
+            list: components["schemas"]["RatingList"];
             /** @description The player's name as stored, whatever case was asked for */
             name: string;
             country: string | null;
@@ -7034,7 +7035,20 @@ export interface components {
             /** @description The one-to-one pairs the engine rated from those games */
             pairs: number;
         };
+        /** @description A player's figures in the run's monthly list, the official ones. Null for a player first rated since it closed, and in a run that kept none */
+        PlayerListFigures: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** Format: double */
+            c_rating: number;
+            /** @description Their rank on the list among the players the default leaderboard shows; null when they are not one */
+            rank: number | null;
+        } | null;
+        /** @description A player's Live figures in one model and format (every game the run rated, this month's so far included), and those in the run's monthly list */
         PlayerRating: {
+            list: components["schemas"]["PlayerListFigures"];
             model: components["schemas"]["Model"];
             format: components["schemas"]["Format"];
             /** @description Active rank in this model and format (matching the default leaderboard with >= 30 opponents and played in the last 12 months); null when inactive or fewer than 30 opponents */

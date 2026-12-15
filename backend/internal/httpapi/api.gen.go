@@ -5995,6 +5995,9 @@ type Player struct {
 	HasVideos  bool                `json:"has_videos"`
 	LastPlayed *openapi_types.Date `json:"last_played"`
 
+	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+	List *RatingList `json:"list"`
+
 	// Name The player's name as stored, whatever case was asked for
 	Name string `json:"name"`
 
@@ -6049,6 +6052,16 @@ type PlayerHistory struct {
 	Name   string          `json:"name"`
 	RunId  int64           `json:"run_id"`
 	Series []HistorySeries `json:"series"`
+}
+
+// PlayerListFigures A player's figures in the run's monthly list, the official ones. Null for a player first rated since it closed, and in a run that kept none
+type PlayerListFigures struct {
+	CRating float64 `json:"c_rating"`
+
+	// Rank Their rank on the list among the players the default leaderboard shows; null when they are not one
+	Rank   *int    `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
 }
 
 // PlayerMatch defines model for PlayerMatch.
@@ -6126,12 +6139,15 @@ type PlayerPercentile struct {
 	Value float64 `json:"value"`
 }
 
-// PlayerRating defines model for PlayerRating.
+// PlayerRating A player's Live figures in one model and format (every game the run rated, this month's so far included), and those in the run's monthly list
 type PlayerRating struct {
 	CRating float64 `json:"c_rating"`
 
 	// Format Players per game. 0 is every format together
 	Format Format `json:"format"`
+
+	// List A player's figures in the run's monthly list, the official ones. Null for a player first rated since it closed, and in a run that kept none
+	List *PlayerListFigures `json:"list"`
 
 	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2

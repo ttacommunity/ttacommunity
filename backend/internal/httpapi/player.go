@@ -8,6 +8,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/leaderboardview"
 	"ttacommunity/backend/internal/ratingdelta"
 	"ttacommunity/backend/internal/round"
 	"ttacommunity/backend/internal/store"
@@ -80,10 +81,17 @@ func (s *server) GetPlayer(ctx context.Context, req GetPlayerRequestObject) (Get
 		body.Games = append(body.Games, FormatGames{Format: f, Games: p.Games[int(f)]})
 	}
 	for _, r := range p.Ratings {
-		body.Ratings = append(body.Ratings, PlayerRating{
+		rating := PlayerRating{
 			Model: Model(r.Model), Format: Format(r.Format), Rank: r.Rank, Rating: r.Rating, Rd: r.RD,
 			CRating: r.CRating, Opponents: r.Opponents, WinRate: r.WinRate,
-		})
+		}
+		if r.List != nil {
+			rating.List = &PlayerListFigures{Rating: r.List.Rating, Rd: r.List.RD, CRating: r.List.CRating, Rank: r.List.Rank}
+		}
+		body.Ratings = append(body.Ratings, rating)
+	}
+	if p.ListDay != nil {
+		body.List = &RatingList{Month: leaderboardview.ListMonth(*p.ListDay), Through: openapi_types.Date{Time: *p.ListDay}}
 	}
 	return GetPlayer200JSONResponse{Body: body, Headers: GetPlayer200ResponseHeaders{CacheControl: cacheRun}}, nil
 }

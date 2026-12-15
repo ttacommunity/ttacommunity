@@ -35,7 +35,7 @@ import {
   excludePlayer,
   includePlayer,
   type RankedRow,
-  type View, rankChange, rankNow, boardRows, listLine, ratingNote } from './leaderboard-view';
+  type View, rankChange, rankNow, boardRows, listLine, ratingNote, ratedInLists } from './leaderboard-view';
 
 function row(name: string, c_rating: number, opponents = 40, last_played: string | null = '2026-01-01', extra: Partial<LeaderboardRow> = {}): LeaderboardRow {
   return {
@@ -707,5 +707,16 @@ describe('the Live choice', () => {
   it('compares with the last update only under Live, where figures change daily', () => {
     expect(parseView(new URLSearchParams('delta=last_update'), {}).delta).toBe('none');
     expect(parseView(new URLSearchParams('delta=last_update&live=1'), {}).delta).toBe('last_update');
+  });
+});
+
+describe('ratedInLists', () => {
+  it.each([
+    ['games across months count in a run of lists', '2025-11-04', '2026-12-12', 'rated in the lists of December 2025 to January 2027'],
+    ['games within one month count in one list', '2026-12-02', '2026-12-28', 'rated in the January 2027 list'],
+    ['a game on the last day of a month counts in the next month\u2019s list', '2026-11-30', '2026-12-01', 'rated in the lists of December 2026 to January 2027'],
+    ['nothing without games', null, null, ''],
+  ])('%s', (_, first, last, want) => {
+    expect(ratedInLists(first, last)).toBe(want);
   });
 });

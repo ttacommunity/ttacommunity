@@ -385,3 +385,8 @@
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+
+/* Which monthly list the cards' figures are from, above them. */
+.profile-list-line {
+  margin: 0 0 0.5rem;
+}
