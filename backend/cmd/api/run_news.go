@@ -69,6 +69,8 @@ func withRunNews(ctx context.Context, boards runBoards, site string, n store.Not
 	case "ratings_run":
 		n.Run.Link = site + "/ratings/"
 		return n, true, nil
+	case "ratings_list":
+		return withListNews(ctx, boards, site, n)
 	case "ratings_top10":
 	default:
 		return n, true, nil
@@ -88,6 +90,25 @@ func withRunNews(ctx context.Context, boards runBoards, site string, n store.Not
 	change, changed := leaderboardview.TopTenChangeOf(before, after)
 	n.Top10 = change
 	return n, changed, nil
+}
+
+// withListNews returns n with its leaderboard link at site, the month its run's list is named for and the list's
+// top 10, and whether to post it: a run that kept no list has none.
+func withListNews(ctx context.Context, boards runBoards, site string, n store.Notification) (store.Notification, bool, error) {
+	listDay, err := boards.RunListDay(ctx, n.Run.ID)
+	if err != nil {
+		return n, false, fmt.Errorf("reading run %d's list: %w", n.Run.ID, err)
+	}
+	if listDay == nil {
+		return n, false, nil
+	}
+	top, err := topTenOf(ctx, boards, n.Run.ID)
+	if err != nil {
+		return n, false, err
+	}
+	n.Run.Link = site + "/ratings/"
+	n.List = store.ListNews{Month: leaderboardview.ListMonth(*listDay), Top: top}
+	return n, true, nil
 }
 
 // topTenOf is run's top 10 as the site's leaderboard first shows it.

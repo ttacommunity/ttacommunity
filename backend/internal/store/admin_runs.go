@@ -58,7 +58,7 @@ func (a *AdminStore) Runs(ctx context.Context) ([]AdminRun, error) {
 
 // Publish makes a complete run its ranking's current one, which also rolls back to an older run. A community run
 // published for the first time queues its news, compared with the run current before it: ratings_run, and
-// ratings_top10 when there was one. It returns ErrRunNotFound or ErrRunNotComplete.
+// ratings_top10 when there was one. A run whose monthly list is the month's first also queues ratings_list. It returns ErrRunNotFound or ErrRunNotComplete.
 func (a *AdminStore) Publish(ctx context.Context, run int64) error {
 	return a.publish(ctx, run, false)
 }
@@ -96,10 +96,16 @@ func (a *AdminStore) publish(ctx context.Context, run int64, quiet bool) error {
 		if err != nil {
 			return fmt.Errorf("publishing run %d: %w", run, err)
 		}
-		if _, err := tx.Exec(ctx, "SELECT note_rating_list($1, now())", run); err != nil {
+		var firstList bool
+		if err := tx.QueryRow(ctx, "SELECT note_rating_list($1, now())", run).Scan(&firstList); err != nil {
 			return fmt.Errorf("recording run %d's list: %w", run, err)
 		}
-		for _, kind := range publishNotices(tag.RowsAffected() > 0 && !quiet, community, before) {
+		kinds := publishNotices(tag.RowsAffected() > 0 && !quiet, community, before)
+		// A month's first list is news however quietly its run was published: once a month, for those who take it.
+		if firstList && community {
+			kinds = append(kinds, "ratings_list")
+		}
+		for _, kind := range kinds {
 			if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, published_run_id, before_run_id, created_at, next_at)
 				VALUES ($1, $2, $3, now(), now())`, kind, run, before); err != nil {
 				return fmt.Errorf("queueing run %d's news: %w", run, err)

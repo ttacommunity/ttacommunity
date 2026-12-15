@@ -34,6 +34,7 @@ export const EVENTS: { key: Event; label: string }[] = [
   { key: 'feed_failing', label: 'Feeds failing or reading again' },
   { key: 'ratings_run', label: 'New ratings published' },
   { key: 'ratings_top10', label: 'Top 10 changes in new ratings' },
+  { key: 'ratings_list', label: 'Each new monthly rating list, with its top 10' },
   { key: 'blitz_round', label: 'Blitz rounds published' },
   { key: 'blitz_finished', label: 'Blitz editions finished, with the podium' },
   { key: 'blitz_reminder', label: 'Blitz deadline reminders' },

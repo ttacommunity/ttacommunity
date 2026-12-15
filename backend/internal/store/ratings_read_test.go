@@ -5,6 +5,8 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -297,5 +299,9 @@ func TestPublishingARunRecordsItsListOnceAndACorrectionWhenItsFiguresDiffer(t *t
 	changed := listed(9, 1740)
 	if published, corrected := dates(changed); !published || !corrected {
 		t.Errorf("a later run with different list figures: published %v, corrected %v; want both", published, corrected)
+	}
+	news := rowsOf(t, pool, "SELECT published_run_id::text FROM notification_outbox WHERE kind = 'ratings_list'")
+	if !slices.Equal(news, []string{fmt.Sprint(first)}) {
+		t.Errorf("list news is queued for runs %v, want only the month's first, run %d, though published quietly", news, first)
 	}
 }

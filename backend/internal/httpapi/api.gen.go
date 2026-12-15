@@ -1143,6 +1143,7 @@ const (
 	NotificationEventBlitzThreads  NotificationEvent = "blitz_threads"
 	NotificationEventFeedFailing   NotificationEvent = "feed_failing"
 	NotificationEventLinkRequest   NotificationEvent = "link_request"
+	NotificationEventRatingsList   NotificationEvent = "ratings_list"
 	NotificationEventRatingsRun    NotificationEvent = "ratings_run"
 	NotificationEventRatingsTop10  NotificationEvent = "ratings_top10"
 	NotificationEventSignUp        NotificationEvent = "sign_up"
@@ -1168,6 +1169,8 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventFeedFailing:
 		return true
 	case NotificationEventLinkRequest:
+		return true
+	case NotificationEventRatingsList:
 		return true
 	case NotificationEventRatingsRun:
 		return true

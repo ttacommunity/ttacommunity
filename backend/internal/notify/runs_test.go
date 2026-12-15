@@ -43,3 +43,13 @@ func TestTopTenChangesNameWhoMoved(t *testing.T) {
 		t.Errorf("description = %q, want no number one line when it is the same", d)
 	}
 }
+
+func TestANewRatingListNamesItsMonthAndTopTen(t *testing.T) {
+	n := store.Notification{Kind: "ratings_list", Run: store.RunNotice{ID: 7, Link: leaderboard},
+		List: store.ListNews{Month: "2027-01", Top: []string{"Player_One", "Player*Two"}}}
+	e := notify.Payload(n, store.NotificationEndpoint{}, admin).Embeds[0]
+	want := "1. Player\\_One\n2. Player\\*Two"
+	if e.Title != "The January 2027 rating list is out" || e.URL != leaderboard || e.Description != want {
+		t.Errorf("embed = %q %q %q, want the January 2027 list linking the leaderboard, %q", e.Title, e.URL, e.Description, want)
+	}
+}

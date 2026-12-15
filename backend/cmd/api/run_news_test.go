@@ -11,8 +11,9 @@ import (
 
 // stubBoards holds each run's board, by run, all active with enough opponents, best first.
 type stubBoards struct {
-	boards map[int64][]string
-	reads  int
+	boards  map[int64][]string
+	reads   int
+	listDay *time.Time
 }
 
 func (s *stubBoards) Leaderboard(_ context.Context, run int64, model string, format int) ([]store.LeaderboardRow, error) {
@@ -29,7 +30,7 @@ func (s *stubBoards) Leaderboard(_ context.Context, run int64, model string, for
 	return rows, nil
 }
 
-func (s *stubBoards) RunListDay(context.Context, int64) (*time.Time, error) { return nil, nil }
+func (s *stubBoards) RunListDay(context.Context, int64) (*time.Time, error) { return s.listDay, nil }
 
 func (s *stubBoards) RunLastGame(context.Context, int64) (*time.Time, error) {
 	last := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
@@ -85,5 +86,23 @@ func TestRunNewsIsWorkedOutOncePerNotification(t *testing.T) {
 	}
 	if boards.reads != 2 {
 		t.Errorf("boards read = %d, want 2: each run's once for every endpoint", boards.reads)
+	}
+}
+
+func TestNewsOfARatingListNamesItsMonthAndTopTen(t *testing.T) {
+	closed := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	n := store.Notification{Kind: "ratings_list", Run: store.RunNotice{ID: 7}}
+
+	got, post, err := withRunNews(context.Background(), &stubBoards{boards: map[int64][]string{7: {"Ann", "Bob"}}, listDay: &closed}, "https://site.example", n)
+	if err != nil || !post {
+		t.Fatalf("withRunNews = post %v, %v; want it posted", post, err)
+	}
+	if got.List.Month != "2027-01" || !slices.Equal(got.List.Top, []string{"Ann", "Bob"}) || got.Run.Link != "https://site.example/ratings/" {
+		t.Errorf("list news = %+v linking %q, want January 2027 with Ann and Bob, linking the leaderboard", got.List, got.Run.Link)
+	}
+
+	_, post, err = withRunNews(context.Background(), &stubBoards{boards: map[int64][]string{7: {"Ann"}}}, "https://site.example", n)
+	if err != nil || post {
+		t.Errorf("news of a run that kept no list = post %v, %v; want it not posted", post, err)
 	}
 }
