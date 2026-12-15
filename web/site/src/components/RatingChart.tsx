@@ -192,6 +192,7 @@ export default function RatingChart({
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        layout: { padding: { right: 8 } },
         interaction: { mode: 'nearest', intersect: false },
         plugins: {
           legend: {
@@ -353,6 +354,8 @@ export default function RatingChart({
       pointRadius: (ctx: { raw?: unknown }) => (isLivePoint((ctx.raw as { date?: string } | undefined)?.date, liveAfter) ? 5 : 2),
       pointStyle: (ctx: { raw?: unknown }) => (isLivePoint((ctx.raw as { date?: string } | undefined)?.date, liveAfter) ? 'rectRot' : 'circle'),
       pointHoverRadius: 5,
+      // Room past the plot's edge, so the last point's Live mark is drawn whole.
+      clip: 8,
       tension: 0.1,
       spanGaps: true,
       hidden: hiddenLabels.current.has(line.label),
