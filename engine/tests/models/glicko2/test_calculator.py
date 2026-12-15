@@ -4,7 +4,7 @@ from tta_ratings_engine.models.glicko2.calculator import (
     PlayerThresholds,
     compute_player_thresholds,
     get_tier_mean,
-    window_starts,
+    list_boards,
 )
 
 
@@ -30,30 +30,26 @@ def test_thresholds_follow_the_games_seen_so_far():
     }
 
 
-PERIODS = [
-    "2025-10-31",
-    "2026-07-31",
-    "2026-08-30",
-    "2026-09-30",
-    "2026-10-31",
-    "2026-11-03",
-]
+MONTHS = ["2025-10", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]
 
 
 @pytest.mark.parametrize(
-    ("name", "periods", "last_game", "want"),
+    ("name", "months", "as_of", "want"),
     [
-        ("each window takes the last period before it", PERIODS, "2026-11-03",
-         {"month": 3, "quarter": 1, "year": 0}),
-        ("a period on the window's day counts", PERIODS, "2026-11-30", {"month": 4, "quarter": 2, "year": 0}),
-        ("a window before every period has none", PERIODS[3:], "2026-11-03", {"month": 0}),
-        ("no periods, no windows", [], "2026-11-03", {}),
+        ("the list is the last closed month, the others 1, 3 and 12 months before it", MONTHS, "2026-12-15",
+         {"list": 5, "month": 4, "quarter": 2, "year": 0}),
+        ("the month the run is in is still open", MONTHS, "2026-11-03",
+         {"list": 4, "month": 3, "quarter": 1, "year": 0}),
+        ("a month without games takes the last one before it", MONTHS, "2026-07-10",
+         {"list": 0, "month": 0, "quarter": 0}),
+        ("a board before every month has none", MONTHS[3:], "2026-09-20", {}),
+        ("no months, no boards", [], "2026-11-03", {}),
     ],
 )  # fmt: skip
-def test_a_window_starts_at_the_last_period_on_or_before_its_days_before_the_last_game(
-    name, periods, last_game, want
+def test_the_list_is_the_board_at_the_close_of_the_month_before_the_run(
+    name, months, as_of, want
 ):
-    assert window_starts(periods, last_game) == want, name
+    assert list_boards(months, as_of) == want, name
 
 
 def test_tier_regression_rules():
@@ -339,23 +335,23 @@ def boards(windows):
 def test_a_window_board_holds_every_player_rated_by_its_start(engine):
     _, _, windows = rate_pairs(season(idle=True), "2024-03-25", engine=engine)
 
-    month = boards(windows)["month"]
-    assert {player for player, *_ in month} == {"Alice", "Bob", "Carol", "Abe"}
-    assert {day for _, day, *_ in month} == {"2024-02-19"}
+    the_list = boards(windows)["list"]
+    assert {player for player, *_ in the_list} == {"Alice", "Bob", "Carol", "Abe"}
+    assert {day for _, day, *_ in the_list} == {"2024-02-19"}
 
 
 def test_a_window_board_is_ranked_by_conservative_rating():
     _, _, windows = rate_pairs(season(idle=True), "2024-03-25")
 
-    month = boards(windows)["month"]
-    assert [rank for _, _, rank, *_ in month] == [1, 2, 3, 4]
-    assert [c for *_, c in month] == sorted((c for *_, c in month), reverse=True)
+    the_list = boards(windows)["list"]
+    assert [rank for _, _, rank, *_ in the_list] == [1, 2, 3, 4]
+    assert [c for *_, c in the_list] == sorted((c for *_, c in the_list), reverse=True)
 
 
 def test_a_window_board_has_an_idle_players_rd_grown():
     _, history, windows = rate_pairs(season(idle=True), "2024-03-25")
 
-    [(_, _, _, rating, rd, _)] = [row for row in boards(windows)["month"] if row[0] == "Abe"]  # fmt: skip
+    [(_, _, _, rating, rd, _)] = [row for row in boards(windows)["list"] if row[0] == "Abe"]  # fmt: skip
     [(january_rating, january_rd)] = [(r, d) for _, _, player, _, r, d, _ in history if player == "Abe"]  # fmt: skip
     assert rating == january_rating
     assert rd > january_rd, (
@@ -366,11 +362,12 @@ def test_a_window_board_has_an_idle_players_rd_grown():
 def test_a_window_with_no_period_before_it_has_no_board():
     _, _, windows = rate_pairs(season(idle=True), "2024-03-25")
 
-    assert set(boards(windows)) == {"month"}
+    assert set(boards(windows)) == {"list", "month"}
 
 
 def test_a_models_ratings_are_stored_ranked_with_each_players_record(rated):
     conn, run_id = rated.conn, rated.run_id
+    conn.execute("UPDATE rating_runs SET started_at = '2024-04-02T00:10Z' WHERE run_id = %s", (run_id,))  # fmt: skip
 
     compute_glicko2_ratings(conn=conn, run_id=run_id)
 
@@ -392,4 +389,4 @@ def test_a_models_ratings_are_stored_ranked_with_each_players_record(rated):
         "(SELECT count(DISTINCT delta_window) FROM rating_windows WHERE run_id = %(r)s) AS windows",
         {"r": run_id},
     ).fetchone()
-    assert (stored["history"], stored["windows"]) == (10, 1)
+    assert (stored["history"], stored["windows"]) == (10, 2)

@@ -44,7 +44,8 @@ metadata:
   name: sync
   namespace: ttacommunity
 spec:
-  schedule: "0 0 * * *"
+  # After midnight UTC, when a month closes: the run on the 1st makes the new monthly list.
+  schedule: "0 1 * * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3

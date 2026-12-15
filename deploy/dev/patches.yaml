@@ -172,7 +172,7 @@ metadata:
   name: sync
   namespace: ttacommunity
 spec:
-  schedule: "0 22 * * *"
+  schedule: "10 0 * * *"
   jobTemplate:
     spec:
       template:
