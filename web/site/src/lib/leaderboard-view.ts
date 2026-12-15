@@ -128,11 +128,21 @@ function nextMonth(month: string): string {
   return d.toISOString().slice(0, 7);
 }
 
-/** listLine names what the table is ranked by, above it: the run's list and its last day, or Live and the list it becomes; nothing for a run that kept no list. */
-export function listLine(list: RatingList, live: boolean): string {
+/** shortDay is the day an instant falls on in a zone, as "1 Dec". */
+function shortDay(at: string, zone: string): string {
+  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: zone });
+}
+
+/**
+ * listLine names what the table is ranked by, above it: the run's list, its last day, and when it was published and
+ * last corrected, as days in the reader's zone; or Live and the list it becomes; nothing for a run that kept no list.
+ */
+export function listLine(list: RatingList, live: boolean, zone = 'UTC'): string {
   if (list === null) return '';
   if (live) return `Live · unofficial until the ${monthName(nextMonth(list.month))} list`;
-  return `${monthName(list.month)} list · games to ${dayName(list.through)}`;
+  const published = list.published_at === null ? '' : ` · published ${shortDay(list.published_at, zone)}`;
+  const corrected = list.corrected_at === null ? '' : ` · corrected ${shortDay(list.corrected_at, zone)}`;
+  return `${monthName(list.month)} list · games to ${dayName(list.through)}${published}${corrected}`;
 }
 
 /**

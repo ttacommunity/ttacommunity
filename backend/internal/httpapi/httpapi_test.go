@@ -36,10 +36,10 @@ type fakeRatings struct {
 	boardErr error
 	pingErr  error
 
-	hist    []store.HistoryRow
-	histAt  time.Time
-	histErr error
-	listDay *time.Time
+	hist                                  []store.HistoryRow
+	histAt                                time.Time
+	histErr                               error
+	listDay, listPublished, listCorrected *time.Time
 
 	calls      int
 	gotRun     int64
@@ -77,6 +77,10 @@ func (f *fakeRatings) RunLastGame(context.Context, int64) (*time.Time, error) {
 
 func (f *fakeRatings) RunListDay(context.Context, int64) (*time.Time, error) {
 	return f.listDay, nil
+}
+
+func (f *fakeRatings) ListDates(context.Context, int64) (*time.Time, *time.Time, error) {
+	return f.listPublished, f.listCorrected, nil
 }
 
 func (f *fakeRatings) CurrentRun(_ context.Context, ranking ...string) (store.PublishedRun, error) {

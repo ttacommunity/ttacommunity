@@ -681,7 +681,7 @@ describe('hasProfileOptions', () => {
 
 describe('shownRating', () => {
   const live = { model: 'glicko2_daneo', format: 0, rank: 3, rating: 1810, rd: 50, c_rating: 1660, opponents: 40, win_rate: 55 } as const;
-  const DECEMBER = { month: '2026-12', through: '2026-11-30' };
+  const DECEMBER = { month: '2026-12', through: '2026-11-30', published_at: null, corrected_at: null };
 
   it('shows the list\u2019s figures and rank, with the Live ones beside them when the rating has moved', () => {
     const got = shownRating({ ...live, list: { rating: 1800, rd: 52, c_rating: 1644, rank: 5 } }, DECEMBER);

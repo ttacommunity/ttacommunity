@@ -6896,6 +6896,16 @@ export interface components {
             /** @description The month the list is in force and named for, as YYYY-MM */
             month: string;
             /**
+             * Format: date-time
+             * @description When the month's list was first published; null where that was not recorded
+             */
+            published_at: string | null;
+            /**
+             * Format: date-time
+             * @description When a later run last changed the list's figures; null for a list never corrected
+             */
+            corrected_at: string | null;
+            /**
              * Format: date
              * @description The last day whose games the list holds, in UTC
              */

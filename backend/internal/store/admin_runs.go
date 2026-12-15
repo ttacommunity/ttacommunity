@@ -96,6 +96,9 @@ func (a *AdminStore) publish(ctx context.Context, run int64, quiet bool) error {
 		if err != nil {
 			return fmt.Errorf("publishing run %d: %w", run, err)
 		}
+		if _, err := tx.Exec(ctx, "SELECT note_rating_list($1, now())", run); err != nil {
+			return fmt.Errorf("recording run %d's list: %w", run, err)
+		}
 		for _, kind := range publishNotices(tag.RowsAffected() > 0 && !quiet, community, before) {
 			if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, published_run_id, before_run_id, created_at, next_at)
 				VALUES ($1, $2, $3, now(), now())`, kind, run, before); err != nil {

@@ -58,8 +58,9 @@ func TestLeaderboardCSVShowsWhatTheSitesTableFirstShows(t *testing.T) {
 
 func TestLeaderboardGivesTheRunsListAndEachPlayersFiguresInIt(t *testing.T) {
 	closed := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	published := time.Date(2027, 1, 1, 1, 20, 0, 0, time.UTC)
 	ratings := &fakeRatings{
-		listDay: &closed,
+		listDay: &closed, listPublished: &published,
 		board: []store.LeaderboardRow{
 			{Name: "ann", Rating: 2010, RD: 30, CRating: 1920, List: &store.ListFigures{Rating: 2000, RD: 31, CRating: 1907, Rank: 4}},
 			{Name: "new", Rating: 1500, RD: 300, CRating: 600},
@@ -71,7 +72,7 @@ func TestLeaderboardGivesTheRunsListAndEachPlayersFiguresInIt(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET leaderboard = %d %s, want 200", rec.Code, rec.Body)
 	}
-	wantJSON(t, rec.Body.Bytes(), "list", `{"month": "2027-01", "through": "2026-12-31"}`)
+	wantJSON(t, rec.Body.Bytes(), "list", `{"month": "2027-01", "through": "2026-12-31", "published_at": "2027-01-01T01:20:00Z", "corrected_at": null}`)
 	wantJSON(t, rec.Body.Bytes(), "players.0.list", `{"rating": 2000, "rd": 31, "c_rating": 1907, "rank": 4}`)
 	wantJSON(t, rec.Body.Bytes(), "players.0.rating", `2010`)
 	wantJSON(t, rec.Body.Bytes(), "players.1.list", `null`)

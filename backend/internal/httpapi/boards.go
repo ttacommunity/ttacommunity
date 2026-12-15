@@ -56,7 +56,14 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 
 	var list *RatingList
 	if listDay != nil {
-		list = &RatingList{Month: leaderboardview.ListMonth(*listDay), Through: openapi_types.Date{Time: *listDay}}
+		published, corrected, err := s.ratings.ListDates(ctx, req.Run)
+		if err != nil {
+			return nil, err
+		}
+		list = &RatingList{
+			Month: leaderboardview.ListMonth(*listDay), Through: openapi_types.Date{Time: *listDay},
+			PublishedAt: published, CorrectedAt: corrected,
+		}
 	}
 	players := make([]LeaderboardRow, 0, len(rows))
 	for _, p := range rows {

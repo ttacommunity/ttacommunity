@@ -6571,8 +6571,14 @@ type RatingBin struct {
 
 // RatingList The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
 type RatingList struct {
+	// CorrectedAt When a later run last changed the list's figures; null for a list never corrected
+	CorrectedAt *time.Time `json:"corrected_at"`
+
 	// Month The month the list is in force and named for, as YYYY-MM
 	Month string `json:"month"`
+
+	// PublishedAt When the month's list was first published; null where that was not recorded
+	PublishedAt *time.Time `json:"published_at"`
 
 	// Through The last day whose games the list holds, in UTC
 	Through openapi_types.Date `json:"through"`

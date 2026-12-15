@@ -259,3 +259,43 @@ func TestLeaderboardCarriesEachPlayersListFigures(t *testing.T) {
 		t.Errorf("RunListDay of a run that kept no list = %v, %v; want nil", day, err)
 	}
 }
+
+func TestPublishingARunRecordsItsListOnceAndACorrectionWhenItsFiguresDiffer(t *testing.T) {
+	pool := alone(t) // rating_lists has one row a ranking and month, which other tests' runs of this month would share
+	ctx := context.Background()
+	addPlayers(t, pool, "Ann")
+	admin := NewAdminStore(pool)
+	r := NewRatingsReader(pool)
+	listed := func(day int, cRating float64) int64 {
+		t.Helper()
+		run := addRun(t, pool, "complete", time.Time{})
+		startedAt(t, pool, run, time.Date(2026, 12, day, 1, 0, 0, 0, time.UTC))
+		addRating(t, pool, run, "glicko2_daneo", 0, "Ann", ptr(1), 1800)
+		addWindow(t, pool, run, "glicko2_daneo", 0, "list", "Ann", "2026-11-28", 1, cRating)
+		if err := admin.PublishQuietly(ctx, run); err != nil {
+			t.Fatalf("publishing run %d: %v", run, err)
+		}
+		return run
+	}
+	dates := func(run int64) (bool, bool) {
+		t.Helper()
+		published, corrected, err := r.ListDates(ctx, run)
+		if err != nil {
+			t.Fatalf("ListDates(%d): %v", run, err)
+		}
+		return published != nil, corrected != nil
+	}
+
+	first := listed(1, 1750)
+	if published, corrected := dates(first); !published || corrected {
+		t.Errorf("the month's first list: published %v, corrected %v; want published only", published, corrected)
+	}
+	same := listed(2, 1750)
+	if _, corrected := dates(same); corrected {
+		t.Errorf("a later run with the same list figures is recorded as a correction")
+	}
+	changed := listed(9, 1740)
+	if published, corrected := dates(changed); !published || !corrected {
+		t.Errorf("a later run with different list figures: published %v, corrected %v; want both", published, corrected)
+	}
+}

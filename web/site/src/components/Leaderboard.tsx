@@ -58,6 +58,7 @@ import {
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
 import { ColumnNote, useTip } from '@ttac/shared/Tip';
+import { viewerZone } from '@ttac/shared/time';
 import { remember } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
 import './Leaderboard.css';
@@ -192,7 +193,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
           {state.kind === 'ready' && (
             <p className="leaderboard-count">
-              {listLine(list, view.live) !== '' && <span className="leaderboard-list">{listLine(list, view.live)}</span>}
+              {listLine(list, view.live) !== '' && <span className="leaderboard-list">{listLine(list, view.live, viewerZone())}</span>}
               Players: <strong>{count(found.rows.length)}</strong>{' '}
               <span className={`leaderboard-status status-${view.status}`}>
                 {view.status === 'active' ? '(Active Only)' : view.status === 'inactive' ? '(Inactive Only)' : '(All Recorded)'}

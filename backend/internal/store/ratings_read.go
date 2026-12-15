@@ -216,6 +216,27 @@ func (r *RatingsReader) RunListDay(ctx context.Context, run int64) (*time.Time, 
 	return &day, nil
 }
 
+// ListDates returns when the monthly list a published run holds was first published and last corrected: nil
+// for a list never recorded (a run that kept none), and for one never corrected.
+func (r *RatingsReader) ListDates(ctx context.Context, run int64) (published, corrected *time.Time, err error) {
+	if err := r.requirePublished(ctx, run); err != nil {
+		return nil, nil, err
+	}
+	err = r.pool.QueryRow(ctx, `
+		SELECT l.published_at, l.corrected_at
+		FROM rating_runs r
+		JOIN rating_lists l ON l.ranking_id = r.ranking_id
+			AND l.month = date_trunc('month', r.started_at AT TIME ZONE 'UTC')::date
+		WHERE r.run_id = $1`, run).Scan(&published, &corrected)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading run %d's list dates: %w", run, err)
+	}
+	return published, corrected, nil
+}
+
 // Leaderboard returns a published run's ratings for one model and format in
 // rank order, unranked players last, each with their figures in the run's list, the
 // player's country now and the run's title and career peak. An unknown run is ErrRunNotFound.

@@ -11381,12 +11381,22 @@ components:
         closed. Null for a run made before lists were kept, whose Live figures are its only ones
       type: object
       nullable: true
-      required: [month, through]
+      required: [month, through, published_at, corrected_at]
       properties:
         month:
           description: The month the list is in force and named for, as YYYY-MM
           type: string
           pattern: "^[0-9]{4}-[0-9]{2}$"
+        published_at:
+          description: When the month's list was first published; null where that was not recorded
+          type: string
+          format: date-time
+          nullable: true
+        corrected_at:
+          description: When a later run last changed the list's figures; null for a list never corrected
+          type: string
+          format: date-time
+          nullable: true
         through:
           description: The last day whose games the list holds, in UTC
           type: string
