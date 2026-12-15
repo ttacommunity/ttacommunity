@@ -353,9 +353,9 @@ func runEmbed(n store.Notification, look store.EmbedLook) Embed {
 // listEmbed is a month's rating list as a card in look's colour, linking the leaderboard: the month it is named
 // for and its top 10, one a line.
 func listEmbed(n store.Notification, look store.EmbedLook) Embed {
-	title := "The new rating list is out"
+	title := "The new ratings are out"
 	if month, err := time.Parse("2006-01", n.List.Month); err == nil {
-		title = "The " + month.Format("January 2006") + " rating list is out"
+		title = "The " + month.Format("January 2006") + " ratings are out"
 	}
 	lines := make([]string, len(n.List.Top))
 	for i, name := range n.List.Top {

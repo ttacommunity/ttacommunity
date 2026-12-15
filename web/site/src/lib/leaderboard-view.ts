@@ -139,10 +139,10 @@ function shortDay(at: string, zone: string): string {
  */
 export function listLine(list: RatingList, live: boolean, zone = 'UTC'): string {
   if (list === null) return '';
-  if (live) return `Live · unofficial until the ${monthName(nextMonth(list.month))} list`;
+  if (live) return `Live · unofficial until the ${monthName(nextMonth(list.month))} ratings`;
   const published = list.published_at === null ? '' : ` · published ${shortDay(list.published_at, zone)}`;
   const corrected = list.corrected_at === null ? '' : ` · corrected ${shortDay(list.corrected_at, zone)}`;
-  return `${monthName(list.month)} list · games to ${dayName(list.through)}${published}${corrected}`;
+  return `${monthName(list.month)} ratings · games to ${dayName(list.through)}${published}${corrected}`;
 }
 
 /**
@@ -153,13 +153,13 @@ export function ratedInLists(first: string | null, last: string | null): string 
   if (first === null || last === null) return '';
   const from = nextMonth(first.slice(0, 7));
   const to = nextMonth(last.slice(0, 7));
-  return from === to ? `rated in the ${monthName(from)} list` : `rated in the lists of ${monthName(from)} to ${monthName(to)}`;
+  return from === to ? `count in the ${monthName(from)} ratings` : `count in the ratings of ${monthName(from)} to ${monthName(to)}`;
 }
 
 /** ratingNote is a rating column's note, saying on the list what the figure and the bracketed Live one beside it are. */
 export function ratingNote(note: string, list: RatingList, live: boolean): string {
   if (list === null || live) return note;
-  return `${note} Official: the ${monthName(list.month)} list, games to ${dayName(list.through)}. In brackets, Live: with this month\u2019s games so far, official in the ${monthName(nextMonth(list.month))} list.`;
+  return `${note} Official: the ${monthName(list.month)} ratings, games to ${dayName(list.through)}. In brackets, Live: with this month\u2019s games so far, official in the ${monthName(nextMonth(list.month))} ratings.`;
 }
 
 function oneOf<T>(values: readonly T[], value: unknown): T | undefined {
@@ -494,7 +494,7 @@ export function chosenFilters(view: View): ChosenFilter[] {
   for (const name of new Set(negative)) {
     add(`out:${name}`, `Excluded: "${name}"`, `Remove exclusion for ${name}`, { ...view, search: includePlayer(view.search, name) }, true);
   }
-  if (view.live) add('live', 'Ranked by: Live (unofficial)', 'Rank by the monthly list', { ...view, live: false });
+  if (view.live) add('live', 'Ranked by: Live (unofficial)', 'Rank by the monthly ratings', { ...view, live: false });
   if (view.title !== null) add('title', `Title: ${view.title}`, 'Clear title filter', { ...view, title: null });
   if (view.status !== DEFAULT_VIEW.status) {
     add('status', `Status: ${view.status === 'all' ? 'All' : 'Inactive'}`, 'Clear status filter', { ...view, status: DEFAULT_VIEW.status });

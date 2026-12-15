@@ -660,9 +660,9 @@ describe('boardRows', () => {
 
 describe('listLine', () => {
   it.each([
-    ['the list by its month and last day', DECEMBER, false, 'December 2026 list · games to 30 Nov 2026'],
-    ['Live as unofficial, and the list it becomes', DECEMBER, true, 'Live · unofficial until the January 2027 list'],
-    ['a year end', { month: '2027-01', through: '2026-12-31', published_at: null, corrected_at: null }, false, 'January 2027 list · games to 31 Dec 2026'],
+    ['the list by its month and last day', DECEMBER, false, 'December 2026 ratings · games to 30 Nov 2026'],
+    ['Live as unofficial, and the list it becomes', DECEMBER, true, 'Live · unofficial until the January 2027 ratings'],
+    ['a year end', { month: '2027-01', through: '2026-12-31', published_at: null, corrected_at: null }, false, 'January 2027 ratings · games to 31 Dec 2026'],
     ['nothing for a run with no list', null, false, ''],
   ])('names %s', (_, list, live, want) => {
     expect(listLine(list, live)).toBe(want);
@@ -673,11 +673,11 @@ describe('listLine with its dates', () => {
   const dated = { ...DECEMBER, published_at: '2026-12-01T01:20:00Z', corrected_at: '2026-12-09T01:15:00Z' };
 
   it('says when the list was published and last corrected', () => {
-    expect(listLine(dated, false)).toBe('December 2026 list · games to 30 Nov 2026 · published 1 Dec · corrected 9 Dec');
+    expect(listLine(dated, false)).toBe('December 2026 ratings · games to 30 Nov 2026 · published 1 Dec · corrected 9 Dec');
   });
 
   it('leaves out a correction that never happened', () => {
-    expect(listLine({ ...dated, corrected_at: null }, false)).toBe('December 2026 list · games to 30 Nov 2026 · published 1 Dec');
+    expect(listLine({ ...dated, corrected_at: null }, false)).toBe('December 2026 ratings · games to 30 Nov 2026 · published 1 Dec');
   });
 
   it('gives the days in the reader\u2019s zone', () => {
@@ -688,7 +688,7 @@ describe('listLine with its dates', () => {
 describe('ratingNote', () => {
   it('adds what the bracketed Live figure is to a column on the list', () => {
     expect(ratingNote('What it is.', DECEMBER, false)).toBe(
-      'What it is. Official: the December 2026 list, games to 30 Nov 2026. In brackets, Live: with this month\u2019s games so far, official in the January 2027 list.',
+      'What it is. Official: the December 2026 ratings, games to 30 Nov 2026. In brackets, Live: with this month\u2019s games so far, official in the January 2027 ratings.',
     );
   });
 
@@ -728,9 +728,9 @@ describe('the Live choice', () => {
 
 describe('ratedInLists', () => {
   it.each([
-    ['games across months count in a run of lists', '2025-11-04', '2026-12-12', 'rated in the lists of December 2025 to January 2027'],
-    ['games within one month count in one list', '2026-12-02', '2026-12-28', 'rated in the January 2027 list'],
-    ['a game on the last day of a month counts in the next month\u2019s list', '2026-11-30', '2026-12-01', 'rated in the lists of December 2026 to January 2027'],
+    ['games across months count in a run of lists', '2025-11-04', '2026-12-12', 'count in the ratings of December 2025 to January 2027'],
+    ['games within one month count in one list', '2026-12-02', '2026-12-28', 'count in the January 2027 ratings'],
+    ['a game on the last day of a month counts in the next month\u2019s list', '2026-11-30', '2026-12-01', 'count in the ratings of December 2026 to January 2027'],
     ['nothing without games', null, null, ''],
   ])('%s', (_, first, last, want) => {
     expect(ratedInLists(first, last)).toBe(want);

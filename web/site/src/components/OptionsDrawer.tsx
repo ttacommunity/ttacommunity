@@ -153,8 +153,8 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
             value={view.live ? 'live' : 'list'}
             onChange={(e) => go(at({ live: e.target.value === 'live', delta: view.delta === 'last_update' ? 'none' : view.delta }))}
           >
-            <option value="list">Monthly List (Official)</option>
-            <option value="live">Live (Unofficial)</option>
+            <option value="list">Monthly (official)</option>
+            <option value="live">Live (unofficial)</option>
           </select>
         </OptionsSection>
       )}

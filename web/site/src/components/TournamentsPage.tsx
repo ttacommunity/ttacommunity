@@ -402,7 +402,7 @@ function Stages({ seasons, seasonWord, stageWord, rated }: { seasons: CatalogueS
       <p className="records-intro">
         {seasonName(s.label, seasonWord)}: {seasonDates(s)} · {counted(s.games, 'game')} · {counted(s.players, 'player')}
         {s.organiser !== null && ` · organised by ${s.organiser}`}
-        {rated && ratedInLists(s.first_game, s.last_game) !== '' && ` · ${ratedInLists(s.first_game, s.last_game)}`}
+        {rated && ratedInLists(s.first_game, s.last_game) !== '' && ` · games ${ratedInLists(s.first_game, s.last_game)}`}
       </p>
       {s.note !== null && <Note>{s.note}</Note>}
       <ScrollTable label="Results">

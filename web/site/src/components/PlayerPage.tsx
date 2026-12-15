@@ -299,7 +299,7 @@ function LiveNow({ value }: { value: string }) {
 /** RankBadge shows a format card's rank on the monthly list, or Unranked with why. */
 function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
   const why = rating?.unlisted
-    ? 'First rated this month: ranked from the next monthly list'
+    ? 'First rated this month: ranked from next month\u2019s ratings'
     : rating && rating.opponents < 30
       ? 'Unranked: fewer than 30 opponents'
       : 'Unranked: inactive in the last 12 months';
