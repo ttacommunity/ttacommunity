@@ -3,6 +3,7 @@ import type { components } from '@ttac/shared/api';
 
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type AdminPulseReport = components['schemas']['AdminPulseReport'];
+export type AdminPulseTeam = components['schemas']['AdminPulseTeam'];
 export type AdminPulseSeasonCreate = components['schemas']['AdminPulseSeasonCreate'];
 
 export type SeasonStatus = 'active' | 'scheduled' | 'ended';

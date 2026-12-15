@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -75,23 +76,36 @@ func (f *fakeSignIns) MyPulsePreferences(_ context.Context, _ []byte, _ time.Tim
 	return f.pulsePrefs, nil
 }
 
-func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback []string, partner string, autoRequeue, notifyDiscord bool, now time.Time) error {
+func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue, notifyDiscord bool, now time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
 	t := now.UTC()
 	f.pulsePrefs.Modes = append([]string(nil), modes...)
 	f.pulsePrefs.FallbackModes = append([]string(nil), fallback...)
+	f.pulsePrefs.PartnerNames = append([]string(nil), partners...)
 	f.pulsePrefs.AutoRequeue = autoRequeue
 	f.pulsePrefs.NotifyDiscord = notifyDiscord
-	if partner != "" {
-		p := partner
+	if len(partners) > 0 {
+		p := partners[0]
 		f.pulsePrefs.PartnerName = &p
 	} else {
 		f.pulsePrefs.PartnerName = nil
 	}
 	f.pulsePrefs.UpdatedAt = &t
 	return nil
+}
+
+func (f *fakeSignIns) MyPulseTeams(_ context.Context, _ []byte, _ time.Time) ([]store.MyPulseTeam, error) {
+	return nil, f.pulseErr
+}
+
+func (f *fakeSignIns) ProposePulseTeamName(_ context.Context, _ []byte, _, _ string, _ time.Time) error {
+	return f.pulseErr
+}
+
+func (f *fakeSignIns) RespondPulseTeamName(_ context.Context, _ []byte, _ string, _ bool, _ time.Time) error {
+	return f.pulseErr
 }
 
 func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.Time) error {
@@ -150,6 +164,14 @@ func (f *fakeAdmins) ResolvePulsePactReport(_ context.Context, _ int64, _, _ str
 	return f.pulseResolveErr
 }
 
+func (f *fakeAdmins) ListAdminPulseTeams(_ context.Context) ([]store.AdminPulseTeam, error) {
+	return nil, nil
+}
+
+func (f *fakeAdmins) ResetAdminPulseTeamName(_ context.Context, a, b string, lock bool, now time.Time, _ *rand.Rand) (store.AdminPulseTeam, error) {
+	return store.AdminPulseTeam{PlayerA: a, PlayerB: b, TeamName: "Golden Bronze Knights", RenameLocked: lock, UpdatedAt: now}, nil
+}
+
 func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (store.PulseMyQueue, error) {
 	if f.pulseErr != nil {
 		return store.PulseMyQueue{}, f.pulseErr
@@ -157,16 +179,17 @@ func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (st
 	return f.pulseQueue, nil
 }
 
-func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback []string, partner string, autoRequeue bool, _ time.Time) error {
+func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue bool, _ time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
 	f.pulseQueue.Queued = true
 	f.pulseQueue.Modes = append([]string(nil), modes...)
 	f.pulseQueue.FallbackModes = append([]string(nil), fallback...)
+	f.pulseQueue.PartnerNames = append([]string(nil), partners...)
 	f.pulseQueue.AutoRequeue = autoRequeue
-	if partner != "" {
-		p := partner
+	if len(partners) > 0 {
+		p := partners[0]
 		f.pulseQueue.PartnerName = &p
 	} else {
 		f.pulseQueue.PartnerName = nil

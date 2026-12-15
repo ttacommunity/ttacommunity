@@ -63,6 +63,7 @@ type PulseMyQueue struct {
 	Modes         []string
 	FallbackModes []string
 	PartnerName   *string
+	PartnerNames  []string
 	PartnerMutual bool
 	ReadyAt       *time.Time
 	AutoRequeue   bool
@@ -103,11 +104,11 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	var cgeLogin *string
 	var out PulseMyQueue
 	err := s.pool.QueryRow(ctx, `
-		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_mutual, ready_at, auto_requeue
+		SELECT refusal, cge_login, slot_starts_at, queued, modes, fallback_modes, partner_name, partner_names, partner_mutual, ready_at, auto_requeue
 		FROM pulse_my_queue($1, $2)`, sessionHash, at.UTC(),
 	).Scan(
 		&refusal, &cgeLogin, &out.SlotStartsAt, &out.Queued,
-		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerMutual, &out.ReadyAt, &out.AutoRequeue,
+		&out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerNames, &out.PartnerMutual, &out.ReadyAt, &out.AutoRequeue,
 	)
 	if err != nil {
 		return PulseMyQueue{}, fmt.Errorf("pulse_my_queue: %w", err)
@@ -122,10 +123,11 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 }
 
 // JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot.
-func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes []string, partnerName string, autoRequeue bool, at time.Time) error {
+func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, at time.Time) error {
+	cleaned := cleanPartnerNames(partnerNames)
 	var res string
 	err := s.pool.QueryRow(ctx, `SELECT pulse_join_queue_tiered($1, $2, $3, $4, $5, $6)`,
-		sessionHash, at.UTC(), modes, fallbackModes, strings.TrimSpace(partnerName), autoRequeue,
+		sessionHash, at.UTC(), modes, fallbackModes, cleaned, autoRequeue,
 	).Scan(&res)
 	if err != nil {
 		return fmt.Errorf("pulse_join_queue_tiered: %w", err)
@@ -177,6 +179,18 @@ func pulseRefusalError(code string) error {
 		return ErrPulseNotReadyWindow
 	case "not-queued":
 		return ErrPulseNotQueued
+	case "bad-team-name":
+		return ErrPulseBadTeamName
+	case "team-not-found":
+		return ErrPulseTeamNotFound
+	case "team-locked":
+		return ErrPulseTeamLocked
+	case "team-name-taken":
+		return ErrPulseTeamNameTaken
+	case "no-proposal":
+		return ErrPulseNoProposal
+	case "cannot-self-approve":
+		return ErrPulseCannotSelfApprove
 	default:
 		return fmt.Errorf("unexpected pulse refusal %q", code)
 	}
@@ -253,7 +267,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, games cge.GamesCli
 
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.GamesClient, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0),
+		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0), q.partner_player_ids,
 		       coalesce(pr.rating, 1500.0)
 		FROM pulse_queue_entries q
 		LEFT JOIN player_ratings pr
@@ -274,9 +288,10 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			rawModes    []string
 			rawFallback []string
 			partnerID   int64
+			partnerIDs  []int64
 			rating      float64
 		)
-		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID, &rating); err != nil {
+		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID, &partnerIDs, &rating); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scan ready pulse entry: %w", err)
 		}
@@ -295,6 +310,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			Modes:         modes,
 			FallbackModes: fallback,
 			PartnerID:     partnerID,
+			PartnerIDs:    partnerIDs,
 		})
 	}
 	rows.Close()
@@ -398,6 +414,9 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 		if err := tx.Commit(ctx); err != nil {
 			return created, fmt.Errorf("commit pulse match: %w", err)
 		}
+		if m.Mode == pulse.Match2v2 {
+			a.ensureFixedTeamsForMatch(ctx, m.Players, now, rng)
+		}
 		for _, p := range m.Players {
 			matchedIDs = append(matchedIDs, p.PlayerID)
 		}
@@ -436,8 +455,8 @@ func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, ma
 			ON CONFLICT (starts_at) DO UPDATE SET state = pulse_slots.state
 			RETURNING slot_id
 		)
-		INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes, fallback_modes, partner_player_id, joined_at, auto_requeue)
-		SELECT t.slot_id, q.player_id, q.cge_login, q.modes, q.fallback_modes, q.partner_player_id, $3, q.auto_requeue
+		INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes, fallback_modes, partner_player_id, partner_player_ids, joined_at, auto_requeue)
+		SELECT t.slot_id, q.player_id, q.cge_login, q.modes, q.fallback_modes, q.partner_player_id, q.partner_player_ids, $3, q.auto_requeue
 		FROM pulse_queue_entries q
 		CROSS JOIN target t
 		WHERE q.slot_id = $4
@@ -519,4 +538,138 @@ func (a *AdminStore) PollPulseMatches(ctx context.Context, games cge.GamesClient
 		updated++
 	}
 	return updated, nil
+}
+
+// ensureFixedTeamsForMatch auto-assigns a persistent unique TTA-themed name to any fixed 2v2 pair
+// that does not yet have a pulse_teams record.
+func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, players []pulse.SeatedPlayer, now time.Time, rng *rand.Rand) {
+	byTeam := make(map[int][]pulse.SeatedPlayer, 2)
+	for _, p := range players {
+		if p.Team > 0 && p.IsFixedPair {
+			byTeam[p.Team] = append(byTeam[p.Team], p)
+		}
+	}
+	if len(byTeam) == 0 {
+		return
+	}
+	taken := a.loadTakenTeamNames(ctx)
+	for _, pair := range byTeam {
+		if len(pair) != 2 {
+			continue
+		}
+		lo, hi := pair[0].PlayerID, pair[1].PlayerID
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		var exists bool
+		if err := a.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pulse_teams WHERE player_a_id = $1 AND player_b_id = $2)`, lo, hi).Scan(&exists); err != nil || exists {
+			continue
+		}
+		name := pulse.GenerateUniqueTeamName(taken, rng)
+		taken[strings.ToLower(name)] = true
+		if _, err := a.pool.Exec(ctx, `
+			INSERT INTO pulse_teams (player_a_id, player_b_id, name, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $4)
+			ON CONFLICT (player_a_id, player_b_id) DO NOTHING`,
+			lo, hi, name, now.UTC(),
+		); err != nil {
+			slog.Warn("pulse auto-assign team name failed", "err", err)
+		}
+	}
+}
+
+func (a *AdminStore) loadTakenTeamNames(ctx context.Context) map[string]bool {
+	taken := make(map[string]bool)
+	rows, err := a.pool.Query(ctx, `SELECT lower(name) FROM pulse_teams`)
+	if err != nil {
+		return taken
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s string
+		if rows.Scan(&s) == nil {
+			taken[s] = true
+		}
+	}
+	return taken
+}
+
+// AdminPulseTeam is one persistent 2v2 team row shown in the admin moderation panel.
+type AdminPulseTeam struct {
+	PlayerA      string
+	PlayerB      string
+	TeamName     string
+	ProposedName *string
+	RenameLocked bool
+	UpdatedAt    time.Time
+}
+
+// ListAdminPulseTeams lists all persistent 2v2 Pulse teams ordered by most recently updated.
+func (a *AdminStore) ListAdminPulseTeams(ctx context.Context) ([]AdminPulseTeam, error) {
+	rows, err := a.pool.Query(ctx, `
+		SELECT pa.name, pb.name, t.name, t.proposed_name, t.rename_locked, t.updated_at
+		FROM pulse_teams t
+		JOIN players pa ON pa.player_id = t.player_a_id
+		JOIN players pb ON pb.player_id = t.player_b_id
+		ORDER BY t.updated_at DESC, t.name ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("list admin pulse teams: %w", err)
+	}
+	defer rows.Close()
+	out := []AdminPulseTeam{}
+	for rows.Next() {
+		var t AdminPulseTeam
+		if err := rows.Scan(&t.PlayerA, &t.PlayerB, &t.TeamName, &t.ProposedName, &t.RenameLocked, &t.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan admin pulse team: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ResetAdminPulseTeamName resets a 2v2 team's name to a freshly generated TTA-themed name
+// and clears any pending proposal; lockRenames optionally locks custom renaming for that pair.
+func (a *AdminStore) ResetAdminPulseTeamName(ctx context.Context, playerA, playerB string, lockRenames bool, now time.Time, rng *rand.Rand) (AdminPulseTeam, error) {
+	var idA, idB int64
+	if err := a.pool.QueryRow(ctx, `SELECT player_id FROM players WHERE lower(name) = lower(trim($1)) ORDER BY player_id LIMIT 1`, playerA).Scan(&idA); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return AdminPulseTeam{}, ErrPulseTeamNotFound
+		}
+		return AdminPulseTeam{}, fmt.Errorf("lookup player A: %w", err)
+	}
+	if err := a.pool.QueryRow(ctx, `SELECT player_id FROM players WHERE lower(name) = lower(trim($1)) ORDER BY player_id LIMIT 1`, playerB).Scan(&idB); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return AdminPulseTeam{}, ErrPulseTeamNotFound
+		}
+		return AdminPulseTeam{}, fmt.Errorf("lookup player B: %w", err)
+	}
+	lo, hi := idA, idB
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	taken := a.loadTakenTeamNames(ctx)
+	fresh := pulse.GenerateUniqueTeamName(taken, rng)
+
+	var out AdminPulseTeam
+	err := a.pool.QueryRow(ctx, `
+		UPDATE pulse_teams t
+		SET name = $3,
+		    proposed_name = NULL,
+		    proposed_by = NULL,
+		    proposed_at = NULL,
+		    rename_locked = $4,
+		    updated_at = $5
+		FROM players pa, players pb
+		WHERE t.player_a_id = $1 AND t.player_b_id = $2
+		  AND pa.player_id = t.player_a_id AND pb.player_id = t.player_b_id
+		RETURNING pa.name, pb.name, t.name, t.proposed_name, t.rename_locked, t.updated_at`,
+		lo, hi, fresh, lockRenames, now.UTC(),
+	).Scan(&out.PlayerA, &out.PlayerB, &out.TeamName, &out.ProposedName, &out.RenameLocked, &out.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AdminPulseTeam{}, ErrPulseTeamNotFound
+	}
+	if err != nil {
+		return AdminPulseTeam{}, fmt.Errorf("reset pulse team name: %w", err)
+	}
+	return out, nil
 }

@@ -3,8 +3,10 @@ import { useId, useState } from 'react';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
+  MAX_PREFERRED_PARTNERS,
   PULSE_MODES,
   modeTierOf,
+  normalizePartners,
   setModeTier,
   type PulseModeTier,
   type PulsePreferenceMode,
@@ -36,27 +38,52 @@ interface Props {
   apiUrl: string;
   modes: readonly PulsePreferenceMode[];
   fallbackModes: readonly PulsePreferenceMode[];
-  partner: string;
+  partners: readonly string[];
   disabled?: boolean;
   partnerHint?: string | null;
   onChange: (next: { preferred: PulsePreferenceMode[]; fallback: PulsePreferenceMode[] }) => void;
-  onPartnerChange: (next: string) => void;
+  onPartnersChange: (next: string[]) => void;
 }
 
 export default function PulseModePicker({
   apiUrl,
   modes,
   fallbackModes,
-  partner,
+  partners,
   disabled = false,
   partnerHint,
   onChange,
-  onPartnerChange,
+  onPartnersChange,
 }: Props) {
   const baseId = useId();
   const [partnerFocus, setPartnerFocus] = useState(false);
-  const knownPlayers = usePlayerSearch(apiUrl, partnerFocus || partner.length > 0);
+  const [draftPartner, setDraftPartner] = useState('');
+  const knownPlayers = usePlayerSearch(apiUrl, partnerFocus || draftPartner.length > 0);
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
+
+  const addPartner = (raw: string) => {
+    const cleaned = raw.trim();
+    if (!cleaned || partners.length >= MAX_PREFERRED_PARTNERS) return;
+    const next = normalizePartners([...partners, cleaned]);
+    onPartnersChange(next);
+    setDraftPartner('');
+  };
+
+  const movePartner = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= partners.length) return;
+    const next = [...partners];
+    const cur = next[index];
+    const other = next[target];
+    if (cur === undefined || other === undefined) return;
+    next[index] = other;
+    next[target] = cur;
+    onPartnersChange(next);
+  };
+
+  const removePartner = (index: number) => {
+    onPartnersChange(partners.filter((_, i) => i !== index));
+  };
 
   return (
     <>
@@ -90,17 +117,68 @@ export default function PulseModePicker({
         <div className="pulse-partner-field">
           <label
             htmlFor={`${baseId}-partner`}
-            data-tooltip="Both players must select each other. When both are in the slot and at least one puts 2v2 (Fixed) at the same or higher tier than 1v1, the matchmaker prefers teaming you up in 2v2."
+            data-tooltip="Add up to 6 preferred 2v2 friends in priority order. Strictly mutual: you can only pair with someone who also lists you (never pulled from random 2v2). Highest mutual rank matches first."
           >
-            Fixed 2v2 partner (must also select you)
+            Preferred 2v2 partners (up to {MAX_PREFERRED_PARTNERS}, in priority order — must be mutual)
           </label>
-          <PlayerSearch
-            id={`${baseId}-partner`}
-            players={knownPlayers}
-            value={partner}
-            onChange={onPartnerChange}
-            onFocus={() => setPartnerFocus(true)}
-          />
+          {partners.length > 0 && (
+            <ol className="pulse-partner-list">
+              {partners.map((p, idx) => (
+                <li key={p} className="pulse-partner-item">
+                  <span className="pulse-partner-rank">#{idx + 1}</span>
+                  <span className="pulse-partner-name">{p}</span>
+                  <div className="pulse-partner-actions">
+                    <button
+                      type="button"
+                      className="btn-quiet btn-compact"
+                      disabled={disabled || idx === 0}
+                      aria-label={`Move ${p} up`}
+                      onClick={() => movePartner(idx, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-quiet btn-compact"
+                      disabled={disabled || idx === partners.length - 1}
+                      aria-label={`Move ${p} down`}
+                      onClick={() => movePartner(idx, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-quiet btn-compact"
+                      disabled={disabled}
+                      aria-label={`Remove ${p}`}
+                      onClick={() => removePartner(idx)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          {partners.length < MAX_PREFERRED_PARTNERS && (
+            <div className="pulse-partner-add">
+              <PlayerSearch
+                id={`${baseId}-partner`}
+                players={knownPlayers}
+                value={draftPartner}
+                onChange={setDraftPartner}
+                onFocus={() => setPartnerFocus(true)}
+              />
+              <button
+                type="button"
+                className="btn-quiet btn-compact"
+                disabled={disabled || draftPartner.trim() === ''}
+                onClick={() => addPartner(draftPartner)}
+              >
+                Add partner
+              </button>
+            </div>
+          )}
           {partnerHint && <span className="pulse-mode-detail">{partnerHint}</span>}
         </div>
       )}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
@@ -55,6 +56,8 @@ type PulseAdmin interface {
 	UpdatePulseSeason(ctx context.Context, slug string, p store.PulseSeasonPatch) (store.PulseSeasonRow, error)
 	PulsePactReports(ctx context.Context, state string) ([]store.PulsePactReportRow, error)
 	ResolvePulsePactReport(ctx context.Context, reportID int64, decision, forfeitPlayerName string, forfeitTeam *int, note string, at time.Time) error
+	ListAdminPulseTeams(ctx context.Context) ([]store.AdminPulseTeam, error)
+	ResetAdminPulseTeamName(ctx context.Context, playerA, playerB string, lockRenames bool, now time.Time, rng *rand.Rand) (store.AdminPulseTeam, error)
 }
 
 // MovieAdmin manages YouTube creator channels and video visibility, and starts the Movies job.

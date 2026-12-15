@@ -12,7 +12,11 @@ export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
+export type MyPulseTeam = components['schemas']['MyPulseTeam'];
+export type MyPulseTeamList = components['schemas']['MyPulseTeamList'];
 export type PulseManualSeatResult = components['schemas']['PulseManualSeatResult'];
+
+export const MAX_PREFERRED_PARTNERS = 6;
 
 export type PulseModeTier = 'off' | 'preferred' | 'fallback';
 
@@ -84,26 +88,43 @@ export function setModeTier(
   return { preferred: nextPref, fallback: nextFall };
 }
 
+/** normalizePartners converts a string or string[] into a deduplicated trimmed partner list (max 6). */
+export function normalizePartners(input: string | readonly string[] | null | undefined): string[] {
+  const raw = typeof input === 'string' ? [input] : (input ?? []);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+    if (out.length >= MAX_PREFERRED_PARTNERS) break;
+  }
+  return out;
+}
+
 /** pulseJoinBlockReason explains why the current mode/partner selection cannot be saved or queued, or null when valid. */
 export function pulseJoinBlockReason(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
-  partner: string,
+  partners: string | readonly string[],
 ): string | null {
   if (preferred.length + fallback.length === 0) return 'Select at least one mode as Preferred or Fallback.';
-  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() === '') {
-    return 'Enter a Fixed 2v2 partner name, or set 2v2 (Fixed Partner) to Off.';
+  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && normalizePartners(partners).length === 0) {
+    return 'Add at least one Fixed 2v2 partner, or set 2v2 (Fixed Partner) to Off.';
   }
   return null;
 }
 
-/** canJoinPulse reports whether at least one mode is selected and fixed 2v2 has a partner name. */
+/** canJoinPulse reports whether at least one mode is selected and fixed 2v2 has at least one partner. */
 export function canJoinPulse(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
-  partner: string,
+  partners: string | readonly string[],
 ): boolean {
-  return pulseJoinBlockReason(preferred, fallback, partner) === null;
+  return pulseJoinBlockReason(preferred, fallback, partners) === null;
 }
 
 /** formatCountdown turns a millisecond duration into MM:SS, clamped at 00:00. */
@@ -139,19 +160,20 @@ export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;
 }
 
-/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partner and sound setting. */
+/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partners and sound setting. */
 export function summarizePulseOptions(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
-  partner: string,
+  partners: string | readonly string[],
   soundEnabled: boolean,
   autoRequeue = false,
 ): string {
   const parts: string[] = [];
   if (preferred.length > 0) parts.push(`Preferred: ${preferred.map(modeLabel).join(', ')}`);
   if (fallback.length > 0) parts.push(`Fallback: ${fallback.map(modeLabel).join(', ')}`);
-  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && partner.trim() !== '') {
-    parts.push(`Partner: ${partner.trim()}`);
+  const list = normalizePartners(partners);
+  if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && list.length > 0) {
+    parts.push(`${list.length === 1 ? 'Partner' : 'Partners'}: ${list.join(' → ')}`);
   }
   if (autoRequeue) parts.push('Auto-requeue: On');
   parts.push(`Sound: ${soundEnabled ? 'On' : 'Off'}`);
@@ -191,10 +213,11 @@ export async function saveMyPulseQueue(
   apiUrl: string,
   modes: readonly PulsePreferenceMode[],
   fallbackModes: readonly PulsePreferenceMode[],
-  partner: string,
+  partners: string | readonly string[],
   autoRequeue = false,
 ): Promise<MyPulseQueue> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
+  const list = hasFixed ? normalizePartners(partners) : [];
   const res = await fetch(`${apiUrl}/v1/me/pulse/queue`, {
     method: 'PUT',
     credentials: 'include',
@@ -202,7 +225,8 @@ export async function saveMyPulseQueue(
     body: JSON.stringify({
       modes,
       fallback_modes: fallbackModes,
-      partner: hasFixed ? partner.trim() : null,
+      partner: list[0] ?? null,
+      partners: list,
       auto_requeue: autoRequeue,
     }),
   });
@@ -238,11 +262,12 @@ export async function saveMyPulsePreferences(
   apiUrl: string,
   modes: readonly PulsePreferenceMode[],
   fallbackModes: readonly PulsePreferenceMode[],
-  partner: string,
+  partners: string | readonly string[],
   autoRequeue = false,
   notifyDiscord = false,
 ): Promise<MyPulsePreferences> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
+  const list = hasFixed ? normalizePartners(partners) : [];
   const res = await fetch(`${apiUrl}/v1/me/pulse/preferences`, {
     method: 'PUT',
     credentials: 'include',
@@ -250,13 +275,46 @@ export async function saveMyPulsePreferences(
     body: JSON.stringify({
       modes,
       fallback_modes: fallbackModes,
-      partner: hasFixed ? partner.trim() : null,
+      partner: list[0] ?? null,
+      partners: list,
       auto_requeue: autoRequeue,
       notify_discord: notifyDiscord,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));
   return (await res.json()) as MyPulsePreferences;
+}
+
+export async function fetchMyPulseTeams(apiUrl: string): Promise<MyPulseTeam[]> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/teams`, { credentials: 'include', cache: 'no-store' });
+  if (res.status === 401 || res.status === 403) return [];
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as MyPulseTeamList;
+  return data.teams ?? [];
+}
+
+export async function proposePulseTeamName(apiUrl: string, partner: string, name: string): Promise<MyPulseTeam[]> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/teams/propose-name`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ partner, name }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as MyPulseTeamList;
+  return data.teams ?? [];
+}
+
+export async function respondPulseTeamName(apiUrl: string, partner: string, accept: boolean): Promise<MyPulseTeam[]> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/teams/respond-name`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ partner, accept }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as MyPulseTeamList;
+  return data.teams ?? [];
 }
 
 export type PulsePushKey = components['schemas']['PulsePushKey'];

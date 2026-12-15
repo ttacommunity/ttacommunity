@@ -20,6 +20,7 @@ func DefaultConfig() Config {
 
 // Entry is one ready player in a slot's matchmaking pool.
 // Modes are Preferred (tier 0) and FallbackModes are Fallback (tier 1).
+// PartnerIDs lists up to 6 preferred 2v2 partners in priority order; PartnerID is a legacy single-partner fallback.
 type Entry struct {
 	PlayerID      int64
 	CGELogin      string
@@ -27,6 +28,7 @@ type Entry struct {
 	Modes         []PreferenceMode
 	FallbackModes []PreferenceMode
 	PartnerID     int64
+	PartnerIDs    []int64
 }
 
 // SeatedPlayer is one participant placed into a proposed match.
@@ -90,26 +92,96 @@ func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
 	return Result{Matches: matches, Unmatched: unmatched}
 }
 
+func partnerRank(e Entry, otherID int64) int {
+	if len(e.PartnerIDs) > 0 {
+		for i, pid := range e.PartnerIDs {
+			if pid == otherID {
+				return i
+			}
+		}
+		return -1
+	}
+	if e.PartnerID != 0 && e.PartnerID == otherID {
+		return 0
+	}
+	return -1
+}
+
 func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, deferred []teamUnit) {
-	seen := make(map[int64]bool)
+	type pairCandidate struct {
+		a, b    Entry
+		rankSum int
+		rankMax int
+		prio    bool
+	}
+	var cands []pairCandidate
 	for _, a := range entries {
-		if seen[a.PlayerID] || a.PartnerID == 0 || modeRank(a, Mode2v2Fixed) < 0 {
+		if modeRank(a, Mode2v2Fixed) < 0 {
 			continue
 		}
-		b, ok := byID[a.PartnerID]
-		if !ok || b.PartnerID != a.PlayerID || modeRank(b, Mode2v2Fixed) < 0 {
+		partners := a.PartnerIDs
+		if len(partners) == 0 && a.PartnerID != 0 {
+			partners = []int64{a.PartnerID}
+		}
+		for rankA, pid := range partners {
+			if pid <= a.PlayerID {
+				continue
+			}
+			b, ok := byID[pid]
+			if !ok || modeRank(b, Mode2v2Fixed) < 0 {
+				continue
+			}
+			rankB := partnerRank(b, a.PlayerID)
+			if rankB < 0 {
+				continue
+			}
+			cands = append(cands, pairCandidate{
+				a:       a,
+				b:       b,
+				rankSum: rankA + rankB,
+				rankMax: max(rankA, rankB),
+				prio:    prefersFixedOver1v1(a) || prefersFixedOver1v1(b),
+			})
+		}
+	}
+	// Prefer priority pairs first, then highest mutual partner rank (lowest rankSum, then rankMax).
+	slices.SortFunc(cands, func(x, y pairCandidate) int {
+		if x.prio != y.prio {
+			if x.prio {
+				return -1
+			}
+			return 1
+		}
+		if c := cmp.Compare(x.rankSum, y.rankSum); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(x.rankMax, y.rankMax); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(math.Abs(x.a.Rating-x.b.Rating), math.Abs(y.a.Rating-y.b.Rating)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(x.a.PlayerID, y.a.PlayerID); c != 0 {
+			return c
+		}
+		return cmp.Compare(x.b.PlayerID, y.b.PlayerID)
+	})
+
+	seen := make(map[int64]bool, len(entries))
+	for _, c := range cands {
+		if seen[c.a.PlayerID] || seen[c.b.PlayerID] {
 			continue
 		}
-		seen[a.PlayerID] = true
-		seen[b.PlayerID] = true
+		seen[c.a.PlayerID] = true
+		seen[c.b.PlayerID] = true
 		u := teamUnit{
-			a:       a,
-			b:       b,
+			a:       c.a,
+			b:       c.b,
 			isFixed: true,
-			avg:     (a.Rating + b.Rating) / 2,
-			prefSum: modeRank(a, Mode2v2Fixed) + modeRank(b, Mode2v2Fixed),
+			avg:     (c.a.Rating + c.b.Rating) / 2,
+			prefSum: modeRank(c.a, Mode2v2Fixed) + modeRank(c.b, Mode2v2Fixed),
 		}
-		if prefersFixedOver1v1(a) || prefersFixedOver1v1(b) {
+		if c.prio {
 			priority = append(priority, u)
 		} else {
 			deferred = append(deferred, u)

@@ -5,15 +5,20 @@ import {
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
+  fetchMyPulseTeams,
   fetchPulsePushKey,
   hasActivePulsePushSubscription,
+  normalizePartners,
+  proposePulseTeamName,
   pulseJoinBlockReason,
+  respondPulseTeamName,
   saveMyPulsePreferences,
   saveMyPulseQueue,
   sendMyPulseTestDiscord,
   subscribePulsePush,
   supportsWebPush,
   unsubscribePulsePush,
+  type MyPulseTeam,
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import {
@@ -38,7 +43,10 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [hasSaved, setHasSaved] = useState(false);
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
-  const [partner, setPartner] = useState('');
+  const [partners, setPartners] = useState<string[]>([]);
+  const [teams, setTeams] = useState<MyPulseTeam[]>([]);
+  const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({});
+  const [teamBusy, setTeamBusy] = useState<string | null>(null);
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [notifyDiscord, setNotifyDiscord] = useState(false);
   const [pushKey, setPushKey] = useState('');
@@ -69,19 +77,21 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       fetchMyPulsePreferences(apiUrl),
       fetchPulsePushKey(apiUrl).catch(() => ({ enabled: false, public_key: '' })),
       hasActivePulsePushSubscription(),
+      fetchMyPulseTeams(apiUrl).catch(() => [] as MyPulseTeam[]),
     ])
-      .then(([prefs, pk, subbed]) => {
+      .then(([prefs, pk, subbed, myTeams]) => {
         if (!active) return;
         if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
           setFallbackModes(prefs.fallback_modes);
-          setPartner(prefs.partner ?? '');
+          setPartners(normalizePartners(prefs.partners?.length ? prefs.partners : prefs.partner));
           setAutoRequeue(Boolean(prefs.auto_requeue));
           setNotifyDiscord(Boolean(prefs.notify_discord));
           setHasSaved(true);
         }
         if (pk.enabled && pk.public_key) setPushKey(pk.public_key);
         setPushSubscribed(subbed);
+        setTeams(myTeams);
         setLoaded(true);
       })
       .catch(() => {
@@ -98,7 +108,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     }
   }, [loaded]);
 
-  const blockReason = pulseJoinBlockReason(modes, fallbackModes, partner);
+  const blockReason = pulseJoinBlockReason(modes, fallbackModes, partners);
 
   const handleSave = async () => {
     if (blockReason !== null) return;
@@ -107,10 +117,11 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     try {
       setReadySoundEnabled(readySound);
       setBrowserNotifEnabled(browserNotif);
-      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partner, autoRequeue, notifyDiscord);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, autoRequeue, notifyDiscord);
+      const savedPartners = normalizePartners(saved.partners?.length ? saved.partners : saved.partner);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
-      setPartner(saved.partner ?? '');
+      setPartners(savedPartners);
       setAutoRequeue(Boolean(saved.auto_requeue));
       setNotifyDiscord(Boolean(saved.notify_discord));
       setHasSaved(true);
@@ -118,7 +129,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
       const current = await fetchMyPulseQueue(apiUrl).catch(() => null);
       if (current?.kind === 'ok' && current.queue.queued) {
-        await saveMyPulseQueue(apiUrl, saved.modes, saved.fallback_modes, saved.partner ?? '', Boolean(saved.auto_requeue));
+        await saveMyPulseQueue(apiUrl, saved.modes, saved.fallback_modes, savedPartners, Boolean(saved.auto_requeue));
         setOutcome({ kind: 'done', text: 'TTA Pulse options saved and applied to your active queue.' });
       } else {
         setOutcome({ kind: 'done', text: 'TTA Pulse options saved.' });
@@ -137,7 +148,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       await clearMyPulsePreferences(apiUrl);
       setModes(['1v1']);
       setFallbackModes([]);
-      setPartner('');
+      setPartners([]);
       setAutoRequeue(false);
       setNotifyDiscord(false);
       setHasSaved(false);
@@ -164,13 +175,13 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         apiUrl={apiUrl}
         modes={modes}
         fallbackModes={fallbackModes}
-        partner={partner}
+        partners={partners}
         disabled={busy}
         onChange={({ preferred, fallback }) => {
           setModes(preferred);
           setFallbackModes(fallback);
         }}
-        onPartnerChange={setPartner}
+        onPartnersChange={setPartners}
       />
 
       <div className="pulse-sound-option">
@@ -371,6 +382,133 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       <div role="status">
         {outcome !== null && <OutcomeNotice kind={outcome.kind} text={outcome.text} onClose={() => setOutcome(null)} />}
       </div>
+
+      {teams.length > 0 && (
+        <div className="pulse-teams-section">
+          <h3>My 2v2 Teams</h3>
+          <p className="account-muted">
+            Fixed 2v2 pairs are automatically assigned a persistent TTA-themed team name. Either teammate can propose a
+            custom name — it goes live once your partner accepts.
+          </p>
+          <ul className="pulse-teams-list">
+            {teams.map((t) => {
+              const draft = renameDrafts[t.partner] ?? '';
+              const isBusy = teamBusy === t.partner;
+              return (
+                <li key={t.partner} className="pulse-team-card">
+                  <div className="pulse-team-header">
+                    <strong>{t.team_name}</strong>
+                    <span className="pulse-mode-detail">with {t.partner}</span>
+                  </div>
+                  {t.proposed_name ? (
+                    <div className="pulse-team-proposal">
+                      <span className="pulse-mode-detail">
+                        {t.proposed_by_me
+                          ? `Waiting for ${t.partner} to accept: "${t.proposed_name}"`
+                          : `${t.partner} proposed renaming to "${t.proposed_name}"`}
+                      </span>
+                      <div className="pulse-team-actions">
+                        {!t.proposed_by_me && (
+                          <button
+                            type="button"
+                            className="btn-antique btn-compact"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setTeamBusy(t.partner);
+                              setOutcome(null);
+                              void respondPulseTeamName(apiUrl, t.partner, true)
+                                .then((next) => {
+                                  setTeams(next);
+                                  setOutcome({ kind: 'done', text: `Team renamed to "${t.proposed_name}".` });
+                                })
+                                .catch((err) =>
+                                  setOutcome({
+                                    kind: 'refused',
+                                    text: err instanceof Error ? err.message : 'Could not accept rename.',
+                                  }),
+                                )
+                                .finally(() => setTeamBusy(null));
+                            }}
+                          >
+                            Accept
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-quiet btn-compact"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setTeamBusy(t.partner);
+                            setOutcome(null);
+                            void respondPulseTeamName(apiUrl, t.partner, false)
+                              .then((next) => {
+                                setTeams(next);
+                                setOutcome({
+                                  kind: 'done',
+                                  text: t.proposed_by_me ? 'Rename proposal cancelled.' : 'Rename proposal declined.',
+                                });
+                              })
+                              .catch((err) =>
+                                setOutcome({
+                                  kind: 'refused',
+                                  text: err instanceof Error ? err.message : 'Could not update proposal.',
+                                }),
+                              )
+                              .finally(() => setTeamBusy(null));
+                          }}
+                        >
+                          {t.proposed_by_me ? 'Cancel' : 'Decline'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : t.rename_locked ? (
+                    <span className="pulse-mode-detail">Custom renaming is locked by moderators for this team.</span>
+                  ) : (
+                    <div className="pulse-team-rename">
+                      <input
+                        type="text"
+                        className="input-antique"
+                        maxLength={32}
+                        placeholder="Propose new team name (3–32 chars)"
+                        value={draft}
+                        onChange={(e) => setRenameDrafts((prev) => ({ ...prev, [t.partner]: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        className="btn-quiet btn-compact"
+                        disabled={isBusy || draft.trim().length < 3}
+                        title="Propose a custom name — your partner must accept before it takes effect."
+                        onClick={() => {
+                          setTeamBusy(t.partner);
+                          setOutcome(null);
+                          void proposePulseTeamName(apiUrl, t.partner, draft.trim())
+                            .then((next) => {
+                              setTeams(next);
+                              setRenameDrafts((prev) => ({ ...prev, [t.partner]: '' }));
+                              setOutcome({
+                                kind: 'done',
+                                text: `Proposed "${draft.trim()}" — waiting for ${t.partner} to accept.`,
+                              });
+                            })
+                            .catch((err) =>
+                              setOutcome({
+                                kind: 'refused',
+                                text: err instanceof Error ? err.message : 'Could not propose team name.',
+                              }),
+                            )
+                            .finally(() => setTeamBusy(null));
+                        }}
+                      >
+                        Propose rename
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

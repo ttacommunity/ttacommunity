@@ -138,6 +138,7 @@ type PairStandingRow struct {
 	Rank               int
 	PlayerA            string
 	PlayerB            string
+	TeamName           *string
 	Rating             float64
 	RD                 *float64
 	ConservativeRating float64

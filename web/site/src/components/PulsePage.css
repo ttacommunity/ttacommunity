@@ -479,3 +479,126 @@
 .pulse-step-body .pulse-actions {
   margin-top: 0.5rem;
 }
+
+
+.pulse-partner-list {
+  list-style: none;
+  margin: 0.4rem 0 0.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pulse-partner-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--edge-soft);
+  border-radius: 6px;
+  background: var(--well);
+}
+
+.pulse-partner-rank {
+  font-weight: 700;
+  color: var(--gold);
+  min-width: 1.75rem;
+}
+
+.pulse-partner-name {
+  flex: 1;
+}
+
+.pulse-partner-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.pulse-partner-add {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pulse-partner-add > :first-child {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.pulse-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.pulse-mode-sep {
+  width: 1px;
+  height: 1.5rem;
+  background: var(--edge-soft);
+}
+
+.pulse-pair-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.pulse-pair-team-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pulse-teams-section {
+  margin-top: 1.5rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--edge-soft);
+}
+
+.pulse-teams-list {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pulse-team-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--edge-soft);
+  border-radius: 8px;
+  background: var(--well);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pulse-team-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pulse-team-proposal,
+.pulse-team-rename {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pulse-team-rename input {
+  flex: 1;
+  min-width: 13rem;
+}
+
+.pulse-team-actions {
+  display: flex;
+  gap: 0.4rem;
+}

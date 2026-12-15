@@ -2868,6 +2868,28 @@ type AdminPulseSeasonPatchRatingModel string
 // AdminPulseSeasonPatchSeating2v2 defines model for AdminPulseSeasonPatch.Seating2v2.
 type AdminPulseSeasonPatchSeating2v2 string
 
+// AdminPulseTeam defines model for AdminPulseTeam.
+type AdminPulseTeam struct {
+	PlayerA      string    `json:"player_a"`
+	PlayerB      string    `json:"player_b"`
+	ProposedName *string   `json:"proposed_name,omitempty"`
+	RenameLocked bool      `json:"rename_locked"`
+	TeamName     string    `json:"team_name"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// AdminPulseTeamList defines model for AdminPulseTeamList.
+type AdminPulseTeamList struct {
+	Teams []AdminPulseTeam `json:"teams"`
+}
+
+// AdminPulseTeamResetRequest defines model for AdminPulseTeamResetRequest.
+type AdminPulseTeamResetRequest struct {
+	LockRenames *bool  `json:"lock_renames,omitempty"`
+	PlayerA     string `json:"player_a"`
+	PlayerB     string `json:"player_b"`
+}
+
 // AdminRole defines model for AdminRole.
 type AdminRole struct {
 	Name string `json:"name"`
@@ -5760,6 +5782,7 @@ type MyPulsePreferences struct {
 	Modes         []PulsePreferenceMode `json:"modes"`
 	NotifyDiscord *bool                 `json:"notify_discord,omitempty"`
 	Partner       *string               `json:"partner,omitempty"`
+	Partners      *[]string             `json:"partners,omitempty"`
 	UpdatedAt     *time.Time            `json:"updated_at,omitempty"`
 }
 
@@ -5771,9 +5794,24 @@ type MyPulseQueue struct {
 	Modes         []PulsePreferenceMode `json:"modes"`
 	Partner       *string               `json:"partner,omitempty"`
 	PartnerMutual bool                  `json:"partner_mutual"`
+	Partners      *[]string             `json:"partners,omitempty"`
 	Queued        bool                  `json:"queued"`
 	ReadyAt       *time.Time            `json:"ready_at,omitempty"`
 	SlotStartsAt  time.Time             `json:"slot_starts_at"`
+}
+
+// MyPulseTeam defines model for MyPulseTeam.
+type MyPulseTeam struct {
+	Partner      string  `json:"partner"`
+	ProposedByMe bool    `json:"proposed_by_me"`
+	ProposedName *string `json:"proposed_name,omitempty"`
+	RenameLocked bool    `json:"rename_locked"`
+	TeamName     string  `json:"team_name"`
+}
+
+// MyPulseTeamList defines model for MyPulseTeamList.
+type MyPulseTeamList struct {
+	Teams []MyPulseTeam `json:"teams"`
 }
 
 // MySignUp Where a player's sign-up for a tournament stands
@@ -6666,6 +6704,7 @@ type PulsePairStandingRow struct {
 	Rank               int      `json:"rank"`
 	Rating             float32  `json:"rating"`
 	Rd                 *float32 `json:"rd,omitempty"`
+	TeamName           *string  `json:"team_name,omitempty"`
 	Wins               int      `json:"wins"`
 }
 
@@ -6692,6 +6731,7 @@ type PulseQueueRequest struct {
 	Modes         []PulsePreferenceMode  `json:"modes"`
 	NotifyDiscord *bool                  `json:"notify_discord,omitempty"`
 	Partner       *string                `json:"partner,omitempty"`
+	Partners      *[]string              `json:"partners,omitempty"`
 }
 
 // PulseSeasonInfo defines model for PulseSeasonInfo.
@@ -6779,6 +6819,18 @@ type PulseState struct {
 	Season     *PulseSeasonSummary `json:"season,omitempty"`
 	ServerTime time.Time           `json:"server_time"`
 	Slot       *PulseSlotSummary   `json:"slot,omitempty"`
+}
+
+// PulseTeamProposeNameRequest defines model for PulseTeamProposeNameRequest.
+type PulseTeamProposeNameRequest struct {
+	Name    string `json:"name"`
+	Partner string `json:"partner"`
+}
+
+// PulseTeamRespondNameRequest defines model for PulseTeamRespondNameRequest.
+type PulseTeamRespondNameRequest struct {
+	Accept  bool   `json:"accept"`
+	Partner string `json:"partner"`
 }
 
 // RSSFeed defines model for RSSFeed.
@@ -8652,6 +8704,9 @@ type PostAdminPulseSeasonJSONRequestBody = AdminPulseSeasonCreate
 // PatchAdminPulseSeasonJSONRequestBody defines body for PatchAdminPulseSeason for application/json ContentType.
 type PatchAdminPulseSeasonJSONRequestBody = AdminPulseSeasonPatch
 
+// PostAdminPulseTeamResetNameJSONRequestBody defines body for PostAdminPulseTeamResetName for application/json ContentType.
+type PostAdminPulseTeamResetNameJSONRequestBody = AdminPulseTeamResetRequest
+
 // PostAdminRssFeedJSONRequestBody defines body for PostAdminRssFeed for application/json ContentType.
 type PostAdminRssFeedJSONRequestBody = NewRSSFeed
 
@@ -8738,6 +8793,12 @@ type PutMyPulsePushJSONRequestBody = PulsePushSubscriptionRequest
 
 // PutMyPulseQueueJSONRequestBody defines body for PutMyPulseQueue for application/json ContentType.
 type PutMyPulseQueueJSONRequestBody = PulseQueueRequest
+
+// PostMyPulseTeamProposeNameJSONRequestBody defines body for PostMyPulseTeamProposeName for application/json ContentType.
+type PostMyPulseTeamProposeNameJSONRequestBody = PulseTeamProposeNameRequest
+
+// PostMyPulseTeamRespondNameJSONRequestBody defines body for PostMyPulseTeamRespondName for application/json ContentType.
+type PostMyPulseTeamRespondNameJSONRequestBody = PulseTeamRespondNameRequest
 
 // PutMySignUpJSONRequestBody defines body for PutMySignUp for application/json ContentType.
 type PutMySignUpJSONRequestBody = SignUpGiven
@@ -9101,6 +9162,12 @@ type ServerInterface interface {
 	// PatchAdminPulseSeason Update an existing TTA Pulse season
 	// (PATCH /v1/admin/pulse/seasons/{slug})
 	PatchAdminPulseSeason(w http.ResponseWriter, r *http.Request, slug string)
+	// GetAdminPulseTeams List persistent 2v2 TTA Pulse teams for moderation
+	// (GET /v1/admin/pulse/teams)
+	GetAdminPulseTeams(w http.ResponseWriter, r *http.Request)
+	// PostAdminPulseTeamResetName Reset a 2v2 team name to a freshly generated TTA-themed name and optionally lock renames
+	// (POST /v1/admin/pulse/teams/reset-name)
+	PostAdminPulseTeamResetName(w http.ResponseWriter, r *http.Request)
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(w http.ResponseWriter, r *http.Request)
@@ -9386,6 +9453,15 @@ type ServerInterface interface {
 	// PostMyPulseReady Confirm ready during the TTA Pulse ready-check window
 	// (POST /v1/me/pulse/ready)
 	PostMyPulseReady(w http.ResponseWriter, r *http.Request)
+	// GetMyPulseTeams List your persistent 2v2 TTA Pulse teams and any pending rename proposals
+	// (GET /v1/me/pulse/teams)
+	GetMyPulseTeams(w http.ResponseWriter, r *http.Request)
+	// PostMyPulseTeamProposeName Propose a new custom name for one of your 2v2 teams (requires partner acceptance)
+	// (POST /v1/me/pulse/teams/propose-name)
+	PostMyPulseTeamProposeName(w http.ResponseWriter, r *http.Request)
+	// PostMyPulseTeamRespondName Accept or decline a pending 2v2 team rename proposal
+	// (POST /v1/me/pulse/teams/respond-name)
+	PostMyPulseTeamRespondName(w http.ResponseWriter, r *http.Request)
 	// PostMyPulseTestDiscord Send a test TTA Pulse ready-check DM to your linked Discord account
 	// (POST /v1/me/pulse/test-discord)
 	PostMyPulseTestDiscord(w http.ResponseWriter, r *http.Request)
@@ -13039,6 +13115,34 @@ func (siw *ServerInterfaceWrapper) PatchAdminPulseSeason(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminPulseTeams operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminPulseTeams(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminPulseTeams(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminPulseTeamResetName operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminPulseTeamResetName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminPulseTeamResetName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAdminRegions operation middleware
 func (siw *ServerInterfaceWrapper) GetAdminRegions(w http.ResponseWriter, r *http.Request) {
 
@@ -15473,6 +15577,48 @@ func (siw *ServerInterfaceWrapper) PostMyPulseReady(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMyPulseReady(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPulseTeams operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPulseTeams(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPulseTeams(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyPulseTeamProposeName operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPulseTeamProposeName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPulseTeamProposeName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyPulseTeamRespondName operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPulseTeamRespondName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPulseTeamRespondName(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18140,10 +18286,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/pulse/seasons/{slug}", wrapper.PatchAdminPulseSeason)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/teams", wrapper.GetAdminPulseTeams)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/teams/reset-name", wrapper.PostAdminPulseTeamResetName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/push-key", wrapper.GetPulsePushKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/push", wrapper.DeleteMyPulsePush)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/push", wrapper.PutMyPulsePush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/test-discord", wrapper.PostMyPulseTestDiscord)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/teams", wrapper.GetMyPulseTeams)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/teams/propose-name", wrapper.PostMyPulseTeamProposeName)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/teams/respond-name", wrapper.PostMyPulseTeamRespondName)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.DeleteMyPulsePreferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.GetMyPulsePreferences)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/preferences", wrapper.PutMyPulsePreferences)
@@ -27565,6 +27716,155 @@ func (response PatchAdminPulseSeason404JSONResponse) VisitPatchAdminPulseSeasonR
 	return err
 }
 
+type GetAdminPulseTeamsRequestObject struct {
+}
+
+type GetAdminPulseTeamsResponseObject interface {
+	VisitGetAdminPulseTeamsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminPulseTeams200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminPulseTeams200JSONResponse struct {
+	Body    AdminPulseTeamList
+	Headers GetAdminPulseTeams200ResponseHeaders
+}
+
+func (response GetAdminPulseTeams200JSONResponse) VisitGetAdminPulseTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseTeams401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminPulseTeams401JSONResponse) VisitGetAdminPulseTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPulseTeams403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminPulseTeams403JSONResponse) VisitGetAdminPulseTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseTeamResetNameRequestObject struct {
+	Body *PostAdminPulseTeamResetNameJSONRequestBody
+}
+
+type PostAdminPulseTeamResetNameResponseObject interface {
+	VisitPostAdminPulseTeamResetNameResponse(w http.ResponseWriter) error
+}
+
+type PostAdminPulseTeamResetName200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostAdminPulseTeamResetName200JSONResponse struct {
+	Body    AdminPulseTeam
+	Headers PostAdminPulseTeamResetName200ResponseHeaders
+}
+
+func (response PostAdminPulseTeamResetName200JSONResponse) VisitPostAdminPulseTeamResetNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseTeamResetName400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminPulseTeamResetName400JSONResponse) VisitPostAdminPulseTeamResetNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseTeamResetName401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminPulseTeamResetName401JSONResponse) VisitPostAdminPulseTeamResetNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseTeamResetName403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminPulseTeamResetName403JSONResponse) VisitPostAdminPulseTeamResetNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminPulseTeamResetName404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostAdminPulseTeamResetName404JSONResponse) VisitPostAdminPulseTeamResetNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminRegionsRequestObject struct {
 }
 
@@ -33745,6 +34045,272 @@ func (response PostMyPulseReady409JSONResponse) VisitPostMyPulseReadyResponse(w 
 	return err
 }
 
+type GetMyPulseTeamsRequestObject struct {
+}
+
+type GetMyPulseTeamsResponseObject interface {
+	VisitGetMyPulseTeamsResponse(w http.ResponseWriter) error
+}
+
+type GetMyPulseTeams200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyPulseTeams200JSONResponse struct {
+	Body    MyPulseTeamList
+	Headers GetMyPulseTeams200ResponseHeaders
+}
+
+func (response GetMyPulseTeams200JSONResponse) VisitGetMyPulseTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulseTeams401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyPulseTeams401JSONResponse) VisitGetMyPulseTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulseTeams403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response GetMyPulseTeams403JSONResponse) VisitGetMyPulseTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamProposeNameRequestObject struct {
+	Body *PostMyPulseTeamProposeNameJSONRequestBody
+}
+
+type PostMyPulseTeamProposeNameResponseObject interface {
+	VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error
+}
+
+type PostMyPulseTeamProposeName200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyPulseTeamProposeName200JSONResponse struct {
+	Body    MyPulseTeamList
+	Headers PostMyPulseTeamProposeName200ResponseHeaders
+}
+
+func (response PostMyPulseTeamProposeName200JSONResponse) VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamProposeName400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyPulseTeamProposeName400JSONResponse) VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamProposeName401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPulseTeamProposeName401JSONResponse) VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamProposeName403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPulseTeamProposeName403JSONResponse) VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamProposeName404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyPulseTeamProposeName404JSONResponse) VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamProposeName409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostMyPulseTeamProposeName409JSONResponse) VisitPostMyPulseTeamProposeNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamRespondNameRequestObject struct {
+	Body *PostMyPulseTeamRespondNameJSONRequestBody
+}
+
+type PostMyPulseTeamRespondNameResponseObject interface {
+	VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error
+}
+
+type PostMyPulseTeamRespondName200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyPulseTeamRespondName200JSONResponse struct {
+	Body    MyPulseTeamList
+	Headers PostMyPulseTeamRespondName200ResponseHeaders
+}
+
+func (response PostMyPulseTeamRespondName200JSONResponse) VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamRespondName400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyPulseTeamRespondName400JSONResponse) VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamRespondName401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPulseTeamRespondName401JSONResponse) VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamRespondName403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPulseTeamRespondName403JSONResponse) VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamRespondName404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyPulseTeamRespondName404JSONResponse) VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPulseTeamRespondName409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostMyPulseTeamRespondName409JSONResponse) VisitPostMyPulseTeamRespondNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyPulseTestDiscordRequestObject struct {
 }
 
@@ -36986,6 +37552,12 @@ type StrictServerInterface interface {
 	// PatchAdminPulseSeason Update an existing TTA Pulse season
 	// (PATCH /v1/admin/pulse/seasons/{slug})
 	PatchAdminPulseSeason(ctx context.Context, request PatchAdminPulseSeasonRequestObject) (PatchAdminPulseSeasonResponseObject, error)
+	// GetAdminPulseTeams List persistent 2v2 TTA Pulse teams for moderation
+	// (GET /v1/admin/pulse/teams)
+	GetAdminPulseTeams(ctx context.Context, request GetAdminPulseTeamsRequestObject) (GetAdminPulseTeamsResponseObject, error)
+	// PostAdminPulseTeamResetName Reset a 2v2 team name to a freshly generated TTA-themed name and optionally lock renames
+	// (POST /v1/admin/pulse/teams/reset-name)
+	PostAdminPulseTeamResetName(ctx context.Context, request PostAdminPulseTeamResetNameRequestObject) (PostAdminPulseTeamResetNameResponseObject, error)
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(ctx context.Context, request GetAdminRegionsRequestObject) (GetAdminRegionsResponseObject, error)
@@ -37271,6 +37843,15 @@ type StrictServerInterface interface {
 	// PostMyPulseReady Confirm ready during the TTA Pulse ready-check window
 	// (POST /v1/me/pulse/ready)
 	PostMyPulseReady(ctx context.Context, request PostMyPulseReadyRequestObject) (PostMyPulseReadyResponseObject, error)
+	// GetMyPulseTeams List your persistent 2v2 TTA Pulse teams and any pending rename proposals
+	// (GET /v1/me/pulse/teams)
+	GetMyPulseTeams(ctx context.Context, request GetMyPulseTeamsRequestObject) (GetMyPulseTeamsResponseObject, error)
+	// PostMyPulseTeamProposeName Propose a new custom name for one of your 2v2 teams (requires partner acceptance)
+	// (POST /v1/me/pulse/teams/propose-name)
+	PostMyPulseTeamProposeName(ctx context.Context, request PostMyPulseTeamProposeNameRequestObject) (PostMyPulseTeamProposeNameResponseObject, error)
+	// PostMyPulseTeamRespondName Accept or decline a pending 2v2 team rename proposal
+	// (POST /v1/me/pulse/teams/respond-name)
+	PostMyPulseTeamRespondName(ctx context.Context, request PostMyPulseTeamRespondNameRequestObject) (PostMyPulseTeamRespondNameResponseObject, error)
 	// PostMyPulseTestDiscord Send a test TTA Pulse ready-check DM to your linked Discord account
 	// (POST /v1/me/pulse/test-discord)
 	PostMyPulseTestDiscord(ctx context.Context, request PostMyPulseTestDiscordRequestObject) (PostMyPulseTestDiscordResponseObject, error)
@@ -40922,6 +41503,61 @@ func (sh *strictHandler) PatchAdminPulseSeason(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// GetAdminPulseTeams operation middleware
+func (sh *strictHandler) GetAdminPulseTeams(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminPulseTeamsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminPulseTeams(ctx, request.(GetAdminPulseTeamsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminPulseTeams")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminPulseTeamsResponseObject); ok {
+		if err := validResponse.VisitGetAdminPulseTeamsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminPulseTeamResetName operation middleware
+func (sh *strictHandler) PostAdminPulseTeamResetName(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminPulseTeamResetNameRequestObject
+
+	var body PostAdminPulseTeamResetNameJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminPulseTeamResetName(ctx, request.(PostAdminPulseTeamResetNameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminPulseTeamResetName")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminPulseTeamResetNameResponseObject); ok {
+		if err := validResponse.VisitPostAdminPulseTeamResetNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAdminRegions operation middleware
 func (sh *strictHandler) GetAdminRegions(w http.ResponseWriter, r *http.Request) {
 	var request GetAdminRegionsRequestObject
@@ -43529,6 +44165,92 @@ func (sh *strictHandler) PostMyPulseReady(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyPulseReadyResponseObject); ok {
 		if err := validResponse.VisitPostMyPulseReadyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyPulseTeams operation middleware
+func (sh *strictHandler) GetMyPulseTeams(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPulseTeamsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPulseTeams(ctx, request.(GetMyPulseTeamsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPulseTeams")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPulseTeamsResponseObject); ok {
+		if err := validResponse.VisitGetMyPulseTeamsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPulseTeamProposeName operation middleware
+func (sh *strictHandler) PostMyPulseTeamProposeName(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPulseTeamProposeNameRequestObject
+
+	var body PostMyPulseTeamProposeNameJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPulseTeamProposeName(ctx, request.(PostMyPulseTeamProposeNameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPulseTeamProposeName")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPulseTeamProposeNameResponseObject); ok {
+		if err := validResponse.VisitPostMyPulseTeamProposeNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPulseTeamRespondName operation middleware
+func (sh *strictHandler) PostMyPulseTeamRespondName(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPulseTeamRespondNameRequestObject
+
+	var body PostMyPulseTeamRespondNameJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPulseTeamRespondName(ctx, request.(PostMyPulseTeamRespondNameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPulseTeamRespondName")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPulseTeamRespondNameResponseObject); ok {
+		if err := validResponse.VisitPostMyPulseTeamRespondNameResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

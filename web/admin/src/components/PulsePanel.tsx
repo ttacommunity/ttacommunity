@@ -11,6 +11,7 @@ import {
   slugifySeason,
   type AdminPulseReport,
   type AdminPulseSeasonCreate,
+  type AdminPulseTeam,
   type PulseSeasonInfo,
   type SeasonDraft,
 } from '../lib/pulse-admin';
@@ -21,6 +22,7 @@ import { Loading } from './Notice';
 export default function PulsePanel() {
   const [seasons, setSeasons] = useState<Load<PulseSeasonInfo[]>>({ kind: 'loading' });
   const [reports, setReports] = useState<Load<AdminPulseReport[]>>({ kind: 'loading' });
+  const [teams, setTeams] = useState<Load<AdminPulseTeam[]>>({ kind: 'loading' });
 
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<SeasonDraft>(() => defaultSeasonDraft());
@@ -34,15 +36,35 @@ export default function PulsePanel() {
   const [rulingNote, setRulingNote] = useState('');
 
   const reload = useCallback(async () => {
-    const [sRes, rRes] = await Promise.all([
+    const [sRes, rRes, tRes] = await Promise.all([
       req.send<{ seasons: PulseSeasonInfo[] }>(req.pulseSeasons),
       req.send<{ reports: AdminPulseReport[] }>(req.pulseReports('open')),
+      req.send<{ teams: AdminPulseTeam[] }>(req.pulseTeams),
     ]);
     const sLoad = loadOf(sRes);
     setSeasons(sLoad.kind === 'ready' ? { kind: 'ready', data: sLoad.data.seasons } : sLoad);
     const rLoad = loadOf(rRes);
     setReports(rLoad.kind === 'ready' ? { kind: 'ready', data: rLoad.data.reports } : rLoad);
+    const tLoad = loadOf(tRes);
+    setTeams(tLoad.kind === 'ready' ? { kind: 'ready', data: tLoad.data.teams } : tLoad);
   }, []);
+
+  const handleResetTeam = async (t: AdminPulseTeam, lockRenames: boolean) => {
+    setBusy(true);
+    setNotice(null);
+    const res = await req.send<AdminPulseTeam>(
+      req.resetPulseTeamName({ player_a: t.player_a, player_b: t.player_b, lock_renames: lockRenames }),
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setNotice(
+      `Reset ${t.player_a} & ${t.player_b} to "${res.data.team_name}"${lockRenames ? ' (renames locked)' : ''}.`,
+    );
+    await reload();
+  };
 
   useEffect(() => {
     void reload();
@@ -490,6 +512,61 @@ export default function PulsePanel() {
                         </div>
                       </div>
                     )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </AdminTable>
+        )}
+      </AdminCard>
+
+      <AdminCard id="pulse-teams-moderation" title="2v2 Teams Moderation">
+        <p className="muted">
+          Reset inappropriate team names back to a fresh TTA-themed name and optionally lock custom renames.
+        </p>
+        <Loading load={teams} />
+        {teams.kind === 'ready' && teams.data.length === 0 && (
+          <p className="muted">No persistent 2v2 teams have been formed yet.</p>
+        )}
+        {teams.kind === 'ready' && teams.data.length > 0 && (
+          <AdminTable caption="2v2 Pulse teams">
+            <thead>
+              <tr>
+                <th>Team Name</th>
+                <th>Players</th>
+                <th>Pending Proposal</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {teams.data.map((t) => (
+                <tr key={`${t.player_a}-${t.player_b}`}>
+                  <th scope="row">{t.team_name}</th>
+                  <td>
+                    {t.player_a} &amp; {t.player_b}
+                  </td>
+                  <td>{t.proposed_name ?? '—'}</td>
+                  <td>{t.rename_locked ? <span className="pill">Locked</span> : 'Open'}</td>
+                  <td>
+                    <div className="format-bar-actions">
+                      <button
+                        type="button"
+                        className="btn-quiet btn-compact"
+                        disabled={busy}
+                        onClick={() => void handleResetTeam(t, false)}
+                      >
+                        Reset name
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-quiet btn-compact"
+                        disabled={busy}
+                        onClick={() => void handleResetTeam(t, true)}
+                      >
+                        Reset &amp; lock
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

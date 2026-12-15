@@ -34,9 +34,12 @@ const (
 	SeatingABBA   SeatingPolicy = "abba"
 )
 
+// MaxPreferredPartners is the maximum number of ordered 2v2 fixed partners a player may save.
+const MaxPreferredPartners = 6
+
 // ValidatePreferences checks that preferred and fallback modes are non-empty combined,
-// disjoint, unique, valid and consistent with partnerID.
-func ValidatePreferences(playerID int64, preferred, fallback []PreferenceMode, partnerID int64) error {
+// disjoint, unique, valid and consistent with partnerIDs (up to MaxPreferredPartners).
+func ValidatePreferences(playerID int64, preferred, fallback []PreferenceMode, partnerIDs ...int64) error {
 	if len(preferred)+len(fallback) == 0 {
 		return fmt.Errorf("at least one mode is required")
 	}
@@ -57,14 +60,29 @@ func ValidatePreferences(playerID int64, preferred, fallback []PreferenceMode, p
 			seen[m] = true
 		}
 	}
-	if hasFixed && partnerID == 0 {
+	var active []int64
+	seenPartners := make(map[int64]bool, len(partnerIDs))
+	for _, pid := range partnerIDs {
+		if pid == 0 {
+			continue
+		}
+		if pid == playerID {
+			return fmt.Errorf("partner_player_id cannot be self")
+		}
+		if seenPartners[pid] {
+			return fmt.Errorf("duplicate partner_player_id %d", pid)
+		}
+		seenPartners[pid] = true
+		active = append(active, pid)
+	}
+	if len(active) > MaxPreferredPartners {
+		return fmt.Errorf("at most %d preferred partners are allowed", MaxPreferredPartners)
+	}
+	if hasFixed && len(active) == 0 {
 		return fmt.Errorf("partner_player_id is required when 2v2_fixed is selected")
 	}
-	if !hasFixed && partnerID != 0 {
+	if !hasFixed && len(active) > 0 {
 		return fmt.Errorf("partner_player_id requires 2v2_fixed in modes")
-	}
-	if partnerID != 0 && partnerID == playerID {
-		return fmt.Errorf("partner_player_id cannot be self")
 	}
 	return nil
 }
