@@ -21,6 +21,7 @@ const (
 type runBoards interface {
 	Leaderboard(ctx context.Context, run int64, model string, format int) ([]store.LeaderboardRow, error)
 	RunLastGame(ctx context.Context, run int64) (*time.Time, error)
+	RunListDay(ctx context.Context, run int64) (*time.Time, error)
 }
 
 // runNews fills in run and blitz news for one pass of the outbox, each notification once however many endpoints
@@ -99,5 +100,9 @@ func topTenOf(ctx context.Context, boards runBoards, run int64) ([]string, error
 	if err != nil {
 		return nil, fmt.Errorf("reading run %d's last game: %w", run, err)
 	}
-	return leaderboardview.TopTen(rows, last), nil
+	listDay, err := boards.RunListDay(ctx, run)
+	if err != nil {
+		return nil, fmt.Errorf("reading run %d's list: %w", run, err)
+	}
+	return leaderboardview.TopTen(rows, leaderboardview.ActiveFrom(listDay, last, false)), nil
 }

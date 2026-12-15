@@ -29,6 +29,8 @@ func (s *stubBoards) Leaderboard(_ context.Context, run int64, model string, for
 	return rows, nil
 }
 
+func (s *stubBoards) RunListDay(context.Context, int64) (*time.Time, error) { return nil, nil }
+
 func (s *stubBoards) RunLastGame(context.Context, int64) (*time.Time, error) {
 	last := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	return &last, nil

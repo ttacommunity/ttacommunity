@@ -57,8 +57,9 @@ func TestLeaderboardCSVShowsWhatTheSitesTableFirstShows(t *testing.T) {
 }
 
 func TestLeaderboardGivesTheRunsListAndEachPlayersFiguresInIt(t *testing.T) {
+	closed := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	ratings := &fakeRatings{
-		started: time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC),
+		listDay: &closed,
 		board: []store.LeaderboardRow{
 			{Name: "ann", Rating: 2010, RD: 30, CRating: 1920, List: &store.ListFigures{Rating: 2000, RD: 31, CRating: 1907, Rank: 4}},
 			{Name: "new", Rating: 1500, RD: 300, CRating: 600},

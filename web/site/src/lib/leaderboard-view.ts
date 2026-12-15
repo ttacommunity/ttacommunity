@@ -6,7 +6,7 @@ import { TRACKS, type Track } from '@ttac/shared/tracks';
 /** Upstream's fixed cutoff, kept for a run that recorded no last game. */
 const UPSTREAM_CUTOFF = '2025-05-31';
 
-/** inactiveCutoff returns the date on or before which a last game makes a player inactive: 12 months before the run's last game. */
+/** inactiveCutoff returns the date on or before which a last game makes a player inactive: 12 months before a board's last day (its list's, or for Live the run's last game). */
 export function inactiveCutoff(lastGame: string | null): string {
   if (lastGame === null) return UPSTREAM_CUTOFF;
   const d = new Date(`${lastGame}T00:00:00Z`);

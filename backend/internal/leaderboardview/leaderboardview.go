@@ -16,7 +16,7 @@ import (
 var upstreamCutoff = time.Date(2025, 5, 31, 0, 0, 0, 0, time.UTC)
 
 // InactiveCutoff returns the date on or before which a player's last game makes
-// them inactive: 12 months before the run's last game. The site uses the same rule.
+// them inactive: 12 months before day, a board's last. The site uses the same rule.
 func InactiveCutoff(lastGame *time.Time) time.Time {
 	if lastGame == nil {
 		return upstreamCutoff
@@ -40,12 +40,18 @@ type Query struct {
 	Live bool
 }
 
-// ListOf returns the month a run that started then names its list for ("2027-01") and the list's last day:
-// the last day of the month before, in UTC.
-func ListOf(started time.Time) (month string, through time.Time) {
-	y, m, _ := started.UTC().Date()
-	first := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
-	return first.Format("2006-01"), first.AddDate(0, 0, -1)
+// ListMonth returns the month a list is in force and named for ("2027-01"): the one after its last day.
+func ListMonth(through time.Time) string {
+	return through.AddDate(0, 0, 1).Format("2006-01")
+}
+
+// ActiveFrom returns the date on or before which a last game makes a player inactive on a run's board: 12
+// months before its list's last day, or for Live or a run that kept no list (listDay nil), before its last game.
+func ActiveFrom(listDay, lastGame *time.Time, live bool) time.Time {
+	if listDay != nil && !live {
+		return InactiveCutoff(listDay)
+	}
+	return InactiveCutoff(lastGame)
 }
 
 // Official returns rows as the run's monthly list has them: each player on it with the list's figures for

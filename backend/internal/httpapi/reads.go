@@ -63,7 +63,7 @@ type RunReads interface {
 	Ping(ctx context.Context) error
 	CurrentRun(ctx context.Context, ranking ...string) (store.PublishedRun, error)
 	RunLastGame(ctx context.Context, run int64) (*time.Time, error)
-	RunStarted(ctx context.Context, run int64) (time.Time, error)
+	RunListDay(ctx context.Context, run int64) (*time.Time, error)
 }
 
 // BoardReads are the leaderboard's reads, here and in csv.go.

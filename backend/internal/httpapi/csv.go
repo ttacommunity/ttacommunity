@@ -98,9 +98,12 @@ func (s *server) GetLeaderboardCsv(ctx context.Context, req GetLeaderboardCsvReq
 		rows, q.Played = leaderboardview.FromYear(board, string(stats))
 		season, yearSlug = strconv.Itoa(*p.Year), strconv.Itoa(*p.Year)
 	} else {
-		var last *time.Time
+		var last, listDay *time.Time
 		if last, err = s.ratings.RunLastGame(ctx, req.Run); err == nil {
-			q.InactiveOnOrBefore = leaderboardview.InactiveCutoff(last)
+			listDay, err = s.ratings.RunListDay(ctx, req.Run)
+		}
+		if err == nil {
+			q.InactiveOnOrBefore = leaderboardview.ActiveFrom(listDay, last, q.Live)
 			rows, err = s.ratings.Leaderboard(ctx, req.Run, string(model), int(format))
 		}
 	}

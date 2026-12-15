@@ -194,17 +194,26 @@ func (r *RatingsReader) RunLastGame(ctx context.Context, run int64) (*time.Time,
 	return last, nil
 }
 
-// RunStarted returns when a published run started: the month before it is the run's list. An unknown or
-// unpublished run is ErrRunNotFound.
-func (r *RatingsReader) RunStarted(ctx context.Context, run int64) (time.Time, error) {
+// RunListDay returns the last day of a published run's monthly list, the day before the UTC month it started
+// in, or nil for a run that kept no list. An unknown or unpublished run is ErrRunNotFound.
+func (r *RatingsReader) RunListDay(ctx context.Context, run int64) (*time.Time, error) {
 	if err := r.requirePublished(ctx, run); err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
 	var started time.Time
-	if err := r.pool.QueryRow(ctx, "SELECT started_at FROM rating_runs WHERE run_id = $1", run).Scan(&started); err != nil {
-		return time.Time{}, fmt.Errorf("reading when run %d started: %w", run, err)
+	var kept bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT started_at, EXISTS (SELECT 1 FROM rating_windows WHERE run_id = $1 AND delta_window = 'list')
+		FROM rating_runs WHERE run_id = $1`, run).Scan(&started, &kept)
+	if err != nil {
+		return nil, fmt.Errorf("reading run %d's list: %w", run, err)
 	}
-	return started, nil
+	if !kept {
+		return nil, nil
+	}
+	y, m, _ := started.UTC().Date()
+	day := time.Date(y, m, 0, 0, 0, 0, 0, time.UTC)
+	return &day, nil
 }
 
 // Leaderboard returns a published run's ratings for one model and format in

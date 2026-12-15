@@ -123,7 +123,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
     () => shownChanges(state.kind === 'ready' ? { board: { players }, year: state.year } : null, view.delta, past),
     [state, players, view.delta, past],
   );
-  const cutoff = inactiveCutoff(state.kind === 'ready' ? state.lastGame : null);
+  const cutoff = inactiveCutoff(list !== null && !view.live ? list.through : state.kind === 'ready' ? state.lastGame : null);
   const pool = useMemo(() => rankPool(players, view, fromYear?.played, cutoff), [players, view, fromYear, cutoff]);
   const found = useMemo(() => search(pool, view.search), [pool, view.search]);
   const hidden = useMemo(() => hiddenMatches(players, view, view.search, fromYear?.played, cutoff), [players, view, fromYear, cutoff]);

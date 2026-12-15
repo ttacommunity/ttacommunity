@@ -239,16 +239,32 @@ func TestSelectShowsARunWithNoListByItsOnlyFigures(t *testing.T) {
 	}
 }
 
-func TestListOfNamesTheMonthARunStartedInAndEndsTheDayBeforeIt(t *testing.T) {
-	for _, tt := range []struct{ started, month, through string }{
-		{"2026-12-15T01:00:00Z", "2026-12", "2026-11-30"},
-		{"2027-01-01T00:10:00Z", "2027-01", "2026-12-31"},
-		{"2028-03-01T01:00:00Z", "2028-03", "2028-02-29"},
+func TestListMonthIsTheMonthAfterTheListsLastDay(t *testing.T) {
+	for _, tt := range []struct{ through, want string }{
+		{"2026-11-30", "2026-12"},
+		{"2026-12-31", "2027-01"},
+		{"2028-02-29", "2028-03"},
 	} {
-		started, _ := time.Parse(time.RFC3339, tt.started)
-		month, through := ListOf(started)
-		if month != tt.month || through.Format(time.DateOnly) != tt.through {
-			t.Errorf("ListOf(%s) = %s, %s; want %s, %s", tt.started, month, through.Format(time.DateOnly), tt.month, tt.through)
+		if got := ListMonth(day(tt.through)); got != tt.want {
+			t.Errorf("ListMonth(%s) = %s, want %s", tt.through, got, tt.want)
+		}
+	}
+}
+
+func TestActiveFromCountsAYearBackFromTheBoardsLastDay(t *testing.T) {
+	listDay, lastGame := day("2026-11-30"), day("2026-12-14")
+	for _, tt := range []struct {
+		name    string
+		listDay *time.Time
+		live    bool
+		want    string
+	}{
+		{"the list counts from its last day", &listDay, false, "2025-11-30"},
+		{"Live counts from the last game", &listDay, true, "2025-12-14"},
+		{"a run that kept no list counts from its last game", nil, false, "2025-12-14"},
+	} {
+		if got := ActiveFrom(tt.listDay, &lastGame, tt.live).Format(time.DateOnly); got != tt.want {
+			t.Errorf("%s: ActiveFrom = %s, want %s", tt.name, got, tt.want)
 		}
 	}
 }

@@ -161,7 +161,7 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			"RecentPodiums":        func() error { _, err := r.RecentPodiums(ctx, run, 12, 8); return err },
 			"RunLastGame":          func() error { _, err := r.RunLastGame(ctx, run); return err },
 			"Leaderboard":          func() error { _, err := r.Leaderboard(ctx, run, "glicko2_daneo", 0); return err },
-			"RunStarted":           func() error { _, err := r.RunStarted(ctx, run); return err },
+			"RunListDay":           func() error { _, err := r.RunListDay(ctx, run); return err },
 			"History":              func() error { _, _, err := r.History(ctx, run, "glicko2_daneo", 0, "month"); return err },
 			"TournamentSeries":     func() error { _, err := r.TournamentSeries(ctx, run, b.n("international")); return err },
 			"HallOfFame":           func() error { _, err := r.HallOfFame(ctx, run); return err },
@@ -251,7 +251,11 @@ func TestLeaderboardCarriesEachPlayersListFigures(t *testing.T) {
 		t.Errorf("Bob, on an earlier board only, has list figures %+v; want none", got[b.n("Bob")])
 	}
 
-	if started, err := r.RunStarted(ctx, run); err != nil || !started.Equal(time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)) {
-		t.Errorf("RunStarted = %v, %v; want 2026-12-15 01:00 UTC", started, err)
+	if day, err := r.RunListDay(ctx, run); err != nil || day == nil || day.Format(time.DateOnly) != "2026-11-30" {
+		t.Errorf("RunListDay of a run started on 15 December = %v, %v; want 2026-11-30", day, err)
+	}
+	before := addRun(t, pool, "complete", time.Date(2026, 12, 14, 1, 30, 0, 0, time.UTC))
+	if day, err := r.RunListDay(ctx, before); err != nil || day != nil {
+		t.Errorf("RunListDay of a run that kept no list = %v, %v; want nil", day, err)
 	}
 }
