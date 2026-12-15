@@ -585,6 +585,14 @@ earlier names deleted and copies of the name replaced. Games, results and
 ratings stay, and the site shows the player as a deleted player. Running
 it again changes nothing. It prints counts, never a name.
 
+In the cluster the sync is the CronJob `sync` (`deploy/base/sync.yaml`),
+which starts the engine's Job for each ranking. Admin's "Sync with CGE
+now" starts it, or by hand:
+
+```bash
+kubectl -n ttacommunity create job --from=cronjob/sync sync-manual-1
+```
+
 **Any other change: a script in the data repository.** A correction, a fact
 the organisers recorded, a list from another site: each is a one-off script,
 kept in the data repository with its inputs (`corrections/<date>-<what>/`),

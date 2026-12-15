@@ -53,6 +53,8 @@ spec:
               value: engine-dev
             - name: MOVIES_CRONJOB
               value: movies-dev
+            - name: SYNC_CRONJOB
+              value: sync-dev
             - name: ADMIN_ORIGIN
               value: https://dev.admin.ttacommunity.org
             - name: SITE_ORIGIN
@@ -161,6 +163,39 @@ spec:
                   valueFrom:
                     secretKeyRef:
                       name: ratings-dev-engine
+---
+# Runs every night on dev, as ratings_dev, with the application CGE registered for dev.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sync
+  namespace: ttacommunity
+spec:
+  suspend: false
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: sync-dev
+        spec:
+          containers:
+            - name: sync
+              env:
+                - name: RATINGS_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-dev-engine
+                - name: CGE_CLIENT_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: cge-signin-dev
+                - name: CGE_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: cge-signin-dev
+                - name: ENGINE_CRONJOB
+                  value: engine-dev
 ---
 # Half an hour after production's, so the two do not ask YouTube at once.
 apiVersion: batch/v1
@@ -293,3 +328,13 @@ spec:
   podSelector:
     matchLabels:
       app: feeds-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sync-egress
+  namespace: ttacommunity
+spec:
+  podSelector:
+    matchLabels:
+      app: sync-dev

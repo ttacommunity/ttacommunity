@@ -50,7 +50,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [api, engine, backup, movies, feeds]
+                values: [api, engine, backup, movies, feeds, sync]
       ports:
         - protocol: TCP
           port: 5432
@@ -65,7 +65,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [api, engine, backup, movies, feeds]
+        values: [api, engine, backup, movies, feeds, sync]
   policyTypes: [Egress]
   egress:
     - to:
