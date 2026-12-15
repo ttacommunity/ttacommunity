@@ -141,7 +141,9 @@ export interface paths {
          * @description Every player on the board the window starts from, with their rating
          *     and rank then. `month`, `quarter` and `year` are the run's own lists
          *     1, 3 and 12 months before its current monthly list, idle players
-         *     included. `last_update` is the final board of
+         *     included; with `live`, the lists a month later (the current list, and
+         *     those 2 and 11 months before it), which Live figures are a month, a
+         *     quarter and a year on from. `last_update` is the final board of
          *     the latest published run made from the data load before the one this
          *     run was made from, dated by that load's last finished game. A window
          *     with no such board is 404. Players whose CGE accounts are deleted or
@@ -9740,6 +9742,8 @@ export interface operations {
                 model?: components["parameters"]["Model"];
                 format?: components["parameters"]["Format"];
                 window: components["schemas"]["DeltaWindow"];
+                /** @description The board Live figures compare with over the window, not the one the list does */
+                live?: boolean;
             };
             header?: never;
             path: {

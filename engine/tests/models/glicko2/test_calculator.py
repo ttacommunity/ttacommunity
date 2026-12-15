@@ -37,11 +37,11 @@ MONTHS = ["2025-10", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]
     ("name", "months", "as_of", "want"),
     [
         ("the list is the last closed month, the others 1, 3 and 12 months before it", MONTHS, "2026-12-15",
-         {"list": 5, "month": 4, "quarter": 2, "year": 0}),
+         {"list": 5, "month": 4, "back2": 3, "quarter": 2, "back11": 0, "year": 0}),
         ("the month the run is in is still open", MONTHS, "2026-11-03",
-         {"list": 4, "month": 3, "quarter": 1, "year": 0}),
+         {"list": 4, "month": 3, "back2": 2, "quarter": 1, "back11": 0, "year": 0}),
         ("a month without games takes the last one before it", MONTHS, "2026-07-10",
-         {"list": 0, "month": 0, "quarter": 0}),
+         {"list": 0, "month": 0, "back2": 0, "quarter": 0}),
         ("a board before every month has none", MONTHS[3:], "2026-09-20", {}),
         ("no months, no boards", [], "2026-11-03", {}),
     ],
@@ -389,4 +389,4 @@ def test_a_models_ratings_are_stored_ranked_with_each_players_record(rated):
         "(SELECT count(DISTINCT delta_window) FROM rating_windows WHERE run_id = %(r)s) AS windows",
         {"r": run_id},
     ).fetchone()
-    assert (stored["history"], stored["windows"]) == (10, 2)
+    assert (stored["history"], stored["windows"]) == (10, 3)

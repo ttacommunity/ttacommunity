@@ -116,8 +116,10 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
   const pastWindow = view.delta === 'none' ? null : view.delta;
   const pastBoard = state.kind === 'ready' && state.year === null ? state.board : null;
   const past = useLoad(
-    JSON.stringify([pastBoard?.run_id, pastBoard?.model, pastBoard?.format, pastWindow]),
-    pastBoard === null || pastWindow === null ? null : () => history(apiUrl, pastBoard.run_id, pastBoard.model, pastBoard.format, pastWindow),
+    JSON.stringify([pastBoard?.run_id, pastBoard?.model, pastBoard?.format, pastWindow, view.live]),
+    pastBoard === null || pastWindow === null
+      ? null
+      : () => history(apiUrl, pastBoard.run_id, pastBoard.model, pastBoard.format, pastWindow, fetch, view.live),
   );
   const changes = useMemo(
     () => shownChanges(state.kind === 'ready' ? { board: { players }, year: state.year } : null, view.delta, past),

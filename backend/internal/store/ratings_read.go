@@ -275,9 +275,13 @@ func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string
 // DeltaWindows are the windows History compares a run's board over.
 var DeltaWindows = []string{"last_update", "month", "quarter", "year"}
 
+// LiveBoards are the boards a run keeps that its Live figures compare with over each window: a month on from
+// the ones its list does.
+var LiveBoards = map[string]string{"month": "list", "quarter": "back2", "year": "back11"}
+
 // History returns the board a published run's delta window compares with, for a model and format, and its date,
-// less players with a deleted or banned CGE account: for "month", "quarter" and "year", the run's own board at
-// the window's start; for "last_update", the final board of the latest published run started between the two data
+// less players with a deleted or banned CGE account: for "month", "quarter" and "year" (and LiveBoards' boards),
+// the run's own board at the window's start; for "last_update", the final board of the latest published run started between the two data
 // loads before the run, dated by the earlier's last game. It returns ErrNoPastBoard when there is no such board.
 func (r *RatingsReader) History(ctx context.Context, run int64, model string, format int, window string) (time.Time, []HistoryRow, error) {
 	if err := checkWindow(window); err != nil {
@@ -380,7 +384,7 @@ var ErrBadWindow = errors.New("unknown delta window")
 
 // checkWindow refuses a history window not in DeltaWindows.
 func checkWindow(window string) error {
-	if !slices.Contains(DeltaWindows, window) {
+	if !slices.Contains(DeltaWindows, window) && !slices.Contains([]string{"list", "back2", "back11"}, window) {
 		return fmt.Errorf("%w %q", ErrBadWindow, window)
 	}
 	return nil

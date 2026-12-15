@@ -88,8 +88,8 @@
     "note": "World Championship Edition 2 stages group into one tournament row like later editions; the invented season has no Edition 2 games, so no hash moved"
   },
   "1.27.0": {
-    "ratings": "569c2027f6a721e1033f20fe702307c9f556c067bb8073a6ce2d7dbf33003412",
+    "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
     "derived": "c8a39a5912028f8a7b961ce2cead410ca3157ca43d52d9789dc7bc880fe1eb55",
-    "note": "a run keeps its list board, and its month, quarter and year boards are the lists 1, 3 and 12 months before it; no rating moved"
+    "note": "a run keeps its list board and the lists 1, 2, 3, 11 and 12 months before it, in place of the boards 30, 90 and 365 days back; no rating moved"
   }
 }

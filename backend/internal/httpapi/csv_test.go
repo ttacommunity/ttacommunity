@@ -125,3 +125,19 @@ func TestPlayerGivesTheirFiguresInTheRunsList(t *testing.T) {
 	wantJSON(t, rec.Body.Bytes(), "ratings.0.list", `{"rating": 2000, "rd": 31, "c_rating": 1907, "rank": 4}`)
 	wantJSON(t, rec.Body.Bytes(), "ratings.1.list", `null`)
 }
+
+func TestHistoryComparesLiveFiguresWithTheBoardAMonthOn(t *testing.T) {
+	for _, tt := range []struct{ query, want string }{
+		{"?window=month", "month"},
+		{"?window=month&live=true", "list"},
+		{"?window=quarter&live=true", "back2"},
+		{"?window=year&live=true", "back11"},
+		{"?window=last_update&live=true", "last_update"},
+	} {
+		ratings := &fakeRatings{}
+		serve(t, readsOnly{RunReads: ratings, BoardReads: ratings}, "/v1/runs/7/history"+tt.query)
+		if ratings.gotWindow != tt.want {
+			t.Errorf("GET history%s read the %q board, want %q", tt.query, ratings.gotWindow, tt.want)
+		}
+	}
+}

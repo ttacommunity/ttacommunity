@@ -27,8 +27,16 @@ INACTIVITY_DRIFT_PER_MONTH = 0.01  # gentle variance growth per missed month (~1
 PHI = 1.61803398875
 
 # The boards a run keeps, by the months each lies before the list: the list is the board at the close of the
-# last whole month, and the leaderboard's changes compare it with the lists 1, 3 and 12 months earlier.
-LIST_BOARDS = {"list": 0, "month": 1, "quarter": 3, "year": 12}
+# last whole month, and the leaderboard's changes compare it with the lists 1, 3 and 12 months earlier. Live
+# figures, a month on, compare with the list and those 2 and 11 months before it.
+LIST_BOARDS = {
+    "list": 0,
+    "month": 1,
+    "back2": 2,
+    "quarter": 3,
+    "back11": 11,
+    "year": 12,
+}
 
 # DANeo Golden Ratio Multiplayer Information Decomposition Weights:
 # W(N) = phi^(N-2) effective 1v1 equivalents

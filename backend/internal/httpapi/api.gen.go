@@ -8041,6 +8041,9 @@ type GetHistoryParams struct {
 	Model  *Model      `form:"model,omitempty" json:"model,omitempty"`
 	Format *Format     `form:"format,omitempty" json:"format,omitempty"`
 	Window DeltaWindow `form:"window" json:"window"`
+
+	// Live The board Live figures compare with over the window, not the one the list does
+	Live *bool `form:"live,omitempty" json:"live,omitempty"`
 }
 
 // GetLeaderboardParams defines parameters for GetLeaderboard.
@@ -16210,6 +16213,19 @@ func (siw *ServerInterfaceWrapper) GetHistory(w http.ResponseWriter, r *http.Req
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "live" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "live", r.URL.Query(), &params.Live, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "live"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "live", Err: err})
 		}
 		return
 	}

@@ -203,7 +203,7 @@ export async function leaderboard(
   return get<Leaderboard>(fetchFn, base, `/v1/runs/${run}/leaderboard?${query}`);
 }
 
-/** Returns the past board a leaderboard delta window compares with: each player's rating and rank then. */
+/** Returns the past board a leaderboard delta window compares with: each player's rating and rank then. With live, the board Live figures compare with, a month on from the list's. */
 export async function history(
   base: string,
   run: number,
@@ -211,8 +211,10 @@ export async function history(
   format: Format,
   window: DeltaWindow,
   fetchFn: typeof fetch = fetch,
+  live = false,
 ): Promise<History> {
   const query = new URLSearchParams({ model, format: String(format), window });
+  if (live) query.set('live', 'true');
   return get<History>(fetchFn, base, `/v1/runs/${run}/history?${query}`);
 }
 

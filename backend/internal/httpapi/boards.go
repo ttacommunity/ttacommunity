@@ -94,7 +94,11 @@ func (s *server) GetHistory(ctx context.Context, req GetHistoryRequestObject) (G
 		return GetHistory400JSONResponse{badRequestBody(msg)}, nil
 	}
 
-	on, rows, err := s.ratings.History(ctx, req.Run, string(model), int(format), string(req.Params.Window))
+	board := string(req.Params.Window)
+	if live, ok := store.LiveBoards[board]; ok && req.Params.Live != nil && *req.Params.Live {
+		board = live
+	}
+	on, rows, err := s.ratings.History(ctx, req.Run, string(model), int(format), board)
 	if errors.Is(err, store.ErrRunNotFound) || errors.Is(err, store.ErrNoPastBoard) {
 		return GetHistory404JSONResponse{NotFoundJSONResponse{
 			Body:    Error{Error: err.Error()},
