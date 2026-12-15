@@ -4,9 +4,11 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/leaderboardview"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -38,6 +40,10 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 	}
 
 	rows, err := s.ratings.Leaderboard(ctx, req.Run, string(model), int(format))
+	var started time.Time
+	if err == nil {
+		started, err = s.ratings.RunStarted(ctx, req.Run)
+	}
 	if errors.Is(err, store.ErrRunNotFound) {
 		return GetLeaderboard404JSONResponse{NotFoundJSONResponse{
 			Body:    Error{Error: err.Error()},
@@ -48,8 +54,13 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 		return nil, err
 	}
 
+	var list *RatingList
 	players := make([]LeaderboardRow, 0, len(rows))
 	for _, p := range rows {
+		if p.List != nil && list == nil {
+			month, through := leaderboardview.ListOf(started)
+			list = &RatingList{Month: month, Through: openapi_types.Date{Time: through}}
+		}
 		row := LeaderboardRow{
 			Rank: p.Rank, RankDelta: p.RankDelta, Name: p.Name, Rating: p.Rating, Rd: p.RD, CRating: p.CRating,
 			Games: p.Games, Opponents: p.Opponents, Wins: p.Wins, Losses: p.Losses, Draws: p.Draws, WinRate: p.WinRate,
@@ -61,11 +72,14 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 		if p.LastPlayed != nil {
 			row.LastPlayed = &openapi_types.Date{Time: *p.LastPlayed}
 		}
+		if p.List != nil {
+			row.List = &ListFigures{Rating: p.List.Rating, Rd: p.List.RD, CRating: p.List.CRating, Rank: p.List.Rank}
+		}
 		row.Badges = extraBadges(p.Badges)
 		players = append(players, row)
 	}
 	return GetLeaderboard200JSONResponse{
-		Body:    Leaderboard{RunId: req.Run, Model: model, Format: format, Players: players},
+		Body:    Leaderboard{RunId: req.Run, Model: model, Format: format, List: list, Players: players},
 		Headers: GetLeaderboard200ResponseHeaders{CacheControl: cacheRun},
 	}, nil
 }

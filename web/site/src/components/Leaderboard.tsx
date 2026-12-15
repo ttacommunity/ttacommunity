@@ -52,6 +52,9 @@ import {
   type RankedRow,
   type SortKey,
   type View,
+  boardRows,
+  listLine,
+  ratingNote,
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
 import { ColumnNote, useTip } from '@ttac/shared/Tip';
@@ -105,14 +108,21 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
   const yearBoard = state.kind === 'ready' ? state.year : null;
   const fromYear = useMemo(() => (yearBoard === null ? null : yearRows(yearBoard, view.stats)), [yearBoard, view.stats]);
-  const players = useMemo(() => fromYear?.rows ?? (state.kind === 'ready' ? state.board.players : []), [fromYear, state]);
+  const list = state.kind === 'ready' && state.year === null ? state.board.list : null;
+  const players = useMemo(
+    () => fromYear?.rows ?? (state.kind === 'ready' ? boardRows(state.board.players, state.board.list, view.live) : []),
+    [fromYear, state, view.live],
+  );
   const pastWindow = view.delta === 'none' ? null : view.delta;
   const pastBoard = state.kind === 'ready' && state.year === null ? state.board : null;
   const past = useLoad(
     JSON.stringify([pastBoard?.run_id, pastBoard?.model, pastBoard?.format, pastWindow]),
     pastBoard === null || pastWindow === null ? null : () => history(apiUrl, pastBoard.run_id, pastBoard.model, pastBoard.format, pastWindow),
   );
-  const changes = useMemo(() => shownChanges(state.kind === 'ready' ? state : null, view.delta, past), [state, view.delta, past]);
+  const changes = useMemo(
+    () => shownChanges(state.kind === 'ready' ? { board: { players }, year: state.year } : null, view.delta, past),
+    [state, players, view.delta, past],
+  );
   const cutoff = inactiveCutoff(state.kind === 'ready' ? state.lastGame : null);
   const pool = useMemo(() => rankPool(players, view, fromYear?.played, cutoff), [players, view, fromYear, cutoff]);
   const found = useMemo(() => search(pool, view.search), [pool, view.search]);
@@ -180,6 +190,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
           {state.kind === 'ready' && (
             <p className="leaderboard-count">
+              {listLine(list, view.live) !== '' && <span className="leaderboard-list">{listLine(list, view.live)}</span>}
               Players: <strong>{count(found.rows.length)}</strong>{' '}
               <span className={`leaderboard-status status-${view.status}`}>
                 {view.status === 'active' ? '(Active Only)' : view.status === 'inactive' ? '(Inactive Only)' : '(All Recorded)'}
@@ -201,6 +212,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                 rows={shown.rows}
                 jumpTo={found.jumpTo}
                 changes={changes}
+                list={list}
                 linkTo={linkTo}
                 caption={`${show.modelLabel(model)}, ${show.formatName(view.format)}, run ${state.board.run_id}`}
                 hidden={hidden === null ? null : { note: hiddenNote(hidden, view, view.search), show: hidden.show }}
@@ -292,6 +304,8 @@ interface TableProps {
   rows: RankedRow[];
   jumpTo: string | null;
   changes: Map<string, Delta> | null;
+  /** The run's monthly list, which the rating columns' notes explain; null for a board without one. */
+  list: Board['list'];
   linkTo: LinkTo;
   caption: string;
   /** Who the search found behind the filters, and the view that shows them; null when nobody is hidden. */
@@ -325,6 +339,19 @@ function RankChange({ delta, rank }: { delta: Delta | undefined; rank: number | 
   );
 }
 
+/** LiveFigure shows a player's Live figure in brackets beside the list's. */
+function LiveFigure({ value }: { value: string }) {
+  const tip = useTip('Live: with this month\u2019s games so far');
+  return (
+    <>
+      {' '}
+      <span className="rating-rd" {...tip.props}>
+        ({value}){tip.note}
+      </span>
+    </>
+  );
+}
+
 /** Calibrating marks a player still calibrating, with how many opponents they have faced. */
 function Calibrating({ opponents }: { opponents: number }) {
   const tip = useTip(`Provisional / Prior Calibration (${opponents}/15 opponents faced)`);
@@ -347,7 +374,7 @@ function Retired() {
 }
 
 /** The table of one page of players, with sortable headers and the searched player highlighted. */
-function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude }: TableProps) {
+function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onExclude }: TableProps) {
   const jumped = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
     const t = setTimeout(() => jumped.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
@@ -368,7 +395,7 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
                     <ColumnNote note={name === 'W-L-D' ? wldTip(view) : tip} />
                   </>
                 ) : (
-                  <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={tip}>
+                  <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={key === 'c_rating' || key === 'rating' ? ratingNote(tip ?? '', list, view.live) : tip}>
                     {unbroken(name)}
                   </SortLink>
                 )}
@@ -417,12 +444,14 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
               </td>
               <td>
                 <span className="c-rating-val">{show.cRating(p.c_rating)}</span>
+                {p.liveNow && <LiveFigure value={show.cRating(p.liveNow.c_rating)} />}
                 <Change value={changes?.get(p.name)?.c_rating} what="C-Rating" />
               </td>
               <td>
                 <span className="rating-primary">{show.rating(p.rating)}</span>
                 {'\u00A0'}
                 <span className="rating-rd">{show.rd(p.rd)}</span>
+                {p.liveNow && <LiveFigure value={show.rating(p.liveNow.rating)} />}
                 <Change value={changes?.get(p.name)?.rating} what="Rating" />
               </td>
               <td>{p.opponents}</td>

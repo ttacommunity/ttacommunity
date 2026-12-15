@@ -161,6 +161,7 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			"RecentPodiums":        func() error { _, err := r.RecentPodiums(ctx, run, 12, 8); return err },
 			"RunLastGame":          func() error { _, err := r.RunLastGame(ctx, run); return err },
 			"Leaderboard":          func() error { _, err := r.Leaderboard(ctx, run, "glicko2_daneo", 0); return err },
+			"RunStarted":           func() error { _, err := r.RunStarted(ctx, run); return err },
 			"History":              func() error { _, _, err := r.History(ctx, run, "glicko2_daneo", 0, "month"); return err },
 			"TournamentSeries":     func() error { _, err := r.TournamentSeries(ctx, run, b.n("international")); return err },
 			"HallOfFame":           func() error { _, err := r.HallOfFame(ctx, run); return err },
@@ -220,4 +221,37 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			}
 		}
 	})
+}
+
+func TestLeaderboardCarriesEachPlayersListFigures(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "listboard")
+	ctx := context.Background()
+	addPlayers(t, pool, b.n("Ann"), b.n("Bob"))
+	run := addRun(t, pool, "complete", time.Date(2026, 12, 15, 1, 30, 0, 0, time.UTC))
+	startedAt(t, pool, run, time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
+	addRating(t, pool, run, "glicko2_daneo", 0, b.n("Ann"), ptr(1), 1800)
+	addRating(t, pool, run, "glicko2_daneo", 0, b.n("Bob"), ptr(2), 1700)
+	addWindow(t, pool, run, "glicko2_daneo", 0, "list", b.n("Ann"), "2026-11-28", 3, 1750)
+	addWindow(t, pool, run, "glicko2_daneo", 0, "month", b.n("Bob"), "2026-10-30", 5, 1650)
+	r := NewRatingsReader(asReader(t, pool))
+
+	rows, err := r.Leaderboard(ctx, run, "glicko2_daneo", 0)
+	if err != nil {
+		t.Fatalf("Leaderboard: %v", err)
+	}
+	got := map[string]*ListFigures{}
+	for _, p := range rows {
+		got[p.Name] = p.List
+	}
+	if want := (ListFigures{Rating: 1840, RD: 30, CRating: 1750, Rank: 3}); got[b.n("Ann")] == nil || *got[b.n("Ann")] != want {
+		t.Errorf("Ann's list figures = %+v, want %+v", got[b.n("Ann")], want)
+	}
+	if got[b.n("Bob")] != nil {
+		t.Errorf("Bob, on an earlier board only, has list figures %+v; want none", got[b.n("Bob")])
+	}
+
+	if started, err := r.RunStarted(ctx, run); err != nil || !started.Equal(time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)) {
+		t.Errorf("RunStarted = %v, %v; want 2026-12-15 01:00 UTC", started, err)
+	}
 }

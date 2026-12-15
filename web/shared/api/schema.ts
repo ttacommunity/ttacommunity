@@ -84,7 +84,11 @@ export interface paths {
         };
         /**
          * Every rated player in one model and format, in rank order
-         * @description A published run's ratings never change, but each row also carries the
+         * @description Each row holds the player's Live figures (`rating`, `rd`, `c_rating`,
+         *     `rank`: every game the run rated, this month's so far included) and
+         *     their figures in the run's monthly list (`list`), the official ones:
+         *     the board when the last whole UTC month before the run closed. A
+         *     published run's ratings never change, but each row also carries the
          *     player's details as they are now (country), so this is cached for five
          *     minutes. Players whose CGE accounts are deleted or banned are left out.
          */
@@ -107,7 +111,8 @@ export interface paths {
         /**
          * The leaderboard as a CSV file, filtered and sorted as the site's table
          * @description The players the site's leaderboard shows for the same choices, in its
-         *     order, with their titles, career peaks and records. With `year`,
+         *     order, with their titles, career peaks and records: ranked and rated
+         *     by the run's monthly list, or with `live`, by every game so far. With `year`,
          *     the season archive's board instead: the ratings at the end of that
          *     year, with that year's record or the career up to it (`stats_view`),
          *     "active" meaning played that year, and no minimum opponents by
@@ -134,9 +139,9 @@ export interface paths {
         /**
          * The past board a leaderboard delta window compares with
          * @description Every player on the board the window starts from, with their rating
-         *     and rank then. `month`, `quarter` and `year` are the run's own board
-         *     at the last rating period on or before 30, 90 and 365 days before its
-         *     last game, idle players included. `last_update` is the final board of
+         *     and rank then. `month`, `quarter` and `year` are the run's own lists
+         *     1, 3 and 12 months before its current monthly list, idle players
+         *     included. `last_update` is the final board of
          *     the latest published run made from the data load before the one this
          *     run was made from, dated by that load's last finished game. A window
          *     with no such board is 404. Players whose CGE accounts are deleted or
@@ -6842,6 +6847,7 @@ export interface components {
         Leaderboard: {
             /** Format: int64 */
             run_id: number;
+            list: components["schemas"]["RatingList"];
             model: components["schemas"]["Model"];
             format: components["schemas"]["Format"];
             players: components["schemas"]["LeaderboardRow"][];
@@ -6850,6 +6856,7 @@ export interface components {
             rank: number | null;
             rank_delta: number;
             name: string;
+            list: components["schemas"]["ListFigures"];
             /** Format: double */
             rating: number;
             /**
@@ -6882,6 +6889,27 @@ export interface components {
             /** @description Whether the player has a YouTube channel on the Movies page with a video it shows */
             has_videos: boolean;
         };
+        /** @description The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones */
+        RatingList: {
+            /** @description The month the list is in force and named for, as YYYY-MM */
+            month: string;
+            /**
+             * Format: date
+             * @description The last day whose games the list holds, in UTC
+             */
+            through: string;
+        } | null;
+        /** @description A player's figures in the run's monthly list. Null for a player first rated since it closed */
+        ListFigures: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** Format: double */
+            c_rating: number;
+            /** @description Their place among every player on the list, by conservative rating */
+            rank: number;
+        } | null;
         /**
          * @description What a leaderboard delta compares with
          * @enum {string}
@@ -9659,6 +9687,8 @@ export interface operations {
                 title?: components["schemas"]["TitleCode"];
                 /** @description Names or country codes, comma-separated; a name matches anywhere, ignoring case */
                 search?: string;
+                /** @description Rank and rate by Live figures, not the monthly list. Ignored with `year` */
+                live?: boolean;
                 sort?: "rank" | "name" | "c_rating" | "rating" | "opps" | "win_rate" | "last_played";
                 order?: "asc" | "desc";
                 /** @description A year's archive instead of the live board */

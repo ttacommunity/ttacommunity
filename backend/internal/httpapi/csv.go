@@ -61,6 +61,7 @@ func (s *server) GetLeaderboardCsv(ctx context.Context, req GetLeaderboardCsvReq
 	if p.Order != nil {
 		q.Order = string(*p.Order)
 	}
+	q.Live = p.Live != nil && *p.Live
 	refused := func(msg string) GetLeaderboardCsvResponseObject {
 		return GetLeaderboardCsv400JSONResponse{BadRequestJSONResponse{
 			Body:    Error{Error: msg},

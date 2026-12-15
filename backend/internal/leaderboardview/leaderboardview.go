@@ -36,6 +36,34 @@ type Query struct {
 	Played map[string]bool
 	// InactiveOnOrBefore is the live board's cutoff (InactiveCutoff).
 	InactiveOnOrBefore time.Time
+	// Live ranks and rates by every game so far, not by the run's monthly list.
+	Live bool
+}
+
+// ListOf returns the month a run that started then names its list for ("2027-01") and the list's last day:
+// the last day of the month before, in UTC.
+func ListOf(started time.Time) (month string, through time.Time) {
+	y, m, _ := started.UTC().Date()
+	first := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
+	return first.Format("2006-01"), first.AddDate(0, 0, -1)
+}
+
+// Official returns rows as the run's monthly list has them: each player on it with the list's figures for
+// their rating, RD, conservative rating and rank, and players first rated since left out. Rows of a run that
+// kept no list are returned as they are.
+func Official(rows []store.LeaderboardRow) []store.LeaderboardRow {
+	if !slices.ContainsFunc(rows, func(p store.LeaderboardRow) bool { return p.List != nil }) {
+		return rows
+	}
+	out := make([]store.LeaderboardRow, 0, len(rows))
+	for _, p := range rows {
+		if p.List == nil {
+			continue
+		}
+		p.Rating, p.RD, p.CRating, p.Rank = p.List.Rating, p.List.RD, p.List.CRating, &p.List.Rank
+		out = append(out, p)
+	}
+	return out
 }
 
 // Row is one shown player, with their rank among the filtered players.
@@ -45,8 +73,12 @@ type Row struct {
 	Active      bool
 }
 
-// Select returns the rows the site shows for q, in its order.
+// Select returns the rows the site shows for q, in its order: by the run's monthly list, unless q asks for
+// Live or for a year's archive.
 func Select(rows []store.LeaderboardRow, q Query) []Row {
+	if !q.Live && q.Played == nil {
+		rows = Official(rows)
+	}
 	var pool []Row
 	for _, p := range rows {
 		active := p.LastPlayed != nil && p.LastPlayed.After(q.InactiveOnOrBefore)

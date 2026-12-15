@@ -4970,6 +4970,9 @@ type Leaderboard struct {
 	// Format Players per game. 0 is every format together
 	Format Format `json:"format"`
 
+	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+	List *RatingList `json:"list"`
+
 	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
 	// (`glicko2_std`), the benchmark. The other models of upstream's site
@@ -4995,12 +4998,15 @@ type LeaderboardRow struct {
 	// HasVideos Whether the player has a YouTube channel on the Movies page with a video it shows
 	HasVideos  bool                `json:"has_videos"`
 	LastPlayed *openapi_types.Date `json:"last_played"`
-	Losses     int                 `json:"losses"`
-	Name       string              `json:"name"`
-	Opponents  int                 `json:"opponents"`
-	Rank       *int                `json:"rank"`
-	RankDelta  int                 `json:"rank_delta"`
-	Rating     float64             `json:"rating"`
+
+	// List A player's figures in the run's monthly list. Null for a player first rated since it closed
+	List      *ListFigures `json:"list"`
+	Losses    int          `json:"losses"`
+	Name      string       `json:"name"`
+	Opponents int          `json:"opponents"`
+	Rank      *int         `json:"rank"`
+	RankDelta int          `json:"rank_delta"`
+	Rating    float64      `json:"rating"`
 
 	// Rd Rating deviation
 	Rd float64 `json:"rd"`
@@ -5057,6 +5063,16 @@ type LinkRequestAsk struct {
 
 // LinkedHow How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
 type LinkedHow string
+
+// ListFigures A player's figures in the run's monthly list. Null for a player first rated since it closed
+type ListFigures struct {
+	CRating float64 `json:"c_rating"`
+
+	// Rank Their place among every player on the list, by conservative rating
+	Rank   int     `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
+}
 
 // LoginProvider Where a player signs in
 type LoginProvider string
@@ -6535,6 +6551,15 @@ type RatingBin struct {
 
 	// From The bin's lowest rating; it holds ratings from here to below the next bin's
 	From int `json:"from"`
+}
+
+// RatingList The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+type RatingList struct {
+	// Month The month the list is in force and named for, as YYYY-MM
+	Month string `json:"month"`
+
+	// Through The last day whose games the list holds, in UTC
+	Through openapi_types.Date `json:"through"`
 }
 
 // RatingPercentiles defines model for RatingPercentiles.
@@ -8021,9 +8046,12 @@ type GetLeaderboardCsvParams struct {
 	Title   *TitleCode `form:"title,omitempty" json:"title,omitempty"`
 
 	// Search Names or country codes, comma-separated; a name matches anywhere, ignoring case
-	Search *string                       `form:"search,omitempty" json:"search,omitempty"`
-	Sort   *GetLeaderboardCsvParamsSort  `form:"sort,omitempty" json:"sort,omitempty"`
-	Order  *GetLeaderboardCsvParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Live Rank and rate by Live figures, not the monthly list. Ignored with `year`
+	Live  *bool                         `form:"live,omitempty" json:"live,omitempty"`
+	Sort  *GetLeaderboardCsvParamsSort  `form:"sort,omitempty" json:"sort,omitempty"`
+	Order *GetLeaderboardCsvParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 
 	// Year A year's archive instead of the live board
 	Year *int `form:"year,omitempty" json:"year,omitempty"`
@@ -16328,6 +16356,19 @@ func (siw *ServerInterfaceWrapper) GetLeaderboardCsv(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "live" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "live", r.URL.Query(), &params.Live, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "live"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "live", Err: err})
 		}
 		return
 	}

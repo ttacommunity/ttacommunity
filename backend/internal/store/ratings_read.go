@@ -35,14 +35,24 @@ type PublishedRun struct {
 	FirstGame, LastGame *time.Time
 }
 
-// LeaderboardRow is one player's rating in one model and format.
+// ListFigures are a player's figures in a run's monthly list: the board when the last whole month before the
+// run closed, with their place among everyone on it.
+type ListFigures struct {
+	Rating, RD, CRating float64
+	Rank                int
+}
+
+// LeaderboardRow is one player's rating in one model and format: their figures after every game the run rated,
+// and those in its monthly list.
 type LeaderboardRow struct {
-	Rank       *int
-	RankDelta  int
-	Name       string
-	Rating     float64
-	RD         float64
-	CRating    float64
+	Rank      *int
+	RankDelta int
+	Name      string
+	Rating    float64
+	RD        float64
+	CRating   float64
+	// List is nil for a player first rated since the list closed, and for every player of a run that kept none.
+	List       *ListFigures
 	Games      int
 	Opponents  int
 	Wins       int
@@ -184,9 +194,22 @@ func (r *RatingsReader) RunLastGame(ctx context.Context, run int64) (*time.Time,
 	return last, nil
 }
 
+// RunStarted returns when a published run started: the month before it is the run's list. An unknown or
+// unpublished run is ErrRunNotFound.
+func (r *RatingsReader) RunStarted(ctx context.Context, run int64) (time.Time, error) {
+	if err := r.requirePublished(ctx, run); err != nil {
+		return time.Time{}, err
+	}
+	var started time.Time
+	if err := r.pool.QueryRow(ctx, "SELECT started_at FROM rating_runs WHERE run_id = $1", run).Scan(&started); err != nil {
+		return time.Time{}, fmt.Errorf("reading when run %d started: %w", run, err)
+	}
+	return started, nil
+}
+
 // Leaderboard returns a published run's ratings for one model and format in
-// rank order, unranked players last, each with the player's country now and
-// the run's title and career peak. An unknown run is ErrRunNotFound.
+// rank order, unranked players last, each with their figures in the run's list, the
+// player's country now and the run's title and career peak. An unknown run is ErrRunNotFound.
 func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string, format int) ([]LeaderboardRow, error) {
 	if err := r.requirePublished(ctx, run); err != nil {
 		return nil, err
@@ -195,9 +218,11 @@ func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string
 	rows, err := r.pool.Query(ctx, `
 		SELECT r.rank, r.rank_delta, p.name, r.rating, r.rd, r.c_rating, r.games_played, r.opponents_count,
 			r.wins, r.losses, r.draws, r.win_rate, r.last_played, m.country_code, t.title, t.title_count, t.badge_reason,
-			k.peak_title, k.peak_year, `+hasVideos+`
+			k.peak_title, k.peak_year, `+hasVideos+`, w.rating, w.rd, w.c_rating, w.rank
 		FROM player_ratings r
 		JOIN players p USING (player_id)
+		LEFT JOIN rating_windows w ON w.run_id = r.run_id AND w.model_type = r.model_type
+			AND w.player_count = r.player_count AND w.delta_window = 'list' AND w.player_id = r.player_id
 		LEFT JOIN members m ON m.player_id = p.player_id
 		LEFT JOIN player_titles t ON t.run_id = r.run_id AND t.player_id = r.player_id
 		LEFT JOIN player_peak_titles k ON k.run_id = r.run_id AND k.player_id = r.player_id
@@ -210,10 +235,15 @@ func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string
 	board, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (LeaderboardRow, error) {
 		var p LeaderboardRow
 		var title, reason, peak *string
-		var count, peakYear *int
+		var count, peakYear, listRank *int
+		var listRating, listRD, listC *float64
 		err := row.Scan(&p.Rank, &p.RankDelta, &p.Name, &p.Rating, &p.RD, &p.CRating, &p.Games, &p.Opponents,
-			&p.Wins, &p.Losses, &p.Draws, &p.WinRate, &p.LastPlayed, &p.Country, &title, &count, &reason, &peak, &peakYear, &p.HasVideos)
+			&p.Wins, &p.Losses, &p.Draws, &p.WinRate, &p.LastPlayed, &p.Country, &title, &count, &reason, &peak, &peakYear, &p.HasVideos,
+			&listRating, &listRD, &listC, &listRank)
 		p.Title, p.Peak = titleAndPeak(title, count, reason, peak, peakYear)
+		if listRank != nil {
+			p.List = &ListFigures{Rating: *listRating, RD: *listRD, CRating: *listC, Rank: *listRank}
+		}
 		return p, err
 	})
 	if err != nil {

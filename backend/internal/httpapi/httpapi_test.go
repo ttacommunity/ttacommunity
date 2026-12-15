@@ -39,6 +39,7 @@ type fakeRatings struct {
 	hist    []store.HistoryRow
 	histAt  time.Time
 	histErr error
+	started time.Time
 
 	calls      int
 	gotRun     int64
@@ -72,6 +73,10 @@ func (f *fakeRatings) Ping(context.Context) error {
 
 func (f *fakeRatings) RunLastGame(context.Context, int64) (*time.Time, error) {
 	return f.lastGame, nil
+}
+
+func (f *fakeRatings) RunStarted(context.Context, int64) (time.Time, error) {
+	return f.started, nil
 }
 
 func (f *fakeRatings) CurrentRun(_ context.Context, ranking ...string) (store.PublishedRun, error) {

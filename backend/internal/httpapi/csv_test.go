@@ -55,3 +55,54 @@ func TestLeaderboardCSVShowsWhatTheSitesTableFirstShows(t *testing.T) {
 		})
 	}
 }
+
+func TestLeaderboardGivesTheRunsListAndEachPlayersFiguresInIt(t *testing.T) {
+	ratings := &fakeRatings{
+		started: time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC),
+		board: []store.LeaderboardRow{
+			{Name: "ann", Rating: 2010, RD: 30, CRating: 1920, List: &store.ListFigures{Rating: 2000, RD: 31, CRating: 1907, Rank: 4}},
+			{Name: "new", Rating: 1500, RD: 300, CRating: 600},
+		},
+	}
+
+	rec, _ := serve(t, readsOnly{RunReads: ratings, BoardReads: ratings}, "/v1/runs/7/leaderboard")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET leaderboard = %d %s, want 200", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "list", `{"month": "2027-01", "through": "2026-12-31"}`)
+	wantJSON(t, rec.Body.Bytes(), "players.0.list", `{"rating": 2000, "rd": 31, "c_rating": 1907, "rank": 4}`)
+	wantJSON(t, rec.Body.Bytes(), "players.0.rating", `2010`)
+	wantJSON(t, rec.Body.Bytes(), "players.1.list", `null`)
+}
+
+func TestLeaderboardOfARunWithNoListSaysSo(t *testing.T) {
+	ratings := &fakeRatings{board: []store.LeaderboardRow{{Name: "ann", CRating: 1920}}}
+
+	rec, _ := serve(t, readsOnly{RunReads: ratings, BoardReads: ratings}, "/v1/runs/7/leaderboard")
+
+	wantJSON(t, rec.Body.Bytes(), "list", `null`)
+}
+
+func TestLeaderboardCSVIsTheListUnlessAskedForLive(t *testing.T) {
+	recent := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	ratings := &fakeRatings{lastGame: &recent, board: []store.LeaderboardRow{
+		{Name: "fell", CRating: 1700, Opponents: 30, LastPlayed: &recent, List: &store.ListFigures{CRating: 1800, Rank: 1}},
+		{Name: "rose", CRating: 1790, Opponents: 30, LastPlayed: &recent, List: &store.ListFigures{CRating: 1750, Rank: 2}},
+		{Name: "new", CRating: 1900, Opponents: 30, LastPlayed: &recent},
+	}}
+	for _, tt := range []struct {
+		name, query string
+		want        []string
+	}{
+		{"the list by default", "", []string{"fell", "rose"}},
+		{"Live when asked", "?live=true", []string{"new", "rose", "fell"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, _ := serve(t, readsOnly{RunReads: ratings, BoardReads: ratings}, "/v1/runs/7/leaderboard.csv"+tt.query)
+			if got := csvPlayers(rec.Body.String()); !slices.Equal(got, tt.want) {
+				t.Errorf("GET leaderboard.csv%s lists %v, want %v", tt.query, got, tt.want)
+			}
+		})
+	}
+}

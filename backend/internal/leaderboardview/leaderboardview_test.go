@@ -195,3 +195,60 @@ func TestSelectUsesTheQuerysCutoff(t *testing.T) {
 		t.Errorf("a player last seen 2025-07-01: active by 2025-05-31's cutoff = %d rows, by 2025-08-31's = %d; want 1, 0", len(early), len(late))
 	}
 }
+
+// listed is r with its figures in the run's list.
+func listed(r store.LeaderboardRow, cRating float64) store.LeaderboardRow {
+	r.List = &store.ListFigures{Rating: cRating + 100, RD: 40, CRating: cRating, Rank: 1}
+	return r
+}
+
+func TestSelectRanksByTheListUnlessAskedForLive(t *testing.T) {
+	rows := []store.LeaderboardRow{
+		listed(row("fell this month", 1700, 40, "2026-01-01", "", ""), 1800),
+		listed(row("rose this month", 1790, 40, "2026-01-01", "", ""), 1750),
+		row("first rated this month", 1900, 40, "2026-01-01", "", ""),
+	}
+	live := defaults
+	live.Live = true
+	for _, tt := range []struct {
+		name  string
+		q     Query
+		want  []string
+		first float64
+	}{
+		{"the list ranks by its own figures and leaves out who is not on it", defaults, []string{"fell this month", "rose this month"}, 1800},
+		{"Live ranks everyone by the figures so far", live, []string{"first rated this month", "rose this month", "fell this month"}, 1900},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Select(rows, tt.q)
+			if !slices.Equal(names(got), tt.want) {
+				t.Fatalf("Select = %v, want %v", names(got), tt.want)
+			}
+			if got[0].CRating != tt.first {
+				t.Errorf("the first row's conservative rating = %v, want %v", got[0].CRating, tt.first)
+			}
+		})
+	}
+}
+
+func TestSelectShowsARunWithNoListByItsOnlyFigures(t *testing.T) {
+	rows := []store.LeaderboardRow{row("a", 1800, 40, "2026-01-01", "", ""), row("b", 1700, 40, "2026-01-01", "", "")}
+
+	if got := names(Select(rows, defaults)); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("Select of a run with no list = %v, want [a b]", got)
+	}
+}
+
+func TestListOfNamesTheMonthARunStartedInAndEndsTheDayBeforeIt(t *testing.T) {
+	for _, tt := range []struct{ started, month, through string }{
+		{"2026-12-15T01:00:00Z", "2026-12", "2026-11-30"},
+		{"2027-01-01T00:10:00Z", "2027-01", "2026-12-31"},
+		{"2028-03-01T01:00:00Z", "2028-03", "2028-02-29"},
+	} {
+		started, _ := time.Parse(time.RFC3339, tt.started)
+		month, through := ListOf(started)
+		if month != tt.month || through.Format(time.DateOnly) != tt.through {
+			t.Errorf("ListOf(%s) = %s, %s; want %s, %s", tt.started, month, through.Format(time.DateOnly), tt.month, tt.through)
+		}
+	}
+}
