@@ -57,13 +57,16 @@ type SignIns interface {
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
 	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
 	MyPulseQueue(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseMyQueue, error)
-	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes, fallbackModes []string, partnerName string, autoRequeue bool, now time.Time) error
+	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, now time.Time) error
 	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
 	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
 	ReportPulsePact(ctx context.Context, tokenHash []byte, matchID int64, accusedName, note string, now time.Time) (int64, error)
 	MyPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) (store.PulsePreferences, error)
-	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes []string, partnerName string, autoRequeue, notifyDiscord bool, now time.Time) error
+	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue, notifyDiscord bool, now time.Time) error
 	ClearPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) error
+	MyPulseTeams(ctx context.Context, tokenHash []byte, now time.Time) ([]store.MyPulseTeam, error)
+	ProposePulseTeamName(ctx context.Context, tokenHash []byte, partnerName, newName string, now time.Time) error
+	RespondPulseTeamName(ctx context.Context, tokenHash []byte, partnerName string, accept bool, now time.Time) error
 	SavePulsePushSubscription(ctx context.Context, tokenHash []byte, endpoint, p256dh, auth string, now time.Time) error
 	DeletePulsePushSubscription(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
 	PushPublicKey() string

@@ -77,10 +77,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 
 	// Both players join the 12:30 slot.
-	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, []string{"3p"}, "", false, atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, []string{"3p"}, nil, false, atOpen); err != nil {
 		t.Fatalf("JoinPulseQueue A: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, "", false, atOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, nil, false, atOpen); err != nil {
 		t.Fatalf("JoinPulseQueue B: %v", err)
 	}
 
@@ -209,11 +209,11 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 
 	// Player A saves, reads and clears default Pulse preferences (Preferred + Fallback + auto_requeue + notify_discord).
-	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, "PulseBeta", true, true, atOpen); err != nil {
+	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, []string{"PulseBeta"}, true, true, atOpen); err != nil {
 		t.Fatalf("SavePulsePreferences: %v", err)
 	}
 	prefs, err := players.MyPulsePreferences(ctx, tokA, atOpen)
-	if err != nil || len(prefs.Modes) != 2 || len(prefs.FallbackModes) != 1 || !prefs.AutoRequeue || !prefs.NotifyDiscord || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" {
+	if err != nil || len(prefs.Modes) != 2 || len(prefs.FallbackModes) != 1 || !prefs.AutoRequeue || !prefs.NotifyDiscord || prefs.PartnerName == nil || *prefs.PartnerName != "PulseBeta" || len(prefs.PartnerNames) != 1 {
 		t.Fatalf("MyPulsePreferences = (%+v, %v), want [2v2_fixed 1v1] fallback [4p] autoRequeue=true notifyDiscord=true with partner PulseBeta", prefs, err)
 	}
 	if err := players.ClearPulsePreferences(ctx, tokA, atOpen); err != nil {
@@ -228,10 +228,10 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	atNextOpen := time.Date(2026, 12, 10, 12, 40, 0, 0, time.UTC)
 	atNextReady := time.Date(2026, 12, 10, 12, 58, 0, 0, time.UTC)
 	atNextLaunch := time.Date(2026, 12, 10, 12, 59, 35, 0, time.UTC)
-	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, nil, "", false, atNextOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA, []string{"1v1"}, nil, nil, false, atNextOpen); err != nil {
 		t.Fatalf("JoinPulseQueue next A: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, "", false, atNextOpen); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokB, []string{"1v1"}, nil, nil, false, atNextOpen); err != nil {
 		t.Fatalf("JoinPulseQueue next B: %v", err)
 	}
 	if err := players.MarkPulseReady(ctx, tokA, atNextReady); err != nil {
@@ -283,15 +283,51 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		FROM logins l, m WHERE l.account_id = a.account_id AND l.subject = '100000000000000103'`); err != nil {
 		t.Fatalf("link PulseGamma: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, "", false, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
+	if err := players.JoinPulseQueue(ctx, tokC, []string{"1v1"}, nil, nil, false, atClosing); !errors.Is(err, ErrPulseSeasonClosing) {
 		t.Errorf("newcomer JoinPulseQueue during final 2 weeks err = %v, want ErrPulseSeasonClosing", err)
 	}
 	tokA2 := tokenHash("pulse-tok-a-closing")
 	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA2, atClosing); err != nil {
 		t.Fatalf("SignIn A at closing: %v", err)
 	}
-	if err := players.JoinPulseQueue(ctx, tokA2, []string{"1v1"}, nil, "", false, atClosing); err != nil {
+	if err := players.JoinPulseQueue(ctx, tokA2, []string{"1v1"}, nil, nil, false, atClosing); err != nil {
 		t.Errorf("established player JoinPulseQueue during final 2 weeks err = %v, want nil", err)
+	}
+
+	// Persistent 2v2 team: mutual rename proposal, self-approval blocked, partner accept, and admin reset + lock.
+	tokB2 := tokenHash("pulse-tok-b-closing")
+	if _, err := players.SignIn(ctx, discordID("100000000000000102", "pulse_b", "PulseB"), tokB2, atClosing); err != nil {
+		t.Fatalf("SignIn B at closing: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO pulse_teams (player_a_id, player_b_id, name, created_at, updated_at)
+		SELECT least(pa.player_id, pb.player_id), greatest(pa.player_id, pb.player_id), 'Golden Bronze Knights', $1, $1
+		FROM players pa, players pb
+		WHERE pa.name = 'PulseAlpha' AND pb.name = 'PulseBeta'`, atClosing); err != nil {
+		t.Fatalf("seed pulse_teams: %v", err)
+	}
+	if err := players.ProposePulseTeamName(ctx, tokA2, "PulseBeta", "The Shitshow", atClosing); !errors.Is(err, ErrPulseBadTeamName) {
+		t.Errorf("profane team rename err = %v, want ErrPulseBadTeamName", err)
+	}
+	if err := players.ProposePulseTeamName(ctx, tokA2, "PulseBeta", "Iron Tundra Legions", atClosing); err != nil {
+		t.Fatalf("ProposePulseTeamName: %v", err)
+	}
+	if err := players.RespondPulseTeamName(ctx, tokA2, "PulseBeta", true, atClosing); !errors.Is(err, ErrPulseCannotSelfApprove) {
+		t.Errorf("self-approve err = %v, want ErrPulseCannotSelfApprove", err)
+	}
+	if err := players.RespondPulseTeamName(ctx, tokB2, "PulseAlpha", true, atClosing); err != nil {
+		t.Fatalf("partner accept RespondPulseTeamName: %v", err)
+	}
+	teamsA, err := players.MyPulseTeams(ctx, tokA2, atClosing)
+	if err != nil || len(teamsA) != 1 || teamsA[0].TeamName != "Iron Tundra Legions" || teamsA[0].ProposedName != nil {
+		t.Fatalf("MyPulseTeams after accept = (%+v, %v), want Iron Tundra Legions", teamsA, err)
+	}
+	resetTeam, err := admins.ResetAdminPulseTeamName(ctx, "PulseAlpha", "PulseBeta", true, atClosing.Add(time.Hour), rand.New(rand.NewPCG(7, 8)))
+	if err != nil || !resetTeam.RenameLocked || resetTeam.TeamName == "Iron Tundra Legions" {
+		t.Fatalf("ResetAdminPulseTeamName = (%+v, %v), want fresh locked name", resetTeam, err)
+	}
+	if err := players.ProposePulseTeamName(ctx, tokA2, "PulseBeta", "Another Name", atClosing.Add(2*time.Hour)); !errors.Is(err, ErrPulseTeamLocked) {
+		t.Errorf("propose on locked team err = %v, want ErrPulseTeamLocked", err)
 	}
 }
 

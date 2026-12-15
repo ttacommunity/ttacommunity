@@ -2749,6 +2749,54 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/pulse/teams:
+    get:
+      operationId: getAdminPulseTeams
+      tags: [admin]
+      summary: List persistent 2v2 TTA Pulse teams for moderation
+      responses:
+        "200":
+          description: Teams list
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPulseTeamList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/pulse/teams/reset-name:
+    post:
+      operationId: postAdminPulseTeamResetName
+      tags: [admin]
+      summary: Reset a 2v2 team name to a freshly generated TTA-themed name and optionally lock renames
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPulseTeamResetRequest"
+      responses:
+        "200":
+          description: Updated team
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPulseTeam"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/pulse/push-key:
     get:
       operationId: getPulsePushKey
@@ -2826,6 +2874,87 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/me/pulse/teams:
+    get:
+      operationId: getMyPulseTeams
+      tags: [players]
+      summary: List your persistent 2v2 TTA Pulse teams and any pending rename proposals
+      responses:
+        "200":
+          description: Your 2v2 teams
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulseTeamList"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+  /v1/me/pulse/teams/propose-name:
+    post:
+      operationId: postMyPulseTeamProposeName
+      tags: [players]
+      summary: Propose a new custom name for one of your 2v2 teams (requires partner acceptance)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulseTeamProposeNameRequest"
+      responses:
+        "200":
+          description: Updated teams list
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulseTeamList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/pulse/teams/respond-name:
+    post:
+      operationId: postMyPulseTeamRespondName
+      tags: [players]
+      summary: Accept or decline a pending 2v2 team rename proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PulseTeamRespondNameRequest"
+      responses:
+        "200":
+          description: Updated teams list
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPulseTeamList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/pulse/preferences:
     get:
       operationId: getMyPulsePreferences
@@ -15420,6 +15549,11 @@ components:
         partner:
           type: string
           nullable: true
+        partners:
+          type: array
+          maxItems: 6
+          items:
+            type: string
         partner_mutual:
           type: boolean
         ready_at:
@@ -15449,6 +15583,12 @@ components:
           type: string
           maxLength: 100
           nullable: true
+        partners:
+          type: array
+          maxItems: 6
+          items:
+            type: string
+            maxLength: 100
         auto_requeue:
           type: boolean
         notify_discord:
@@ -15469,6 +15609,11 @@ components:
         partner:
           type: string
           nullable: true
+        partners:
+          type: array
+          maxItems: 6
+          items:
+            type: string
         updated_at:
           type: string
           format: date-time
@@ -15476,6 +15621,94 @@ components:
         auto_requeue:
           type: boolean
         notify_discord:
+          type: boolean
+    MyPulseTeam:
+      type: object
+      additionalProperties: false
+      required: [partner, team_name, proposed_by_me, rename_locked]
+      properties:
+        partner:
+          type: string
+        team_name:
+          type: string
+        proposed_name:
+          type: string
+          nullable: true
+        proposed_by_me:
+          type: boolean
+        rename_locked:
+          type: boolean
+    MyPulseTeamList:
+      type: object
+      additionalProperties: false
+      required: [teams]
+      properties:
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyPulseTeam"
+    PulseTeamProposeNameRequest:
+      type: object
+      additionalProperties: false
+      required: [partner, name]
+      properties:
+        partner:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          minLength: 3
+          maxLength: 32
+    PulseTeamRespondNameRequest:
+      type: object
+      additionalProperties: false
+      required: [partner, accept]
+      properties:
+        partner:
+          type: string
+          maxLength: 100
+        accept:
+          type: boolean
+    AdminPulseTeam:
+      type: object
+      additionalProperties: false
+      required: [player_a, player_b, team_name, rename_locked, updated_at]
+      properties:
+        player_a:
+          type: string
+        player_b:
+          type: string
+        team_name:
+          type: string
+        proposed_name:
+          type: string
+          nullable: true
+        rename_locked:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+    AdminPulseTeamList:
+      type: object
+      additionalProperties: false
+      required: [teams]
+      properties:
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminPulseTeam"
+    AdminPulseTeamResetRequest:
+      type: object
+      additionalProperties: false
+      required: [player_a, player_b]
+      properties:
+        player_a:
+          type: string
+          maxLength: 100
+        player_b:
+          type: string
+          maxLength: 100
+        lock_renames:
           type: boolean
     PulsePushKey:
       type: object
@@ -15899,6 +16132,9 @@ components:
           type: string
         player_b:
           type: string
+        team_name:
+          type: string
+          nullable: true
         rating:
           type: number
         rd:

@@ -81,14 +81,11 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 	if req.Body.FallbackModes != nil {
 		fallback = toModeStrings(*req.Body.FallbackModes)
 	}
-	partner := ""
-	if req.Body.Partner != nil {
-		partner = *req.Body.Partner
-	}
+	partners := extractPartners(req.Body.Partners, req.Body.Partner)
 	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partner, autoRequeue, now)
+	err := s.signIns.JoinPulseQueue(ctx, hash, modes, fallback, partners, autoRequeue, now)
 	switch {
 	case err == nil:
 		q, err := s.signIns.MyPulseQueue(ctx, hash, now)
@@ -179,8 +176,22 @@ func toPrefModes(in []string) []PulsePreferenceMode {
 	return out
 }
 
+func extractPartners(list *[]string, single *string) []string {
+	if list != nil && len(*list) > 0 {
+		return *list
+	}
+	if single != nil && *single != "" {
+		return []string{*single}
+	}
+	return nil
+}
+
 func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 	ar := q.AutoRequeue
+	partners := q.PartnerNames
+	if partners == nil {
+		partners = []string{}
+	}
 	return MyPulseQueue{
 		CgeLogin:      q.CGELogin,
 		SlotStartsAt:  q.SlotStartsAt,
@@ -188,6 +199,7 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 		Modes:         toPrefModes(q.Modes),
 		FallbackModes: toPrefModes(q.FallbackModes),
 		Partner:       q.PartnerName,
+		Partners:      &partners,
 		PartnerMutual: q.PartnerMutual,
 		ReadyAt:       q.ReadyAt,
 		AutoRequeue:   &ar,
@@ -197,14 +209,111 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
 	ar := p.AutoRequeue
 	nd := p.NotifyDiscord
+	partners := p.PartnerNames
+	if partners == nil {
+		partners = []string{}
+	}
 	return MyPulsePreferences{
 		Modes:         toPrefModes(p.Modes),
 		FallbackModes: toPrefModes(p.FallbackModes),
 		Partner:       p.PartnerName,
+		Partners:      &partners,
 		UpdatedAt:     p.UpdatedAt,
 		AutoRequeue:   &ar,
 		NotifyDiscord: &nd,
 	}
+}
+
+func toMyPulseTeamList(rows []store.MyPulseTeam) MyPulseTeamList {
+	out := make([]MyPulseTeam, len(rows))
+	for i, r := range rows {
+		out[i] = MyPulseTeam{
+			Partner:      r.Partner,
+			TeamName:     r.TeamName,
+			ProposedName: r.ProposedName,
+			ProposedByMe: r.ProposedByMe,
+			RenameLocked: r.RenameLocked,
+		}
+	}
+	return MyPulseTeamList{Teams: out}
+}
+
+func (s *server) GetMyPulseTeams(ctx context.Context, _ GetMyPulseTeamsRequestObject) (GetMyPulseTeamsResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	rows, err := s.signIns.MyPulseTeams(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return GetMyPulseTeams200JSONResponse{
+			Body:    toMyPulseTeamList(rows),
+			Headers: GetMyPulseTeams200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return GetMyPulseTeams401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return GetMyPulseTeams403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PostMyPulseTeamProposeName(ctx context.Context, req PostMyPulseTeamProposeNameRequestObject) (PostMyPulseTeamProposeNameResponseObject, error) {
+	if req.Body == nil || req.Body.Partner == "" || req.Body.Name == "" {
+		return PostMyPulseTeamProposeName400JSONResponse{badRequest400("partner and name are required")}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	now := s.now()
+	err := s.signIns.ProposePulseTeamName(ctx, hash, req.Body.Partner, req.Body.Name, now)
+	switch {
+	case err == nil:
+		rows, err := s.signIns.MyPulseTeams(ctx, hash, now)
+		if err != nil {
+			return nil, err
+		}
+		return PostMyPulseTeamProposeName200JSONResponse{
+			Body:    toMyPulseTeamList(rows),
+			Headers: PostMyPulseTeamProposeName200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseBadTeamName):
+		return PostMyPulseTeamProposeName400JSONResponse{badRequest400(err.Error())}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPulseTeamProposeName401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PostMyPulseTeamProposeName403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseTeamNotFound):
+		return PostMyPulseTeamProposeName404JSONResponse{notFound404(err.Error())}, nil
+	case errors.Is(err, store.ErrPulseTeamLocked), errors.Is(err, store.ErrPulseTeamNameTaken):
+		return PostMyPulseTeamProposeName409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
+}
+
+func (s *server) PostMyPulseTeamRespondName(ctx context.Context, req PostMyPulseTeamRespondNameRequestObject) (PostMyPulseTeamRespondNameResponseObject, error) {
+	if req.Body == nil || req.Body.Partner == "" {
+		return PostMyPulseTeamRespondName400JSONResponse{badRequest400("partner is required")}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	now := s.now()
+	err := s.signIns.RespondPulseTeamName(ctx, hash, req.Body.Partner, req.Body.Accept, now)
+	switch {
+	case err == nil:
+		rows, err := s.signIns.MyPulseTeams(ctx, hash, now)
+		if err != nil {
+			return nil, err
+		}
+		return PostMyPulseTeamRespondName200JSONResponse{
+			Body:    toMyPulseTeamList(rows),
+			Headers: PostMyPulseTeamRespondName200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPulseTeamRespondName401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PostMyPulseTeamRespondName403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	case errors.Is(err, store.ErrPulseTeamNotFound):
+		return PostMyPulseTeamRespondName404JSONResponse{notFound404(err.Error())}, nil
+	case errors.Is(err, store.ErrPulseTeamLocked), errors.Is(err, store.ErrPulseTeamNameTaken),
+		errors.Is(err, store.ErrPulseNoProposal), errors.Is(err, store.ErrPulseCannotSelfApprove):
+		return PostMyPulseTeamRespondName409JSONResponse{conflict409(err.Error())}, nil
+	}
+	return nil, err
 }
 
 func (s *server) GetPulsePushKey(_ context.Context, _ GetPulsePushKeyRequestObject) (GetPulsePushKeyResponseObject, error) {
@@ -299,15 +408,12 @@ func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePrefer
 	if req.Body.FallbackModes != nil {
 		fallback = toModeStrings(*req.Body.FallbackModes)
 	}
-	partner := ""
-	if req.Body.Partner != nil {
-		partner = *req.Body.Partner
-	}
+	partners := extractPartners(req.Body.Partners, req.Body.Partner)
 	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
 	notifyDiscord := req.Body.NotifyDiscord != nil && *req.Body.NotifyDiscord
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partner, autoRequeue, notifyDiscord, now)
+	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partners, autoRequeue, notifyDiscord, now)
 	switch {
 	case err == nil:
 		p, err := s.signIns.MyPulsePreferences(ctx, hash, now)
@@ -555,6 +661,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			Rank:               p.Rank,
 			PlayerA:            p.PlayerA,
 			PlayerB:            p.PlayerB,
+			TeamName:           p.TeamName,
 			Rating:             float32(p.Rating),
 			Rd:                 floatPtr32(p.RD),
 			ConservativeRating: float32(p.ConservativeRating),

@@ -1884,6 +1884,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/pulse/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List persistent 2v2 TTA Pulse teams for moderation */
+        get: operations["getAdminPulseTeams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/pulse/teams/reset-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset a 2v2 team name to a freshly generated TTA-themed name and optionally lock renames */
+        post: operations["postAdminPulseTeamResetName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pulse/push-key": {
         parameters: {
             query?: never;
@@ -1937,6 +1971,57 @@ export interface paths {
          * @description Rate-limited per account (30s cooldown) to prevent Discord spam flags.
          */
         post: operations["postMyPulseTestDiscord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List your persistent 2v2 TTA Pulse teams and any pending rename proposals */
+        get: operations["getMyPulseTeams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/teams/propose-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose a new custom name for one of your 2v2 teams (requires partner acceptance) */
+        post: operations["postMyPulseTeamProposeName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/teams/respond-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept or decline a pending 2v2 team rename proposal */
+        post: operations["postMyPulseTeamRespondName"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9150,6 +9235,7 @@ export interface components {
             modes: components["schemas"]["PulsePreferenceMode"][];
             fallback_modes: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
+            partners?: string[];
             partner_mutual: boolean;
             /** Format: date-time */
             ready_at?: string | null;
@@ -9159,6 +9245,7 @@ export interface components {
             modes: components["schemas"]["PulsePreferenceMode"][];
             fallback_modes?: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
+            partners?: string[];
             auto_requeue?: boolean;
             notify_discord?: boolean;
         };
@@ -9166,10 +9253,46 @@ export interface components {
             modes: components["schemas"]["PulsePreferenceMode"][];
             fallback_modes: components["schemas"]["PulsePreferenceMode"][];
             partner?: string | null;
+            partners?: string[];
             /** Format: date-time */
             updated_at?: string | null;
             auto_requeue?: boolean;
             notify_discord?: boolean;
+        };
+        MyPulseTeam: {
+            partner: string;
+            team_name: string;
+            proposed_name?: string | null;
+            proposed_by_me: boolean;
+            rename_locked: boolean;
+        };
+        MyPulseTeamList: {
+            teams: components["schemas"]["MyPulseTeam"][];
+        };
+        PulseTeamProposeNameRequest: {
+            partner: string;
+            name: string;
+        };
+        PulseTeamRespondNameRequest: {
+            partner: string;
+            accept: boolean;
+        };
+        AdminPulseTeam: {
+            player_a: string;
+            player_b: string;
+            team_name: string;
+            proposed_name?: string | null;
+            rename_locked: boolean;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminPulseTeamList: {
+            teams: components["schemas"]["AdminPulseTeam"][];
+        };
+        AdminPulseTeamResetRequest: {
+            player_a: string;
+            player_b: string;
+            lock_renames?: boolean;
         };
         PulsePushKey: {
             enabled: boolean;
@@ -9352,6 +9475,7 @@ export interface components {
             rank: number;
             player_a: string;
             player_b: string;
+            team_name?: string | null;
             rating: number;
             rd?: number | null;
             conservative_rating: number;
@@ -11883,6 +12007,58 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getAdminPulseTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Teams list */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPulseTeamList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminPulseTeamResetName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPulseTeamResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated team */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPulseTeam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getPulsePushKey: {
         parameters: {
             query?: never;
@@ -11979,6 +12155,89 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getMyPulseTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your 2v2 teams */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulseTeamList"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    postMyPulseTeamProposeName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulseTeamProposeNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated teams list */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulseTeamList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyPulseTeamRespondName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulseTeamRespondNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated teams list */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPulseTeamList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getMyPulsePreferences: {

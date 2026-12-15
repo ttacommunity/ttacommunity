@@ -180,3 +180,47 @@ func (s *server) PostAdminPulseReportResolve(ctx context.Context, req PostAdminP
 	}
 	return nil, err
 }
+
+func toAdminPulseTeam(t store.AdminPulseTeam) AdminPulseTeam {
+	return AdminPulseTeam{
+		PlayerA:      t.PlayerA,
+		PlayerB:      t.PlayerB,
+		TeamName:     t.TeamName,
+		ProposedName: t.ProposedName,
+		RenameLocked: t.RenameLocked,
+		UpdatedAt:    t.UpdatedAt,
+	}
+}
+
+func (s *server) GetAdminPulseTeams(ctx context.Context, _ GetAdminPulseTeamsRequestObject) (GetAdminPulseTeamsResponseObject, error) {
+	rows, err := s.admins.ListAdminPulseTeams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AdminPulseTeam, len(rows))
+	for i, r := range rows {
+		out[i] = toAdminPulseTeam(r)
+	}
+	return GetAdminPulseTeams200JSONResponse{
+		Body:    AdminPulseTeamList{Teams: out},
+		Headers: GetAdminPulseTeams200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PostAdminPulseTeamResetName(ctx context.Context, req PostAdminPulseTeamResetNameRequestObject) (PostAdminPulseTeamResetNameResponseObject, error) {
+	if req.Body == nil || req.Body.PlayerA == "" || req.Body.PlayerB == "" {
+		return PostAdminPulseTeamResetName400JSONResponse{badRequest400("player_a and player_b are required")}, nil
+	}
+	lockRenames := req.Body.LockRenames != nil && *req.Body.LockRenames
+	row, err := s.admins.ResetAdminPulseTeamName(ctx, req.Body.PlayerA, req.Body.PlayerB, lockRenames, s.now(), nil)
+	switch {
+	case err == nil:
+		return PostAdminPulseTeamResetName200JSONResponse{
+			Body:    toAdminPulseTeam(row),
+			Headers: PostAdminPulseTeamResetName200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrPulseTeamNotFound):
+		return PostAdminPulseTeamResetName404JSONResponse{notFound404(err.Error())}, nil
+	}
+	return nil, err
+}

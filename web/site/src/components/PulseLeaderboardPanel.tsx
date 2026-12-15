@@ -15,12 +15,15 @@ import Panel from './Panel';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
-const MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+const FFA_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
   { value: 'overall', label: 'Overall' },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
-  { value: '2v2', label: '2v2' },
+];
+
+const TEAM_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+  { value: '2v2', label: '2v2 (Separate)' },
 ];
 
 type TeamView = 'individual' | 'pairs';
@@ -180,7 +183,23 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       }
     >
       <div className="pulse-board-controls">
-        <Segmented label="Leaderboard mode" look="tabs" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+        <div className="pulse-mode-group">
+          <Segmented
+            label="Free-for-all leaderboard mode"
+            look="tabs"
+            options={FFA_MODE_OPTIONS}
+            value={mode}
+            onChange={setMode}
+          />
+          <span className="pulse-mode-sep" aria-hidden="true" />
+          <Segmented
+            label="2v2 separate leaderboard mode"
+            look="tabs"
+            options={TEAM_MODE_OPTIONS}
+            value={mode}
+            onChange={setMode}
+          />
+        </div>
         {mode === '2v2' && (
           <Segmented
             label="2v2 ranking view"
@@ -279,14 +298,35 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         <RankBadge rank={p.rank} provisional={p.provisional} />
                       </td>
                       <td className="col-start">
-                        <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
-                        {p.provisional && (
-                          <span
-                            className="pulse-prov-tag"
-                            title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
-                          >
-                            {p.calibration_games}/{p.calibration_target}
-                          </span>
+                        {p.team_name ? (
+                          <div className="pulse-pair-cell">
+                            <span className="pulse-pair-team-name">
+                              <strong>{p.team_name}</strong>
+                              {p.provisional && (
+                                <span
+                                  className="pulse-prov-tag"
+                                  title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
+                                >
+                                  {p.calibration_games}/{p.calibration_target}
+                                </span>
+                              )}
+                            </span>
+                            <span className="pulse-mode-detail">
+                              <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
+                            {p.provisional && (
+                              <span
+                                className="pulse-prov-tag"
+                                title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
+                              >
+                                {p.calibration_games}/{p.calibration_target}
+                              </span>
+                            )}
+                          </>
                         )}
                       </td>
                       <td

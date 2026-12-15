@@ -13,6 +13,7 @@ import {
   findMyCurrentMatch,
   formatCountdown,
   leaveMyPulseQueue,
+  normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
   saveMyPulseQueue,
@@ -57,7 +58,7 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const [modes, setModes] = useState<PulsePreferenceMode[]>(['1v1']);
   const [fallbackModes, setFallbackModes] = useState<PulsePreferenceMode[]>([]);
-  const [partner, setPartner] = useState('');
+  const [partners, setPartners] = useState<string[]>([]);
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [hasSavedPrefs, setHasSavedPrefs] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,7 +86,7 @@ export default function PulsePage({ apiUrl }: Props) {
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
           setFallbackModes(mine.queue.fallback_modes);
-          setPartner(mine.queue.partner ?? '');
+          setPartners(normalizePartners(mine.queue.partners?.length ? mine.queue.partners : mine.queue.partner));
           setAutoRequeue(Boolean(mine.queue.auto_requeue));
           setHasSavedPrefs(true);
           prefilledDefaults.current = true;
@@ -95,7 +96,7 @@ export default function PulsePage({ apiUrl }: Props) {
           if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
             setModes(prefs.modes);
             setFallbackModes(prefs.fallback_modes);
-            setPartner(prefs.partner ?? '');
+            setPartners(normalizePartners(prefs.partners?.length ? prefs.partners : prefs.partner));
             setAutoRequeue(Boolean(prefs.auto_requeue));
             setHasSavedPrefs(true);
           }
@@ -122,7 +123,7 @@ export default function PulsePage({ apiUrl }: Props) {
     return slotCountdown(state.slot, nowMs + clockOffsetMs);
   }, [state, nowMs, clockOffsetMs]);
 
-  const blockReason = pulseJoinBlockReason(modes, fallbackModes, partner);
+  const blockReason = pulseJoinBlockReason(modes, fallbackModes, partners);
 
   const handleSave = async () => {
     if (blockReason !== null) return;
@@ -130,7 +131,7 @@ export default function PulsePage({ apiUrl }: Props) {
     setBusy(true);
     setFeedback(null);
     try {
-      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partner, autoRequeue);
+      let saved = await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, autoRequeue);
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
@@ -330,7 +331,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 myPulse?.kind === 'ok' && (
                   <>
                     <p className="pulse-options-summary">
-                      {summarizePulseOptions(modes, fallbackModes, partner, readySound, autoRequeue)}
+                      {summarizePulseOptions(modes, fallbackModes, partners, readySound, autoRequeue)}
                     </p>
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">
@@ -338,11 +339,11 @@ export default function PulsePage({ apiUrl }: Props) {
                         <a href="/account/?back=/pulse/#pulse-options">Queue options</a>, or jump straight into 1v1 below.
                       </p>
                     )}
-                    {isQueued && myPulse.queue.partner && (
+                    {isQueued && (myPulse.queue.partners?.length || myPulse.queue.partner) && (
                       <p className="pulse-mode-detail">
                         {myPulse.queue.partner_mutual
-                          ? `Mutual partner confirmed with ${myPulse.queue.partner}.`
-                          : `Waiting for ${myPulse.queue.partner} to select you in 2v2 (Fixed Partner).`}
+                          ? 'Mutual 2v2 partner confirmed in this slot.'
+                          : `Waiting for a mutual 2v2 partner (${normalizePartners(myPulse.queue.partners?.length ? myPulse.queue.partners : myPulse.queue.partner).join(', ')}).`}
                       </p>
                     )}
 

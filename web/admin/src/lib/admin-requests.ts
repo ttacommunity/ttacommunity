@@ -411,3 +411,6 @@ export const pulseReports = (state: 'open' | 'upheld' | 'dismissed' | '' = 'open
   get(state ? `/api/pulse/reports?state=${encodeURIComponent(state)}` : '/api/pulse/reports');
 export const resolvePulseReport = (reportId: number, body: Schemas['AdminPulseReportResolve']) =>
   to(`/api/pulse/reports/${reportId}/resolve`, 'POST', body);
+export const pulseTeams = get('/api/pulse/teams');
+export const resetPulseTeamName = (body: Schemas['AdminPulseTeamResetRequest']) =>
+  to('/api/pulse/teams/reset-name', 'POST', body);

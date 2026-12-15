@@ -204,3 +204,56 @@ func TestMatchTiedPreferredModesVaryRandomlyAndBeatFallback(t *testing.T) {
 		t.Errorf("across 30 seeds saw 1v1=%v 4p=%v, want both chosen randomly", seen1v1, seen4p)
 	}
 }
+
+func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
+	t.Run("prefers higher mutual partner rank and falls through when #1 is absent", func(t *testing.T) {
+		// P1 prefers [P2, P3]; both P2 and P3 prefer [P1]; P4 and P5 are 2v2_random opponents.
+		entries := []Entry{
+			{PlayerID: 1, CGELogin: "P1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2, 3}},
+			{PlayerID: 2, CGELogin: "P2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			{PlayerID: 3, CGELogin: "P3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			{PlayerID: 4, CGELogin: "P4", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{PlayerID: 5, CGELogin: "P5", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
+		if len(res.Matches) != 1 || res.Matches[0].Mode != Match2v2 {
+			t.Fatalf("matches = %+v, want 1 2v2 match", res.Matches)
+		}
+		teamOf := make(map[int64]int)
+		for _, p := range res.Matches[0].Players {
+			teamOf[p.PlayerID] = p.Team
+		}
+		if teamOf[1] == 0 || teamOf[1] != teamOf[2] {
+			t.Errorf("expected P1 paired with #1 partner P2, got teams %v", teamOf)
+		}
+
+		// Now remove P2: P1 should fall through to mutual #2 partner P3.
+		res2 := Match(entries[0:1], DefaultConfig(), nil)
+		_ = res2
+		withoutP2 := []Entry{entries[0], entries[2], entries[3], entries[4]}
+		res3 := Match(withoutP2, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
+		if len(res3.Matches) != 1 || res3.Matches[0].Mode != Match2v2 {
+			t.Fatalf("without P2 matches = %+v, want 1 2v2 match", res3.Matches)
+		}
+		teamOf3 := make(map[int64]int)
+		for _, p := range res3.Matches[0].Players {
+			teamOf3[p.PlayerID] = p.Team
+		}
+		if teamOf3[1] == 0 || teamOf3[1] != teamOf3[3] {
+			t.Errorf("expected P1 paired with fallback #2 partner P3, got teams %v", teamOf3)
+		}
+	})
+
+	t.Run("one-sided partner list cannot force a 2v2_random player into a fixed team", func(t *testing.T) {
+		entries := []Entry{
+			{PlayerID: 1, CGELogin: "P1", Rating: 1400, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+			{PlayerID: 2, CGELogin: "TopPlayer", Rating: 1900, Modes: []PreferenceMode{Mode2v2Random}},
+			{PlayerID: 3, CGELogin: "P3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{PlayerID: 4, CGELogin: "P4", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+		}
+		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
+		if len(res.Matches) != 0 {
+			t.Fatalf("expected 0 matches (only 3 random players and no mutual fixed pair), got %+v", res.Matches)
+		}
+	})
+}

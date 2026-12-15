@@ -197,6 +197,16 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		}
 	}
 	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, sealCalibration)
+	if len(standings.Pairs) > 0 {
+		teamNames := r.loadPulseTeamNames(ctx)
+		for i := range standings.Pairs {
+			key := canonicalNamePair(standings.Pairs[i].PlayerA, standings.Pairs[i].PlayerB)
+			if tn, ok := teamNames[key]; ok {
+				v := tn
+				standings.Pairs[i].TeamName = &v
+			}
+		}
+	}
 	return PulseLeaderboard{
 		SeasonSlug:         foundSlug,
 		SeasonName:         foundName,
@@ -354,4 +364,32 @@ func isUniqueViolation(err error) bool {
 
 func isCheckViolation(err error) bool {
 	return strings.Contains(err.Error(), "SQLSTATE 23514")
+}
+
+func canonicalNamePair(a, b string) string {
+	la, lb := strings.ToLower(a), strings.ToLower(b)
+	if la > lb {
+		la, lb = lb, la
+	}
+	return la + "\x00" + lb
+}
+
+func (r *RatingsReader) loadPulseTeamNames(ctx context.Context) map[string]string {
+	out := make(map[string]string)
+	rows, err := r.pool.Query(ctx, `
+		SELECT pa.name, pb.name, t.name
+		FROM pulse_teams t
+		JOIN players pa ON pa.player_id = t.player_a_id
+		JOIN players pb ON pb.player_id = t.player_b_id`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a, b, name string
+		if rows.Scan(&a, &b, &name) == nil {
+			out[canonicalNamePair(a, b)] = name
+		}
+	}
+	return out
 }
