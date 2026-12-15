@@ -151,7 +151,12 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 	if err != nil {
 		return err
 	}
-	err = steps(ctx, &progress{out: w, pool: pool, id: id}, src, eng, pool, since, played, owed, o, now)
+	p := &progress{out: w, pool: pool, id: id}
+	err = steps(ctx, p, src, eng, pool, since, played, owed, o, now)
+	if err != nil {
+		// The error itself may name hosts or logins, so it stays in the job's own output.
+		fmt.Fprintln(p, "the sync failed at this step: the job's log has the error")
+	}
 	// The sync's end is recorded even when the sync was stopped.
 	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()

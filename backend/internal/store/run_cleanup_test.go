@@ -39,3 +39,20 @@ func TestDeleteOldRunsKeepsEachRankingsNewestAndProtectedCurrentAndRunningRuns(t
 		t.Errorf("the delete's audit entries = %v, want one, by the sync", audited)
 	}
 }
+
+func TestDeleteOldRunsLeavesARunAKeptRunWasCopiedFrom(t *testing.T) {
+	pool := alone(t) // deletes runs of every ranking
+	ctx := context.Background()
+	source := addRun(t, pool, "complete", time.Time{})
+	old := addRun(t, pool, "complete", time.Time{})
+	copied := addRun(t, pool, "complete", time.Time{})
+	exec(t, pool, "copying the newest run's ratings from the oldest", "UPDATE rating_runs SET copied_from = $2 WHERE run_id = $1", copied, source)
+
+	would, err := OldRuns(ctx, pool, 1)
+	deleted, left, derr := DeleteOldRuns(ctx, pool, 1)
+
+	if err != nil || derr != nil || !slices.Equal(would, []int64{old}) || !slices.Equal(deleted, []int64{old}) || len(left) != 0 {
+		t.Errorf("OldRuns = %v (%v), DeleteOldRuns deleted %v, left %v (%v); want only run %d: run %d is what the kept run %d was copied from",
+			would, err, deleted, left, derr, old, source, copied)
+	}
+}

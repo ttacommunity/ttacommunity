@@ -12,7 +12,8 @@ import (
 )
 
 // OldRuns returns the runs a clean-up deletes, oldest first: every run that is not among its ranking's keep
-// newest, is not protected, is not a ranking's current run and is not running.
+// newest, is not protected, is not a ranking's current run, is not running, and is not one a run still held
+// copied its ratings from (it goes once that copy has).
 func OldRuns(ctx context.Context, pool *pgxpool.Pool, keep int) ([]int64, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT run_id FROM (
@@ -20,6 +21,7 @@ func OldRuns(ctx context.Context, pool *pgxpool.Pool, keep int) ([]int64, error)
 		           EXISTS (SELECT 1 FROM current_run c WHERE c.run_id = r.run_id) AS current
 		    FROM rating_runs r) x
 		WHERE nth > $1 AND NOT protected AND NOT current AND status <> 'running'
+		  AND NOT EXISTS (SELECT 1 FROM rating_runs c WHERE c.copied_from = x.run_id)
 		ORDER BY run_id`, keep)
 	if err != nil {
 		return nil, fmt.Errorf("listing old runs: %w", err)
