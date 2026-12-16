@@ -35,12 +35,12 @@ import {
   excludePlayer,
   includePlayer,
   type RankedRow,
-  type View, rankChange, rankNow } from './leaderboard-view';
+  type View, rankChange, rankNow, boardRows, listLine, ratingNote, ratedInLists } from './leaderboard-view';
 
 function row(name: string, c_rating: number, opponents = 40, last_played: string | null = '2026-01-01', extra: Partial<LeaderboardRow> = {}): LeaderboardRow {
   return {
     rank: 1, rank_delta: 0, name, rating: c_rating + 100, rd: 30, c_rating, games: opponents, opponents,
-    wins: 0, losses: 0, draws: 0, win_rate: 50, last_played, country: null, title: null, has_videos: false, ...extra,
+    wins: 0, losses: 0, draws: 0, win_rate: 50, last_played, country: null, title: null, has_videos: false, list: null, ...extra,
   };
 }
 
@@ -53,7 +53,7 @@ describe('defaults', () => {
     expect(DEFAULT_VIEW).toEqual({
       ranking: 'community',
       engine: 'glicko2_daneo', reset: 'continuous', format: 0, status: 'active', title: null,
-      minOpps: 30, delta: 'none', search: '', sort: 'rank', order: 'asc', page: 1, year: null, stats: 'season',
+      minOpps: 30, delta: 'none', search: '', sort: 'rank', order: 'asc', page: 1, year: null, stats: 'season', live: false,
     });
   });
 });
@@ -67,7 +67,7 @@ describe('parseView and viewParams', () => {
     expect(got).toEqual({
       ranking: 'community',
       engine: 'glicko2_std', reset: 'softer', format: 3, status: 'all', title: 'GM',
-      minOpps: 5, delta: 'month', search: 'ann', sort: 'opps', order: 'desc', page: 4, year: null, stats: 'season',
+      minOpps: 5, delta: 'month', search: 'ann', sort: 'opps', order: 'desc', page: 4, year: null, stats: 'season', live: false,
     });
   });
 
@@ -618,6 +618,121 @@ describe('boardOfYear', () => {
     ['the Season Reset model, three players', 'glicko2_daneo_softer' as const, 3 as const],
   ])('names the year\'s run with the chosen model and format, and no live players: %s', (_name, model, format) => {
     const year = { run_id: 7, year: 2024, snapshot: '2024-12-31', rows: [{ name: 'ann' }] } as unknown as YearLeaderboard;
-    expect(boardOfYear(year, model, format)).toEqual({ run_id: 7, model, format, players: [] });
+    expect(boardOfYear(year, model, format)).toEqual({ run_id: 7, model, format, list: null, players: [] });
+  });
+});
+
+const DECEMBER = { month: '2026-12', through: '2026-11-30', published_at: null, corrected_at: null };
+const onList = (c_rating: number, rank = 1) => ({ list: { rating: c_rating + 100, rd: 40, c_rating, rank } });
+
+describe('boardRows', () => {
+  const rows = [
+    row('played since', 1700, 40, '2026-12-05', onList(1800, 2)),
+    row('idle since', 1640, 40, '2026-11-20', onList(1650, 3)),
+    row('first rated since', 1900, 40, '2026-12-07'),
+  ];
+
+  it('rates and ranks by the list, leaving out who is not on it', () => {
+    const got = boardRows(rows, DECEMBER, false);
+    expect(got.map((p) => [p.name, p.c_rating, p.rating, p.rd, p.rank])).toEqual([
+      ['played since', 1800, 1900, 40, 2],
+      ['idle since', 1650, 1750, 40, 3],
+    ]);
+  });
+
+  it('gives Live figures only to a player who has played since the list closed', () => {
+    const got = boardRows(rows, DECEMBER, false);
+    expect(got.map((p) => p.liveNow)).toEqual([{ rating: 1800, c_rating: 1700 }, null]);
+  });
+
+  it.each([
+    ['Live asked for', DECEMBER, true],
+    ['a run that kept no list', null, false],
+  ])('keeps every player and the figures so far with %s', (_, list, live) => {
+    const got = boardRows(rows, list, live);
+    expect(got.map((p) => [p.name, p.c_rating, p.liveNow])).toEqual([
+      ['played since', 1700, null],
+      ['idle since', 1640, null],
+      ['first rated since', 1900, null],
+    ]);
+  });
+});
+
+describe('listLine', () => {
+  it.each([
+    ['the list by its month and last day', DECEMBER, false, 'December 2026 ratings · games to 30 Nov 2026'],
+    ['Live as unofficial, and the list it becomes', DECEMBER, true, 'Live · unofficial until the January 2027 ratings'],
+    ['a year end', { month: '2027-01', through: '2026-12-31', published_at: null, corrected_at: null }, false, 'January 2027 ratings · games to 31 Dec 2026'],
+    ['nothing for a run with no list', null, false, ''],
+  ])('names %s', (_, list, live, want) => {
+    expect(listLine(list, live)).toBe(want);
+  });
+});
+
+describe('listLine with its dates', () => {
+  const dated = { ...DECEMBER, published_at: '2026-12-01T01:20:00Z', corrected_at: '2026-12-09T01:15:00Z' };
+
+  it('says when the list was published and last corrected', () => {
+    expect(listLine(dated, false)).toBe('December 2026 ratings · games to 30 Nov 2026 · published 1 Dec · corrected 9 Dec');
+  });
+
+  it('leaves out a correction that never happened', () => {
+    expect(listLine({ ...dated, corrected_at: null }, false)).toBe('December 2026 ratings · games to 30 Nov 2026 · published 1 Dec');
+  });
+
+  it('gives the days in the reader\u2019s zone', () => {
+    expect(listLine({ ...dated, corrected_at: null }, false, 'America/Los_Angeles')).toContain('published 30 Nov');
+  });
+});
+
+describe('ratingNote', () => {
+  it('adds what the bracketed Live figure is to a column on the list', () => {
+    expect(ratingNote('What it is.', DECEMBER, false)).toBe(
+      'What it is. Official: the December 2026 ratings, games to 30 Nov 2026. In brackets, Live: with this month\u2019s games so far, official in the January 2027 ratings.',
+    );
+  });
+
+  it.each([
+    ['under Live', DECEMBER, true],
+    ['for a run with no list', null, false],
+  ])('leaves the note as it is %s', (_, list, live) => {
+    expect(ratingNote('What it is.', list, live)).toBe('What it is.');
+  });
+});
+
+describe('the Live choice', () => {
+  it('is read from and written to the address', () => {
+    const v = parseView(new URLSearchParams('live=1'), {});
+    expect(v.live).toBe(true);
+    expect(viewParams(v).toString()).toBe('live=1');
+    expect(viewParams(view()).has('live')).toBe(false);
+  });
+
+  it('is a filter chip that Clear filters removes', () => {
+    expect(chosenFilters(view({ live: true })).map((c) => c.label)).toEqual(['Ranked by: Live (unofficial)']);
+    expect(hasFilters(view({ live: true }))).toBe(true);
+    expect(withoutFilters(view({ live: true })).live).toBe(false);
+  });
+
+  it('asks the CSV for Live, but never in a year\u2019s archive', () => {
+    expect(new URL(csvUrl('http://api', 7, view({ live: true }), false)).searchParams.get('live')).toBe('true');
+    expect(new URL(csvUrl('http://api', 7, view(), false)).searchParams.has('live')).toBe(false);
+    expect(new URL(csvUrl('http://api', 7, view({ live: true, year: 2024 }), false)).searchParams.has('live')).toBe(false);
+  });
+
+  it('compares with the last update only under Live, where figures change daily', () => {
+    expect(parseView(new URLSearchParams('delta=last_update'), {}).delta).toBe('none');
+    expect(parseView(new URLSearchParams('delta=last_update&live=1'), {}).delta).toBe('last_update');
+  });
+});
+
+describe('ratedInLists', () => {
+  it.each([
+    ['games across months count in a run of lists', '2025-11-04', '2026-12-12', 'count in the ratings of December 2025 to January 2027'],
+    ['games within one month count in one list', '2026-12-02', '2026-12-28', 'count in the January 2027 ratings'],
+    ['a game on the last day of a month counts in the next month\u2019s list', '2026-11-30', '2026-12-01', 'count in the ratings of December 2026 to January 2027'],
+    ['nothing without games', null, null, ''],
+  ])('%s', (_, first, last, want) => {
+    expect(ratedInLists(first, last)).toBe(want);
   });
 });

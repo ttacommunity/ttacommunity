@@ -21,6 +21,7 @@ const (
 type runBoards interface {
 	Leaderboard(ctx context.Context, run int64, model string, format int) ([]store.LeaderboardRow, error)
 	RunLastGame(ctx context.Context, run int64) (*time.Time, error)
+	RunListDay(ctx context.Context, run int64) (*time.Time, error)
 }
 
 // runNews fills in run and blitz news for one pass of the outbox, each notification once however many endpoints
@@ -68,6 +69,8 @@ func withRunNews(ctx context.Context, boards runBoards, site string, n store.Not
 	case "ratings_run":
 		n.Run.Link = site + "/ratings/"
 		return n, true, nil
+	case "ratings_list":
+		return withListNews(ctx, boards, site, n)
 	case "ratings_top10":
 	default:
 		return n, true, nil
@@ -89,6 +92,25 @@ func withRunNews(ctx context.Context, boards runBoards, site string, n store.Not
 	return n, changed, nil
 }
 
+// withListNews returns n with its leaderboard link at site, the month its run's list is named for and the list's
+// top 10, and whether to post it: a run that kept no list has none.
+func withListNews(ctx context.Context, boards runBoards, site string, n store.Notification) (store.Notification, bool, error) {
+	listDay, err := boards.RunListDay(ctx, n.Run.ID)
+	if err != nil {
+		return n, false, fmt.Errorf("reading run %d's list: %w", n.Run.ID, err)
+	}
+	if listDay == nil {
+		return n, false, nil
+	}
+	top, err := topTenOf(ctx, boards, n.Run.ID)
+	if err != nil {
+		return n, false, err
+	}
+	n.Run.Link = site + "/ratings/"
+	n.List = store.ListNews{Month: leaderboardview.ListMonth(*listDay), Top: top}
+	return n, true, nil
+}
+
 // topTenOf is run's top 10 as the site's leaderboard first shows it.
 func topTenOf(ctx context.Context, boards runBoards, run int64) ([]string, error) {
 	rows, err := boards.Leaderboard(ctx, run, newsModel, newsFormat)
@@ -99,5 +121,9 @@ func topTenOf(ctx context.Context, boards runBoards, run int64) ([]string, error
 	if err != nil {
 		return nil, fmt.Errorf("reading run %d's last game: %w", run, err)
 	}
-	return leaderboardview.TopTen(rows, last), nil
+	listDay, err := boards.RunListDay(ctx, run)
+	if err != nil {
+		return nil, fmt.Errorf("reading run %d's list: %w", run, err)
+	}
+	return leaderboardview.TopTen(rows, leaderboardview.ActiveFrom(listDay, last, false)), nil
 }

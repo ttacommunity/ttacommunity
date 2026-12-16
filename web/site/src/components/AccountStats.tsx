@@ -62,7 +62,7 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
   if (load.data === null) return <Inset form="line">You have no games in the ratings yet.</Inset>;
   const shown = figuresFor(load.data, ratedOnly, format);
   const rating = rated === null ? undefined : ratingIn(rated, model, format);
-  const sections = shown === undefined ? [] : statSections(shown, rating, peaks[format] ?? null);
+  const sections = shown === undefined ? [] : statSections(shown, rating, peaks[format] ?? null, rated?.list ?? null);
   return (
     <section id="account-stats">
       <ViewBar>
