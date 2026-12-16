@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"ttacommunity/backend/internal/store"
 )
@@ -68,7 +69,15 @@ func (s *server) PostAdminPulseSeason(ctx context.Context, req PostAdminPulseSea
 	if req.Body.SlotIntervalMinutes != nil {
 		in.SlotIntervalMinutes = *req.Body.SlotIntervalMinutes
 	}
-	row, err := s.admins.CreatePulseSeason(ctx, in)
+	me, _ := adminFrom(ctx)
+	var row store.PulseSeasonRow
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		var err error
+		if row, err = tx.CreatePulseSeason(ctx, in); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "pulse.season.add", row.Slug, map[string]any{"name": row.Name})
+	})
 	switch {
 	case err == nil:
 		return PostAdminPulseSeason201JSONResponse{
@@ -105,7 +114,15 @@ func (s *server) PatchAdminPulseSeason(ctx context.Context, req PatchAdminPulseS
 		patch.RatingModel = &v
 	}
 	patch.SlotIntervalMinutes = req.Body.SlotIntervalMinutes
-	row, err := s.admins.UpdatePulseSeason(ctx, req.Slug, patch)
+	me, _ := adminFrom(ctx)
+	var row store.PulseSeasonRow
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		var err error
+		if row, err = tx.UpdatePulseSeason(ctx, req.Slug, patch); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "pulse.season.change", req.Slug, req.Body)
+	})
 	switch {
 	case err == nil:
 		return PatchAdminPulseSeason200JSONResponse{
@@ -167,7 +184,13 @@ func (s *server) PostAdminPulseReportResolve(ctx context.Context, req PostAdminP
 		v := int(*req.Body.ForfeitTeam)
 		forfeitTeam = &v
 	}
-	err := s.admins.ResolvePulsePactReport(ctx, req.ReportId, string(req.Body.Decision), forfeitPlayer, forfeitTeam, note, s.now())
+	me, _ := adminFrom(ctx)
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		if err := tx.ResolvePulsePactReport(ctx, req.ReportId, string(req.Body.Decision), forfeitPlayer, forfeitTeam, note, s.now()); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "pulse.report.rule", strconv.FormatInt(req.ReportId, 10), req.Body)
+	})
 	switch {
 	case err == nil:
 		return PostAdminPulseReportResolve204Response{}, nil
@@ -212,7 +235,15 @@ func (s *server) PostAdminPulseTeamResetName(ctx context.Context, req PostAdminP
 		return PostAdminPulseTeamResetName400JSONResponse{badRequest400("player_a and player_b are required")}, nil
 	}
 	lockRenames := req.Body.LockRenames != nil && *req.Body.LockRenames
-	row, err := s.admins.ResetAdminPulseTeamName(ctx, req.Body.PlayerA, req.Body.PlayerB, lockRenames, s.now(), nil)
+	me, _ := adminFrom(ctx)
+	var row store.AdminPulseTeam
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		var err error
+		if row, err = tx.ResetAdminPulseTeamName(ctx, req.Body.PlayerA, req.Body.PlayerB, lockRenames, s.now(), nil); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "pulse.team.reset-name", row.PlayerA+" + "+row.PlayerB, map[string]any{"name": row.TeamName, "locked": row.RenameLocked})
+	})
 	switch {
 	case err == nil:
 		return PostAdminPulseTeamResetName200JSONResponse{
