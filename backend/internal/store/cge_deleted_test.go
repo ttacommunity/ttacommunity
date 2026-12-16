@@ -191,3 +191,27 @@ func TestAnonymiseCGEPlayersReplacesTheCopiesOfTheirName(t *testing.T) {
 		t.Errorf("the copies of the name after anonymising = %v, want %v", got, want)
 	}
 }
+
+func TestAnonymiseCGEPlayersForgetsThemInPulse(t *testing.T) {
+	pool, b := catalogue(t)
+	id, _ := deletedPlayer(t, pool, b, true)
+	ann := pulsePlayers(t, pool, b.n("ann"))[0]
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	exec(t, pool, "her push subscription", "INSERT INTO pulse_push_subscriptions (player_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')", ann, "https://push.example/"+b.n("ann"))
+	exec(t, pool, "her queue entry", "INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes) VALUES ($1, $2, $3, ARRAY['1v1'])", slot, ann, b.n("ann"))
+	exec(t, pool, "a match she sat in", `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game' FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+		INSERT INTO pulse_match_players (match_id, seat, player_id, cge_login) SELECT match_id, 1, $3, $4 FROM m`, "ref-"+b.id("1"), slot, ann, b.n("ann"))
+
+	anonymise(t, pool, id)
+
+	label := rowsOf(t, pool, fmt.Sprintf("SELECT name FROM players WHERE player_id = %d", ann))[0]
+	left := rowsOf(t, pool, fmt.Sprintf(`
+		SELECT 'push' FROM pulse_push_subscriptions WHERE player_id = %[1]d
+		UNION ALL SELECT 'queue' FROM pulse_queue_entries WHERE player_id = %[1]d
+		UNION ALL SELECT 'seat: ' || cge_login FROM pulse_match_players WHERE player_id = %[1]d ORDER BY 1`, ann))
+	if want := []string{"seat: " + label}; !slices.Equal(left, want) {
+		t.Errorf("what Pulse holds of her = %v, want %v: no subscription, no queue entry, and the seat under her new name", left, want)
+	}
+}

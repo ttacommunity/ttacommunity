@@ -24,7 +24,8 @@ type CGEAnonymised struct {
 // AnonymiseCGEPlayers makes anonymous what we keep about each player whose CGE id is in ids, in one transaction:
 // the CGE sign-in is deleted, with its site account when that has no other way in; the member is unlinked from
 // every account, renamed and cleared; the player and their CGE accounts are renamed and marked deleted, which
-// hides them on the site; their earlier names are deleted; and each copy of their names is replaced. Games,
+// hides them on the site; their earlier names are deleted; each copy of their names is replaced; and Pulse
+// forgets what it holds of them that is personal (pulse_forget_player). Games,
 // results, the extract's account number and CGE's id stay. An id we hold nothing for, or one already done, is
 // passed over.
 func AnonymiseCGEPlayers(ctx context.Context, pool *pgxpool.Pool, ids []string, now time.Time) (CGEAnonymised, error) {
@@ -116,6 +117,8 @@ func anonymiseCGEPlayer(ctx context.Context, tx pgx.Tx, id string, now time.Time
 			"UPDATE nostradamus_participants SET name = $1 WHERE NOT bot AND (lower(name) = ANY($2) OR member_id = ANY($3))",
 			"UPDATE cge_tournaments SET organiser = '' WHERE $1 <> '' AND lower(organiser) = ANY($2)",
 			"UPDATE tournaments SET organiser = '' WHERE $1 <> '' AND lower(organiser) = ANY($2)",
+			"UPDATE pulse_match_players SET cge_login = $1 WHERE lower(cge_login) = ANY($2)",
+			"UPDATE pulse_queue_entries SET cge_login = $1 WHERE lower(cge_login) = ANY($2)",
 		} {
 			args := []any{label, names}
 			if strings.Contains(q, "$3") {
@@ -124,6 +127,11 @@ func anonymiseCGEPlayer(ctx context.Context, tx pgx.Tx, id string, now time.Time
 			if _, err := tx.Exec(ctx, q, args...); err != nil {
 				return err
 			}
+		}
+	}
+	if player != nil {
+		if _, err := tx.Exec(ctx, "SELECT pulse_forget_player($1)", *player); err != nil {
+			return err
 		}
 	}
 	tag, err := tx.Exec(ctx, "UPDATE accounts SET member_id = NULL, linked_how = NULL, linked_at = NULL WHERE member_id = ANY($1)", members)
