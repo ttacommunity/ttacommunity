@@ -17,7 +17,7 @@ backend:
 
 | Path | What |
 |---|---|
-| `backend/` | Go: `cmd/api` (JSON API), `cmd/load` (the data load job), `cmd/discord-commands` (the bot's slash commands), `internal/`, `migrations/` |
+| `backend/` | Go: `cmd/api` (JSON API), `cmd/load` (the data load job), `cmd/sync` (the sync with CGE's API), `cmd/discord-commands` (the bot's slash commands), `internal/`, `migrations/` |
 | `backend/api/openapi.yaml` | The API contract. The TS types are generated from it |
 | `engine/` | Python (uv): the rating engine. Runs as a job, not a server |
 | `web/` | Astro + React + TypeScript (pnpm): `site` (public), `admin`, `shared` |
@@ -68,9 +68,9 @@ scripts/ci.sh            # what CI runs for your branch, its areas at once (--al
   organization: `ttac-ratings-data` (`git@github.com:ttacommunity/ttac-ratings-data.git`).
   Clone it beside this repository (`..\ttac-ratings-data`). Compute ratings after
   loading: see README, "Compute ratings"
-- **The load job reads only CGE's data and a baseline** (its extract,
-  `cge-extract`; its API, `cge-api`; `restore`; `export` writes the next
-  baseline). Any other change to the
+- **The load job reads only CGE's extract and a baseline** (`cge-extract`;
+  `restore`; `export` writes the next baseline), and `cmd/sync` reads only
+  CGE's API. Any other change to the
   data is a one-off script kept in `ttac-ratings-data` with its inputs, in
   SQL or standard-library Python, run on a restored baseline and ending in a
   new export: never a new reader in `cmd/load` (README, "Add new data")

@@ -13,8 +13,7 @@ import AdminCard from './AdminCard';
 
 type DataSummary = components['schemas']['DataSummary'];
 
-
-/** DataCard loads the summary once and shows it, warning when games sit in no tournament. */
+/** DataCard loads the summary and shows it, warning when games sit in no tournament. */
 export default function DataCard() {
   const [d, setD] = useState<DataSummary | null>(null);
   const [message, setMessage] = useState('');
@@ -30,8 +29,9 @@ export default function DataCard() {
     a.click();
     URL.revokeObjectURL(url);
   };
+  const load = () => req.send<DataSummary>(req.dataSummary).then((r) => (r.ok ? setD(r.data) : setMessage(r.message)));
   useEffect(() => {
-    void req.send<DataSummary>(req.dataSummary).then((r) => (r.ok ? setD(r.data) : setMessage(r.message)));
+    void load();
   }, []);
 
   return (

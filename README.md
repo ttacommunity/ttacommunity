@@ -530,10 +530,29 @@ cd backend && set -a && . ../.env && set +a
 go run ./cmd/load cge-extract [-pairs <file>] [-apply] [-json] ../../ttac-ratings-data/cge/extract/2026-11-03
 ```
 
-**Fetch tournaments from CGE's API.** `load cge-api` reads the tournaments
-shared with our application from CGE's API (`CGE_CLIENT_ID` and
-`CGE_CLIENT_SECRET` of an application allowed `tournaments:read`), those
-changed since a day or time, and loads their games as one import batch.
+**Sync with CGE's API.** `sync` is its own command, not part of the load
+job. It fetches the tournaments shared with our application from CGE's API
+(`CGE_CLIENT_ID` and `CGE_CLIENT_SECRET` of an application allowed
+`tournaments:read` and `deleted-players:read`) and loads their games as one
+import batch, then anonymises the players who deleted their CGE account.
+When the load changed a game or a stage's settings, it then rates each
+ranking of `-rankings` (`community` unless told) with the engine and
+publishes the run, with no news of it posted; a sync after one that did
+not complete rates whatever it loads. Last, it deletes the old runs: every
+run but each ranking's 5 newest (`-keep`; 0 deletes none), the protected,
+the current and the running ones. In the cluster the engine runs as a
+Job of the CronJob `ENGINE_CRONJOB` names; on your machine, as a command in
+the folder `ENGINE_DIR` names. Admin's Data card starts the same sync with
+**Sync with CGE now**, where the api's `SYNC_CRONJOB` names the sync's
+CronJob.
+Each sync that writes is recorded, and the next asks only for the
+tournaments changed since it started; `-all` lists every tournament again
+(the daily sync, for the edits CGE does not report as a change), still
+reading only the stages not finished before the last sync. `-since` stands
+in for the last sync's time. One sync runs at a time, and it refuses a
+database whose schema is behind the code.
+
+Fetching:
 It leaves out the seasons run on this site. A game of CGE's is one of
 ours by CGE's name for it in its group, else its share code, else its
 players in their seats and their scores; a game we lack is added, in its
@@ -550,24 +569,28 @@ asks one request a second, half of what CGE allows:
 
 ```bash
 cd backend && set -a && . ../.env && set +a
-go run ./cmd/load cge-api [-since 2026-11-03] [-names] [-apply]
+go run ./cmd/sync [-all] [-since 2026-11-03] [-names] [-rankings community] [-keep 5] [-apply]
+ENGINE_DIR=../engine go run ./cmd/sync -all -apply   # the whole sync here, engine included
 ```
 
-**Anonymise players who deleted their CGE account.** `load cge-deleted`
+Anonymising: the same sync
 asks CGE's API which players who approved our application have deleted
-their account, in the last 90 days unless told since when, and makes
+their account in the last 90 days, adds the deleted accounts the
+tournaments it read hold (a player with CGE's id and no login), and makes
 anonymous what we keep about each. Their CGE sign-in is deleted, with the
 site account when it has no other way in; any other account is unlinked
 from the member. The member, the player and their CGE accounts are renamed
 (`deleted_member_…`, `deleted_player_…`), the member's details cleared,
 earlier names deleted and copies of the name replaced. Games, results and
 ratings stay, and the site shows the player as a deleted player. Running
-it again changes nothing. It writes only with `-apply`, and prints counts,
-never a name; export a new baseline after one that wrote:
+it again changes nothing. It prints counts, never a name.
+
+In the cluster the sync is the CronJob `sync` (`deploy/base/sync.yaml`),
+which starts the engine's Job for each ranking. Admin's "Sync with CGE
+now" starts it, or by hand:
 
 ```bash
-cd backend && set -a && . ../.env && set +a
-go run ./cmd/load cge-deleted [-since 2026-11-03] [-apply]
+kubectl -n ttacommunity create job --from=cronjob/sync sync-manual-1
 ```
 
 **Any other change: a script in the data repository.** A correction, a fact
@@ -576,8 +599,8 @@ kept in the data repository with its inputs (`corrections/<date>-<what>/`),
 in SQL or standard-library Python. It runs against a database restored from
 the baseline, and a new baseline is exported from the result; both are
 reviewed there, not built into the load job. The load job reads only CGE's
-data (its extract, `cge-extract`, and its API, `cge-api`) and a baseline
-(`restore`):
+extract (`cge-extract`) and a baseline (`restore`), and `sync` reads only
+CGE's API:
 
 ```bash
 scripts/ratings-db.sh --native ../ttac-ratings-data/baseline   # an empty database, restored

@@ -115,8 +115,8 @@ metadata:
   name: to-kube-api
   namespace: ttacommunity
 spec:
-  # The pods that use the Kubernetes API: the api starts rating runs and the Movies job, and the configuration
-  # backup (production's alone) reads the Secrets. Its service address, then the control plane it forwards to;
+  # The pods that use the Kubernetes API: the api starts rating runs, the Movies job and the sync, the sync starts
+  # rating runs, and the configuration backup (production's alone) reads the Secrets. Its service address, then the control plane it forwards to;
   # if the control plane moves, read both again:
   #   kubectl get svc kubernetes -n default -o jsonpath='{.spec.clusterIP}'
   #   kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes -o jsonpath='{.items[*].endpoints[*].addresses}'
@@ -124,7 +124,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [api, backup-config]
+        values: [api, backup-config, sync]
   policyTypes: [Egress]
   egress:
     - to:
@@ -172,6 +172,26 @@ spec:
   podSelector:
     matchLabels:
       app: feeds
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sync-egress
+  namespace: ttacommunity
+spec:
+  # The sync reads CGE's API, which has no fixed addresses: any public address on 443, RFC1918 excluded.
+  podSelector:
+    matchLabels:
+      app: sync
   policyTypes: [Egress]
   egress:
     - to:

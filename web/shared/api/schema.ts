@@ -2878,6 +2878,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest sync with CGE's API (admins only)
+         * @description Whether a sync is running, and the newest one recorded: when it started and ended, the step it is on or ended at with how far through it, and what it has written so far. Only the newest sync keeps its log.
+         */
+        get: operations["getAdminSync"];
+        put?: never;
+        /**
+         * Start a sync with CGE's API now (admins only)
+         * @description Starts the sync as a Job from its CronJob, as the daily one runs: it fetches the tournaments shared with our application and loads them, anonymises the players who deleted their CGE account, rates and publishes when the load changed something, and deletes the old runs. One sync runs at a time. Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/standings-check": {
         parameters: {
             query?: never;
@@ -4748,6 +4772,8 @@ export interface components {
             summary: string;
         };
         DataSummary: {
+            /** @description Whether a sync with CGE's API is going; false where syncs are not set up */
+            sync_running: boolean;
             /**
              * Format: int64
              * @description The ratings database's size on disk
@@ -4777,6 +4803,42 @@ export interface components {
             last_load: string | null;
             /** @description Rows the last load refused */
             last_load_refused: number;
+        };
+        SyncState: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            last: components["schemas"]["SyncRecord"];
+        };
+        /** @description The newest sync recorded; null when none ever was */
+        SyncRecord: {
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            status: components["schemas"]["SyncStatus"];
+            step: components["schemas"]["SyncStep"];
+            /** @description What the sync has written so far, counts only */
+            log: string;
+        } | null;
+        /**
+         * @description How a sync stands
+         * @enum {string}
+         */
+        SyncStatus: "running" | "complete" | "failed";
+        /** @description The step a sync is on or ended at; null before its first */
+        SyncStep: {
+            number: number;
+            /** @description How many steps a sync has */
+            of: number;
+            name: string;
+            /** @description How far through the step, of total */
+            done: number;
+            /** @description 0 for a step that is one action */
+            total: number;
+        } | null;
+        StartedSync: {
+            /** @description The sync Job's name */
+            job: string;
         };
         StandingsCheck: {
             /** @description Every CGE stage both hold, in CGE's order */
@@ -12939,6 +13001,53 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getAdminSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest sync */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sync's Job was created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedSync"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["NotSetUp"];
+        };
+    };
     getAdminStandingsCheck: {
         parameters: {
             query?: never;
@@ -15863,6 +15972,7 @@ export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeV
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
 export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts", "results", "titles", "community_leaderboard", "records"];
+export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
 export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "link_request", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
