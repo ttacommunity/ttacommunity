@@ -6,6 +6,7 @@ import Segmented from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import TitleSearch from '../components/TitleSearch';
+import CheckOption from '../components/CheckOption';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
@@ -601,6 +602,14 @@ const rows = [
         <p slot="about">Text with a note is a <code>Tip</code>: the note shows on hover and on keyboard focus, and screen readers read it. A button or link takes its note as an option instead (<code>tooltip</code> on a <code>Segmented</code> option). A table column's note sits behind an ⓘ beside its name (<code>ColumnNote</code>, or <code>hint</code> on a sort header), which also opens on a tap; a column with no note shows none.</p>
         <p class="design-row">
           <Tip note="Upstream's hover tooltip, in a gold-edged box.">Hover over or tab to this text</Tip>
+        </p>
+      </DesignSection>
+
+      <DesignSection title="Tick option">
+        <p slot="about">A setting to tick is a <code>CheckOption</code>. What it does is written below it, in sight: never in a tooltip, which a phone cannot open.</p>
+        <p class="design-row">
+          <CheckOption label="Stay in queue if no opponent was found" help="A sample explanation of what ticking this does." checked={true} onChange={() => {}} />
+          <CheckOption label="An option that needs no explanation" checked={false} onChange={() => {}} />
         </p>
       </DesignSection>
 

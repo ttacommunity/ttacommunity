@@ -1,4 +1,6 @@
 /** Per-mode seasonal TTA Pulse leaderboard with options menu (Ranked vs All, Conservative vs Raw, calibration range, Activity tiers). */
+import CheckOption from './CheckOption';
+import { ColumnNote } from '@ttac/shared/Tip';
 import { useEffect, useState } from 'react';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
@@ -39,20 +41,15 @@ interface Props {
   refreshKey?: number;
 }
 
-function InactivityBadge({ tier, penalty, maxTier }: { tier: number; penalty: number; maxTier: number }) {
+function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
   if (tier <= 0) {
     return (
-      <span className="pulse-activity-active" title={`Active (Tier 0 of ${maxTier} — no inactivity penalty)`}>
-        Active
-      </span>
+      <span className="pulse-activity-active">Active</span>
     );
   }
   const severity = tier >= 3 ? 'pulse-inactivity-high' : 'pulse-inactivity-mild';
   return (
-    <span
-      className={`pulse-inactivity-badge ${severity}`}
-      title={`Inactivity Penalty Tier ${tier}/${maxTier} (−${penalty} pts). +1 tier per idle week (max ${maxTier}), −1 tier per game played.`}
-    >
+    <span className={`pulse-inactivity-badge ${severity}`}>
       Tier {tier} (−{penalty})
     </span>
   );
@@ -66,12 +63,9 @@ function RankBadge({ rank, provisional }: { rank: number; provisional: boolean }
   return <span className={`pulse-rank-num${medal}`}>{rank}</span>;
 }
 
-function CalibrationRangeBand({ lo, hi, calTarget }: { lo: number; hi: number; calTarget: number }) {
+function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
   return (
-    <div
-      className="pulse-range-band"
-      title={`Estimated rating band (${lo.toFixed(0)}–${hi.toFixed(0)}): how far this rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
-    >
+    <div className="pulse-range-band">
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
       <span className="pulse-range-track" aria-hidden="true">
         <span className="pulse-range-dot" />
@@ -158,9 +152,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       }
       aside={
         <div className="pulse-board-aside">
-          <span className="tag" title="Current leaderboard view settings">
-            {viewSummary}
-          </span>
+          <span className="tag">{viewSummary}</span>
           <button
             type="button"
             className="btn-quiet btn-compact"
@@ -228,17 +220,11 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               onChange={setScopeOverride}
             />
           </div>
-          <label
-            className="pulse-sound-toggle"
-            title="Add an extra column showing each player's raw Glicko-2 skill estimate (r ± RD) alongside Conservative."
-          >
-            <input
-              type="checkbox"
-              checked={showRaw}
-              onChange={(e) => setShowRaw(e.target.checked)}
-            />
-            <span>Show raw rating (r ± RD)</span>
-          </label>
+          <CheckOption
+            label="Show raw rating (r ± RD)"
+            checked={showRaw}
+            onChange={setShowRaw}
+          />
         </div>
       )}
 
@@ -257,28 +243,33 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
           <thead>
             <tr>
               <th className="rank-col">#</th>
-              <th className="col-start">{showPairs ? 'Fixed Pair' : 'Player'}</th>
-              <th className="num cell-nowrap" title="Ranking score: r − 3·RD − Inactivity Penalty">
+              <th className="col-start">
+                {showPairs ? 'Fixed Pair' : 'Player'}
+                <ColumnNote
+                  note={`A figure such as 2/${calTarget} beside a name is calibration games played of the ${calTarget} needed; unranked until then.`}
+                />
+              </th>
+              <th className="num cell-nowrap">
                 Conservative
+                <ColumnNote note="Ranking score: r − 3·RD − Inactivity Penalty" />
               </th>
               {!showPairs && (
-                <th
-                  className="col-center cell-nowrap"
-                  title={`Estimated range the current rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
-                >
+                <th className="col-center cell-nowrap">
                   Rating Band
+                  <ColumnNote
+                    note={`Estimated range the current rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
+                  />
                 </th>
               )}
               {showRaw && (
-                <th className="num cell-nowrap" title="Raw Glicko-2 skill estimate and rating deviation (r ± RD)">
+                <th className="num cell-nowrap">
                   Raw (r ± RD)
+                  <ColumnNote note="Raw Glicko-2 skill estimate and rating deviation (r ± RD)" />
                 </th>
               )}
-              <th
-                className="col-center cell-nowrap"
-                title={`Inactivity Penalty tier (0–${board.max_inactivity_tier}): +1 per idle week, −1 per game played.`}
-              >
+              <th className="col-center cell-nowrap">
                 Activity
+                <ColumnNote note={`Inactivity Penalty tier (0–${board.max_inactivity_tier}): +1 per idle week, −1 per game played.`} />
               </th>
               <th className="num cell-nowrap">Games</th>
               <th className="num cell-nowrap">W–D–L</th>
@@ -308,10 +299,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                             <span className="pulse-pair-team-name">
                               <strong>{p.team_name}</strong>
                               {p.provisional && (
-                                <span
-                                  className="pulse-prov-tag"
-                                  title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
-                                >
+                                <span className="pulse-prov-tag">
                                   {p.calibration_games}/{p.calibration_target}
                                 </span>
                               )}
@@ -324,24 +312,14 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                           <>
                             <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
                             {p.provisional && (
-                              <span
-                                className="pulse-prov-tag"
-                                title={`Provisional: ${p.calibration_games}/${p.calibration_target} calibration games`}
-                              >
+                              <span className="pulse-prov-tag">
                                 {p.calibration_games}/{p.calibration_target}
                               </span>
                             )}
                           </>
                         )}
                       </td>
-                      <td
-                        className="num cell-nowrap"
-                        title={
-                          p.rd != null
-                            ? `Conservative ${p.conservative_rating.toFixed(1)} · Raw ${p.rating.toFixed(1)} ± ${p.rd.toFixed(0)}${p.inactivity_penalty > 0 ? ` · Inactivity Tier ${p.inactivity_tier} (−${p.inactivity_penalty})` : ''}`
-                            : undefined
-                        }
-                      >
+                      <td className="num cell-nowrap">
                         <strong className={ratingClass}>{p.conservative_rating.toFixed(1)}</strong>
                       </td>
                       {showRaw && (
@@ -351,7 +329,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         </td>
                       )}
                       <td className="col-center cell-nowrap">
-                        <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} maxTier={board.max_inactivity_tier} />
+                        <InactivityBadge tier={p.inactivity_tier} penalty={p.inactivity_penalty} />
                       </td>
                       <td className="num cell-nowrap">{p.games}</td>
                       <td className="num cell-nowrap">
@@ -379,27 +357,17 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       <td className="col-start">
                         <PlayerLink name={r.player} />
                         {r.provisional && (
-                          <span
-                            className="pulse-prov-tag"
-                            title={`Provisional: ${r.calibration_games}/${r.calibration_target} calibration games`}
-                          >
+                          <span className="pulse-prov-tag">
                             {r.calibration_games}/{r.calibration_target}
                           </span>
                         )}
                       </td>
-                      <td
-                        className="num cell-nowrap"
-                        title={
-                          r.rd != null
-                            ? `Conservative ${r.conservative_rating.toFixed(1)} · Raw ${r.rating.toFixed(1)} ± ${r.rd.toFixed(0)}${r.inactivity_penalty > 0 ? ` · Inactivity Tier ${r.inactivity_tier} (−${r.inactivity_penalty})` : ''}`
-                            : undefined
-                        }
-                      >
+                      <td className="num cell-nowrap">
                         <strong className={ratingClass}>{r.conservative_rating.toFixed(1)}</strong>
                       </td>
                       <td className="col-center cell-nowrap">
                         {r.range_low != null && r.range_high != null ? (
-                          <CalibrationRangeBand lo={r.range_low} hi={r.range_high} calTarget={calTarget} />
+                          <CalibrationRangeBand lo={r.range_low} hi={r.range_high} />
                         ) : (
                           <span className="pulse-rank-unranked">—</span>
                         )}
@@ -411,7 +379,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         </td>
                       )}
                       <td className="col-center cell-nowrap">
-                        <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} maxTier={board.max_inactivity_tier} />
+                        <InactivityBadge tier={r.inactivity_tier} penalty={r.inactivity_penalty} />
                       </td>
                       <td className="num cell-nowrap">{r.games}</td>
                       <td className="num cell-nowrap">

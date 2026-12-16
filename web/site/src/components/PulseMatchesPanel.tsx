@@ -178,12 +178,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
                           {isProvDelta && (
-                            <span
-                              className="pulse-prov-tag"
-                              title="Provisional delta: at least one participant is still in calibration in this mode."
-                            >
-                              provisional
-                            </span>
+                            <span className="pulse-prov-tag">provisional</span>
                           )}
                         </span>
                       );

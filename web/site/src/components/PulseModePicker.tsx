@@ -1,4 +1,5 @@
 /** Reusable tiered TTA Pulse mode selector (Off / Preferred / Fallback) with hover tooltips and fixed 2v2 partner search. */
+import { ColumnNote } from '@ttac/shared/Tip';
 import { useId, useState } from 'react';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
@@ -93,8 +94,11 @@ export default function PulseModePicker({
           return (
             <Inset key={m.id}>
               <div className="pulse-mode-row">
-                <div className="pulse-mode-text" data-tooltip={m.tooltip}>
-                  <strong>{m.label}</strong>
+                <div className="pulse-mode-text">
+                  <strong>
+                    {m.label}
+                    <ColumnNote note={m.tooltip} label={`About ${m.label}`} />
+                  </strong>
                   <span className="pulse-mode-detail">{m.detail}</span>
                 </div>
                 <Segmented
@@ -115,10 +119,7 @@ export default function PulseModePicker({
 
       {hasFixed && (
         <div className="pulse-partner-field">
-          <label
-            htmlFor={`${baseId}-partner`}
-            data-tooltip="Add up to 6 preferred 2v2 friends in priority order. Strictly mutual: you can only pair with someone who also lists you (never pulled from random 2v2). Highest mutual rank matches first."
-          >
+          <label htmlFor={`${baseId}-partner`}>
             Preferred 2v2 partners (up to {MAX_PREFERRED_PARTNERS}, in priority order — must be mutual)
           </label>
           {partners.length > 0 && (

@@ -385,11 +385,6 @@ export default function PulsePage({ apiUrl }: Props) {
                           type="button"
                           className="btn-antique"
                           disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
-                          title={
-                            countdown?.phase === 'launching'
-                              ? 'Current slot is launching — the next slot opens in a few seconds.'
-                              : (blockReason ?? undefined)
-                          }
                           onClick={handleSave}
                         >
                           {countdown?.phase === 'ready_check' ? 'Join & Ready Up' : 'Join Next Slot'}
