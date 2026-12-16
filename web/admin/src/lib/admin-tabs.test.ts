@@ -3,7 +3,7 @@ import { dataTabFrom, dataTabs, flaggedReports, groupsFor, panelsFor, signOutHre
 
 describe('admin tabs', () => {
   it.each([
-    ['admin', ['tournaments', 'community', 'blitz', 'challenges', 'nostradamus', 'members', 'data', 'movies', 'images', 'titles', 'admins', 'notifications', 'bot', 'audit']],
+    ['admin', ['tournaments', 'community', 'blitz', 'challenges', 'nostradamus', 'members', 'data', 'movies', 'images', 'news', 'titles', 'admins', 'notifications', 'bot', 'audit']],
     ['organiser', ['tournaments', 'blitz', 'challenges', 'nostradamus', 'members', 'data', 'images']],
   ] as const)('shows %s its tabs', (role, want) => {
     expect(tabsFor(role).map((t) => t.key)).toEqual(want);
@@ -114,7 +114,7 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['admin', 'admin', [['Tournaments', ['tournaments', 'community', 'blitz']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'titles']], ['Site', ['data', 'movies', 'images', 'admins', 'notifications', 'bot', 'audit']]]],
+    ['admin', 'admin', [['Tournaments', ['tournaments', 'community', 'blitz']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'titles']], ['Site', ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit']]]],
     ['organiser', 'organiser', [['Tournaments', ['tournaments', 'blitz']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members']], ['Site', ['data', 'images']]]],
   ] as const)('groups the tabs %s sees, leaving out what they cannot', (_name, role, want) => {
     expect(groupsFor(tabsFor(role), {}).map((g) => [g.label, g.tabs.map((t) => t.key)])).toEqual(want);

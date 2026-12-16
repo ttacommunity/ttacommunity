@@ -1,4 +1,5 @@
 /** A player's account on the site: who is signed in, what the account page and nav show for them, and their requests to the api, made with the session cookie. */
+import { hashTab } from '@ttac/shared/tabs';
 import type { components } from '@ttac/shared/api';
 import type { Question } from '@ttac/shared/Dialog';
 import { hasOwnName, isOpenID, PROVIDER_NAMES, type Provider } from '@ttac/shared/providers';
@@ -136,6 +137,18 @@ export function backLabel(changed: boolean, saved: boolean): string {
 
 /** SignInNotice is what the account page says on arriving: done (a way in added, an account deleted), or refused (a sign-in or an addition that did not finish). */
 export type SignInNotice = SaveOutcome;
+
+/** ACCOUNT_TABS are the signed-in account page's tabs, in order. */
+export const ACCOUNT_TABS = ['notifications', 'sign-in', 'data'] as const;
+export type AccountTab = (typeof ACCOUNT_TABS)[number];
+
+/** accountTab is the tab the account page opens on: the one the hash names, else sign-in and details after a sign-in or a way in added or refused, else the notifications. */
+export function accountTab(hash: string, params: URLSearchParams): AccountTab {
+  const named = hashTab(ACCOUNT_TABS, hash);
+  if (named !== null) return named;
+  const result = params.get('signin');
+  return result !== null && result !== 'deleted' ? 'sign-in' : 'notifications';
+}
 
 /** signInNotice reads the address the browser arrived at: a sign-in that did not finish, a way in added or refused (naming it), an account just deleted, or nothing to say. */
 export function signInNotice(params: URLSearchParams): SignInNotice | null {

@@ -21,19 +21,19 @@ import (
 
 // Defines values for AdminChallengeEntrySource.
 const (
-	Sheet AdminChallengeEntrySource = "sheet"
-	Site  AdminChallengeEntrySource = "site"
-	Web   AdminChallengeEntrySource = "web"
+	AdminChallengeEntrySourceSheet AdminChallengeEntrySource = "sheet"
+	AdminChallengeEntrySourceSite  AdminChallengeEntrySource = "site"
+	AdminChallengeEntrySourceWeb   AdminChallengeEntrySource = "web"
 )
 
 // Valid indicates whether the value is a known member of the AdminChallengeEntrySource enum.
 func (e AdminChallengeEntrySource) Valid() bool {
 	switch e {
-	case Sheet:
+	case AdminChallengeEntrySourceSheet:
 		return true
-	case Site:
+	case AdminChallengeEntrySourceSite:
 		return true
-	case Web:
+	case AdminChallengeEntrySourceWeb:
 		return true
 	default:
 		return false
@@ -877,6 +877,27 @@ func (e MySignUpStatus) Valid() bool {
 	case MySignUpStatusNone:
 		return true
 	case MySignUpStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewsAudience.
+const (
+	NewsAudienceNewsPage NewsAudience = "news_page"
+	NewsAudiencePlayers  NewsAudience = "players"
+	NewsAudienceSite     NewsAudience = "site"
+)
+
+// Valid indicates whether the value is a known member of the NewsAudience enum.
+func (e NewsAudience) Valid() bool {
+	switch e {
+	case NewsAudienceNewsPage:
+		return true
+	case NewsAudiencePlayers:
+		return true
+	case NewsAudienceSite:
 		return true
 	default:
 		return false
@@ -2074,6 +2095,21 @@ type AdminMoviesState struct {
 	// JobRunning Whether a Movies Job, scheduled or started from admin, has not finished; false where none can be started
 	JobRunning bool         `json:"job_running"`
 	Videos     []AdminVideo `json:"videos"`
+}
+
+// AdminNewsItem defines model for AdminNewsItem.
+type AdminNewsItem struct {
+	// Audience Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+	Audience    NewsAudience `json:"audience"`
+	BannerUntil *time.Time   `json:"banner_until"`
+	Body        string       `json:"body"`
+	Id          int64        `json:"id"`
+	Link        *string      `json:"link"`
+	PublishedAt time.Time    `json:"published_at"`
+
+	// Seen How many signed-in players have opened the news page since it was published, closed its banner or dismissed it from their account page
+	Seen  int    `json:"seen"`
+	Title string `json:"title"`
 }
 
 // AdminNostradamusAnswer defines model for AdminNostradamusAnswer.
@@ -4540,6 +4576,9 @@ type Me struct {
 	// Country Their country as a two-letter ISO code, or null; the member's once linked, until then the one they gave
 	Country *string `json:"country"`
 
+	// DismissedBanner The id of the banner the player last dismissed, if any
+	DismissedBanner *int64 `json:"dismissed_banner,omitempty"`
+
 	// DisplayName Empty when they have none
 	DisplayName string `json:"display_name"`
 
@@ -4552,8 +4591,11 @@ type Me struct {
 	Request  *MyLinkRequest `json:"request"`
 
 	// UnseenMovies Number of visible Movies uploaded since the player last visited Movies
-	UnseenMovies *int   `json:"unseen_movies,omitempty"`
-	Username     string `json:"username"`
+	UnseenMovies *int `json:"unseen_movies,omitempty"`
+
+	// UnseenNews Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed
+	UnseenNews *int   `json:"unseen_news,omitempty"`
+	Username   string `json:"username"`
 
 	// Zone Their time zone (IANA, a region such as US East, or Unknown); the member's once linked, until then the one they gave
 	Zone string `json:"zone"`
@@ -4967,6 +5009,24 @@ type MyMember struct {
 	Player string `json:"player"`
 }
 
+// MyNewsItem defines model for MyNewsItem.
+type MyNewsItem struct {
+	// Audience Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+	Audience    NewsAudience `json:"audience"`
+	BannerUntil *time.Time   `json:"banner_until"`
+	Body        string       `json:"body"`
+
+	// Dismissed Taken off the player's account page by the player
+	Dismissed   bool      `json:"dismissed"`
+	Id          int64     `json:"id"`
+	Link        *string   `json:"link"`
+	PublishedAt time.Time `json:"published_at"`
+	Title       string    `json:"title"`
+
+	// Unread Missed by the player, as counted in unseen_news
+	Unread bool `json:"unread"`
+}
+
 // MyNostradamus defines model for MyNostradamus.
 type MyNostradamus struct {
 	Answers []NostradamusGiven  `json:"answers"`
@@ -5070,6 +5130,42 @@ type NewVideoChannel struct {
 	IncludeAll bool    `json:"include_all"`
 	Name       string  `json:"name"`
 	Player     *string `json:"player,omitempty"`
+}
+
+// NewsAudience Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+type NewsAudience string
+
+// NewsItem defines model for NewsItem.
+type NewsItem struct {
+	// Audience Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+	Audience    NewsAudience `json:"audience"`
+	BannerUntil *time.Time   `json:"banner_until"`
+	Body        string       `json:"body"`
+	Id          int64        `json:"id"`
+	Link        *string      `json:"link"`
+	PublishedAt time.Time    `json:"published_at"`
+	Title       string       `json:"title"`
+}
+
+// NewsSetting defines model for NewsSetting.
+type NewsSetting struct {
+	// Audience Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+	Audience NewsAudience `json:"audience"`
+
+	// BannerUntil When a whole-site item's banner stops showing; only for site
+	BannerUntil *time.Time `json:"banner_until,omitempty"`
+
+	// Body At most 2,000 characters; plain text, never HTML
+	Body string `json:"body"`
+
+	// Link An https address or a path on the site starting with /, at most 500 characters
+	Link *string `json:"link,omitempty"`
+
+	// PublishedAt When it appears; a later time holds it back until then
+	PublishedAt time.Time `json:"published_at"`
+
+	// Title 1 to 100 characters
+	Title string `json:"title"`
 }
 
 // NostradamusAnswersGiven defines model for NostradamusAnswersGiven.
@@ -6830,6 +6926,9 @@ type LinkRequestId = int64
 // MemberId defines model for MemberId.
 type MemberId = int64
 
+// NewsId defines model for NewsId.
+type NewsId = int64
+
 // NostradamusEditionSlug defines model for NostradamusEditionSlug.
 type NostradamusEditionSlug = string
 
@@ -7384,6 +7483,12 @@ type PatchAdminMovieVideoJSONRequestBody = VideoPatch
 // PutAdminMovieVideoTaggingJSONRequestBody defines body for PutAdminMovieVideoTagging for application/json ContentType.
 type PutAdminMovieVideoTaggingJSONRequestBody = VideoTagging
 
+// PostAdminNewsJSONRequestBody defines body for PostAdminNews for application/json ContentType.
+type PostAdminNewsJSONRequestBody = NewsSetting
+
+// PutAdminNewsJSONRequestBody defines body for PutAdminNews for application/json ContentType.
+type PutAdminNewsJSONRequestBody = NewsSetting
+
 // PostAdminNostradamusEditionJSONRequestBody defines body for PostAdminNostradamusEdition for application/json ContentType.
 type PostAdminNostradamusEditionJSONRequestBody = AdminNostradamusEditionNew
 
@@ -7758,6 +7863,18 @@ type ServerInterface interface {
 	// PutAdminMovieVideoTagging Set a video's tags and the game it shows (admins only)
 	// (PUT /v1/admin/movies/videos/{videoId}/tagging)
 	PutAdminMovieVideoTagging(w http.ResponseWriter, r *http.Request, videoId string)
+	// GetAdminNews Every news item, newest first, with how many players have seen each (admins only)
+	// (GET /v1/admin/news)
+	GetAdminNews(w http.ResponseWriter, r *http.Request)
+	// PostAdminNews Post a news item (admins only)
+	// (POST /v1/admin/news)
+	PostAdminNews(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminNews Remove a news item (admins only)
+	// (DELETE /v1/admin/news/{news})
+	DeleteAdminNews(w http.ResponseWriter, r *http.Request, news NewsId)
+	// PutAdminNews Change a news item (admins only)
+	// (PUT /v1/admin/news/{news})
+	PutAdminNews(w http.ResponseWriter, r *http.Request, news NewsId)
 	// GetAdminNostradamusEditions Every Nostradamus game (admins and organisers)
 	// (GET /v1/admin/nostradamus)
 	GetAdminNostradamusEditions(w http.ResponseWriter, r *http.Request)
@@ -8055,6 +8172,18 @@ type ServerInterface interface {
 	// PostMyMoviesSeen Mark community videos as seen for the signed-in player
 	// (POST /v1/me/movies/seen)
 	PostMyMoviesSeen(w http.ResponseWriter, r *http.Request)
+	// GetMyNews Every news item published, for the signed-in player, newest first
+	// (GET /v1/me/news)
+	GetMyNews(w http.ResponseWriter, r *http.Request)
+	// PostMyNewsSeen Mark the news as seen for the signed-in player
+	// (POST /v1/me/news/seen)
+	PostMyNewsSeen(w http.ResponseWriter, r *http.Request)
+	// PostMyNewsCloseBanner Hide a banner from the signed-in player for good
+	// (POST /v1/me/news/{news}/close-banner)
+	PostMyNewsCloseBanner(w http.ResponseWriter, r *http.Request, news NewsId)
+	// PostMyNewsDismiss Take an item off the signed-in player's account page
+	// (POST /v1/me/news/{news}/dismiss)
+	PostMyNewsDismiss(w http.ResponseWriter, r *http.Request, news NewsId)
 	// GetMyNostradamus Your place in a Nostradamus game, and your answers
 	// (GET /v1/me/nostradamus/{edition})
 	GetMyNostradamus(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug)
@@ -8082,6 +8211,12 @@ type ServerInterface interface {
 	// ReceiveMoviePush YouTube's hub pushes a linked channel's new, changed or deleted videos
 	// (POST /v1/movies/hub)
 	ReceiveMoviePush(w http.ResponseWriter, r *http.Request)
+	// GetNews Every news item published for everyone, newest first
+	// (GET /v1/news)
+	GetNews(w http.ResponseWriter, r *http.Request)
+	// GetNewsBanner The banner every page shows, if any
+	// (GET /v1/news/banner)
+	GetNewsBanner(w http.ResponseWriter, r *http.Request)
 	// GetNostradamusEditions Every Nostradamus game with a round published
 	// (GET /v1/nostradamus)
 	GetNostradamusEditions(w http.ResponseWriter, r *http.Request)
@@ -10718,6 +10853,86 @@ func (siw *ServerInterfaceWrapper) PutAdminMovieVideoTagging(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminMovieVideoTagging(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminNews operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminNews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminNews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminNews operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminNews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminNews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminNews operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminNews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "news" -------------
+	var news NewsId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "news", r.PathValue("news"), &news, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "news", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminNews(w, r, news)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminNews operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminNews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "news" -------------
+	var news NewsId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "news", r.PathValue("news"), &news, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "news", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminNews(w, r, news)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13443,6 +13658,86 @@ func (siw *ServerInterfaceWrapper) PostMyMoviesSeen(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyNews operation middleware
+func (siw *ServerInterfaceWrapper) GetMyNews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyNews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyNewsSeen operation middleware
+func (siw *ServerInterfaceWrapper) PostMyNewsSeen(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyNewsSeen(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyNewsCloseBanner operation middleware
+func (siw *ServerInterfaceWrapper) PostMyNewsCloseBanner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "news" -------------
+	var news NewsId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "news", r.PathValue("news"), &news, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "news", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyNewsCloseBanner(w, r, news)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyNewsDismiss operation middleware
+func (siw *ServerInterfaceWrapper) PostMyNewsDismiss(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "news" -------------
+	var news NewsId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "news", r.PathValue("news"), &news, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "news", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyNewsDismiss(w, r, news)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyNostradamus operation middleware
 func (siw *ServerInterfaceWrapper) GetMyNostradamus(w http.ResponseWriter, r *http.Request) {
 
@@ -13875,6 +14170,34 @@ func (siw *ServerInterfaceWrapper) ReceiveMoviePush(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReceiveMoviePush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNews operation middleware
+func (siw *ServerInterfaceWrapper) GetNews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNewsBanner operation middleware
+func (siw *ServerInterfaceWrapper) GetNewsBanner(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNewsBanner(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15928,10 +16251,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/finish", wrapper.FinishEmailSignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/sign-out", wrapper.SignOut)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/discord/interactions", wrapper.AnswerDiscordInteraction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news", wrapper.GetNews)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/news/banner", wrapper.GetNewsBanner)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies", wrapper.GetMovies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/movies/hub", wrapper.ConfirmMovieHub)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/movies/hub", wrapper.ReceiveMoviePush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/movies/seen", wrapper.PostMyMoviesSeen)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/news", wrapper.GetMyNews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/seen", wrapper.PostMyNewsSeen)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/close-banner", wrapper.PostMyNewsCloseBanner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/dismiss", wrapper.PostMyNewsDismiss)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/data", wrapper.GetMyData)
@@ -16014,6 +16343,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/badges", wrapper.PostAdminBadge)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/badges/{badge}", wrapper.DeleteAdminBadge)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/badges/{badge}", wrapper.PutAdminBadge)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/news", wrapper.GetAdminNews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/news", wrapper.PostAdminNews)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/news/{news}", wrapper.DeleteAdminNews)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/news/{news}", wrapper.PutAdminNews)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/notification-endpoints", wrapper.GetAdminNotificationEndpoints)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/notification-endpoints", wrapper.PostAdminNotificationEndpoint)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/notification-endpoints/{endpoint}", wrapper.DeleteAdminNotificationEndpoint)
@@ -22630,6 +22963,278 @@ func (response PutAdminMovieVideoTagging409JSONResponse) VisitPutAdminMovieVideo
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminNewsRequestObject struct {
+}
+
+type GetAdminNewsResponseObject interface {
+	VisitGetAdminNewsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminNews200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminNews200JSONResponse struct {
+	Body    []AdminNewsItem
+	Headers GetAdminNews200ResponseHeaders
+}
+
+func (response GetAdminNews200JSONResponse) VisitGetAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminNews401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminNews401JSONResponse) VisitGetAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminNews403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminNews403JSONResponse) VisitGetAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminNewsRequestObject struct {
+	Body *PostAdminNewsJSONRequestBody
+}
+
+type PostAdminNewsResponseObject interface {
+	VisitPostAdminNewsResponse(w http.ResponseWriter) error
+}
+
+type PostAdminNews201ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostAdminNews201JSONResponse struct {
+	Body    AdminNewsItem
+	Headers PostAdminNews201ResponseHeaders
+}
+
+func (response PostAdminNews201JSONResponse) VisitPostAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminNews400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminNews400JSONResponse) VisitPostAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminNews401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminNews401JSONResponse) VisitPostAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminNews403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminNews403JSONResponse) VisitPostAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminNewsRequestObject struct {
+	News NewsId `json:"news"`
+}
+
+type DeleteAdminNewsResponseObject interface {
+	VisitDeleteAdminNewsResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminNews204Response struct {
+}
+
+func (response DeleteAdminNews204Response) VisitDeleteAdminNewsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminNews401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminNews401JSONResponse) VisitDeleteAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminNews403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminNews403JSONResponse) VisitDeleteAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminNews404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminNews404JSONResponse) VisitDeleteAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminNewsRequestObject struct {
+	News NewsId `json:"news"`
+	Body *PutAdminNewsJSONRequestBody
+}
+
+type PutAdminNewsResponseObject interface {
+	VisitPutAdminNewsResponse(w http.ResponseWriter) error
+}
+
+type PutAdminNews204Response struct {
+}
+
+func (response PutAdminNews204Response) VisitPutAdminNewsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminNews400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminNews400JSONResponse) VisitPutAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminNews401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminNews401JSONResponse) VisitPutAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminNews403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminNews403JSONResponse) VisitPutAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminNews404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminNews404JSONResponse) VisitPutAdminNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -29455,6 +30060,217 @@ func (response PostMyMoviesSeen403JSONResponse) VisitPostMyMoviesSeenResponse(w 
 	return err
 }
 
+type GetMyNewsRequestObject struct {
+}
+
+type GetMyNewsResponseObject interface {
+	VisitGetMyNewsResponse(w http.ResponseWriter) error
+}
+
+type GetMyNews200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyNews200JSONResponse struct {
+	Body    []MyNewsItem
+	Headers GetMyNews200ResponseHeaders
+}
+
+func (response GetMyNews200JSONResponse) VisitGetMyNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyNews401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyNews401JSONResponse) VisitGetMyNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsSeenRequestObject struct {
+}
+
+type PostMyNewsSeenResponseObject interface {
+	VisitPostMyNewsSeenResponse(w http.ResponseWriter) error
+}
+
+type PostMyNewsSeen204Response struct {
+}
+
+func (response PostMyNewsSeen204Response) VisitPostMyNewsSeenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyNewsSeen401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyNewsSeen401JSONResponse) VisitPostMyNewsSeenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsSeen403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyNewsSeen403JSONResponse) VisitPostMyNewsSeenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsCloseBannerRequestObject struct {
+	News NewsId `json:"news"`
+}
+
+type PostMyNewsCloseBannerResponseObject interface {
+	VisitPostMyNewsCloseBannerResponse(w http.ResponseWriter) error
+}
+
+type PostMyNewsCloseBanner204Response struct {
+}
+
+func (response PostMyNewsCloseBanner204Response) VisitPostMyNewsCloseBannerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyNewsCloseBanner401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyNewsCloseBanner401JSONResponse) VisitPostMyNewsCloseBannerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsCloseBanner403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyNewsCloseBanner403JSONResponse) VisitPostMyNewsCloseBannerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsCloseBanner404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyNewsCloseBanner404JSONResponse) VisitPostMyNewsCloseBannerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsDismissRequestObject struct {
+	News NewsId `json:"news"`
+}
+
+type PostMyNewsDismissResponseObject interface {
+	VisitPostMyNewsDismissResponse(w http.ResponseWriter) error
+}
+
+type PostMyNewsDismiss204Response struct {
+}
+
+func (response PostMyNewsDismiss204Response) VisitPostMyNewsDismissResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyNewsDismiss401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyNewsDismiss401JSONResponse) VisitPostMyNewsDismissResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsDismiss403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyNewsDismiss403JSONResponse) VisitPostMyNewsDismissResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyNewsDismiss404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyNewsDismiss404JSONResponse) VisitPostMyNewsDismissResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyNostradamusRequestObject struct {
 	Edition NostradamusEditionSlug `json:"edition"`
 }
@@ -30127,6 +30943,78 @@ func (response ReceiveMoviePush404JSONResponse) VisitReceiveMoviePushResponse(w 
 	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type GetNewsRequestObject struct {
+}
+
+type GetNewsResponseObject interface {
+	VisitGetNewsResponse(w http.ResponseWriter) error
+}
+
+type GetNews200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetNews200JSONResponse struct {
+	Body    []NewsItem
+	Headers GetNews200ResponseHeaders
+}
+
+func (response GetNews200JSONResponse) VisitGetNewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsBannerRequestObject struct {
+}
+
+type GetNewsBannerResponseObject interface {
+	VisitGetNewsBannerResponse(w http.ResponseWriter) error
+}
+
+type GetNewsBanner200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetNewsBanner200JSONResponse struct {
+	Body    NewsItem
+	Headers GetNewsBanner200ResponseHeaders
+}
+
+func (response GetNewsBanner200JSONResponse) VisitGetNewsBannerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsBanner204ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetNewsBanner204Response struct {
+	Headers GetNewsBanner204ResponseHeaders
+}
+
+func (response GetNewsBanner204Response) VisitGetNewsBannerResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(204)
+	return nil
 }
 
 type GetNostradamusEditionsRequestObject struct {
@@ -32448,6 +33336,18 @@ type StrictServerInterface interface {
 	// PutAdminMovieVideoTagging Set a video's tags and the game it shows (admins only)
 	// (PUT /v1/admin/movies/videos/{videoId}/tagging)
 	PutAdminMovieVideoTagging(ctx context.Context, request PutAdminMovieVideoTaggingRequestObject) (PutAdminMovieVideoTaggingResponseObject, error)
+	// GetAdminNews Every news item, newest first, with how many players have seen each (admins only)
+	// (GET /v1/admin/news)
+	GetAdminNews(ctx context.Context, request GetAdminNewsRequestObject) (GetAdminNewsResponseObject, error)
+	// PostAdminNews Post a news item (admins only)
+	// (POST /v1/admin/news)
+	PostAdminNews(ctx context.Context, request PostAdminNewsRequestObject) (PostAdminNewsResponseObject, error)
+	// DeleteAdminNews Remove a news item (admins only)
+	// (DELETE /v1/admin/news/{news})
+	DeleteAdminNews(ctx context.Context, request DeleteAdminNewsRequestObject) (DeleteAdminNewsResponseObject, error)
+	// PutAdminNews Change a news item (admins only)
+	// (PUT /v1/admin/news/{news})
+	PutAdminNews(ctx context.Context, request PutAdminNewsRequestObject) (PutAdminNewsResponseObject, error)
 	// GetAdminNostradamusEditions Every Nostradamus game (admins and organisers)
 	// (GET /v1/admin/nostradamus)
 	GetAdminNostradamusEditions(ctx context.Context, request GetAdminNostradamusEditionsRequestObject) (GetAdminNostradamusEditionsResponseObject, error)
@@ -32745,6 +33645,18 @@ type StrictServerInterface interface {
 	// PostMyMoviesSeen Mark community videos as seen for the signed-in player
 	// (POST /v1/me/movies/seen)
 	PostMyMoviesSeen(ctx context.Context, request PostMyMoviesSeenRequestObject) (PostMyMoviesSeenResponseObject, error)
+	// GetMyNews Every news item published, for the signed-in player, newest first
+	// (GET /v1/me/news)
+	GetMyNews(ctx context.Context, request GetMyNewsRequestObject) (GetMyNewsResponseObject, error)
+	// PostMyNewsSeen Mark the news as seen for the signed-in player
+	// (POST /v1/me/news/seen)
+	PostMyNewsSeen(ctx context.Context, request PostMyNewsSeenRequestObject) (PostMyNewsSeenResponseObject, error)
+	// PostMyNewsCloseBanner Hide a banner from the signed-in player for good
+	// (POST /v1/me/news/{news}/close-banner)
+	PostMyNewsCloseBanner(ctx context.Context, request PostMyNewsCloseBannerRequestObject) (PostMyNewsCloseBannerResponseObject, error)
+	// PostMyNewsDismiss Take an item off the signed-in player's account page
+	// (POST /v1/me/news/{news}/dismiss)
+	PostMyNewsDismiss(ctx context.Context, request PostMyNewsDismissRequestObject) (PostMyNewsDismissResponseObject, error)
 	// GetMyNostradamus Your place in a Nostradamus game, and your answers
 	// (GET /v1/me/nostradamus/{edition})
 	GetMyNostradamus(ctx context.Context, request GetMyNostradamusRequestObject) (GetMyNostradamusResponseObject, error)
@@ -32772,6 +33684,12 @@ type StrictServerInterface interface {
 	// ReceiveMoviePush YouTube's hub pushes a linked channel's new, changed or deleted videos
 	// (POST /v1/movies/hub)
 	ReceiveMoviePush(ctx context.Context, request ReceiveMoviePushRequestObject) (ReceiveMoviePushResponseObject, error)
+	// GetNews Every news item published for everyone, newest first
+	// (GET /v1/news)
+	GetNews(ctx context.Context, request GetNewsRequestObject) (GetNewsResponseObject, error)
+	// GetNewsBanner The banner every page shows, if any
+	// (GET /v1/news/banner)
+	GetNewsBanner(ctx context.Context, request GetNewsBannerRequestObject) (GetNewsBannerResponseObject, error)
 	// GetNostradamusEditions Every Nostradamus game with a round published
 	// (GET /v1/nostradamus)
 	GetNostradamusEditions(ctx context.Context, request GetNostradamusEditionsRequestObject) (GetNostradamusEditionsResponseObject, error)
@@ -35322,6 +36240,120 @@ func (sh *strictHandler) PutAdminMovieVideoTagging(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminMovieVideoTaggingResponseObject); ok {
 		if err := validResponse.VisitPutAdminMovieVideoTaggingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminNews operation middleware
+func (sh *strictHandler) GetAdminNews(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminNewsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminNews(ctx, request.(GetAdminNewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminNews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminNewsResponseObject); ok {
+		if err := validResponse.VisitGetAdminNewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminNews operation middleware
+func (sh *strictHandler) PostAdminNews(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminNewsRequestObject
+
+	var body PostAdminNewsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminNews(ctx, request.(PostAdminNewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminNews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminNewsResponseObject); ok {
+		if err := validResponse.VisitPostAdminNewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminNews operation middleware
+func (sh *strictHandler) DeleteAdminNews(w http.ResponseWriter, r *http.Request, news NewsId) {
+	var request DeleteAdminNewsRequestObject
+
+	request.News = news
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminNews(ctx, request.(DeleteAdminNewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminNews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminNewsResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminNewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminNews operation middleware
+func (sh *strictHandler) PutAdminNews(w http.ResponseWriter, r *http.Request, news NewsId) {
+	var request PutAdminNewsRequestObject
+
+	request.News = news
+
+	var body PutAdminNewsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminNews(ctx, request.(PutAdminNewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminNews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminNewsResponseObject); ok {
+		if err := validResponse.VisitPutAdminNewsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -38140,6 +39172,106 @@ func (sh *strictHandler) PostMyMoviesSeen(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetMyNews operation middleware
+func (sh *strictHandler) GetMyNews(w http.ResponseWriter, r *http.Request) {
+	var request GetMyNewsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyNews(ctx, request.(GetMyNewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyNews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyNewsResponseObject); ok {
+		if err := validResponse.VisitGetMyNewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyNewsSeen operation middleware
+func (sh *strictHandler) PostMyNewsSeen(w http.ResponseWriter, r *http.Request) {
+	var request PostMyNewsSeenRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyNewsSeen(ctx, request.(PostMyNewsSeenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyNewsSeen")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyNewsSeenResponseObject); ok {
+		if err := validResponse.VisitPostMyNewsSeenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyNewsCloseBanner operation middleware
+func (sh *strictHandler) PostMyNewsCloseBanner(w http.ResponseWriter, r *http.Request, news NewsId) {
+	var request PostMyNewsCloseBannerRequestObject
+
+	request.News = news
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyNewsCloseBanner(ctx, request.(PostMyNewsCloseBannerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyNewsCloseBanner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyNewsCloseBannerResponseObject); ok {
+		if err := validResponse.VisitPostMyNewsCloseBannerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyNewsDismiss operation middleware
+func (sh *strictHandler) PostMyNewsDismiss(w http.ResponseWriter, r *http.Request, news NewsId) {
+	var request PostMyNewsDismissRequestObject
+
+	request.News = news
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyNewsDismiss(ctx, request.(PostMyNewsDismissRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyNewsDismiss")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyNewsDismissResponseObject); ok {
+		if err := validResponse.VisitPostMyNewsDismissResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMyNostradamus operation middleware
 func (sh *strictHandler) GetMyNostradamus(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug) {
 	var request GetMyNostradamusRequestObject
@@ -38385,6 +39517,54 @@ func (sh *strictHandler) ReceiveMoviePush(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReceiveMoviePushResponseObject); ok {
 		if err := validResponse.VisitReceiveMoviePushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNews operation middleware
+func (sh *strictHandler) GetNews(w http.ResponseWriter, r *http.Request) {
+	var request GetNewsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNews(ctx, request.(GetNewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNewsResponseObject); ok {
+		if err := validResponse.VisitGetNewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNewsBanner operation middleware
+func (sh *strictHandler) GetNewsBanner(w http.ResponseWriter, r *http.Request) {
+	var request GetNewsBannerRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNewsBanner(ctx, request.(GetNewsBannerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNewsBanner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNewsBannerResponseObject); ok {
+		if err := validResponse.VisitGetNewsBannerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -276,6 +276,14 @@ export const addBadge = (label: string, description: string) =>
 /** setBadge changes a badge, trimmed. */
 export const setBadge = (id: number, label: string, description: string) =>
   to(`/api/badges/${id}`, 'PUT', { label: label.trim(), description: description.trim() });
+/** news lists every news item, with how many have seen each. */
+export const news = get('/api/news');
+/** addNews posts a news item. */
+export const addNews = (n: Schemas['NewsSetting']) => to('/api/news', 'POST', n);
+/** setNews changes a news item. */
+export const setNews = (id: number, n: Schemas['NewsSetting']) => to(`/api/news/${id}`, 'PUT', n);
+/** removeNews removes a news item. */
+export const removeNews = (id: number) => to(`/api/news/${id}`, 'DELETE');
 /** removeBadge removes a badge. */
 export const removeBadge = (id: number) => to(`/api/badges/${id}`, 'DELETE');
 const holders = (b: Badge, players: string[]) =>

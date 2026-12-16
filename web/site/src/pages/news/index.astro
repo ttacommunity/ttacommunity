@@ -1,0 +1,9 @@
+---
+/** The news page: every announcement the maintainers have posted, newest first. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import NewsPage from '../../components/NewsPage';
+---
+<SiteLayout title="News | Through the Ages" description="Announcements from the Through the Ages community hub's maintainers." width="narrow">
+  <NewsPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

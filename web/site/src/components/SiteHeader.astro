@@ -2,7 +2,7 @@
 /** The site's header, the same on every page: brand with sign-in (and the dev site's sign-out) beside it, then the sections (a menu of pages each, opened by click) and player search; a drawer on phones, sign-in inside it. */
 import { PUBLIC_ADMIN_URL, PUBLIC_API_URL } from 'astro:env/client';
 import homeButton from '@ttac/shared/styles/img/home-button.webp';
-import { placeOf, sections } from '../lib/nav';
+import { countLabels, placeOf, sections } from '../lib/nav';
 import { adminHref } from '../lib/account';
 import HeaderSearch from './HeaderSearch';
 import NavAccount from './NavAccount';
@@ -46,7 +46,7 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
               {s.href !== undefined ? (
                 <a href={s.href} class:list={['section-name', { current: here?.section === s }]} aria-current={here?.section === s ? 'page' : undefined}>
                   {s.label}
-                  {s.href === '/movies/' && <span class="count" data-movies-badge hidden aria-label="New videos"></span>}
+                  {s.count !== undefined && <span class="count" data-count={s.count} hidden aria-label={countLabels[s.count]}></span>}
                 </a>
               ) : (
                 <button
@@ -57,7 +57,7 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
                   data-current={here?.section === s ? '' : undefined}
                 >
                   {s.label}
-                  {s.href === '/movies/' && <span class="count" data-movies-badge hidden aria-label="New videos"></span>}
+                  {s.count !== undefined && <span class="count" data-count={s.count} hidden aria-label={countLabels[s.count]}></span>}
                   {here?.section === s && <span class="visually-hidden">(current section)</span>}
                   <svg class="caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
                     <path d="M6 9l6 6 6-6"></path>
@@ -69,7 +69,10 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
                   {s.pages.map((p) => (
                     <li>
                       <a href={p.href} class:list={{ current: here?.page === p }} aria-current={here?.page === p ? (exact(p.href) ? 'page' : 'true') : undefined}>
-                        <span class="page-label">{p.label}</span>
+                        <span class="page-label">
+                          {p.label}
+                          {p.count !== undefined && <span class="count" data-count={p.count} hidden aria-label={countLabels[p.count]}></span>}
+                        </span>
                         <span class="page-description">{p.description}</span>
                       </a>
                     </li>

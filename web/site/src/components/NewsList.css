@@ -1,0 +1,28 @@
+/* News items: a gap between boxes, the text keeping the line breaks admin wrote. */
+.news-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.news-item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.news-item-when {
+  margin: 0.15rem 0 0.5rem;
+  color: var(--text-muted);
+  font-size: var(--size-body-short);
+}
+
+.news-item-body {
+  margin: 0 0 0.5rem;
+  white-space: pre-line;
+}
+
+.news-item-actions {
+  margin-top: 0.5rem;
+}

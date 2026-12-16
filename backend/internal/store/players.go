@@ -49,6 +49,11 @@ type Account struct {
 	Banned       bool
 	BanReason    string
 	UnseenMovies int
+	// UnseenNews counts the news the player has missed: published since NewsSeenAt, their last visit to the news page
+	// (or the account's making), and neither dismissed nor the banner they closed; DismissedBanner is that banner.
+	UnseenNews      int
+	NewsSeenAt      time.Time
+	DismissedBanner *int64
 }
 
 // LoginName is a way into an account: its provider, the names there, and the address we may write to through it, if
@@ -374,7 +379,11 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 			coalesce(a.role, ''),
 			(SELECT json_agg(json_build_object('provider', w.provider, 'username', w.username, 'display_name', w.display_name,
 			                                   'email', CASE w.provider WHEN 'email' THEN w.subject ELSE w.email END) ORDER BY w.provider)
-			 FROM logins w WHERE w.account_id = ac.account_id)
+			 FROM logins w WHERE w.account_id = ac.account_id),
+			coalesce(ac.news_seen_at, ac.created_at), ac.banner_dismissed,
+			(SELECT count(*)::int FROM news n WHERE n.published_at <= $2 AND n.published_at > coalesce(ac.news_seen_at, ac.created_at)
+				AND n.news_id IS DISTINCT FROM ac.banner_dismissed
+				AND NOT EXISTS (SELECT 1 FROM news_dismissals d WHERE d.account_id = ac.account_id AND d.news_id = n.news_id))
 		FROM player_sessions s
 		JOIN logins l USING (login_id)
 		JOIN accounts ac USING (account_id)
@@ -384,9 +393,10 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 		                   WHERE account_id = ac.account_id ORDER BY request_id DESC LIMIT 1) r ON true
 		LEFT JOIN logins d ON d.account_id = ac.account_id AND d.provider = 'discord'
 		LEFT JOIN admins a ON a.discord_id = d.subject
-		WHERE s.token_hash = $1`, tokenHash).Scan(&l.ID, &l.LoginID, &l.Provider, &l.Username, &l.DisplayName, &expires,
+		WHERE s.token_hash = $1`, tokenHash, now).Scan(&l.ID, &l.LoginID, &l.Provider, &l.Username, &l.DisplayName, &expires,
 		&memberID, &member.Name, &member.Player, &l.Country, &l.Zone, &l.Banned, &l.BanReason,
-		&request.Name, &request.Status, &request.Reason, &requested, &l.AdminRole, &l.Logins)
+		&request.Name, &request.Status, &request.Reason, &requested, &l.AdminRole, &l.Logins,
+		&l.NewsSeenAt, &l.DismissedBanner, &l.UnseenNews)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNoSession
 	}

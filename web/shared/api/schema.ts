@@ -1391,6 +1391,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every news item published for everyone, newest first
+         * @description The news page's items for a visitor not signed in: those for the
+         *     news page and the whole site, not those for signed-in players.
+         *     Items with a later publish time are left out until then.
+         */
+        get: operations["getNews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/news/banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The banner every page shows, if any
+         * @description The newest published whole-site item, while its banner has not
+         *     ended. A newer one replaces it, so an older item never comes back.
+         *     No content when there is none.
+         */
+        get: operations["getNewsBanner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/movies": {
         parameters: {
             query?: never;
@@ -1464,6 +1508,86 @@ export interface paths {
          * @description Records the current time as the signed-in player's last visit to Movies. The Origin must be the site.
          */
         post: operations["postMyMoviesSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every news item published, for the signed-in player, newest first
+         * @description Signed-in players' items too, each marked unread when published since the player last opened the news page. Never cached.
+         */
+        get: operations["getMyNews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/news/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the news as seen for the signed-in player
+         * @description Records the current time as the signed-in player's last visit to the news page. The Origin must be the site.
+         */
+        post: operations["postMyNewsSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/news/{news}/close-banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide a banner from the signed-in player for good
+         * @description Records the item as the banner the player last closed, on every device they sign in on. The Origin must be the site.
+         */
+        post: operations["postMyNewsCloseBanner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/news/{news}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an item off the signed-in player's account page
+         * @description Records the item as dismissed, so the account page no longer lists it; the news page still does. Dismissing it again changes nothing. The Origin must be the site.
+         */
+        post: operations["postMyNewsDismiss"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2957,6 +3081,51 @@ export interface paths {
          * @description Audited. The Origin must be the admin site.
          */
         delete: operations["deleteAdminBadge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every news item, newest first, with how many players have seen each (admins only) */
+        get: operations["getAdminNews"];
+        put?: never;
+        /**
+         * Post a news item (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminNews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/news/{news}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a news item (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        put: operations["putAdminNews"];
+        post?: never;
+        /**
+         * Remove a news item (admins only)
+         * @description Audited. The Origin must be the admin site.
+         */
+        delete: operations["deleteAdminNews"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4576,6 +4745,52 @@ export interface components {
             description: string;
             /** @description Who holds it, by name */
             players: string[];
+        };
+        /**
+         * @description Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+         * @enum {string}
+         */
+        NewsAudience: "news_page" | "players" | "site";
+        NewsSetting: {
+            /** @description 1 to 100 characters */
+            title: string;
+            /** @description At most 2,000 characters; plain text, never HTML */
+            body: string;
+            /** @description An https address or a path on the site starting with /, at most 500 characters */
+            link?: string | null;
+            audience: components["schemas"]["NewsAudience"];
+            /**
+             * Format: date-time
+             * @description When it appears; a later time holds it back until then
+             */
+            published_at: string;
+            /**
+             * Format: date-time
+             * @description When a whole-site item's banner stops showing; only for site
+             */
+            banner_until?: string | null;
+        };
+        NewsItem: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            body: string;
+            link: string | null;
+            audience: components["schemas"]["NewsAudience"];
+            /** Format: date-time */
+            published_at: string;
+            /** Format: date-time */
+            banner_until: string | null;
+        };
+        MyNewsItem: components["schemas"]["NewsItem"] & {
+            /** @description Missed by the player, as counted in unseen_news */
+            unread: boolean;
+            /** @description Taken off the player's account page by the player */
+            dismissed: boolean;
+        };
+        AdminNewsItem: components["schemas"]["NewsItem"] & {
+            /** @description How many signed-in players have opened the news page since it was published, closed its banner or dismissed it from their account page */
+            seen: number;
         };
         /**
          * @description What a notification tells of, which an endpoint chooses among
@@ -7821,6 +8036,13 @@ export interface components {
             display_name: string;
             /** @description Number of visible Movies uploaded since the player last visited Movies */
             unseen_movies?: number;
+            /** @description Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed */
+            unseen_news?: number;
+            /**
+             * Format: int64
+             * @description The id of the banner the player last dismissed, if any
+             */
+            dismissed_banner?: number | null;
             member: components["schemas"]["MyMember"] | null;
             request: components["schemas"]["MyLinkRequest"] | null;
             admin_role: components["schemas"]["Role"] | null;
@@ -8757,6 +8979,7 @@ export interface components {
         MemberId: number;
         AdminGameChangeId: number;
         AdminBadgeId: number;
+        NewsId: number;
         AdminNotificationEndpointId: number;
         AdminRSSFeedId: number;
         ImageBucketName: components["schemas"]["ImageBucket"];
@@ -10477,6 +10700,56 @@ export interface operations {
             };
         };
     };
+    getNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The news, newest first */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsItem"][];
+                };
+            };
+        };
+    };
+    getNewsBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The banner */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsItem"];
+                };
+            };
+            /** @description No banner */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getMovies: {
         parameters: {
             query?: {
@@ -10592,6 +10865,94 @@ export interface operations {
             };
             401: components["responses"]["SignedOut"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getMyNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The news, newest first */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNewsItem"][];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+        };
+    };
+    postMyNewsSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked seen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postMyNewsCloseBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                news: components["parameters"]["NewsId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postMyNewsDismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                news: components["parameters"]["NewsId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dismissed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMe: {
@@ -12789,6 +13150,108 @@ export interface operations {
             header?: never;
             path: {
                 badge: components["parameters"]["AdminBadgeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The news, newest first */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNewsItem"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsSetting"];
+            };
+        };
+        responses: {
+            /** @description Posted */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNewsItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putAdminNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                news: components["parameters"]["NewsId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsSetting"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAdminNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                news: components["parameters"]["NewsId"];
             };
             cookie?: never;
         };
@@ -15129,6 +15592,7 @@ export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<component
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
 export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts", "results", "titles", "community_leaderboard", "records"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
+export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
 export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "link_request", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];

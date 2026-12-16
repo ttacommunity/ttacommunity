@@ -92,6 +92,8 @@ const pairs: [string, string[], number][] = [
   ),
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, string[], number] => [`--division-${n}`, ['--tag-surface', ...PAGE], BODY]),
   ['--tier-sgm', PAGE, BODY],
+  ['--news-banner-title', ['--news-banner-surface'], BODY],
+  ['--news-banner-text', ['--news-banner-surface'], BODY],
   ['--text-on-gold', ['--fill-accent'], BODY],
   ['--text-on-fill', ['--tier-gm'], BODY],
   ['--text-on-fill', ['--tier-m'], BODY],
