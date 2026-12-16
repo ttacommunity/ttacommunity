@@ -428,10 +428,12 @@ export async function fetchPulseMatches(
   apiUrl: string,
   season?: string,
   mode?: PulseMatchMode | 'all',
+  limit?: number,
 ): Promise<PulseMatch[]> {
   const params = new URLSearchParams();
   if (season) params.set('season', season);
   if (mode && mode !== 'all') params.set('mode', mode);
+  if (limit != null && limit > 0) params.set('limit', String(limit));
   const qs = params.toString();
   const res = await fetch(`${apiUrl}/v1/pulse/matches${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(await readError(res));
