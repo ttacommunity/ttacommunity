@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -137,6 +138,13 @@ func writeSettings(ctx context.Context, tx pgx.Tx, _ CGEPlan, in CGEInput, got *
 	if err != nil {
 		return err
 	}
+	got.SettingsWritten, err = writeStageSettings(ctx, tx, writes)
+	return err
+}
+
+// writeStageSettings writes each of writes' settings on its stage, and returns how many stages changed.
+func writeStageSettings(ctx context.Context, tx pgx.Tx, writes []CGEStageWrite) (int, error) {
+	written := 0
 	for _, w := range writes {
 		if len(w.Settings) == 0 {
 			continue
@@ -155,11 +163,18 @@ func writeSettings(ctx context.Context, tx pgx.Tx, _ CGEPlan, in CGEInput, got *
 			ON CONFLICT (stage_id) DO UPDATE SET `+strings.Join(sets, ", ")+`, source = 'cge'
 			WHERE (`+strings.Join(ours, ", ")+`, settings.source) IS DISTINCT FROM (`+strings.Join(theirs, ", ")+`, 'cge')`, args...)
 		if err != nil {
-			return err
+			return 0, err
 		}
-		got.SettingsWritten += int(tag.RowsAffected())
+		written += int(tag.RowsAffected())
 	}
-	return nil
+	return written, nil
+}
+
+// stageTimes widens the CGE times of our stage to take in started and finished.
+func stageTimes(ctx context.Context, tx pgx.Tx, stage int64, started, finished *time.Time) error {
+	_, err := tx.Exec(ctx, `UPDATE stages SET cge_started_at = least(cge_started_at, $2), cge_finished_at = greatest(cge_finished_at, $3)
+		WHERE stage_id = $1`, stage, started, finished)
+	return err
 }
 
 // writeStages records on each stage of ours its CGE stages' times, from the games' rows, and their name, from the
@@ -175,8 +190,7 @@ func writeStages(ctx context.Context, tx pgx.Tx, _ CGEPlan, in CGEInput, _ *CGEA
 		if ours == 0 {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE stages SET cge_started_at = least(cge_started_at, $2), cge_finished_at = greatest(cge_finished_at, $3)
-			WHERE stage_id = $1`, ours, st.Started, st.Finished); err != nil {
+		if err := stageTimes(ctx, tx, ours, st.Started, st.Finished); err != nil {
 			return err
 		}
 	}
