@@ -19,10 +19,10 @@ func TestTopTenIsTheSitesFirstView(t *testing.T) {
 		row("inactive", 2400, 40, "2025-05-01", "", ""),
 	)
 	want := []string{"p00", "p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p09"}
-	if got := TopTen(rows, &last); !slices.Equal(got, want) {
+	if got := TopTen(rows, InactiveCutoff(&last)); !slices.Equal(got, want) {
 		t.Errorf("TopTen = %q, want %q: the ten best active players with 30 opponents or more", got, want)
 	}
-	if got := TopTen(rows[:3], &last); len(got) != 3 {
+	if got := TopTen(rows[:3], InactiveCutoff(&last)); len(got) != 3 {
 		t.Errorf("TopTen of three = %q, want all three", got)
 	}
 }

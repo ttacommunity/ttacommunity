@@ -23,7 +23,7 @@ import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
 import PlayerOptionsDrawer from './PlayerOptionsDrawer';
 import * as show from '../lib/leaderboard-display';
-import { DEFAULT_VIEW } from '../lib/leaderboard-view';
+import { DEFAULT_VIEW, listLine } from '../lib/leaderboard-view';
 import {
   RIVAL_COLUMNS,
   hasProfileOptions,
@@ -196,9 +196,19 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           view={view}
         />
 
+        {listLine(p.list, false) !== '' && (
+          <div className="profile-list-line">
+            <Inset form="line">{listLine(p.list, false)}</Inset>
+          </div>
+        )}
         <FormatCards player={p} view={view} linkTo={linkTo} />
 
-        <RatingChart history={history.kind === 'ready' ? history.data : null} options={chartOptions} setEngines={setEngines} />
+        <RatingChart
+          history={history.kind === 'ready' ? history.data : null}
+          options={chartOptions}
+          setEngines={setEngines}
+          liveAfter={p.list?.through ?? null}
+        />
 
           <Games
             state={games}
@@ -275,10 +285,24 @@ function Header({
   );
 }
 
-/** RankBadge shows a format card's rank, or Unranked with why. */
+/** LiveNow shows a Live figure in brackets beside the list's. */
+function LiveNow({ value }: { value: string }) {
+  const tip = useTip('Live: with this month\u2019s games so far');
+  return (
+    <>
+      {' '}
+      <span className="rd-tag" {...tip.props}>
+        ({value}){tip.note}
+      </span>
+    </>
+  );
+}
+
+/** RankBadge shows a format card's rank on the monthly list, or Unranked with why. */
 function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
   const reason = rating === undefined ? null : unrankedReason(rating);
-  const tip = useTip(reason === null ? undefined : `Unranked: ${reason}`);
+  const why = rating?.unlisted ? 'First rated this month: ranked from next month\u2019s ratings' : reason === null ? undefined : `Unranked: ${reason}`;
+  const tip = useTip(why);
   return (
     <span className="badge badge-rank" {...tip.props}>
       {rating && rating.rank !== null ? `#${rating.rank}` : 'Unranked'}
@@ -306,6 +330,7 @@ function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerVie
               {r ? (
                 <>
                   {r.rating.toFixed(1)} <span className="rd-tag">±{r.rd.toFixed(1)}</span>
+                  {r.liveNow && <LiveNow value={r.liveNow.rating.toFixed(1)} />}
                 </>
               ) : (
                 <span className="format-card-none">No matches</span>
@@ -313,7 +338,10 @@ function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerVie
             </div>
             <div className="c-rating-box">
               <span>Conservative (C = μ - 3σ):</span>
-              <strong>{r ? r.c_rating.toFixed(2) : '—'}</strong>
+              <strong>
+                {r ? r.c_rating.toFixed(2) : '—'}
+                {r?.liveNow && <LiveNow value={r.liveNow.c_rating.toFixed(2)} />}
+              </strong>
             </div>
             <div className="model-card-caption">
               {r && r.opponents > 0 ? `Opponents: ${r.opponents} | Win%: ${r.win_rate.toFixed(1)}%` : c.description}

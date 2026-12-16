@@ -122,7 +122,14 @@ func (s *server) GetActivity(ctx context.Context, req GetActivityRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.ratings.Activity(ctx, req.Run, leaderboardview.InactiveCutoff(last))
+	listDay, err := s.ratings.RunListDay(ctx, req.Run)
+	if nf, ok := notFound(err); ok {
+		return GetActivity404JSONResponse{nf}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.ratings.Activity(ctx, req.Run, leaderboardview.ActiveFrom(listDay, last, false))
 	if nf, ok := notFound(err); ok {
 		return GetActivity404JSONResponse{nf}, nil
 	}

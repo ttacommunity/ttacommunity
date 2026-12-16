@@ -35,14 +35,24 @@ type PublishedRun struct {
 	FirstGame, LastGame *time.Time
 }
 
-// LeaderboardRow is one player's rating in one model and format.
+// ListFigures are a player's figures in a run's monthly list: the board when the last whole month before the
+// run closed, with their place among everyone on it.
+type ListFigures struct {
+	Rating, RD, CRating float64
+	Rank                int
+}
+
+// LeaderboardRow is one player's rating in one model and format: their figures after every game the run rated,
+// and those in its monthly list.
 type LeaderboardRow struct {
-	Rank       *int
-	RankDelta  int
-	Name       string
-	Rating     float64
-	RD         float64
-	CRating    float64
+	Rank      *int
+	RankDelta int
+	Name      string
+	Rating    float64
+	RD        float64
+	CRating   float64
+	// List is nil for a player first rated since the list closed, and for every player of a run that kept none.
+	List       *ListFigures
 	Games      int
 	Opponents  int
 	Wins       int
@@ -184,9 +194,52 @@ func (r *RatingsReader) RunLastGame(ctx context.Context, run int64) (*time.Time,
 	return last, nil
 }
 
+// RunListDay returns the last day of a published run's monthly list, the day before the UTC month it started
+// in, or nil for a run that kept no list. An unknown or unpublished run is ErrRunNotFound.
+func (r *RatingsReader) RunListDay(ctx context.Context, run int64) (*time.Time, error) {
+	if err := r.requirePublished(ctx, run); err != nil {
+		return nil, err
+	}
+	var started time.Time
+	var kept bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT started_at, EXISTS (SELECT 1 FROM rating_windows WHERE run_id = $1 AND delta_window = 'list')
+		FROM rating_runs WHERE run_id = $1`, run).Scan(&started, &kept)
+	if err != nil {
+		return nil, fmt.Errorf("reading run %d's list: %w", run, err)
+	}
+	if !kept {
+		return nil, nil
+	}
+	y, m, _ := started.UTC().Date()
+	day := time.Date(y, m, 0, 0, 0, 0, 0, time.UTC)
+	return &day, nil
+}
+
+// ListDates returns when the monthly list a published run holds was first published and last corrected: nil
+// for a list never recorded (a run that kept none), and for one never corrected.
+func (r *RatingsReader) ListDates(ctx context.Context, run int64) (published, corrected *time.Time, err error) {
+	if err := r.requirePublished(ctx, run); err != nil {
+		return nil, nil, err
+	}
+	err = r.pool.QueryRow(ctx, `
+		SELECT l.published_at, l.corrected_at
+		FROM rating_runs r
+		JOIN rating_lists l ON l.ranking_id = r.ranking_id
+			AND l.month = date_trunc('month', r.started_at AT TIME ZONE 'UTC')::date
+		WHERE r.run_id = $1`, run).Scan(&published, &corrected)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading run %d's list dates: %w", run, err)
+	}
+	return published, corrected, nil
+}
+
 // Leaderboard returns a published run's ratings for one model and format in
-// rank order, unranked players last, each with the player's country now and
-// the run's title and career peak. An unknown run is ErrRunNotFound.
+// rank order, unranked players last, each with their figures in the run's list, the
+// player's country now and the run's title and career peak. An unknown run is ErrRunNotFound.
 func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string, format int) ([]LeaderboardRow, error) {
 	if err := r.requirePublished(ctx, run); err != nil {
 		return nil, err
@@ -195,9 +248,11 @@ func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string
 	rows, err := r.pool.Query(ctx, `
 		SELECT r.rank, r.rank_delta, p.name, r.rating, r.rd, r.c_rating, r.games_played, r.opponents_count,
 			r.wins, r.losses, r.draws, r.win_rate, r.last_played, m.country_code, t.title, t.title_count, t.badge_reason,
-			k.peak_title, k.peak_year, `+hasVideos+`
+			k.peak_title, k.peak_year, `+hasVideos+`, w.rating, w.rd, w.c_rating, w.rank
 		FROM player_ratings r
 		JOIN players p USING (player_id)
+		LEFT JOIN rating_windows w ON w.run_id = r.run_id AND w.model_type = r.model_type
+			AND w.player_count = r.player_count AND w.delta_window = 'list' AND w.player_id = r.player_id
 		LEFT JOIN members m ON m.player_id = p.player_id
 		LEFT JOIN player_titles t ON t.run_id = r.run_id AND t.player_id = r.player_id
 		LEFT JOIN player_peak_titles k ON k.run_id = r.run_id AND k.player_id = r.player_id
@@ -210,10 +265,15 @@ func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string
 	board, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (LeaderboardRow, error) {
 		var p LeaderboardRow
 		var title, reason, peak *string
-		var count, peakYear *int
+		var count, peakYear, listRank *int
+		var listRating, listRD, listC *float64
 		err := row.Scan(&p.Rank, &p.RankDelta, &p.Name, &p.Rating, &p.RD, &p.CRating, &p.Games, &p.Opponents,
-			&p.Wins, &p.Losses, &p.Draws, &p.WinRate, &p.LastPlayed, &p.Country, &title, &count, &reason, &peak, &peakYear, &p.HasVideos)
+			&p.Wins, &p.Losses, &p.Draws, &p.WinRate, &p.LastPlayed, &p.Country, &title, &count, &reason, &peak, &peakYear, &p.HasVideos,
+			&listRating, &listRD, &listC, &listRank)
 		p.Title, p.Peak = titleAndPeak(title, count, reason, peak, peakYear)
+		if listRank != nil {
+			p.List = &ListFigures{Rating: *listRating, RD: *listRD, CRating: *listC, Rank: *listRank}
+		}
 		return p, err
 	})
 	if err != nil {
@@ -236,9 +296,13 @@ func (r *RatingsReader) Leaderboard(ctx context.Context, run int64, model string
 // DeltaWindows are the windows History compares a run's board over.
 var DeltaWindows = []string{"last_update", "month", "quarter", "year"}
 
+// LiveBoards are the boards a run keeps that its Live figures compare with over each window: a month on from
+// the ones its list does.
+var LiveBoards = map[string]string{"month": "list", "quarter": "back2", "year": "back11"}
+
 // History returns the board a published run's delta window compares with, for a model and format, and its date,
-// less players with a deleted or banned CGE account: for "month", "quarter" and "year", the run's own board at
-// the window's start; for "last_update", the final board of the latest published run started between the two data
+// less players with a deleted or banned CGE account: for "month", "quarter" and "year" (and LiveBoards' boards),
+// the run's own board at the window's start; for "last_update", the final board of the latest published run started between the two data
 // loads before the run, dated by the earlier's last game. It returns ErrNoPastBoard when there is no such board.
 func (r *RatingsReader) History(ctx context.Context, run int64, model string, format int, window string) (time.Time, []HistoryRow, error) {
 	if err := checkWindow(window); err != nil {
@@ -341,7 +405,7 @@ var ErrBadWindow = errors.New("unknown delta window")
 
 // checkWindow refuses a history window not in DeltaWindows.
 func checkWindow(window string) error {
-	if !slices.Contains(DeltaWindows, window) {
+	if !slices.Contains(DeltaWindows, window) && !slices.Contains([]string{"list", "back2", "back11"}, window) {
 		return fmt.Errorf("%w %q", ErrBadWindow, window)
 	}
 	return nil

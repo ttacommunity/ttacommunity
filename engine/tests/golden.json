@@ -91,5 +91,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
     "note": "a run's seat statistics average culture over full games only (the seat finished, and so did another), leaving out games of placings only, resignations and games everyone else quit, and count those games; no rating moved"
+  },
+  "1.28.0": {
+    "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
+    "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
+    "note": "a run keeps its list board and the lists 1, 2, 3, 11 and 12 months before it, in place of the boards 30, 90 and 365 days back; no rating moved"
   }
 }

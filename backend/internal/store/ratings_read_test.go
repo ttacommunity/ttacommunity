@@ -5,6 +5,8 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -161,6 +163,7 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			"RecentPodiums":        func() error { _, err := r.RecentPodiums(ctx, run, 12, 8); return err },
 			"RunLastGame":          func() error { _, err := r.RunLastGame(ctx, run); return err },
 			"Leaderboard":          func() error { _, err := r.Leaderboard(ctx, run, "glicko2_daneo", 0); return err },
+			"RunListDay":           func() error { _, err := r.RunListDay(ctx, run); return err },
 			"History":              func() error { _, _, err := r.History(ctx, run, "glicko2_daneo", 0, "month"); return err },
 			"TournamentSeries":     func() error { _, err := r.TournamentSeries(ctx, run, b.n("international")); return err },
 			"HallOfFame":           func() error { _, err := r.HallOfFame(ctx, run); return err },
@@ -220,4 +223,85 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			}
 		}
 	})
+}
+
+func TestLeaderboardCarriesEachPlayersListFigures(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "listboard")
+	ctx := context.Background()
+	addPlayers(t, pool, b.n("Ann"), b.n("Bob"))
+	run := addRun(t, pool, "complete", time.Date(2026, 12, 15, 1, 30, 0, 0, time.UTC))
+	startedAt(t, pool, run, time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
+	addRating(t, pool, run, "glicko2_daneo", 0, b.n("Ann"), ptr(1), 1800)
+	addRating(t, pool, run, "glicko2_daneo", 0, b.n("Bob"), ptr(2), 1700)
+	addWindow(t, pool, run, "glicko2_daneo", 0, "list", b.n("Ann"), "2026-11-28", 3, 1750)
+	addWindow(t, pool, run, "glicko2_daneo", 0, "month", b.n("Bob"), "2026-10-30", 5, 1650)
+	r := NewRatingsReader(asReader(t, pool))
+
+	rows, err := r.Leaderboard(ctx, run, "glicko2_daneo", 0)
+	if err != nil {
+		t.Fatalf("Leaderboard: %v", err)
+	}
+	got := map[string]*ListFigures{}
+	for _, p := range rows {
+		got[p.Name] = p.List
+	}
+	if want := (ListFigures{Rating: 1840, RD: 30, CRating: 1750, Rank: 3}); got[b.n("Ann")] == nil || *got[b.n("Ann")] != want {
+		t.Errorf("Ann's list figures = %+v, want %+v", got[b.n("Ann")], want)
+	}
+	if got[b.n("Bob")] != nil {
+		t.Errorf("Bob, on an earlier board only, has list figures %+v; want none", got[b.n("Bob")])
+	}
+
+	if day, err := r.RunListDay(ctx, run); err != nil || day == nil || day.Format(time.DateOnly) != "2026-11-30" {
+		t.Errorf("RunListDay of a run started on 15 December = %v, %v; want 2026-11-30", day, err)
+	}
+	before := addRun(t, pool, "complete", time.Date(2026, 12, 14, 1, 30, 0, 0, time.UTC))
+	if day, err := r.RunListDay(ctx, before); err != nil || day != nil {
+		t.Errorf("RunListDay of a run that kept no list = %v, %v; want nil", day, err)
+	}
+}
+
+func TestPublishingARunRecordsItsListOnceAndACorrectionWhenItsFiguresDiffer(t *testing.T) {
+	pool := alone(t) // rating_lists has one row a ranking and month, which other tests' runs of this month would share
+	ctx := context.Background()
+	addPlayers(t, pool, "Ann")
+	admin := NewAdminStore(pool)
+	r := NewRatingsReader(pool)
+	listed := func(day int, cRating float64) int64 {
+		t.Helper()
+		run := addRun(t, pool, "complete", time.Time{})
+		startedAt(t, pool, run, time.Date(2026, 12, day, 1, 0, 0, 0, time.UTC))
+		addRating(t, pool, run, "glicko2_daneo", 0, "Ann", ptr(1), 1800)
+		addWindow(t, pool, run, "glicko2_daneo", 0, "list", "Ann", "2026-11-28", 1, cRating)
+		if err := admin.PublishQuietly(ctx, run); err != nil {
+			t.Fatalf("publishing run %d: %v", run, err)
+		}
+		return run
+	}
+	dates := func(run int64) (bool, bool) {
+		t.Helper()
+		published, corrected, err := r.ListDates(ctx, run)
+		if err != nil {
+			t.Fatalf("ListDates(%d): %v", run, err)
+		}
+		return published != nil, corrected != nil
+	}
+
+	first := listed(1, 1750)
+	if published, corrected := dates(first); !published || corrected {
+		t.Errorf("the month's first list: published %v, corrected %v; want published only", published, corrected)
+	}
+	same := listed(2, 1750)
+	if _, corrected := dates(same); corrected {
+		t.Errorf("a later run with the same list figures is recorded as a correction")
+	}
+	changed := listed(9, 1740)
+	if published, corrected := dates(changed); !published || !corrected {
+		t.Errorf("a later run with different list figures: published %v, corrected %v; want both", published, corrected)
+	}
+	news := rowsOf(t, pool, "SELECT published_run_id::text FROM notification_outbox WHERE kind = 'ratings_list'")
+	if !slices.Equal(news, []string{fmt.Sprint(first)}) {
+		t.Errorf("list news is queued for runs %v, want only the month's first, run %d, though published quietly", news, first)
+	}
 }

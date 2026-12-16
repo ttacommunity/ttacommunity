@@ -65,6 +65,8 @@ type Notification struct {
 	// current before it, and the counts. Top10 and Run.Link are filled in by the sender, which reads the boards.
 	Run   RunNotice
 	Top10 TopTenChange
+	// A month's rating list first published (ratings_list): filled in by the sender likewise.
+	List ListNews
 	// A blitz round published (blitz_round), an edition finished (blitz_finished) or its sign-ups open
 	// (blitz_sign_ups), in Slug, Series and Edition,
 	// the round's number as Round: Blitz is filled in by the sender, which reads the edition as the site does. A
@@ -115,6 +117,13 @@ type RunNotice struct {
 	Games                    int
 	TitlesGained, TitlesLost int
 	Link                     string
+}
+
+// ListNews is a monthly rating list as its news gives it: the month it is named for ("2027-01") and its ten
+// best players, as the site's leaderboard first shows them.
+type ListNews struct {
+	Month string
+	Top   []string
 }
 
 // TopTenChange is how a top 10 changed: its new number one ("" when the same) and who came in and went out, in
@@ -257,7 +266,7 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			SELECT o.notification_id, o.kind, coalesce(o.account_id, o.request_id, o.match_id, o.feed_id, o.twitch_stream_id, o.rss_item_id, o.youtube_stream_id, o.published_run_id, o.round_id, o.edition_id, 0), o.attempts, o.sent_to,
 			       CASE WHEN o.kind IN ('sign_up', 'feed_failed', 'feed_recovered', 'twitch_live', 'twitch_ended', 'rss_item', 'youtube_live', 'youtube_ended',
 			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced') THEN true
-			            WHEN o.kind IN ('ratings_run', 'ratings_top10') THEN o.published_run_id IS NOT NULL
+			            WHEN o.kind IN ('ratings_run', 'ratings_top10', 'ratings_list') THEN o.published_run_id IS NOT NULL
 			            WHEN o.kind = 'link_request' THEN lr.status = 'pending'
 			            WHEN o.kind = 'blitz_report' THEN bg.report IS NOT NULL
 			            ELSE bg.report IS NOT DISTINCT FROM 'flagged' END,

@@ -38,6 +38,8 @@ import {
   labelGap,
   chartYScale,
   runYears,
+  isLivePoint,
+  pointTitle,
   type ChartData,
   type ChartOptionsState,
   type ChartScale,
@@ -123,12 +125,17 @@ export default function RatingChart({
   history,
   options,
   setEngines,
+  liveAfter,
 }: {
   history: PlayerHistory | null;
   options: ChartOptionsState;
   setEngines: Dispatch<SetStateAction<Set<string>>>;
+  /** The last day of the run's monthly list: a later point is Live, and marked. Null for a run that kept none. */
+  liveAfter: string | null;
 }) {
   const { scale, tiers, mode, curve, engines } = options;
+  const after = useRef(liveAfter);
+  after.current = liveAfter;
   const canvas = useRef<HTMLCanvasElement>(null);
   const chart = useRef<Chart<'line'> | null>(null);
   const hiddenLabels = useRef<Set<string>>(new Set());
@@ -185,6 +192,7 @@ export default function RatingChart({
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        layout: { padding: { right: 8 } },
         interaction: { mode: 'nearest', intersect: false },
         plugins: {
           legend: {
@@ -222,7 +230,7 @@ export default function RatingChart({
             callbacks: {
               title: (items) => {
                 const raw = items[0]?.raw as { date?: string } | undefined;
-                return raw?.date ?? '';
+                return pointTitle(raw?.date, after.current);
               },
               label: (item) => {
                 const raw = item.raw as { rawY?: number | null; y?: number | null } | undefined;
@@ -343,14 +351,17 @@ export default function RatingChart({
       backgroundColor: line.fill === undefined ? 'transparent' : documentTokens(line.fill),
       borderWidth: line.borderDash ? 2 : 2.5,
       borderDash: line.borderDash,
-      pointRadius: 2,
+      pointRadius: (ctx: { raw?: unknown }) => (isLivePoint((ctx.raw as { date?: string } | undefined)?.date, liveAfter) ? 5 : 2),
+      pointStyle: (ctx: { raw?: unknown }) => (isLivePoint((ctx.raw as { date?: string } | undefined)?.date, liveAfter) ? 'rectRot' : 'circle'),
       pointHoverRadius: 5,
+      // Room past the plot's edge, so the last point's Live mark is drawn whole.
+      clip: 8,
       tension: 0.1,
       spanGaps: true,
       hidden: hiddenLabels.current.has(line.label),
     }));
     c.update('none');
-  }, [data, scale, yScale, tiers, engines]);
+  }, [data, scale, yScale, tiers, engines, liveAfter]);
 
   return (
     <Panel
