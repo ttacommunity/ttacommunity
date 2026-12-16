@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -121,11 +122,14 @@ type HistoryRow struct {
 type RatingsReader struct {
 	pool            *pgxpool.Pool
 	tournamentGames *runcache.Cache[string, tournamentGames]
+	// pulseBoards keeps each Pulse season's boards by mode; pulseRated counts the times one was rated.
+	pulseBoards *runcache.Cache[string, pulseBoard]
+	pulseRated  atomic.Int64
 }
 
 // NewRatingsReader returns a reader over pool, which should act as ratings_read.
 func NewRatingsReader(pool *pgxpool.Pool) *RatingsReader {
-	return &RatingsReader{pool: pool, tournamentGames: runcache.New[string, tournamentGames]()}
+	return &RatingsReader{pool: pool, tournamentGames: runcache.New[string, tournamentGames](), pulseBoards: runcache.New[string, pulseBoard]()}
 }
 
 // Ping returns an error if the database does not answer.
