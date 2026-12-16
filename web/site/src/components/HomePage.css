@@ -529,3 +529,19 @@
 .home-replay {
   margin-left: auto;
 }
+
+
+.pulse-home-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pulse-home-status-top,
+.pulse-home-status-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

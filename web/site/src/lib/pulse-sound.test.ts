@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  isReadySoundEnabled,
+  READY_SOUND_STORAGE_KEY,
+  setReadySoundEnabled,
+  shouldPlayReadySound,
+} from './pulse-sound';
+
+function memoryStorage(initial: Record<string, string> = {}): Storage {
+  const map = new Map(Object.entries(initial));
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (key) => map.get(key) ?? null,
+    key: (index) => Array.from(map.keys())[index] ?? null,
+    removeItem: (key) => {
+      map.delete(key);
+    },
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+  };
+}
+
+describe('pulse ready-check sound preference', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to enabled when unset and persists toggles', () => {
+    const store = memoryStorage();
+    expect(isReadySoundEnabled(store)).toBe(true);
+
+    setReadySoundEnabled(false, store);
+    expect(store.getItem(READY_SOUND_STORAGE_KEY)).toBe('off');
+    expect(isReadySoundEnabled(store)).toBe(false);
+
+    setReadySoundEnabled(true, store);
+    expect(store.getItem(READY_SOUND_STORAGE_KEY)).toBe('on');
+    expect(isReadySoundEnabled(store)).toBe(true);
+  });
+
+  it('treats storage failures as enabled without throwing', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    } as unknown as Storage;
+    expect(isReadySoundEnabled(broken)).toBe(true);
+    expect(() => setReadySoundEnabled(false, broken)).not.toThrow();
+  });
+});
+
+describe('shouldPlayReadySound', () => {
+  const base = {
+    enabled: true,
+    phase: 'ready_check' as const,
+    queued: true,
+    ready: false,
+  };
+
+  it.each([
+    ['active while enabled, queued and not yet ready during ready-check', base, true],
+    ['stops when disabled', { ...base, enabled: false }, false],
+    ['stops before ready-check opens', { ...base, phase: 'open' as const }, false],
+    ['stops during launching phase', { ...base, phase: 'launching' as const }, false],
+    ['stops when queue is cancelled / not queued', { ...base, queued: false }, false],
+    ['stops once ready is clicked', { ...base, ready: true }, false],
+  ])('%s', (_name, input, want) => {
+    expect(shouldPlayReadySound(input)).toBe(want);
+  });
+});

@@ -3,7 +3,7 @@ import { breadcrumb, countText, devSignOutHref, placeOf, sections } from './nav'
 
 describe('sections', () => {
   it('lists Home, then the sections with pages', () => {
-    expect(sections.map((s) => s.label)).toEqual(['Home', 'Ratings', 'Tournaments', 'Bread & Circuses', 'Movies']);
+    expect(sections.map((s) => s.label)).toEqual(['Home', 'Ratings', 'Tournaments', 'Bread & Circuses', 'Pulse', 'Movies']);
   });
   it('gives every page a description', () => {
     const pages = sections.flatMap((s) => s.pages);
@@ -41,6 +41,9 @@ describe('placeOf', () => {
     ['a Hall of Fame series', '/ratings/hall_of_fame/royal_league/', 'Tournaments', 'Hall of Fame'],
     ['the community leaderboard', '/ratings/community/', 'Tournaments', 'Community leaderboard'],
     ['blitz', '/blitz/', 'Tournaments', 'Blitz'],
+    ['pulse lobby', '/pulse/', 'Pulse', 'Lobby & Standings'],
+    ['pulse info', '/pulse/info/', 'Pulse', 'Rules & Rating Guide'],
+    ['pulse faq', '/pulse/faq/', 'Pulse', 'FAQ'],
     ['movies', '/movies/', 'Movies', undefined],
     ['Nostradamus', '/nostradamus/', 'Bread & Circuses', 'Nostradamus'],
     ['the news', '/news/', 'Bread & Circuses', 'News'],

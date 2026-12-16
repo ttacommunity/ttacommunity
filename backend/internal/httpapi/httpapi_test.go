@@ -64,6 +64,12 @@ type fakeRatings struct {
 	// ratingYears is what RatingYears answers; ratingYearsAsked what it was asked for, as "run player model".
 	ratingYears      []store.RatingYear
 	ratingYearsAsked []string
+	pulseState       store.PulsePublicState
+	pulseActive      bool
+	pulseMatches     []store.PulseMatchRow
+	pulseSeasons     []store.PulseSeasonRow
+	pulseLeaderboard store.PulseLeaderboard
+	pulseErr         error
 }
 
 func (f *fakeRatings) History(_ context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error) {
@@ -274,6 +280,7 @@ type readsOnly struct {
 	MyStatsReads
 	NostradamusReads
 	DiscordReads
+	PulseReads
 }
 
 type observed struct {

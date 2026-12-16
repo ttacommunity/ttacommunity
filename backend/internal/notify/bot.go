@@ -47,6 +47,20 @@ func NewBot(hc *http.Client, api, token string) *Bot {
 	return &Bot{hc: hc, api: strings.TrimSuffix(api, "/"), token: token}
 }
 
+// SendDM opens (or reuses) a direct-message channel with userID and posts content to it.
+func (b *Bot) SendDM(ctx context.Context, userID, content string) error {
+	var ch struct {
+		ID string `json:"id"`
+	}
+	if err := b.call(ctx, http.MethodPost, "/users/@me/channels", map[string]string{"recipient_id": userID}, &ch); err != nil {
+		return err
+	}
+	if ch.ID == "" {
+		return errors.New("discord returned empty dm channel id")
+	}
+	return b.call(ctx, http.MethodPost, "/channels/"+url.PathEscape(ch.ID)+"/messages", map[string]string{"content": content}, nil)
+}
+
 // GuildOf returns the id of the server channel is in.
 func (b *Bot) GuildOf(ctx context.Context, channel string) (string, error) {
 	var c struct {
