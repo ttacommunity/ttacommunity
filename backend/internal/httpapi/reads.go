@@ -22,6 +22,7 @@ type Ratings interface {
 	ChallengeReads
 	MovieReads
 	NewsReads
+	MyStatsReads
 	NostradamusReads
 	DiscordReads
 }

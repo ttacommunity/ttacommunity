@@ -2258,6 +2258,35 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/me/stats:
+    get:
+      operationId: getMyStats
+      tags: [players]
+      summary: The signed-in player's own figures from their games, in every format
+      description: |
+        Every played game of the player the account is linked to, rated or
+        not, and again only the games the current run rated: how many and
+        over what period, the places and ties, the resignations and
+        time-outs (theirs and their opponents'), the highest and lowest
+        finished culture, the widest and narrowest wins and defeats with
+        their tournaments, and runs of wins, for every format together and
+        each player count. Some are on no public page, so only the player
+        reads them. Never cached. 404 when the account is not linked to a
+        player with games.
+      responses:
+        "200":
+          description: The figures, every format together first
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyStats"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me:
     get:
       operationId: getMe
@@ -13477,6 +13506,168 @@ components:
         ban_reason:
           description: Why, as the admin gave it; empty when not banned
           type: string
+    MyStats:
+      description: A signed-in player's figures from their played games
+      type: object
+      required: [player, formats, rated]
+      properties:
+        player:
+          description: The name on the ratings pages
+          type: string
+        formats:
+          description: Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games
+          type: array
+          items:
+            $ref: "#/components/schemas/MyFormatStats"
+        rated:
+          description: The same, for the games the current run rated only; with no run published, no games
+          type: array
+          items:
+            $ref: "#/components/schemas/MyFormatStats"
+    MyFormatStats:
+      description: A player's figures from their played games in one format
+      type: object
+      required: [format, games, first_played, last_played, won, tied, second, third, fourth, resigned, last_resigned, timed_out, last_timed_out,
+        opponent_resigned, opponent_timed_out, highest, lowest_finished, average_finished, biggest_win, closest_win, closest_loss, heaviest_loss,
+        longest_wins, longest_winless, current_run, current_run_won]
+      properties:
+        format:
+          $ref: "#/components/schemas/Format"
+        games:
+          type: integer
+        first_played:
+          description: The day of the first game, null with none
+          type: string
+          format: date
+          nullable: true
+        last_played:
+          description: The day of the latest game, null with none
+          type: string
+          format: date
+          nullable: true
+        won:
+          description: Games won outright, first place shared with no one
+          type: integer
+        tied:
+          description: Games with first place shared
+          type: integer
+        second:
+          type: integer
+        third:
+          type: integer
+        fourth:
+          type: integer
+        resigned:
+          type: integer
+        last_resigned:
+          description: The day of the latest resignation, null with none
+          type: string
+          format: date
+          nullable: true
+        timed_out:
+          type: integer
+        last_timed_out:
+          description: The day of the latest time-out, null with none
+          type: string
+          format: date
+          nullable: true
+        opponent_resigned:
+          description: Games in which another player resigned
+          type: integer
+        opponent_timed_out:
+          description: Games in which another player timed out
+          type: integer
+        highest:
+          description: The highest culture in any game, the first game it was scored in; null with no games
+          allOf:
+            - $ref: "#/components/schemas/MyCultureGame"
+          nullable: true
+        lowest_finished:
+          description: The lowest culture in a game the player finished, the first game it was scored in; null with none
+          allOf:
+            - $ref: "#/components/schemas/MyCultureGame"
+          nullable: true
+        average_finished:
+          description: The average culture of the games the player finished, not resigned or timed out; null with none
+          type: number
+          format: double
+          nullable: true
+        biggest_win:
+          description: The widest lead over the next player in an outright win that everyone finished, the first game with it; null with none
+          allOf:
+            - $ref: "#/components/schemas/MyMarginGame"
+          nullable: true
+        closest_win:
+          description: The narrowest lead in an outright win that everyone finished, the first game with it; null with none
+          allOf:
+            - $ref: "#/components/schemas/MyMarginGame"
+          nullable: true
+        closest_loss:
+          description: The narrowest gap to the winner in a game not won that everyone finished, the first game with it; null with none
+          allOf:
+            - $ref: "#/components/schemas/MyMarginGame"
+          nullable: true
+        heaviest_loss:
+          description: The widest gap to the winner in a game not won that everyone finished, the first game with it; null with none
+          allOf:
+            - $ref: "#/components/schemas/MyMarginGame"
+          nullable: true
+        longest_wins:
+          description: The most outright wins in a row, in the order the games were played
+          type: integer
+        longest_winless:
+          description: The most games in a row without an outright win
+          type: integer
+        current_run:
+          description: How many games the latest run has lasted, 0 with no games
+          type: integer
+        current_run_won:
+          description: Whether the latest run is of wins
+          type: boolean
+    MyMarginGame:
+      description: A culture gap between a player and the next (a win) or the winner (a defeat), and the game's tournament and day
+      type: object
+      required: [by, tournament, date, match_id, place]
+      properties:
+        by:
+          type: number
+          format: double
+        tournament:
+          description: The game's tournament, as in MyCultureGame
+          type: string
+        date:
+          type: string
+          format: date
+        match_id:
+          type: integer
+          format: int64
+        place:
+          description: Where the game sits in the catalogue, for a link to it; null for a game in no tournament
+          allOf:
+            - $ref: "#/components/schemas/GamePlace"
+          nullable: true
+    MyCultureGame:
+      description: A culture a player scored, and the game's tournament and day
+      type: object
+      required: [culture, tournament, date, match_id, place]
+      properties:
+        culture:
+          type: number
+          format: double
+        tournament:
+          description: The game's tournament, its series and season ("World Championship 2026"), or the game's own name when it is in none
+          type: string
+        date:
+          type: string
+          format: date
+        match_id:
+          type: integer
+          format: int64
+        place:
+          description: Where the game sits in the catalogue, for a link to it; null for a game in no tournament
+          allOf:
+            - $ref: "#/components/schemas/GamePlace"
+          nullable: true
     MyLinkRequest:
       description: A request to be linked to a TTA username, and its answer
       type: object

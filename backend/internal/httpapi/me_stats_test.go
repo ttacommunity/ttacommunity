@@ -1,0 +1,94 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"testing"
+
+	"ttacommunity/backend/internal/store"
+)
+
+// PlaceMyFigures places every game the figures name in the tournament "survivors_cup".
+func (f *fakeRatings) PlaceMyFigures(_ context.Context, figures ...[]store.GameFigures) error {
+	for _, fs := range figures {
+		for _, g := range fs {
+			if g.Highest != nil {
+				g.Highest.Place = &store.GamePlace{Tournament: "survivors_cup", TournamentName: "Survivors Cup", Season: "1"}
+			}
+		}
+	}
+	return nil
+}
+
+func (f *fakeRatings) PlayedSeats(_ context.Context, run, player int64) ([]store.PlayedSeat, error) {
+	f.seatsOf, f.seatsRun = append(f.seatsOf, player), run
+	return f.playedSeats, nil
+}
+
+func TestASignedInPlayerReadsTheirOwnFiguresInEveryFormat(t *testing.T) {
+	f := &fakeRatings{run: store.PublishedRun{ID: 5}, playedSeats: []store.PlayedSeat{
+		{GameID: 41, Date: newsAt, Tournament: "Survivors Cup 1", Players: 2, Place: 1, Outcome: "finished", Culture: 150, OtherBest: 120, AllFinished: true, Rated: true},
+		{GameID: 42, Date: newsAt, Tournament: "Slow Burn 4", Players: 3, Place: 3, Outcome: "resigned", Culture: 0},
+	}}
+	signIns := newFakeSignIns()
+	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
+	rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats", "", "", cookie)
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != cacheNone {
+		t.Fatalf("GET /v1/me/stats = %d %q %s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body)
+	}
+	if !slices.Equal(f.seatsOf, []int64{11}) || f.seatsRun != 5 {
+		t.Errorf("PlayedSeats asked for %v in run %d, want the linked player, [11], in the current run, 5", f.seatsOf, f.seatsRun)
+	}
+	wantJSON(t, rec.Body.Bytes(), "", `{"player": "Ann"}`)
+	wantJSON(t, rec.Body.Bytes(), "formats.0", `{"format": 0, "games": 2, "won": 1, "third": 1, "resigned": 1, "last_resigned": "2026-12-01",
+		"highest": {"culture": 150, "tournament": "Survivors Cup 1", "date": "2026-12-01", "match_id": 41}, "average_finished": 150,
+		"biggest_win": {"by": 30, "tournament": "Survivors Cup 1", "date": "2026-12-01"}, "closest_loss": null,
+		"longest_wins": 1, "longest_winless": 1, "current_run": 1, "current_run_won": false}`)
+	wantJSON(t, rec.Body.Bytes(), "formats.0.highest.place", `{"tournament": "survivors_cup", "season": "1"}`)
+	wantJSON(t, rec.Body.Bytes(), "formats.0.biggest_win", `{"match_id": 41, "place": null}`)
+	wantJSON(t, rec.Body.Bytes(), "rated.0", `{"format": 0, "games": 1, "won": 1, "resigned": 0}`)
+	wantJSON(t, rec.Body.Bytes(), "formats.1", `{"format": 2, "games": 1, "resigned": 0, "last_resigned": null}`)
+	wantJSON(t, rec.Body.Bytes(), "formats.3", `{"format": 4, "games": 0, "first_played": null, "highest": null, "lowest_finished": null, "average_finished": null}`)
+}
+
+func TestWithNoRunPublishedNoGameIsRated(t *testing.T) {
+	f := &fakeRatings{runErr: store.ErrNoPublishedRun, playedSeats: []store.PlayedSeat{{Date: newsAt, Players: 2, Place: 1, Outcome: "finished"}}}
+	signIns := newFakeSignIns()
+	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
+	rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats", "", "", cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me/stats = %d %s, want 200", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "formats.0", `{"games": 1}`)
+	wantJSON(t, rec.Body.Bytes(), "rated.0", `{"games": 0}`)
+}
+
+func TestFiguresAreRefusedWithoutAPlayerWithGames(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		account store.Account
+		signed  bool
+		want    int
+	}{
+		{"signed out", store.Account{}, false, http.StatusUnauthorized},
+		{"not linked", store.Account{ID: 7}, true, http.StatusNotFound},
+		{"linked to a member with no games", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann"}}, true, http.StatusNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeRatings{}
+			signIns := newFakeSignIns()
+			var cookies []*http.Cookie
+			if tt.signed {
+				cookies = append(cookies, sessionFor(signIns, "session-token", tt.account))
+			}
+			rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats", "", "", cookies...)
+			if rec.Code != tt.want {
+				t.Errorf("GET /v1/me/stats = %d %s, want %d", rec.Code, rec.Body, tt.want)
+			}
+			if len(f.seatsOf) != 0 {
+				t.Errorf("PlayedSeats asked for %v, want never asked", f.seatsOf)
+			}
+		})
+	}
+}

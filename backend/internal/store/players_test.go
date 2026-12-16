@@ -203,6 +203,38 @@ func TestSignInLinksTheOneMemberWhoseDiscordNameMatches(t *testing.T) {
 	})
 }
 
+func TestASessionCarriesItsMembersPlayer(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		played bool
+	}{
+		{"a member who has played", true},
+		{"a member with no games", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, a, p, b := playersFixture(t)
+			id, err := a.AddMember(context.Background(), Member{Name: b.n("ann"), DiscordName: b.n("player_one"), Zone: "UTC"})
+			if err != nil {
+				t.Fatalf("AddMember: %v", err)
+			}
+			var want int64
+			if tt.played {
+				ensurePlayers(t, pool, b.n("Ann"))
+				exec(t, pool, "linking the member to a player", `UPDATE members SET player_id = (SELECT player_id FROM players WHERE name = $2)
+					WHERE member_id = $1`, id, b.n("Ann"))
+				if err := pool.QueryRow(context.Background(), "SELECT player_id FROM players WHERE name = $1", b.n("Ann")).Scan(&want); err != nil {
+					t.Fatalf("finding the player: %v", err)
+				}
+			}
+			got := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			if got.Member == nil || got.Member.PlayerID != want {
+				t.Errorf("member = %+v, want player id %d", got.Member, want)
+			}
+		})
+	}
+}
+
 func TestABannedMemberSignsInAndIsToldOfTheBan(t *testing.T) {
 	_, a, p, b := playersFixture(t)
 	ctx := context.Background()

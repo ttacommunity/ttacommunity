@@ -4812,6 +4812,19 @@ type MyChallengeEntry struct {
 	ProofUrl *string `json:"proof_url,omitempty"`
 }
 
+// MyCultureGame A culture a player scored, and the game's tournament and day
+type MyCultureGame struct {
+	Culture float64            `json:"culture"`
+	Date    openapi_types.Date `json:"date"`
+	MatchId int64              `json:"match_id"`
+
+	// Place Where the game sits in the catalogue, for a link to it; null for a game in no tournament
+	Place *GamePlace `json:"place"`
+
+	// Tournament The game's tournament, its series and season ("World Championship 2026"), or the game's own name when it is in none
+	Tournament string `json:"tournament"`
+}
+
 // MyData Everything we keep about the signed-in player
 type MyData struct {
 	// Account The account itself
@@ -4967,6 +4980,75 @@ type MyDetailsChange struct {
 	Zone *string `json:"zone,omitempty"`
 }
 
+// MyFormatStats A player's figures from their played games in one format
+type MyFormatStats struct {
+	// AverageFinished The average culture of the games the player finished, not resigned or timed out; null with none
+	AverageFinished *float64 `json:"average_finished"`
+
+	// BiggestWin The widest lead over the next player in an outright win that everyone finished, the first game with it; null with none
+	BiggestWin *MyMarginGame `json:"biggest_win"`
+
+	// ClosestLoss The narrowest gap to the winner in a game not won that everyone finished, the first game with it; null with none
+	ClosestLoss *MyMarginGame `json:"closest_loss"`
+
+	// ClosestWin The narrowest lead in an outright win that everyone finished, the first game with it; null with none
+	ClosestWin *MyMarginGame `json:"closest_win"`
+
+	// CurrentRun How many games the latest run has lasted, 0 with no games
+	CurrentRun int `json:"current_run"`
+
+	// CurrentRunWon Whether the latest run is of wins
+	CurrentRunWon bool `json:"current_run_won"`
+
+	// FirstPlayed The day of the first game, null with none
+	FirstPlayed *openapi_types.Date `json:"first_played"`
+
+	// Format Players per game. 0 is every format together
+	Format Format `json:"format"`
+	Fourth int    `json:"fourth"`
+	Games  int    `json:"games"`
+
+	// HeaviestLoss The widest gap to the winner in a game not won that everyone finished, the first game with it; null with none
+	HeaviestLoss *MyMarginGame `json:"heaviest_loss"`
+
+	// Highest The highest culture in any game, the first game it was scored in; null with no games
+	Highest *MyCultureGame `json:"highest"`
+
+	// LastPlayed The day of the latest game, null with none
+	LastPlayed *openapi_types.Date `json:"last_played"`
+
+	// LastResigned The day of the latest resignation, null with none
+	LastResigned *openapi_types.Date `json:"last_resigned"`
+
+	// LastTimedOut The day of the latest time-out, null with none
+	LastTimedOut *openapi_types.Date `json:"last_timed_out"`
+
+	// LongestWinless The most games in a row without an outright win
+	LongestWinless int `json:"longest_winless"`
+
+	// LongestWins The most outright wins in a row, in the order the games were played
+	LongestWins int `json:"longest_wins"`
+
+	// LowestFinished The lowest culture in a game the player finished, the first game it was scored in; null with none
+	LowestFinished *MyCultureGame `json:"lowest_finished"`
+
+	// OpponentResigned Games in which another player resigned
+	OpponentResigned int `json:"opponent_resigned"`
+
+	// OpponentTimedOut Games in which another player timed out
+	OpponentTimedOut int `json:"opponent_timed_out"`
+	Resigned         int `json:"resigned"`
+	Second           int `json:"second"`
+	Third            int `json:"third"`
+
+	// Tied Games with first place shared
+	Tied     int `json:"tied"`
+	TimedOut int `json:"timed_out"`
+
+	// Won Games won outright, first place shared with no one
+	Won int `json:"won"`
+}
+
 // MyLinkRequest A request to be linked to a TTA username, and its answer
 type MyLinkRequest struct {
 	Name string `json:"name"`
@@ -4992,6 +5074,19 @@ type MyLogin struct {
 
 	// Username The Discord username, the email address, or the Microsoft or Google account's name ("Microsoft account" or "Google account" when it has none)
 	Username string `json:"username"`
+}
+
+// MyMarginGame A culture gap between a player and the next (a win) or the winner (a defeat), and the game's tournament and day
+type MyMarginGame struct {
+	By      float64            `json:"by"`
+	Date    openapi_types.Date `json:"date"`
+	MatchId int64              `json:"match_id"`
+
+	// Place Where the game sits in the catalogue, for a link to it; null for a game in no tournament
+	Place *GamePlace `json:"place"`
+
+	// Tournament The game's tournament, as in MyCultureGame
+	Tournament string `json:"tournament"`
 }
 
 // MyMember The member a signed-in player is linked to
@@ -5056,6 +5151,18 @@ type MySignUp struct {
 
 // MySignUpStatus defines model for MySignUp.Status.
 type MySignUpStatus string
+
+// MyStats A signed-in player's figures from their played games
+type MyStats struct {
+	// Formats Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games
+	Formats []MyFormatStats `json:"formats"`
+
+	// Player The name on the ratings pages
+	Player string `json:"player"`
+
+	// Rated The same, for the games the current run rated only; with no run published, no games
+	Rated []MyFormatStats `json:"rated"`
+}
 
 // NewBlitzEntrant A member to enter: by id, any details given (not empty) saved on the member, or by TTA username with the
 // details a new member needs when the name is not a member yet
@@ -8202,6 +8309,9 @@ type ServerInterface interface {
 	// PutMySignUp Sign up for a tournament
 	// (PUT /v1/me/sign-ups/{tournament}/{season})
 	PutMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
+	// GetMyStats The signed-in player's own figures from their games, in every format
+	// (GET /v1/me/stats)
+	GetMyStats(w http.ResponseWriter, r *http.Request)
 	// GetMovies One page of TTA community YouTube videos, 24 to a page, and every creator
 	// (GET /v1/movies)
 	GetMovies(w http.ResponseWriter, r *http.Request, params GetMoviesParams)
@@ -13930,6 +14040,20 @@ func (siw *ServerInterfaceWrapper) PutMySignUp(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyStats operation middleware
+func (siw *ServerInterfaceWrapper) GetMyStats(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyStats(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMovies operation middleware
 func (siw *ServerInterfaceWrapper) GetMovies(w http.ResponseWriter, r *http.Request) {
 
@@ -16261,6 +16385,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/seen", wrapper.PostMyNewsSeen)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/close-banner", wrapper.PostMyNewsCloseBanner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/dismiss", wrapper.PostMyNewsDismiss)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/stats", wrapper.GetMyStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/data", wrapper.GetMyData)
@@ -30767,6 +30892,65 @@ func (response PutMySignUp409JSONResponse) VisitPutMySignUpResponse(w http.Respo
 	return err
 }
 
+type GetMyStatsRequestObject struct {
+}
+
+type GetMyStatsResponseObject interface {
+	VisitGetMyStatsResponse(w http.ResponseWriter) error
+}
+
+type GetMyStats200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyStats200JSONResponse struct {
+	Body    MyStats
+	Headers GetMyStats200ResponseHeaders
+}
+
+func (response GetMyStats200JSONResponse) VisitGetMyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyStats401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyStats401JSONResponse) VisitGetMyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyStats404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyStats404JSONResponse) VisitGetMyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMoviesRequestObject struct {
 	Params GetMoviesParams
 }
@@ -33675,6 +33859,9 @@ type StrictServerInterface interface {
 	// PutMySignUp Sign up for a tournament
 	// (PUT /v1/me/sign-ups/{tournament}/{season})
 	PutMySignUp(ctx context.Context, request PutMySignUpRequestObject) (PutMySignUpResponseObject, error)
+	// GetMyStats The signed-in player's own figures from their games, in every format
+	// (GET /v1/me/stats)
+	GetMyStats(ctx context.Context, request GetMyStatsRequestObject) (GetMyStatsResponseObject, error)
 	// GetMovies One page of TTA community YouTube videos, 24 to a page, and every creator
 	// (GET /v1/movies)
 	GetMovies(ctx context.Context, request GetMoviesRequestObject) (GetMoviesResponseObject, error)
@@ -39439,6 +39626,30 @@ func (sh *strictHandler) PutMySignUp(w http.ResponseWriter, r *http.Request, tou
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMySignUpResponseObject); ok {
 		if err := validResponse.VisitPutMySignUpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyStats operation middleware
+func (sh *strictHandler) GetMyStats(w http.ResponseWriter, r *http.Request) {
+	var request GetMyStatsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyStats(ctx, request.(GetMyStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyStatsResponseObject); ok {
+		if err := validResponse.VisitGetMyStatsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
