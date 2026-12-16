@@ -21,15 +21,12 @@ import Panel from './Panel';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
-const FFA_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+const MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
   { value: 'overall', label: 'Overall' },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
-];
-
-const TEAM_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
-  { value: '2v2', label: '2v2 (Separate)' },
+  { value: '2v2', label: '2v2' },
 ];
 
 type TeamView = 'individual' | 'pairs';
@@ -72,7 +69,6 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
   const [mode, setMode] = useState<PulseLeaderboardMode>('overall');
   const [teamView, setTeamView] = useState<TeamView>('individual');
-  const [optionsOpen, setOptionsOpen] = useState(false);
   const [scopeOverride, setScopeOverride] = useState<StandingsScope | null>(null);
   const [showRaw, setShowRaw] = useState(false);
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
@@ -126,10 +122,6 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const hasRows = showPairs ? visiblePairs.length > 0 : visibleEntries.length > 0;
   const totalCount = showPairs ? (board?.pairs.length ?? 0) : (board?.entries.length ?? 0);
 
-  const viewSummary = [
-    scope === 'ranked' ? `Ranked ${calTarget}+` : 'All',
-    ...(showRaw ? ['+ Raw'] : []),
-  ].join(' · ');
 
   return (
     <Panel
@@ -141,91 +133,51 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
           ? 'Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).'
           : `GlickoD with ${calTarget}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.`
       }
-      aside={
-        <div className="pulse-board-aside">
-          <span className="tag">{viewSummary}</span>
-          <button
-            type="button"
-            className="btn-quiet btn-compact"
-            aria-expanded={optionsOpen}
-            aria-controls="pulse-board-options"
-            onClick={() => setOptionsOpen((o) => !o)}
-          >
-            Options
-          </button>
-          {seasons.length > 0 && (
-            <select
-              aria-label="Select Pulse season"
-              className="input-antique"
-              value={season}
-              onChange={(e) => setSeason(e.target.value)}
-            >
-              {seasons.map((s) => (
-                <option key={s.slug} value={s.slug}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      }
     >
-      <div className="pulse-board-controls">
-        <div className="pulse-mode-group">
-          <Segmented
-            label="Free-for-all leaderboard mode"
-            look="tabs"
-            options={FFA_MODE_OPTIONS}
-            value={mode}
-            onChange={setMode}
-          />
-          <span className="pulse-mode-sep" aria-hidden="true" />
-          <Segmented
-            label="2v2 separate leaderboard mode"
-            look="tabs"
-            options={TEAM_MODE_OPTIONS}
-            value={mode}
-            onChange={setMode}
-          />
-        </div>
+      <ViewBar
+        actions={
+          seasons.length > 0 && (
+            <label>
+              <span className="visually-hidden">Season</span>
+              <select className="input-antique" value={season} onChange={(e) => setSeason(e.target.value)}>
+                {seasons.map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        }
+      >
+        <Segmented
+          label="Mode"
+          prefix={<span className="view-bar-label">Mode:</span>}
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={setMode}
+        />
         {mode === '2v2' && (
-          <Segmented
-            label="2v2 ranking view"
-            look="choice"
-            options={TEAM_VIEW_OPTIONS}
-            value={teamView}
-            onChange={setTeamView}
-          />
+          <Segmented label="2v2 standings" options={TEAM_VIEW_OPTIONS} value={teamView} onChange={setTeamView} />
         )}
-      </div>
-
-      {optionsOpen && (
-        <div id="pulse-board-options">
-          <ViewBar
-            actions={          <CheckOption
-            label="Show raw rating (r ± RD)"
-            checked={showRaw}
-            onChange={setShowRaw}
-          />
-            }
-          >
-            <Segmented
-              label="Players shown"
-              look="filter"
-              options={scopeOptions}
-              value={scope}
-              onChange={setScopeOverride}
-            />
-          </ViewBar>
-        </div>
-      )}
+      </ViewBar>
+      <ViewBar>
+        <Segmented
+          label="Players shown"
+          look="filter"
+          options={scopeOptions}
+          value={scope}
+          onChange={setScopeOverride}
+        />
+        <CheckOption label="Show raw rating (r ± RD)" checked={showRaw} onChange={setShowRaw} />
+      </ViewBar>
 
       {load.kind !== 'ready' && <Waiting load={load} what="the seasonal leaderboard" form="inline" />}
 
       {load.kind === 'ready' && !hasRows && (
         <Message form="inline">
           {totalCount > 0 && scope === 'ranked'
-            ? `No players have finished ${board?.calibration_target ?? 5} calibration games in ${mode} yet. Switch Options to "All players" to view provisional entries.`
+            ? `No players have finished ${board?.calibration_target ?? 5} calibration games in ${mode} yet. Choose "All players" to see provisional entries.`
             : `No finished ${mode} matches in this season yet.`}
         </Message>
       )}
