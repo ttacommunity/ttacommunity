@@ -1869,7 +1869,10 @@ paths:
         first, failed, and when adding, added, taken, has-kind (another CGE
         account already), name-linked (that member is another account's),
         other-member (the account is another member's) or failed, with
-        way=cge.
+        way=cge. A visitor past 5 code exchanges a minute, or the api past
+        12 a minute with CGE, comes back with signin=busy and CGE is not
+        asked; the visitor's limit holds for Discord, Microsoft and Google
+        too.
       parameters:
         - name: code
           in: query

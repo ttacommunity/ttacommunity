@@ -24,6 +24,7 @@ func (f *fakeSignIns) CGEAuthURL(state, verifier string) string {
 }
 
 func (f *fakeSignIns) CGELogin(_ context.Context, code, verifier string) (string, string, error) {
+	f.cgeAsked++
 	if verifier != f.verifier || code != "good-code" {
 		return "", "", errors.New("invalid_grant")
 	}
