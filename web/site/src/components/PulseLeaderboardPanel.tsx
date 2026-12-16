@@ -56,7 +56,7 @@ function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
 
 function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
   return (
-    <div className="pulse-range-band">
+    <div className={`${statusClass('calibration')} pulse-range-band`}>
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
       <span className="pulse-range-track" aria-hidden="true">
         <span className="pulse-range-dot" />
@@ -293,7 +293,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                             <span className="pulse-pair-team-name">
                               <strong>{p.team_name}</strong>
                               {p.provisional && (
-                                <span className="pulse-prov-tag">
+                                <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                                   {p.calibration_games}/{p.calibration_target}
                                 </span>
                               )}
@@ -306,7 +306,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                           <>
                             <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
                             {p.provisional && (
-                              <span className="pulse-prov-tag">
+                              <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                                 {p.calibration_games}/{p.calibration_target}
                               </span>
                             )}
@@ -351,7 +351,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       <td className="col-start">
                         <PlayerLink name={r.player} />
                         {r.provisional && (
-                          <span className="pulse-prov-tag">
+                          <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                             {r.calibration_games}/{r.calibration_target}
                           </span>
                         )}

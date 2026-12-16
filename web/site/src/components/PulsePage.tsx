@@ -301,19 +301,24 @@ export default function PulsePage({ apiUrl }: Props) {
                 )
               }
             >
+              <div className="pulse-slot-figures">
               <MetricGrid compact>
                 <MetricCard label="Queued" value={state.slot.queued_total} />
                 <MetricCard label="Ready" value={state.slot.ready_total} />
+              </MetricGrid>
+              <MetricGrid compact>
                 <MetricCard label="1v1" value={state.slot.mode_counts['1v1']} />
                 <MetricCard label="3p" value={state.slot.mode_counts['3p']} />
                 <MetricCard label="4p" value={state.slot.mode_counts['4p']} />
                 <MetricCard label="2v2 fixed" value={state.slot.mode_counts['2v2_fixed']} />
                 <MetricCard label="2v2 random" value={state.slot.mode_counts['2v2_random']} />
               </MetricGrid>
-            </Panel>
-
-            {countdown?.phase === 'ready_check' && isQueued && (
-              <Panel id="pulse-ready" icon="✅" title="Ready-Check Open" size="reading">
+              </div>
+              <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
+                <h3 id="pulse-queue-heading">
+                  {onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
+                </h3>
+                {countdown?.phase === 'ready_check' && isQueued && (
                 <div className="pulse-ready-bar">
                   <span>
                     {isReady
@@ -326,25 +331,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     </button>
                   )}
                 </div>
-              </Panel>
-            )}
-
-            {currentMatch !== null && myCGELogin !== null && (
-              <PulseCurrentMatchCard
-                apiUrl={apiUrl}
-                match={currentMatch}
-                myCGELogin={myCGELogin}
-                seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
-              />
-            )}
-
-            <Panel
-              id="pulse-queue"
-              icon="🎯"
-              title={onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
-              subtitle="2v2 rules: pacts are forbidden, and team score is the sum of both teammates' culture (ties draw; a timeout forfeits the team)."
-              size="reading"
-            >
+                )}
               {onboarding.needsOnboarding ? (
                 <PulseOnboardingCard apiUrl={apiUrl} onboarding={onboarding} cgeReady={me?.cge_ready ?? true} />
               ) : (
@@ -405,7 +392,23 @@ export default function PulsePage({ apiUrl }: Props) {
                   </>
                 )
               )}
+                <p className="pulse-mode-detail">
+                  2v2 rules: pacts are forbidden, and team score is the sum of both teammates&apos; culture (ties draw; a timeout forfeits
+                  the team).
+                </p>
+              </section>
             </Panel>
+
+
+            {currentMatch !== null && myCGELogin !== null && (
+              <PulseCurrentMatchCard
+                apiUrl={apiUrl}
+                match={currentMatch}
+                myCGELogin={myCGELogin}
+                seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
+              />
+            )}
+
           </>
         )}
 

@@ -80,7 +80,11 @@
 }
 
 .pulse-seat-chip {
-  white-space: nowrap;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.3rem;
+  max-width: 100%;
 }
 
 .pulse-match-actions {
@@ -152,14 +156,7 @@
 }
 
 .pulse-prov-tag {
-  display: inline-block;
   margin-left: 0.4rem;
-  padding: 0.05rem 0.4rem;
-  font-size: 0.75rem;
-  border: 1px solid var(--calibration-edge);
-  background: var(--calibration-tint);
-  border-radius: 999px;
-  color: var(--calibration);
 }
 
 .pulse-delta {
@@ -210,20 +207,7 @@
 }
 
 .pulse-range-band {
-  display: inline-flex;
-  align-items: center;
   gap: 0.35rem;
-  padding: 0.1rem 0.45rem;
-  border: 1px solid var(--calibration-edge);
-  background: var(--calibration-tint);
-  border-radius: 999px;
-  font-family: var(--font-stats);
-  font-size: 0.76rem;
-  color: var(--calibration);
-}
-
-.pulse-range-bound {
-  color: var(--calibration);
 }
 
 .pulse-range-track {
@@ -425,4 +409,21 @@
 
 .pulse-seat-loss.pulse-seat-provisional {
   border-left-color: var(--loss-provisional);
+}
+
+.pulse-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.pulse-queue h3 {
+  margin: 0;
+}
+
+.pulse-slot-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }

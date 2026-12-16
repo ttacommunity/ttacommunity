@@ -1,4 +1,5 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import { statusClass } from '@ttac/shared/status';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
 import Message from './Message';
@@ -181,7 +182,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
                           {isProvDelta && (
-                            <span className="pulse-prov-tag">provisional</span>
+                            <span className={`${statusClass('calibration')} pulse-prov-tag`}>provisional</span>
                           )}
                         </span>
                       );

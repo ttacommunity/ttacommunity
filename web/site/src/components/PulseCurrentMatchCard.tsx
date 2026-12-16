@@ -67,7 +67,6 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
           {match.game_code && <CopyCode code={match.game_code} />}
         </div>
       }
-      size="reading"
     >
       {match.mode === '2v2' ? (
         <div className="pulse-current-teams">
