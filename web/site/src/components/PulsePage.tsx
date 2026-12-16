@@ -316,6 +316,7 @@ export default function PulsePage({ apiUrl }: Props) {
               </div>
               <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
                 <h3 id="pulse-queue-heading">
+                  <span aria-hidden="true">🎯</span>{' '}
                   {onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
                 </h3>
                 {countdown?.phase === 'ready_check' && isQueued && (
@@ -374,7 +375,7 @@ export default function PulsePage({ apiUrl }: Props) {
                           Leave Queue
                         </button>
                       )}
-                      <a className="btn-quiet" href="/account/?back=/pulse/#pulse">
+                      <a className="btn-antique" href="/account/?back=/pulse/#pulse">
                         Queue options
                       </a>
                     </div>
