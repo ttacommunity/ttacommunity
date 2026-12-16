@@ -21,6 +21,7 @@ type Ratings interface {
 	BlitzReads
 	ChallengeReads
 	MovieReads
+	NewsReads
 	NostradamusReads
 	DiscordReads
 }

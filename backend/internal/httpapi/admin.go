@@ -43,6 +43,7 @@ type Admins interface {
 	YouTubeAdmin
 	BotAdmin
 	MovieAdmin
+	NewsAdmin
 	TwitchAdmin
 }
 

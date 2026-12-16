@@ -36,6 +36,12 @@ type SignIns interface {
 	RequestLink(ctx context.Context, login int64, name string, now time.Time) error
 	SetOwnDetails(ctx context.Context, login int64, country, zone *string) error
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
+	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
+	// DismissNews an item they took off their account page, or store.ErrNoNews; DismissedNews lists those items.
+	MarkNewsSeen(ctx context.Context, account int64, now time.Time) error
+	DismissBanner(ctx context.Context, account, news int64) error
+	DismissNews(ctx context.Context, account, news int64) error
+	DismissedNews(ctx context.Context, account int64) ([]int64, error)
 	// ReportBlitzGame, ConfirmBlitzResult and FlagBlitzResult are a player's report of a game of their own blitz match,
 	// and the opponent's answer to it, as the session hashing to tokenHash; AnswerBlitzBestOf is their say on playing
 	// the match as best of 3.

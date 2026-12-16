@@ -29,8 +29,10 @@ type fakeSignIns struct {
 	signedIn  []store.Identity
 	verifier  string
 	notes     []string
-	signedOut int
-	deleted   int
+	// dismissedNews is the news every account has dismissed from its account page.
+	dismissedNews []int64
+	signedOut     int
+	deleted       int
 	// emailOff turns email sign-in off; links are the emailed links waiting, mails what was sent.
 	emailOff bool
 	links    map[string]store.EmailSignIn

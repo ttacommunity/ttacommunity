@@ -1951,6 +1951,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/news:
+    get:
+      operationId: getNews
+      tags: [community]
+      summary: Every news item published for everyone, newest first
+      description: |
+        The news page's items for a visitor not signed in: those for the
+        news page and the whole site, not those for signed-in players.
+        Items with a later publish time are left out until then.
+      responses:
+        "200":
+          description: The news, newest first
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NewsItem"
+  /v1/news/banner:
+    get:
+      operationId: getNewsBanner
+      tags: [community]
+      summary: The banner every page shows, if any
+      description: |
+        The newest published whole-site item, while its banner has not
+        ended. A newer one replaces it, so an older item never comes back.
+        No content when there is none.
+      responses:
+        "200":
+          description: The banner
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsItem"
+        "204":
+          description: No banner
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
   /v1/movies:
     get:
       operationId: getMovies
@@ -2146,6 +2191,73 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/me/news:
+    get:
+      operationId: getMyNews
+      tags: [players]
+      summary: Every news item published, for the signed-in player, newest first
+      description: Signed-in players' items too, each marked unread when published since the player last opened the news page. Never cached.
+      responses:
+        "200":
+          description: The news, newest first
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MyNewsItem"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+  /v1/me/news/seen:
+    post:
+      operationId: postMyNewsSeen
+      tags: [players]
+      summary: Mark the news as seen for the signed-in player
+      description: Records the current time as the signed-in player's last visit to the news page. The Origin must be the site.
+      responses:
+        "204":
+          description: Marked seen
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/me/news/{news}/close-banner:
+    post:
+      operationId: postMyNewsCloseBanner
+      tags: [players]
+      summary: Hide a banner from the signed-in player for good
+      description: Records the item as the banner the player last closed, on every device they sign in on. The Origin must be the site.
+      parameters:
+        - $ref: "#/components/parameters/NewsId"
+      responses:
+        "204":
+          description: Closed
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/me/news/{news}/dismiss:
+    post:
+      operationId: postMyNewsDismiss
+      tags: [players]
+      summary: Take an item off the signed-in player's account page
+      description: Records the item as dismissed, so the account page no longer lists it; the news page still does. Dismissing it again changes nothing. The Origin must be the site.
+      parameters:
+        - $ref: "#/components/parameters/NewsId"
+      responses:
+        "204":
+          description: Dismissed
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me:
     get:
       operationId: getMe
@@ -4423,6 +4535,95 @@ paths:
       description: Audited. The Origin must be the admin site.
       parameters:
         - $ref: "#/components/parameters/AdminBadgeId"
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/news:
+    get:
+      operationId: getAdminNews
+      tags: [admin]
+      summary: Every news item, newest first, with how many players have seen each (admins only)
+      responses:
+        "200":
+          description: The news, newest first
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminNewsItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postAdminNews
+      tags: [admin]
+      summary: Post a news item (admins only)
+      description: Audited. The Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsSetting"
+      responses:
+        "201":
+          description: Posted
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNewsItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/news/{news}:
+    put:
+      operationId: putAdminNews
+      tags: [admin]
+      summary: Change a news item (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/NewsId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsSetting"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteAdminNews
+      tags: [admin]
+      summary: Remove a news item (admins only)
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/NewsId"
       responses:
         "204":
           description: Removed
@@ -6781,6 +6982,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    NewsId:
+      name: news
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     AdminNotificationEndpointId:
       name: endpoint
       in: path
@@ -7401,6 +7610,79 @@ components:
           type: array
           items:
             type: string
+    NewsAudience:
+      description: Where an item shows beyond the news page; news_page shows it there only, players also on signed-in players' account page, site also as the banner on every page
+      type: string
+      enum: [news_page, players, site]
+    NewsSetting:
+      type: object
+      required: [title, body, audience, published_at]
+      properties:
+        title:
+          description: 1 to 100 characters
+          type: string
+        body:
+          description: At most 2,000 characters; plain text, never HTML
+          type: string
+        link:
+          description: An https address or a path on the site starting with /, at most 500 characters
+          type: string
+          nullable: true
+        audience:
+          $ref: "#/components/schemas/NewsAudience"
+        published_at:
+          description: When it appears; a later time holds it back until then
+          type: string
+          format: date-time
+        banner_until:
+          description: When a whole-site item's banner stops showing; only for site
+          type: string
+          format: date-time
+          nullable: true
+    NewsItem:
+      type: object
+      required: [id, title, body, link, audience, published_at, banner_until]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        body:
+          type: string
+        link:
+          type: string
+          nullable: true
+        audience:
+          $ref: "#/components/schemas/NewsAudience"
+        published_at:
+          type: string
+          format: date-time
+        banner_until:
+          type: string
+          format: date-time
+          nullable: true
+    MyNewsItem:
+      allOf:
+        - $ref: "#/components/schemas/NewsItem"
+        - type: object
+          required: [unread, dismissed]
+          properties:
+            unread:
+              description: Missed by the player, as counted in unseen_news
+              type: boolean
+            dismissed:
+              description: Taken off the player's account page by the player
+              type: boolean
+    AdminNewsItem:
+      allOf:
+        - $ref: "#/components/schemas/NewsItem"
+        - type: object
+          required: [seen]
+          properties:
+            seen:
+              description: How many signed-in players have opened the news page since it was published, closed its banner or dismissed it from their account page
+              type: integer
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
@@ -13090,6 +13372,14 @@ components:
         unseen_movies:
           description: Number of visible Movies uploaded since the player last visited Movies
           type: integer
+        unseen_news:
+          description: Number of news items the player has missed - published since they last opened the news page, and neither dismissed nor the banner they closed
+          type: integer
+        dismissed_banner:
+          description: The id of the banner the player last dismissed, if any
+          type: integer
+          format: int64
+          nullable: true
         member:
           allOf:
             - $ref: "#/components/schemas/MyMember"

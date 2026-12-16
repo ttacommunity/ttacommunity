@@ -50,6 +50,11 @@ type fakeRatings struct {
 	gotMovies     store.MoviesQuery
 	moviesErr     error
 	gotCandidates store.GameCandidatesQuery
+
+	// news is what News answers, newsSignedIn whether each call asked for players' items; banner what NewsBanner does.
+	news         []store.NewsItem
+	newsSignedIn []bool
+	banner       *store.NewsItem
 }
 
 func (f *fakeRatings) History(_ context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error) {
@@ -248,6 +253,7 @@ type readsOnly struct {
 	CatalogueReads
 	BlitzReads
 	ChallengeReads
+	NewsReads
 	NostradamusReads
 	DiscordReads
 }
