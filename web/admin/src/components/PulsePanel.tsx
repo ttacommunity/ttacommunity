@@ -1,6 +1,8 @@
 /** The Pulse admin tab: start/manage 3-month TTA Pulse seasons and review/rule on pact violation reports. */
+import Sheet from '@ttac/shared/Sheet';
+import { useDialog } from '@ttac/shared/Dialog';
 import { formatDate, viewerZone } from '@ttac/shared/time';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Load } from '@ttac/shared/load';
 import CopyCode from '@ttac/shared/CopyCode';
 import { loadOf } from '../lib/admin-api';
@@ -21,6 +23,7 @@ import AdminTable from './AdminTable';
 import { Loading } from './Notice';
 
 export default function PulsePanel() {
+  const dialog = useDialog();
   const zone = viewerZone();
   const [seasons, setSeasons] = useState<Load<PulseSeasonInfo[]>>({ kind: 'loading' });
   const [reports, setReports] = useState<Load<AdminPulseReport[]>>({ kind: 'loading' });
@@ -32,7 +35,8 @@ export default function PulsePanel() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [rulingReportId, setRulingReportId] = useState<number | null>(null);
+  const [ruling, setRuling] = useState<{ report: AdminPulseReport; opener: HTMLElement } | null>(null);
+  const rulingSheet = useRef<HTMLDialogElement>(null);
   const [forfeitPlayer, setForfeitPlayer] = useState('');
   const [forfeitTeam, setForfeitTeam] = useState('');
   const [rulingNote, setRulingNote] = useState('');
@@ -113,7 +117,12 @@ export default function PulsePanel() {
     await reload();
   };
 
-  const handleEndNow = async (slug: string, name: string) => {
+  const handleEndNow = async (slug: string, name: string, opener: HTMLElement) => {
+    const sure = await dialog.confirm(
+      { heading: `End "${name}" now?`, text: 'No more slots open in it, and its standings are final.', action: 'End season', final: true },
+      opener,
+    );
+    if (!sure) return;
     setBusy(true);
     setNotice(null);
     const res = await req.send<PulseSeasonInfo>(req.updatePulseSeason(slug, { ends_at: new Date().toISOString() }));
@@ -126,7 +135,12 @@ export default function PulsePanel() {
     await reload();
   };
 
-  const handleChangeInterval = async (slug: string, name: string, slotIntervalMinutes: number) => {
+  const handleChangeInterval = async (slug: string, name: string, slotIntervalMinutes: number, opener: HTMLElement) => {
+    const sure = await dialog.confirm(
+      { heading: `Open a slot every ${slotIntervalMinutes} min in "${name}"?`, text: 'Players see the new times on the lobby at once.', action: 'Change slots' },
+      opener,
+    );
+    if (!sure) return;
     setBusy(true);
     setNotice(null);
     const res = await req.send<PulseSeasonInfo>(
@@ -139,6 +153,14 @@ export default function PulsePanel() {
     }
     setNotice(`Updated "${name}" timeslots to every ${slotIntervalMinutes} min.`);
     await reload();
+  };
+
+  const handleDismiss = async (r: AdminPulseReport, opener: HTMLElement) => {
+    const sure = await dialog.confirm(
+      { heading: `Dismiss the report on match #${r.match_id}?`, text: 'No ruling is made and the result stands.', action: 'Dismiss report' },
+      opener,
+    );
+    if (sure) await handleResolve(r.report_id, 'dismissed');
   };
 
   const handleResolve = async (reportId: number, decision: 'dismissed' | 'upheld') => {
@@ -158,7 +180,7 @@ export default function PulsePanel() {
       setNotice(res.message);
       return;
     }
-    setRulingReportId(null);
+    rulingSheet.current?.close();
     setForfeitPlayer('');
     setForfeitTeam('');
     setRulingNote('');
@@ -170,6 +192,54 @@ export default function PulsePanel() {
 
   return (
     <>
+      {dialog.element}
+      {ruling !== null && (
+        <Sheet
+          dialog={rulingSheet}
+          id="pulse-ruling"
+          title={`Rule on match #${ruling.report.match_id}`}
+          opener={ruling.opener}
+          onClose={() => setRuling(null)}
+          actions={
+            <>
+              <button type="button" className="btn-quiet" disabled={busy} onClick={() => rulingSheet.current?.close()}>
+                Cancel
+              </button>
+              <button type="button" className="btn-antique" disabled={busy} onClick={() => void handleResolve(ruling.report.report_id, 'upheld')}>
+                Uphold forfeit
+              </button>
+            </>
+          }
+        >
+          <div className="sheet-body">
+            <p>
+              Reported by {ruling.report.reporter}
+              {ruling.report.note ? `: “${ruling.report.note}”.` : '.'} A forfeit replaces the result on the standings; CGE&apos;s scores stay shown.
+            </p>
+            <div className="admin-add">
+            {ruling.report.mode === '2v2' ? (
+              <label>
+                Forfeiting team
+                <select className="input-antique" value={forfeitTeam} onChange={(e) => setForfeitTeam(e.target.value)}>
+                  <option value="">Choose a team</option>
+                  <option value="1">Team 1 forfeits</option>
+                  <option value="2">Team 2 forfeits</option>
+                </select>
+              </label>
+            ) : (
+              <label>
+                Forfeiting player
+                <input type="text" className="input-antique" value={forfeitPlayer} onChange={(e) => setForfeitPlayer(e.target.value)} />
+              </label>
+            )}
+            <label>
+              Ruling note
+              <textarea className="input-antique" rows={3} maxLength={1000} value={rulingNote} onChange={(e) => setRulingNote(e.target.value)} />
+            </label>
+            </div>
+          </div>
+        </Sheet>
+      )}
       <AdminCard id="pulse-seasons-heading" title="TTA Pulse seasons">
         <p className="muted">
           Start, schedule or end TTA Pulse seasons and adjust their timeslot cadence. When a season covers the next
@@ -367,7 +437,7 @@ export default function PulsePanel() {
                           aria-label={`Timeslots for ${s.name}`}
                           value={s.slot_interval_minutes}
                           disabled={busy}
-                          onChange={(e) => void handleChangeInterval(s.slug, s.name, Number(e.target.value))}
+                          onChange={(e) => void handleChangeInterval(s.slug, s.name, Number(e.target.value), e.currentTarget)}
                         >
                           {SLOT_INTERVAL_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -390,7 +460,7 @@ export default function PulsePanel() {
                           type="button"
                           className="btn-quiet btn-compact"
                           disabled={busy}
-                          onClick={() => void handleEndNow(s.slug, s.name)}
+                          onClick={(e) => void handleEndNow(s.slug, s.name, e.currentTarget)}
                         >
                           End now
                         </button>
@@ -439,81 +509,29 @@ export default function PulsePanel() {
                   <td>{r.accused ?? '—'}</td>
                   <td>{r.note || '—'}</td>
                   <td>
-                    {rulingReportId !== r.report_id ? (
-                      <div className="format-bar-actions">
-                        <button
-                          type="button"
-                          className="btn-antique btn-compact"
-                          disabled={busy}
-                          onClick={() => {
-                            setRulingReportId(r.report_id);
-                            setForfeitPlayer(r.accused ?? '');
-                            setForfeitTeam('');
-                            setRulingNote('');
-                          }}
-                        >
-                          Rule
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-quiet btn-compact"
-                          disabled={busy}
-                          onClick={() => void handleResolve(r.report_id, 'dismissed')}
-                        >
-                          Dismiss
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="admin-form-grid">
-                        {r.mode === '2v2' ? (
-                          <select
-                            aria-label="Forfeiting team"
-                            className="input-antique"
-                            value={forfeitTeam}
-                            onChange={(e) => setForfeitTeam(e.target.value)}
-                          >
-                            <option value="">Select forfeiting team…</option>
-                            <option value="1">Team 1 forfeits</option>
-                            <option value="2">Team 2 forfeits</option>
-                          </select>
-                        ) : (
-                          <input
-                            type="text"
-                            aria-label="Forfeiting player"
-                            className="input-antique"
-                            placeholder="Forfeiting player"
-                            value={forfeitPlayer}
-                            onChange={(e) => setForfeitPlayer(e.target.value)}
-                          />
-                        )}
-                        <input
-                          type="text"
-                          aria-label="Ruling note"
-                          className="input-antique"
-                          placeholder="Ruling note"
-                          value={rulingNote}
-                          onChange={(e) => setRulingNote(e.target.value)}
-                        />
-                        <div className="format-bar-actions">
-                          <button
-                            type="button"
-                            className="btn-antique btn-compact"
-                            disabled={busy}
-                            onClick={() => void handleResolve(r.report_id, 'upheld')}
-                          >
-                            Uphold forfeit
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-quiet btn-compact"
-                            disabled={busy}
-                            onClick={() => setRulingReportId(null)}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                    <div className="format-bar-actions">
+                      <button
+                        type="button"
+                        className="btn-antique btn-compact"
+                        disabled={busy}
+                        onClick={(e) => {
+                          setForfeitPlayer(r.accused ?? '');
+                          setForfeitTeam('');
+                          setRulingNote('');
+                          setRuling({ report: r, opener: e.currentTarget });
+                        }}
+                      >
+                        Rule
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-quiet btn-compact"
+                        disabled={busy}
+                        onClick={(e) => void handleDismiss(r, e.currentTarget)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
