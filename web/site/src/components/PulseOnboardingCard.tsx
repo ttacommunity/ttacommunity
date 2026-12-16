@@ -70,7 +70,7 @@ export default function PulseOnboardingCard({ apiUrl, onboarding, cgeReady }: Pr
             <strong>Choose your game modes &amp; ready-check alert</strong>
             <span className="pulse-mode-detail">
               Pick <em>Preferred</em> and <em>Fallback</em> modes (1v1, 3p, 4p, 2v2) and toggle the repeating ready-check sound in{' '}
-              <a href="/account/?back=/pulse/#pulse-options">Queue options</a>.
+              <a href="/account/?back=/pulse/#pulse">Queue options</a>.
             </span>
           </div>
         </li>

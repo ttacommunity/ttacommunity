@@ -102,12 +102,6 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     };
   }, [apiUrl]);
 
-  useEffect(() => {
-    if (loaded && window.location.hash === '#pulse-options') {
-      document.getElementById('pulse-options')?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [loaded]);
-
   const blockReason = pulseJoinBlockReason(modes, fallbackModes, partners);
 
   const handleSave = async () => {

@@ -13,6 +13,7 @@ import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
 import AccountStats from './AccountStats';
+import Inset from '@ttac/shared/Inset';
 import KeptData from './KeptData';
 import PlayerSearch from './PlayerSearch';
 import usePlayerSearch from './usePlayerSearch';
@@ -110,10 +111,12 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
   const shown = shownTab(ACCOUNT_TABS, hashTab(ACCOUNT_TABS, hash) ?? opening);
   const [dataOpened, setDataOpened] = useState(false);
   const [statsOpened, setStatsOpened] = useState(false);
+  const [pulseOpened, setPulseOpened] = useState(false);
   const [unread, setUnread] = useState(0);
   useEffect(() => {
     if (shown === 'data') setDataOpened(true);
     if (shown === 'stats') setStatsOpened(true);
+    if (shown === 'pulse') setPulseOpened(true);
   }, [shown]);
   if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} returnTo={returnTo} />;
   const who = signedInAs(me);
@@ -140,6 +143,18 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
       panel: <AccountNews apiUrl={apiUrl} onUnread={setUnread} />,
     },
     {
+      value: 'pulse' as const,
+      label: 'TTA Pulse',
+      panel:
+        state.kind === 'linked' ? (
+          pulseOpened && <AccountPulsePreferences apiUrl={apiUrl} back={back} />
+        ) : (
+          <Inset form="line">
+            Your TTA Pulse queue options show once your sign-in is linked to your TTA username: ask for it in <a href="#sign-in">Sign-in &amp; details</a>.
+          </Inset>
+        ),
+    },
+    {
       value: 'sign-in' as const,
       label: 'Sign-in & details',
       panel: (
@@ -147,7 +162,6 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
           {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
           <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
           <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
-          {state.kind === 'linked' && <AccountPulsePreferences apiUrl={apiUrl} back={back} />}
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
           <SignOut apiUrl={apiUrl} />
         </Panel>
