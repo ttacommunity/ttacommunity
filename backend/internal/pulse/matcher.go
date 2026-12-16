@@ -58,9 +58,29 @@ type teamUnit struct {
 	prefSum int
 }
 
-// Match assigns pool entries into matches, maximizing matched players, preference satisfaction
-// and rating closeness while honoring mutual 2v2 fixed-partner priority rules.
+// Match assigns pool entries into matches. Preferred modes come first: matches are made from them alone, and
+// only the entries those leave over are matched again with their Fallback modes too, so a Fallback is never
+// used while a Preferred match could form.
 func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
+	preferred := make([]Entry, len(entries))
+	for i, e := range entries {
+		preferred[i] = e
+		preferred[i].FallbackModes = nil
+	}
+	first := matchOnce(preferred, cfg, rng)
+	left := make([]Entry, 0, len(first.Unmatched))
+	for _, e := range entries {
+		if slices.ContainsFunc(first.Unmatched, func(u Entry) bool { return u.MemberID == e.MemberID }) {
+			left = append(left, e)
+		}
+	}
+	second := matchOnce(left, cfg, rng)
+	return Result{Matches: append(first.Matches, second.Matches...), Unmatched: second.Unmatched}
+}
+
+// matchOnce assigns entries into matches by the modes each lists, maximizing matched players, preference
+// satisfaction and rating closeness while honoring mutual 2v2 fixed-partner priority rules.
+func matchOnce(entries []Entry, cfg Config, rng *rand.Rand) Result {
 	if rng == nil {
 		rng = rand.New(rand.NewPCG(1, 1))
 	}
