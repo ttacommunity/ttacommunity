@@ -19,7 +19,9 @@ import {
   type PulseMatch,
   type PulsePreferenceMode,
   type PulseSlotSummary,
+  matchesAreStale,
 } from './pulse';
+import type { PulseState } from './pulse';
 
 describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
   it('moves modes cleanly between off, preferred and fallback without duplicates', () => {
@@ -229,5 +231,21 @@ describe('pulse match results and spoiler-free mode', () => {
     ['missing score', { result: 'finished', score: null }, ''],
   ])('formatSeatScore: %s', (_name, seat, want) => {
     expect(formatSeatScore(seat)).toBe(want);
+  });
+});
+
+describe('matchesAreStale', () => {
+  const at = (starts_at: string, phase: string) =>
+    ({ active: true, server_time: '2031-01-01T12:00:00Z', slot: { starts_at, phase } }) as unknown as PulseState;
+  const open = at('2031-01-01T12:30:00Z', 'open');
+  it.each([
+    { name: 'the first refresh', before: null, now: open, since: 0, want: true },
+    { name: 'nothing changed', before: open, now: open, since: 1, want: false },
+    { name: "the slot's phase changed", before: open, now: at('2031-01-01T12:30:00Z', 'locked'), since: 1, want: true },
+    { name: 'the next slot came', before: open, now: at('2031-01-01T13:00:00Z', 'open'), since: 1, want: true },
+    { name: 'the slot went away', before: open, now: { active: false, server_time: '2031-01-01T12:00:00Z' }, since: 1, want: true },
+    { name: 'a minute of refreshes passed, since a game ends without the slot changing', before: open, now: open, since: 4, want: true },
+  ])('$name: $want', ({ before, now, since, want }) => {
+    expect(matchesAreStale(before, now, since)).toBe(want);
   });
 });

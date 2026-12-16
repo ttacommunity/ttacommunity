@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
 import Inset from '@ttac/shared/Inset';
-import { fetchMe, type Me } from '../lib/account';
+import { sharedMe, type Me } from '../lib/account';
 import {
   confirmPulseReady,
   fetchMyPulsePreferences,
@@ -13,6 +13,7 @@ import {
   findMyCurrentMatch,
   formatCountdown,
   leaveMyPulseQueue,
+  matchesAreStale,
   normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
@@ -72,20 +73,35 @@ export default function PulsePage({ apiUrl }: Props) {
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
   const prefilledDefaults = useRef(false);
   const notifiedSlotRef = useRef<string | null>(null);
+  const refreshing = useRef(false);
+  const refreshAgain = useRef(false);
+  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
+  const signedOut = useRef(false);
+  const lastState = useRef<PulseState | null>(null);
+  const sinceMatches = useRef(0);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) {
+      refreshAgain.current = true;
+      return;
+    }
+    refreshing.current = true;
     try {
-      const [pub, mine, account] = await Promise.all([
+      const [pub, mine] = await Promise.all([
         fetchPulseState(apiUrl),
-        fetchMyPulseQueue(apiUrl),
-        fetchMe(apiUrl).catch(() => null),
+        signedOut.current ? Promise.resolve<MyPulseResult>({ kind: 'signed-out' }) : fetchMyPulseQueue(apiUrl),
       ]);
+      signedOut.current = mine.kind === 'signed-out';
       setState(pub);
-      setMe(account);
       setClockOffsetMs(Date.parse(pub.server_time) - Date.now());
       setMyPulse(mine);
-      const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
-      if (matchList !== null) setRecentMatches(matchList);
+      if (matchesAreStale(lastState.current, pub, sinceMatches.current)) {
+        sinceMatches.current = 0;
+        const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
+        if (matchList !== null) setRecentMatches(matchList);
+      }
+      sinceMatches.current += 1;
+      lastState.current = pub;
       if (mine.kind === 'ok') {
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
@@ -109,16 +125,34 @@ export default function PulsePage({ apiUrl }: Props) {
       setLoad({ kind: 'ready' });
     } catch (err) {
       setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+    } finally {
+      refreshing.current = false;
     }
+    if (refreshAgain.current) {
+      refreshAgain.current = false;
+      await refreshRef.current();
+    }
+  }, [apiUrl]);
+  refreshRef.current = refresh;
+
+  useEffect(() => {
+    sharedMe(apiUrl)
+      .then(setMe)
+      .catch(() => undefined);
   }, [apiUrl]);
 
   useEffect(() => {
-    void refresh();
-    const poll = window.setInterval(() => void refresh(), 15_000);
+    const whenShown = () => {
+      if (!document.hidden) void refresh();
+    };
+    whenShown();
+    const poll = window.setInterval(whenShown, 15_000);
     const tick = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    document.addEventListener('visibilitychange', whenShown);
     return () => {
       window.clearInterval(poll);
       window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', whenShown);
     };
   }, [refresh]);
 

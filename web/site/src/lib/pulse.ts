@@ -423,6 +423,18 @@ export async function clearMyPulsePreferences(apiUrl: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
+/** How many refreshes the lobby goes before asking for the recent matches anyway: a game ends without the slot changing. */
+const MATCHES_EVERY = 4;
+
+/**
+ * matchesAreStale says whether the lobby asks for the recent matches again: on its first refresh, when the
+ * slot or its phase changed, and after `since` refreshes without asking reached MATCHES_EVERY.
+ */
+export function matchesAreStale(before: PulseState | null, now: PulseState, since: number): boolean {
+  if (before === null || since >= MATCHES_EVERY) return true;
+  return before.slot?.starts_at !== now.slot?.starts_at || before.slot?.phase !== now.slot?.phase;
+}
+
 export async function fetchPulseMatches(
   apiUrl: string,
   season?: string,

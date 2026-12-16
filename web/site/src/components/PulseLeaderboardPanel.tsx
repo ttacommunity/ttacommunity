@@ -83,6 +83,7 @@ function CalibrationRangeBand({ lo, hi, calTarget }: { lo: number; hi: number; c
 
 export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refreshKey = 0 }: Props) {
   const [seasons, setSeasons] = useState<PulseSeasonInfo[]>([]);
+  const [seasonsAsked, setSeasonsAsked] = useState(false);
   const [season, setSeason] = useState(initialSeasonSlug ?? '');
   const [mode, setMode] = useState<PulseLeaderboardMode>('overall');
   const [teamView, setTeamView] = useState<TeamView>('individual');
@@ -92,21 +93,25 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [board, setBoard] = useState<PulseLeaderboard | null>(null);
 
+  const seasonKnown = season !== '' || seasonsAsked;
+
   useEffect(() => {
     let active = true;
     fetchPulseSeasons(apiUrl)
       .then((list) => {
         if (!active) return;
         setSeasons(list);
-        if (!season && list.length > 0) setSeason(list[0].slug);
+        setSeason((cur) => cur || list[0]?.slug || '');
+        setSeasonsAsked(true);
       })
-      .catch(() => undefined);
+      .catch(() => setSeasonsAsked(true));
     return () => {
       active = false;
     };
-  }, [apiUrl, season]);
+  }, [apiUrl]);
 
   useEffect(() => {
+    if (!seasonKnown) return undefined;
     let active = true;
     fetchPulseLeaderboard(apiUrl, mode, season || undefined)
       .then((data) => {
@@ -121,7 +126,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
     return () => {
       active = false;
     };
-  }, [apiUrl, mode, season, refreshKey]);
+  }, [apiUrl, mode, season, seasonKnown, refreshKey]);
 
   const calTarget = board?.calibration_target ?? 5;
   const scopeOptions: Option<StandingsScope>[] = [
