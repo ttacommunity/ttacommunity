@@ -368,3 +368,32 @@ func TestAPulseMemberSavesWhetherReadyChecksGoToTheirDevices(t *testing.T) {
 		}
 	}
 }
+
+func TestAMemberReachesOnlyTheirOwnDeviceForATestPush(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, session := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	annsDevice, bensDevice := "https://fcm.googleapis.com/fcm/send/"+b.n("ann"), "https://fcm.googleapis.com/fcm/send/"+b.n("ben")
+	exec(t, pool, "ann's device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'ann-key', 'ann-auth')", ann, annsDevice)
+	exec(t, pool, "ben's device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'ben-key', 'ben-auth')", ben, bensDevice)
+
+	tests := []struct {
+		name     string
+		endpoint string
+		want     PushDevice
+		found    bool
+	}{
+		{"her own device", annsDevice, PushDevice{Endpoint: annsDevice, P256DH: "ann-key", Auth: "ann-auth"}, true},
+		{"another member's device", bensDevice, PushDevice{}, false},
+		{"a device nobody registered", "https://fcm.googleapis.com/fcm/send/none", PushDevice{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found, err := p.MyPushDevice(ctx, session, tt.endpoint, signInAt)
+			if err != nil || found != tt.found || got != tt.want {
+				t.Errorf("MyPushDevice = %+v, %v, %v; want %+v, %v", got, found, err, tt.want, tt.found)
+			}
+		})
+	}
+}

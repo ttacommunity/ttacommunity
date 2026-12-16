@@ -55,8 +55,10 @@ type fakeSignIns struct {
 	pulseQueue store.PulseMyQueue
 	// pulseSeats is what MyPulseSeats answers: the member's seats, newest first.
 	pulseSeats []store.PulseSeat
-	pulsePrefs store.PulsePreferences
-	pulseErr   error
+	// pushTestErr is what SendTestPush answers.
+	pushTestErr error
+	pulsePrefs  store.PulsePreferences
+	pulseErr    error
 	// pulsePushCalls counts the push subscription saves and removals that reached the store.
 	pulsePushCalls int
 	// pulseOff makes Pulse unable to make games.

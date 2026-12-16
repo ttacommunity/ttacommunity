@@ -154,37 +154,6 @@ func (s *PlayerStore) RespondPulseTeamName(ctx context.Context, sessionHash []by
 	return pulseRefusalError(res)
 }
 
-// SavePushSubscription stores or updates a browser Web Push subscription for the signed-in player.
-func (s *PlayerStore) SavePushSubscription(ctx context.Context, sessionHash []byte, endpoint, p256dh, auth string, at time.Time) error {
-	var res string
-	err := s.pool.QueryRow(ctx, `SELECT save_push_subscription($1, $2, $3, $4, $5)`,
-		sessionHash, at.UTC(), strings.TrimSpace(endpoint), strings.TrimSpace(p256dh), strings.TrimSpace(auth),
-	).Scan(&res)
-	if err != nil {
-		return fmt.Errorf("save_push_subscription: %w", err)
-	}
-	if res == "bad-endpoint" || res == "bad-keys" {
-		return ErrPulseBadPush
-	}
-	return pulseRefusalError(res)
-}
-
-// DeletePushSubscription removes the signed-in player's Web Push subscription at endpoint, or returns
-// ErrPulseBadPush when none is named.
-func (s *PlayerStore) DeletePushSubscription(ctx context.Context, sessionHash []byte, endpoint string, at time.Time) error {
-	var res string
-	err := s.pool.QueryRow(ctx, `SELECT delete_push_subscription($1, $2, $3)`,
-		sessionHash, at.UTC(), strings.TrimSpace(endpoint),
-	).Scan(&res)
-	if err != nil {
-		return fmt.Errorf("delete_push_subscription: %w", err)
-	}
-	if res == "bad-endpoint" {
-		return ErrPulseBadPush
-	}
-	return pulseRefusalError(res)
-}
-
 // ClearPulsePreferences removes the signed-in player's saved default Pulse preferences.
 func (s *PlayerStore) ClearPulsePreferences(ctx context.Context, sessionHash []byte, at time.Time) error {
 	var res string

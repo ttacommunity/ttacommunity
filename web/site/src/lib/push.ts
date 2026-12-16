@@ -93,6 +93,20 @@ export async function unsubscribePush(apiUrl: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(await failureMessage(res));
 }
 
+/** sendTestPush asks the API to push a test notification to this device; a device with no subscription has nothing to test. */
+export async function sendTestPush(apiUrl: string): Promise<void> {
+  const reg = supportsWebPush() ? await navigator.serviceWorker.getRegistration('/') : undefined;
+  const sub = reg ? await reg.pushManager.getSubscription() : null;
+  if (sub === null) throw new Error('Notifications are not on for this device.');
+  const res = await fetch(`${apiUrl}/v1/me/push/test`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: sub.endpoint }),
+  });
+  if (!res.ok) throw new Error(await failureMessage(res));
+}
+
 /** DeviceNotice is how this device is told things: by push, by a pop-up while the site is open in a tab, or not at all. */
 export type DeviceNotice = 'push' | 'tab' | 'none';
 

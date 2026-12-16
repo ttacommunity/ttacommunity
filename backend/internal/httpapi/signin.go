@@ -77,6 +77,7 @@ type SignIns interface {
 	SavePushSubscription(ctx context.Context, tokenHash []byte, endpoint, p256dh, auth string, now time.Time) error
 	DeletePushSubscription(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
 	PushPublicKey() string
+	SendTestPush(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
 	SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte, now time.Time) error
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.
 	SiteOrigin() string

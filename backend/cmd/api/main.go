@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -35,6 +36,7 @@ import (
 	"ttacommunity/backend/internal/notify"
 	"ttacommunity/backend/internal/openid"
 	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/webpush"
 )
 
 // migrate applies the ratings migrations as url's login, the database's owner.
@@ -118,6 +120,8 @@ func main() {
 	}
 	if pushSender != nil {
 		signIns.pushKey = pushSender.PublicKey()
+		signIns.push = pushSender
+		signIns.pushLimiter = newPulseTestDMLimiter(30 * time.Second)
 	}
 	pulseGames, err := openPulseCGE(os.Getenv)
 	if err != nil {
@@ -446,6 +450,9 @@ type signInDeps struct {
 	email   emailSignIn
 	site    string
 	pushKey string
+	// push sends test notifications, one a device every 30 seconds (pushLimiter); nil when push is off.
+	push        *webpush.Sender
+	pushLimiter *pulseTestDMLimiter
 	// pulseGames is whether Pulse has a games client here.
 	pulseGames bool
 	pulseDM    pulseDMBot
@@ -483,6 +490,35 @@ func (d signInDeps) SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte
 		return fmt.Errorf("discord rejected the DM (make sure you share the TTA Community server with the bot and allow server DMs): %w", err)
 	}
 	return nil
+}
+
+// SendTestPush pushes a test notification to the signed-in member's own device at endpoint, refusing when push is off
+// here, the device is not theirs, or it had a test within the cooldown.
+func (d signInDeps) SendTestPush(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error {
+	if d.push == nil {
+		return store.ErrPushOff
+	}
+	device, found, err := d.MyPushDevice(ctx, tokenHash, endpoint, now)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return store.ErrPushNotYours
+	}
+	if !d.pushLimiter.Allow(endpoint, now) {
+		return store.ErrPushTestCooldown
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"title": "Test notification",
+		"body":  "Notifications work on this device.",
+		"tag":   "test",
+		"url":   "/account/#notifications",
+	})
+	err = d.push.Send(ctx, webpush.Subscription{Endpoint: device.Endpoint, P256DH: device.P256DH, Auth: device.Auth}, payload, 60)
+	if errors.Is(err, webpush.ErrGone) {
+		return store.ErrPushNotYours
+	}
+	return err
 }
 
 // OpenIDReady reports whether signing in with provider is set up.

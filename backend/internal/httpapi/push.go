@@ -64,3 +64,27 @@ func (s *server) DeleteMyPush(ctx context.Context, req DeleteMyPushRequestObject
 	}
 	return nil, err
 }
+
+// PostMyPushTest pushes a test notification to the signed-in member's own device at the endpoint given.
+func (s *server) PostMyPushTest(ctx context.Context, req PostMyPushTestRequestObject) (PostMyPushTestResponseObject, error) {
+	if req.Body == nil || strings.TrimSpace(req.Body.Endpoint) == "" {
+		return PostMyPushTest400JSONResponse{badRequest400("name the device's endpoint")}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.SendTestPush(ctx, hash, req.Body.Endpoint, s.now())
+	switch {
+	case err == nil:
+		return PostMyPushTest204Response{}, nil
+	case errors.Is(err, store.ErrPushNotYours):
+		return PostMyPushTest404JSONResponse{Error: err.Error()}, nil
+	case errors.Is(err, store.ErrPushTestCooldown):
+		return PostMyPushTest429JSONResponse{Error: err.Error()}, nil
+	case errors.Is(err, store.ErrPushOff):
+		return PostMyPushTest503JSONResponse{Error: err.Error()}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PostMyPushTest401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PostMyPushTest403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}

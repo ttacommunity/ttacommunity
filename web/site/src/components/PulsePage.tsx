@@ -16,6 +16,7 @@ import {
   formatCountdown,
   leaveMyPulseQueue,
   matchesAreStale,
+  shouldPopUpReadyCheck,
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
@@ -26,6 +27,7 @@ import {
   saveMyPulseQueue,
   slotCountdown,
   summarizePulseOptions,
+  type MyPulsePreferences,
   type MyPulseResult,
   type PulseMatch,
   type PulsePreferenceMode,
@@ -78,6 +80,8 @@ export default function PulsePage({ apiUrl }: Props) {
   const [readySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
   const prefilledDefaults = useRef(false);
+  const preferences = useRef<Promise<MyPulsePreferences | null> | null>(null);
+  const [devicesWanted, setDevicesWanted] = useState(false);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
   const refreshAgain = useRef(false);
@@ -85,6 +89,11 @@ export default function PulsePage({ apiUrl }: Props) {
   const signedOut = useRef(false);
   const lastState = useRef<PulseState | null>(null);
   const sinceMatches = useRef(0);
+
+  const myPreferences = useCallback(() => {
+    preferences.current ??= fetchMyPulsePreferences(apiUrl).catch(() => null);
+    return preferences.current;
+  }, [apiUrl]);
 
   const refresh = useCallback(async () => {
     if (refreshing.current) {
@@ -109,6 +118,7 @@ export default function PulsePage({ apiUrl }: Props) {
       sinceMatches.current += 1;
       lastState.current = pub;
       if (mine.kind === 'ok') {
+        void myPreferences().then((p) => setDevicesWanted(Boolean(p?.notify_push)));
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
           setFallbackModes(mine.queue.fallback_modes);
@@ -118,7 +128,7 @@ export default function PulsePage({ apiUrl }: Props) {
           prefilledDefaults.current = true;
         } else if (!prefilledDefaults.current) {
           prefilledDefaults.current = true;
-          const prefs = await fetchMyPulsePreferences(apiUrl).catch(() => null);
+          const prefs = await myPreferences();
           if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
             setModes(prefs.modes);
             setFallbackModes(prefs.fallback_modes);
@@ -138,7 +148,7 @@ export default function PulsePage({ apiUrl }: Props) {
       refreshAgain.current = false;
       await refreshRef.current();
     }
-  }, [apiUrl]);
+  }, [apiUrl, myPreferences]);
   refreshRef.current = refresh;
 
   useEffect(() => {
@@ -265,12 +275,21 @@ export default function PulsePage({ apiUrl }: Props) {
   }, [readyAlertActive]);
 
   useEffect(() => {
-    const slotKey = state?.slot?.starts_at ?? null;
-    if (!hasPotentialMatch || !browserNotif || countdown?.phase !== 'ready_check' || !isQueued || isReady || slotKey === null) return;
-    if (notifiedSlotRef.current === slotKey) return;
-    notifiedSlotRef.current = slotKey;
+    const slot = state?.slot?.starts_at ?? null;
+    const popUp = shouldPopUpReadyCheck({
+      potential: hasPotentialMatch,
+      wanted: devicesWanted,
+      tabOn: browserNotif,
+      phase: countdown?.phase,
+      queued: isQueued,
+      ready: isReady,
+      slot,
+      shown: notifiedSlotRef.current,
+    });
+    if (!popUp) return;
+    notifiedSlotRef.current = slot;
     void sendReadyCheckBrowserNotification(slotTime);
-  }, [hasPotentialMatch, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
+  }, [hasPotentialMatch, devicesWanted, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
   return (
     <>

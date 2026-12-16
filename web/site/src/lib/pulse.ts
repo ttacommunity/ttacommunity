@@ -161,6 +161,24 @@ export function slotClock(instant: string, zone: string): string {
   return Number.isNaN(Date.parse(instant)) ? '' : clockOrUtc(zone, instant).clock;
 }
 
+/**
+ * shouldPopUpReadyCheck says whether the lobby shows the ready check as a pop-up: once a slot, while it is open, to a
+ * queued player not yet ready who asked for ready checks on their devices, on a device with notifications on, when
+ * someone could be matched with them. slot is the slot's start, shown the slot last shown.
+ */
+export function shouldPopUpReadyCheck(c: {
+  potential: boolean;
+  wanted: boolean;
+  tabOn: boolean;
+  phase: string | undefined;
+  queued: boolean;
+  ready: boolean;
+  slot: string | null;
+  shown: string | null;
+}): boolean {
+  return c.potential && c.wanted && c.tabOn && c.phase === 'ready_check' && c.queued && !c.ready && c.slot !== null && c.slot !== c.shown;
+}
+
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */
 export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;

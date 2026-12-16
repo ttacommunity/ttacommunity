@@ -1177,6 +1177,27 @@ END
 $function$;
 -- +goose StatementEnd
 
+-- push_device_of is the keys of the session's member's device at an endpoint, so a test is pushed only to a device of theirs.
+-- +goose StatementBegin
+CREATE FUNCTION push_device_of(session bytea, at timestamp with time zone, req_endpoint text)
+ RETURNS TABLE(p256dh text, auth text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+    who record;
+BEGIN
+    who := nostradamus_member_of(session, at);
+    IF who.refusal IS NOT NULL THEN
+        RETURN;
+    END IF;
+    RETURN QUERY SELECT d.p256dh, d.auth FROM push_subscriptions d WHERE d.member_id = who.member AND d.endpoint = req_endpoint;
+END
+$function$;
+-- +goose StatementEnd
+
 -- save_push_subscription saves a push subscription for the session's member, keeping their five newest.
 -- +goose StatementBegin
 CREATE FUNCTION save_push_subscription(session bytea, at timestamp with time zone, req_endpoint text, req_p256dh text, req_auth text)
@@ -1253,6 +1274,8 @@ REVOKE ALL ON FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,te
 GRANT EXECUTE ON FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean,boolean) TO ratings_player;
+REVOKE ALL ON FUNCTION push_device_of(bytea,timestamp with time zone,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION push_device_of(bytea,timestamp with time zone,text) TO ratings_player;
 REVOKE ALL ON FUNCTION save_push_subscription(bytea,timestamp with time zone,text,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION save_push_subscription(bytea,timestamp with time zone,text,text,text) TO ratings_player;
 
@@ -1340,6 +1363,7 @@ DROP FUNCTION pulse_public_state(timestamp with time zone);
 DROP FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,text,text);
 DROP FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean);
 DROP FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean,boolean);
+DROP FUNCTION push_device_of(bytea,timestamp with time zone,text);
 DROP FUNCTION save_push_subscription(bytea,timestamp with time zone,text,text,text);
 DROP TABLE pulse_pact_reports;
 DROP TABLE pulse_match_players;

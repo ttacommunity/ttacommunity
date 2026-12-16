@@ -25,6 +25,7 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  shouldPopUpReadyCheck,
   slotClock,
 } from './pulse';
 import type { PulseState } from './pulse';
@@ -301,5 +302,22 @@ describe('slotCountdown with a time it cannot read', () => {
   it('counts nothing down and stays open, never NaN', () => {
     const slot = { starts_at: 'soon', ready_check_at: 'soon', lock_at: 'soon', phase: 'open' } as unknown as PulseSlotSummary;
     expect(slotCountdown(slot, Date.parse('2031-01-01T00:00:00Z'))).toEqual({ label: 'Ready-check opens in', remainingMs: 0, phase: 'open' });
+  });
+});
+
+describe('shouldPopUpReadyCheck', () => {
+  const ready = { potential: true, wanted: true, tabOn: true, phase: 'ready_check', queued: true, ready: false, slot: 'a', shown: null };
+  it.each([
+    { name: 'a ready check I am in and asked for', over: {}, want: true },
+    { name: 'when I have not asked for ready checks on my devices', over: { wanted: false }, want: false },
+    { name: 'when this device has notifications off', over: { tabOn: false }, want: false },
+    { name: 'when nobody could be matched with me', over: { potential: false }, want: false },
+    { name: 'before the ready check opens', over: { phase: 'open' }, want: false },
+    { name: 'when I am not queued', over: { queued: false }, want: false },
+    { name: 'when I have already said I am ready', over: { ready: true }, want: false },
+    { name: 'a second time for the same slot', over: { shown: 'a' }, want: false },
+    { name: 'for the next slot after the last one', over: { shown: 'b' }, want: true },
+  ])('$name: $want', ({ over, want }) => {
+    expect(shouldPopUpReadyCheck({ ...ready, ...over } as Parameters<typeof shouldPopUpReadyCheck>[0])).toBe(want);
   });
 });

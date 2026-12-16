@@ -2960,6 +2960,47 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotLinked"
+  /v1/me/push/test:
+    post:
+      operationId: postMyPushTest
+      tags: [players]
+      summary: Push a test notification to this device
+      description: |
+        Sends a test notification to the signed-in member's device registered at the endpoint given, and
+        nowhere else. One test a device every 30 seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushTestRequest"
+      responses:
+        "204":
+          description: Test sent
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          description: No device of the member's is registered at the endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: A test was sent to this device less than 30 seconds ago
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Push notifications are not set up here
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/me/pulse/test-discord:
     post:
       operationId: postMyPulseTestDiscord
@@ -16329,6 +16370,14 @@ components:
           type: boolean
         public_key:
           type: string
+    PushTestRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint:
+          type: string
+          maxLength: 2048
     PushSubscriptionRequest:
       type: object
       additionalProperties: false

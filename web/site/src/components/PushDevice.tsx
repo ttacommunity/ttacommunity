@@ -9,7 +9,16 @@ import {
   setBrowserNotifEnabled,
   supportsBrowserNotifications,
 } from '../lib/pulse-sound';
-import { deviceNotice, fetchPushKey, hasPushOnThisDevice, subscribePush, supportsWebPush, unsubscribePush, type DeviceNotice } from '../lib/push';
+import {
+  deviceNotice,
+  fetchPushKey,
+  hasPushOnThisDevice,
+  sendTestPush,
+  subscribePush,
+  supportsWebPush,
+  unsubscribePush,
+  type DeviceNotice,
+} from '../lib/push';
 import CheckOption from './CheckOption';
 
 const DENIED = 'This browser was told not to show notifications from this site. Allow them in its site settings.';
@@ -58,6 +67,18 @@ export default function PushDevice({ apiUrl }: { apiUrl: string }) {
       .catch((err) => setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not change notifications.' }))
       .finally(() => setBusy(false));
   };
+  const test = () => {
+    setOutcome(null);
+    const sent =
+      kind === 'push'
+        ? sendTestPush(apiUrl)
+        : sendReadyCheckBrowserNotification('').then((ok) => {
+            if (!ok) throw new Error(DENIED);
+          });
+    void sent
+      .then(() => setOutcome({ kind: 'done', text: 'Test notification sent. It can take a few seconds to arrive.' }))
+      .catch((err) => setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not send a test.' }));
+  };
   return (
     <>
       <CheckOption
@@ -71,16 +92,8 @@ export default function PushDevice({ apiUrl }: { apiUrl: string }) {
         disabled={busy}
         onChange={change}
       />
-      {kind === 'tab' && on && (
-        <button
-          type="button"
-          className="btn-quiet"
-          onClick={() =>
-            void sendReadyCheckBrowserNotification('').then((ok) =>
-              setOutcome(ok ? { kind: 'done', text: 'Test notification sent.' } : { kind: 'refused', text: DENIED }),
-            )
-          }
-        >
+      {on && (
+        <button type="button" className="btn-quiet" disabled={busy} onClick={test}>
           Test notification
         </button>
       )}

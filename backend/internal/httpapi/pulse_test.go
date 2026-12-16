@@ -599,3 +599,42 @@ func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 		})
 	}
 }
+
+func TestPostMyPushTest(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	device := `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc"}`
+	tests := []struct {
+		name string
+		body string
+		err  error
+		want int
+	}{
+		{"a test to the member's own device", device, nil, http.StatusNoContent},
+		{"no device named", `{"endpoint":""}`, nil, http.StatusBadRequest},
+		{"a device that is not the member's", device, store.ErrPushNotYours, http.StatusNotFound},
+		{"a second test within the cooldown", device, store.ErrPushTestCooldown, http.StatusTooManyRequests},
+		{"push not set up here", device, store.ErrPushOff, http.StatusServiceUnavailable},
+		{"signed out", device, store.ErrNoSession, http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			signIns := newFakeSignIns()
+			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "cge", Username: "pulse_player", Member: &store.LinkedMember{Name: "PulseAlpha"}}
+			signIns.pushTestErr = tt.err
+			mux := NewMux(&fakeRatings{}, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+			req := httptest.NewRequest(http.MethodPost, "/v1/me/push/test", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", signIns.SiteOrigin())
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d: %s", rec.Code, tt.want, rec.Body)
+			}
+		})
+	}
+}
+
+func (f *fakeSignIns) SendTestPush(_ context.Context, _ []byte, _ string, _ time.Time) error {
+	return f.pushTestErr
+}

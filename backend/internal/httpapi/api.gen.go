@@ -6873,6 +6873,11 @@ type PushSubscriptionRequest struct {
 	P256dh   string `json:"p256dh"`
 }
 
+// PushTestRequest defines model for PushTestRequest.
+type PushTestRequest struct {
+	Endpoint string `json:"endpoint"`
+}
+
 // RSSFeed defines model for RSSFeed.
 type RSSFeed struct {
 	// CheckedAt When the feeds job last read it
@@ -8837,6 +8842,9 @@ type PostMyPulseTeamRespondNameJSONRequestBody = PulseTeamRespondNameRequest
 // PutMyPushJSONRequestBody defines body for PutMyPush for application/json ContentType.
 type PutMyPushJSONRequestBody = PushSubscriptionRequest
 
+// PostMyPushTestJSONRequestBody defines body for PostMyPushTest for application/json ContentType.
+type PostMyPushTestJSONRequestBody = PushTestRequest
+
 // PutMySignUpJSONRequestBody defines body for PutMySignUp for application/json ContentType.
 type PutMySignUpJSONRequestBody = SignUpGiven
 
@@ -9499,6 +9507,9 @@ type ServerInterface interface {
 	// PutMyPush Register this device for the site's push notifications
 	// (PUT /v1/me/push)
 	PutMyPush(w http.ResponseWriter, r *http.Request)
+	// PostMyPushTest Push a test notification to this device
+	// (POST /v1/me/push/test)
+	PostMyPushTest(w http.ResponseWriter, r *http.Request)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
@@ -15650,6 +15661,20 @@ func (siw *ServerInterfaceWrapper) PutMyPush(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// PostMyPushTest operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPushTest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPushTest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMySignUp operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMySignUp(w http.ResponseWriter, r *http.Request) {
 
@@ -18298,6 +18323,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push-key", wrapper.GetPushKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/push", wrapper.DeleteMyPush)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/push", wrapper.PutMyPush)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/push/test", wrapper.PostMyPushTest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/test-discord", wrapper.PostMyPulseTestDiscord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/teams", wrapper.GetMyPulseTeams)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/teams/propose-name", wrapper.PostMyPulseTeamProposeName)
@@ -34330,6 +34356,108 @@ func (response PutMyPush403JSONResponse) VisitPutMyPushResponse(w http.ResponseW
 	return err
 }
 
+type PostMyPushTestRequestObject struct {
+	Body *PostMyPushTestJSONRequestBody
+}
+
+type PostMyPushTestResponseObject interface {
+	VisitPostMyPushTestResponse(w http.ResponseWriter) error
+}
+
+type PostMyPushTest204Response struct {
+}
+
+func (response PostMyPushTest204Response) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyPushTest400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyPushTest400JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPushTest401JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPushTest403JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest404JSONResponse Error
+
+func (response PostMyPushTest404JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest429JSONResponse Error
+
+func (response PostMyPushTest429JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest503JSONResponse Error
+
+func (response PostMyPushTest503JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMySignUpRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Season     AdminSeasonLabel    `json:"season"`
@@ -37798,6 +37926,9 @@ type StrictServerInterface interface {
 	// PutMyPush Register this device for the site's push notifications
 	// (PUT /v1/me/push)
 	PutMyPush(ctx context.Context, request PutMyPushRequestObject) (PutMyPushResponseObject, error)
+	// PostMyPushTest Push a test notification to this device
+	// (POST /v1/me/push/test)
+	PostMyPushTest(ctx context.Context, request PostMyPushTestRequestObject) (PostMyPushTestResponseObject, error)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(ctx context.Context, request DeleteMySignUpRequestObject) (DeleteMySignUpResponseObject, error)
@@ -44185,6 +44316,37 @@ func (sh *strictHandler) PutMyPush(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMyPushResponseObject); ok {
 		if err := validResponse.VisitPutMyPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPushTest operation middleware
+func (sh *strictHandler) PostMyPushTest(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPushTestRequestObject
+
+	var body PostMyPushTestJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPushTest(ctx, request.(PostMyPushTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPushTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPushTestResponseObject); ok {
+		if err := validResponse.VisitPostMyPushTestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
