@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdminAccount } from './admin-api';
 import { detailsHint, howLinked, requestHint, signInGroups, standing, who } from './sign-ins';
 
-const way = (provider: 'discord' | 'email' | 'microsoft' | 'google', username: string, display_name = '', email = provider === 'email' ? username : '') => ({
+const way = (provider: 'discord' | 'email' | 'microsoft' | 'google' | 'cge', username: string, display_name = '', email = provider === 'email' ? username : '') => ({
   provider,
   username,
   display_name,
@@ -69,6 +69,7 @@ describe('who', () => {
     ['Microsoft with no name', login(1, { logins: [way('microsoft', 'Microsoft account')] }), 'Microsoft account'],
     ['Google, named as such', login(1, { logins: [way('google', 'Player One', '', 'player@example.test')] }), 'Player One (Google)'],
     ['Google with no name', login(1, { logins: [way('google', 'Google account')] }), 'Google account'],
+    ['Discord and a CGE account, named as such', login(1, { logins: [way('discord', 'player_1'), way('cge', 'Player_One')] }), 'player_1 · Player_One (CGE)'],
   ])('%s', (_name, account, want) => {
     expect(who(account)).toBe(want);
   });
@@ -110,6 +111,7 @@ describe('howLinked', () => {
   it.each([
     ['by a recorded name or email', 'match', 'linked by Discord name or email'],
     ['by approval', 'approved', 'approved'],
+    ['by a CGE account', 'cge', 'linked by CGE account'],
     ['not linked', null, ''],
   ] as const)('%s', (_name, how, want) => {
     expect(howLinked(login(1, { linked_how: how }))).toBe(want);

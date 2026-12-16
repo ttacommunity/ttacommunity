@@ -300,7 +300,9 @@ func linkMembers(ctx context.Context, tx pgx.Tx) (Linked, error) {
 			UPDATE members m SET tta_name = a.name
 			FROM player_accounts a
 			WHERE a.cge_user = m.cge_user AND NOT a.deleted AND a.name <> m.tta_name
-			  AND NOT EXISTS (SELECT 1 FROM members o WHERE o.member_id <> m.member_id AND lower(o.tta_name) = lower(a.name))`},
+			  AND NOT EXISTS (SELECT 1 FROM members o WHERE o.member_id <> m.member_id AND lower(o.tta_name) = lower(a.name))
+			  AND NOT EXISTS (SELECT 1 FROM accounts c JOIN logins l USING (account_id)
+			                  WHERE c.member_id = m.member_id AND l.provider = 'cge' AND lower(l.username) = lower(m.tta_name))`},
 	} {
 		tag, err := tx.Exec(ctx, step.query)
 		if err != nil {

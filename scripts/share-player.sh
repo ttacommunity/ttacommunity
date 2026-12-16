@@ -57,7 +57,7 @@ done
 (cd backend && API_ADDR=127.0.0.1:$api_port METRICS_ADDR='' \
   SITE_ORIGIN=http://127.0.0.1:$site_port API_ORIGIN=http://127.0.0.1:$api_port \
   DISCORD_DEV_USER=local_player DISCORD_CLIENT_ID='' DISCORD_CLIENT_SECRET='' \
-  ADMIN_DEV_USER='' MICROSOFT_DEV_USER='' GOOGLE_DEV_USER='' exec "$work/api") & pids+=($!)
+  ADMIN_DEV_USER='' MICROSOFT_DEV_USER='' GOOGLE_DEV_USER='' CGE_DEV_USER='' exec "$work/api") & pids+=($!)
 wait_status "http://127.0.0.1:$api_port/healthz" 200 || exit 1
 
 (cd web && export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 && corepack pnpm install --frozen-lockfile --silent &&

@@ -70,8 +70,16 @@ func (f *fakeSignIns) AddLogin(_ context.Context, hash []byte, id store.Identity
 		return store.ErrHasLoginOfKind
 	case a.ID == 10:
 		return store.ErrLoginTaken
+	case a.ID == 11:
+		return store.ErrNameLinked
+	case a.ID == 12:
+		return store.ErrLinkedToOther
 	}
-	f.notes = append(f.notes, "add "+id.Provider+" "+id.Username)
+	note := "add " + id.Provider + " " + id.Username
+	if id.Provider == "cge" {
+		note += " as " + id.Subject
+	}
+	f.notes = append(f.notes, note)
 	return nil
 }
 
