@@ -92,3 +92,12 @@ export async function unsubscribePush(apiUrl: string): Promise<void> {
   });
   if (!res.ok && res.status !== 204) throw new Error(await failureMessage(res));
 }
+
+/** DeviceNotice is how this device is told things: by push, by a pop-up while the site is open in a tab, or not at all. */
+export type DeviceNotice = 'push' | 'tab' | 'none';
+
+/** deviceNotice picks push when the browser takes it and the site sends it, else the open tab's pop-up when the browser shows them. */
+export function deviceNotice(can: { push: boolean; served: boolean; notifications: boolean }): DeviceNotice {
+  if (can.push && can.served) return 'push';
+  return can.notifications ? 'tab' : 'none';
+}

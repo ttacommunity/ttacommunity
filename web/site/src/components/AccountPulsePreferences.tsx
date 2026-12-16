@@ -19,13 +19,8 @@ import {
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import {
-  isBrowserNotifEnabled,
   isReadySoundEnabled,
-  requestBrowserNotifPermission,
-  sendReadyCheckBrowserNotification,
-  setBrowserNotifEnabled,
   setReadySoundEnabled,
-  supportsBrowserNotifications,
 } from '../lib/pulse-sound';
 import PulseModePicker from './PulseModePicker';
 import PulseSoundOption from './PulseSoundOption';
@@ -50,20 +45,16 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
-  const [browserNotif, setBrowserNotif] = useState(() => isBrowserNotifEnabled());
-  const [browserNotifCooldown, setBrowserNotifCooldown] = useState(0);
   const [discordTestCooldown, setDiscordTestCooldown] = useState(0);
   const [discordTestBusy, setDiscordTestBusy] = useState(false);
-  const canNotify = supportsBrowserNotifications();
 
   useEffect(() => {
-    if (browserNotifCooldown <= 0 && discordTestCooldown <= 0) return;
+    if (discordTestCooldown <= 0) return;
     const id = window.setInterval(() => {
-      setBrowserNotifCooldown((s) => (s > 0 ? s - 1 : 0));
       setDiscordTestCooldown((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [browserNotifCooldown > 0, discordTestCooldown > 0]);
+  }, [discordTestCooldown > 0]);
 
   useEffect(() => {
     let active = true;
@@ -101,7 +92,6 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     setOutcome(null);
     try {
       setReadySoundEnabled(readySound);
-      setBrowserNotifEnabled(browserNotif);
       const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, { autoRequeue, notifyDiscord, notifyPush });
       const savedPartners = normalizePartners(saved.partners?.length ? saved.partners : saved.partner);
       setModes(saved.modes);
@@ -220,7 +210,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       <div className="pulse-sound-option">
         <CheckOption
           label="Ready checks to my devices"
-          help="Pushes the ready check to the devices you turned push notifications on for, under Notifications, even when the site is closed."
+          help="Sends the ready check to each device you turned notifications on for, under Notifications."
           checked={notifyPush}
           disabled={busy}
           onChange={setNotifyPush}
@@ -229,53 +219,6 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
       <PulseSoundOption enabled={readySound} onChange={setReadySound} />
 
-      {canNotify && (
-        <div className="pulse-sound-option">
-          <CheckOption
-            label="Browser ready-check notification"
-            help="Show a desktop/mobile browser notification when the ready-check window opens while the Pulse tab is open."
-            checked={browserNotif}
-            disabled={busy}
-            onChange={(next) => {
-              if (!next) {
-                setBrowserNotif(false);
-                return;
-              }
-              void requestBrowserNotifPermission().then((granted) => {
-                setBrowserNotif(granted);
-                if (!granted) {
-                  setOutcome({ kind: 'refused', text: 'Browser notifications were blocked. Allow them in your browser site settings.' });
-                }
-              });
-            }}
-          />
-          {browserNotif && (
-            <button
-              type="button"
-              className="btn-quiet"
-              disabled={browserNotifCooldown > 0}
-              onClick={() => {
-                setBrowserNotifCooldown(15);
-                void sendReadyCheckBrowserNotification('').then((ok) => {
-                  setOutcome(
-                    ok
-                      ? {
-                          kind: 'done',
-                          text: "Test notification sent! If you didn't see a popup on desktop, check that notifications are enabled for your browser in Windows/OS Settings (and Do Not Disturb is off).",
-                        }
-                      : {
-                          kind: 'refused',
-                          text: 'Could not display a notification. Make sure notifications are allowed for this site in your browser settings.',
-                        },
-                  );
-                });
-              }}
-            >
-              {browserNotifCooldown > 0 ? `Test notification (${browserNotifCooldown}s)` : 'Test notification'}
-            </button>
-          )}
-        </div>
-      )}
 
       <div className="pulse-actions">
         <button
