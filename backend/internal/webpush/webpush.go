@@ -95,7 +95,7 @@ func NewSender(cfg Config) (*Sender, error) {
 	}
 	subject := strings.TrimSpace(cfg.Subject)
 	if subject == "" {
-		subject = "mailto:support@ttacommunity.org"
+		return nil, errors.New("webpush: a subject is needed, a mailto: or https address a push service can write to")
 	}
 	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pubBytes)
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -42,42 +41,50 @@ type pulseDMBot interface {
 	SendDM(ctx context.Context, userID, content string) error
 }
 
-func openPulseWebPush(log *slog.Logger) *webpush.Sender {
-	pub := strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY"))
-	priv := strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY"))
+// openPulseWebPush builds Pulse's push sender from getenv's VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, both or
+// neither: neither leaves push off (nil). A push service is told to write to VAPID_SUBJECT, else to support,
+// the address players write to. One key alone, keys that are no pair, or nobody to write to is an error.
+func openPulseWebPush(getenv func(string) string, support string) (*webpush.Sender, error) {
+	pub, priv := strings.TrimSpace(getenv("VAPID_PUBLIC_KEY")), strings.TrimSpace(getenv("VAPID_PRIVATE_KEY"))
+	if pub == "" && priv == "" {
+		return nil, nil
+	}
 	if pub == "" || priv == "" {
-		return nil
+		return nil, errors.New("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: set both, or neither to leave push off")
 	}
-	s, err := webpush.NewSender(webpush.Config{
-		PublicKey:  pub,
-		PrivateKey: priv,
-		Subject:    strings.TrimSpace(os.Getenv("VAPID_SUBJECT")),
-	})
+	subject := strings.TrimSpace(getenv("VAPID_SUBJECT"))
+	if subject == "" && support != "" {
+		subject = "mailto:" + support
+	}
+	if subject == "" {
+		return nil, errors.New("VAPID_SUBJECT, or EMAIL_SUPPORT, must say whom a push service writes to")
+	}
+	s, err := webpush.NewSender(webpush.Config{PublicKey: pub, PrivateKey: priv, Subject: subject})
 	if err != nil {
-		log.Warn("TTA Pulse Web Push disabled: invalid VAPID keys", "err", err)
-		return nil
+		return nil, fmt.Errorf("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: %w", err)
 	}
-	log.Info("TTA Pulse Web Push enabled")
-	return s
+	return s, nil
 }
 
-func openPulseCGE(addr string, log *slog.Logger) cge.GamesClient {
-	if os.Getenv("PULSE_CGE_GAMES") == "1" {
-		id := strings.TrimSpace(os.Getenv("CGE_CLIENT_ID"))
-		secret := strings.TrimSpace(os.Getenv("CGE_CLIENT_SECRET"))
-		if id != "" && secret != "" {
-			return cge.NewHTTPClient(cge.GamesConfig{
-				BaseURL:     strings.TrimSpace(os.Getenv("CGE_API_BASE_URL")),
-				Credentials: cge.Credentials{ClientID: id, ClientSecret: secret},
-			})
+// openPulseCGE returns what starts Pulse's games: CGE's API with getenv's CGE_CLIENT_ID and _SECRET when
+// PULSE_CGE_GAMES is 1, a stand-in for this machine alone when PULSE_DEV_MOCK is 1, else nil: players start
+// their games by hand. CGE's games without both keys, or the stand-in anywhere else, is an error.
+func openPulseCGE(getenv func(string) string) (cge.GamesClient, error) {
+	real, mock := getenv("PULSE_CGE_GAMES") == "1", getenv("PULSE_DEV_MOCK") == "1"
+	id, secret := strings.TrimSpace(getenv("CGE_CLIENT_ID")), strings.TrimSpace(getenv("CGE_CLIENT_SECRET"))
+	switch {
+	case mock:
+		if real || !strings.HasPrefix(getenv("API_ADDR"), "127.0.0.1:") || getenv("KUBERNETES_SERVICE_HOST") != "" {
+			return nil, errors.New("PULSE_DEV_MOCK is for this machine alone: API_ADDR on 127.0.0.1, outside Kubernetes, and no PULSE_CGE_GAMES")
 		}
+		return cge.NewMockClient(time.Now), nil
+	case real:
+		if id == "" || secret == "" {
+			return nil, errors.New("PULSE_CGE_GAMES needs CGE_CLIENT_ID and CGE_CLIENT_SECRET")
+		}
+		return cge.NewHTTPClient(cge.GamesConfig{Credentials: cge.Credentials{ClientID: id, ClientSecret: secret}}), nil
 	}
-	if os.Getenv("PULSE_DEV_MOCK") == "1" && strings.HasPrefix(addr, "127.0.0.1:") && os.Getenv("KUBERNETES_SERVICE_HOST") == "" {
-		log.Warn("TTA Pulse is using the in-memory mock CGE client for local development (PULSE_DEV_MOCK=1)")
-		return cge.NewMockClient(time.Now)
-	}
-	log.Info("TTA Pulse running in manual game-creation mode (set PULSE_CGE_GAMES=1 to launch games via CGE API)")
-	return nil
+	return nil, nil
 }
 
 func runPulseLoop(ctx context.Context, admins *store.AdminStore, games cge.GamesClient, dm pulseDMBot, push *webpush.Sender, siteOrigin string, log *slog.Logger) {

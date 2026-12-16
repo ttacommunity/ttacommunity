@@ -111,9 +111,21 @@ func main() {
 	}
 	defer playerPool.Close()
 	reg.AddPool("ratings_player", playerPool)
-	pushSender := openPulseWebPush(log)
+	pushSender, err := openPulseWebPush(os.Getenv, signIns.SupportAddress())
+	if err != nil {
+		log.Error("refusing to start: Pulse's push alerts are half set up", "err", err)
+		os.Exit(1)
+	}
 	if pushSender != nil {
 		signIns.pushKey = pushSender.PublicKey()
+	}
+	pulseGames, err := openPulseCGE(os.Getenv)
+	if err != nil {
+		log.Error("refusing to start: Pulse's games are half set up", "err", err)
+		os.Exit(1)
+	}
+	if os.Getenv("PULSE_DEV_MOCK") == "1" {
+		log.Warn("Pulse's games are a stand-in for local development (PULSE_DEV_MOCK)")
 	}
 	var pulseDM pulseDMBot
 	if dmBot, ok := admins.bot.(pulseDMBot); ok {
@@ -122,7 +134,7 @@ func main() {
 		signIns.dmLimiter = newPulseTestDMLimiter(30 * time.Second)
 	}
 	go sendNotifications(ctx, admins.AdminStore, ratings, admins.poster, admins.bot, admins.origin, signIns.SiteOrigin(), log)
-	go runPulseLoop(ctx, admins.AdminStore, openPulseCGE(addr, log), pulseDM, pushSender, signIns.SiteOrigin(), log)
+	go runPulseLoop(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
 	if os.Getenv("EMAIL_DEV_MAIL") != "" {
 		log.Warn("email sign-in prints its links for local development (EMAIL_DEV_MAIL)")
 	}

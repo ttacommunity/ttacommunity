@@ -127,6 +127,7 @@ func TestNewSenderRefusesAPublicKeyThatIsNotThePrivateKeys(t *testing.T) {
 	_, err := NewSender(Config{
 		PublicKey:  base64.RawURLEncoding.EncodeToString(other.PublicKey().Bytes()),
 		PrivateKey: base64.RawURLEncoding.EncodeToString(ours.Bytes()),
+		Subject:    "mailto:test@example.test",
 	})
 	if err == nil {
 		t.Error("NewSender took a public key that is not the private key's, want it refused")
@@ -150,6 +151,7 @@ func testSender(t *testing.T, srv *httptest.Server) (*Sender, Subscription) {
 	sender, err := NewSender(Config{
 		PublicKey:  base64.RawURLEncoding.EncodeToString(vapid.PublicKey().Bytes()),
 		PrivateKey: base64.RawURLEncoding.EncodeToString(vapid.Bytes()),
+		Subject:    "mailto:test@example.test",
 		HTTPClient: srv.Client(),
 	})
 	if err != nil {
