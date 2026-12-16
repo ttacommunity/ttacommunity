@@ -157,6 +157,12 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
   return { label: 'Ready-check opens in', remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
 }
 
+/** slotIsOver says whether slot has started by nowMs, so a page showing its countdown asks for the next one. */
+export function slotIsOver(slot: Pick<PulseSlotSummary, 'starts_at'>, nowMs: number): boolean {
+  const startsAt = Date.parse(slot.starts_at);
+  return !Number.isNaN(startsAt) && nowMs >= startsAt;
+}
+
 /** slotClock writes the time (HH:MM) an instant falls at on zone's clocks, or nothing for an instant it cannot read. */
 export function slotClock(instant: string, zone: string): string {
   return Number.isNaN(Date.parse(instant)) ? '' : clockOrUtc(zone, instant).clock;

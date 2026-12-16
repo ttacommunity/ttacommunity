@@ -1,7 +1,7 @@
 /** The front page's community feed: recent matches of the chosen tournaments and players, and recent podiums, behind spoiler covers. */
 import { RevealButton, SpoilerButton } from './Spoilers';
 import Chip from '@ttac/shared/Chip';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@ttac/shared/ratings';
 import { formatDate, formatDay, viewerZone } from '@ttac/shared/time';
 import { podiumCard, seasonName, type PodiumCard } from '../lib/catalogue-view';
@@ -28,6 +28,7 @@ import {
   formatCountdown,
   formatSeatScore,
   slotCountdown,
+  slotIsOver,
   type PulseMatch,
   type PulseState,
 } from '../lib/pulse';
@@ -65,13 +66,16 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
 
   useEffect(() => setFeedSettings(loadFeedSettings(browserStorage())), []);
 
-  const pulseFeed = useLoad<{ state: PulseState; matches: PulseMatch[] }>('home-pulse', async () => {
-    const [state, matches] = await Promise.all([
-      fetchPulseState(apiUrl),
-      fetchPulseMatches(apiUrl, undefined, 'all', 6),
-    ]);
-    return { state, matches };
+  // The feed is asked for again once its slot starts; the last one stays shown meanwhile.
+  const [pulseRound, setPulseRound] = useState(0);
+  const loadedFeed = useLoad<{ state: PulseState; matches: PulseMatch[]; offsetMs: number }>(`home-pulse:${pulseRound}`, async () => {
+    const [state, matches] = await Promise.all([fetchPulseState(apiUrl), fetchPulseMatches(apiUrl, undefined, 'all', 6)]);
+    return { state, matches, offsetMs: Date.parse(state.server_time) - Date.now() };
   });
+  const lastFeed = useRef(loadedFeed);
+  if (loadedFeed.kind === 'ready') lastFeed.current = loadedFeed;
+  const pulseFeed = loadedFeed.kind === 'loading' && lastFeed.current.kind === 'ready' ? lastFeed.current : loadedFeed;
+  const pulseServerNow = pulseNowMs + (pulseFeed.kind === 'ready' && Number.isFinite(pulseFeed.data.offsetMs) ? pulseFeed.data.offsetMs : 0);
 
   const pulseActive = pulseFeed.kind === 'ready' && pulseFeed.data.state.active && pulseFeed.data.state.slot != null;
   useEffect(() => {
@@ -79,6 +83,16 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
     const id = window.setInterval(() => setPulseNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [pulseActive]);
+  const pulseSlot = pulseFeed.kind === 'ready' ? pulseFeed.data.state.slot : undefined;
+  const pulseOver = pulseSlot !== undefined && slotIsOver(pulseSlot, pulseServerNow);
+  const pulseAsked = useRef<{ slot: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!pulseOver || pulseSlot === undefined || loadedFeed.kind !== 'ready') return;
+    const asked = pulseAsked.current;
+    if (asked !== null && asked.slot === pulseSlot.starts_at && pulseNowMs - asked.at < 30_000) return;
+    pulseAsked.current = { slot: pulseSlot.starts_at, at: pulseNowMs };
+    setPulseRound((r) => r + 1);
+  }, [pulseOver, pulseSlot, loadedFeed.kind, pulseNowMs]);
 
   const load = useLoad<HomeData>('home', async () => {
     const run = await currentRun(apiUrl);
@@ -370,7 +384,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                       {pulseFeed.data.state.active && pulseFeed.data.state.slot ? (
                         (() => {
                           const slot = pulseFeed.data.state.slot;
-                          const cd = slotCountdown(slot, pulseNowMs);
+                          const cd = slotCountdown(slot, pulseServerNow);
                           return (
                             <div className="pulse-home-status">
                               <div className="pulse-home-status-top">

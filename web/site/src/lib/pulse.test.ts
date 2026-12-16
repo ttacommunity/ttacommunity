@@ -25,6 +25,7 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  slotIsOver,
   discordChoice,
   type PulseDiscordStatus,
   shouldPopUpReadyCheck,
@@ -331,5 +332,19 @@ describe('discordChoice', () => {
   ])('$name', ({ state, canTick, note, link }) => {
     const got = discordChoice({ state, server: state === 'unavailable' ? undefined : 'Invented Server' } as PulseDiscordStatus);
     expect(got).toEqual({ canTick, note, link });
+  });
+});
+
+describe('slotIsOver', () => {
+  const slot = { starts_at: '2031-01-01T12:30:00Z' } as PulseSlotSummary;
+  it.each([
+    { name: 'before the slot starts', now: '2031-01-01T12:29:59Z', want: false },
+    { name: 'as it starts', now: '2031-01-01T12:30:00Z', want: true },
+    { name: 'after it started', now: '2031-01-01T12:45:00Z', want: true },
+  ])('$name: $want', ({ now, want }) => {
+    expect(slotIsOver(slot, Date.parse(now))).toBe(want);
+  });
+  it('a slot whose start cannot be read is not over, so nothing is asked for again and again', () => {
+    expect(slotIsOver({ starts_at: 'soon' } as PulseSlotSummary, Date.parse('2031-01-01T12:45:00Z'))).toBe(false);
   });
 });
