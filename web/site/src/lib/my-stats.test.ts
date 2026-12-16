@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest';
+import type { PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
+import { fetchMyStats, figuresFor, statSections, type MyFormatStats, type MyStats } from './my-stats';
+
+const none: MyFormatStats = {
+  format: 0,
+  games: 0,
+  first_played: null,
+  last_played: null,
+  won: 0,
+  tied: 0,
+  second: 0,
+  third: 0,
+  fourth: 0,
+  resigned: 0,
+  last_resigned: null,
+  timed_out: 0,
+  last_timed_out: null,
+  opponent_resigned: 0,
+  opponent_timed_out: 0,
+  highest: null,
+  lowest_finished: null,
+  average_finished: null,
+  biggest_win: null,
+  closest_win: null,
+  closest_loss: null,
+  heaviest_loss: null,
+  longest_wins: 0,
+  longest_winless: 0,
+  current_run: 0,
+  current_run_won: false,
+};
+
+const played: MyFormatStats = {
+  ...none,
+  games: 200,
+  first_played: '2019-05-04',
+  last_played: '2027-01-12',
+  won: 76,
+  second: 58,
+  third: 40,
+  fourth: 26,
+  resigned: 4,
+  last_resigned: '2025-02-01',
+  timed_out: 2,
+  last_timed_out: '2025-10-20',
+  highest: {
+    culture: 312,
+    tournament: 'World Championship 2026',
+    date: '2026-03-01',
+    match_id: 77,
+    place: { tournament: 'world_championship', tournament_name: 'World Championship', season: '2026', stage: 'Final', group: 'A', game: 2, name: '' },
+  },
+  lowest_finished: { culture: 61.5, tournament: 'Survivors Cup 3', date: '2020-01-01', match_id: 9, place: null },
+  average_finished: 187.42,
+  tied: 3,
+  opponent_resigned: 9,
+  opponent_timed_out: 5,
+  biggest_win: { by: 142, tournament: 'Survivors Cup 2', date: '2021-01-01', match_id: 9, place: null },
+  closest_win: { by: 0.5, tournament: 'Slow Burn 1', date: '2022-01-01', match_id: 9, place: null },
+  closest_loss: { by: 1, tournament: 'Slow Burn 2', date: '2023-01-01', match_id: 9, place: null },
+  heaviest_loss: { by: 120, tournament: 'Slow Burn 3', date: '2024-01-01', match_id: 9, place: null },
+  longest_wins: 7,
+  longest_winless: 11,
+  current_run: 2,
+  current_run_won: true,
+};
+
+/** card returns the box with label in the section titled section, or fails. */
+function card(f: MyFormatStats, section: string, label: string) {
+  const cards = statSections(f).find((s) => s.title === section)?.cards ?? [];
+  const c = cards.find((s) => s.label === label);
+  if (c === undefined) throw new Error(`no ${label} box in ${section}: ${cards.map((s) => s.label).join(', ')}`);
+  return c;
+}
+
+/** shown lists each section's title and its boxes' labels. */
+function shown(f: MyFormatStats) {
+  return statSections(f).map((s) => [s.title, s.cards.map((c) => c.label)]);
+}
+
+describe('statSections', () => {
+  it.each([
+    ['games and over what period', 'Results', 'Games', '200', 'May 2019 to Jan 2027'],
+    ['wins as a share of games', 'Results', 'Won', '76', '38%'],
+    ['the highest culture and its tournament', 'Culture', 'Highest', '312', 'World Championship 2026'],
+    ['the lowest finished culture and its tournament', 'Culture', 'Lowest, finished', '61.5', 'Survivors Cup 3'],
+    ['the average finished culture', 'Culture', 'Average, finished', '187.4', ''],
+    ['ties', 'Results', 'Tied', '3', '2%'],
+    ['the biggest win and its tournament', 'Margins', 'Biggest win', '142', 'Survivors Cup 2'],
+    ['the closest win', 'Margins', 'Closest win', '0.5', 'Slow Burn 1'],
+    ['the closest loss', 'Margins', 'Closest loss', '1', 'Slow Burn 2'],
+    ['the biggest loss', 'Margins', 'Biggest loss', '120', 'Slow Burn 3'],
+    ['the longest winning run', 'Streaks', 'Most wins in a row', '7', ''],
+    ['the longest run without a win', 'Streaks', 'Most games without a win', '11', ''],
+    ['the current run of wins', 'Streaks', 'Current run', '2', 'wins in a row'],
+    ['resignations', 'Other', 'Resigned', '4', '2%'],
+    ['opponents who resigned', 'Other', 'Opponent resigned', '9', '5%'],
+    ['opponents who timed out', 'Other', 'Opponent timed out', '5', '3%'],
+    ['time-outs and the latest', 'Other', 'Timed out', '2', 'Last Oct 2025'],
+  ])('shows %s', (_, section, label, value, note) => {
+    const c = card({ ...played, format: 4 }, section, label);
+    expect([c.value, c.note]).toEqual([value, note]);
+  });
+
+  it.each([
+    ['second places', '2nd', '58', '29%'],
+    ['third places', '3rd', '40', '20%'],
+    ['fourth places', '4th', '26', '13%'],
+  ])('shows %s in 4-player games', (_, label, value, note) => {
+    const c = card({ ...played, format: 4 }, 'Results', label);
+    expect([c.value, c.note]).toEqual([value, note]);
+  });
+
+  it.each([
+    ['every format together: games, wins and ties alone', 0, ['Games', 'Won', 'Tied']],
+    ['duels: up to second', 2, ['Games', 'Won', 'Tied', '2nd']],
+    ['3-player games: up to third', 3, ['Games', 'Won', 'Tied', '2nd', '3rd']],
+    ['4-player games: every place', 4, ['Games', 'Won', 'Tied', '2nd', '3rd', '4th']],
+  ])('shows the places of %s', (_, format, labels) => {
+    expect(shown({ ...played, format: format as MyFormatStats['format'] })[0]).toEqual(['Results', labels]);
+  });
+
+  it('shows results, culture, margins, streaks and other in that order', () => {
+    expect(shown(played).map(([title]) => title)).toEqual(['Results', 'Culture', 'Margins', 'Streaks', 'Other']);
+  });
+
+  it.each([
+    ['a single month', { ...played, last_played: '2019-05-30' }, 'Results', 'Games', 'May 2019'],
+    ['no time-outs', { ...played, timed_out: 0, last_timed_out: null }, 'Other', 'Timed out', 'Never'],
+    ['a share that rounds to nothing', { ...played, games: 400, resigned: 1 }, 'Other', 'Resigned', 'under 1%'],
+    ['none at all', { ...played, resigned: 0 }, 'Other', 'Resigned', '0%'],
+    ['a current run without a win', { ...played, current_run: 1, current_run_won: false }, 'Streaks', 'Current run', 'without a win'],
+  ])('writes %s', (_, f, section, label, note) => {
+    expect(card(f, section, label).note).toBe(note);
+  });
+
+  it('links a game in a tournament to it on the tournament page', () => {
+    expect(card(played, 'Culture', 'Highest').href).toBe('/ratings/tournaments/?t=world_championship&season=2026&stage=Final&group=A&game=77');
+  });
+
+  it('links no game in no tournament', () => {
+    expect(card(played, 'Margins', 'Biggest win').href).toBeUndefined();
+  });
+
+  it('shows no sections with no games', () => {
+    expect(statSections(none)).toEqual([]);
+  });
+
+  it('leaves out the finished figures when no game was finished', () => {
+    expect(shown({ ...played, lowest_finished: null, average_finished: null })[1]).toEqual(['Culture', ['Highest']]);
+  });
+
+  it('leaves out the margins no game everyone finished gave', () => {
+    const f = { ...played, biggest_win: null, closest_win: null, heaviest_loss: null };
+    expect(shown(f).find(([title]) => title === 'Margins')).toEqual(['Margins', ['Closest loss']]);
+    expect(shown({ ...f, closest_loss: null }).map(([title]) => title)).not.toContain('Margins');
+  });
+});
+
+describe('figuresFor', () => {
+  const stats: MyStats = {
+    player: 'Ann',
+    formats: [0, 2, 3, 4].map((format) => ({ ...played, format, games: 10 + format }) as MyFormatStats),
+    rated: [0, 2, 3, 4].map((format) => ({ ...played, format, games: format }) as MyFormatStats),
+  };
+  it.each([
+    ['every game, every format', false, 0, 10],
+    ['every game, a format', false, 3, 13],
+    ['rated games only, a format', true, 4, 4],
+  ])('picks %s', (_, rated, format, games) => {
+    expect(figuresFor(stats, rated, format as MyFormatStats['format'])?.games).toBe(games);
+  });
+});
+
+describe('statSections with the current rating', () => {
+  const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 92, rating: 1731.24, rd: 61.7, c_rating: 1600, opponents: 120, win_rate: 51 };
+  const ratingCards = (r: PlayerRating, peak: PlayerCareer['peak'] = null) =>
+    statSections(played, r, peak).find((s) => s.title === 'Rating')?.cards.map((c) => [c.label, c.value, c.note]);
+
+  it('puts the rating first', () => {
+    expect(statSections(played, rating).map((s) => s.title)).toEqual(['Rating', 'Results', 'Culture', 'Margins', 'Streaks', 'Other']);
+  });
+
+  it.each([
+    ['ranked', rating, [['Rating', '1731.2', '±61.7'], ['Rank', '#92', '']]],
+    ['unranked, with why', { ...rating, rank: null, opponents: 12 }, [['Rating', '1731.2', '±61.7'], ['Rank', 'Unranked', 'fewer than 30 opponents']]],
+  ])('shows the rating and rank: %s', (_, r, want) => {
+    expect(ratingCards(r)).toEqual(want);
+  });
+
+  it('adds the highest rating, its rank then and its month', () => {
+    expect(ratingCards(rating, { rating: 1802.34, rank: 70, date: '2026-04-01' })?.[2]).toEqual(['Highest', '1802.3', 'Rank 70 · Apr 2026']);
+  });
+
+  it('shows no rating section without a rating in the format', () => {
+    expect(statSections(played, undefined).map((s) => s.title)).not.toContain('Rating');
+  });
+});
+
+describe('fetchMyStats', () => {
+  const stats = { player: 'Ann', formats: [none], rated: [none] };
+  const answer = (status: number, body: unknown) => {
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify(body), { status });
+    }) as typeof fetch;
+    return { calls, fetchFn };
+  };
+
+  it('asks with credentials and returns the figures', async () => {
+    const { calls, fetchFn } = answer(200, stats);
+    expect(await fetchMyStats('https://api.example/', fetchFn)).toEqual(stats);
+    expect(calls[0]).toEqual({ url: 'https://api.example/v1/me/stats', init: { credentials: 'include' } });
+  });
+
+  it('returns null for an account with no games', async () => {
+    expect(await fetchMyStats('https://api.example', answer(404, { error: 'not linked to a player with games' }).fetchFn)).toBeNull();
+  });
+
+  it('fails on any other answer', async () => {
+    await expect(fetchMyStats('https://api.example', answer(500, { error: 'boom' }).fetchFn)).rejects.toThrow('boom');
+  });
+});

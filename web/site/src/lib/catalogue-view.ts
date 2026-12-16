@@ -153,9 +153,12 @@ export function catalogueGameRow(g: CatalogueGame, seasonWord: string, chosen: n
   };
 }
 
-/** outcomeNote marks a seat that did not finish: "resigned" or "timed out"; "" otherwise. */
+/** OUTCOME_NOTES mark a seat that did not finish, or whose game recorded only the order of finish. */
+const OUTCOME_NOTES: Record<string, string> = { resigned: 'resigned', timed_out: 'timed out', placing_only: 'placing only' };
+
+/** outcomeNote marks a seat that did not finish ("resigned", "timed out") or has no culture recorded ("placing only"); "" otherwise. */
 export function outcomeNote(outcome: string | null): string {
-  return outcome === 'resigned' ? 'resigned' : outcome === 'timed_out' ? 'timed out' : '';
+  return (outcome !== null && OUTCOME_NOTES[outcome]) || '';
 }
 
 /** placeNames gives who took a podium place, each with its final named only when the season has several finals. */

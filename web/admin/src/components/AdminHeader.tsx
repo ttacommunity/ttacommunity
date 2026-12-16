@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import homeButton from '@ttac/shared/styles/img/home-button.webp';
 import { groupsFor, signOutHref, siteUrlFor, type TABS, type TabKey } from '../lib/admin-tabs';
-import Count from './Count';
+import Count from '@ttac/shared/Count';
 
 /** AdminHeader shows tabs in groupsFor's menus (current marked, counts beside them) linking to admin's home; a menu with one tab is a plain link. */
 export default function AdminHeader({

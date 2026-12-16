@@ -17,6 +17,11 @@ export function accountNews(items: readonly MyNewsItem[]): MyNewsItem[] {
   return items.filter((n) => n.audience !== 'news_page' && !n.dismissed);
 }
 
+/** unreadCount is how many of the items the account page lists are unread. */
+export function unreadCount(items: readonly MyNewsItem[]): number {
+  return accountNews(items).filter((n) => n.unread).length;
+}
+
 /** dismissedHere is the banner this browser last dismissed, or null when none or storage is blocked. */
 export function dismissedHere(store: Storage | null): number | null {
   try {

@@ -65,12 +65,13 @@ type LoginName struct {
 	Email       string `json:"email"`
 }
 
-// LinkedMember is the member an account is linked to: their TTA username, and the ratings' spelling when they have
-// played.
+// LinkedMember is the member an account is linked to: their TTA username, and the ratings' spelling and player id
+// when they have played (PlayerID 0 when not).
 type LinkedMember struct {
-	ID     int64
-	Name   string
-	Player string
+	ID       int64
+	Name     string
+	Player   string
+	PlayerID int64
 }
 
 // LinkRequest is an account's request to be linked to a TTA username: pending, approved or refused with a reason.
@@ -372,7 +373,7 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 	var requested *time.Time
 	err := s.pool.QueryRow(ctx, `
 		SELECT ac.account_id, l.login_id, l.provider, l.username, l.display_name, s.expires_at,
-			m.member_id, coalesce(m.tta_name, ''), coalesce(p.name, ''),
+			m.member_id, coalesce(m.tta_name, ''), coalesce(p.name, ''), coalesce(p.player_id, 0),
 			coalesce(CASE WHEN m.member_id IS NULL THEN ac.country_code ELSE m.country_code END, ''),
 			CASE WHEN m.member_id IS NULL THEN coalesce(ac.zone, 'Unknown') ELSE m.zone END,
 			coalesce(m.banned, false), coalesce(m.ban_reason, ''), coalesce(r.tta_name, ''), coalesce(r.status, ''), coalesce(r.reason, ''), r.requested_at,
@@ -394,7 +395,7 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 		LEFT JOIN logins d ON d.account_id = ac.account_id AND d.provider = 'discord'
 		LEFT JOIN admins a ON a.discord_id = d.subject
 		WHERE s.token_hash = $1`, tokenHash, now).Scan(&l.ID, &l.LoginID, &l.Provider, &l.Username, &l.DisplayName, &expires,
-		&memberID, &member.Name, &member.Player, &l.Country, &l.Zone, &l.Banned, &l.BanReason,
+		&memberID, &member.Name, &member.Player, &member.PlayerID, &l.Country, &l.Zone, &l.Banned, &l.BanReason,
 		&request.Name, &request.Status, &request.Reason, &requested, &l.AdminRole, &l.Logins,
 		&l.NewsSeenAt, &l.DismissedBanner, &l.UnseenNews)
 	if errors.Is(err, pgx.ErrNoRows) {

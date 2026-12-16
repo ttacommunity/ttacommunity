@@ -22,6 +22,16 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
         el.hidden = n <= 0;
       }
     };
+    const showWho = () =>
+      sharedMe(apiUrl)
+        .then((me) => {
+          if (me === null) rememberSignedIn(store, false);
+          setLabel(navLabel(me));
+          setAdmin(showsAdminLink(me));
+          showCount('movies', me?.unseen_movies ?? 0);
+          showCount('news', me?.unseen_news ?? 0);
+        })
+        .catch(() => undefined);
     const onMoviesSeen = () => showCount('movies', 0);
     const onNewsSeen = () => showCount('news', 0);
     // News dismissed or a banner closed: what is missed is counted again.
@@ -32,21 +42,15 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
     window.addEventListener('ttac:movies-seen', onMoviesSeen);
     window.addEventListener('ttac:news-seen', onNewsSeen);
     window.addEventListener('ttac:news-changed', onNewsChanged);
+    // The account page can read and clear a sign-in's mark before the nav sees it; it says so once signed in.
+    window.addEventListener('ttac:signed-in', showWho);
     const stop = () => {
+      window.removeEventListener('ttac:signed-in', showWho);
       window.removeEventListener('ttac:movies-seen', onMoviesSeen);
       window.removeEventListener('ttac:news-seen', onNewsSeen);
       window.removeEventListener('ttac:news-changed', onNewsChanged);
     };
-    if (!seemsSignedIn(store)) return stop;
-    sharedMe(apiUrl)
-      .then((me) => {
-        if (me === null) rememberSignedIn(store, false);
-        setLabel(navLabel(me));
-        setAdmin(showsAdminLink(me));
-        showCount('movies', me?.unseen_movies ?? 0);
-        showCount('news', me?.unseen_news ?? 0);
-      })
-      .catch(() => undefined);
+    if (seemsSignedIn(store)) showWho();
     return stop;
   }, [apiUrl]);
   return (

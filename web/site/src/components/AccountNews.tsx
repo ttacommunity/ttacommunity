@@ -1,12 +1,15 @@
 /** The account page's news: the items posted for signed-in players and for the whole site, unread ones marked New, each dismissed for good with a button, with the way to past news. */
 import { useEffect, useState } from 'react';
-import { accountNews, type MyNewsItem } from '../lib/news';
+import { accountNews, unreadCount, type MyNewsItem } from '../lib/news';
 import Inset from '@ttac/shared/Inset';
 import NewsList from './NewsList';
 
-/** AccountNews asks for the player's news and shows the items for signed-in players and the whole site. */
-export default function AccountNews({ apiUrl }: { apiUrl: string }) {
+/** AccountNews asks for the player's news and shows the items for signed-in players and the whole site, telling onUnread how many of them are unread. */
+export default function AccountNews({ apiUrl, onUnread }: { apiUrl: string; onUnread: (n: number) => void }) {
   const [items, setItems] = useState<MyNewsItem[] | null>(null);
+  useEffect(() => {
+    if (items !== null) onUnread(unreadCount(items));
+  }, [items, onUnread]);
   useEffect(() => {
     let live = true;
     fetch(`${apiUrl}/v1/me/news`, { credentials: 'include' })

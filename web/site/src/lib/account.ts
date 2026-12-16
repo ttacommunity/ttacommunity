@@ -118,10 +118,18 @@ export function backPath(value: string | null): string | null {
   return value;
 }
 
-/** accountHref is the nav's link to the account page, carrying the page it is on as the way back. */
-export function accountHref(path: string, search: string): string {
+/** accountHref is a link to the account page, carrying the page it is on as the way back; resume, for a page's own sign-in link, comes back to that page once signed in. */
+export function accountHref(path: string, search: string, resume = false): string {
   const back = backPath(withoutSignInParam(path, search));
-  return back === null ? ACCOUNT : `${ACCOUNT}?${new URLSearchParams({ back })}`;
+  if (back === null) return ACCOUNT;
+  return `${ACCOUNT}?${new URLSearchParams(resume ? { back, resume: '1' } : { back })}`;
+}
+
+/** signInReturn is where signing in on the account page comes back to: the page a page's own sign-in link came from, else the account page, keeping the way back. */
+export function signInReturn(params: URLSearchParams): string {
+  const back = backPath(params.get('back'));
+  if (back === null) return ACCOUNT;
+  return params.get('resume') === '1' ? back : `${ACCOUNT}?${new URLSearchParams({ back })}`;
 }
 
 /** isFirstSignIn says whether the api sent the browser here from an account's first sign-in. */
@@ -139,15 +147,15 @@ export function backLabel(changed: boolean, saved: boolean): string {
 export type SignInNotice = SaveOutcome;
 
 /** ACCOUNT_TABS are the signed-in account page's tabs, in order. */
-export const ACCOUNT_TABS = ['notifications', 'sign-in', 'data'] as const;
+export const ACCOUNT_TABS = ['stats', 'notifications', 'sign-in', 'data'] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
-/** accountTab is the tab the account page opens on: the one the hash names, else sign-in and details after a sign-in or a way in added or refused, else the notifications. */
+/** accountTab is the tab the account page opens on: the one the hash names, else sign-in and details after a first sign-in, one that did not finish or a way in added or refused, else the stats. */
 export function accountTab(hash: string, params: URLSearchParams): AccountTab {
   const named = hashTab(ACCOUNT_TABS, hash);
   if (named !== null) return named;
   const result = params.get('signin');
-  return result !== null && result !== 'deleted' ? 'sign-in' : 'notifications';
+  return result !== null && result !== 'deleted' && result !== 'ok' ? 'sign-in' : 'stats';
 }
 
 /** signInNotice reads the address the browser arrived at: a sign-in that did not finish, a way in added or refused (naming it), an account just deleted, or nothing to say. */

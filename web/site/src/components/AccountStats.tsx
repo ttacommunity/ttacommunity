@@ -1,0 +1,106 @@
+/** The account page's stats: the signed-in player's own figures from their games in a format, some seen only by them. */
+import { useEffect, useState } from 'react';
+import { currentRun, player, playerCareer, type Format, type Player, type PlayerCareer } from '@ttac/shared/ratings';
+import Inset from '@ttac/shared/Inset';
+import Segmented from '@ttac/shared/Segmented';
+import { errorText, type Load } from '@ttac/shared/load';
+import { fetchMyStats, figuresFor, statSections, type MyStats } from '../lib/my-stats';
+import { formatName } from '../lib/leaderboard-display';
+import { DEFAULT_VIEW } from '../lib/leaderboard-view';
+import { pageModel, ratingIn } from '../lib/player-view';
+import MetricCard, { MetricGrid } from './MetricCard';
+import ViewBar, { FormatPick } from './ViewBar';
+import Waiting from './Waiting';
+
+type Props = { apiUrl: string; linked: boolean; playerName: string };
+
+/** AccountStats asks for the player's figures and their public ratings once, and shows them for the format and games chosen, every game in every format at first. */
+export default function AccountStats({ apiUrl, linked, playerName }: Props) {
+  const [format, setFormat] = useState<Format>(0);
+  const [ratedOnly, setRatedOnly] = useState(false);
+  const [load, setLoad] = useState<Load<MyStats | null>>({ kind: 'loading' });
+  const [rated, setRated] = useState<Player | null>(null);
+  const [peaks, setPeaks] = useState<Partial<Record<Format, PlayerCareer['peak']>>>({});
+  const model = pageModel(DEFAULT_VIEW.engine, DEFAULT_VIEW.reset);
+  useEffect(() => {
+    if (!linked) return;
+    let live = true;
+    fetchMyStats(apiUrl)
+      .then((data) => live && setLoad({ kind: 'ready', data }))
+      .catch((e: unknown) => live && setLoad({ kind: 'error', message: errorText(e) }));
+    if (playerName !== '') {
+      currentRun(apiUrl)
+        .then((run) => player(apiUrl, run.run_id, playerName))
+        .then((p) => live && setRated(p))
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [apiUrl, linked, playerName]);
+
+  // The highest rating comes from the career route, asked once for each format shown.
+  useEffect(() => {
+    if (rated === null || format in peaks) return;
+    let live = true;
+    playerCareer(apiUrl, rated.run_id, rated.name, format, model)
+      .then((c) => live && setPeaks((p) => ({ ...p, [format]: c.peak })))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [apiUrl, rated, format, peaks, model]);
+
+  if (!linked) {
+    return (
+      <Inset form="line">
+        Your stats show once your sign-in is linked to your TTA username: ask for it in <a href="#sign-in">Sign-in &amp; details</a>.
+      </Inset>
+    );
+  }
+  if (load.kind !== 'ready') return <Waiting load={load} what="your stats" form="inline" />;
+  if (load.data === null) return <Inset form="line">You have no games in the ratings yet.</Inset>;
+  const shown = figuresFor(load.data, ratedOnly, format);
+  const rating = rated === null ? undefined : ratingIn(rated, model, format);
+  const sections = shown === undefined ? [] : statSections(shown, rating, peaks[format] ?? null);
+  return (
+    <section id="account-stats">
+      <ViewBar>
+        <FormatPick value={format} onChange={setFormat} />
+        <Segmented
+          label="Games"
+          prefix={<span className="view-bar-label">Games:</span>}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'rated', label: 'Rated only' },
+          ]}
+          value={ratedOnly ? 'rated' : 'all'}
+          onChange={(v) => setRatedOnly(v === 'rated')}
+        />
+      </ViewBar>
+      <p className="account-muted">
+        {ratedOnly ? 'The games the ratings count.' : 'Every game you played, rated or not.'} Only you see this tab: your resignations and
+        time-outs are on no public page.
+      </p>
+      {sections.length === 0 && <Inset form="line">No {formatName(format)} games.</Inset>}
+      {sections.map((s) => (
+        <section key={s.title} aria-labelledby={`account-stats-${s.title}`}>
+          <h3 id={`account-stats-${s.title}`} className="account-subheading">
+            {s.title}
+          </h3>
+          <MetricGrid>
+            {s.cards.map((c) => (
+              <MetricCard
+                key={c.label}
+                label={c.label}
+                value={c.value}
+                note={c.href === undefined ? c.note : <a href={c.href}>{c.note}</a>}
+                tone={c.win ? 'win' : undefined}
+              />
+            ))}
+          </MetricGrid>
+        </section>
+      ))}
+    </section>
+  );
+}

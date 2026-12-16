@@ -35,6 +35,7 @@ import {
   playerParams,
   renamedView,
   formatCards,
+  unrankedReason,
   signedDelta,
   seatName,
   seatDeltaClass,
@@ -47,6 +48,7 @@ import {
   type PlayerView,
   type RivalKey,
   type RivalsView,
+  averageCulture,
 } from '../lib/player-view';
 import { seatGroupsFor } from '../lib/seat-tables';
 import { achievementsHref } from '../lib/achievements';
@@ -275,7 +277,8 @@ function Header({
 
 /** RankBadge shows a format card's rank, or Unranked with why. */
 function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
-  const tip = useTip(rating && rating.rank === null ? (rating.opponents < 30 ? 'Unranked: fewer than 30 opponents' : 'Unranked: inactive in the last 12 months') : undefined);
+  const reason = rating === undefined ? null : unrankedReason(rating);
+  const tip = useTip(reason === null ? undefined : `Unranked: ${reason}`);
   return (
     <span className="badge badge-rank" {...tip.props}>
       {rating && rating.rank !== null ? `#${rating.rank}` : 'Unranked'}
@@ -631,7 +634,7 @@ function PositionSeatStats({
             </div>
             <div className="position-banner-metric">
               <span className="banner-metric-label">Avg Culture:</span>
-              <strong>{overall.avg_culture.toFixed(1)}</strong>
+              <strong>{averageCulture(overall.avg_culture)}</strong>
             </div>
             {overall.strongest_seat && (
               <div className="position-banner-metric strongest-metric">
@@ -693,7 +696,7 @@ function PositionSeatStats({
                     <span className="group-meta">
                       {' '}— {counted(group.total_games, 'game')} · {counted(group.total_wins, 'win')}
                       {group.total_draws > 0 ? ` · ${counted(group.total_draws, 'draw')}` : ''}
-                      {' '}({group.win_rate.toFixed(1)}% win rate) · Avg Culture: {group.avg_culture.toFixed(1)}
+                      {' '}({group.win_rate.toFixed(1)}% win rate) · Avg Culture: {averageCulture(group.avg_culture)}
                     </span>
                   </td>
                 </tr>
@@ -720,7 +723,7 @@ function PositionSeatStats({
                         )}
                       </td>
                       <td className="cell-culture">
-                        {row.games > 0 ? row.avg_culture.toFixed(1) : '—'}
+                        {row.games > 0 ? averageCulture(row.avg_culture) : '—'}
                       </td>
                       <td className="places-cell">
                         <div className="places-bars">

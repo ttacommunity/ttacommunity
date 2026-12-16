@@ -10,7 +10,7 @@ import { gameName, gameView, pairName, flaggedColumns, resetsOf, flaggedGames, r
 import Notice from './Notice';
 import AdminTable from './AdminTable';
 import AdminCard from './AdminCard';
-import Count from './Count';
+import Count from '@ttac/shared/Count';
 import { type Props } from './BlitzEditionProps';
 import { ResultForm } from './BlitzResultForms';
 

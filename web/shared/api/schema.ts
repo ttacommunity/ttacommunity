@@ -1594,6 +1594,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in player's own figures from their games, in every format
+         * @description Every played game of the player the account is linked to, rated or
+         *     not, and again only the games the current run rated: how many and
+         *     over what period, the places and ties, the resignations and
+         *     time-outs (theirs and their opponents'), the highest and lowest
+         *     finished culture, the widest and narrowest wins and defeats with
+         *     their tournaments, and runs of wins, for every format together and
+         *     each player count. Some are on no public page, so only the player
+         *     reads them. Never cached. 404 when the account is not linked to a
+         *     player with games.
+         */
+        get: operations["getMyStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -5315,7 +5343,7 @@ export interface components {
             player: string;
             place: number;
             /** @description Null where CGE's seats are not known */
-            outcome: components["schemas"]["SeatOutcome"] | null;
+            outcome: components["schemas"]["GameOutcome"] | null;
             /**
              * Format: double
              * @description Culture
@@ -5961,10 +5989,15 @@ export interface components {
             finished_at: string;
         };
         /**
-         * @description How a player's game ended
+         * @description How a player's game ended, as a result form takes it
          * @enum {string}
          */
         SeatOutcome: "finished" | "resigned" | "timed_out";
+        /**
+         * @description How a player's game ended; placing_only where only the order of finish was recorded, not culture (some games of 2017 to 2019)
+         * @enum {string}
+         */
+        GameOutcome: "finished" | "resigned" | "timed_out" | "placing_only";
         /** @description One row of the standings */
         BlitzStanding: {
             rank: number;
@@ -7365,8 +7398,11 @@ export interface components {
             total_draws: number;
             /** Format: double */
             win_rate: number;
-            /** Format: double */
-            avg_culture: number;
+            /**
+             * Format: double
+             * @description Average culture over the games that recorded culture; null when none did (games of placings only)
+             */
+            avg_culture: number | null;
             strongest_seat: components["schemas"]["PlayerSeatDelta"];
             weakest_seat: components["schemas"]["PlayerSeatDelta"];
         };
@@ -7388,8 +7424,11 @@ export interface components {
             total_draws: number;
             /** Format: double */
             win_rate: number;
-            /** Format: double */
-            avg_culture: number;
+            /**
+             * Format: double
+             * @description Average culture over the games that recorded culture; null when none did (games of placings only)
+             */
+            avg_culture: number | null;
             seats: components["schemas"]["PlayerSeatRow"][];
         };
         PlayerSeatRow: {
@@ -7407,8 +7446,11 @@ export interface components {
              * @description Win rate minus group overall win rate
              */
             delta_win_rate: number;
-            /** Format: double */
-            avg_culture: number;
+            /**
+             * Format: double
+             * @description Average culture over the games that recorded culture; null when none did (games of placings only)
+             */
+            avg_culture: number | null;
             places: components["schemas"]["SeatPlaceRate"][];
         };
         ModelPair: {
@@ -7772,7 +7814,7 @@ export interface components {
              * @description Points from the group's games; absent until played, or without points per place
              */
             points?: number;
-            outcome?: components["schemas"]["SeatOutcome"];
+            outcome?: components["schemas"]["GameOutcome"];
             /** @description The number of the group the player is in the round after; 0 for none */
             next: number;
         };
@@ -7807,7 +7849,7 @@ export interface components {
             /** Format: double */
             score: number;
             /** @description How the seat ended, as CGE records it; null where CGE's seats are not known */
-            outcome: components["schemas"]["SeatOutcome"] | null;
+            outcome: components["schemas"]["GameOutcome"] | null;
         };
         /**
          * @description A tournament series
@@ -8095,6 +8137,104 @@ export interface components {
             banned: boolean;
             /** @description Why, as the admin gave it; empty when not banned */
             ban_reason: string;
+        };
+        /** @description A signed-in player's figures from their played games */
+        MyStats: {
+            /** @description The name on the ratings pages */
+            player: string;
+            /** @description Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games */
+            formats: components["schemas"]["MyFormatStats"][];
+            /** @description The same, for the games the current run rated only; with no run published, no games */
+            rated: components["schemas"]["MyFormatStats"][];
+        };
+        /** @description A player's figures from their played games in one format */
+        MyFormatStats: {
+            format: components["schemas"]["Format"];
+            games: number;
+            /**
+             * Format: date
+             * @description The day of the first game, null with none
+             */
+            first_played: string | null;
+            /**
+             * Format: date
+             * @description The day of the latest game, null with none
+             */
+            last_played: string | null;
+            /** @description Games won outright, first place shared with no one */
+            won: number;
+            /** @description Games with first place shared */
+            tied: number;
+            second: number;
+            third: number;
+            fourth: number;
+            resigned: number;
+            /**
+             * Format: date
+             * @description The day of the latest resignation, null with none
+             */
+            last_resigned: string | null;
+            timed_out: number;
+            /**
+             * Format: date
+             * @description The day of the latest time-out, null with none
+             */
+            last_timed_out: string | null;
+            /** @description Games in which another player resigned */
+            opponent_resigned: number;
+            /** @description Games in which another player timed out */
+            opponent_timed_out: number;
+            /** @description The highest culture in any game, the first game it was scored in; null with no games */
+            highest: components["schemas"]["MyCultureGame"] | null;
+            /** @description The lowest culture in a game the player finished, the first game it was scored in; null with none */
+            lowest_finished: components["schemas"]["MyCultureGame"] | null;
+            /**
+             * Format: double
+             * @description The average culture of the games the player finished, not resigned or timed out; null with none
+             */
+            average_finished: number | null;
+            /** @description The widest lead over the next player in an outright win that everyone finished, the first game with it; null with none */
+            biggest_win: components["schemas"]["MyMarginGame"] | null;
+            /** @description The narrowest lead in an outright win that everyone finished, the first game with it; null with none */
+            closest_win: components["schemas"]["MyMarginGame"] | null;
+            /** @description The narrowest gap to the winner in a game not won that everyone finished, the first game with it; null with none */
+            closest_loss: components["schemas"]["MyMarginGame"] | null;
+            /** @description The widest gap to the winner in a game not won that everyone finished, the first game with it; null with none */
+            heaviest_loss: components["schemas"]["MyMarginGame"] | null;
+            /** @description The most outright wins in a row, in the order the games were played */
+            longest_wins: number;
+            /** @description The most games in a row without an outright win */
+            longest_winless: number;
+            /** @description How many games the latest run has lasted, 0 with no games */
+            current_run: number;
+            /** @description Whether the latest run is of wins */
+            current_run_won: boolean;
+        };
+        /** @description A culture gap between a player and the next (a win) or the winner (a defeat), and the game's tournament and day */
+        MyMarginGame: {
+            /** Format: double */
+            by: number;
+            /** @description The game's tournament, as in MyCultureGame */
+            tournament: string;
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            match_id: number;
+            /** @description Where the game sits in the catalogue, for a link to it; null for a game in no tournament */
+            place: components["schemas"]["GamePlace"] | null;
+        };
+        /** @description A culture a player scored, and the game's tournament and day */
+        MyCultureGame: {
+            /** Format: double */
+            culture: number;
+            /** @description The game's tournament, its series and season ("World Championship 2026"), or the game's own name when it is in none */
+            tournament: string;
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            match_id: number;
+            /** @description Where the game sits in the catalogue, for a link to it; null for a game in no tournament */
+            place: components["schemas"]["GamePlace"] | null;
         };
         /** @description A request to be linked to a TTA username, and its answer */
         MyLinkRequest: {
@@ -10952,6 +11092,29 @@ export interface operations {
             };
             401: components["responses"]["SignedOut"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The figures, every format together first */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyStats"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -15612,6 +15775,7 @@ export const blitzGameResultValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const blitzBestOfActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzBestOfAction"]> = ["propose", "accept", "decline", "withdraw"];
 export const blitzResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzResult"]> = ["a", "b", "draw", "double_loss"];
 export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeatOutcome"]> = ["finished", "resigned", "timed_out"];
+export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
 export const blitzReportValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzReport"]> = ["reported", "confirmed", "flagged", "resolved"];

@@ -1,4 +1,4 @@
-/** The account page: how to sign in, with Discord, an emailed link, Microsoft or Google; once signed in, three tabs: notifications, the news for the player; the ways in, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
+/** The account page: how to sign in, with Discord, an emailed link, Microsoft or Google; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
 import { useEffect, useState, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab, shownTab } from '@ttac/shared/tabs';
@@ -8,16 +8,18 @@ import { errorText, type Load } from '@ttac/shared/load';
 import { PROVIDER_NAMES } from '@ttac/shared/providers';
 import { knownZones, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
-import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
+import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
+import AccountStats from './AccountStats';
 import KeptData from './KeptData';
 import PlayerSearch from './PlayerSearch';
 import usePlayerSearch from './usePlayerSearch';
 import Turnstile from './Turnstile';
 import Waiting from './Waiting';
 import './Account.css';
+import Count from '@ttac/shared/Count';
 import Note from '@ttac/shared/Note';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from './Panel';
@@ -51,6 +53,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
   const first = isFirstSignIn(params);
   const [opening] = useState(() => accountTab(window.location.hash, params));
   const back = backPath(params.get('back'));
+  const returnTo = signInReturn(params);
   const [load, setLoad] = useState<Load<Me | null>>({ kind: 'loading' });
 
   useEffect(() => {
@@ -58,6 +61,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
     sharedMe(apiUrl)
       .then((me) => {
         rememberSignedIn(browserStorage(), me !== null);
+        if (me !== null) window.dispatchEvent(new Event('ttac:signed-in'));
         setLoad({ kind: 'ready', data: me });
       })
       .catch((e: unknown) => setLoad({ kind: 'error', message: errorText(e) }));
@@ -89,6 +93,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
             first={first}
             opening={opening}
             back={back}
+            returnTo={returnTo}
             refresh={refresh}
           />
         )}
@@ -97,44 +102,77 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
   );
 }
 
-type AccountProps = Props & { me: Me | null; state: AccountState; first: boolean; opening: AccountTab; back: string | null; refresh: () => void };
+type AccountProps = Props & { me: Me | null; state: AccountState; first: boolean; opening: AccountTab; back: string | null; returnTo: string; refresh: () => void };
 
-function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, refresh }: AccountProps) {
+function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, returnTo, refresh }: AccountProps) {
   const [hash, setHash] = useHash();
   const shown = shownTab(ACCOUNT_TABS, hashTab(ACCOUNT_TABS, hash) ?? opening);
   const [dataOpened, setDataOpened] = useState(false);
+  const [statsOpened, setStatsOpened] = useState(false);
+  const [unread, setUnread] = useState(0);
   useEffect(() => {
     if (shown === 'data') setDataOpened(true);
+    if (shown === 'stats') setStatsOpened(true);
   }, [shown]);
-  if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} back={back} />;
+  if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} returnTo={returnTo} />;
   const who = signedInAs(me);
   const tabs = [
-    { value: 'notifications' as const, label: 'Notifications', panel: <AccountNews apiUrl={apiUrl} /> },
+    {
+      value: 'stats' as const,
+      label: 'Your stats',
+      panel: statsOpened && (
+        <AccountStats
+          apiUrl={apiUrl}
+          linked={state.kind === 'linked'}
+          playerName={state.kind === 'linked' ? state.member.player : ''}
+        />
+      ),
+    },
+    {
+      value: 'notifications' as const,
+      label: (
+        <>
+          Notifications
+          <Count n={unread} what="unread" />
+        </>
+      ),
+      panel: <AccountNews apiUrl={apiUrl} onUnread={setUnread} />,
+    },
     {
       value: 'sign-in' as const,
       label: 'Sign-in & details',
       panel: (
-        <>
+        <Panel label="Sign-in and details" size="reading">
           {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
           <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
           <SignOut apiUrl={apiUrl} />
-        </>
+        </Panel>
       ),
     },
     {
       value: 'data' as const,
       label: 'Your data',
       panel: dataOpened && (
-        <>
+        <Panel label="Your data" size="reading">
           <KeptData apiUrl={apiUrl} savedZone={me.zone} />
           <DeleteAccount apiUrl={apiUrl} state={state} />
-        </>
+        </Panel>
       ),
     },
   ];
   return (
-    <Panel id="account-who" title={first ? `Welcome, ${me.display_name || me.username}` : who.heading} size="reading">
+    <Panel
+      id="account-who"
+      title={first ? `Welcome, ${me.display_name || me.username}` : who.heading}
+      aside={
+        state.kind === 'linked' && state.playerHref !== null && (
+          <a className="btn-antique" href={state.playerHref}>
+            Your player page
+          </a>
+        )
+      }
+    >
       {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
       {first && <p>You are signed in. Add your details now, or go back and add them any time from this page.</p>}
       <SubTabs label="Your account" tabs={tabs} chosen={shown} onChoose={setHash} />
@@ -152,8 +190,7 @@ function BackLink({ back, changed, saved }: { back: string | null; changed: bool
   );
 }
 
-function SignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turnstileSitekey: string; back: string | null }) {
-  const returnTo = back ?? window.location.pathname;
+function SignIn({ apiUrl, turnstileSitekey, returnTo }: { apiUrl: string; turnstileSitekey: string; returnTo: string }) {
   const [emailOpen, setEmailOpen] = useState(false);
   return (
     <Panel id="account-sign-in" title="Sign in or create an account" size="reading">

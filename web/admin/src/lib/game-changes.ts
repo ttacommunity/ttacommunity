@@ -39,11 +39,15 @@ export function emptyEntry(): EntryForm {
   return { code: '', date: '', number: '', seats: [seat(1), seat(2)] };
 }
 
-/** entryFrom starts a replacement from the game it replaces: its day and players, places, outcomes and culture, and no code. */
+/** entryFrom starts a replacement from the game it replaces: its day and players, places, outcomes and culture, and no code. A seat whose game recorded only placings starts as finished, with its culture to fill in. */
 export function entryFrom(g: ChangeableGame): EntryForm {
   return {
     code: '', date: g.date, number: '',
-    seats: g.seats.map((s) => ({ player: s.player, place: String(s.place), outcome: s.outcome ?? 'finished', culture: String(s.score) })),
+    seats: g.seats.map((s) =>
+      s.outcome === 'placing_only'
+        ? { player: s.player, place: String(s.place), outcome: 'finished', culture: '' }
+        : { player: s.player, place: String(s.place), outcome: s.outcome ?? 'finished', culture: String(s.score) },
+    ),
   };
 }
 
