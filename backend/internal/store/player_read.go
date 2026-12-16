@@ -211,10 +211,7 @@ WITH run_info AS (
 					  AND o.player_count = r.player_count
 					  AND o.opponents_count >= 30
 					  AND o.last_played > info.cutoff
-					  AND NOT EXISTS (
-						  SELECT 1 FROM player_accounts pa
-						  WHERE pa.player_id = p.player_id AND (pa.deleted OR pa.banned)
-					  )
+					  AND `+notHiddenPlayer+`
 					  AND (o.c_rating > r.c_rating OR (o.c_rating = r.c_rating AND p.name < p_self.name))
 				))::int
 				ELSE NULL
