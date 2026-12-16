@@ -90,6 +90,14 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: images-r2-dev
+            - name: CGE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: cge-signin-dev
+            - name: CGE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cge-signin-dev
             - name: MOVIES_HUB_SECRET
               valueFrom:
                 secretKeyRef:
