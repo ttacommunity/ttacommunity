@@ -113,3 +113,21 @@ func TestEncryptAndSendWebPush(t *testing.T) {
 		t.Errorf("410 error = %v, want ErrGone", err)
 	}
 }
+
+func TestNewSenderRefusesAPublicKeyThatIsNotThePrivateKeys(t *testing.T) {
+	key := func() *ecdh.PrivateKey {
+		k, err := ecdh.P256().GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatalf("key: %v", err)
+		}
+		return k
+	}
+	ours, other := key(), key()
+	_, err := NewSender(Config{
+		PublicKey:  base64.RawURLEncoding.EncodeToString(other.PublicKey().Bytes()),
+		PrivateKey: base64.RawURLEncoding.EncodeToString(ours.Bytes()),
+	})
+	if err == nil {
+		t.Error("NewSender took a public key that is not the private key's, want it refused")
+	}
+}

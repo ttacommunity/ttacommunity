@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -74,15 +73,16 @@ func NewSender(cfg Config) (*Sender, error) {
 	if subject == "" {
 		subject = "mailto:support@ttacommunity.org"
 	}
-	curve := elliptic.P256()
-	x := new(big.Int).SetBytes(pubBytes[1:33])
-	y := new(big.Int).SetBytes(pubBytes[33:65])
-	if !curve.IsOnCurve(x, y) {
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pubBytes)
+	if err != nil {
 		return nil, errors.New("webpush: VAPID public key is not on P-256")
 	}
-	priv := &ecdsa.PrivateKey{
-		PublicKey: ecdsa.PublicKey{Curve: curve, X: x, Y: y},
-		D:         new(big.Int).SetBytes(privBytes),
+	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), privBytes)
+	if err != nil {
+		return nil, errors.New("webpush: invalid VAPID private key (want 32-byte P-256 scalar base64url)")
+	}
+	if !priv.PublicKey.Equal(pub) {
+		return nil, errors.New("webpush: the VAPID public key is not the private key's")
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
