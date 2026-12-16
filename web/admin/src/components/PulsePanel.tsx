@@ -216,7 +216,7 @@ export default function PulsePanel() {
               Reported by {ruling.report.reporter}
               {ruling.report.note ? `: “${ruling.report.note}”.` : '.'} A forfeit replaces the result on the standings; CGE&apos;s scores stay shown.
             </p>
-            <div className="admin-add">
+            <div className="admin-add pulse-ruling-fields">
             {ruling.report.mode === '2v2' ? (
               <label>
                 Forfeiting team
