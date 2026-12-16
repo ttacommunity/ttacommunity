@@ -8865,9 +8865,29 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        /** @description What TTA Pulse holds of the player; null on MyData until the account's member has a player */
+        MyDataPulse: {
+            /** @description The modes saved as preferred */
+            modes: string[];
+            /** @description The modes saved as fallback */
+            fallback_modes: string[];
+            /** @description The 2v2 partners saved, by name, in order */
+            partners: string[];
+            /** @description Whether an unmatched entry carries over to the next slot */
+            stay_queued: boolean;
+            /** @description Whether the ready check is also sent as a Discord message */
+            discord_alerts: boolean;
+            /** @description When each device was registered for push alerts, oldest first */
+            push_devices: string[];
+            /** @description The start of each slot not yet launched that the player queues for */
+            queued_for: string[];
+            /** @description The names of the player's 2v2 teams */
+            teams: string[];
+        };
         /** @description Everything we keep about the signed-in player */
         MyData: {
             account: components["schemas"]["MyDataAccount"];
+            pulse: components["schemas"]["MyDataPulse"] | null;
             /** @description Every way into the account, by provider */
             logins: components["schemas"]["MyDataLogin"][];
             member: components["schemas"]["MyDataMember"] | null;

@@ -2,6 +2,7 @@
 import type { components } from '@ttac/shared/api';
 import { formatTime } from '@ttac/shared/time';
 import { AccountApiError, failureMessage } from './account';
+import { modeLabel, type PulsePreferenceMode } from './pulse';
 
 export type MyData = components['schemas']['MyData'];
 type Provider = MyData['logins'][number]['provider'];
@@ -32,6 +33,8 @@ export function keptGroups(data: MyData, zone: string, countryName: (code: strin
   const when = (instant: string) => formatTime(instant, zone);
   // The player record first: it is the part a player knows best.
   const groups: KeptGroup[] = data.member === null ? [] : [memberGroup(data.member, when, countryName), challengesGroup];
+  const pulse = data.pulse === null ? null : pulseGroup(data.pulse, when);
+  if (pulse !== null) groups.push(pulse);
   groups.push(
     { id: 'account', heading: 'Your account', rule: 'Removed if you delete your account.', lists: [list('account', '', '', accountFacts(data.account, when, countryName))], empty: '' },
     {
@@ -137,6 +140,33 @@ function memberGroup(m: NonNullable<MyData['member']>, when: (instant: string) =
     heading: 'Your player record',
     rule: 'The tournaments’ record of you. To change or remove what stays, write to privacy@ttacommunity.org.',
     lists: [list('stays', 'Stays if you delete your account', '', stays), list('cleared', 'Cleared if you delete your account', '', cleared)],
+    empty: '',
+  };
+}
+
+/** pulseGroup lists what TTA Pulse holds of the player, what goes with the account apart from what stays; null when it holds nothing. */
+function pulseGroup(p: NonNullable<MyData['pulse']>, when: (instant: string) => string): KeptGroup | null {
+  const modes = (ids: string[]) => ids.map((id) => modeLabel(id as PulsePreferenceMode)).join(', ');
+  const held = (key: string, label: string, value: string, note = '') => (value === '' ? [] : [fact(key, label, value, note)]);
+  const removed = [
+    ...held('modes', 'Preferred modes', modes(p.modes)),
+    ...held('fallback_modes', 'Fallback modes', modes(p.fallback_modes)),
+    ...held('partners', '2v2 partners', p.partners.join(', '), 'You are also taken off the partner lists of others'),
+    ...held('stay_queued', 'Stay in the queue when unmatched', p.stay_queued ? 'Yes' : ''),
+    ...held('discord_alerts', 'Ready check by Discord message', p.discord_alerts ? 'Yes' : ''),
+    ...held('push_devices', 'Devices registered for push alerts', p.push_devices.map(when).join('; '), 'When each was registered; we hold its push address and keys'),
+    ...held('queued_for', 'Queued for', p.queued_for.map(when).join('; ')),
+  ];
+  const stays = held('teams', 'Your 2v2 teams', p.teams.join(', '));
+  if (removed.length + stays.length === 0) return null;
+  return {
+    id: 'pulse',
+    heading: 'TTA Pulse',
+    rule: 'Your Pulse matches and seasonal ratings stay, as your games and ratings do.',
+    lists: [
+      ...(removed.length === 0 ? [] : [list('removed', 'Removed if you delete your account', '', removed)]),
+      ...(stays.length === 0 ? [] : [list('stays', 'Stays if you delete your account', '', stays)]),
+    ],
     empty: '',
   };
 }

@@ -89,7 +89,33 @@ END
 $$;
 -- +goose StatementEnd
 
+-- own_pulse_data is what Pulse holds of the player of the session's member, for the page of data we keep: their
+-- saved modes and partners by name, their choices, when each device was registered for push, the slots they
+-- queue for, and their teams' names. No row for a session with no linked player.
+CREATE FUNCTION own_pulse_data(session bytea, at timestamptz)
+    RETURNS TABLE (modes text[], fallback_modes text[], partners text[], stay_queued boolean, discord_alerts boolean,
+                   push_devices timestamptz[], queued_for timestamptz[], teams text[])
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+    SELECT coalesce(pr.modes, '{}'), coalesce(pr.fallback_modes, '{}'),
+           ARRAY(SELECT p.name FROM unnest(coalesce(pr.partner_player_ids, '{}')) WITH ORDINALITY u(id, n)
+                 JOIN players p ON p.player_id = u.id ORDER BY u.n),
+           coalesce(pr.auto_requeue, false), coalesce(pr.notify_discord, false),
+           ARRAY(SELECT s.created_at FROM pulse_push_subscriptions s WHERE s.player_id = m.player_id ORDER BY 1),
+           ARRAY(SELECT sl.starts_at FROM pulse_queue_entries q JOIN pulse_slots sl USING (slot_id)
+                 WHERE q.player_id = m.player_id AND sl.state IN ('open', 'ready_check') ORDER BY 1),
+           ARRAY(SELECT t.name FROM pulse_teams t WHERE m.player_id IN (t.player_a_id, t.player_b_id) ORDER BY 1)
+    FROM own_member(session, at) m
+    LEFT JOIN pulse_player_preferences pr ON pr.player_id = m.player_id
+    WHERE m.player_id IS NOT NULL
+$$;
+
+REVOKE ALL ON FUNCTION own_pulse_data(bytea, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION own_pulse_data(bytea, timestamptz) TO ratings_player;
+
 -- +goose Down
+DROP FUNCTION own_pulse_data(bytea, timestamptz);
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION delete_own_account(session bytea, at timestamptz) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER

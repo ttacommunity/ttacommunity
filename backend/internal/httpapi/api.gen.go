@@ -5475,6 +5475,7 @@ type MyData struct {
 	// Logins Every way into the account, by provider
 	Logins []MyDataLogin `json:"logins"`
 	Member *MyDataMember `json:"member"`
+	Pulse  *MyDataPulse  `json:"pulse"`
 
 	// Requests Every request to be linked, latest first
 	Requests []MyDataRequest `json:"requests"`
@@ -5568,6 +5569,33 @@ type MyDataMember struct {
 	// Player The name on the ratings pages, empty when they have no rated games
 	Player string `json:"player"`
 	Zone   string `json:"zone"`
+}
+
+// MyDataPulse What TTA Pulse holds of the player; null on MyData until the account's member has a player
+type MyDataPulse struct {
+	// DiscordAlerts Whether the ready check is also sent as a Discord message
+	DiscordAlerts bool `json:"discord_alerts"`
+
+	// FallbackModes The modes saved as fallback
+	FallbackModes []string `json:"fallback_modes"`
+
+	// Modes The modes saved as preferred
+	Modes []string `json:"modes"`
+
+	// Partners The 2v2 partners saved, by name, in order
+	Partners []string `json:"partners"`
+
+	// PushDevices When each device was registered for push alerts, oldest first
+	PushDevices []time.Time `json:"push_devices"`
+
+	// QueuedFor The start of each slot not yet launched that the player queues for
+	QueuedFor []time.Time `json:"queued_for"`
+
+	// StayQueued Whether an unmatched entry carries over to the next slot
+	StayQueued bool `json:"stay_queued"`
+
+	// Teams The names of the player's 2v2 teams
+	Teams []string `json:"teams"`
 }
 
 // MyDataRequest A request to be linked, and its answer

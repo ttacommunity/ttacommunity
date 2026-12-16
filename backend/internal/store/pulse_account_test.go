@@ -4,7 +4,9 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -128,5 +130,41 @@ func TestPulseShowsAHiddenPlayerOnlyAsDeleted(t *testing.T) {
 	}
 	if len(board.Individual) != 1 || board.Individual[0].Name != n("ann") {
 		t.Errorf("standings = %+v, want ann alone: a hidden player has no row", board.Individual)
+	}
+}
+
+func TestKeptDataListsWhatPulseHoldsOfThePlayer(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ids := pulsePlayers(t, pool, b.n("ann"), b.n("ben"))
+	ann, ben := ids[0], ids[1]
+	member, err := a.AddMember(ctx, Member{Name: b.n("ann"), DiscordName: b.n("ann_discord"), Zone: "Pacific/Auckland"})
+	if err != nil {
+		t.Fatalf("AddMember: %v", err)
+	}
+	exec(t, pool, "linking the member to its player", "UPDATE members SET player_id = $1 WHERE member_id = $2", ann, member)
+	signedIn(t, p, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token"))
+
+	if k, err := p.KeptData(ctx, tokenHash(b.n("token")), signInAt); err != nil || k.Pulse == nil || len(k.Pulse.Modes)+len(k.Pulse.PushDevices)+len(k.Pulse.Teams) != 0 {
+		t.Fatalf("KeptData before Pulse holds anything = %+v, %v; want an empty Pulse part", k.Pulse, err)
+	}
+
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	exec(t, pool, "a push subscription", "INSERT INTO pulse_push_subscriptions (player_id, endpoint, p256dh, auth, created_at) VALUES ($1, $2, 'key', 'auth', '2031-02-01T10:00:00Z')", ann, "https://push.example/"+b.n("ann"))
+	exec(t, pool, "preferences", `INSERT INTO pulse_player_preferences (player_id, modes, fallback_modes, partner_player_id, partner_player_ids, auto_requeue, notify_discord)
+		VALUES ($1, ARRAY['2v2_fixed'], ARRAY['1v1'], $2, ARRAY[$2::bigint], true, true)`, ann, ben)
+	exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes) VALUES ($1, $2, $3, ARRAY['1v1'])", slot, ann, b.n("ann"))
+	exec(t, pool, "a team", "INSERT INTO pulse_teams (player_a_id, player_b_id, name) VALUES (least($1::bigint, $2), greatest($1::bigint, $2), $3)", ann, ben, b.n("Agreed"))
+
+	k, err := p.KeptData(ctx, tokenHash(b.n("token")), signInAt)
+	if err != nil || k.Pulse == nil {
+		t.Fatalf("KeptData = %+v, %v; want a Pulse part", k.Pulse, err)
+	}
+	got := *k.Pulse
+	if !slices.Equal(got.Modes, []string{"2v2_fixed"}) || !slices.Equal(got.FallbackModes, []string{"1v1"}) || !slices.Equal(got.Partners, []string{b.n("ben")}) || !got.StayQueued || !got.DiscordAlerts {
+		t.Errorf("preferences = %+v, want 2v2_fixed, fallback 1v1, partner ben, staying queued, Discord alerts", got)
+	}
+	if len(got.PushDevices) != 1 || !got.PushDevices[0].Equal(day("2031-02-01").Add(10*time.Hour)) || len(got.QueuedFor) != 1 || !slices.Equal(got.Teams, []string{b.n("Agreed")}) {
+		t.Errorf("devices, queue and teams = %v %v %v, want one device of 1 Feb 2031 10:00, one slot and the team", got.PushDevices, got.QueuedFor, got.Teams)
 	}
 }
