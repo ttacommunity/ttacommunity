@@ -47,6 +47,7 @@ const pulse: NonNullable<MyData['pulse']> = {
   partners: ['Ben', 'Cat'],
   stay_queued: true,
   discord_alerts: false,
+  push_alerts: false,
   push_devices: ['2026-12-01T09:00:00Z', '2026-12-05T10:30:00Z'],
   queued_for: ['2026-12-16T11:30:00Z'],
   teams: ['Golden Bronze Knights'],

@@ -42,7 +42,7 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 			{"ratings_read", "SELECT hidden_reason FROM challenge_entries", nil},
 			{"ratings_read", "SELECT checked FROM challenge_entries", nil},
 			{"ratings_read", "SELECT source FROM challenge_entries", nil},
-			{"ratings_read", "SELECT * FROM pulse_push_subscriptions", nil},
+			{"ratings_read", "SELECT * FROM push_subscriptions", nil},
 			{"ratings_read", "SELECT proposed_name FROM pulse_teams", nil},
 			{"ratings_read", "SELECT * FROM own_member('\\x00', now())", nil},
 			{"ratings_read", "INSERT INTO rating_runs (engine_version, input_fingerprint) VALUES ('v1', 'f1')", nil},

@@ -91,7 +91,7 @@ func (f *fakeSignIns) MyPulsePreferences(_ context.Context, _ []byte, _ time.Tim
 	return f.pulsePrefs, nil
 }
 
-func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue, notifyDiscord bool, now time.Time) error {
+func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback, partners []string, choices store.PulseChoices, now time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
@@ -99,8 +99,9 @@ func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, f
 	f.pulsePrefs.Modes = append([]string(nil), modes...)
 	f.pulsePrefs.FallbackModes = append([]string(nil), fallback...)
 	f.pulsePrefs.PartnerNames = append([]string(nil), partners...)
-	f.pulsePrefs.AutoRequeue = autoRequeue
-	f.pulsePrefs.NotifyDiscord = notifyDiscord
+	f.pulsePrefs.AutoRequeue = choices.AutoRequeue
+	f.pulsePrefs.NotifyDiscord = choices.NotifyDiscord
+	f.pulsePrefs.NotifyPush = choices.NotifyPush
 	if len(partners) > 0 {
 		p := partners[0]
 		f.pulsePrefs.PartnerName = &p
@@ -131,12 +132,12 @@ func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.
 	return nil
 }
 
-func (f *fakeSignIns) SavePulsePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
+func (f *fakeSignIns) SavePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
 	f.pulsePushCalls++
 	return f.pulseErr
 }
 
-func (f *fakeSignIns) DeletePulsePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
+func (f *fakeSignIns) DeletePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
 	f.pulsePushCalls++
 	return f.pulseErr
 }
@@ -394,7 +395,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 
 	// Default Pulse preferences save, read and clear.
 	signIns.pulseErr = nil
-	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/preferences", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta"}`), origin)
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/preferences", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta","notify_push":true}`), origin)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT preferences status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -409,6 +410,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	if len(prefs.Modes) != 2 || prefs.Partner == nil || *prefs.Partner != "PulseBeta" {
 		t.Errorf("GET preferences = %+v, want [2v2_fixed 1v1] with partner PulseBeta", prefs)
 	}
+	wantJSON(t, rec.Body.Bytes(), "notify_push", "true")
 	rec = reqWithSession(http.MethodDelete, "/v1/me/pulse/preferences", nil, origin)
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE preferences status = %d, want 204", rec.Code)
@@ -486,11 +488,11 @@ func TestPulsePushRoutesRefuseWhatIsNoSubscription(t *testing.T) {
 		name, method, path, body string
 		want                     int
 	}{
-		{"a subscription at a browser's push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusNoContent},
-		{"an endpoint that is no push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://internal.example/hook","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
-		{"an endpoint that is not https", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"http://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
-		{"removing a named endpoint", http.MethodDelete, "/v1/me/pulse/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc", "", http.StatusNoContent},
-		{"removing with no endpoint named", http.MethodDelete, "/v1/me/pulse/push", "", http.StatusBadRequest},
+		{"a subscription at a browser's push service", http.MethodPut, "/v1/me/push", `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusNoContent},
+		{"an endpoint that is no push service", http.MethodPut, "/v1/me/push", `{"endpoint":"https://internal.example/hook","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"an endpoint that is not https", http.MethodPut, "/v1/me/push", `{"endpoint":"http://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"removing a named endpoint", http.MethodDelete, "/v1/me/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc", "", http.StatusNoContent},
+		{"removing with no endpoint named", http.MethodDelete, "/v1/me/push", "", http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

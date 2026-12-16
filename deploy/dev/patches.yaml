@@ -103,13 +103,13 @@ spec:
             - name: VAPID_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:
-                  name: pulse-vapid-dev
+                  name: web-push-dev
                   key: VAPID_PUBLIC_KEY
                   optional: true
             - name: VAPID_PRIVATE_KEY
               valueFrom:
                 secretKeyRef:
-                  name: pulse-vapid-dev
+                  name: web-push-dev
                   key: VAPID_PRIVATE_KEY
                   optional: true
             - name: MOVIES_HUB_SECRET

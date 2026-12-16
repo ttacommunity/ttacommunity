@@ -269,8 +269,7 @@ export async function saveMyPulsePreferences(
   modes: readonly PulsePreferenceMode[],
   fallbackModes: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
-  autoRequeue = false,
-  notifyDiscord = false,
+  choices: { autoRequeue: boolean; notifyDiscord: boolean; notifyPush: boolean },
 ): Promise<MyPulsePreferences> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const list = hasFixed ? normalizePartners(partners) : [];
@@ -283,8 +282,9 @@ export async function saveMyPulsePreferences(
       fallback_modes: fallbackModes,
       partner: list[0] ?? null,
       partners: list,
-      auto_requeue: autoRequeue,
-      notify_discord: notifyDiscord,
+      auto_requeue: choices.autoRequeue,
+      notify_discord: choices.notifyDiscord,
+      notify_push: choices.notifyPush,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));
@@ -321,96 +321,6 @@ export async function respondPulseTeamName(apiUrl: string, partner: string, acce
   if (!res.ok) throw new Error(await readError(res));
   const data = (await res.json()) as MyPulseTeamList;
   return data.teams ?? [];
-}
-
-export type PulsePushKey = components['schemas']['PulsePushKey'];
-
-export async function fetchPulsePushKey(apiUrl: string): Promise<PulsePushKey> {
-  const res = await fetch(`${apiUrl}/v1/pulse/push-key`, { cache: 'no-store' });
-  if (!res.ok) return { enabled: false, public_key: '' };
-  return (await res.json()) as PulsePushKey;
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = window.atob(base64);
-  const buf = new ArrayBuffer(raw.length);
-  const out = new Uint8Array(buf);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
-}
-
-function bytesToBase64URL(buf: ArrayBuffer | null): string {
-  if (buf === null) return '';
-  const bytes = new Uint8Array(buf);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return window.btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** supportsWebPush reports whether this browser supports Service Worker + PushManager Web Push subscriptions. */
-export function supportsWebPush(): boolean {
-  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window;
-}
-
-/** hasActivePulsePushSubscription returns true when this browser already holds a PushManager subscription on /sw.js. */
-export async function hasActivePulsePushSubscription(): Promise<boolean> {
-  if (!supportsWebPush()) return false;
-  try {
-    const reg = await navigator.serviceWorker.getRegistration('/');
-    if (!reg) return false;
-    const sub = await reg.pushManager.getSubscription();
-    return sub !== null;
-  } catch {
-    return false;
-  }
-}
-
-/** subscribePulsePush registers /sw.js, creates a PushSubscription with vapidPublicKey, and stores it on the API. */
-export async function subscribePulsePush(apiUrl: string, vapidPublicKey: string): Promise<void> {
-  if (!supportsWebPush()) throw new Error('Web Push is not supported in this browser.');
-  const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-  await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (sub === null) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-    });
-  }
-  const p256dh = bytesToBase64URL(sub.getKey('p256dh'));
-  const auth = bytesToBase64URL(sub.getKey('auth'));
-  const res = await fetch(`${apiUrl}/v1/me/pulse/push`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint: sub.endpoint, p256dh, auth }),
-  });
-  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
-}
-
-/** unsubscribePulsePush unsubscribes this browser from PushManager and deletes its endpoint on the API; a browser with no subscription has none there. */
-export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
-  let endpoint = '';
-  if (supportsWebPush()) {
-    try {
-      const reg = await navigator.serviceWorker.getRegistration('/');
-      const sub = reg ? await reg.pushManager.getSubscription() : null;
-      if (sub) {
-        endpoint = sub.endpoint;
-        await sub.unsubscribe();
-      }
-    } catch {
-      // Still clean up server-side subscription.
-    }
-  }
-  if (endpoint === '') return;
-  const res = await fetch(`${apiUrl}/v1/me/pulse/push?${new URLSearchParams({ endpoint })}`, {
-    method: 'DELETE',
-    credentials: 'include',
-  });
-  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
 /** sendMyPulseTestDiscord triggers a rate-limited test ready-check DM to the player's linked Discord account. */

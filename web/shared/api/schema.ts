@@ -2048,7 +2048,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/pulse/push-key": {
+    "/v1/push-key": {
         parameters: {
             query?: never;
             header?: never;
@@ -2056,11 +2056,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Public VAPID key for TTA Pulse Web Push notifications
+         * Public VAPID key for the site's push notifications
          * @description Returns whether Web Push is configured on this server and the base64url
          *     VAPID applicationServerKey browsers need to subscribe.
          */
-        get: operations["getPulsePushKey"];
+        get: operations["getPushKey"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2069,7 +2069,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/me/pulse/push": {
+    "/v1/me/push": {
         parameters: {
             query?: never;
             header?: never;
@@ -2077,11 +2077,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Register a Web Push subscription for TTA Pulse ready-check alerts */
-        put: operations["putMyPulsePush"];
+        /** Register this device for the site's push notifications */
+        put: operations["putMyPush"];
         post?: never;
         /** Remove the Web Push subscription at an endpoint */
-        delete: operations["deleteMyPulsePush"];
+        delete: operations["deleteMyPush"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8855,6 +8855,8 @@ export interface components {
             stay_queued: boolean;
             /** @description Whether the ready check is also sent as a Discord message */
             discord_alerts: boolean;
+            /** @description Whether the ready check is also pushed to their devices */
+            push_alerts: boolean;
             /** @description When each device was registered for push alerts, oldest first */
             push_devices: string[];
             /** @description The start of each slot not yet launched that the player queues for */
@@ -9653,6 +9655,8 @@ export interface components {
             partners?: string[];
             auto_requeue?: boolean;
             notify_discord?: boolean;
+            /** @description Whether the ready check is also pushed to the member's registered devices */
+            notify_push?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
@@ -9663,6 +9667,8 @@ export interface components {
             updated_at?: string | null;
             auto_requeue?: boolean;
             notify_discord?: boolean;
+            /** @description Whether the ready check is also pushed to the member's registered devices */
+            notify_push?: boolean;
         };
         MyPulseTeam: {
             partner: string;
@@ -9699,11 +9705,11 @@ export interface components {
             player_b: string;
             lock_renames?: boolean;
         };
-        PulsePushKey: {
+        PushKey: {
             enabled: boolean;
             public_key: string;
         };
-        PulsePushSubscriptionRequest: {
+        PushSubscriptionRequest: {
             endpoint: string;
             p256dh: string;
             auth: string;
@@ -12588,7 +12594,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getPulsePushKey: {
+    getPushKey: {
         parameters: {
             query?: never;
             header?: never;
@@ -12604,12 +12610,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PulsePushKey"];
+                    "application/json": components["schemas"]["PushKey"];
                 };
             };
         };
     };
-    putMyPulsePush: {
+    putMyPush: {
         parameters: {
             query?: never;
             header?: never;
@@ -12618,7 +12624,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PulsePushSubscriptionRequest"];
+                "application/json": components["schemas"]["PushSubscriptionRequest"];
             };
         };
         responses: {
@@ -12634,7 +12640,7 @@ export interface operations {
             403: components["responses"]["NotLinked"];
         };
     };
-    deleteMyPulsePush: {
+    deleteMyPush: {
         parameters: {
             query: {
                 endpoint: string;

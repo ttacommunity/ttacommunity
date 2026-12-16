@@ -111,9 +111,9 @@ func main() {
 	}
 	defer playerPool.Close()
 	reg.AddPool("ratings_player", playerPool)
-	pushSender, err := openPulseWebPush(os.Getenv, signIns.SupportAddress())
+	pushSender, err := openWebPush(os.Getenv, signIns.SupportAddress())
 	if err != nil {
-		log.Error("refusing to start: Pulse's push alerts are half set up", "err", err)
+		log.Error("refusing to start: push notifications are half set up", "err", err)
 		os.Exit(1)
 	}
 	if pushSender != nil {

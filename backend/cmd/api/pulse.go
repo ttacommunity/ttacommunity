@@ -42,10 +42,10 @@ type pulseDMBot interface {
 	SendDM(ctx context.Context, userID, content string) error
 }
 
-// openPulseWebPush builds Pulse's push sender from getenv's VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, both or
+// openWebPush builds the site's push sender from getenv's VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, both or
 // neither: neither leaves push off (nil). A push service is told to write to VAPID_SUBJECT, else to support,
 // the address players write to. One key alone, keys that are no pair, or nobody to write to is an error.
-func openPulseWebPush(getenv func(string) string, support string) (*webpush.Sender, error) {
+func openWebPush(getenv func(string) string, support string) (*webpush.Sender, error) {
 	pub, priv := strings.TrimSpace(getenv("VAPID_PUBLIC_KEY")), strings.TrimSpace(getenv("VAPID_PRIVATE_KEY"))
 	if pub == "" && priv == "" {
 		return nil, nil
@@ -171,10 +171,12 @@ func sendPulseReadyAlerts(ctx context.Context, admins *store.AdminStore, dm puls
 			}
 		}
 		if push != nil && len(al.PushTargets) > 0 {
-			payload, _ := json.Marshal(map[string]string{
-				"title": "⚡ TTA Pulse Ready-Check Open",
-				"body":  fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
-				"url":   "/pulse/",
+			payload, _ := json.Marshal(map[string]any{
+				"title":  "⚡ TTA Pulse Ready-Check Open",
+				"body":   fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
+				"tag":    "pulse-ready-check",
+				"url":    "/pulse/",
+				"urgent": true,
 			})
 			for _, tgt := range al.PushTargets {
 				err := push.Send(ctx, webpush.Subscription{

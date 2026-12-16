@@ -38,9 +38,9 @@ func TestPulseWebPushIsOffOrFullySetUp(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			sender, err := openPulseWebPush(tt.getenv, tt.support)
+			sender, err := openWebPush(tt.getenv, tt.support)
 			if (err != nil) != tt.wantE || (sender != nil) != tt.wantOn {
-				t.Errorf("openPulseWebPush = sender %v, err %v; want on %v, an error %v", sender != nil, err, tt.wantOn, tt.wantE)
+				t.Errorf("openWebPush = sender %v, err %v; want on %v, an error %v", sender != nil, err, tt.wantOn, tt.wantE)
 			}
 		})
 	}

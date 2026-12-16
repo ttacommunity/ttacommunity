@@ -2902,11 +2902,11 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /v1/pulse/push-key:
+  /v1/push-key:
     get:
-      operationId: getPulsePushKey
-      tags: [pulse]
-      summary: Public VAPID key for TTA Pulse Web Push notifications
+      operationId: getPushKey
+      tags: [players]
+      summary: Public VAPID key for the site's push notifications
       description: |
         Returns whether Web Push is configured on this server and the base64url
         VAPID applicationServerKey browsers need to subscribe.
@@ -2919,18 +2919,18 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PulsePushKey"
-  /v1/me/pulse/push:
+                $ref: "#/components/schemas/PushKey"
+  /v1/me/push:
     put:
-      operationId: putMyPulsePush
+      operationId: putMyPush
       tags: [players]
-      summary: Register a Web Push subscription for TTA Pulse ready-check alerts
+      summary: Register this device for the site's push notifications
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PulsePushSubscriptionRequest"
+              $ref: "#/components/schemas/PushSubscriptionRequest"
       responses:
         "204":
           description: Subscription saved
@@ -2941,7 +2941,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotLinked"
     delete:
-      operationId: deleteMyPulsePush
+      operationId: deleteMyPush
       tags: [players]
       summary: Remove the Web Push subscription at an endpoint
       parameters:
@@ -14647,7 +14647,7 @@ components:
       description: What TTA Pulse holds of the player; null on MyData until the account's member has a player
       type: object
       additionalProperties: false
-      required: [modes, fallback_modes, partners, stay_queued, discord_alerts, push_devices, queued_for, teams]
+      required: [modes, fallback_modes, partners, stay_queued, discord_alerts, push_alerts, push_devices, queued_for, teams]
       properties:
         modes:
           description: The modes saved as preferred
@@ -14669,6 +14669,9 @@ components:
           type: boolean
         discord_alerts:
           description: Whether the ready check is also sent as a Discord message
+          type: boolean
+        push_alerts:
+          description: Whether the ready check is also pushed to their devices
           type: boolean
         push_devices:
           description: When each device was registered for push alerts, oldest first
@@ -16194,6 +16197,9 @@ components:
           type: boolean
         notify_discord:
           type: boolean
+        notify_push:
+          description: Whether the ready check is also pushed to the member's registered devices
+          type: boolean
     MyPulsePreferences:
       type: object
       additionalProperties: false
@@ -16222,6 +16228,9 @@ components:
         auto_requeue:
           type: boolean
         notify_discord:
+          type: boolean
+        notify_push:
+          description: Whether the ready check is also pushed to the member's registered devices
           type: boolean
     MyPulseTeam:
       type: object
@@ -16311,7 +16320,7 @@ components:
           maxLength: 100
         lock_renames:
           type: boolean
-    PulsePushKey:
+    PushKey:
       type: object
       additionalProperties: false
       required: [enabled, public_key]
@@ -16320,7 +16329,7 @@ components:
           type: boolean
         public_key:
           type: string
-    PulsePushSubscriptionRequest:
+    PushSubscriptionRequest:
       type: object
       additionalProperties: false
       required: [endpoint, p256dh, auth]

@@ -69,13 +69,13 @@ type SignIns interface {
 	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
 	ReportPulsePact(ctx context.Context, tokenHash []byte, matchID int64, accusedName, note string, now time.Time) (int64, error)
 	MyPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) (store.PulsePreferences, error)
-	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue, notifyDiscord bool, now time.Time) error
+	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, choices store.PulseChoices, now time.Time) error
 	ClearPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) error
 	MyPulseTeams(ctx context.Context, tokenHash []byte, now time.Time) ([]store.MyPulseTeam, error)
 	ProposePulseTeamName(ctx context.Context, tokenHash []byte, partnerName, newName string, now time.Time) error
 	RespondPulseTeamName(ctx context.Context, tokenHash []byte, partnerName string, accept bool, now time.Time) error
-	SavePulsePushSubscription(ctx context.Context, tokenHash []byte, endpoint, p256dh, auth string, now time.Time) error
-	DeletePulsePushSubscription(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
+	SavePushSubscription(ctx context.Context, tokenHash []byte, endpoint, p256dh, auth string, now time.Time) error
+	DeletePushSubscription(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
 	PushPublicKey() string
 	SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte, now time.Time) error
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.

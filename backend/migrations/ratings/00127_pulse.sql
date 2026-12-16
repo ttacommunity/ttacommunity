@@ -87,26 +87,9 @@ CREATE TABLE public.pulse_preferences (
     notify_discord boolean DEFAULT false CONSTRAINT pulse_player_preferences_notify_discord_not_null NOT NULL,
     member_id bigint NOT NULL,
     partner_member_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    notify_push boolean DEFAULT false NOT NULL,
     CONSTRAINT pulse_preferences_modes_valid CHECK (((modes <@ ARRAY['1v1'::text, '3p'::text, '4p'::text, '2v2_fixed'::text, '2v2_random'::text]) AND (fallback_modes <@ ARRAY['1v1'::text, '3p'::text, '4p'::text, '2v2_fixed'::text, '2v2_random'::text]) AND ((cardinality(modes) + cardinality(fallback_modes)) >= 1) AND (NOT (modes && fallback_modes)))),
     CONSTRAINT pulse_preferences_partner_fixed CHECK (((('2v2_fixed'::text = ANY (modes)) OR ('2v2_fixed'::text = ANY (fallback_modes))) = (cardinality(partner_member_ids) > 0)))
-);
-
-CREATE TABLE public.pulse_push_subscriptions (
-    subscription_id bigint NOT NULL,
-    endpoint text NOT NULL,
-    p256dh text NOT NULL,
-    auth text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    member_id bigint NOT NULL
-);
-
-ALTER TABLE public.pulse_push_subscriptions ALTER COLUMN subscription_id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.pulse_push_subscriptions_subscription_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
 );
 
 CREATE TABLE public.pulse_queue_entries (
@@ -191,6 +174,24 @@ CREATE TABLE public.pulse_teams (
     CONSTRAINT pulse_teams_proposed_name_check CHECK (((proposed_name IS NULL) OR ((length(TRIM(BOTH FROM proposed_name)) >= 3) AND (length(TRIM(BOTH FROM proposed_name)) <= 32))))
 );
 
+CREATE TABLE public.push_subscriptions (
+    subscription_id bigint NOT NULL,
+    endpoint text NOT NULL,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    member_id bigint NOT NULL
+);
+
+ALTER TABLE public.push_subscriptions ALTER COLUMN subscription_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.push_subscriptions_subscription_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
 ALTER TABLE ONLY public.pulse_match_players
     ADD CONSTRAINT pulse_match_players_match_id_player_id_key UNIQUE (match_id, player_id);
 
@@ -212,12 +213,6 @@ ALTER TABLE ONLY public.pulse_pact_reports
 ALTER TABLE ONLY public.pulse_preferences
     ADD CONSTRAINT pulse_preferences_pkey PRIMARY KEY (member_id);
 
-ALTER TABLE ONLY public.pulse_push_subscriptions
-    ADD CONSTRAINT pulse_push_subscriptions_endpoint_key UNIQUE (endpoint);
-
-ALTER TABLE ONLY public.pulse_push_subscriptions
-    ADD CONSTRAINT pulse_push_subscriptions_pkey PRIMARY KEY (subscription_id);
-
 ALTER TABLE ONLY public.pulse_queue_entries
     ADD CONSTRAINT pulse_queue_entries_pkey PRIMARY KEY (slot_id, member_id);
 
@@ -236,6 +231,12 @@ ALTER TABLE ONLY public.pulse_slots
 ALTER TABLE ONLY public.pulse_teams
     ADD CONSTRAINT pulse_teams_pkey PRIMARY KEY (player_a_id, player_b_id);
 
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_endpoint_key UNIQUE (endpoint);
+
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_pkey PRIMARY KEY (subscription_id);
+
 CREATE INDEX pulse_match_players_player_idx ON public.pulse_match_players USING btree (player_id);
 
 CREATE INDEX pulse_matches_active_idx ON public.pulse_matches USING btree (state) WHERE (state = ANY (ARRAY['prepared'::text, 'running'::text]));
@@ -244,11 +245,11 @@ CREATE INDEX pulse_matches_season_created_idx ON public.pulse_matches USING btre
 
 CREATE INDEX pulse_pact_reports_open_idx ON public.pulse_pact_reports USING btree (state) WHERE (state = 'open'::text);
 
-CREATE INDEX pulse_push_subscriptions_member_idx ON public.pulse_push_subscriptions USING btree (member_id);
-
 CREATE INDEX pulse_slots_season_starts_idx ON public.pulse_slots USING btree (season_id, starts_at DESC);
 
 CREATE UNIQUE INDEX pulse_teams_name_lower_idx ON public.pulse_teams USING btree (lower(name));
+
+CREATE INDEX push_subscriptions_member_idx ON public.push_subscriptions USING btree (member_id);
 
 ALTER TABLE ONLY public.pulse_match_players
     ADD CONSTRAINT pulse_match_players_match_id_fkey FOREIGN KEY (match_id) REFERENCES public.pulse_matches(match_id) ON DELETE CASCADE;
@@ -277,9 +278,6 @@ ALTER TABLE ONLY public.pulse_pact_reports
 ALTER TABLE ONLY public.pulse_preferences
     ADD CONSTRAINT pulse_preferences_member_id_fkey FOREIGN KEY (member_id) REFERENCES public.members(member_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.pulse_push_subscriptions
-    ADD CONSTRAINT pulse_push_subscriptions_member_id_fkey FOREIGN KEY (member_id) REFERENCES public.members(member_id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.pulse_queue_entries
     ADD CONSTRAINT pulse_queue_entries_member_id_fkey FOREIGN KEY (member_id) REFERENCES public.members(member_id) ON DELETE CASCADE;
 
@@ -298,7 +296,10 @@ ALTER TABLE ONLY public.pulse_teams
 ALTER TABLE ONLY public.pulse_teams
     ADD CONSTRAINT pulse_teams_proposed_by_fkey FOREIGN KEY (proposed_by) REFERENCES public.players(player_id);
 
-REVOKE ALL ON pulse_match_players, pulse_matches, pulse_pact_reports, pulse_preferences, pulse_push_subscriptions, pulse_queue_entries, pulse_seasons, pulse_slots, pulse_teams FROM ratings_read, ratings_admin, ratings_player, ratings_backup;
+ALTER TABLE ONLY public.push_subscriptions
+    ADD CONSTRAINT push_subscriptions_member_id_fkey FOREIGN KEY (member_id) REFERENCES public.members(member_id) ON DELETE CASCADE;
+
+REVOKE ALL ON pulse_match_players, pulse_matches, pulse_pact_reports, pulse_preferences, pulse_queue_entries, pulse_seasons, pulse_slots, pulse_teams, push_subscriptions FROM ratings_read, ratings_admin, ratings_player, ratings_backup;
 GRANT SELECT ON TABLE public.pulse_match_players TO ratings_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pulse_match_players TO ratings_admin;
 GRANT SELECT(match_id) ON TABLE public.pulse_match_players TO ratings_read;
@@ -316,9 +317,6 @@ GRANT SELECT ON TABLE public.pulse_pact_reports TO ratings_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pulse_pact_reports TO ratings_admin;
 GRANT SELECT ON TABLE public.pulse_preferences TO ratings_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pulse_preferences TO ratings_admin;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pulse_push_subscriptions TO ratings_admin;
-GRANT SELECT ON TABLE public.pulse_push_subscriptions TO ratings_backup;
-GRANT SELECT,USAGE ON SEQUENCE public.pulse_push_subscriptions_subscription_id_seq TO ratings_admin;
 GRANT SELECT ON TABLE public.pulse_queue_entries TO ratings_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pulse_queue_entries TO ratings_admin;
 GRANT SELECT ON TABLE public.pulse_seasons TO ratings_read;
@@ -335,6 +333,9 @@ GRANT SELECT(name) ON TABLE public.pulse_teams TO ratings_read;
 GRANT SELECT(rename_locked) ON TABLE public.pulse_teams TO ratings_read;
 GRANT SELECT(created_at) ON TABLE public.pulse_teams TO ratings_read;
 GRANT SELECT(updated_at) ON TABLE public.pulse_teams TO ratings_read;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.push_subscriptions TO ratings_admin;
+GRANT SELECT ON TABLE public.push_subscriptions TO ratings_backup;
+GRANT SELECT,USAGE ON SEQUENCE public.push_subscriptions_subscription_id_seq TO ratings_admin;
 
 -- pulse_slot_phase is a slot's phase at a time: open, ready_check in its last two minutes, launching in its last thirty seconds.
 -- +goose StatementBegin
@@ -467,10 +468,34 @@ END
 $function$;
 -- +goose StatementEnd
 
+-- delete_push_subscription removes the push subscription at an endpoint of the session's member; an endpoint must be named.
+-- +goose StatementBegin
+CREATE FUNCTION delete_push_subscription(session bytea, at timestamp with time zone, req_endpoint text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    who record;
+BEGIN
+    who := nostradamus_member_of(session, at);
+    IF who.refusal IS NOT NULL THEN
+        RETURN who.refusal;
+    END IF;
+    IF req_endpoint IS NULL OR length(trim(req_endpoint)) = 0 THEN
+        RETURN 'bad-endpoint';
+    END IF;
+    DELETE FROM push_subscriptions WHERE member_id = who.member AND endpoint = req_endpoint;
+    RETURN 'ok';
+END
+$function$;
+-- +goose StatementEnd
+
 -- own_pulse_data is what Pulse holds of the session's member, for the page of data we keep.
 -- +goose StatementBegin
 CREATE FUNCTION own_pulse_data(session bytea, at timestamp with time zone)
- RETURNS TABLE(modes text[], fallback_modes text[], partners text[], stay_queued boolean, discord_alerts boolean, push_devices timestamp with time zone[], queued_for timestamp with time zone[], teams text[])
+ RETURNS TABLE(modes text[], fallback_modes text[], partners text[], stay_queued boolean, discord_alerts boolean, push_alerts boolean, push_devices timestamp with time zone[], queued_for timestamp with time zone[], teams text[])
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
@@ -478,8 +503,8 @@ AS $function$
     SELECT coalesce(pr.modes, '{}'), coalesce(pr.fallback_modes, '{}'),
            ARRAY(SELECT p.tta_name FROM unnest(coalesce(pr.partner_member_ids, '{}')) WITH ORDINALITY u(id, n)
                  JOIN members p ON p.member_id = u.id ORDER BY u.n),
-           coalesce(pr.auto_requeue, false), coalesce(pr.notify_discord, false),
-           ARRAY(SELECT d.created_at FROM pulse_push_subscriptions d WHERE d.member_id = m.member_id ORDER BY 1),
+           coalesce(pr.auto_requeue, false), coalesce(pr.notify_discord, false), coalesce(pr.notify_push, false),
+           ARRAY(SELECT d.created_at FROM push_subscriptions d WHERE d.member_id = m.member_id ORDER BY 1),
            ARRAY(SELECT sl.starts_at FROM pulse_queue_entries q JOIN pulse_slots sl USING (slot_id)
                  WHERE q.member_id = m.member_id AND sl.state IN ('open', 'ready_check') ORDER BY 1),
            ARRAY(SELECT t.name FROM pulse_teams t WHERE m.player_id IN (t.player_a_id, t.player_b_id) ORDER BY 1)
@@ -513,31 +538,7 @@ END
 $function$;
 -- +goose StatementEnd
 
--- pulse_delete_push_subscription removes the push subscription at an endpoint of the session's member; an endpoint must be named.
--- +goose StatementBegin
-CREATE FUNCTION pulse_delete_push_subscription(session bytea, at timestamp with time zone, req_endpoint text)
- RETURNS text
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-DECLARE
-    mp record;
-BEGIN
-    mp := pulse_member(session, at);
-    IF mp.refusal IS NOT NULL THEN
-        RETURN mp.refusal;
-    END IF;
-    IF req_endpoint IS NULL OR length(trim(req_endpoint)) = 0 THEN
-        RETURN 'bad-endpoint';
-    END IF;
-    DELETE FROM pulse_push_subscriptions WHERE member_id = mp.member_id AND endpoint = req_endpoint;
-    RETURN 'ok';
-END
-$function$;
--- +goose StatementEnd
-
--- pulse_forget_member removes what Pulse holds about a member that is personal: push subscriptions, preferences, queue entries, their place in others' partner lists, and team-name proposals of their teams; matches, ratings and agreed team names stay.
+-- pulse_forget_member removes what Pulse holds about a member that is personal, and their push devices: preferences, queue entries, their place in others' partner lists, and team-name proposals of their teams; matches, ratings and agreed team names stay.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_forget_member(who bigint)
  RETURNS void
@@ -547,7 +548,7 @@ AS $function$
 DECLARE
     partners bigint[];
 BEGIN
-    DELETE FROM pulse_push_subscriptions WHERE member_id = who;
+    DELETE FROM push_subscriptions WHERE member_id = who;
     DELETE FROM pulse_queue_entries WHERE member_id = who;
     DELETE FROM pulse_preferences WHERE member_id = who;
 
@@ -734,7 +735,7 @@ $function$;
 -- pulse_my_preferences is the session's member's saved modes, partners by name and choices.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_my_preferences(session bytea, at timestamp with time zone)
- RETURNS TABLE(refusal text, modes text[], fallback_modes text[], partner_name text, partner_names text[], updated_at timestamp with time zone, auto_requeue boolean, notify_discord boolean)
+ RETURNS TABLE(refusal text, modes text[], fallback_modes text[], partner_name text, partner_names text[], updated_at timestamp with time zone, auto_requeue boolean, notify_discord boolean, notify_push boolean)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
@@ -746,13 +747,13 @@ DECLARE
 BEGIN
     mp := pulse_member(session, at);
     IF mp.refusal IS NOT NULL THEN
-        RETURN QUERY SELECT mp.refusal, NULL::text[], NULL::text[], NULL::text, NULL::text[], NULL::timestamptz, false, false;
+        RETURN QUERY SELECT mp.refusal, NULL::text[], NULL::text[], NULL::text, NULL::text[], NULL::timestamptz, false, false, false;
         RETURN;
     END IF;
 
     SELECT * INTO pref FROM pulse_preferences WHERE member_id = mp.member_id;
     IF NOT FOUND THEN
-        RETURN QUERY SELECT NULL::text, ARRAY[]::text[], ARRAY[]::text[], NULL::text, ARRAY[]::text[], NULL::timestamptz, false, false;
+        RETURN QUERY SELECT NULL::text, ARRAY[]::text[], ARRAY[]::text[], NULL::text, ARRAY[]::text[], NULL::timestamptz, false, false, false;
         RETURN;
     END IF;
 
@@ -762,7 +763,7 @@ BEGIN
         JOIN members p ON p.member_id = u.pid;
     END IF;
 
-    RETURN QUERY SELECT NULL::text, pref.modes, pref.fallback_modes, pnames[1], pnames, pref.updated_at, pref.auto_requeue, pref.notify_discord;
+    RETURN QUERY SELECT NULL::text, pref.modes, pref.fallback_modes, pnames[1], pnames, pref.updated_at, pref.auto_requeue, pref.notify_discord, pref.notify_push;
 END
 $function$;
 -- +goose StatementEnd
@@ -1123,7 +1124,7 @@ $function$;
 
 -- pulse_save_preferences_tiered saves the session's member's preferred and fallback modes, partners and choices.
 -- +goose StatementBegin
-CREATE FUNCTION pulse_save_preferences_tiered(session bytea, at timestamp with time zone, req_modes text[], req_fallback text[], req_partners text[], req_auto_requeue boolean DEFAULT false, req_notify_discord boolean DEFAULT false)
+CREATE FUNCTION pulse_save_preferences_tiered(session bytea, at timestamp with time zone, req_modes text[], req_fallback text[], req_partners text[], req_auto_requeue boolean DEFAULT false, req_notify_discord boolean DEFAULT false, req_notify_push boolean DEFAULT false)
  RETURNS text
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -1160,35 +1161,36 @@ BEGIN
         RETURN 'bad-partner';
     END IF;
 
-    INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_member_ids, updated_at, auto_requeue, notify_discord)
-    VALUES (mp.member_id, pref, fb, resolved.pids, at, coalesce(req_auto_requeue, false), coalesce(req_notify_discord, false))
+    INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_member_ids, updated_at, auto_requeue, notify_discord, notify_push)
+    VALUES (mp.member_id, pref, fb, resolved.pids, at, coalesce(req_auto_requeue, false), coalesce(req_notify_discord, false), coalesce(req_notify_push, false))
     ON CONFLICT (member_id) DO UPDATE SET
         modes = EXCLUDED.modes,
         fallback_modes = EXCLUDED.fallback_modes,
         partner_member_ids = EXCLUDED.partner_member_ids,
         updated_at = EXCLUDED.updated_at,
         auto_requeue = EXCLUDED.auto_requeue,
-        notify_discord = EXCLUDED.notify_discord;
+        notify_discord = EXCLUDED.notify_discord,
+        notify_push = EXCLUDED.notify_push;
 
     RETURN 'ok';
 END
 $function$;
 -- +goose StatementEnd
 
--- pulse_save_push_subscription saves a push subscription for the session's member, keeping their five newest.
+-- save_push_subscription saves a push subscription for the session's member, keeping their five newest.
 -- +goose StatementBegin
-CREATE FUNCTION pulse_save_push_subscription(session bytea, at timestamp with time zone, req_endpoint text, req_p256dh text, req_auth text)
+CREATE FUNCTION save_push_subscription(session bytea, at timestamp with time zone, req_endpoint text, req_p256dh text, req_auth text)
  RETURNS text
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 DECLARE
-    mp record;
+    who record;
 BEGIN
-    mp := pulse_member(session, at);
-    IF mp.refusal IS NOT NULL THEN
-        RETURN mp.refusal;
+    who := nostradamus_member_of(session, at);
+    IF who.refusal IS NOT NULL THEN
+        RETURN who.refusal;
     END IF;
     IF req_endpoint IS NULL OR left(req_endpoint, 8) <> 'https://' OR length(req_endpoint) > 2048 THEN
         RETURN 'bad-endpoint';
@@ -1197,16 +1199,16 @@ BEGIN
         RETURN 'bad-keys';
     END IF;
 
-    INSERT INTO pulse_push_subscriptions (member_id, endpoint, p256dh, auth, created_at)
-    VALUES (mp.member_id, req_endpoint, trim(req_p256dh), trim(req_auth), at)
+    INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth, created_at)
+    VALUES (who.member, req_endpoint, trim(req_p256dh), trim(req_auth), at)
     ON CONFLICT (endpoint) DO UPDATE SET
         member_id = EXCLUDED.member_id,
         p256dh = EXCLUDED.p256dh,
         auth = EXCLUDED.auth,
         created_at = EXCLUDED.created_at;
-    DELETE FROM pulse_push_subscriptions
-    WHERE member_id = mp.member_id
-      AND subscription_id NOT IN (SELECT subscription_id FROM pulse_push_subscriptions WHERE member_id = mp.member_id
+    DELETE FROM push_subscriptions
+    WHERE member_id = who.member
+      AND subscription_id NOT IN (SELECT subscription_id FROM push_subscriptions WHERE member_id = who.member
                                   ORDER BY created_at DESC, subscription_id DESC LIMIT 5);
 
     RETURN 'ok';
@@ -1218,12 +1220,12 @@ REVOKE ALL ON FUNCTION pulse_member(bytea,timestamp with time zone) FROM PUBLIC;
 REVOKE ALL ON FUNCTION member_player(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION member_player(bigint) TO ratings_admin;
 REVOKE ALL ON FUNCTION pulse_resolve_partners(bigint,text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION delete_push_subscription(bytea,timestamp with time zone,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION delete_push_subscription(bytea,timestamp with time zone,text) TO ratings_player;
 REVOKE ALL ON FUNCTION own_pulse_data(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION own_pulse_data(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_clear_preferences(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_clear_preferences(bytea,timestamp with time zone) TO ratings_player;
-REVOKE ALL ON FUNCTION pulse_delete_push_subscription(bytea,timestamp with time zone,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pulse_delete_push_subscription(bytea,timestamp with time zone,text) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_forget_member(bigint) FROM PUBLIC;
 REVOKE ALL ON FUNCTION pulse_join_queue_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_join_queue_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean) TO ratings_player;
@@ -1249,10 +1251,10 @@ REVOKE ALL ON FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,t
 GRANT EXECUTE ON FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,text,text) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean) TO ratings_player;
-REVOKE ALL ON FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean) TO ratings_player;
-REVOKE ALL ON FUNCTION pulse_save_push_subscription(bytea,timestamp with time zone,text,text,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pulse_save_push_subscription(bytea,timestamp with time zone,text,text,text) TO ratings_player;
+REVOKE ALL ON FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean,boolean) TO ratings_player;
+REVOKE ALL ON FUNCTION save_push_subscription(bytea,timestamp with time zone,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION save_push_subscription(bytea,timestamp with time zone,text,text,text) TO ratings_player;
 
 -- delete_own_account deletes the account of a session, with its ways in, sessions and emailed links, clears its
 -- member's Discord name, email, country and zone, and forgets the member in Pulse. It answers whether there was
@@ -1322,9 +1324,9 @@ DROP FUNCTION pulse_next_slot_start(timestamp with time zone);
 DROP FUNCTION pulse_member(bytea,timestamp with time zone);
 DROP FUNCTION member_player(bigint);
 DROP FUNCTION pulse_resolve_partners(bigint,text[]);
+DROP FUNCTION delete_push_subscription(bytea,timestamp with time zone,text);
 DROP FUNCTION own_pulse_data(bytea,timestamp with time zone);
 DROP FUNCTION pulse_clear_preferences(bytea,timestamp with time zone);
-DROP FUNCTION pulse_delete_push_subscription(bytea,timestamp with time zone,text);
 DROP FUNCTION pulse_forget_member(bigint);
 DROP FUNCTION pulse_join_queue_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean);
 DROP FUNCTION pulse_leave_queue(bytea,timestamp with time zone);
@@ -1337,8 +1339,8 @@ DROP FUNCTION pulse_propose_team_name(bytea,timestamp with time zone,text,text);
 DROP FUNCTION pulse_public_state(timestamp with time zone);
 DROP FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,text,text);
 DROP FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean);
-DROP FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean);
-DROP FUNCTION pulse_save_push_subscription(bytea,timestamp with time zone,text,text,text);
+DROP FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean,boolean);
+DROP FUNCTION save_push_subscription(bytea,timestamp with time zone,text,text,text);
 DROP TABLE pulse_pact_reports;
 DROP TABLE pulse_match_players;
 DROP TABLE pulse_matches;
@@ -1346,5 +1348,5 @@ DROP TABLE pulse_queue_entries;
 DROP TABLE pulse_slots;
 DROP TABLE pulse_seasons;
 DROP TABLE pulse_preferences;
-DROP TABLE pulse_push_subscriptions;
+DROP TABLE push_subscriptions;
 DROP TABLE pulse_teams;

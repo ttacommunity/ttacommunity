@@ -148,7 +148,7 @@ export async function sendReadyCheckBrowserNotification(slotTime: string): Promi
   const opts: NotificationOptions = {
     body,
     icon: '/favicon.png',
-    tag: 'ttac-pulse-ready-check',
+    tag: 'pulse-ready-check',
     requireInteraction: true,
     data: { url: '/pulse/' },
   };

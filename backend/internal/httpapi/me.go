@@ -63,7 +63,7 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	}
 	if p := k.Pulse; p != nil {
 		d.Pulse = &MyDataPulse{Modes: orNone(p.Modes), FallbackModes: orNone(p.FallbackModes), Partners: orNone(p.Partners), StayQueued: p.StayQueued,
-			DiscordAlerts: p.DiscordAlerts, PushDevices: orNone(p.PushDevices), QueuedFor: orNone(p.QueuedFor), Teams: orNone(p.Teams)}
+			DiscordAlerts: p.DiscordAlerts, PushAlerts: p.PushAlerts, PushDevices: orNone(p.PushDevices), QueuedFor: orNone(p.QueuedFor), Teams: orNone(p.Teams)}
 	}
 	for i, r := range k.Requests {
 		d.Requests[i] = MyDataRequest{Name: r.Name, Status: RequestStatus(r.Status), Reason: r.Reason, RequestedAt: r.RequestedAt, DecidedAt: r.DecidedAt}

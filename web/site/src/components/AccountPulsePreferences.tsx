@@ -8,8 +8,6 @@ import {
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchMyPulseTeams,
-  fetchPulsePushKey,
-  hasActivePulsePushSubscription,
   normalizePartners,
   proposePulseTeamName,
   pulseJoinBlockReason,
@@ -17,9 +15,6 @@ import {
   saveMyPulsePreferences,
   saveMyPulseQueue,
   sendMyPulseTestDiscord,
-  subscribePulsePush,
-  supportsWebPush,
-  unsubscribePulsePush,
   type MyPulseTeam,
   type PulsePreferenceMode,
 } from '../lib/pulse';
@@ -51,9 +46,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [teamBusy, setTeamBusy] = useState<string | null>(null);
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [notifyDiscord, setNotifyDiscord] = useState(false);
-  const [pushKey, setPushKey] = useState('');
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
+  const [notifyPush, setNotifyPush] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
@@ -62,7 +55,6 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [discordTestCooldown, setDiscordTestCooldown] = useState(0);
   const [discordTestBusy, setDiscordTestBusy] = useState(false);
   const canNotify = supportsBrowserNotifications();
-  const canWebPush = supportsWebPush();
 
   useEffect(() => {
     if (browserNotifCooldown <= 0 && discordTestCooldown <= 0) return;
@@ -77,11 +69,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     let active = true;
     Promise.all([
       fetchMyPulsePreferences(apiUrl),
-      fetchPulsePushKey(apiUrl).catch(() => ({ enabled: false, public_key: '' })),
-      hasActivePulsePushSubscription(),
       fetchMyPulseTeams(apiUrl).catch(() => [] as MyPulseTeam[]),
     ])
-      .then(([prefs, pk, subbed, myTeams]) => {
+      .then(([prefs, myTeams]) => {
         if (!active) return;
         if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
@@ -89,10 +79,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           setPartners(normalizePartners(prefs.partners?.length ? prefs.partners : prefs.partner));
           setAutoRequeue(Boolean(prefs.auto_requeue));
           setNotifyDiscord(Boolean(prefs.notify_discord));
+          setNotifyPush(Boolean(prefs.notify_push));
           setHasSaved(true);
         }
-        if (pk.enabled && pk.public_key) setPushKey(pk.public_key);
-        setPushSubscribed(subbed);
         setTeams(myTeams);
         setLoaded(true);
       })
@@ -113,13 +102,14 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     try {
       setReadySoundEnabled(readySound);
       setBrowserNotifEnabled(browserNotif);
-      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, autoRequeue, notifyDiscord);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, { autoRequeue, notifyDiscord, notifyPush });
       const savedPartners = normalizePartners(saved.partners?.length ? saved.partners : saved.partner);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
       setPartners(savedPartners);
       setAutoRequeue(Boolean(saved.auto_requeue));
       setNotifyDiscord(Boolean(saved.notify_discord));
+      setNotifyPush(Boolean(saved.notify_push));
       setHasSaved(true);
 
       // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
@@ -147,6 +137,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       setPartners([]);
       setAutoRequeue(false);
       setNotifyDiscord(false);
+      setNotifyPush(false);
       setHasSaved(false);
       setOutcome({ kind: 'done', text: 'Saved TTA Pulse options cleared.' });
     } catch (err) {
@@ -226,43 +217,15 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         )}
       </div>
 
-      {canWebPush && pushKey !== '' && (
-        <div className="pulse-sound-option">
-          <CheckOption
-            label="Mobile / desktop push notification (even when closed)"
-            help="Receive native mobile/desktop push notifications for ready-checks even when the browser is closed. On iPhone/iPad, tap Share → Add to Home Screen first."
-            checked={pushSubscribed}
-            disabled={busy || pushBusy}
-            onChange={(next) => {
-              setPushBusy(true);
-              setOutcome(null);
-              const task = next
-                ? requestBrowserNotifPermission().then((granted) => {
-                    if (!granted) throw new Error('Notification permission was denied in this browser.');
-                    return subscribePulsePush(apiUrl, pushKey);
-                  })
-                : unsubscribePulsePush(apiUrl);
-              void task
-                .then(() => {
-                  setPushSubscribed(next);
-                  setOutcome({
-                    kind: 'done',
-                    text: next
-                      ? 'Mobile/desktop push notifications enabled on this device.'
-                      : 'Mobile/desktop push notifications disabled on this device.',
-                  });
-                })
-                .catch((err) => {
-                  setOutcome({
-                    kind: 'refused',
-                    text: err instanceof Error ? err.message : 'Could not update push subscription.',
-                  });
-                })
-                .finally(() => setPushBusy(false));
-            }}
-          />
-        </div>
-      )}
+      <div className="pulse-sound-option">
+        <CheckOption
+          label="Ready checks to my devices"
+          help="Pushes the ready check to the devices you turned push notifications on for, under Notifications, even when the site is closed."
+          checked={notifyPush}
+          disabled={busy}
+          onChange={setNotifyPush}
+        />
+      </div>
 
       <PulseSoundOption enabled={readySound} onChange={setReadySound} />
 

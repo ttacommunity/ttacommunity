@@ -4,11 +4,9 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"strings"
 	"unicode/utf8"
 
 	"ttacommunity/backend/internal/store"
-	"ttacommunity/backend/internal/webpush"
 )
 
 func (s *server) GetPulseState(ctx context.Context, _ GetPulseStateRequestObject) (GetPulseStateResponseObject, error) {
@@ -239,7 +237,7 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 
 func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
 	ar := p.AutoRequeue
-	nd := p.NotifyDiscord
+	nd, np := p.NotifyDiscord, p.NotifyPush
 	partners := p.PartnerNames
 	if partners == nil {
 		partners = []string{}
@@ -252,6 +250,7 @@ func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {
 		UpdatedAt:     p.UpdatedAt,
 		AutoRequeue:   &ar,
 		NotifyDiscord: &nd,
+		NotifyPush:    &np,
 	}
 }
 
@@ -353,58 +352,6 @@ func (s *server) PostMyPulseTeamRespondName(ctx context.Context, req PostMyPulse
 	return nil, err
 }
 
-func (s *server) GetPulsePushKey(_ context.Context, _ GetPulsePushKeyRequestObject) (GetPulsePushKeyResponseObject, error) {
-	key := ""
-	if s.signIns != nil {
-		key = s.signIns.PushPublicKey()
-	}
-	return GetPulsePushKey200JSONResponse{
-		Body:    PulsePushKey{Enabled: key != "", PublicKey: key},
-		Headers: GetPulsePushKey200ResponseHeaders{CacheControl: cacheNone},
-	}, nil
-}
-
-func (s *server) PutMyPulsePush(ctx context.Context, req PutMyPulsePushRequestObject) (PutMyPulsePushResponseObject, error) {
-	if req.Body == nil || req.Body.Endpoint == "" || req.Body.P256dh == "" || req.Body.Auth == "" {
-		return PutMyPulsePush400JSONResponse{badRequest400("endpoint, p256dh and auth are required")}, nil
-	}
-	if !webpush.KnownService(req.Body.Endpoint) {
-		return PutMyPulsePush400JSONResponse{badRequest400("this browser's push service is not one we send to")}, nil
-	}
-	hash, _ := ctx.Value(sessionKey{}).([]byte)
-	err := s.signIns.SavePulsePushSubscription(ctx, hash, req.Body.Endpoint, req.Body.P256dh, req.Body.Auth, s.now())
-	switch {
-	case err == nil:
-		return PutMyPulsePush204Response{}, nil
-	case errors.Is(err, store.ErrPulseBadPush):
-		return PutMyPulsePush400JSONResponse{badRequest400(err.Error())}, nil
-	case errors.Is(err, store.ErrNoSession):
-		return PutMyPulsePush401JSONResponse{signedOut401("not signed in")}, nil
-	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
-		return PutMyPulsePush403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
-	}
-	return nil, err
-}
-
-func (s *server) DeleteMyPulsePush(ctx context.Context, req DeleteMyPulsePushRequestObject) (DeleteMyPulsePushResponseObject, error) {
-	if strings.TrimSpace(req.Params.Endpoint) == "" || len(req.Params.Endpoint) > 2048 {
-		return DeleteMyPulsePush400JSONResponse{badRequest400("name the endpoint to remove")}, nil
-	}
-	hash, _ := ctx.Value(sessionKey{}).([]byte)
-	err := s.signIns.DeletePulsePushSubscription(ctx, hash, req.Params.Endpoint, s.now())
-	switch {
-	case err == nil:
-		return DeleteMyPulsePush204Response{}, nil
-	case errors.Is(err, store.ErrPulseBadPush):
-		return DeleteMyPulsePush400JSONResponse{badRequest400(err.Error())}, nil
-	case errors.Is(err, store.ErrNoSession):
-		return DeleteMyPulsePush401JSONResponse{signedOut401("not signed in")}, nil
-	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
-		return DeleteMyPulsePush403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
-	}
-	return nil, err
-}
-
 func (s *server) PostMyPulseTestDiscord(ctx context.Context, _ PostMyPulseTestDiscordRequestObject) (PostMyPulseTestDiscordResponseObject, error) {
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	err := s.signIns.SendPulseTestDiscordDM(ctx, hash, s.now())
@@ -453,11 +400,14 @@ func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePrefer
 	if len(modes) > maxPulseModes || len(fallback) > maxPulseModes || len(partners) > maxPulsePartners || longer(maxPulseName, partners...) {
 		return PutMyPulsePreferences400JSONResponse{badRequest400(pulseTooLong)}, nil
 	}
-	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
-	notifyDiscord := req.Body.NotifyDiscord != nil && *req.Body.NotifyDiscord
+	choices := store.PulseChoices{
+		AutoRequeue:   req.Body.AutoRequeue != nil && *req.Body.AutoRequeue,
+		NotifyDiscord: req.Body.NotifyDiscord != nil && *req.Body.NotifyDiscord,
+		NotifyPush:    req.Body.NotifyPush != nil && *req.Body.NotifyPush,
+	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
-	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partners, autoRequeue, notifyDiscord, now)
+	err := s.signIns.SavePulsePreferences(ctx, hash, modes, fallback, partners, choices, now)
 	switch {
 	case err == nil:
 		p, err := s.signIns.MyPulsePreferences(ctx, hash, now)
