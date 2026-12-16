@@ -20,6 +20,7 @@ import {
   type PulsePreferenceMode,
   type PulseSlotSummary,
   matchesAreStale,
+  pactSuspects,
   slotClock,
 } from './pulse';
 import type { PulseState } from './pulse';
@@ -154,6 +155,13 @@ describe('pulse match results and spoiler-free mode', () => {
   it('shows pact ruling when upheld', () => {
     const ruled: PulseMatch = { ...base2v2, ruling_forfeit_team: 2 };
     expect(formatMatchResult(ruled, false)).toBe('Pact ruling: Team 2 forfeited');
+  });
+
+  it.each([
+    { name: 'everyone but the one reporting', me: 'alpha', want: ['Beta', 'Gamma', 'Delta'] },
+    { name: 'everyone for a login not seated', me: 'Outsider', want: ['Alpha', 'Beta', 'Gamma', 'Delta'] },
+  ])('pactSuspects lists $name', ({ me, want }) => {
+    expect(pactSuspects(base2v2, me)).toEqual(want);
   });
 
   it('detects match participants case-insensitively', () => {

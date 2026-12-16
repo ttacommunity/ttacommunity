@@ -1,9 +1,8 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import { statusClass } from '@ttac/shared/status';
-import OutcomeNotice from '@ttac/shared/OutcomeNotice';
-import type { OutcomeKind } from '@ttac/shared/outcome';
 import Message from './Message';
+import PulsePactReport from './PulsePactReport';
 import { useCallback, useEffect, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
@@ -15,7 +14,6 @@ import {
   formatRatingDelta,
   formatSeatScore,
   isMatchParticipant,
-  reportPulsePact,
   seatOutcomeTone,
   type PulseMatch,
   type PulseMatchMode,
@@ -60,11 +58,6 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
   const [load, setLoad] = useState<LoadState>(() => (sharedMatches !== undefined ? { kind: 'ready' } : { kind: 'loading' }));
   const [matches, setMatches] = useState<PulseMatch[]>(() => (sharedMatches !== undefined ? [...sharedMatches] : []));
 
-  const [reportingId, setReportingId] = useState<number | null>(null);
-  const [accused, setAccused] = useState('');
-  const [note, setNote] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
-  const [reportNotice, setReportNotice] = useState<{ kind: OutcomeKind; text: string } | null>(null);
 
   const loadMatches = useCallback(async () => {
     try {
@@ -93,26 +86,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
     });
   };
 
-  const openReport = (m: PulseMatch) => {
-    setReportingId(m.match_id);
-    setAccused('');
-    setNote('');
-    setReportNotice(null);
-  };
 
-  const submitReport = async (matchId: number) => {
-    setReportBusy(true);
-    setReportNotice(null);
-    try {
-      await reportPulsePact(apiUrl, matchId, accused, note);
-      setReportingId(null);
-      setReportNotice({ kind: 'done', text: 'Pact report submitted for moderator review.' });
-    } catch (err) {
-      setReportNotice({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not submit pact report.' });
-    } finally {
-      setReportBusy(false);
-    }
-  };
 
   return (
     <Panel
@@ -135,11 +109,6 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
         <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
       </div>
 
-      <div role="status">
-        {reportNotice !== null && (
-          <OutcomeNotice kind={reportNotice.kind} text={reportNotice.text} onClose={() => setReportNotice(null)} />
-        )}
-      </div>
 
       {load.kind !== 'ready' && <Waiting load={load} what="recent Pulse matches" form="inline" />}
 
@@ -151,9 +120,6 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
         <div className="pulse-match-list">
           {matches.map((m) => {
             const canParticipate = isMatchParticipant(m, myCGELogin);
-            const others = m.players.filter(
-              (p) => !myCGELogin || p.player.toLowerCase() !== myCGELogin.toLowerCase(),
-            );
             return (
               <Inset key={m.match_id}>
                 <div className="pulse-match-row">
@@ -195,60 +161,9 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                     })}
                   </div>
 
-                  {canParticipate && m.mode === '2v2' && reportingId !== m.match_id && (
+                  {canParticipate && m.mode === '2v2' && myCGELogin && (
                     <div className="pulse-match-actions">
-                      <button type="button" className="btn-text btn-compact" onClick={() => openReport(m)}>
-                        Report accepted pact
-                      </button>
-                    </div>
-                  )}
-
-                  {reportingId === m.match_id && (
-                    <div className="pulse-report-form">
-                      <label htmlFor={`pulse-accused-${m.match_id}`}>Player who accepted a pact (optional)</label>
-                      <select
-                        id={`pulse-accused-${m.match_id}`}
-                        className="input-antique"
-                        value={accused}
-                        onChange={(e) => setAccused(e.target.value)}
-                      >
-                        <option value="">Select participant…</option>
-                        {others.map((o) => (
-                          <option key={o.seat} value={o.player}>
-                            {o.player}
-                          </option>
-                        ))}
-                      </select>
-                      <label htmlFor={`pulse-note-${m.match_id}`}>
-                        Turn / details (replay code {m.game_code ?? 'n/a'} is attached automatically)
-                      </label>
-                      <input
-                        id={`pulse-note-${m.match_id}`}
-                        type="text"
-                        className="input-antique"
-                        maxLength={1000}
-                        placeholder="e.g. Accepted military pact in Age II, turn 14"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                      />
-                      <div className="pulse-actions">
-                        <button
-                          type="button"
-                          className="btn-antique btn-compact"
-                          disabled={reportBusy}
-                          onClick={() => void submitReport(m.match_id)}
-                        >
-                          Submit report
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-quiet btn-compact"
-                          disabled={reportBusy}
-                          onClick={() => setReportingId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
+                      <PulsePactReport apiUrl={apiUrl} match={m} myCGELogin={myCGELogin} />
                     </div>
                   )}
                 </div>

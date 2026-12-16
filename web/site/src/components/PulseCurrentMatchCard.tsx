@@ -1,11 +1,8 @@
 /** Prominent card on the TTA Pulse lobby showing the signed-in player's active (prepared or running) match. */
-import OutcomeNotice from '@ttac/shared/OutcomeNotice';
-import type { OutcomeKind } from '@ttac/shared/outcome';
-import { useState } from 'react';
+import PulsePactReport from './PulsePactReport';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import {
-  reportPulsePact,
   type PulseMatch,
   type PulseMatchPlayer,
 } from '../lib/pulse';
@@ -25,33 +22,6 @@ function isSelf(p: PulseMatchPlayer, myCGELogin: string): boolean {
 }
 
 export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seasonRulesLabel }: Props) {
-  const [formKind, setFormKind] = useState<'none' | 'pact'>('none');
-  const [accused, setAccused] = useState('');
-  const [pactNote, setPactNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ kind: OutcomeKind; text: string } | null>(null);
-
-  const openPactForm = () => {
-    setAccused('');
-    setPactNote('');
-    setNotice(null);
-    setFormKind('pact');
-  };
-
-  const submitPact = async () => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      await reportPulsePact(apiUrl, match.match_id, accused, pactNote);
-      setFormKind('none');
-      setNotice({ kind: 'done', text: 'Pact report submitted for moderator review.' });
-    } catch (err) {
-      setNotice({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not submit pact report.' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const team1 = match.players.filter((p) => p.team === 1);
   const team2 = match.players.filter((p) => p.team === 2);
 
@@ -101,60 +71,11 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
         </div>
       )}
 
-      {formKind === 'none' && match.mode === '2v2' && (
+      {match.mode === '2v2' && (
         <div className="pulse-actions">
-          <button type="button" className="btn-quiet" disabled={busy} onClick={openPactForm}>
-            Report accepted pact
-          </button>
+          <PulsePactReport apiUrl={apiUrl} match={match} myCGELogin={myCGELogin} />
         </div>
       )}
-
-      {formKind === 'pact' && (
-        <div className="pulse-report-form">
-          <label htmlFor="pulse-current-accused">Player who accepted a pact (optional)</label>
-          <select
-            id="pulse-current-accused"
-            className="input-antique"
-            value={accused}
-            onChange={(e) => setAccused(e.target.value)}
-            disabled={busy}
-          >
-            <option value="">Not specified</option>
-            {match.players.map((p) => (
-              <option key={p.seat} value={p.player}>
-                {p.player}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="pulse-current-pact-note">Details / replay code or screenshot link</label>
-          <textarea
-            id="pulse-current-pact-note"
-            className="input-antique"
-            rows={2}
-            placeholder="e.g. Accepted military pact in Age II, turn 14"
-            value={pactNote}
-            onChange={(e) => setPactNote(e.target.value)}
-            disabled={busy}
-          />
-          <div className="pulse-actions">
-            <button
-              type="button"
-              className="btn-antique"
-              disabled={busy || pactNote.trim() === ''}
-              onClick={() => void submitPact()}
-            >
-              Submit report
-            </button>
-            <button type="button" className="btn-quiet" disabled={busy} onClick={() => setFormKind('none')}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div role="status">
-        {notice !== null && <OutcomeNotice kind={notice.kind} text={notice.text} onClose={() => setNotice(null)} />}
-      </div>
     </Panel>
   );
 }

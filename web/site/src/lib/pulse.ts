@@ -506,6 +506,12 @@ export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | 
   return match.players.some((p) => p.player.toLowerCase() === target);
 }
 
+/** pactSuspects lists the players of match a report may name: everyone seated but the one reporting, by cgeLogin. */
+export function pactSuspects(match: PulseMatch, cgeLogin: string): string[] {
+  const me = cgeLogin.toLowerCase();
+  return match.players.filter((p) => p.player.toLowerCase() !== me).map((p) => p.player);
+}
+
 /** findMyCurrentMatch returns the player's newest prepared or running Pulse match, or null when idle. */
 export function findMyCurrentMatch(
   matches: readonly PulseMatch[],
