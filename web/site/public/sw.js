@@ -1,4 +1,4 @@
-/* Service worker for TTA Pulse Web Push ready-check notifications. */
+/* Service worker: shows the site's push notifications and opens what a clicked one is about. */
 self.addEventListener('push', (event) => {
   let data = { title: '⚡ TTA Pulse Ready-Check Open', body: 'Confirm you are ready for the upcoming slot!', url: '/pulse/' };
   if (event.data) {
@@ -24,20 +24,30 @@ self.addEventListener('push', (event) => {
   );
 });
 
+/* The address a notification opens: its own, on this site only; the front page otherwise. */
+function addressOf(notification) {
+  const home = new URL('/', self.location.origin);
+  const given = notification.data && notification.data.url;
+  if (typeof given !== 'string') return home;
+  try {
+    const target = new URL(given, self.location.origin);
+    return target.origin === self.location.origin ? target : home;
+  } catch {
+    return home;
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/pulse/';
+  const target = addressOf(event.notification);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ('focus' in client && client.url.includes('/pulse')) {
+        if ('focus' in client && new URL(client.url).pathname === target.pathname) {
           return client.focus();
         }
       }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-      return undefined;
+      return self.clients.openWindow ? self.clients.openWindow(target.href) : undefined;
     }),
   );
 });
