@@ -27,11 +27,13 @@ type PlayedSeat struct {
 	Culture, OtherBest, WinnerCulture  float64
 	AllFinished                        bool
 	OpponentResigned, OpponentTimedOut bool
+	// CultureCounts says the seat's culture is from a full game, as the database's culture_counts decides.
+	CultureCounts bool
 }
 
 // GameFigures are a player's figures in one format (0 is every format together): games and their first and last
 // day; sole wins, shared first places and the other places; resignations and time-outs with the latest of each, and
-// opponents'; the highest and lowest finished culture and the average of finished games (nil with none); the biggest
+// opponents'; the highest and lowest culture and the average, over full games only (nil with none); the biggest
 // and closest wins and the closest and heaviest defeats, in games everyone finished; and the longest runs of wins and
 // of games without one, and the current run.
 type GameFigures struct {
@@ -78,7 +80,7 @@ func (r *RatingsReader) PlayedSeats(ctx context.Context, run, player int64) ([]P
 	rows, err := r.pool.Query(ctx, `
 		SELECT g.game_id, g.date, coalesce(se.name || ' ' || t.label, g.name), o.players,
 		       s.place, o.tied, coalesce(s.outcome, ''), s.culture, coalesce(o.other_best, 0), coalesce(o.winner, 0),
-		       o.all_finished, o.resigned, o.timed_out,
+		       o.all_finished, o.resigned, o.timed_out, culture_counts(s.outcome, o.finished + CASE WHEN s.outcome = 'finished' THEN 1 ELSE 0 END),
 		       EXISTS (SELECT 1 FROM pairwise_matches p WHERE p.run_id = $2 AND p.match_id = g.game_id)
 		FROM seats s JOIN games g ON g.game_id = s.game_id AND g.state = 'played'
 		CROSS JOIN LATERAL (
@@ -88,7 +90,8 @@ func (r *RatingsReader) PlayedSeats(ctx context.Context, run, player int64) ([]P
 			       greatest(max(x.culture) FILTER (WHERE x.place = 1), CASE WHEN s.place = 1 THEN s.culture END) AS winner,
 			       coalesce(s.outcome, 'finished') = 'finished' AND bool_and(coalesce(x.outcome, 'finished') = 'finished') AS all_finished,
 			       bool_or(x.outcome = 'resigned') AS resigned,
-			       bool_or(x.outcome = 'timed_out') AS timed_out
+			       bool_or(x.outcome = 'timed_out') AS timed_out,
+			       count(*) FILTER (WHERE x.outcome = 'finished') AS finished
 			FROM seats x WHERE x.game_id = s.game_id AND x.seat <> s.seat) o
 		LEFT JOIN groups gr ON gr.group_id = g.group_id
 		LEFT JOIN stages st ON st.stage_id = gr.stage_id
@@ -102,7 +105,7 @@ func (r *RatingsReader) PlayedSeats(ctx context.Context, run, player int64) ([]P
 		var p PlayedSeat
 		var tied, allFinished, resigned, timedOut *bool
 		err := row.Scan(&p.GameID, &p.Date, &p.Tournament, &p.Players, &p.Place, &tied, &p.Outcome, &p.Culture, &p.OtherBest,
-			&p.WinnerCulture, &allFinished, &resigned, &timedOut, &p.Rated)
+			&p.WinnerCulture, &allFinished, &resigned, &timedOut, &p.CultureCounts, &p.Rated)
 		p.Tied, p.AllFinished, p.OpponentResigned, p.OpponentTimedOut = isTrue(tied), isTrue(allFinished), isTrue(resigned), isTrue(timedOut)
 		return p, err
 	})
@@ -175,13 +178,13 @@ func (f *GameFigures) add(s PlayedSeat) {
 		f.LastTimedOut = later(f.LastTimedOut, s.Date)
 	}
 	game := CultureGame{Culture: s.Culture, Tournament: s.Tournament, Date: s.Date, GameID: s.GameID}
-	if h := f.Highest; h == nil || s.Culture > h.Culture || s.Culture == h.Culture && s.Date.Before(h.Date) {
+	if h := f.Highest; s.CultureCounts && (h == nil || s.Culture > h.Culture || s.Culture == h.Culture && s.Date.Before(h.Date)) {
 		f.Highest = &game
 	}
-	if l := f.LowestFinished; s.Outcome == "finished" && (l == nil || s.Culture < l.Culture || s.Culture == l.Culture && s.Date.Before(l.Date)) {
+	if l := f.LowestFinished; s.CultureCounts && (l == nil || s.Culture < l.Culture || s.Culture == l.Culture && s.Date.Before(l.Date)) {
 		f.LowestFinished = &game
 	}
-	if s.Outcome == "finished" {
+	if s.CultureCounts {
 		f.finished++
 		f.finishedCulture += s.Culture
 	}

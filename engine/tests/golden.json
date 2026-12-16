@@ -86,5 +86,10 @@
     "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
     "derived": "c8a39a5912028f8a7b961ce2cead410ca3157ca43d52d9789dc7bc880fe1eb55",
     "note": "World Championship Edition 2 stages group into one tournament row like later editions; the invented season has no Edition 2 games, so no hash moved"
+  },
+  "1.27.0": {
+    "ratings": "178d5ed6f3f99d3f6af6365d43cab727b0aa7cef77bd9a9e51e2032c355d5ec5",
+    "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
+    "note": "a run's seat statistics average culture over full games only (the seat finished, and so did another), leaving out games of placings only, resignations and games everyone else quit, and count those games; no rating moved"
   }
 }

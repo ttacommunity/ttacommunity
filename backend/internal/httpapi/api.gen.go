@@ -643,6 +643,30 @@ func (e GameChangeAction) Valid() bool {
 	}
 }
 
+// Defines values for GameOutcome.
+const (
+	GameOutcomeFinished    GameOutcome = "finished"
+	GameOutcomePlacingOnly GameOutcome = "placing_only"
+	GameOutcomeResigned    GameOutcome = "resigned"
+	GameOutcomeTimedOut    GameOutcome = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the GameOutcome enum.
+func (e GameOutcome) Valid() bool {
+	switch e {
+	case GameOutcomeFinished:
+		return true
+	case GameOutcomePlacingOnly:
+		return true
+	case GameOutcomeResigned:
+		return true
+	case GameOutcomeTimedOut:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GameState.
 const (
 	GameStateNeverPlayed GameState = "never_played"
@@ -1197,19 +1221,19 @@ func (e RunChangeSectionSection) Valid() bool {
 
 // Defines values for SeatOutcome.
 const (
-	Finished SeatOutcome = "finished"
-	Resigned SeatOutcome = "resigned"
-	TimedOut SeatOutcome = "timed_out"
+	SeatOutcomeFinished SeatOutcome = "finished"
+	SeatOutcomeResigned SeatOutcome = "resigned"
+	SeatOutcomeTimedOut SeatOutcome = "timed_out"
 )
 
 // Valid indicates whether the value is a known member of the SeatOutcome enum.
 func (e SeatOutcome) Valid() bool {
 	switch e {
-	case Finished:
+	case SeatOutcomeFinished:
 		return true
-	case Resigned:
+	case SeatOutcomeResigned:
 		return true
-	case TimedOut:
+	case SeatOutcomeTimedOut:
 		return true
 	default:
 		return false
@@ -2812,7 +2836,7 @@ type BlitzGameSide struct {
 	// Culture Ignored (0) for a player who resigned or timed out
 	Culture float64 `json:"culture"`
 
-	// Outcome How a player's game ended
+	// Outcome How a player's game ended, as a result form takes it
 	Outcome SeatOutcome `json:"outcome"`
 
 	// Turn The player's place in the turn order, 1 for the player who went
@@ -2905,14 +2929,14 @@ type BlitzPlacing struct {
 type BlitzPlayedGame struct {
 	ACulture float64 `json:"a_culture"`
 
-	// AOutcome How a player's game ended
+	// AOutcome How a player's game ended, as a result form takes it
 	AOutcome SeatOutcome `json:"a_outcome"`
 
 	// ATurn a's place in the turn order, 1 for the player who went first; null when it was not recorded
 	ATurn    *int    `json:"a_turn"`
 	BCulture float64 `json:"b_culture"`
 
-	// BOutcome How a player's game ended
+	// BOutcome How a player's game ended, as a result form takes it
 	BOutcome SeatOutcome `json:"b_outcome"`
 
 	// BTurn b's place in the turn order, 1 for the player who went first; null when it was not recorded
@@ -3153,8 +3177,8 @@ type BracketSeat struct {
 	// Next The number of the group the player is in the round after; 0 for none
 	Next int `json:"next"`
 
-	// Outcome How a player's game ended
-	Outcome *SeatOutcome `json:"outcome,omitempty"`
+	// Outcome How a player's game ended; placing_only where only the order of finish was recorded, not culture (some games of 2017 to 2019)
+	Outcome *GameOutcome `json:"outcome,omitempty"`
 
 	// Place Best place in the group's games; 0 until it is played
 	Place int `json:"place"`
@@ -3777,7 +3801,7 @@ type ChangeableGame struct {
 // ChangeableSeat defines model for ChangeableSeat.
 type ChangeableSeat struct {
 	// Outcome Null where CGE's seats are not known
-	Outcome *SeatOutcome `json:"outcome"`
+	Outcome *GameOutcome `json:"outcome"`
 	Place   int          `json:"place"`
 	Player  string       `json:"player"`
 
@@ -4301,7 +4325,7 @@ type GameEntry struct {
 
 // GameEntrySeat defines model for GameEntrySeat.
 type GameEntrySeat struct {
-	// Outcome How a player's game ended
+	// Outcome How a player's game ended, as a result form takes it
 	Outcome SeatOutcome `json:"outcome"`
 	Place   int         `json:"place"`
 
@@ -4311,6 +4335,9 @@ type GameEntrySeat struct {
 	// Score Culture; 0 unless finished
 	Score float64 `json:"score"`
 }
+
+// GameOutcome How a player's game ended; placing_only where only the order of finish was recorded, not culture (some games of 2017 to 2019)
+type GameOutcome string
 
 // GamePlace Where a game sits in the catalogue, and its name built from that
 type GamePlace struct {
@@ -4357,7 +4384,7 @@ type GameSeat struct {
 	Name string `json:"name"`
 
 	// Outcome How the seat ended, as CGE records it; null where CGE's seats are not known
-	Outcome *SeatOutcome `json:"outcome"`
+	Outcome *GameOutcome `json:"outcome"`
 	Score   float64      `json:"score"`
 }
 
@@ -5788,7 +5815,8 @@ type PlayerSeatDelta struct {
 
 // PlayerSeatGroup defines model for PlayerSeatGroup.
 type PlayerSeatGroup struct {
-	AvgCulture  float64         `json:"avg_culture"`
+	// AvgCulture Average culture over the games that recorded culture; null when none did (games of placings only)
+	AvgCulture  *float64        `json:"avg_culture"`
 	PlayerCount int             `json:"player_count"`
 	Seats       []PlayerSeatRow `json:"seats"`
 	TotalDraws  int             `json:"total_draws"`
@@ -5799,7 +5827,8 @@ type PlayerSeatGroup struct {
 
 // PlayerSeatOverview defines model for PlayerSeatOverview.
 type PlayerSeatOverview struct {
-	AvgCulture    float64          `json:"avg_culture"`
+	// AvgCulture Average culture over the games that recorded culture; null when none did (games of placings only)
+	AvgCulture    *float64         `json:"avg_culture"`
 	StrongestSeat *PlayerSeatDelta `json:"strongest_seat"`
 	TotalDraws    int              `json:"total_draws"`
 	TotalGames    int              `json:"total_games"`
@@ -5810,7 +5839,8 @@ type PlayerSeatOverview struct {
 
 // PlayerSeatRow defines model for PlayerSeatRow.
 type PlayerSeatRow struct {
-	AvgCulture float64 `json:"avg_culture"`
+	// AvgCulture Average culture over the games that recorded culture; null when none did (games of placings only)
+	AvgCulture *float64 `json:"avg_culture"`
 
 	// DeltaWinRate Win rate minus group overall win rate
 	DeltaWinRate float64 `json:"delta_win_rate"`
@@ -6245,7 +6275,7 @@ type SeatAnalysis struct {
 	Tiers []SeatTierBand `json:"tiers"`
 }
 
-// SeatOutcome How a player's game ended
+// SeatOutcome How a player's game ended, as a result form takes it
 type SeatOutcome string
 
 // SeatPlaceRate defines model for SeatPlaceRate.

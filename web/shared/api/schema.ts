@@ -5343,7 +5343,7 @@ export interface components {
             player: string;
             place: number;
             /** @description Null where CGE's seats are not known */
-            outcome: components["schemas"]["SeatOutcome"] | null;
+            outcome: components["schemas"]["GameOutcome"] | null;
             /**
              * Format: double
              * @description Culture
@@ -5989,10 +5989,15 @@ export interface components {
             finished_at: string;
         };
         /**
-         * @description How a player's game ended
+         * @description How a player's game ended, as a result form takes it
          * @enum {string}
          */
         SeatOutcome: "finished" | "resigned" | "timed_out";
+        /**
+         * @description How a player's game ended; placing_only where only the order of finish was recorded, not culture (some games of 2017 to 2019)
+         * @enum {string}
+         */
+        GameOutcome: "finished" | "resigned" | "timed_out" | "placing_only";
         /** @description One row of the standings */
         BlitzStanding: {
             rank: number;
@@ -7393,8 +7398,11 @@ export interface components {
             total_draws: number;
             /** Format: double */
             win_rate: number;
-            /** Format: double */
-            avg_culture: number;
+            /**
+             * Format: double
+             * @description Average culture over the games that recorded culture; null when none did (games of placings only)
+             */
+            avg_culture: number | null;
             strongest_seat: components["schemas"]["PlayerSeatDelta"];
             weakest_seat: components["schemas"]["PlayerSeatDelta"];
         };
@@ -7416,8 +7424,11 @@ export interface components {
             total_draws: number;
             /** Format: double */
             win_rate: number;
-            /** Format: double */
-            avg_culture: number;
+            /**
+             * Format: double
+             * @description Average culture over the games that recorded culture; null when none did (games of placings only)
+             */
+            avg_culture: number | null;
             seats: components["schemas"]["PlayerSeatRow"][];
         };
         PlayerSeatRow: {
@@ -7435,8 +7446,11 @@ export interface components {
              * @description Win rate minus group overall win rate
              */
             delta_win_rate: number;
-            /** Format: double */
-            avg_culture: number;
+            /**
+             * Format: double
+             * @description Average culture over the games that recorded culture; null when none did (games of placings only)
+             */
+            avg_culture: number | null;
             places: components["schemas"]["SeatPlaceRate"][];
         };
         ModelPair: {
@@ -7800,7 +7814,7 @@ export interface components {
              * @description Points from the group's games; absent until played, or without points per place
              */
             points?: number;
-            outcome?: components["schemas"]["SeatOutcome"];
+            outcome?: components["schemas"]["GameOutcome"];
             /** @description The number of the group the player is in the round after; 0 for none */
             next: number;
         };
@@ -7835,7 +7849,7 @@ export interface components {
             /** Format: double */
             score: number;
             /** @description How the seat ended, as CGE records it; null where CGE's seats are not known */
-            outcome: components["schemas"]["SeatOutcome"] | null;
+            outcome: components["schemas"]["GameOutcome"] | null;
         };
         /**
          * @description A tournament series
@@ -15761,6 +15775,7 @@ export const blitzGameResultValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const blitzBestOfActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzBestOfAction"]> = ["propose", "accept", "decline", "withdraw"];
 export const blitzResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzResult"]> = ["a", "b", "draw", "double_loss"];
 export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeatOutcome"]> = ["finished", "resigned", "timed_out"];
+export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
 export const blitzReportValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzReport"]> = ["reported", "confirmed", "flagged", "resolved"];

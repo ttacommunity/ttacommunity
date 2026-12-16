@@ -8622,7 +8622,7 @@ components:
           description: Null where CGE's seats are not known
           nullable: true
           allOf:
-            - $ref: "#/components/schemas/SeatOutcome"
+            - $ref: "#/components/schemas/GameOutcome"
         score:
           description: Culture
           type: number
@@ -9818,9 +9818,13 @@ components:
           type: string
           format: date-time
     SeatOutcome:
-      description: How a player's game ended
+      description: How a player's game ended, as a result form takes it
       type: string
       enum: [finished, resigned, timed_out]
+    GameOutcome:
+      description: How a player's game ended; placing_only where only the order of finish was recorded, not culture (some games of 2017 to 2019)
+      type: string
+      enum: [finished, resigned, timed_out, placing_only]
     BlitzStanding:
       description: One row of the standings
       type: object
@@ -12180,6 +12184,8 @@ components:
           type: number
           format: double
         avg_culture:
+          description: Average culture over the games that recorded culture; null when none did (games of placings only)
+          nullable: true
           type: number
           format: double
         strongest_seat:
@@ -12222,6 +12228,8 @@ components:
           type: number
           format: double
         avg_culture:
+          description: Average culture over the games that recorded culture; null when none did (games of placings only)
+          nullable: true
           type: number
           format: double
         seats:
@@ -12253,6 +12261,8 @@ components:
           type: number
           format: double
         avg_culture:
+          description: Average culture over the games that recorded culture; null when none did (games of placings only)
+          nullable: true
           type: number
           format: double
         places:
@@ -12944,7 +12954,7 @@ components:
           type: number
           format: double
         outcome:
-          $ref: "#/components/schemas/SeatOutcome"
+          $ref: "#/components/schemas/GameOutcome"
         next:
           description: The number of the group the player is in the round after; 0 for none
           type: integer
@@ -13003,7 +13013,7 @@ components:
         outcome:
           description: How the seat ended, as CGE records it; null where CGE's seats are not known
           allOf:
-            - $ref: "#/components/schemas/SeatOutcome"
+            - $ref: "#/components/schemas/GameOutcome"
           nullable: true
     Series:
       description: A tournament series

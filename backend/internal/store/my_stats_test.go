@@ -52,19 +52,22 @@ func TestMyGameFiguresNameTheFirstGameOfTheHighestAndLowestFinishedCulture(t *te
 	}{
 		{"none played", nil, nil, nil},
 		{"the earliest of equal cultures", []PlayedSeat{
-			{Date: day("2025-01-01"), Tournament: "Later", Players: 2, Place: 1, Outcome: "finished", Culture: 200},
-			{Date: day("2024-01-01"), Tournament: "Earlier", Players: 2, Place: 1, Outcome: "finished", Culture: 200},
-			{Date: day("2023-01-01"), Tournament: "Low", Players: 2, Place: 2, Outcome: "finished", Culture: 40},
+			{Date: day("2025-01-01"), Tournament: "Later", Players: 2, Place: 1, Outcome: "finished", CultureCounts: true, Culture: 200},
+			{Date: day("2024-01-01"), Tournament: "Earlier", Players: 2, Place: 1, Outcome: "finished", CultureCounts: true, Culture: 200},
+			{Date: day("2023-01-01"), Tournament: "Low", Players: 2, Place: 2, Outcome: "finished", CultureCounts: true, Culture: 40},
 		}, &CultureGame{Culture: 200, Tournament: "Earlier", Date: day("2024-01-01")}, &CultureGame{Culture: 40, Tournament: "Low", Date: day("2023-01-01")}},
-		{"a resigned or timed-out game is not finished", []PlayedSeat{
-			{Date: day("2024-01-01"), Tournament: "Played", Players: 2, Place: 1, Outcome: "finished", Culture: 120},
+		{"a resigned, timed-out or unrecorded game does not count", []PlayedSeat{
+			{Date: day("2024-01-01"), Tournament: "Played", Players: 2, Place: 1, Outcome: "finished", CultureCounts: true, Culture: 120},
 			{Date: day("2024-02-01"), Tournament: "Resigned", Players: 2, Place: 2, Outcome: "resigned", Culture: 0},
 			{Date: day("2024-03-01"), Tournament: "Timed out", Players: 2, Place: 2, Outcome: "timed_out", Culture: 0},
 			{Date: day("2024-04-01"), Tournament: "Unknown", Players: 2, Place: 2, Outcome: "", Culture: 0},
 		}, &CultureGame{Culture: 120, Tournament: "Played", Date: day("2024-01-01")}, &CultureGame{Culture: 120, Tournament: "Played", Date: day("2024-01-01")}},
 		{"none finished", []PlayedSeat{
 			{Date: day("2024-02-01"), Tournament: "Resigned", Players: 2, Place: 2, Outcome: "resigned", Culture: 0},
-		}, &CultureGame{Culture: 0, Tournament: "Resigned", Date: day("2024-02-01")}, nil},
+		}, nil, nil},
+		{"a win when everyone else quit: the game ended early", []PlayedSeat{
+			{Date: day("2024-02-01"), Tournament: "Early", Players: 2, Place: 1, Outcome: "finished", Culture: 30},
+		}, nil, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := figuresIn(t, MyGameFigures(tt.seats), 0)
@@ -86,11 +89,11 @@ func TestMyGameFiguresAverageTheCultureOfFinishedGamesOnly(t *testing.T) {
 	}{
 		{"none played", nil, nil},
 		{"finished games", []PlayedSeat{
-			{Date: day("2024-01-01"), Players: 2, Place: 1, Outcome: "finished", Culture: 100},
-			{Date: day("2024-02-01"), Players: 2, Place: 2, Outcome: "finished", Culture: 150},
+			{Date: day("2024-01-01"), Players: 2, Place: 1, Outcome: "finished", CultureCounts: true, Culture: 100},
+			{Date: day("2024-02-01"), Players: 2, Place: 2, Outcome: "finished", CultureCounts: true, Culture: 150},
 		}, ptr(125.0)},
 		{"resigned, timed out and unrecorded games left out", []PlayedSeat{
-			{Date: day("2024-01-01"), Players: 2, Place: 1, Outcome: "finished", Culture: 90},
+			{Date: day("2024-01-01"), Players: 2, Place: 1, Outcome: "finished", CultureCounts: true, Culture: 90},
 			{Date: day("2024-02-01"), Players: 2, Place: 2, Outcome: "resigned", Culture: 0},
 			{Date: day("2024-03-01"), Players: 2, Place: 2, Outcome: "timed_out", Culture: 0},
 			{Date: day("2024-04-01"), Players: 2, Place: 2, Outcome: "", Culture: 0},
@@ -149,7 +152,7 @@ func sameCulture(a, b *CultureGame) bool {
 // wonOn, tieOn and lostOn are seats of a 2-player game, fully played unless changed, on day d with the culture gap
 // to the other player (positive when ahead).
 func wonOn(d string, by float64) PlayedSeat {
-	return PlayedSeat{GameID: dayID(d), Date: day(d), Tournament: "T " + d, Players: 2, Place: 1, Outcome: "finished", Culture: 100 + by, OtherBest: 100, WinnerCulture: 100 + by, AllFinished: true}
+	return PlayedSeat{GameID: dayID(d), Date: day(d), Tournament: "T " + d, Players: 2, Place: 1, Outcome: "finished", CultureCounts: true, Culture: 100 + by, OtherBest: 100, WinnerCulture: 100 + by, AllFinished: true}
 }
 
 func tieOn(d string) PlayedSeat {
@@ -159,7 +162,7 @@ func tieOn(d string) PlayedSeat {
 }
 
 func lostOn(d string, by float64) PlayedSeat {
-	return PlayedSeat{GameID: dayID(d), Date: day(d), Tournament: "T " + d, Players: 2, Place: 2, Outcome: "finished", Culture: 100, OtherBest: 100 + by, WinnerCulture: 100 + by, AllFinished: true}
+	return PlayedSeat{GameID: dayID(d), Date: day(d), Tournament: "T " + d, Players: 2, Place: 2, Outcome: "finished", CultureCounts: true, Culture: 100, OtherBest: 100 + by, WinnerCulture: 100 + by, AllFinished: true}
 }
 
 // dayID numbers a game by its day, so games sort as their days do.
@@ -247,5 +250,21 @@ func TestMyGameFiguresNameTheGameOfTheHighestAndLowestCulture(t *testing.T) {
 	got := figuresIn(t, MyGameFigures([]PlayedSeat{high, low}), 0)
 	if got.Highest == nil || got.Highest.GameID != high.GameID || got.LowestFinished == nil || got.LowestFinished.GameID != low.GameID {
 		t.Errorf("highest, lowest = %+v, %+v, want games %d and %d", got.Highest, got.LowestFinished, high.GameID, low.GameID)
+	}
+}
+
+func TestMyGameFiguresCountAGameOfPlacingsOnlyButNoCultureFromIt(t *testing.T) {
+	placed := func(d string, place int) PlayedSeat {
+		return PlayedSeat{GameID: dayID(d), Date: day(d), Tournament: "T " + d, Players: 2, Place: place, Outcome: "placing_only"}
+	}
+	got := figuresIn(t, MyGameFigures([]PlayedSeat{placed("2018-01-01", 1), placed("2018-01-02", 2)}), 0)
+	if got.Games != 2 || got.Won != 1 || got.Second != 1 {
+		t.Errorf("games, won, second = %d, %d, %d, want 2, 1, 1", got.Games, got.Won, got.Second)
+	}
+	if got.Highest != nil || got.LowestFinished != nil || got.AverageFinished != nil {
+		t.Errorf("highest, lowest, average = %v, %v, %v, want none", got.Highest, got.LowestFinished, got.AverageFinished)
+	}
+	if got.BiggestWin != nil || got.HeaviestLoss != nil {
+		t.Errorf("biggest win, heaviest loss = %v, %v, want none", got.BiggestWin, got.HeaviestLoss)
 	}
 }

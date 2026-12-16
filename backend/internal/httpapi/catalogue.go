@@ -239,7 +239,7 @@ func (s *server) GetCatalogueGames(ctx context.Context, req GetCatalogueGamesReq
 		for _, seat := range g.Seats {
 			gs := GameSeat{Name: seat.Name, Score: seat.Score}
 			if seat.Outcome != "" {
-				o := SeatOutcome(seat.Outcome)
+				o := GameOutcome(seat.Outcome)
 				gs.Outcome = &o
 			}
 			out.Seats = append(out.Seats, gs)
@@ -299,7 +299,7 @@ func bracketGroup(g store.BracketGroup) BracketGroup {
 			ds.Seed = new(seat.Seed)
 		}
 		if seat.Outcome != "" {
-			o := SeatOutcome(seat.Outcome)
+			o := GameOutcome(seat.Outcome)
 			ds.Outcome = &o
 		}
 		group.Seats[k] = ds

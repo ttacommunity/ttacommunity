@@ -28,7 +28,7 @@ func (f *fakeRatings) PlayedSeats(_ context.Context, run, player int64) ([]store
 
 func TestASignedInPlayerReadsTheirOwnFiguresInEveryFormat(t *testing.T) {
 	f := &fakeRatings{run: store.PublishedRun{ID: 5}, playedSeats: []store.PlayedSeat{
-		{GameID: 41, Date: newsAt, Tournament: "Survivors Cup 1", Players: 2, Place: 1, Outcome: "finished", Culture: 150, OtherBest: 120, AllFinished: true, Rated: true},
+		{GameID: 41, Date: newsAt, Tournament: "Survivors Cup 1", Players: 2, Place: 1, Outcome: "finished", Culture: 150, OtherBest: 120, AllFinished: true, CultureCounts: true, Rated: true},
 		{GameID: 42, Date: newsAt, Tournament: "Slow Burn 4", Players: 3, Place: 3, Outcome: "resigned", Culture: 0},
 	}}
 	signIns := newFakeSignIns()

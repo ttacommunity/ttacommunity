@@ -208,7 +208,7 @@ func (s *server) GetAdminGame(ctx context.Context, req GetAdminGameRequestObject
 	for i, st := range g.Seats {
 		out.Seats[i] = ChangeableSeat{Player: st.Player, Place: st.Place, Score: st.Score}
 		if st.Outcome != "" {
-			o := SeatOutcome(st.Outcome)
+			o := GameOutcome(st.Outcome)
 			out.Seats[i].Outcome = &o
 		}
 	}

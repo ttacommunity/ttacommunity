@@ -44,6 +44,11 @@ describe('game changes', () => {
     ]);
   });
 
+  it('starts a seat whose game recorded only placings as finished, its culture left to fill in', () => {
+    const placings: ChangeableGame = { ...original, seats: [{ player: 'Player One', place: 1, outcome: 'placing_only', score: 0 }] };
+    expect(entryFrom(placings).seats).toEqual([{ player: 'Player One', place: '1', outcome: 'finished', culture: '' }]);
+  });
+
   it('adds seats up to four, each at the next place, and takes them away down to two', () => {
     const four = withSeat(withSeat(emptyEntry()));
     expect(four.seats.map((s) => s.place)).toEqual(['1', '2', '3', '4']);

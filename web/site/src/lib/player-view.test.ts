@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Player, PlayerHistory, Rival } from '@ttac/shared/ratings';
 import { ROWS_SHOWN } from './show-all';
 import {
+  averageCulture,
   chartData,
   chartTicks,
   labelGap,
@@ -157,6 +158,16 @@ const player = (games: number, last: string | null, newest: string | null): Play
   ratings: [
     { model: 'glicko2_daneo_softer', format: 2, rank: 5, rating: 1700, rd: 60, c_rating: 1520, opponents: 20, win_rate: 50 },
   ],
+});
+
+describe('averageCulture', () => {
+  it.each([
+    [182.25, '182.3'],
+    [0, '0.0'],
+    [null, '—'],
+  ])('writes an average culture of %s as %s, a dash where no game recorded culture', (avg, want) => {
+    expect(averageCulture(avg)).toBe(want);
+  });
 });
 
 describe('unrankedReason', () => {

@@ -26,7 +26,7 @@ type PlayerSeatOverview struct {
 	TotalWins     int
 	TotalDraws    int
 	WinRate       float64
-	AvgCulture    float64
+	AvgCulture    *float64
 	StrongestSeat *PlayerSeatDelta
 	WeakestSeat   *PlayerSeatDelta
 }
@@ -46,7 +46,7 @@ type PlayerSeatGroup struct {
 	TotalWins   int
 	TotalDraws  int
 	WinRate     float64
-	AvgCulture  float64
+	AvgCulture  *float64
 	Seats       []PlayerSeatRow
 }
 
@@ -58,7 +58,7 @@ type PlayerSeatRow struct {
 	Draws        int
 	WinRate      float64
 	DeltaWinRate float64
-	AvgCulture   float64
+	AvgCulture   *float64
 	Places       []SeatPlaceRate
 }
 
@@ -76,7 +76,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 
 	// The games rated are counted by the run as it is made; every played game is counted here, from the player's seats.
 	query := `
-		SELECT player_count, seat, games, wins, draws, avg_culture, p1, p2, p3, p4
+		SELECT player_count, seat, games, culture_games, wins, draws, avg_culture, p1, p2, p3, p4
 		FROM player_seat_stats WHERE run_id = $1 AND player_id = $2
 		ORDER BY player_count, seat`
 	args := []any{run, who.ID}
@@ -84,7 +84,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 		query = `
 		WITH mine AS (
 			SELECT (SELECT count(*) FROM seats o WHERE o.game_id = s.game_id) AS player_count,
-				s.game_id, s.starting_position, s.seat, s.place, s.culture
+				s.game_id, s.starting_position, s.seat, s.place, s.culture, s.outcome
 			FROM seats s JOIN games g ON g.game_id = s.game_id AND g.state = 'played'
 			WHERE s.player_id = $1
 				AND ($2 OR NOT EXISTS (SELECT 1 FROM pairwise_matches p WHERE p.run_id = $3 AND p.match_id = g.game_id))),
@@ -94,6 +94,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 				coalesce(m.starting_position + 1, m.seat) AS seat,
 				m.place,
 				m.culture,
+				culture_counts(m.outcome, (SELECT count(*) FROM seats o WHERE o.game_id = m.game_id AND o.outcome = 'finished')) AS counts,
 				(SELECT count(*) FROM seats o WHERE o.game_id = m.game_id AND o.place = 1) AS p1_count
 			FROM mine m
 		)
@@ -101,9 +102,10 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 			player_count,
 			seat,
 			count(*) AS games,
+			count(*) FILTER (WHERE counts) AS culture_games,
 			count(*) FILTER (WHERE place = 1 AND p1_count = 1) AS wins,
 			count(*) FILTER (WHERE place = 1 AND p1_count > 1) AS draws,
-			round(avg(culture)::numeric, 1) AS avg_culture,
+			coalesce(round(avg(culture) FILTER (WHERE counts)::numeric, 1), 0) AS avg_culture,
 			count(*) FILTER (WHERE place = 1) AS p1,
 			count(*) FILTER (WHERE place = 2) AS p2,
 			count(*) FILTER (WHERE place = 3) AS p3,
@@ -121,7 +123,7 @@ func (r *RatingsReader) PlayerSeats(ctx context.Context, run int64, asked string
 
 	rawList, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seatCount, error) {
 		var rr seatCount
-		err := row.Scan(&rr.playerCount, &rr.seat, &rr.games, &rr.wins, &rr.draws, &rr.avgCulture, &rr.p1, &rr.p2, &rr.p3, &rr.p4)
+		err := row.Scan(&rr.playerCount, &rr.seat, &rr.games, &rr.cultureGames, &rr.wins, &rr.draws, &rr.avgCulture, &rr.p1, &rr.p2, &rr.p3, &rr.p4)
 		return rr, err
 	})
 	if err != nil {
@@ -136,6 +138,7 @@ type seatCount struct {
 	playerCount    int
 	seat           int
 	games          int
+	cultureGames   int
 	wins           int
 	draws          int
 	avgCulture     float64
@@ -143,7 +146,7 @@ type seatCount struct {
 }
 
 // seatStats works out name's seat statistics from their counts by seat: each group of 2, 3 and 4 players with every
-// seat, rates and culture weighted by games, each seat's win rate against its group's, and the strongest and weakest.
+// seat, rates weighted by games and culture by the games that recorded it (none where no game did), each seat's win rate against its group's, and the strongest and weakest.
 func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeatStats {
 	stats := PlayerSeatStats{
 		Name:    name,
@@ -154,6 +157,7 @@ func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeat
 
 	var totalOverallGames, totalOverallWins, totalOverallDraws int
 	var weightedOverallCultureSum float64
+	var overallCultureGames int
 
 	var allSeatDeltas []PlayerSeatDelta
 
@@ -164,18 +168,19 @@ func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeat
 		}
 
 		var groupCultureSum float64
+		var groupCultureGames int
 		for _, rr := range rawList {
 			if rr.playerCount == pc {
 				group.TotalGames += rr.games
 				group.TotalWins += rr.wins
 				group.TotalDraws += rr.draws
-				groupCultureSum += rr.avgCulture * float64(rr.games)
+				groupCultureSum += rr.avgCulture * float64(rr.cultureGames)
+				groupCultureGames += rr.cultureGames
 			}
 		}
 
 		if group.TotalGames > 0 {
 			group.WinRate = round.To(float64(group.TotalWins)/float64(group.TotalGames)*100, 2)
-			group.AvgCulture = round.Tenth(groupCultureSum / float64(group.TotalGames))
 		}
 
 		for s := 1; s <= pc; s++ {
@@ -198,7 +203,7 @@ func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeat
 				row.Draws = match.draws
 				row.WinRate = round.To(float64(match.wins)/float64(match.games)*100, 2)
 				row.DeltaWinRate = round.To(row.WinRate-group.WinRate, 2)
-				row.AvgCulture = round.Tenth(match.avgCulture)
+				row.AvgCulture = averageCulture(match.avgCulture*float64(match.cultureGames), match.cultureGames)
 
 				counts := []int{match.p1, match.p2, match.p3, match.p4}
 				for p := 1; p <= pc; p++ {
@@ -227,16 +232,18 @@ func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeat
 		totalOverallWins += group.TotalWins
 		totalOverallDraws += group.TotalDraws
 		weightedOverallCultureSum += groupCultureSum
+		overallCultureGames += groupCultureGames
+		group.AvgCulture = averageCulture(groupCultureSum, groupCultureGames)
 
 		stats.Groups = append(stats.Groups, group)
 	}
 
 	stats.Overall.TotalGames = totalOverallGames
+	stats.Overall.AvgCulture = averageCulture(weightedOverallCultureSum, overallCultureGames)
 	stats.Overall.TotalWins = totalOverallWins
 	stats.Overall.TotalDraws = totalOverallDraws
 	if totalOverallGames > 0 {
 		stats.Overall.WinRate = round.To(float64(totalOverallWins)/float64(totalOverallGames)*100, 2)
-		stats.Overall.AvgCulture = round.Tenth(weightedOverallCultureSum / float64(totalOverallGames))
 	}
 
 	if len(allSeatDeltas) > 0 {
@@ -256,4 +263,12 @@ func seatStats(name string, rated, unrated bool, rawList []seatCount) PlayerSeat
 	}
 
 	return stats
+}
+
+// averageCulture is sum over games to a tenth, or nil when no game recorded culture.
+func averageCulture(sum float64, games int) *float64 {
+	if games == 0 {
+		return nil
+	}
+	return new(round.Tenth(sum / float64(games)))
 }

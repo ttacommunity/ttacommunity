@@ -103,6 +103,7 @@ describe('outcomeNote', () => {
   it.each([
     ['resigned', 'resigned'],
     ['timed_out', 'timed out'],
+    ['placing_only', 'placing only'],
     ['finished', ''],
     [null, ''],
   ])('notes an outcome of %s as "%s", marking only a seat that did not finish', (outcome, want) => {

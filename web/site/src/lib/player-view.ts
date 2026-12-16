@@ -685,3 +685,8 @@ export function hasProfileOptions(view: PlayerView, chart: ChartOptionsState): b
   return pageActive || chartActive;
 }
 
+
+/** averageCulture writes an average culture to a tenth, or a dash where no game recorded culture (placings only). */
+export function averageCulture(avg: number | null): string {
+  return avg === null ? '—' : avg.toFixed(1);
+}

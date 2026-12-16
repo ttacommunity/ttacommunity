@@ -64,6 +64,8 @@ func TestPlayedSeatsCarryWhatTheOtherSeatsDid(t *testing.T) {
 	addGame(t, pool, 0, "2026-03-02", b.n("tied"), Seat{ann, 7}, Seat{bob, 7})
 	addGame(t, pool, 0, "2026-03-03", b.n("bob resigned"), Seat{ann, 4}, Seat{bob, 0})
 	addGame(t, pool, 0, "2026-03-04", b.n("ann timed out"), Seat{ann, 0}, Seat{bob, 9})
+	placings := addGame(t, pool, 0, "2026-03-05", b.n("placings only"), Seat{ann, 0}, Seat{bob, 0})
+	exec(t, pool, "recording only the placings", "UPDATE seats SET outcome = 'placing_only', place = seat WHERE game_id = $1", placings)
 	exec(t, pool, "recording how the games ended", `UPDATE seats s SET outcome = x.outcome FROM games g, players p, (VALUES ($1, $2, 'resigned'), ($3, $4, 'timed_out')) x(game, player, outcome)
 		WHERE g.game_id = s.game_id AND p.player_id = s.player_id AND g.name = x.game AND p.name = x.player`,
 		b.n("bob resigned"), bob, b.n("ann timed out"), ann)
@@ -71,6 +73,8 @@ func TestPlayedSeatsCarryWhatTheOtherSeatsDid(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = $1", ann).Scan(&id); err != nil {
 		t.Fatalf("finding ann: %v", err)
 	}
+	exec(t, pool, "recording the other seats as finished", `UPDATE seats SET outcome = 'finished'
+		WHERE outcome IS NULL AND game_id IN (SELECT game_id FROM seats WHERE player_id = $1)`, id)
 
 	seats, err := NewRatingsReader(asReader(t, pool)).PlayedSeats(ctx, run, id)
 	if err != nil {
@@ -84,10 +88,11 @@ func TestPlayedSeatsCarryWhatTheOtherSeatsDid(t *testing.T) {
 		game string
 		want PlayedSeat
 	}{
-		{"rated, won", PlayedSeat{Rated: true, Players: 3, Place: 1, Culture: 10, OtherBest: 8, WinnerCulture: 10, AllFinished: true}},
-		{"tied", PlayedSeat{Players: 2, Place: 1, Tied: true, Culture: 7, OtherBest: 7, WinnerCulture: 7, AllFinished: true}},
-		{"bob resigned", PlayedSeat{Players: 2, Place: 1, Culture: 4, OtherBest: 0, WinnerCulture: 4, OpponentResigned: true}},
+		{"rated, won", PlayedSeat{Rated: true, Players: 3, Place: 1, Outcome: "finished", Culture: 10, OtherBest: 8, WinnerCulture: 10, AllFinished: true, CultureCounts: true}},
+		{"tied", PlayedSeat{Players: 2, Place: 1, Tied: true, Outcome: "finished", Culture: 7, OtherBest: 7, WinnerCulture: 7, AllFinished: true, CultureCounts: true}},
+		{"bob resigned", PlayedSeat{Players: 2, Place: 1, Outcome: "finished", Culture: 4, OtherBest: 0, WinnerCulture: 4, OpponentResigned: true}},
 		{"ann timed out", PlayedSeat{Players: 2, Place: 2, Outcome: "timed_out", OtherBest: 9, WinnerCulture: 9}},
+		{"placings only", PlayedSeat{Players: 2, Place: 1, Outcome: "placing_only"}},
 	} {
 		t.Run(tt.game, func(t *testing.T) {
 			s, ok := got[tt.game]
@@ -131,5 +136,25 @@ func TestTheGamesFiguresNameAreGivenTheirPlace(t *testing.T) {
 	}
 	if p := figures[0].BiggestWin.Place; p != nil {
 		t.Errorf("place of a game in no tournament = %+v, want none", p)
+	}
+}
+
+func TestASeatOfPlacingsOnlyHoldsNoCulture(t *testing.T) {
+	pool, b := catalogue(t)
+	game := addGame(t, pool, 0, "2026-03-01", b.n("placings only"), Seat{b.n("ann"), 0}, Seat{b.n("bob"), 0})
+	for _, tt := range []struct {
+		name    string
+		culture float64
+		held    bool
+	}{
+		{"culture 0", 0, true},
+		{"some culture", 2, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := pool.Exec(context.Background(), "UPDATE seats SET outcome = 'placing_only', culture = $2 WHERE game_id = $1", game, tt.culture)
+			if held := err == nil; held != tt.held {
+				t.Errorf("a placing_only seat with culture %v: err = %v, want held %v", tt.culture, err, tt.held)
+			}
+		})
 	}
 }

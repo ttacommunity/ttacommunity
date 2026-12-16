@@ -551,16 +551,16 @@ func TestPlayerSeats(t *testing.T) {
 			Rated:   true,
 			Unrated: false,
 			Overall: store.PlayerSeatOverview{
-				TotalGames: 10, TotalWins: 5, WinRate: 50.0, AvgCulture: 180.5,
+				TotalGames: 10, TotalWins: 5, WinRate: 50.0, AvgCulture: new(180.5),
 				StrongestSeat: &store.PlayerSeatDelta{PlayerCount: 2, Seat: 1, WinRate: 60.0, DeltaWinRate: 10.0},
 				WeakestSeat:   &store.PlayerSeatDelta{PlayerCount: 2, Seat: 2, WinRate: 40.0, DeltaWinRate: -10.0},
 			},
 			Groups: []store.PlayerSeatGroup{
 				{
-					PlayerCount: 2, TotalGames: 10, TotalWins: 5, WinRate: 50.0, AvgCulture: 180.5,
+					PlayerCount: 2, TotalGames: 10, TotalWins: 5, WinRate: 50.0, AvgCulture: new(180.5),
 					Seats: []store.PlayerSeatRow{
 						{
-							Seat: 1, Games: 5, Wins: 3, WinRate: 60.0, DeltaWinRate: 10.0, AvgCulture: 185.0,
+							Seat: 1, Games: 5, Wins: 3, WinRate: 60.0, DeltaWinRate: 10.0, AvgCulture: new(185.0),
 							Places: []store.SeatPlaceRate{{Place: 1, Count: 3, Rate: 60.0}, {Place: 2, Count: 2, Rate: 40.0}},
 						},
 					},
