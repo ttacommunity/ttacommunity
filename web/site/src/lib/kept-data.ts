@@ -123,13 +123,12 @@ function memberGroup(m: NonNullable<MyData['member']>, when: (instant: string) =
     fact('tta_name', 'TTA username', m.name),
     fact('cge_user', 'CGE user number', m.cge_user === null ? 'Not known' : String(m.cge_user)),
     fact('player', 'Name on the ratings pages', m.player === '' ? 'None yet: no rated games' : m.player),
-    ...(m.email_cleared ? [] : email),
     fact('ban', 'Ban', !m.banned ? 'None' : `Since ${m.banned_at === null ? 'an unknown date' : when(m.banned_at)}${m.ban_reason === '' ? '' : `: ${m.ban_reason}`}`),
     fact('created', 'Record made', when(m.created_at)),
   ];
   const cleared = [
     ...(m.discord_name === '' ? [] : [fact('discord_name', 'Discord name', m.discord_name)]),
-    ...(m.email_cleared ? email : []),
+    ...email,
     ...(m.country === null ? [] : [fact('country', 'Country', countryName(m.country))]),
     fact('zone', 'Time zone', m.zone),
   ];
