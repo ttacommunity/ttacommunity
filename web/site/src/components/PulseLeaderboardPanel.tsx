@@ -225,12 +225,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
             {showPairs
               ? visiblePairs.map((p, idx) => {
                   const firstProv = p.provisional && idx > 0 && !visiblePairs[idx - 1].provisional;
-                  const ratingClass =
-                    p.inactivity_tier >= 3
-                      ? 'pulse-rating-primary pulse-rating-penalized-high'
-                      : p.inactivity_tier > 0
-                        ? 'pulse-rating-primary pulse-rating-penalized'
-                        : 'pulse-rating-primary';
+                  const ratingClass = 'pulse-rating-primary';
                   return (
                     <tr
                       key={`${p.player_a}-${p.player_b}`}
@@ -286,12 +281,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 })
               : visibleEntries.map((r, idx) => {
                   const firstProv = r.provisional && idx > 0 && !visibleEntries[idx - 1].provisional;
-                  const ratingClass =
-                    r.inactivity_tier >= 3
-                      ? 'pulse-rating-primary pulse-rating-penalized-high'
-                      : r.inactivity_tier > 0
-                        ? 'pulse-rating-primary pulse-rating-penalized'
-                        : 'pulse-rating-primary';
+                  const ratingClass = 'pulse-rating-primary';
                   return (
                     <tr
                       key={r.player}

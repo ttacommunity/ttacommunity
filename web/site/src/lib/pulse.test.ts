@@ -17,10 +17,12 @@ import {
   slotCountdown,
   summarizePulseOptions,
   type PulseMatch,
+  type PulseMatchPlayer,
   type PulsePreferenceMode,
   type PulseSlotSummary,
   matchesAreStale,
   pactSuspects,
+  seatPlace,
   slotClock,
 } from './pulse';
 import type { PulseState } from './pulse';
@@ -162,6 +164,17 @@ describe('pulse match results and spoiler-free mode', () => {
     { name: 'everyone for a login not seated', me: 'Outsider', want: ['Alpha', 'Beta', 'Gamma', 'Delta'] },
   ])('pactSuspects lists $name', ({ me, want }) => {
     expect(pactSuspects(base2v2, me)).toEqual(want);
+  });
+
+  it.each([
+    { name: 'a finished free-for-all seat', mode: '3p', state: 'finished', hidden: false, standing: 2, want: 2 },
+    { name: 'a seat while results are hidden', mode: '3p', state: 'finished', hidden: true, standing: 2, want: null },
+    { name: 'a game still running', mode: '4p', state: 'running', hidden: false, standing: null, want: null },
+    { name: 'a 2v2 seat, whose result is its team', mode: '2v2', state: 'finished', hidden: false, standing: 1, want: null },
+  ])('seatPlace gives $name: $want', ({ mode, state, hidden, standing, want }) => {
+    const match = { ...base2v2, mode, state } as PulseMatch;
+    const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing, score: 150 };
+    expect(seatPlace(match, seat, hidden)).toBe(want);
   });
 
   it('detects match participants case-insensitively', () => {

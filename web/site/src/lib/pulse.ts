@@ -577,6 +577,12 @@ export function formatRatingDelta(delta: number | null | undefined): string | nu
 
 export type SeatTone = 'win' | 'loss' | 'draw' | 'neutral';
 
+/** seatPlace returns the place a seat finished in a free-for-all game, or null while hidden, unfinished or in 2v2. */
+export function seatPlace(match: PulseMatch, player: PulseMatchPlayer, spoilerFree: boolean): number | null {
+  if (spoilerFree || match.state !== 'finished' || match.mode === '2v2') return null;
+  return player.standing ?? null;
+}
+
 /** seatOutcomeTone returns the visual win/loss/draw tone for one seat, always neutral when spoilerFree or unfinished. */
 export function seatOutcomeTone(match: PulseMatch, player: PulseMatchPlayer, spoilerFree: boolean): SeatTone {
   if (spoilerFree || match.state !== 'finished') return 'neutral';

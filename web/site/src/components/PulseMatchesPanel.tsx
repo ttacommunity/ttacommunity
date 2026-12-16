@@ -1,4 +1,5 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import Place from './Place';
 import { SpoilerButton } from './Spoilers';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import { statusClass } from '@ttac/shared/status';
@@ -16,6 +17,7 @@ import {
   formatSeatScore,
   isMatchParticipant,
   seatOutcomeTone,
+  seatPlace,
   type PulseMatch,
   type PulseMatchMode,
 } from '../lib/pulse';
@@ -143,7 +145,13 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                             : 'pulse-mode-detail';
                       return (
                         <span key={p.seat} className={`pulse-seat-chip pulse-seat-${tone}${isProvDelta ? ' pulse-seat-provisional' : ''}`}>
-                          {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
+                          {m.mode === '2v2' && p.team != null ? (
+                            `T${p.team} · `
+                          ) : seatPlace(m, p, spoilerFree) !== null ? (
+                            <Place n={seatPlace(m, p, spoilerFree) ?? 0} />
+                          ) : (
+                            `#${p.seat} `
+                          )}
                           <PlayerLink name={p.player} />
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}

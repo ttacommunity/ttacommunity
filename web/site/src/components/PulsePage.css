@@ -182,13 +182,6 @@
   font-family: var(--font-stats);
 }
 
-.pulse-rating-penalized {
-  color: var(--text-accent);
-}
-
-.pulse-rating-penalized-high {
-  color: var(--loss);
-}
 
 .pulse-range-band {
   gap: 0.35rem;
@@ -261,8 +254,8 @@
 }
 
 .pulse-onboarding-step.is-done .pulse-step-badge {
-  color: var(--win);
-  border-color: var(--win);
+  color: var(--status-good);
+  border-color: var(--status-good);
 }
 
 .pulse-step-body {
@@ -371,7 +364,7 @@
 .pulse-seat-draw {
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
-  border-left: 3px solid var(--text-accent);
+  border-left: 3px solid var(--draw);
 }
 
 .pulse-seat-win.pulse-seat-provisional {
