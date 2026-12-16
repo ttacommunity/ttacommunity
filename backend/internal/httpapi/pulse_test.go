@@ -400,7 +400,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 
 func TestGetPulseMatches(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
-	code := "KALOBE"
+	code, age := "KALOBE", "III"
 	score1, score2 := 180, 160
 	r := &fakeRatings{
 		pulseMatches: []store.PulseMatchRow{
@@ -410,7 +410,8 @@ func TestGetPulseMatches(t *testing.T) {
 				Mode:       "1v1",
 				GameCode:   &code,
 				GameName:   "Pulse 1v1 - NO PACTS",
-				State:      "finished",
+				State:      "running",
+				Age:        &age,
 				CreatedAt:  now,
 				Players: []store.PulseMatchPlayerRow{
 					{Seat: 1, PlayerName: "PulseAlpha", Score: &score1},
@@ -432,6 +433,7 @@ func TestGetPulseMatches(t *testing.T) {
 	if len(got.Matches) != 1 || got.Matches[0].MatchId != 11 || len(got.Matches[0].Players) != 2 {
 		t.Errorf("got = %+v, want 1 match with 2 players", got)
 	}
+	wantJSON(t, rec.Body.Bytes(), "matches.0.age", `"III"`)
 }
 
 func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {

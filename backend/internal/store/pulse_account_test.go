@@ -263,3 +263,24 @@ func TestAPulseBoardIsRatedAgainOnlyWhenSomethingChanged(t *testing.T) {
 		t.Errorf("rated %d times after an hour passed, want a third: the inactivity penalty moves with time", got)
 	}
 }
+
+func TestPulseMatchesSayWhichAgeARunningGameIsIn(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug, ids[0])
+	exec(t, pool, "a running match in Age II", `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, started_at, age)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'running', now(), 'II' FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+		INSERT INTO pulse_match_players (match_id, seat, player_id) SELECT match_id, seat, player FROM m, (VALUES (1, $3::bigint), (2, $4::bigint)) AS s(seat, player)`,
+		"r-"+slug, slot, ids[0], ids[1])
+
+	matches, err := NewRatingsReader(asReader(t, pool)).PulseMatches(context.Background(), slug, "", 10, signInAt)
+	if err != nil {
+		t.Fatalf("PulseMatches: %v", err)
+	}
+	if len(matches) != 1 || matches[0].Age == nil || *matches[0].Age != "II" {
+		t.Errorf("matches = %+v, want the one running match in Age II", matches)
+	}
+}

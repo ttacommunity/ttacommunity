@@ -17,6 +17,7 @@ import {
   formatCountdown,
   leaveMyPulseQueue,
   matchesAreStale,
+  myFailedMatch,
   slotClock,
   normalizePartners,
   pulseJoinBlockReason,
@@ -228,6 +229,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
   const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
   const currentMatch = useMemo(() => findMyCurrentMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
+  const failedMatch = useMemo(() => myFailedMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
   const onboarding = useMemo(
@@ -322,6 +324,11 @@ export default function PulsePage({ apiUrl }: Props) {
                   <span aria-hidden="true">🎯</span>{' '}
                   {onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
                 </h3>
+                {failedMatch !== null && currentMatch === null && (
+                  <Note title="Your last game did not start">
+                    CGE could not start your {failedMatch.mode} game, so it does not count for anyone. You can join the next slot.
+                  </Note>
+                )}
                 {countdown?.phase === 'ready_check' && isQueued && (
                 <div className="pulse-ready-bar">
                   <span>

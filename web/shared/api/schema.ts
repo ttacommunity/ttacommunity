@@ -9723,6 +9723,11 @@ export interface components {
             game_name: string;
             /** @enum {string} */
             state: "prepared" | "running" | "finished" | "cancelled" | "failed";
+            /**
+             * @description The Age CGE last reported the game in; empty before its first report.
+             * @enum {string|null}
+             */
+            age?: "A" | "I" | "II" | "III" | "IV" | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -17509,6 +17514,7 @@ export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepReq
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
 export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
+export const pulseMatchAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["age"]> = ["A", "I", "II", "III", "IV"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];

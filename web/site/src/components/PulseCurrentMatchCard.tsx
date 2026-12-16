@@ -3,6 +3,7 @@ import PulsePactReport from './PulsePactReport';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import {
+  gameAge,
   type PulseMatch,
   type PulseMatchPlayer,
 } from '../lib/pulse';
@@ -34,6 +35,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
       aside={
         <div className="pulse-board-aside">
           <span className="pill">{match.state === 'prepared' ? 'Launching' : 'In progress'}</span>
+          {gameAge(match) !== null && <span className="tag">{gameAge(match)}</span>}
           {match.game_code && <CopyCode code={match.game_code} />}
         </div>
       }

@@ -1315,6 +1315,33 @@ func (e PulseLeaderboardMode) Valid() bool {
 	}
 }
 
+// Defines values for PulseMatchAge.
+const (
+	PulseMatchAgeA   PulseMatchAge = "A"
+	PulseMatchAgeI   PulseMatchAge = "I"
+	PulseMatchAgeII  PulseMatchAge = "II"
+	PulseMatchAgeIII PulseMatchAge = "III"
+	PulseMatchAgeIV  PulseMatchAge = "IV"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchAge enum.
+func (e PulseMatchAge) Valid() bool {
+	switch e {
+	case PulseMatchAgeA:
+		return true
+	case PulseMatchAgeI:
+		return true
+	case PulseMatchAgeII:
+		return true
+	case PulseMatchAgeIII:
+		return true
+	case PulseMatchAgeIV:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseMatchState.
 const (
 	PulseMatchStateCancelled PulseMatchState = "cancelled"
@@ -6609,6 +6636,8 @@ type PulseLeaderboardMode string
 
 // PulseMatch defines model for PulseMatch.
 type PulseMatch struct {
+	// Age The Age CGE last reported the game in; empty before its first report.
+	Age                 *PulseMatchAge         `json:"age,omitempty"`
 	CreatedAt           time.Time              `json:"created_at"`
 	FinishedAt          *time.Time             `json:"finished_at,omitempty"`
 	GameCode            *string                `json:"game_code,omitempty"`
@@ -6627,6 +6656,9 @@ type PulseMatch struct {
 	Team2Score          *int                   `json:"team2_score,omitempty"`
 	TeamOutcome         *PulseMatchTeamOutcome `json:"team_outcome,omitempty"`
 }
+
+// PulseMatchAge The Age CGE last reported the game in; empty before its first report.
+type PulseMatchAge string
 
 // PulseMatchState defines model for PulseMatch.State.
 type PulseMatchState string

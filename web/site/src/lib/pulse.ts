@@ -512,6 +512,17 @@ export function pactSuspects(match: PulseMatch, cgeLogin: string): string[] {
   return match.players.filter((p) => p.player.toLowerCase() !== me).map((p) => p.player);
 }
 
+/** gameAge names the Age a running game is in, such as "Age II", or null before CGE reports one and once it ends. */
+export function gameAge(match: PulseMatch): string | null {
+  return match.state === 'running' && match.age ? `Age ${match.age}` : null;
+}
+
+/** myFailedMatch returns cgeLogin's newest match when CGE could not start it, or null; matches come newest first. */
+export function myFailedMatch(matches: readonly PulseMatch[], cgeLogin: string | null | undefined): PulseMatch | null {
+  const newest = matches.find((m) => isMatchParticipant(m, cgeLogin));
+  return newest?.state === 'failed' ? newest : null;
+}
+
 /** findMyCurrentMatch returns the player's newest prepared or running Pulse match, or null when idle. */
 export function findMyCurrentMatch(
   matches: readonly PulseMatch[],

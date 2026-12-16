@@ -11,6 +11,7 @@ import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { browserStorage } from '@ttac/shared/storage';
 import {
+  gameAge,
   fetchPulseMatches,
   formatMatchResult,
   formatRatingDelta,
@@ -121,6 +122,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                 <div className="pulse-match-row">
                   <div className="pulse-match-head">
                     <span className="pill">{m.mode}</span>
+                    {gameAge(m) !== null && <span className="tag">{gameAge(m)}</span>}
                     <strong>{formatMatchResult(m, spoilerFree)}</strong>
                     <CopyCode code={m.game_code ?? null} what="game code" />
                     <span className="pulse-mode-detail">

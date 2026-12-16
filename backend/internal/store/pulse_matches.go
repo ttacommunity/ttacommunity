@@ -56,6 +56,7 @@ type PulseMatchRow struct {
 	RulingForfeitPlayer *string
 	RulingNote          string
 	RuledAt             *time.Time
+	Age                 *string // the Age CGE last reported the game in: A, I, II, III or IV
 	Players             []PulseMatchPlayerRow
 }
 
@@ -82,7 +83,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
-		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at
+		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at, m.age
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
@@ -104,7 +105,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 		if err := rows.Scan(
 			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State,
 			&m.CreatedAt, &m.StartedAt, &m.FinishedAt,
-			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &m.RulingNote, &m.RuledAt,
+			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &m.RulingNote, &m.RuledAt, &m.Age,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match: %w", err)
 		}

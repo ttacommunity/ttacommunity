@@ -22,6 +22,8 @@ import {
   type PulseSlotSummary,
   matchesAreStale,
   pactSuspects,
+  gameAge,
+  myFailedMatch,
   seatPlace,
   slotClock,
 } from './pulse';
@@ -175,6 +177,24 @@ describe('pulse match results and spoiler-free mode', () => {
     const match = { ...base2v2, mode, state } as PulseMatch;
     const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing, score: 150 };
     expect(seatPlace(match, seat, hidden)).toBe(want);
+  });
+
+  it.each([
+    { name: 'a running game in its Age', state: 'running', age: 'II', want: 'Age II' },
+    { name: 'a running game before CGE reports an Age', state: 'running', age: null, want: null },
+    { name: 'a finished game, whose Age no longer matters', state: 'finished', age: 'IV', want: null },
+  ])('gameAge gives $name: $want', ({ state, age, want }) => {
+    expect(gameAge({ ...base2v2, state, age } as PulseMatch)).toBe(want);
+  });
+
+  it.each([
+    { name: 'my newest game failed to start', states: ['failed', 'finished'], want: 1 },
+    { name: 'an older game of mine failed, a newer one did not', states: ['finished', 'failed'], want: null },
+    { name: 'no game of mine', states: [], want: null },
+  ])('myFailedMatch: $name', ({ states, want }) => {
+    const mine = states.map((state, i) => ({ ...base2v2, match_id: i + 1, state }) as PulseMatch);
+    const others = { ...base2v2, match_id: 99, state: 'failed', players: [] } as PulseMatch;
+    expect(myFailedMatch([others, ...mine], 'alpha')?.match_id ?? null).toBe(want);
   });
 
   it('detects match participants case-insensitively', () => {

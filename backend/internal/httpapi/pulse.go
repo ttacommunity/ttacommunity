@@ -541,6 +541,7 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 			RulingForfeitPlayer: m.RulingForfeitPlayer,
 			RulingNote:          m.RulingNote,
 			RuledAt:             m.RuledAt,
+			Age:                 (*PulseMatchAge)(m.Age),
 			Players:             players,
 		}
 	}
