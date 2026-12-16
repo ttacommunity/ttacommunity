@@ -75,6 +75,12 @@ export function ratingIn(player: Player, model: Model, format: Format): PlayerRa
   return player.ratings.find((r) => r.model === model && r.format === format);
 }
 
+/** unrankedReason says why a rating has no rank ("fewer than 30 opponents"), or null when it has one. */
+export function unrankedReason(rating: PlayerRating): string | null {
+  if (rating.rank !== null) return null;
+  return rating.opponents < 30 ? 'fewer than 30 opponents' : 'inactive in the last 12 months';
+}
+
 /** FormatCard is one of upstream's GlickoD cards on a player's page: a format, how it is labelled, and the rating if any. */
 export interface FormatCard {
   format: Format;

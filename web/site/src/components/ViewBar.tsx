@@ -31,8 +31,8 @@ interface FormatProps {
   /** Each format as a link, or else a button calling onChange. */
   link?: (format: Format) => Link;
   onChange?: (format: Format) => void;
-  /** What choosing a format shows, for its tooltip: "View <what> for 3-Player". */
-  what: string;
+  /** What choosing a format shows, for its tooltip: "View <what> for 3-Player"; none gives no tooltip. */
+  what?: string;
 }
 
 /** FormatPick is a ViewBar's "Format:" choice of all formats or one player count. */
@@ -42,7 +42,7 @@ export function FormatPick({ value, link, onChange, what }: FormatProps) {
       label="Format"
       prefix={<span className="view-bar-label">Format:</span>}
       fill
-      options={FORMATS.map((f) => ({ value: f, label: formatName(f), tooltip: `View ${what} for ${formatName(f)}` }))}
+      options={FORMATS.map((f) => ({ value: f, label: formatName(f), tooltip: what === undefined ? undefined : `View ${what} for ${formatName(f)}` }))}
       value={value}
       link={link}
       onChange={onChange}

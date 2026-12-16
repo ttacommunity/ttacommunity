@@ -139,7 +139,7 @@ export function backLabel(changed: boolean, saved: boolean): string {
 export type SignInNotice = SaveOutcome;
 
 /** ACCOUNT_TABS are the signed-in account page's tabs, in order. */
-export const ACCOUNT_TABS = ['notifications', 'sign-in', 'data'] as const;
+export const ACCOUNT_TABS = ['notifications', 'stats', 'sign-in', 'data'] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
 /** accountTab is the tab the account page opens on: the one the hash names, else sign-in and details after a sign-in or a way in added or refused, else the notifications. */

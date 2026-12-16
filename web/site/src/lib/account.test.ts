@@ -52,6 +52,7 @@ describe('accountTab', () => {
   it.each([
     ['nothing named: the notifications', '', '', 'notifications'],
     ['a tab named in the hash', '#data', '', 'data'],
+    ['the stats named in the hash', '#stats', '', 'stats'],
     ['the hash wins over a sign-in result', '#notifications', '?signin=added', 'notifications'],
     ['an unknown hash: the notifications', '#pairings', '', 'notifications'],
     ['a first sign-in: details to fill in', '', '?signin=first', 'sign-in'],

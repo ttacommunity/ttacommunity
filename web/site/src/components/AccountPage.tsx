@@ -1,4 +1,4 @@
-/** The account page: how to sign in, with Discord, an emailed link, Microsoft or Google; once signed in, three tabs: notifications, the news for the player; the ways in, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
+/** The account page: how to sign in, with Discord, an emailed link, Microsoft or Google; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
 import { useEffect, useState, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab, shownTab } from '@ttac/shared/tabs';
@@ -12,6 +12,7 @@ import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBe
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
+import AccountStats from './AccountStats';
 import KeptData from './KeptData';
 import PlayerSearch from './PlayerSearch';
 import usePlayerSearch from './usePlayerSearch';
@@ -103,38 +104,61 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
   const [hash, setHash] = useHash();
   const shown = shownTab(ACCOUNT_TABS, hashTab(ACCOUNT_TABS, hash) ?? opening);
   const [dataOpened, setDataOpened] = useState(false);
+  const [statsOpened, setStatsOpened] = useState(false);
   useEffect(() => {
     if (shown === 'data') setDataOpened(true);
+    if (shown === 'stats') setStatsOpened(true);
   }, [shown]);
   if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} back={back} />;
   const who = signedInAs(me);
   const tabs = [
     { value: 'notifications' as const, label: 'Notifications', panel: <AccountNews apiUrl={apiUrl} /> },
     {
+      value: 'stats' as const,
+      label: 'Your stats',
+      panel: statsOpened && (
+        <AccountStats
+          apiUrl={apiUrl}
+          linked={state.kind === 'linked'}
+          playerName={state.kind === 'linked' ? state.member.player : ''}
+        />
+      ),
+    },
+    {
       value: 'sign-in' as const,
       label: 'Sign-in & details',
       panel: (
-        <>
+        <Panel label="Sign-in and details" size="reading">
           {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
           <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
           <SignOut apiUrl={apiUrl} />
-        </>
+        </Panel>
       ),
     },
     {
       value: 'data' as const,
       label: 'Your data',
       panel: dataOpened && (
-        <>
+        <Panel label="Your data" size="reading">
           <KeptData apiUrl={apiUrl} savedZone={me.zone} />
           <DeleteAccount apiUrl={apiUrl} state={state} />
-        </>
+        </Panel>
       ),
     },
   ];
   return (
-    <Panel id="account-who" title={first ? `Welcome, ${me.display_name || me.username}` : who.heading} size="reading">
+    <Panel
+      id="account-who"
+      title={first ? `Welcome, ${me.display_name || me.username}` : who.heading}
+      aside={
+        state.kind === 'linked' && state.playerHref !== null && (
+          <a className="btn-antique" href={state.playerHref}>
+            Your player page
+          </a>
+        )
+      }
+    >
       {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
       {first && <p>You are signed in. Add your details now, or go back and add them any time from this page.</p>}
       <SubTabs label="Your account" tabs={tabs} chosen={shown} onChoose={setHash} />

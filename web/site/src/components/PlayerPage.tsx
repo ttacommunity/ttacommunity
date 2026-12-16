@@ -35,6 +35,7 @@ import {
   playerParams,
   renamedView,
   formatCards,
+  unrankedReason,
   signedDelta,
   seatName,
   seatDeltaClass,
@@ -275,7 +276,8 @@ function Header({
 
 /** RankBadge shows a format card's rank, or Unranked with why. */
 function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
-  const tip = useTip(rating && rating.rank === null ? (rating.opponents < 30 ? 'Unranked: fewer than 30 opponents' : 'Unranked: inactive in the last 12 months') : undefined);
+  const reason = rating === undefined ? null : unrankedReason(rating);
+  const tip = useTip(reason === null ? undefined : `Unranked: ${reason}`);
   return (
     <span className="badge badge-rank" {...tip.props}>
       {rating && rating.rank !== null ? `#${rating.rank}` : 'Unranked'}

@@ -26,6 +26,7 @@ import {
   renamedView,
   searchHref,
   signedDelta,
+  unrankedReason,
   runYears,
   seatName,
   seatDeltaClass,
@@ -156,6 +157,17 @@ const player = (games: number, last: string | null, newest: string | null): Play
   ratings: [
     { model: 'glicko2_daneo_softer', format: 2, rank: 5, rating: 1700, rd: 60, c_rating: 1520, opponents: 20, win_rate: 50 },
   ],
+});
+
+describe('unrankedReason', () => {
+  const rated = { model: 'glicko2_daneo', format: 0, rank: 12, rating: 1700, rd: 60, c_rating: 1580, opponents: 40, win_rate: 50 } as const;
+  it.each([
+    ['ranked', rated, null],
+    ['fewer than 30 opponents', { ...rated, rank: null, opponents: 29 }, 'fewer than 30 opponents'],
+    ['inactive', { ...rated, rank: null, opponents: 30 }, 'inactive in the last 12 months'],
+  ])('%s', (_, rating, want) => {
+    expect(unrankedReason(rating)).toBe(want);
+  });
 });
 
 describe('isProvisional', () => {
