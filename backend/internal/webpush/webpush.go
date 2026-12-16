@@ -29,6 +29,9 @@ import (
 // ErrGone reports that the push service returned 404 or 410, meaning the subscription should be deleted.
 var ErrGone = errors.New("push subscription expired or unsubscribed")
 
+// ErrBadEndpoint reports a subscription whose endpoint is not a plain https address.
+var ErrBadEndpoint = errors.New("webpush: endpoint must be https")
+
 // Subscription holds a browser's PushSubscription endpoint and ECDH/auth secrets (base64url encoded).
 type Subscription struct {
 	Endpoint string
@@ -84,10 +87,12 @@ func NewSender(cfg Config) (*Sender, error) {
 	if !priv.PublicKey.Equal(pub) {
 		return nil, errors.New("webpush: the VAPID public key is not the private key's")
 	}
-	hc := cfg.HTTPClient
-	if hc == nil {
-		hc = &http.Client{Timeout: 10 * time.Second}
+	hc := &http.Client{Timeout: 10 * time.Second}
+	if cfg.HTTPClient != nil {
+		copied := *cfg.HTTPClient
+		hc = &copied
 	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -107,8 +112,8 @@ func (s *Sender) PublicKey() string { return s.pubRaw }
 // Send encrypts payload with RFC 8291 aes128gcm and POSTs it to sub.Endpoint with a VAPID JWT.
 func (s *Sender) Send(ctx context.Context, sub Subscription, payload []byte, ttlSeconds int) error {
 	u, err := url.Parse(sub.Endpoint)
-	if err != nil || (u.Scheme != "https" && !strings.HasPrefix(sub.Endpoint, "http://127.0.0.1:")) {
-		return errors.New("webpush: endpoint must be https")
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return ErrBadEndpoint
 	}
 	body, err := EncryptPayload(sub, payload)
 	if err != nil {
@@ -134,7 +139,11 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, payload []byte, ttl
 
 	resp, err := s.hc.Do(req)
 	if err != nil {
-		return err
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("webpush: calling the push service: %s", strings.ReplaceAll(err.Error(), u.Host, "the push service"))
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))

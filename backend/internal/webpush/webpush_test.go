@@ -39,7 +39,7 @@ func TestEncryptAndSendWebPush(t *testing.T) {
 
 	var gotAuth, gotEnc string
 	var gotBody []byte
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
 		gotEnc = r.Header.Get("Content-Encoding")
 		gotBody, _ = io.ReadAll(r.Body)
@@ -104,7 +104,7 @@ func TestEncryptAndSendWebPush(t *testing.T) {
 	}
 
 	// 410 Gone maps to ErrGone so stale subscriptions are pruned.
-	goneSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	goneSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusGone)
 	}))
 	defer goneSrv.Close()
@@ -129,5 +129,75 @@ func TestNewSenderRefusesAPublicKeyThatIsNotThePrivateKeys(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("NewSender took a public key that is not the private key's, want it refused")
+	}
+}
+
+// testSender returns a sender with a fresh key pair that trusts srv's certificate, and a subscription at srv.
+func testSender(t *testing.T, srv *httptest.Server) (*Sender, Subscription) {
+	t.Helper()
+	key := func() *ecdh.PrivateKey {
+		k, err := ecdh.P256().GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatalf("key: %v", err)
+		}
+		return k
+	}
+	vapid, device := key(), key()
+	sender, err := NewSender(Config{
+		PublicKey:  base64.RawURLEncoding.EncodeToString(vapid.PublicKey().Bytes()),
+		PrivateKey: base64.RawURLEncoding.EncodeToString(vapid.Bytes()),
+		HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatalf("NewSender: %v", err)
+	}
+	return sender, Subscription{
+		Endpoint: srv.URL + "/push/device-secret-token",
+		P256DH:   base64.RawURLEncoding.EncodeToString(device.PublicKey().Bytes()),
+		Auth:     base64.RawURLEncoding.EncodeToString(make([]byte, 16)),
+	}
+}
+
+func TestSendErrorNeverHoldsTheEndpoint(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	sender, sub := testSender(t, srv)
+	srv.Close()
+	err := sender.Send(context.Background(), sub, []byte("hi"), 60)
+	if err == nil {
+		t.Fatal("Send to a closed server gave no error")
+	}
+	for _, secret := range []string{"device-secret-token", strings.TrimPrefix(srv.URL, "https://")} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error %q holds %q, want neither the endpoint's host nor its path", err, secret)
+		}
+	}
+}
+
+func TestSendDoesNotFollowARedirect(t *testing.T) {
+	followed := false
+	elsewhere := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed = true }))
+	defer elsewhere.Close()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/internal", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	sender, sub := testSender(t, srv)
+	if err := sender.Send(context.Background(), sub, []byte("hi"), 60); err == nil {
+		t.Error("Send answered by a redirect gave no error, want it refused")
+	}
+	if followed {
+		t.Error("Send followed the redirect, want it never to")
+	}
+}
+
+func TestSendRefusesAnEndpointThatIsNotHTTPS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	sender, sub := testSender(t, srv)
+	for _, endpoint := range []string{"http://127.0.0.1:1/push", "http://127.0.0.1:1@push.example/x", "ftp://push.example/x", "not a url"} {
+		sub.Endpoint = endpoint
+		if err := sender.Send(context.Background(), sub, []byte("hi"), 60); !errors.Is(err, ErrBadEndpoint) {
+			t.Errorf("Send to %q = %v, want ErrBadEndpoint", endpoint, err)
+		}
 	}
 }
