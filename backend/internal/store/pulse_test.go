@@ -144,7 +144,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 
 	// Public PulseMatches returns the finished match with both seated players.
-	matches, err := reader.PulseMatches(ctx, "s1-2026", "1v1", 20)
+	matches, err := reader.PulseMatches(ctx, "s1-2026", "1v1", 20, atLaunch.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("PulseMatches: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		t.Fatalf("ResolvePulsePactReport: %v", err)
 	}
 
-	after, err := reader.PulseMatches(ctx, "s1-2026", "", 20)
+	after, err := reader.PulseMatches(ctx, "s1-2026", "", 20, atLaunch.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("PulseMatches after ruling: %v", err)
 	}

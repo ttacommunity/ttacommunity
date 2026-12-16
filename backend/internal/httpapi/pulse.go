@@ -499,7 +499,7 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 	if req.Params.Limit != nil {
 		limit = *req.Params.Limit
 	}
-	rows, err := s.ratings.PulseMatches(ctx, season, mode, limit)
+	rows, err := s.ratings.PulseMatches(ctx, season, mode, limit, s.now().UTC())
 	if err != nil {
 		return nil, err
 	}

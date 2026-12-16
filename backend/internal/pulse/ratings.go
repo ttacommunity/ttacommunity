@@ -163,6 +163,8 @@ type SeasonStandings struct {
 	CalibrationTarget  int
 	ConservativeFactor float64
 	MaxInactivityTier  int
+	// Settled is false when the calibration solver hit its limit of rounds before the priors stopped moving.
+	Settled bool
 }
 
 // RatingEngine computes seasonal standings from a chronologically ordered slice of finished matches.
@@ -279,7 +281,7 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 	calTarget := CalibrationThresholdForMode(mode)
 
 	// Solve converged batch calibration priors via damped fixed-point relaxation (alpha = 0.5).
-	indivPriors, pairPriors := solveCalibratedPriors(matches, nil, maxTier, calTarget, seasonEnded)
+	indivPriors, pairPriors, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, seasonEnded)
 
 	// Final pass: calibrated players hold their converged prior across games 1..calTarget
 	// (preventing double valuation) and update chronologically from game calTarget+1 onward.
@@ -305,26 +307,30 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 			lowOverrides[id] = priorSnapshot{rating: lo, rd: calRD, vol: 0.06}
 			highOverrides[id] = priorSnapshot{rating: hi, rd: calRD, vol: 0.06}
 		}
-		lowIndiv, lowPair := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, false)
-		highIndiv, highPair := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, false)
+		lowIndiv, lowPair, lowSettled := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, false)
+		highIndiv, highPair, highSettled := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, false)
+		settled = settled && lowSettled && highSettled
 		lp := runPass(true, true, matches, updateGlicko2, lowIndiv, lowPair, lowOverrides, false, false, maxTier, calTarget)
 		hp := runPass(true, true, matches, updateGlicko2, highIndiv, highPair, highOverrides, false, false, maxTier, calTarget)
 		lowPass, highPass = &lp, &hp
 	}
 
-	return buildStandings("glicko2", pass2, lowPass, highPass, asOf, maxTier, calTarget)
+	standings := buildStandings("glicko2", pass2, lowPass, highPass, asOf, maxTier, calTarget)
+	standings.Settled = settled
+	return standings
 }
 
-// solveCalibratedPriors finds fixed-point batch calibration priors using damped relaxation (alpha = 0.5).
+// solveCalibratedPriors finds fixed-point batch calibration priors using damped relaxation (alpha = 0.5), running
+// until no prior moves by half a point in a round. It reports false when 500 rounds did not settle them.
 func solveCalibratedPriors(
 	matches []FinishedMatch,
 	oppOverrides map[int64]priorSnapshot,
 	maxTier int,
 	calTarget int,
 	finalizeAll bool,
-) (map[int64]priorSnapshot, map[pairKey]priorSnapshot) {
+) (map[int64]priorSnapshot, map[pairKey]priorSnapshot, bool) {
 	const (
-		maxIter    = 8
+		maxIter    = 500
 		relaxAlpha = 0.5
 		tolerance  = 0.5
 	)
@@ -334,7 +340,7 @@ func solveCalibratedPriors(
 	for it := 0; it < maxIter; it++ {
 		pass := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, oppOverrides, true, finalizeAll, maxTier, calTarget)
 		if len(pass.calibratedIndiv) == 0 && len(pass.calibratedPairs) == 0 {
-			return pass.calibratedIndiv, pass.calibratedPairs
+			return pass.calibratedIndiv, pass.calibratedPairs, true
 		}
 		if it == 0 {
 			indivPriors = pass.calibratedIndiv
@@ -385,10 +391,10 @@ func solveCalibratedPriors(
 		indivPriors = nextIndiv
 		pairPriors = nextPairs
 		if maxDiff < tolerance {
-			break
+			return indivPriors, pairPriors, true
 		}
 	}
-	return indivPriors, pairPriors
+	return indivPriors, pairPriors, false
 }
 
 const (

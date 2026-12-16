@@ -21,7 +21,7 @@ func (s *winChanceRatingsStub) PulseState(_ context.Context, _ time.Time) (store
 	return store.PulsePublicState{}, false, nil
 }
 
-func (s *winChanceRatingsStub) PulseMatches(_ context.Context, _, _ string, _ int) ([]store.PulseMatchRow, error) {
+func (s *winChanceRatingsStub) PulseMatches(_ context.Context, _, _ string, _ int, _ time.Time) ([]store.PulseMatchRow, error) {
 	return nil, nil
 }
 
@@ -57,7 +57,7 @@ func (f *fakeRatings) PulseState(_ context.Context, _ time.Time) (store.PulsePub
 	return f.pulseState, f.pulseActive, nil
 }
 
-func (f *fakeRatings) PulseMatches(_ context.Context, _, _ string, _ int) ([]store.PulseMatchRow, error) {
+func (f *fakeRatings) PulseMatches(_ context.Context, _, _ string, _ int, _ time.Time) ([]store.PulseMatchRow, error) {
 	if f.pulseErr != nil {
 		return nil, f.pulseErr
 	}

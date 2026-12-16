@@ -75,7 +75,7 @@ type PulsePactReportRow struct {
 }
 
 // PulseMatches returns recent Pulse matches, optionally filtered by season slug and mode.
-func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode string, limit int) ([]PulseMatchRow, error) {
+func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode string, limit int, asOf time.Time) ([]PulseMatchRow, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
@@ -159,7 +159,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 		sm := seasonMode{slug: matches[i].SeasonSlug, mode: matches[i].Mode}
 		deltas, ok := deltasByPair[sm]
 		if !ok {
-			if board, err := r.PulseLeaderboard(ctx, sm.slug, sm.mode, time.Time{}); err == nil {
+			if board, err := r.PulseLeaderboard(ctx, sm.slug, sm.mode, asOf); err == nil {
 				deltas = board.MatchDeltas
 			}
 			deltasByPair[sm] = deltas

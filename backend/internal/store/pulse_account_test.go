@@ -122,7 +122,7 @@ func TestPulseShowsAHiddenPlayerOnlyAsDeleted(t *testing.T) {
 	hideAccount(t, pool, n("ben"), "deleted")
 	r := NewRatingsReader(asReader(t, pool))
 
-	matches, err := r.PulseMatches(ctx, slug, "", 10)
+	matches, err := r.PulseMatches(ctx, slug, "", 10, signInAt)
 	if err != nil || len(matches) != 1 {
 		t.Fatalf("PulseMatches = %d matches, %v; want the one", len(matches), err)
 	}
@@ -213,5 +213,53 @@ func TestPushSubscriptionRefusals(t *testing.T) {
 				t.Errorf("subscriptions = %v, want the one saved, untouched", got)
 			}
 		})
+	}
+}
+
+func TestAPulseBoardIsRatedAgainOnlyWhenSomethingChanged(t *testing.T) {
+	pool := shared(t)
+	ctx := context.Background()
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug, ids[0])
+	finish := func(reference string, winner, loser int64) {
+		t.Helper()
+		exec(t, pool, "a finished match", `
+			WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, finished_at)
+			           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'finished', now() FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+			INSERT INTO pulse_match_players (match_id, seat, player_id, result, standing, score)
+			SELECT match_id, seat, player, 'finished', seat, 100 - seat FROM m, (VALUES (1, $3::bigint), (2, $4::bigint)) AS s(seat, player)`,
+			reference, slot, winner, loser)
+	}
+	finish("a-"+slug, ids[0], ids[1])
+	r := NewRatingsReader(asReader(t, pool))
+	at := signInAt
+	board := func(at time.Time) PulseLeaderboard {
+		t.Helper()
+		b, err := r.PulseLeaderboard(ctx, slug, "1v1", at)
+		if err != nil {
+			t.Fatalf("PulseLeaderboard: %v", err)
+		}
+		return b
+	}
+
+	first := board(at)
+	board(at.Add(time.Minute))
+	if _, err := r.PulseMatches(ctx, slug, "1v1", 10, at.Add(2*time.Minute)); err != nil {
+		t.Fatalf("PulseMatches: %v", err)
+	}
+	if got := r.pulseRated.Load(); got != 1 {
+		t.Errorf("the season was rated %d times for three requests with nothing changed, want once", got)
+	}
+
+	finish("b-"+slug, ids[1], ids[0])
+	if second := board(at.Add(3 * time.Minute)); r.pulseRated.Load() != 2 || second.Individual[0].Rating == first.Individual[0].Rating {
+		t.Errorf("after another match finished: rated %d times, leader's rating %.1f as before %.1f; want a second rating and new figures",
+			r.pulseRated.Load(), second.Individual[0].Rating, first.Individual[0].Rating)
+	}
+	board(at.Add(2 * time.Hour))
+	if got := r.pulseRated.Load(); got != 3 {
+		t.Errorf("rated %d times after an hour passed, want a third: the inactivity penalty moves with time", got)
 	}
 }

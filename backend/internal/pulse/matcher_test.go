@@ -2,7 +2,9 @@
 package pulse
 
 import (
+	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -256,4 +258,48 @@ func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
 			t.Fatalf("expected 0 matches (only 3 random players and no mutual fixed pair), got %+v", res.Matches)
 		}
 	})
+}
+
+func TestFallbackModesAreUsedOnlyForThoseNoPreferredMatchTakes(t *testing.T) {
+	prefer := func(id int64, rating float64, modes []PreferenceMode, fallback ...PreferenceMode) Entry {
+		return Entry{MemberID: id, Name: fmt.Sprint("m", id), Rating: rating, Modes: modes, FallbackModes: fallback}
+	}
+	tests := []struct {
+		name      string
+		entries   []Entry
+		want      []string
+		unmatched int
+	}{
+		{"a preferred 3-player game forms though two could fall back to 1v1", []Entry{
+			prefer(1, 1500, []PreferenceMode{Mode3p}, Mode1v1), prefer(2, 1505, []PreferenceMode{Mode3p}, Mode1v1),
+			prefer(3, 1900, []PreferenceMode{Mode3p}), prefer(4, 1905, []PreferenceMode{Mode3p}),
+		}, []string{"3p"}, 1},
+		{"a fallback is used when no preferred game can form", []Entry{
+			prefer(1, 1500, []PreferenceMode{Mode3p}, Mode1v1), prefer(2, 1510, []PreferenceMode{Mode1v1}),
+		}, []string{"1v1"}, 0},
+		{"two who prefer 1v1 play it, not a 2v2 that is only their fallback", []Entry{
+			{MemberID: 1, Name: "m1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "m2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			prefer(3, 1100, []PreferenceMode{Mode1v1}, Mode2v2Random), prefer(4, 1100, []PreferenceMode{Mode1v1}, Mode2v2Random),
+		}, []string{"1v1"}, 2},
+		{"those a preferred game leaves over fall back together", []Entry{
+			prefer(1, 1500, []PreferenceMode{Mode1v1}), prefer(2, 1500, []PreferenceMode{Mode1v1}),
+			prefer(3, 1500, []PreferenceMode{Mode4p}, Mode1v1), prefer(4, 1500, []PreferenceMode{Mode3p}, Mode1v1),
+		}, []string{"1v1", "1v1"}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := uint64(1); seed <= 20; seed++ {
+				res := Match(tt.entries, Config{}, rand.New(rand.NewPCG(seed, seed)))
+				var got []string
+				for _, m := range res.Matches {
+					got = append(got, string(m.Mode))
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, tt.want) || len(res.Unmatched) != tt.unmatched {
+					t.Fatalf("seed %d: matches %v with %d unmatched, want %v with %d", seed, got, len(res.Unmatched), tt.want, tt.unmatched)
+				}
+			}
+		})
+	}
 }
