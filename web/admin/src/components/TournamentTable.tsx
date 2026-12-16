@@ -1,5 +1,6 @@
 /** Admin's table of tournaments and groups: the main list, a group's members, and Modify's choices. */
 import type { ReactNode } from 'react';
+import { ColumnNote } from '@ttac/shared/Tip';
 import type { AdminTournamentRow } from '../lib/admin-api';
 import { dateSpan, detail, isRated, membersOf, ratedLabel, rowTotals, typeLabel } from '../lib/tournament-groups';
 import { SETTINGS, settingsHref } from '../lib/tournament-page';
@@ -42,15 +43,18 @@ export default function TournamentTable({
           <th scope="col">Type</th>
           <th scope="col">Games</th>
           <th scope="col">Dates</th>
-          <th scope="col" title={`${SHOWN_SETTING.label}: ${SHOWN_SETTING.hint}`} className="col-setting">
+          <th scope="col" className="col-setting">
             {SHOWN_SETTING.short}
+            <ColumnNote note={`${SHOWN_SETTING.label}: ${SHOWN_SETTING.hint}`} />
           </th>
-          <th scope="col" title={`Rated track: ${trackShort('community')} (${trackName('community')}), ${trackShort('superblitz')} (${trackName('superblitz')}), or – (unrated)`} className="col-setting">
+          <th scope="col" className="col-setting">
             Rated
+            <ColumnNote note={`Rated track: ${trackShort('community')} (${trackName('community')}), ${trackShort('superblitz')} (${trackName('superblitz')}), or – (unrated)`} />
           </th>
           {TAIL_SETTINGS.map((s) => (
-            <th scope="col" key={s.key} title={`${s.label}: ${s.hint}`} className="col-setting">
+            <th scope="col" key={s.key} className="col-setting">
               {s.short}
+              <ColumnNote note={`${s.label}: ${s.hint}`} />
             </th>
           ))}
           <th scope="col" className="col-seasons">

@@ -1,6 +1,6 @@
 /** Upstream's calibration diagram and ranked model table, with the format in a ViewBar and the other choices in an options drawer. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useTip } from '@ttac/shared/Tip';
+import { ColumnNote } from '@ttac/shared/Tip';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import { CategoryScale, Chart, Legend, LineController, LineElement, LinearScale, PointElement, Tooltip } from 'chart.js';
@@ -37,13 +37,12 @@ const ALL_ENGINES: Family[] = ['glicko2_daneo', 'glicko2_std'];
 const BIN_LABELS = ['50-55%', '55-60%', '60-65%', '65-70%', '70-75%', '75-80%', '80-85%', '85-90%', '90-95%', '95-100%'];
 
 /** CalibrationPanel loads the current run's calibration and lets the reader choose which models to compare. */
-/** NoteHeader is a column header explained in the page's tooltip. */
+/** NoteHeader is a column header with its note behind an ⓘ. */
 function NoteHeader({ note, children }: { note: string; children: ReactNode }) {
-  const tip = useTip(note);
   return (
-    <th scope="col" {...tip.props}>
+    <th scope="col">
       {children}
-      {tip.note}
+      <ColumnNote note={note} />
     </th>
   );
 }
@@ -236,7 +235,7 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
                   Favorite Win% (Actual vs. Expected) ↑
                 </NoteHeader>
                 <NoteHeader note="Composite Predictive Score (0–100): Weighted index of predictive quality = Brier Score MSE (35%) + Expected Calibration Error ECE (35%) + Log Loss Cross-Entropy (15%) + Favorite Accuracy (15%). Higher is better.">
-                  Score ⓘ
+                  Score
                 </NoteHeader>
               </tr>
             </thead>

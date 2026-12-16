@@ -36,6 +36,7 @@ import Waiting from './Waiting';
 import Pager from './Pager';
 import ScrollTable from './ScrollTable';
 import { count } from '@ttac/shared/numbers';
+import { ColumnNote } from '@ttac/shared/Tip';
 import { pageOf } from '../lib/games-table';
 import { useLoad } from './useLoad';
 import PageHeader from '@ttac/shared/PageHeader';
@@ -224,13 +225,15 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
               <th>Tourneys</th>
               {standard
                 ? data.summary.map((t) => (
-                    <th key={t.id} title={summaryTitle(t)}>
+                    <th key={t.id}>
                       {t.short}
+                      <ColumnNote note={summaryTitle(t)} />
                     </th>
                   ))
                 : columns.map((c) => (
-                    <th key={c.id} title={columnTitle(c)}>
+                    <th key={c.id}>
                       {c.short}
+                      <ColumnNote note={columnTitle(c)} />
                     </th>
                   ))}
             </tr>
