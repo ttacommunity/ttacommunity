@@ -197,6 +197,14 @@ export function seasonTerms(season: { speed: string; card_set: string; rules: st
   return [speedName(season.speed), cardSetName(season.card_set), rulesName(season.rules)].join(' · ');
 }
 
+/** bandPlace says where score falls in the band lo to hi, as a percentage along it; a score outside it is at that end, and says which. */
+export function bandPlace(score: number, lo: number, hi: number): { at: number; outside: 'below' | 'above' | null } {
+  if (hi <= lo) return { at: 50, outside: null };
+  if (score < lo) return { at: 0, outside: 'below' };
+  if (score > hi) return { at: 100, outside: 'above' };
+  return { at: Math.round(((score - lo) / (hi - lo)) * 100), outside: null };
+}
+
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */
 export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;

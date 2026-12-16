@@ -24,6 +24,7 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  bandPlace,
   seasonTerms,
   slotIsOver,
   discordChoice,
@@ -345,5 +346,17 @@ describe('seasonTerms', () => {
     { name: 'a value with no name yet, shown as it is', season: { speed: 'asyncLong', card_set: 'expansion', rules: 'digital' }, want: 'asyncLong · Expansion · Digital rules' },
   ])('$name', ({ season, want }) => {
     expect(seasonTerms(season)).toBe(want);
+  });
+});
+
+describe('bandPlace', () => {
+  it.each([
+    { name: 'a score a quarter of the way along', score: 1100, lo: 1000, hi: 1400, want: { at: 25, outside: null } },
+    { name: 'a score at the top', score: 1400, lo: 1000, hi: 1400, want: { at: 100, outside: null } },
+    { name: 'a score below the band, drawn at its start', score: 552.5, lo: 607.6, hi: 635.4, want: { at: 0, outside: 'below' } },
+    { name: 'a score above the band, drawn at its end', score: 1500, lo: 1000, hi: 1400, want: { at: 100, outside: 'above' } },
+    { name: 'a band with no width, drawn in the middle', score: 900, lo: 900, hi: 900, want: { at: 50, outside: null } },
+  ])('$name', ({ score, lo, hi, want }) => {
+    expect(bandPlace(score, lo, hi)).toEqual(want);
   });
 });
