@@ -92,6 +92,10 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   }, [apiUrl]);
 
   useEffect(() => {
+    setLoad({ kind: 'loading' });
+  }, [mode, season]);
+
+  useEffect(() => {
     if (!seasonKnown) return undefined;
     let active = true;
     fetchPulseLeaderboard(apiUrl, mode, season || undefined)

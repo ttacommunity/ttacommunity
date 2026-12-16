@@ -372,20 +372,22 @@ export default function PulsePage({ apiUrl }: Props) {
                     CGE could not start your {failedMatch.mode} game, so it does not count for anyone. You can join the next slot.
                   </Note>
                 )}
-                {countdown?.phase === 'ready_check' && isQueued && (
-                <div className="pulse-ready-bar">
-                  <span>
-                    {isReady
-                      ? 'You are locked in for this slot. Your game will start automatically in the TTA app.'
-                      : 'Confirm you are at your keyboard before the window closes.'}
-                  </span>
-                  {!isReady && (
-                    <button type="button" className="btn-antique" disabled={busy} onClick={handleReady}>
-                      I&apos;m Ready
-                    </button>
+                <div role="status">
+                  {countdown?.phase === 'ready_check' && isQueued && (
+                    <div className="pulse-ready-bar">
+                      <span>
+                        {isReady
+                          ? 'You are locked in for this slot. Your game will start automatically in the TTA app.'
+                          : 'Ready check open: confirm you are at your keyboard before the window closes.'}
+                      </span>
+                      {!isReady && (
+                        <button type="button" className="btn-antique" disabled={busy} onClick={handleReady}>
+                          I&apos;m Ready
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-                )}
               {onboarding.needsOnboarding ? (
                 <PulseOnboardingCard apiUrl={apiUrl} onboarding={onboarding} cgeReady={me?.cge_ready ?? true} />
               ) : (
