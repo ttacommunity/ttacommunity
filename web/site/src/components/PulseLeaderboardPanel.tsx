@@ -137,7 +137,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       <ViewBar
         actions={
           seasons.length > 0 && (
-            <label>
+            <label className="pulse-season-pick">
               <span className="visually-hidden">Season</span>
               <select className="input-antique" value={season} onChange={(e) => setSeason(e.target.value)}>
                 {seasons.map((s) => (
@@ -152,7 +152,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       >
         <Segmented
           label="Mode"
-          prefix={<span className="view-bar-label">Mode:</span>}
+          prefix={<span className="view-bar-label pulse-mode-word">Mode:</span>}
           options={MODE_OPTIONS}
           value={mode}
           onChange={setMode}

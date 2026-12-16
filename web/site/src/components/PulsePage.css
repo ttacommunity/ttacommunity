@@ -405,3 +405,18 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+/* On a phone the season picker fills its line, and the modes drop their word to stay on one line. */
+@media (max-width: 768px) {
+  .pulse-season-pick {
+    flex: 1 1 auto;
+  }
+
+  .pulse-season-pick select {
+    width: 100%;
+  }
+
+  .pulse-mode-word {
+    display: none;
+  }
+}
