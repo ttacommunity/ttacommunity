@@ -57,7 +57,8 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 		           WHERE a.member_id = c.member_id AND l.provider = 'discord'
 		           ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC
 		           LIMIT 1
-		       ), '') ELSE '' END AS discord_id
+		       ), '') ELSE '' END AS discord_id,
+		       coalesce(pref.notify_push, false)
 		FROM claimed c
 		LEFT JOIN pulse_preferences pref ON pref.member_id = c.member_id`, now.UTC())
 	if err != nil {
@@ -69,12 +70,15 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 	var memberIDs []int64
 	for rows.Next() {
 		var al PulseReadyAlert
-		if err := rows.Scan(&al.MemberID, &al.SlotStartsAt, &al.DiscordUserID); err != nil {
+		var push bool
+		if err := rows.Scan(&al.MemberID, &al.SlotStartsAt, &al.DiscordUserID, &push); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan pulse ready alert: %w", err)
 		}
 		byMember[al.MemberID] = len(alerts)
-		memberIDs = append(memberIDs, al.MemberID)
+		if push {
+			memberIDs = append(memberIDs, al.MemberID)
+		}
 		alerts = append(alerts, al)
 	}
 	rows.Close()
@@ -85,7 +89,7 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 	if len(memberIDs) > 0 {
 		pRows, err := tx.Query(ctx, `
 			SELECT member_id, endpoint, p256dh, auth
-			FROM pulse_push_subscriptions
+			FROM push_subscriptions
 			WHERE member_id = ANY($1::bigint[])`, memberIDs)
 		if err != nil {
 			return nil, fmt.Errorf("load pulse push targets: %w", err)
@@ -115,6 +119,6 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 
 // DeletePulsePushEndpoint removes a stale Web Push subscription endpoint (e.g. after 404/410 Gone).
 func (a *AdminStore) DeletePulsePushEndpoint(ctx context.Context, endpoint string) error {
-	_, err := a.pool.Exec(ctx, `DELETE FROM pulse_push_subscriptions WHERE endpoint = $1`, endpoint)
+	_, err := a.pool.Exec(ctx, `DELETE FROM push_subscriptions WHERE endpoint = $1`, endpoint)
 	return err
 }

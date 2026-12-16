@@ -91,7 +91,7 @@ func (f *fakeSignIns) MyPulsePreferences(_ context.Context, _ []byte, _ time.Tim
 	return f.pulsePrefs, nil
 }
 
-func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue, notifyDiscord bool, now time.Time) error {
+func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, fallback, partners []string, choices store.PulseChoices, now time.Time) error {
 	if f.pulseErr != nil {
 		return f.pulseErr
 	}
@@ -99,8 +99,9 @@ func (f *fakeSignIns) SavePulsePreferences(_ context.Context, _ []byte, modes, f
 	f.pulsePrefs.Modes = append([]string(nil), modes...)
 	f.pulsePrefs.FallbackModes = append([]string(nil), fallback...)
 	f.pulsePrefs.PartnerNames = append([]string(nil), partners...)
-	f.pulsePrefs.AutoRequeue = autoRequeue
-	f.pulsePrefs.NotifyDiscord = notifyDiscord
+	f.pulsePrefs.AutoRequeue = choices.AutoRequeue
+	f.pulsePrefs.NotifyDiscord = choices.NotifyDiscord
+	f.pulsePrefs.NotifyPush = choices.NotifyPush
 	if len(partners) > 0 {
 		p := partners[0]
 		f.pulsePrefs.PartnerName = &p
@@ -131,12 +132,12 @@ func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.
 	return nil
 }
 
-func (f *fakeSignIns) SavePulsePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
+func (f *fakeSignIns) SavePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
 	f.pulsePushCalls++
 	return f.pulseErr
 }
 
-func (f *fakeSignIns) DeletePulsePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
+func (f *fakeSignIns) DeletePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
 	f.pulsePushCalls++
 	return f.pulseErr
 }
@@ -394,7 +395,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 
 	// Default Pulse preferences save, read and clear.
 	signIns.pulseErr = nil
-	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/preferences", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta"}`), origin)
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/preferences", []byte(`{"modes":["2v2_fixed","1v1"],"partner":"PulseBeta","notify_push":true}`), origin)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT preferences status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -409,6 +410,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	if len(prefs.Modes) != 2 || prefs.Partner == nil || *prefs.Partner != "PulseBeta" {
 		t.Errorf("GET preferences = %+v, want [2v2_fixed 1v1] with partner PulseBeta", prefs)
 	}
+	wantJSON(t, rec.Body.Bytes(), "notify_push", "true")
 	rec = reqWithSession(http.MethodDelete, "/v1/me/pulse/preferences", nil, origin)
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE preferences status = %d, want 204", rec.Code)
@@ -486,11 +488,11 @@ func TestPulsePushRoutesRefuseWhatIsNoSubscription(t *testing.T) {
 		name, method, path, body string
 		want                     int
 	}{
-		{"a subscription at a browser's push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusNoContent},
-		{"an endpoint that is no push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://internal.example/hook","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
-		{"an endpoint that is not https", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"http://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
-		{"removing a named endpoint", http.MethodDelete, "/v1/me/pulse/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc", "", http.StatusNoContent},
-		{"removing with no endpoint named", http.MethodDelete, "/v1/me/pulse/push", "", http.StatusBadRequest},
+		{"a subscription at a browser's push service", http.MethodPut, "/v1/me/push", `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusNoContent},
+		{"an endpoint that is no push service", http.MethodPut, "/v1/me/push", `{"endpoint":"https://internal.example/hook","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"an endpoint that is not https", http.MethodPut, "/v1/me/push", `{"endpoint":"http://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"removing a named endpoint", http.MethodDelete, "/v1/me/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc", "", http.StatusNoContent},
+		{"removing with no endpoint named", http.MethodDelete, "/v1/me/push", "", http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -596,4 +598,84 @@ func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 			wantJSON(t, rec.Body.Bytes(), "my_seats", tt.wantSeat)
 		})
 	}
+}
+
+func TestPostMyPushTest(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	device := `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc"}`
+	tests := []struct {
+		name string
+		body string
+		err  error
+		want int
+	}{
+		{"a test to the member's own device", device, nil, http.StatusNoContent},
+		{"no device named", `{"endpoint":""}`, nil, http.StatusBadRequest},
+		{"a device that is not the member's", device, store.ErrPushNotYours, http.StatusNotFound},
+		{"a second test within the cooldown", device, store.ErrPushTestCooldown, http.StatusTooManyRequests},
+		{"push not set up here", device, store.ErrPushOff, http.StatusServiceUnavailable},
+		{"signed out", device, store.ErrNoSession, http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			signIns := newFakeSignIns()
+			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "cge", Username: "pulse_player", Member: &store.LinkedMember{Name: "PulseAlpha"}}
+			signIns.pushTestErr = tt.err
+			mux := NewMux(&fakeRatings{}, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+			req := httptest.NewRequest(http.MethodPost, "/v1/me/push/test", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", signIns.SiteOrigin())
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d: %s", rec.Code, tt.want, rec.Body)
+			}
+		})
+	}
+}
+
+func (f *fakeSignIns) SendTestPush(_ context.Context, _ []byte, _ string, _ time.Time) error {
+	return f.pushTestErr
+}
+
+func TestGetMyPulseDiscord(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	tests := []struct {
+		name       string
+		status     store.DiscordStatus
+		err        error
+		wantStatus int
+		wantState  string
+		wantServer string
+	}{
+		{"a member", store.DiscordStatus{State: "member", Server: "Invented Server"}, nil, http.StatusOK, `"member"`, `"Invented Server"`},
+		{"Discord not answering", store.DiscordStatus{State: "unavailable"}, nil, http.StatusOK, `"unavailable"`, ""},
+		{"signed out", store.DiscordStatus{}, store.ErrNoSession, http.StatusUnauthorized, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			signIns := newFakeSignIns()
+			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "discord", Username: "pulse_player"}
+			signIns.discordStatus, signIns.discordStatusErr = tt.status, tt.err
+			mux := NewMux(&fakeRatings{}, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+			req := httptest.NewRequest(http.MethodGet, "/v1/me/pulse/discord", nil)
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if tt.wantState != "" {
+				wantJSON(t, rec.Body.Bytes(), "state", tt.wantState)
+			}
+			if tt.wantServer != "" {
+				wantJSON(t, rec.Body.Bytes(), "server", tt.wantServer)
+			}
+		})
+	}
+}
+
+func (f *fakeSignIns) PulseDiscordStatus(_ context.Context, _ []byte, _ time.Time) (store.DiscordStatus, error) {
+	return f.discordStatus, f.discordStatusErr
 }

@@ -2048,7 +2048,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/pulse/push-key": {
+    "/v1/push-key": {
         parameters: {
             query?: never;
             header?: never;
@@ -2056,11 +2056,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Public VAPID key for TTA Pulse Web Push notifications
+         * Public VAPID key for the site's push notifications
          * @description Returns whether Web Push is configured on this server and the base64url
          *     VAPID applicationServerKey browsers need to subscribe.
          */
-        get: operations["getPulsePushKey"];
+        get: operations["getPushKey"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2069,7 +2069,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/me/pulse/push": {
+    "/v1/me/push": {
         parameters: {
             query?: never;
             header?: never;
@@ -2077,11 +2077,54 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Register a Web Push subscription for TTA Pulse ready-check alerts */
-        put: operations["putMyPulsePush"];
+        /** Register this device for the site's push notifications */
+        put: operations["putMyPush"];
         post?: never;
         /** Remove the Web Push subscription at an endpoint */
-        delete: operations["deleteMyPulsePush"];
+        delete: operations["deleteMyPush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push a test notification to this device
+         * @description Sends a test notification to the signed-in member's device registered at the endpoint given, and
+         *     nowhere else. One test a device every 30 seconds.
+         */
+        post: operations["postMyPushTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/pulse/discord": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether ready checks can reach you on Discord
+         * @description Where the signed-in member stands with the official TTA Discord, whose bot sends ready-check messages:
+         *     a member, signed in with Discord but not in the server, with no Discord sign-in, off when this site
+         *     sends no ready checks on Discord, or unknown when Discord did not answer.
+         */
+        get: operations["getMyPulseDiscord"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8855,6 +8898,8 @@ export interface components {
             stay_queued: boolean;
             /** @description Whether the ready check is also sent as a Discord message */
             discord_alerts: boolean;
+            /** @description Whether the ready check is also pushed to their devices */
+            push_alerts: boolean;
             /** @description When each device was registered for push alerts, oldest first */
             push_devices: string[];
             /** @description The start of each slot not yet launched that the player queues for */
@@ -9653,6 +9698,8 @@ export interface components {
             partners?: string[];
             auto_requeue?: boolean;
             notify_discord?: boolean;
+            /** @description Whether the ready check is also pushed to the member's registered devices */
+            notify_push?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
@@ -9663,6 +9710,8 @@ export interface components {
             updated_at?: string | null;
             auto_requeue?: boolean;
             notify_discord?: boolean;
+            /** @description Whether the ready check is also pushed to the member's registered devices */
+            notify_push?: boolean;
         };
         MyPulseTeam: {
             partner: string;
@@ -9699,11 +9748,20 @@ export interface components {
             player_b: string;
             lock_renames?: boolean;
         };
-        PulsePushKey: {
+        PushKey: {
             enabled: boolean;
             public_key: string;
         };
-        PulsePushSubscriptionRequest: {
+        PulseDiscordStatus: {
+            /** @enum {string} */
+            state: "member" | "not-member" | "no-login" | "off" | "unavailable";
+            /** @description The official server's name, when Discord gave it */
+            server?: string;
+        };
+        PushTestRequest: {
+            endpoint: string;
+        };
+        PushSubscriptionRequest: {
             endpoint: string;
             p256dh: string;
             auth: string;
@@ -12588,7 +12646,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getPulsePushKey: {
+    getPushKey: {
         parameters: {
             query?: never;
             header?: never;
@@ -12604,12 +12662,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PulsePushKey"];
+                    "application/json": components["schemas"]["PushKey"];
                 };
             };
         };
     };
-    putMyPulsePush: {
+    putMyPush: {
         parameters: {
             query?: never;
             header?: never;
@@ -12618,7 +12676,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PulsePushSubscriptionRequest"];
+                "application/json": components["schemas"]["PushSubscriptionRequest"];
             };
         };
         responses: {
@@ -12634,7 +12692,7 @@ export interface operations {
             403: components["responses"]["NotLinked"];
         };
     };
-    deleteMyPulsePush: {
+    deleteMyPush: {
         parameters: {
             query: {
                 endpoint: string;
@@ -12655,6 +12713,80 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotLinked"];
+        };
+    };
+    postMyPushTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Test sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            /** @description No device of the member's is registered at the endpoint */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A test was sent to this device less than 30 seconds ago */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Push notifications are not set up here */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMyPulseDiscord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member's Discord status */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseDiscordStatus"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
         };
     };
     postMyPulseTestDiscord: {
@@ -17520,6 +17652,7 @@ export const adminNostradamusStatusStatusValues: ReadonlyArray<FlattenedDeepRequ
 export const pulsePreferenceModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulsePreferenceMode"]> = ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"];
 export const pulseSlotPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSlotPhase"]> = ["open", "ready_check", "launching"];
 export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonSummary"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const pulseDiscordStatusStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseDiscordStatus"]["state"]> = ["member", "not-member", "no-login", "off", "unavailable"];
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
 export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];

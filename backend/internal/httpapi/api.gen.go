@@ -1288,6 +1288,33 @@ func (e PodiumSource) Valid() bool {
 	}
 }
 
+// Defines values for PulseDiscordStatusState.
+const (
+	PulseDiscordStatusStateMember      PulseDiscordStatusState = "member"
+	PulseDiscordStatusStateNoLogin     PulseDiscordStatusState = "no-login"
+	PulseDiscordStatusStateNotMember   PulseDiscordStatusState = "not-member"
+	PulseDiscordStatusStateOff         PulseDiscordStatusState = "off"
+	PulseDiscordStatusStateUnavailable PulseDiscordStatusState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the PulseDiscordStatusState enum.
+func (e PulseDiscordStatusState) Valid() bool {
+	switch e {
+	case PulseDiscordStatusStateMember:
+		return true
+	case PulseDiscordStatusStateNoLogin:
+		return true
+	case PulseDiscordStatusStateNotMember:
+		return true
+	case PulseDiscordStatusStateOff:
+		return true
+	case PulseDiscordStatusStateUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseLeaderboardMode.
 const (
 	PulseLeaderboardModeN1v1    PulseLeaderboardMode = "1v1"
@@ -5591,6 +5618,9 @@ type MyDataPulse struct {
 	// Partners The 2v2 partners saved, by name, in order
 	Partners []string `json:"partners"`
 
+	// PushAlerts Whether the ready check is also pushed to their devices
+	PushAlerts bool `json:"push_alerts"`
+
 	// PushDevices When each device was registered for push alerts, oldest first
 	PushDevices []time.Time `json:"push_devices"`
 
@@ -5815,9 +5845,12 @@ type MyPulsePreferences struct {
 	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
 	Modes         []PulsePreferenceMode `json:"modes"`
 	NotifyDiscord *bool                 `json:"notify_discord,omitempty"`
-	Partner       *string               `json:"partner,omitempty"`
-	Partners      *[]string             `json:"partners,omitempty"`
-	UpdatedAt     *time.Time            `json:"updated_at,omitempty"`
+
+	// NotifyPush Whether the ready check is also pushed to the member's registered devices
+	NotifyPush *bool      `json:"notify_push,omitempty"`
+	Partner    *string    `json:"partner,omitempty"`
+	Partners   *[]string  `json:"partners,omitempty"`
+	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 }
 
 // MyPulseQueue defines model for MyPulseQueue.
@@ -6623,6 +6656,16 @@ type PreviousRating struct {
 	Rd      float64 `json:"rd"`
 }
 
+// PulseDiscordStatus defines model for PulseDiscordStatus.
+type PulseDiscordStatus struct {
+	// Server The official server's name, when Discord gave it
+	Server *string                 `json:"server,omitempty"`
+	State  PulseDiscordStatusState `json:"state"`
+}
+
+// PulseDiscordStatusState defines model for PulseDiscordStatus.State.
+type PulseDiscordStatusState string
+
 // PulseLeaderboard defines model for PulseLeaderboard.
 type PulseLeaderboard struct {
 	CalibratedCount    int                    `json:"calibrated_count"`
@@ -6736,27 +6779,17 @@ type PulsePairStandingRow struct {
 // PulsePreferenceMode defines model for PulsePreferenceMode.
 type PulsePreferenceMode string
 
-// PulsePushKey defines model for PulsePushKey.
-type PulsePushKey struct {
-	Enabled   bool   `json:"enabled"`
-	PublicKey string `json:"public_key"`
-}
-
-// PulsePushSubscriptionRequest defines model for PulsePushSubscriptionRequest.
-type PulsePushSubscriptionRequest struct {
-	Auth     string `json:"auth"`
-	Endpoint string `json:"endpoint"`
-	P256dh   string `json:"p256dh"`
-}
-
 // PulseQueueRequest defines model for PulseQueueRequest.
 type PulseQueueRequest struct {
 	AutoRequeue   *bool                  `json:"auto_requeue,omitempty"`
 	FallbackModes *[]PulsePreferenceMode `json:"fallback_modes,omitempty"`
 	Modes         []PulsePreferenceMode  `json:"modes"`
 	NotifyDiscord *bool                  `json:"notify_discord,omitempty"`
-	Partner       *string                `json:"partner,omitempty"`
-	Partners      *[]string              `json:"partners,omitempty"`
+
+	// NotifyPush Whether the ready check is also pushed to the member's registered devices
+	NotifyPush *bool     `json:"notify_push,omitempty"`
+	Partner    *string   `json:"partner,omitempty"`
+	Partners   *[]string `json:"partners,omitempty"`
 }
 
 // PulseSeasonInfo defines model for PulseSeasonInfo.
@@ -6862,6 +6895,24 @@ type PulseTeamProposeNameRequest struct {
 type PulseTeamRespondNameRequest struct {
 	Accept  bool   `json:"accept"`
 	Partner string `json:"partner"`
+}
+
+// PushKey defines model for PushKey.
+type PushKey struct {
+	Enabled   bool   `json:"enabled"`
+	PublicKey string `json:"public_key"`
+}
+
+// PushSubscriptionRequest defines model for PushSubscriptionRequest.
+type PushSubscriptionRequest struct {
+	Auth     string `json:"auth"`
+	Endpoint string `json:"endpoint"`
+	P256dh   string `json:"p256dh"`
+}
+
+// PushTestRequest defines model for PushTestRequest.
+type PushTestRequest struct {
+	Endpoint string `json:"endpoint"`
 }
 
 // RSSFeed defines model for RSSFeed.
@@ -8292,8 +8343,8 @@ type GetChallengeBoardParams struct {
 	Verified *ChallengeVerified `form:"verified,omitempty" json:"verified,omitempty"`
 }
 
-// DeleteMyPulsePushParams defines parameters for DeleteMyPulsePush.
-type DeleteMyPulsePushParams struct {
+// DeleteMyPushParams defines parameters for DeleteMyPush.
+type DeleteMyPushParams struct {
 	Endpoint string `form:"endpoint" json:"endpoint"`
 }
 
@@ -8816,9 +8867,6 @@ type PostMyPulsePactReportJSONRequestBody = PulsePactReportRequest
 // PutMyPulsePreferencesJSONRequestBody defines body for PutMyPulsePreferences for application/json ContentType.
 type PutMyPulsePreferencesJSONRequestBody = PulseQueueRequest
 
-// PutMyPulsePushJSONRequestBody defines body for PutMyPulsePush for application/json ContentType.
-type PutMyPulsePushJSONRequestBody = PulsePushSubscriptionRequest
-
 // PutMyPulseQueueJSONRequestBody defines body for PutMyPulseQueue for application/json ContentType.
 type PutMyPulseQueueJSONRequestBody = PulseQueueRequest
 
@@ -8827,6 +8875,12 @@ type PostMyPulseTeamProposeNameJSONRequestBody = PulseTeamProposeNameRequest
 
 // PostMyPulseTeamRespondNameJSONRequestBody defines body for PostMyPulseTeamRespondName for application/json ContentType.
 type PostMyPulseTeamRespondNameJSONRequestBody = PulseTeamRespondNameRequest
+
+// PutMyPushJSONRequestBody defines body for PutMyPush for application/json ContentType.
+type PutMyPushJSONRequestBody = PushSubscriptionRequest
+
+// PostMyPushTestJSONRequestBody defines body for PostMyPushTest for application/json ContentType.
+type PostMyPushTestJSONRequestBody = PushTestRequest
 
 // PutMySignUpJSONRequestBody defines body for PutMySignUp for application/json ContentType.
 type PutMySignUpJSONRequestBody = SignUpGiven
@@ -9451,6 +9505,9 @@ type ServerInterface interface {
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
+	// GetMyPulseDiscord Whether ready checks can reach you on Discord
+	// (GET /v1/me/pulse/discord)
+	GetMyPulseDiscord(w http.ResponseWriter, r *http.Request)
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64)
@@ -9463,12 +9520,6 @@ type ServerInterface interface {
 	// PutMyPulsePreferences Save your default TTA Pulse game preferences
 	// (PUT /v1/me/pulse/preferences)
 	PutMyPulsePreferences(w http.ResponseWriter, r *http.Request)
-	// DeleteMyPulsePush Remove the Web Push subscription at an endpoint
-	// (DELETE /v1/me/pulse/push)
-	DeleteMyPulsePush(w http.ResponseWriter, r *http.Request, params DeleteMyPulsePushParams)
-	// PutMyPulsePush Register a Web Push subscription for TTA Pulse ready-check alerts
-	// (PUT /v1/me/pulse/push)
-	PutMyPulsePush(w http.ResponseWriter, r *http.Request)
 	// DeleteMyPulseQueue Leave the upcoming TTA Pulse slot queue
 	// (DELETE /v1/me/pulse/queue)
 	DeleteMyPulseQueue(w http.ResponseWriter, r *http.Request)
@@ -9490,6 +9541,15 @@ type ServerInterface interface {
 	// PostMyPulseTestDiscord Send a test TTA Pulse ready-check DM to your linked Discord account
 	// (POST /v1/me/pulse/test-discord)
 	PostMyPulseTestDiscord(w http.ResponseWriter, r *http.Request)
+	// DeleteMyPush Remove the Web Push subscription at an endpoint
+	// (DELETE /v1/me/push)
+	DeleteMyPush(w http.ResponseWriter, r *http.Request, params DeleteMyPushParams)
+	// PutMyPush Register this device for the site's push notifications
+	// (PUT /v1/me/push)
+	PutMyPush(w http.ResponseWriter, r *http.Request)
+	// PostMyPushTest Push a test notification to this device
+	// (POST /v1/me/push/test)
+	PostMyPushTest(w http.ResponseWriter, r *http.Request)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
@@ -9532,12 +9592,12 @@ type ServerInterface interface {
 	// GetPulseMatches Recent TTA Pulse matches
 	// (GET /v1/pulse/matches)
 	GetPulseMatches(w http.ResponseWriter, r *http.Request, params GetPulseMatchesParams)
-	// GetPulsePushKey Public VAPID key for TTA Pulse Web Push notifications
-	// (GET /v1/pulse/push-key)
-	GetPulsePushKey(w http.ResponseWriter, r *http.Request)
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(w http.ResponseWriter, r *http.Request)
+	// GetPushKey Public VAPID key for the site's push notifications
+	// (GET /v1/push-key)
+	GetPushKey(w http.ResponseWriter, r *http.Request)
 	// GetCurrentRun The run the site shows now
 	// (GET /v1/runs/current)
 	GetCurrentRun(w http.ResponseWriter, r *http.Request, params GetCurrentRunParams)
@@ -15428,6 +15488,20 @@ func (siw *ServerInterfaceWrapper) GetMyPulseQueue(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyPulseDiscord operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPulseDiscord(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPulseDiscord(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyPulsePactReport operation middleware
 func (siw *ServerInterfaceWrapper) PostMyPulsePactReport(w http.ResponseWriter, r *http.Request) {
 
@@ -15487,53 +15561,6 @@ func (siw *ServerInterfaceWrapper) PutMyPulsePreferences(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutMyPulsePreferences(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteMyPulsePush operation middleware
-func (siw *ServerInterfaceWrapper) DeleteMyPulsePush(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params DeleteMyPulsePushParams
-
-	// ------------- Required query parameter "endpoint" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "endpoint"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteMyPulsePush(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PutMyPulsePush operation middleware
-func (siw *ServerInterfaceWrapper) PutMyPulsePush(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutMyPulsePush(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15632,6 +15659,67 @@ func (siw *ServerInterfaceWrapper) PostMyPulseTestDiscord(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMyPulseTestDiscord(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyPush operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyPush(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteMyPushParams
+
+	// ------------- Required query parameter "endpoint" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "endpoint"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyPush(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyPush operation middleware
+func (siw *ServerInterfaceWrapper) PutMyPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyPushTest operation middleware
+func (siw *ServerInterfaceWrapper) PostMyPushTest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyPushTest(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16196,11 +16284,11 @@ func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
-// GetPulsePushKey operation middleware
-func (siw *ServerInterfaceWrapper) GetPulsePushKey(w http.ResponseWriter, r *http.Request) {
+// GetPulseSeasons operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseSeasons(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPulsePushKey(w, r)
+		siw.Handler.GetPulseSeasons(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16210,11 +16298,11 @@ func (siw *ServerInterfaceWrapper) GetPulsePushKey(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
-// GetPulseSeasons operation middleware
-func (siw *ServerInterfaceWrapper) GetPulseSeasons(w http.ResponseWriter, r *http.Request) {
+// GetPushKey operation middleware
+func (siw *ServerInterfaceWrapper) GetPushKey(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPulseSeasons(w, r)
+		siw.Handler.GetPushKey(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18286,9 +18374,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/teams", wrapper.GetAdminPulseTeams)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/teams/reset-name", wrapper.PostAdminPulseTeamResetName)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/push-key", wrapper.GetPulsePushKey)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/pulse/push", wrapper.DeleteMyPulsePush)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/pulse/push", wrapper.PutMyPulsePush)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push-key", wrapper.GetPushKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/push", wrapper.DeleteMyPush)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/push", wrapper.PutMyPush)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/push/test", wrapper.PostMyPushTest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/discord", wrapper.GetMyPulseDiscord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/test-discord", wrapper.PostMyPulseTestDiscord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/teams", wrapper.GetMyPulseTeams)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/teams/propose-name", wrapper.PostMyPulseTeamProposeName)
@@ -33345,6 +33435,50 @@ func (response GetMyPulseQueue403JSONResponse) VisitGetMyPulseQueueResponse(w ht
 	return err
 }
 
+type GetMyPulseDiscordRequestObject struct {
+}
+
+type GetMyPulseDiscordResponseObject interface {
+	VisitGetMyPulseDiscordResponse(w http.ResponseWriter) error
+}
+
+type GetMyPulseDiscord200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyPulseDiscord200JSONResponse struct {
+	Body    PulseDiscordStatus
+	Headers GetMyPulseDiscord200ResponseHeaders
+}
+
+func (response GetMyPulseDiscord200JSONResponse) VisitGetMyPulseDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulseDiscord401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyPulseDiscord401JSONResponse) VisitGetMyPulseDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyPulsePactReportRequestObject struct {
 	MatchId int64 `json:"match_id"`
 	Body    *PostMyPulsePactReportJSONRequestBody
@@ -33615,126 +33749,6 @@ func (response PutMyPulsePreferences401JSONResponse) VisitPutMyPulsePreferencesR
 type PutMyPulsePreferences403JSONResponse struct{ NotLinkedJSONResponse }
 
 func (response PutMyPulsePreferences403JSONResponse) VisitPutMyPulsePreferencesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyPulsePushRequestObject struct {
-	Params DeleteMyPulsePushParams
-}
-
-type DeleteMyPulsePushResponseObject interface {
-	VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error
-}
-
-type DeleteMyPulsePush204Response struct {
-}
-
-func (response DeleteMyPulsePush204Response) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type DeleteMyPulsePush400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response DeleteMyPulsePush400JSONResponse) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyPulsePush401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response DeleteMyPulsePush401JSONResponse) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMyPulsePush403JSONResponse struct{ NotLinkedJSONResponse }
-
-func (response DeleteMyPulsePush403JSONResponse) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutMyPulsePushRequestObject struct {
-	Body *PutMyPulsePushJSONRequestBody
-}
-
-type PutMyPulsePushResponseObject interface {
-	VisitPutMyPulsePushResponse(w http.ResponseWriter) error
-}
-
-type PutMyPulsePush204Response struct {
-}
-
-func (response PutMyPulsePush204Response) VisitPutMyPulsePushResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PutMyPulsePush400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PutMyPulsePush400JSONResponse) VisitPutMyPulsePushResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutMyPulsePush401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response PutMyPulsePush401JSONResponse) VisitPutMyPulsePushResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutMyPulsePush403JSONResponse struct{ NotLinkedJSONResponse }
-
-func (response PutMyPulsePush403JSONResponse) VisitPutMyPulsePushResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -34317,6 +34331,228 @@ func (response PostMyPulseTestDiscord429JSONResponse) VisitPostMyPulseTestDiscor
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPushRequestObject struct {
+	Params DeleteMyPushParams
+}
+
+type DeleteMyPushResponseObject interface {
+	VisitDeleteMyPushResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyPush204Response struct {
+}
+
+func (response DeleteMyPush204Response) VisitDeleteMyPushResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyPush400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteMyPush400JSONResponse) VisitDeleteMyPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPush401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response DeleteMyPush401JSONResponse) VisitDeleteMyPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPush403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response DeleteMyPush403JSONResponse) VisitDeleteMyPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPushRequestObject struct {
+	Body *PutMyPushJSONRequestBody
+}
+
+type PutMyPushResponseObject interface {
+	VisitPutMyPushResponse(w http.ResponseWriter) error
+}
+
+type PutMyPush204Response struct {
+}
+
+func (response PutMyPush204Response) VisitPutMyPushResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutMyPush400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutMyPush400JSONResponse) VisitPutMyPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPush401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PutMyPush401JSONResponse) VisitPutMyPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPush403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PutMyPush403JSONResponse) VisitPutMyPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTestRequestObject struct {
+	Body *PostMyPushTestJSONRequestBody
+}
+
+type PostMyPushTestResponseObject interface {
+	VisitPostMyPushTestResponse(w http.ResponseWriter) error
+}
+
+type PostMyPushTest204Response struct {
+}
+
+func (response PostMyPushTest204Response) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyPushTest400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyPushTest400JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyPushTest401JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PostMyPushTest403JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest404JSONResponse Error
+
+func (response PostMyPushTest404JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest429JSONResponse Error
+
+func (response PostMyPushTest429JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyPushTest503JSONResponse Error
+
+func (response PostMyPushTest503JSONResponse) VisitPostMyPushTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -35081,35 +35317,6 @@ func (response GetPulseMatches200JSONResponse) VisitGetPulseMatchesResponse(w ht
 	return err
 }
 
-type GetPulsePushKeyRequestObject struct {
-}
-
-type GetPulsePushKeyResponseObject interface {
-	VisitGetPulsePushKeyResponse(w http.ResponseWriter) error
-}
-
-type GetPulsePushKey200ResponseHeaders struct {
-	CacheControl string
-}
-
-type GetPulsePushKey200JSONResponse struct {
-	Body    PulsePushKey
-	Headers GetPulsePushKey200ResponseHeaders
-}
-
-func (response GetPulsePushKey200JSONResponse) VisitGetPulsePushKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetPulseSeasonsRequestObject struct {
 }
 
@@ -35127,6 +35334,35 @@ type GetPulseSeasons200JSONResponse struct {
 }
 
 func (response GetPulseSeasons200JSONResponse) VisitGetPulseSeasonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPushKeyRequestObject struct {
+}
+
+type GetPushKeyResponseObject interface {
+	VisitGetPushKeyResponse(w http.ResponseWriter) error
+}
+
+type GetPushKey200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPushKey200JSONResponse struct {
+	Body    PushKey
+	Headers GetPushKey200ResponseHeaders
+}
+
+func (response GetPushKey200JSONResponse) VisitGetPushKeyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -37750,6 +37986,9 @@ type StrictServerInterface interface {
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(ctx context.Context, request GetMyPulseQueueRequestObject) (GetMyPulseQueueResponseObject, error)
+	// GetMyPulseDiscord Whether ready checks can reach you on Discord
+	// (GET /v1/me/pulse/discord)
+	GetMyPulseDiscord(ctx context.Context, request GetMyPulseDiscordRequestObject) (GetMyPulseDiscordResponseObject, error)
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(ctx context.Context, request PostMyPulsePactReportRequestObject) (PostMyPulsePactReportResponseObject, error)
@@ -37762,12 +38001,6 @@ type StrictServerInterface interface {
 	// PutMyPulsePreferences Save your default TTA Pulse game preferences
 	// (PUT /v1/me/pulse/preferences)
 	PutMyPulsePreferences(ctx context.Context, request PutMyPulsePreferencesRequestObject) (PutMyPulsePreferencesResponseObject, error)
-	// DeleteMyPulsePush Remove the Web Push subscription at an endpoint
-	// (DELETE /v1/me/pulse/push)
-	DeleteMyPulsePush(ctx context.Context, request DeleteMyPulsePushRequestObject) (DeleteMyPulsePushResponseObject, error)
-	// PutMyPulsePush Register a Web Push subscription for TTA Pulse ready-check alerts
-	// (PUT /v1/me/pulse/push)
-	PutMyPulsePush(ctx context.Context, request PutMyPulsePushRequestObject) (PutMyPulsePushResponseObject, error)
 	// DeleteMyPulseQueue Leave the upcoming TTA Pulse slot queue
 	// (DELETE /v1/me/pulse/queue)
 	DeleteMyPulseQueue(ctx context.Context, request DeleteMyPulseQueueRequestObject) (DeleteMyPulseQueueResponseObject, error)
@@ -37789,6 +38022,15 @@ type StrictServerInterface interface {
 	// PostMyPulseTestDiscord Send a test TTA Pulse ready-check DM to your linked Discord account
 	// (POST /v1/me/pulse/test-discord)
 	PostMyPulseTestDiscord(ctx context.Context, request PostMyPulseTestDiscordRequestObject) (PostMyPulseTestDiscordResponseObject, error)
+	// DeleteMyPush Remove the Web Push subscription at an endpoint
+	// (DELETE /v1/me/push)
+	DeleteMyPush(ctx context.Context, request DeleteMyPushRequestObject) (DeleteMyPushResponseObject, error)
+	// PutMyPush Register this device for the site's push notifications
+	// (PUT /v1/me/push)
+	PutMyPush(ctx context.Context, request PutMyPushRequestObject) (PutMyPushResponseObject, error)
+	// PostMyPushTest Push a test notification to this device
+	// (POST /v1/me/push/test)
+	PostMyPushTest(ctx context.Context, request PostMyPushTestRequestObject) (PostMyPushTestResponseObject, error)
 	// DeleteMySignUp Withdraw from a tournament
 	// (DELETE /v1/me/sign-ups/{tournament}/{season})
 	DeleteMySignUp(ctx context.Context, request DeleteMySignUpRequestObject) (DeleteMySignUpResponseObject, error)
@@ -37831,12 +38073,12 @@ type StrictServerInterface interface {
 	// GetPulseMatches Recent TTA Pulse matches
 	// (GET /v1/pulse/matches)
 	GetPulseMatches(ctx context.Context, request GetPulseMatchesRequestObject) (GetPulseMatchesResponseObject, error)
-	// GetPulsePushKey Public VAPID key for TTA Pulse Web Push notifications
-	// (GET /v1/pulse/push-key)
-	GetPulsePushKey(ctx context.Context, request GetPulsePushKeyRequestObject) (GetPulsePushKeyResponseObject, error)
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(ctx context.Context, request GetPulseSeasonsRequestObject) (GetPulseSeasonsResponseObject, error)
+	// GetPushKey Public VAPID key for the site's push notifications
+	// (GET /v1/push-key)
+	GetPushKey(ctx context.Context, request GetPushKeyRequestObject) (GetPushKeyResponseObject, error)
 	// GetCurrentRun The run the site shows now
 	// (GET /v1/runs/current)
 	GetCurrentRun(ctx context.Context, request GetCurrentRunRequestObject) (GetCurrentRunResponseObject, error)
@@ -43825,6 +44067,30 @@ func (sh *strictHandler) GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// GetMyPulseDiscord operation middleware
+func (sh *strictHandler) GetMyPulseDiscord(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPulseDiscordRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPulseDiscord(ctx, request.(GetMyPulseDiscordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPulseDiscord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPulseDiscordResponseObject); ok {
+		if err := validResponse.VisitGetMyPulseDiscordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostMyPulsePactReport operation middleware
 func (sh *strictHandler) PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64) {
 	var request PostMyPulsePactReportRequestObject
@@ -43930,63 +44196,6 @@ func (sh *strictHandler) PutMyPulsePreferences(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMyPulsePreferencesResponseObject); ok {
 		if err := validResponse.VisitPutMyPulsePreferencesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// DeleteMyPulsePush operation middleware
-func (sh *strictHandler) DeleteMyPulsePush(w http.ResponseWriter, r *http.Request, params DeleteMyPulsePushParams) {
-	var request DeleteMyPulsePushRequestObject
-
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.DeleteMyPulsePush(ctx, request.(DeleteMyPulsePushRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeleteMyPulsePush")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(DeleteMyPulsePushResponseObject); ok {
-		if err := validResponse.VisitDeleteMyPulsePushResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PutMyPulsePush operation middleware
-func (sh *strictHandler) PutMyPulsePush(w http.ResponseWriter, r *http.Request) {
-	var request PutMyPulsePushRequestObject
-
-	var body PutMyPulsePushJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PutMyPulsePush(ctx, request.(PutMyPulsePushRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutMyPulsePush")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PutMyPulsePushResponseObject); ok {
-		if err := validResponse.VisitPutMyPulsePushResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -44176,6 +44385,94 @@ func (sh *strictHandler) PostMyPulseTestDiscord(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyPulseTestDiscordResponseObject); ok {
 		if err := validResponse.VisitPostMyPulseTestDiscordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyPush operation middleware
+func (sh *strictHandler) DeleteMyPush(w http.ResponseWriter, r *http.Request, params DeleteMyPushParams) {
+	var request DeleteMyPushRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyPush(ctx, request.(DeleteMyPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyPushResponseObject); ok {
+		if err := validResponse.VisitDeleteMyPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyPush operation middleware
+func (sh *strictHandler) PutMyPush(w http.ResponseWriter, r *http.Request) {
+	var request PutMyPushRequestObject
+
+	var body PutMyPushJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyPush(ctx, request.(PutMyPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyPushResponseObject); ok {
+		if err := validResponse.VisitPutMyPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyPushTest operation middleware
+func (sh *strictHandler) PostMyPushTest(w http.ResponseWriter, r *http.Request) {
+	var request PostMyPushTestRequestObject
+
+	var body PostMyPushTestJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyPushTest(ctx, request.(PostMyPushTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyPushTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyPushTestResponseObject); ok {
+		if err := validResponse.VisitPostMyPushTestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -44547,30 +44844,6 @@ func (sh *strictHandler) GetPulseMatches(w http.ResponseWriter, r *http.Request,
 	}
 }
 
-// GetPulsePushKey operation middleware
-func (sh *strictHandler) GetPulsePushKey(w http.ResponseWriter, r *http.Request) {
-	var request GetPulsePushKeyRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetPulsePushKey(ctx, request.(GetPulsePushKeyRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetPulsePushKey")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetPulsePushKeyResponseObject); ok {
-		if err := validResponse.VisitGetPulsePushKeyResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // GetPulseSeasons operation middleware
 func (sh *strictHandler) GetPulseSeasons(w http.ResponseWriter, r *http.Request) {
 	var request GetPulseSeasonsRequestObject
@@ -44588,6 +44861,30 @@ func (sh *strictHandler) GetPulseSeasons(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPulseSeasonsResponseObject); ok {
 		if err := validResponse.VisitGetPulseSeasonsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPushKey operation middleware
+func (sh *strictHandler) GetPushKey(w http.ResponseWriter, r *http.Request) {
+	var request GetPushKeyRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPushKey(ctx, request.(GetPushKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPushKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPushKeyResponseObject); ok {
+		if err := validResponse.VisitGetPushKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

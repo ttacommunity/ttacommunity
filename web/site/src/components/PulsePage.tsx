@@ -16,6 +16,7 @@ import {
   formatCountdown,
   leaveMyPulseQueue,
   matchesAreStale,
+  shouldPopUpReadyCheck,
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
@@ -23,9 +24,11 @@ import {
   normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
+  saveMyPulsePreferences,
   saveMyPulseQueue,
   slotCountdown,
   summarizePulseOptions,
+  type MyPulsePreferences,
   type MyPulseResult,
   type PulseMatch,
   type PulsePreferenceMode,
@@ -33,10 +36,13 @@ import {
 } from '../lib/pulse';
 import {
   isBrowserNotifEnabled,
+  askAboutNotices,
   isReadySoundEnabled,
+  markAskedAboutNotices,
   playReadyCheckSound,
   READY_SOUND_REPEAT_MS,
   sendReadyCheckBrowserNotification,
+  setReadySoundEnabled,
   shouldPlayReadySound,
   unlockReadySound,
 } from '../lib/pulse-sound';
@@ -46,6 +52,8 @@ import Panels from './Panels';
 import PulseCurrentMatchCard from './PulseCurrentMatchCard';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
+import PulseSoundButton from './PulseSoundButton';
+import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
 import Waiting from './Waiting';
 import './PulsePage.css';
@@ -75,9 +83,13 @@ export default function PulsePage({ apiUrl }: Props) {
   const [hasSavedPrefs, setHasSavedPrefs] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: OutcomeKind; text: string } | null>(null);
-  const [readySound] = useState(() => isReadySoundEnabled());
+  const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
   const prefilledDefaults = useRef(false);
+  const preferences = useRef<Promise<MyPulsePreferences | null> | null>(null);
+  const [devicesWanted, setDevicesWanted] = useState(false);
+  const [askFrom, setAskFrom] = useState<HTMLElement | null>(null);
+  const joinButton = useRef<HTMLButtonElement>(null);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
   const refreshAgain = useRef(false);
@@ -85,6 +97,11 @@ export default function PulsePage({ apiUrl }: Props) {
   const signedOut = useRef(false);
   const lastState = useRef<PulseState | null>(null);
   const sinceMatches = useRef(0);
+
+  const myPreferences = useCallback(() => {
+    preferences.current ??= fetchMyPulsePreferences(apiUrl).catch(() => null);
+    return preferences.current;
+  }, [apiUrl]);
 
   const refresh = useCallback(async () => {
     if (refreshing.current) {
@@ -109,6 +126,7 @@ export default function PulsePage({ apiUrl }: Props) {
       sinceMatches.current += 1;
       lastState.current = pub;
       if (mine.kind === 'ok') {
+        void myPreferences().then((p) => setDevicesWanted(Boolean(p?.notify_push)));
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
           setFallbackModes(mine.queue.fallback_modes);
@@ -118,7 +136,7 @@ export default function PulsePage({ apiUrl }: Props) {
           prefilledDefaults.current = true;
         } else if (!prefilledDefaults.current) {
           prefilledDefaults.current = true;
-          const prefs = await fetchMyPulsePreferences(apiUrl).catch(() => null);
+          const prefs = await myPreferences();
           if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
             setModes(prefs.modes);
             setFallbackModes(prefs.fallback_modes);
@@ -138,7 +156,7 @@ export default function PulsePage({ apiUrl }: Props) {
       refreshAgain.current = false;
       await refreshRef.current();
     }
-  }, [apiUrl]);
+  }, [apiUrl, myPreferences]);
   refreshRef.current = refresh;
 
   useEffect(() => {
@@ -169,6 +187,17 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const blockReason = pulseJoinBlockReason(modes, fallbackModes, partners);
 
+  const saveDevicesWanted = async (on: boolean) => {
+    const saved = await myPreferences();
+    await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, {
+      autoRequeue,
+      notifyDiscord: Boolean(saved?.notify_discord),
+      notifyPush: on,
+    }).catch(() => null);
+    preferences.current = null;
+    setDevicesWanted(Boolean((await myPreferences())?.notify_push));
+  };
+
   const handleSave = async () => {
     if (blockReason !== null) return;
     if (readySound) unlockReadySound();
@@ -183,6 +212,10 @@ export default function PulsePage({ apiUrl }: Props) {
       } else {
         setMyPulse({ kind: 'ok', queue: saved });
         setFeedback({ kind: 'done', text: 'Queue preferences saved for the next slot.' });
+      }
+      if (askAboutNotices() && joinButton.current !== null) {
+        markAskedAboutNotices();
+        setAskFrom(joinButton.current);
       }
       void refresh();
     } catch (err) {
@@ -265,12 +298,21 @@ export default function PulsePage({ apiUrl }: Props) {
   }, [readyAlertActive]);
 
   useEffect(() => {
-    const slotKey = state?.slot?.starts_at ?? null;
-    if (!hasPotentialMatch || !browserNotif || countdown?.phase !== 'ready_check' || !isQueued || isReady || slotKey === null) return;
-    if (notifiedSlotRef.current === slotKey) return;
-    notifiedSlotRef.current = slotKey;
+    const slot = state?.slot?.starts_at ?? null;
+    const popUp = shouldPopUpReadyCheck({
+      potential: hasPotentialMatch,
+      wanted: devicesWanted,
+      tabOn: browserNotif,
+      phase: countdown?.phase,
+      queued: isQueued,
+      ready: isReady,
+      slot,
+      shown: notifiedSlotRef.current,
+    });
+    if (!popUp) return;
+    notifiedSlotRef.current = slot;
     void sendReadyCheckBrowserNotification(slotTime);
-  }, [hasPotentialMatch, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
+  }, [hasPotentialMatch, devicesWanted, browserNotif, countdown?.phase, isQueued, isReady, state?.slot?.starts_at, slotTime]);
 
   return (
     <>
@@ -350,7 +392,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 myPulse?.kind === 'ok' && (
                   <>
                     <p className="pulse-options-summary">
-                      {summarizePulseOptions(modes, fallbackModes, partners, readySound, autoRequeue)}
+                      {summarizePulseOptions(modes, fallbackModes, partners, autoRequeue)}
                     </p>
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">
@@ -369,6 +411,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     <div className="pulse-actions">
                       {!isQueued ? (
                         <button
+                          ref={joinButton}
                           type="button"
                           className="btn-antique"
                           disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
@@ -389,6 +432,7 @@ export default function PulsePage({ apiUrl }: Props) {
                       <a className="btn-antique" href="/account/?back=/pulse/#pulse">
                         Queue options
                       </a>
+                      <PulseSoundButton enabled={readySound} onChange={setReadySound} />
                     </div>
 
                     {!isQueued && countdown?.phase === 'launching' && (
@@ -422,6 +466,21 @@ export default function PulsePage({ apiUrl }: Props) {
             )}
 
           </>
+        )}
+
+        {askFrom !== null && (
+          <PulseNoticesSheet
+            apiUrl={apiUrl}
+            opener={askFrom}
+            onClose={() => setAskFrom(null)}
+            sound={readySound}
+            onSound={(on) => {
+              setReadySoundEnabled(on);
+              setReadySound(on);
+            }}
+            devicesWanted={devicesWanted}
+            onDevicesWanted={(on) => void saveDevicesWanted(on)}
+          />
         )}
 
         <PulseLeaderboardPanel

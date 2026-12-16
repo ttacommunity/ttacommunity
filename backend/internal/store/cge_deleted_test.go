@@ -200,13 +200,13 @@ func TestAnonymiseCGEPlayersForgetsThemInPulse(t *testing.T) {
 		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, $1, '2040-01-01', '2040-04-01') RETURNING season_id),
 		     sl AS (INSERT INTO pulse_slots (season_id, starts_at) SELECT season_id, '2040-01-02'::timestamptz + make_interval(secs => %[1]s) FROM s RETURNING slot_id),
 		     q AS (INSERT INTO pulse_queue_entries (slot_id, member_id, modes) SELECT slot_id, %[1]s, ARRAY['1v1'] FROM sl)
-		INSERT INTO pulse_push_subscriptions (member_id, endpoint, p256dh, auth) VALUES (%[1]s, $2, 'key', 'auth')`, ann),
+		INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES (%[1]s, $2, 'key', 'auth')`, ann),
 		"s"+b.id("1"), "https://push.example/"+b.n("ann"))
 
 	anonymise(t, pool, id)
 
 	left := rowsOf(t, pool, fmt.Sprintf(`
-		SELECT 'push' FROM pulse_push_subscriptions WHERE member_id = %[1]s
+		SELECT 'push' FROM push_subscriptions WHERE member_id = %[1]s
 		UNION ALL SELECT 'queue' FROM pulse_queue_entries WHERE member_id = %[1]s ORDER BY 1`, ann))
 	if len(left) != 0 {
 		t.Errorf("what Pulse holds of her = %v, want no subscription and no queue entry", left)

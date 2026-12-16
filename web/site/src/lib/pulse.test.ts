@@ -25,6 +25,9 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  discordChoice,
+  type PulseDiscordStatus,
+  shouldPopUpReadyCheck,
   slotClock,
 } from './pulse';
 import type { PulseState } from './pulse';
@@ -67,31 +70,28 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
 
   it.each([
     [
-      'preferred only with sound on',
+      'preferred only',
       ['1v1'] as PulsePreferenceMode[],
       [] as PulsePreferenceMode[],
       '',
-      true,
-      'Preferred: 1v1 Duel · Sound: On',
+      'Preferred: 1v1 Duel',
     ],
     [
-      'preferred, fallback, fixed partner and sound off',
+      'preferred, fallback and a fixed partner',
       ['1v1', '2v2_fixed'] as PulsePreferenceMode[],
       ['4p'] as PulsePreferenceMode[],
       'PulseBeta',
-      false,
-      'Preferred: 1v1 Duel, 2v2 (Fixed Partner) · Fallback: 4-Player · Partner: PulseBeta · Sound: Off',
+      'Preferred: 1v1 Duel, 2v2 (Fixed Partner) · Fallback: 4-Player · Partner: PulseBeta',
     ],
     [
       'fallback only',
       [] as PulsePreferenceMode[],
       ['3p'] as PulsePreferenceMode[],
       '',
-      true,
-      'Fallback: 3-Player · Sound: On',
+      'Fallback: 3-Player',
     ],
-  ])('summarizePulseOptions: %s', (_name, pref, fb, partner, sound, want) => {
-    expect(summarizePulseOptions(pref, fb, partner, sound)).toBe(want);
+  ])('summarizePulseOptions: %s', (_name, pref, fb, partner, want) => {
+    expect(summarizePulseOptions(pref, fb, partner)).toBe(want);
   });
 });
 
@@ -301,5 +301,35 @@ describe('slotCountdown with a time it cannot read', () => {
   it('counts nothing down and stays open, never NaN', () => {
     const slot = { starts_at: 'soon', ready_check_at: 'soon', lock_at: 'soon', phase: 'open' } as unknown as PulseSlotSummary;
     expect(slotCountdown(slot, Date.parse('2031-01-01T00:00:00Z'))).toEqual({ label: 'Ready-check opens in', remainingMs: 0, phase: 'open' });
+  });
+});
+
+describe('shouldPopUpReadyCheck', () => {
+  const ready = { potential: true, wanted: true, tabOn: true, phase: 'ready_check', queued: true, ready: false, slot: 'a', shown: null };
+  it.each([
+    { name: 'a ready check I am in and asked for', over: {}, want: true },
+    { name: 'when I have not asked for ready checks on my devices', over: { wanted: false }, want: false },
+    { name: 'when this device has notifications off', over: { tabOn: false }, want: false },
+    { name: 'when nobody could be matched with me', over: { potential: false }, want: false },
+    { name: 'before the ready check opens', over: { phase: 'open' }, want: false },
+    { name: 'when I am not queued', over: { queued: false }, want: false },
+    { name: 'when I have already said I am ready', over: { ready: true }, want: false },
+    { name: 'a second time for the same slot', over: { shown: 'a' }, want: false },
+    { name: 'for the next slot after the last one', over: { shown: 'b' }, want: true },
+  ])('$name: $want', ({ over, want }) => {
+    expect(shouldPopUpReadyCheck({ ...ready, ...over } as Parameters<typeof shouldPopUpReadyCheck>[0])).toBe(want);
+  });
+});
+
+describe('discordChoice', () => {
+  it.each([
+    { name: 'a member may turn it on', state: 'member', canTick: true, note: 'You are a member of Invented Server.', link: null },
+    { name: 'someone not in the server is pointed to it', state: 'not-member', canTick: false, note: 'Join Invented Server on Discord to get ready checks there.', link: 'discord' },
+    { name: 'someone without Discord is pointed to Ways in', state: 'no-login', canTick: false, note: 'Add Discord under Ways in to get ready checks there.', link: 'sign-in' },
+    { name: 'a site whose ready checks do not go to Discord says so', state: 'off', canTick: false, note: 'Ready checks are not sent on Discord from this site.', link: null },
+    { name: 'when Discord does not answer, nothing is guessed', state: 'unavailable', canTick: false, note: 'Discord is not answering just now, so we cannot check. Try again later.', link: null },
+  ])('$name', ({ state, canTick, note, link }) => {
+    const got = discordChoice({ state, server: state === 'unavailable' ? undefined : 'Invented Server' } as PulseDiscordStatus);
+    expect(got).toEqual({ canTick, note, link });
   });
 });

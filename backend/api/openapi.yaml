@@ -2902,11 +2902,11 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /v1/pulse/push-key:
+  /v1/push-key:
     get:
-      operationId: getPulsePushKey
-      tags: [pulse]
-      summary: Public VAPID key for TTA Pulse Web Push notifications
+      operationId: getPushKey
+      tags: [players]
+      summary: Public VAPID key for the site's push notifications
       description: |
         Returns whether Web Push is configured on this server and the base64url
         VAPID applicationServerKey browsers need to subscribe.
@@ -2919,18 +2919,18 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PulsePushKey"
-  /v1/me/pulse/push:
+                $ref: "#/components/schemas/PushKey"
+  /v1/me/push:
     put:
-      operationId: putMyPulsePush
+      operationId: putMyPush
       tags: [players]
-      summary: Register a Web Push subscription for TTA Pulse ready-check alerts
+      summary: Register this device for the site's push notifications
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PulsePushSubscriptionRequest"
+              $ref: "#/components/schemas/PushSubscriptionRequest"
       responses:
         "204":
           description: Subscription saved
@@ -2941,7 +2941,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotLinked"
     delete:
-      operationId: deleteMyPulsePush
+      operationId: deleteMyPush
       tags: [players]
       summary: Remove the Web Push subscription at an endpoint
       parameters:
@@ -2960,6 +2960,68 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotLinked"
+  /v1/me/push/test:
+    post:
+      operationId: postMyPushTest
+      tags: [players]
+      summary: Push a test notification to this device
+      description: |
+        Sends a test notification to the signed-in member's device registered at the endpoint given, and
+        nowhere else. One test a device every 30 seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushTestRequest"
+      responses:
+        "204":
+          description: Test sent
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          description: No device of the member's is registered at the endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: A test was sent to this device less than 30 seconds ago
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Push notifications are not set up here
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/me/pulse/discord:
+    get:
+      operationId: getMyPulseDiscord
+      tags: [players]
+      summary: Whether ready checks can reach you on Discord
+      description: |
+        Where the signed-in member stands with the official TTA Discord, whose bot sends ready-check messages:
+        a member, signed in with Discord but not in the server, with no Discord sign-in, off when this site
+        sends no ready checks on Discord, or unknown when Discord did not answer.
+      responses:
+        "200":
+          description: The member's Discord status
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseDiscordStatus"
+        "401":
+          $ref: "#/components/responses/SignedOut"
   /v1/me/pulse/test-discord:
     post:
       operationId: postMyPulseTestDiscord
@@ -14647,7 +14709,7 @@ components:
       description: What TTA Pulse holds of the player; null on MyData until the account's member has a player
       type: object
       additionalProperties: false
-      required: [modes, fallback_modes, partners, stay_queued, discord_alerts, push_devices, queued_for, teams]
+      required: [modes, fallback_modes, partners, stay_queued, discord_alerts, push_alerts, push_devices, queued_for, teams]
       properties:
         modes:
           description: The modes saved as preferred
@@ -14669,6 +14731,9 @@ components:
           type: boolean
         discord_alerts:
           description: Whether the ready check is also sent as a Discord message
+          type: boolean
+        push_alerts:
+          description: Whether the ready check is also pushed to their devices
           type: boolean
         push_devices:
           description: When each device was registered for push alerts, oldest first
@@ -16194,6 +16259,9 @@ components:
           type: boolean
         notify_discord:
           type: boolean
+        notify_push:
+          description: Whether the ready check is also pushed to the member's registered devices
+          type: boolean
     MyPulsePreferences:
       type: object
       additionalProperties: false
@@ -16222,6 +16290,9 @@ components:
         auto_requeue:
           type: boolean
         notify_discord:
+          type: boolean
+        notify_push:
+          description: Whether the ready check is also pushed to the member's registered devices
           type: boolean
     MyPulseTeam:
       type: object
@@ -16311,7 +16382,7 @@ components:
           maxLength: 100
         lock_renames:
           type: boolean
-    PulsePushKey:
+    PushKey:
       type: object
       additionalProperties: false
       required: [enabled, public_key]
@@ -16320,7 +16391,26 @@ components:
           type: boolean
         public_key:
           type: string
-    PulsePushSubscriptionRequest:
+    PulseDiscordStatus:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [member, not-member, no-login, off, unavailable]
+        server:
+          type: string
+          description: The official server's name, when Discord gave it
+    PushTestRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint:
+          type: string
+          maxLength: 2048
+    PushSubscriptionRequest:
       type: object
       additionalProperties: false
       required: [endpoint, p256dh, auth]

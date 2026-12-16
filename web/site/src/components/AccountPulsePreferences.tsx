@@ -1,4 +1,6 @@
 /** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound. */
+import { ColumnNote } from '@ttac/shared/Tip';
+import { TTA_DISCORD } from '../lib/links';
 import Inset from '@ttac/shared/Inset';
 import CheckOption from './CheckOption';
 import { useEffect, useState } from 'react';
@@ -7,9 +9,9 @@ import {
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
+  discordChoice,
+  fetchMyPulseDiscord,
   fetchMyPulseTeams,
-  fetchPulsePushKey,
-  hasActivePulsePushSubscription,
   normalizePartners,
   proposePulseTeamName,
   pulseJoinBlockReason,
@@ -17,20 +19,13 @@ import {
   saveMyPulsePreferences,
   saveMyPulseQueue,
   sendMyPulseTestDiscord,
-  subscribePulsePush,
-  supportsWebPush,
-  unsubscribePulsePush,
   type MyPulseTeam,
+  type PulseDiscordStatus,
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import {
-  isBrowserNotifEnabled,
   isReadySoundEnabled,
-  requestBrowserNotifPermission,
-  sendReadyCheckBrowserNotification,
-  setBrowserNotifEnabled,
   setReadySoundEnabled,
-  supportsBrowserNotifications,
 } from '../lib/pulse-sound';
 import PulseModePicker from './PulseModePicker';
 import PulseSoundOption from './PulseSoundOption';
@@ -39,6 +34,11 @@ interface Props {
   apiUrl: string;
   back?: string | null;
 }
+
+const CHECKING_DISCORD = { canTick: false, note: 'Checking whether ready checks can reach you on Discord…', link: null } as const;
+
+const DISCORD_NOTE =
+  'Ready checks come as a direct message from our bot. Discord only delivers it to members of the Through The Ages server who allow messages from its members: in Discord, open the server\'s menu, then Privacy Settings, and turn on Direct Messages. If the test is refused, that setting is usually why.';
 
 export default function AccountPulsePreferences({ apiUrl, back = null }: Props) {
   const [loaded, setLoaded] = useState(false);
@@ -51,37 +51,32 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [teamBusy, setTeamBusy] = useState<string | null>(null);
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [notifyDiscord, setNotifyDiscord] = useState(false);
-  const [pushKey, setPushKey] = useState('');
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
+  const [notifyPush, setNotifyPush] = useState(false);
+  const [discordStatus, setDiscordStatus] = useState<PulseDiscordStatus | null>(null);
+  const discord = discordStatus === null ? CHECKING_DISCORD : discordChoice(discordStatus);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
-  const [browserNotif, setBrowserNotif] = useState(() => isBrowserNotifEnabled());
-  const [browserNotifCooldown, setBrowserNotifCooldown] = useState(0);
   const [discordTestCooldown, setDiscordTestCooldown] = useState(0);
   const [discordTestBusy, setDiscordTestBusy] = useState(false);
-  const canNotify = supportsBrowserNotifications();
-  const canWebPush = supportsWebPush();
 
   useEffect(() => {
-    if (browserNotifCooldown <= 0 && discordTestCooldown <= 0) return;
+    if (discordTestCooldown <= 0) return;
     const id = window.setInterval(() => {
-      setBrowserNotifCooldown((s) => (s > 0 ? s - 1 : 0));
       setDiscordTestCooldown((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [browserNotifCooldown > 0, discordTestCooldown > 0]);
+  }, [discordTestCooldown > 0]);
 
   useEffect(() => {
     let active = true;
     Promise.all([
       fetchMyPulsePreferences(apiUrl),
-      fetchPulsePushKey(apiUrl).catch(() => ({ enabled: false, public_key: '' })),
-      hasActivePulsePushSubscription(),
       fetchMyPulseTeams(apiUrl).catch(() => [] as MyPulseTeam[]),
+      fetchMyPulseDiscord(apiUrl),
     ])
-      .then(([prefs, pk, subbed, myTeams]) => {
+      .then(([prefs, myTeams, status]) => {
+        if (active) setDiscordStatus(status);
         if (!active) return;
         if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
@@ -89,10 +84,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           setPartners(normalizePartners(prefs.partners?.length ? prefs.partners : prefs.partner));
           setAutoRequeue(Boolean(prefs.auto_requeue));
           setNotifyDiscord(Boolean(prefs.notify_discord));
+          setNotifyPush(Boolean(prefs.notify_push));
           setHasSaved(true);
         }
-        if (pk.enabled && pk.public_key) setPushKey(pk.public_key);
-        setPushSubscribed(subbed);
         setTeams(myTeams);
         setLoaded(true);
       })
@@ -111,15 +105,14 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     setBusy(true);
     setOutcome(null);
     try {
-      setReadySoundEnabled(readySound);
-      setBrowserNotifEnabled(browserNotif);
-      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, autoRequeue, notifyDiscord);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, { autoRequeue, notifyDiscord, notifyPush });
       const savedPartners = normalizePartners(saved.partners?.length ? saved.partners : saved.partner);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
       setPartners(savedPartners);
       setAutoRequeue(Boolean(saved.auto_requeue));
       setNotifyDiscord(Boolean(saved.notify_discord));
+      setNotifyPush(Boolean(saved.notify_push));
       setHasSaved(true);
 
       // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
@@ -147,6 +140,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       setPartners([]);
       setAutoRequeue(false);
       setNotifyDiscord(false);
+      setNotifyPush(false);
       setHasSaved(false);
       setOutcome({ kind: 'done', text: 'Saved TTA Pulse options cleared.' });
     } catch (err) {
@@ -192,13 +186,16 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
       <div className="pulse-sound-option">
         <CheckOption
-          label="Discord DM ready-check ping"
-          help="Receive a Discord DM from the TTA Community bot when a ready-check opens with 2+ players queued (requires Discord linked in Ways in above — triggers native mobile push on iOS & Android)."
-          checked={notifyDiscord}
-          disabled={busy}
+          label="Ready checks as a Discord message"
+          help={discord.note}
+          checked={notifyDiscord && discord.canTick}
+          disabled={busy || !discord.canTick}
           onChange={setNotifyDiscord}
         />
-        {notifyDiscord && (
+        <ColumnNote note={DISCORD_NOTE} label="About ready checks on Discord" />
+        {discord.link === 'discord' && <a href={TTA_DISCORD}>Join the TTA Discord</a>}
+        {discord.link === 'sign-in' && <a href="#sign-in">Ways in</a>}
+        {notifyDiscord && discord.canTick && (
           <button
             type="button"
             className="btn-quiet"
@@ -226,93 +223,24 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         )}
       </div>
 
-      {canWebPush && pushKey !== '' && (
-        <div className="pulse-sound-option">
-          <CheckOption
-            label="Mobile / desktop push notification (even when closed)"
-            help="Receive native mobile/desktop push notifications for ready-checks even when the browser is closed. On iPhone/iPad, tap Share → Add to Home Screen first."
-            checked={pushSubscribed}
-            disabled={busy || pushBusy}
-            onChange={(next) => {
-              setPushBusy(true);
-              setOutcome(null);
-              const task = next
-                ? requestBrowserNotifPermission().then((granted) => {
-                    if (!granted) throw new Error('Notification permission was denied in this browser.');
-                    return subscribePulsePush(apiUrl, pushKey);
-                  })
-                : unsubscribePulsePush(apiUrl);
-              void task
-                .then(() => {
-                  setPushSubscribed(next);
-                  setOutcome({
-                    kind: 'done',
-                    text: next
-                      ? 'Mobile/desktop push notifications enabled on this device.'
-                      : 'Mobile/desktop push notifications disabled on this device.',
-                  });
-                })
-                .catch((err) => {
-                  setOutcome({
-                    kind: 'refused',
-                    text: err instanceof Error ? err.message : 'Could not update push subscription.',
-                  });
-                })
-                .finally(() => setPushBusy(false));
-            }}
-          />
-        </div>
-      )}
+      <div className="pulse-sound-option">
+        <CheckOption
+          label="Ready checks to my devices"
+          help="Sends your ready checks to each phone or computer where Notifications on this device is ticked, on your account's Notifications tab. Without this, those devices get no ready checks."
+          checked={notifyPush}
+          disabled={busy}
+          onChange={setNotifyPush}
+        />
+      </div>
 
-      <PulseSoundOption enabled={readySound} onChange={setReadySound} />
+      <PulseSoundOption
+        enabled={readySound}
+        onChange={(on) => {
+          setReadySoundEnabled(on);
+          setReadySound(on);
+        }}
+      />
 
-      {canNotify && (
-        <div className="pulse-sound-option">
-          <CheckOption
-            label="Browser ready-check notification"
-            help="Show a desktop/mobile browser notification when the ready-check window opens while the Pulse tab is open."
-            checked={browserNotif}
-            disabled={busy}
-            onChange={(next) => {
-              if (!next) {
-                setBrowserNotif(false);
-                return;
-              }
-              void requestBrowserNotifPermission().then((granted) => {
-                setBrowserNotif(granted);
-                if (!granted) {
-                  setOutcome({ kind: 'refused', text: 'Browser notifications were blocked. Allow them in your browser site settings.' });
-                }
-              });
-            }}
-          />
-          {browserNotif && (
-            <button
-              type="button"
-              className="btn-quiet"
-              disabled={browserNotifCooldown > 0}
-              onClick={() => {
-                setBrowserNotifCooldown(15);
-                void sendReadyCheckBrowserNotification('').then((ok) => {
-                  setOutcome(
-                    ok
-                      ? {
-                          kind: 'done',
-                          text: "Test notification sent! If you didn't see a popup on desktop, check that notifications are enabled for your browser in Windows/OS Settings (and Do Not Disturb is off).",
-                        }
-                      : {
-                          kind: 'refused',
-                          text: 'Could not display a notification. Make sure notifications are allowed for this site in your browser settings.',
-                        },
-                  );
-                });
-              }}
-            >
-              {browserNotifCooldown > 0 ? `Test notification (${browserNotifCooldown}s)` : 'Test notification'}
-            </button>
-          )}
-        </div>
-      )}
 
       <div className="pulse-actions">
         <button
