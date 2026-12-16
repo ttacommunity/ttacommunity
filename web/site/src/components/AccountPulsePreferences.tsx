@@ -105,7 +105,6 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     setBusy(true);
     setOutcome(null);
     try {
-      setReadySoundEnabled(readySound);
       const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, { autoRequeue, notifyDiscord, notifyPush });
       const savedPartners = normalizePartners(saved.partners?.length ? saved.partners : saved.partner);
       setModes(saved.modes);
@@ -234,7 +233,13 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         />
       </div>
 
-      <PulseSoundOption enabled={readySound} onChange={setReadySound} />
+      <PulseSoundOption
+        enabled={readySound}
+        onChange={(on) => {
+          setReadySoundEnabled(on);
+          setReadySound(on);
+        }}
+      />
 
 
       <div className="pulse-actions">

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  askAboutNotices,
+  markAskedAboutNotices,
   soundButton,
   isReadySoundEnabled,
   READY_SOUND_STORAGE_KEY,
@@ -85,5 +87,18 @@ describe('soundButton', () => {
     { name: 'off, with the browser blocking too: off is what the player chose', enabled: false, allowed: false, want: 'off' },
   ])('$name: $want', ({ enabled, allowed, want }) => {
     expect(soundButton(enabled, allowed)).toBe(want);
+  });
+});
+
+describe('asking about notifications on the first join', () => {
+  it('asks once a browser, then never again', () => {
+    const store = memoryStorage();
+    expect(askAboutNotices(store)).toBe(true);
+    markAskedAboutNotices(store);
+    expect(askAboutNotices(store)).toBe(false);
+  });
+
+  it('does not ask where the browser keeps nothing, rather than ask on every join', () => {
+    expect(askAboutNotices(undefined)).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ import {
   normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
+  saveMyPulsePreferences,
   saveMyPulseQueue,
   slotCountdown,
   summarizePulseOptions,
@@ -35,10 +36,13 @@ import {
 } from '../lib/pulse';
 import {
   isBrowserNotifEnabled,
+  askAboutNotices,
   isReadySoundEnabled,
+  markAskedAboutNotices,
   playReadyCheckSound,
   READY_SOUND_REPEAT_MS,
   sendReadyCheckBrowserNotification,
+  setReadySoundEnabled,
   shouldPlayReadySound,
   unlockReadySound,
 } from '../lib/pulse-sound';
@@ -49,6 +53,7 @@ import PulseCurrentMatchCard from './PulseCurrentMatchCard';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
 import PulseSoundButton from './PulseSoundButton';
+import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
 import Waiting from './Waiting';
 import './PulsePage.css';
@@ -83,6 +88,8 @@ export default function PulsePage({ apiUrl }: Props) {
   const prefilledDefaults = useRef(false);
   const preferences = useRef<Promise<MyPulsePreferences | null> | null>(null);
   const [devicesWanted, setDevicesWanted] = useState(false);
+  const [askFrom, setAskFrom] = useState<HTMLElement | null>(null);
+  const joinButton = useRef<HTMLButtonElement>(null);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
   const refreshAgain = useRef(false);
@@ -180,6 +187,17 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const blockReason = pulseJoinBlockReason(modes, fallbackModes, partners);
 
+  const saveDevicesWanted = async (on: boolean) => {
+    const saved = await myPreferences();
+    await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, {
+      autoRequeue,
+      notifyDiscord: Boolean(saved?.notify_discord),
+      notifyPush: on,
+    }).catch(() => null);
+    preferences.current = null;
+    setDevicesWanted(Boolean((await myPreferences())?.notify_push));
+  };
+
   const handleSave = async () => {
     if (blockReason !== null) return;
     if (readySound) unlockReadySound();
@@ -194,6 +212,10 @@ export default function PulsePage({ apiUrl }: Props) {
       } else {
         setMyPulse({ kind: 'ok', queue: saved });
         setFeedback({ kind: 'done', text: 'Queue preferences saved for the next slot.' });
+      }
+      if (askAboutNotices() && joinButton.current !== null) {
+        markAskedAboutNotices();
+        setAskFrom(joinButton.current);
       }
       void refresh();
     } catch (err) {
@@ -389,6 +411,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     <div className="pulse-actions">
                       {!isQueued ? (
                         <button
+                          ref={joinButton}
                           type="button"
                           className="btn-antique"
                           disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
@@ -443,6 +466,21 @@ export default function PulsePage({ apiUrl }: Props) {
             )}
 
           </>
+        )}
+
+        {askFrom !== null && (
+          <PulseNoticesSheet
+            apiUrl={apiUrl}
+            opener={askFrom}
+            onClose={() => setAskFrom(null)}
+            sound={readySound}
+            onSound={(on) => {
+              setReadySoundEnabled(on);
+              setReadySound(on);
+            }}
+            devicesWanted={devicesWanted}
+            onDevicesWanted={(on) => void saveDevicesWanted(on)}
+          />
         )}
 
         <PulseLeaderboardPanel

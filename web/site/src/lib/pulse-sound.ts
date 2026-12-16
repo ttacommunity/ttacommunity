@@ -3,6 +3,7 @@ import type { PulseSlotSummary } from './pulse';
 
 export const READY_SOUND_STORAGE_KEY = 'ttac:pulse:ready-sound';
 export const READY_NOTIF_STORAGE_KEY = 'ttac:pulse:ready-notif';
+export const ASKED_STORAGE_KEY = 'ttac:pulse:asked-notices';
 export const READY_SOUND_REPEAT_MS = 4000;
 
 interface AudioWindow extends Window {
@@ -187,5 +188,25 @@ export async function sendReadyCheckBrowserNotification(slotTime: string): Promi
     return true;
   } catch {
     return false;
+  }
+}
+
+/** askAboutNotices says whether the lobby asks, after a join, how to be told of ready checks: once a browser, and never
+ * where the browser keeps nothing, so a private window is not asked on every join. */
+export function askAboutNotices(storage: Storage | undefined = defaultStorage()): boolean {
+  if (storage === undefined) return false;
+  try {
+    return storage.getItem(ASKED_STORAGE_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
+/** markAskedAboutNotices remembers in this browser that the player was asked. */
+export function markAskedAboutNotices(storage: Storage | undefined = defaultStorage()): void {
+  try {
+    storage?.setItem(ASKED_STORAGE_KEY, 'yes');
+  } catch {
+    // A browser that keeps nothing is not asked again in this visit either: the sheet closes for good.
   }
 }
