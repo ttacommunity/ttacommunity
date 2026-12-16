@@ -3,7 +3,6 @@ import {
   canJoinPulse,
   connectCGEHref,
   defaultStandingsScope,
-  findMyCurrentMatch,
   formatCountdown,
   formatMatchResult,
   formatRatingDelta,
@@ -23,6 +22,7 @@ import {
   matchesAreStale,
   pactSuspects,
   gameAge,
+  myCurrentMatch,
   myFailedMatch,
   seatPlace,
   slotClock,
@@ -188,29 +188,21 @@ describe('pulse match results and spoiler-free mode', () => {
   });
 
   it.each([
-    { name: 'my newest game failed to start', states: ['failed', 'finished'], want: 1 },
-    { name: 'an older game of mine failed, a newer one did not', states: ['finished', 'failed'], want: null },
-    { name: 'no game of mine', states: [], want: null },
-  ])('myFailedMatch: $name', ({ states, want }) => {
-    const mine = states.map((state, i) => ({ ...base2v2, match_id: i + 1, state }) as PulseMatch);
-    const others = { ...base2v2, match_id: 99, state: 'failed', players: [] } as PulseMatch;
-    expect(myFailedMatch([others, ...mine], 'alpha')?.match_id ?? null).toBe(want);
+    { name: 'my newest game is running', state: 'running', current: 1, failed: null },
+    { name: 'my newest game is being launched', state: 'prepared', current: 1, failed: null },
+    { name: 'my newest game failed to start', state: 'failed', current: null, failed: 1 },
+    { name: 'my newest game is over', state: 'finished', current: null, failed: null },
+    { name: 'I have played no game', state: null, current: null, failed: null },
+  ])('my matches when $name', ({ state, current, failed }) => {
+    const mine = { latest_match: state === null ? undefined : ({ ...base2v2, match_id: 1, state } as PulseMatch) };
+    expect(myCurrentMatch(mine)?.match_id ?? null).toBe(current);
+    expect(myFailedMatch(mine)?.match_id ?? null).toBe(failed);
   });
 
   it('detects match participants case-insensitively', () => {
     expect(isMatchParticipant(base2v2, 'alpha')).toBe(true);
     expect(isMatchParticipant(base2v2, 'Outsider')).toBe(false);
     expect(isMatchParticipant(base2v2, null)).toBe(false);
-  });
-
-  it('finds the player active match (prepared or running) and ignores finished matches', () => {
-    const running: PulseMatch = { ...base2v2, match_id: 2, state: 'running' };
-    const prepared: PulseMatch = { ...base2v2, match_id: 3, state: 'prepared' };
-    expect(findMyCurrentMatch([base2v2], 'Alpha')).toBeNull();
-    expect(findMyCurrentMatch([running, base2v2], 'alpha')?.match_id).toBe(2);
-    expect(findMyCurrentMatch([prepared, running], 'Beta')?.match_id).toBe(3);
-    expect(findMyCurrentMatch([running], 'Outsider')).toBeNull();
-    expect(findMyCurrentMatch([running], null)).toBeNull();
   });
 
   it('switches default standings scope to ranked once 10+ players calibrate', () => {

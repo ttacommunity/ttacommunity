@@ -32,6 +32,7 @@ type Ratings interface {
 type PulseReads interface {
 	PulseState(ctx context.Context, at time.Time) (store.PulsePublicState, bool, error)
 	PulseMatches(ctx context.Context, seasonSlug, mode string, limit int, asOf time.Time) ([]store.PulseMatchRow, error)
+	PulseMatchByID(ctx context.Context, id int64, asOf time.Time) (store.PulseMatchRow, bool, error)
 	PulseSeasons(ctx context.Context) ([]store.PulseSeasonRow, error)
 	PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (store.PulseLeaderboard, error)
 }

@@ -13,10 +13,10 @@ import {
   fetchMyPulseQueue,
   fetchPulseMatches,
   fetchPulseState,
-  findMyCurrentMatch,
   formatCountdown,
   leaveMyPulseQueue,
   matchesAreStale,
+  myCurrentMatch,
   myFailedMatch,
   slotClock,
   normalizePartners,
@@ -228,8 +228,9 @@ export default function PulsePage({ apiUrl }: Props) {
   const zone = viewerZone();
   const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
   const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
-  const currentMatch = useMemo(() => findMyCurrentMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
-  const failedMatch = useMemo(() => myFailedMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
+  const mine = myPulse?.kind === 'ok' ? myPulse.queue : null;
+  const currentMatch = myCurrentMatch(mine);
+  const failedMatch = myFailedMatch(mine);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
   const onboarding = useMemo(
@@ -411,10 +412,11 @@ export default function PulsePage({ apiUrl }: Props) {
             </Panel>
 
 
-            {currentMatch !== null && myCGELogin !== null && (
+            {currentMatch !== null && myCGELogin !== null && mine?.my_seat !== undefined && (
               <PulseCurrentMatchCard
                 apiUrl={apiUrl}
                 match={currentMatch}
+                mySeat={mine.my_seat}
                 myCGELogin={myCGELogin}
                 seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
               />

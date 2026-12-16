@@ -58,8 +58,12 @@ func (s *server) GetMyPulseQueue(ctx context.Context, _ GetMyPulseQueueRequestOb
 	q, err := s.signIns.MyPulseQueue(ctx, hash, s.now())
 	switch {
 	case err == nil:
+		body := toMyPulseQueue(q)
+		if err := s.addLatestPulseMatch(ctx, hash, &body); err != nil {
+			return nil, err
+		}
 		return GetMyPulseQueue200JSONResponse{
-			Body:    toMyPulseQueue(q),
+			Body:    body,
 			Headers: GetMyPulseQueue200ResponseHeaders{CacheControl: cacheNone},
 		}, nil
 	case errors.Is(err, store.ErrNoSession):
@@ -505,45 +509,7 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 	}
 	out := make([]PulseMatch, len(rows))
 	for i, m := range rows {
-		players := make([]PulseMatchPlayer, len(m.Players))
-		for j, p := range m.Players {
-			players[j] = PulseMatchPlayer{
-				Seat:             p.Seat,
-				Player:           p.PlayerName,
-				Team:             p.Team,
-				IsFixedPair:      p.IsFixedPair,
-				Result:           p.Result,
-				Standing:         p.Standing,
-				Score:            p.Score,
-				RatingDelta:      floatPtr32(p.RatingDelta),
-				DeltaProvisional: boolPtr(p.DeltaProvisional),
-			}
-		}
-		var teamOutcome *PulseMatchTeamOutcome
-		if m.TeamOutcome != nil {
-			v := PulseMatchTeamOutcome(*m.TeamOutcome)
-			teamOutcome = &v
-		}
-		out[i] = PulseMatch{
-			MatchId:             m.MatchID,
-			SeasonSlug:          m.SeasonSlug,
-			Mode:                PulseMatchMode(m.Mode),
-			GameCode:            m.GameCode,
-			GameName:            m.GameName,
-			State:               PulseMatchState(m.State),
-			CreatedAt:           m.CreatedAt,
-			StartedAt:           m.StartedAt,
-			FinishedAt:          m.FinishedAt,
-			Team1Score:          m.Team1Score,
-			Team2Score:          m.Team2Score,
-			TeamOutcome:         teamOutcome,
-			RulingForfeitTeam:   m.RulingForfeitTeam,
-			RulingForfeitPlayer: m.RulingForfeitPlayer,
-			RulingNote:          m.RulingNote,
-			RuledAt:             m.RuledAt,
-			Age:                 (*PulseMatchAge)(m.Age),
-			Players:             players,
-		}
+		out[i] = toPulseMatch(m)
 	}
 	return GetPulseMatches200JSONResponse{
 		Body:    PulseMatchList{Matches: out},
@@ -696,4 +662,62 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 		},
 		Headers: GetPulseLeaderboard200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
+}
+
+// toPulseMatch is a match as the API shows it.
+func toPulseMatch(m store.PulseMatchRow) PulseMatch {
+	players := make([]PulseMatchPlayer, len(m.Players))
+	for j, p := range m.Players {
+		players[j] = PulseMatchPlayer{
+			Seat:             p.Seat,
+			Player:           p.PlayerName,
+			Team:             p.Team,
+			IsFixedPair:      p.IsFixedPair,
+			Result:           p.Result,
+			Standing:         p.Standing,
+			Score:            p.Score,
+			RatingDelta:      floatPtr32(p.RatingDelta),
+			DeltaProvisional: boolPtr(p.DeltaProvisional),
+		}
+	}
+	var teamOutcome *PulseMatchTeamOutcome
+	if m.TeamOutcome != nil {
+		v := PulseMatchTeamOutcome(*m.TeamOutcome)
+		teamOutcome = &v
+	}
+	return PulseMatch{
+		MatchId:             m.MatchID,
+		SeasonSlug:          m.SeasonSlug,
+		Mode:                PulseMatchMode(m.Mode),
+		GameCode:            m.GameCode,
+		GameName:            m.GameName,
+		State:               PulseMatchState(m.State),
+		CreatedAt:           m.CreatedAt,
+		StartedAt:           m.StartedAt,
+		FinishedAt:          m.FinishedAt,
+		Team1Score:          m.Team1Score,
+		Team2Score:          m.Team2Score,
+		TeamOutcome:         teamOutcome,
+		RulingForfeitTeam:   m.RulingForfeitTeam,
+		RulingForfeitPlayer: m.RulingForfeitPlayer,
+		RulingNote:          m.RulingNote,
+		RuledAt:             m.RuledAt,
+		Age:                 (*PulseMatchAge)(m.Age),
+		Players:             players,
+	}
+}
+
+// addLatestPulseMatch puts the signed-in member's newest match, and their seat in it, on q; a member with none gets neither.
+func (s *server) addLatestPulseMatch(ctx context.Context, hash []byte, q *MyPulseQueue) error {
+	seat, ok, err := s.signIns.MyLatestPulseMatch(ctx, hash, s.now())
+	if err != nil || !ok {
+		return err
+	}
+	m, ok, err := s.ratings.PulseMatchByID(ctx, seat.MatchID, s.now().UTC())
+	if err != nil || !ok {
+		return err
+	}
+	match := toPulseMatch(m)
+	q.LatestMatch, q.MySeat = &match, &seat.Seat
+	return nil
 }

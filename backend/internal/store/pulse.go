@@ -127,6 +127,25 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	return out, nil
 }
 
+// PulseSeat is a match and the seat a member has in it.
+type PulseSeat struct {
+	MatchID int64
+	Seat    int
+}
+
+// MyLatestPulseMatch returns the signed-in member's newest Pulse match and their seat in it, and false when they have none.
+func (s *PlayerStore) MyLatestPulseMatch(ctx context.Context, sessionHash []byte, at time.Time) (PulseSeat, bool, error) {
+	var out PulseSeat
+	err := s.pool.QueryRow(ctx, `SELECT match_id, seat FROM pulse_my_latest_match($1, $2)`, sessionHash, at.UTC()).Scan(&out.MatchID, &out.Seat)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PulseSeat{}, false, nil
+	}
+	if err != nil {
+		return PulseSeat{}, false, fmt.Errorf("pulse_my_latest_match: %w", err)
+	}
+	return out, true, nil
+}
+
 // JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot.
 func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, at time.Time) error {
 	cleaned := cleanPartnerNames(partnerNames)

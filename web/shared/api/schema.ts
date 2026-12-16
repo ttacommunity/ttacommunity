@@ -9636,6 +9636,10 @@ export interface components {
             /** Format: date-time */
             ready_at?: string | null;
             auto_requeue?: boolean;
+            /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
+            latest_match?: components["schemas"]["PulseMatch"];
+            /** @description The member's seat in latest_match. */
+            my_seat?: number;
         };
         PulseQueueRequest: {
             modes: components["schemas"]["PulsePreferenceMode"][];

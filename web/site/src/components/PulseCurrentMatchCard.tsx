@@ -5,7 +5,6 @@ import Inset from '@ttac/shared/Inset';
 import {
   gameAge,
   type PulseMatch,
-  type PulseMatchPlayer,
 } from '../lib/pulse';
 import Panel from './Panel';
 import PlayerLink from './PlayerLink';
@@ -14,15 +13,13 @@ interface Props {
   apiUrl: string;
   match: PulseMatch;
   myCGELogin: string;
+  /** The member's seat in match, marked as theirs. */
+  mySeat: number;
   seasonRulesLabel?: string;
 }
 
-function isSelf(p: PulseMatchPlayer, myCGELogin: string): boolean {
-  const me = myCGELogin.toLowerCase();
-  return p.player.toLowerCase() === me;
-}
 
-export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seasonRulesLabel }: Props) {
+export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, mySeat, seasonRulesLabel }: Props) {
   const team1 = match.players.filter((p) => p.team === 1);
   const team2 = match.players.filter((p) => p.team === 2);
 
@@ -52,7 +49,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
                 {team.members.map((p) => (
                   <span key={p.seat} className="pulse-seat-chip">
                     #{p.seat} <PlayerLink name={p.player} />
-                    {isSelf(p, myCGELogin) && ' (you)'}
+                    {p.seat === mySeat && ' (you)'}
                     {p.is_fixed_pair && ' · fixed pair'}
                   </span>
                 ))}
@@ -66,7 +63,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
             <Inset key={p.seat}>
               <span className="pulse-seat-chip">
                 <strong>Seat {p.seat}</strong> · <PlayerLink name={p.player} />
-                {isSelf(p, myCGELogin) && ' (you)'}
+                {p.seat === mySeat && ' (you)'}
               </span>
             </Inset>
           ))}

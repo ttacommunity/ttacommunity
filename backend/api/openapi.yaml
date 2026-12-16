@@ -16143,6 +16143,13 @@ components:
           nullable: true
         auto_requeue:
           type: boolean
+        latest_match:
+          description: The member's newest Pulse match, whatever its state; absent when they have played none.
+          allOf:
+            - $ref: "#/components/schemas/PulseMatch"
+        my_seat:
+          type: integer
+          description: The member's seat in latest_match.
     PulseQueueRequest:
       type: object
       additionalProperties: false

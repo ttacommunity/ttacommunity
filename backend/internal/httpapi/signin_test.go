@@ -53,6 +53,8 @@ type fakeSignIns struct {
 	signUpErr error
 
 	pulseQueue store.PulseMyQueue
+	// pulseSeat is what MyLatestPulseMatch answers: the member's newest match and seat, or nil for none.
+	pulseSeat  *store.PulseSeat
 	pulsePrefs store.PulsePreferences
 	pulseErr   error
 	// pulsePushCalls counts the push subscription saves and removals that reached the store.

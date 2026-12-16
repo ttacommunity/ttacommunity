@@ -517,21 +517,17 @@ export function gameAge(match: PulseMatch): string | null {
   return match.state === 'running' && match.age ? `Age ${match.age}` : null;
 }
 
-/** myFailedMatch returns cgeLogin's newest match when CGE could not start it, or null; matches come newest first. */
-export function myFailedMatch(matches: readonly PulseMatch[], cgeLogin: string | null | undefined): PulseMatch | null {
-  const newest = matches.find((m) => isMatchParticipant(m, cgeLogin));
-  return newest?.state === 'failed' ? newest : null;
+
+/** myCurrentMatch returns the member's newest match while it is being launched or played, or null. */
+export function myCurrentMatch(mine: Pick<MyPulseQueue, 'latest_match'> | null): PulseMatch | null {
+  const m = mine?.latest_match;
+  return m !== undefined && (m.state === 'prepared' || m.state === 'running') ? m : null;
 }
 
-/** findMyCurrentMatch returns the player's newest prepared or running Pulse match, or null when idle. */
-export function findMyCurrentMatch(
-  matches: readonly PulseMatch[],
-  cgeLogin: string | null | undefined,
-): PulseMatch | null {
-  if (!cgeLogin) return null;
-  return (
-    matches.find((m) => (m.state === 'prepared' || m.state === 'running') && isMatchParticipant(m, cgeLogin)) ?? null
-  );
+/** myFailedMatch returns the member's newest match when CGE could not start it, or null. */
+export function myFailedMatch(mine: Pick<MyPulseQueue, 'latest_match'> | null): PulseMatch | null {
+  const m = mine?.latest_match;
+  return m?.state === 'failed' ? m : null;
 }
 
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
