@@ -14,7 +14,6 @@ export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
 export type MyPulseTeam = components['schemas']['MyPulseTeam'];
 export type MyPulseTeamList = components['schemas']['MyPulseTeamList'];
-export type PulseManualSeatResult = components['schemas']['PulseManualSeatResult'];
 
 export const MAX_PREFERRED_PARTNERS = 6;
 
@@ -384,7 +383,7 @@ export async function subscribePulsePush(apiUrl: string, vapidPublicKey: string)
   if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
-/** unsubscribePulsePush unsubscribes this browser from PushManager and deletes the endpoint on the API. */
+/** unsubscribePulsePush unsubscribes this browser from PushManager and deletes its endpoint on the API; a browser with no subscription has none there. */
 export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
   let endpoint = '';
   if (supportsWebPush()) {
@@ -399,8 +398,8 @@ export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
       // Still clean up server-side subscription.
     }
   }
-  const qs = endpoint ? `?${new URLSearchParams({ endpoint })}` : '';
-  const res = await fetch(`${apiUrl}/v1/me/pulse/push${qs}`, {
+  if (endpoint === '') return;
+  const res = await fetch(`${apiUrl}/v1/me/pulse/push?${new URLSearchParams({ endpoint })}`, {
     method: 'DELETE',
     credentials: 'include',
   });
@@ -485,13 +484,7 @@ export async function reportPulsePact(
 export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
   if (!cgeLogin) return false;
   const target = cgeLogin.toLowerCase();
-  return match.players.some((p) => p.cge_login.toLowerCase() === target || p.player.toLowerCase() === target);
-}
-
-/** isAssignedCreator reports whether cgeLogin is the designated player responsible for creating a manual match. */
-export function isAssignedCreator(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
-  if (!match.manual || !match.creator || !cgeLogin) return false;
-  return match.creator.toLowerCase() === cgeLogin.toLowerCase();
+  return match.players.some((p) => p.player.toLowerCase() === target);
 }
 
 /** findMyCurrentMatch returns the player's newest prepared or running Pulse match, or null when idle. */
@@ -503,24 +496,6 @@ export function findMyCurrentMatch(
   return (
     matches.find((m) => (m.state === 'prepared' || m.state === 'running') && isMatchParticipant(m, cgeLogin)) ?? null
   );
-}
-
-export async function reportPulseManualResult(
-  apiUrl: string,
-  matchId: number,
-  gameCode: string,
-  results: readonly PulseManualSeatResult[],
-): Promise<void> {
-  const res = await fetch(`${apiUrl}/v1/me/pulse/matches/${matchId}/result`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      game_code: gameCode.trim() === '' ? null : gameCode.trim().toUpperCase(),
-      results,
-    }),
-  });
-  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */

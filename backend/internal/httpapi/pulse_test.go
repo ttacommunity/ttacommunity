@@ -9,6 +9,8 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,20 +119,18 @@ func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.
 }
 
 func (f *fakeSignIns) SavePulsePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
+	f.pulsePushCalls++
 	return f.pulseErr
 }
 
 func (f *fakeSignIns) DeletePulsePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
+	f.pulsePushCalls++
 	return f.pulseErr
 }
 
 func (f *fakeSignIns) PushPublicKey() string { return "" }
 
 func (f *fakeSignIns) SendPulseTestDiscordDM(_ context.Context, _ []byte, _ time.Time) error {
-	return f.pulseErr
-}
-
-func (f *fakeSignIns) ReportPulseManualResult(_ context.Context, _ []byte, _ int64, _ string, _ []store.ManualSeatResult, _ time.Time) error {
 	return f.pulseErr
 }
 
@@ -396,17 +396,6 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE preferences status = %d, want 204", rec.Code)
 	}
-
-	// Manual match result submission returns 204; duplicate/finished returns 409.
-	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/result", []byte(`{"game_code":"MANU99","results":[{"seat":1,"result":"finished","score":190},{"seat":2,"result":"finished","score":150}]}`), origin)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("POST manual result status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	signIns.pulseErr = store.ErrPulseAlreadyFinished
-	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/result", []byte(`{"results":[{"seat":1,"result":"finished","score":190},{"seat":2,"result":"finished","score":150}]}`), origin)
-	if rec.Code != http.StatusConflict {
-		t.Errorf("finished POST manual result status = %d, want 409", rec.Code)
-	}
 }
 
 func TestGetPulseMatches(t *testing.T) {
@@ -424,8 +413,8 @@ func TestGetPulseMatches(t *testing.T) {
 				State:      "finished",
 				CreatedAt:  now,
 				Players: []store.PulseMatchPlayerRow{
-					{Seat: 1, PlayerName: "PulseAlpha", CGELogin: "PulseAlpha", Score: &score1},
-					{Seat: 2, PlayerName: "PulseBeta", CGELogin: "PulseBeta", Score: &score2},
+					{Seat: 1, PlayerName: "PulseAlpha", Score: &score1},
+					{Seat: 2, PlayerName: "PulseBeta", Score: &score2},
 				},
 			},
 		},
@@ -470,5 +459,82 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/leaderboard?season=s1-2026&mode=2v2", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/pulse/leaderboard status = %d, want 200", rec.Code)
+	}
+}
+
+func TestPulsePushRoutesRefuseWhatIsNoSubscription(t *testing.T) {
+	tests := []struct {
+		name, method, path, body string
+		want                     int
+	}{
+		{"a subscription at a browser's push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusNoContent},
+		{"an endpoint that is no push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://internal.example/hook","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"an endpoint that is not https", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"http://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"removing a named endpoint", http.MethodDelete, "/v1/me/pulse/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc", "", http.StatusNoContent},
+		{"removing with no endpoint named", http.MethodDelete, "/v1/me/pulse/push", "", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			rec := playerDo(t, f, tt.method, tt.path, siteOrigin, tt.body, sessionFor(f, "token", store.Account{ID: 7}))
+			if rec.Code != tt.want {
+				t.Errorf("%s %s = %d %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
+			}
+			if tt.want == http.StatusBadRequest && f.pulsePushCalls != 0 {
+				t.Errorf("the store was asked %d times, want a refused request never to reach it", f.pulsePushCalls)
+			}
+		})
+	}
+}
+
+func TestPulseWritesRefuseWhatIsLongerThanTheSpecAllows(t *testing.T) {
+	long := func(n int) string { return strings.Repeat("x", n) }
+	names := func(n int) string {
+		return `["` + strings.Join(slices.Repeat([]string{"Ann Example"}, n), `","`) + `"]`
+	}
+	player := []struct{ name, method, path, body string }{
+		{"queue: a partner's name", http.MethodPut, "/v1/me/pulse/queue", `{"modes":["2v2_fixed"],"partners":["` + long(101) + `"]}`},
+		{"queue: more partners than six", http.MethodPut, "/v1/me/pulse/queue", `{"modes":["2v2_fixed"],"partners":` + names(7) + `}`},
+		{"queue: more modes than there are", http.MethodPut, "/v1/me/pulse/queue", `{"modes":["1v1","3p","4p","2v2_fixed","2v2_random","1v1"]}`},
+		{"preferences: a partner's name", http.MethodPut, "/v1/me/pulse/preferences", `{"modes":["2v2_fixed"],"partners":["` + long(101) + `"]}`},
+		{"preferences: more partners than six", http.MethodPut, "/v1/me/pulse/preferences", `{"modes":["2v2_fixed"],"partners":` + names(7) + `}`},
+		{"a team name", http.MethodPost, "/v1/me/pulse/teams/propose-name", `{"partner":"Ben Example","name":"` + long(33) + `"}`},
+		{"a team name's partner", http.MethodPost, "/v1/me/pulse/teams/propose-name", `{"partner":"` + long(101) + `","name":"Golden Knights"}`},
+		{"an answer's partner", http.MethodPost, "/v1/me/pulse/teams/respond-name", `{"partner":"` + long(101) + `","accept":true}`},
+		{"a pact report's note", http.MethodPost, "/v1/me/pulse/matches/7/pact-report", `{"note":"` + long(1001) + `"}`},
+		{"a pact report's accused", http.MethodPost, "/v1/me/pulse/matches/7/pact-report", `{"accused":"` + long(101) + `"}`},
+	}
+	for _, tt := range player {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			if rec := playerDo(t, f, tt.method, tt.path, siteOrigin, tt.body, sessionFor(f, "token", store.Account{ID: 7, Provider: "cge"})); rec.Code != http.StatusBadRequest {
+				t.Errorf("%s %s = %d %s, want 400", tt.method, tt.path, rec.Code, rec.Body)
+			}
+		})
+	}
+	admin := []struct{ name, method, path, body string }{
+		{"a season's slug", http.MethodPost, "/v1/admin/pulse/seasons", `{"slug":"` + long(65) + `","name":"Season 1","starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-04-01T00:00:00Z"}`},
+		{"a season's name", http.MethodPost, "/v1/admin/pulse/seasons", `{"slug":"s1","name":"` + long(101) + `","starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-04-01T00:00:00Z"}`},
+		{"a season's new name", http.MethodPatch, "/v1/admin/pulse/seasons/s1", `{"name":"` + long(101) + `"}`},
+		{"a ruling's note", http.MethodPost, "/v1/admin/pulse/reports/7/resolve", `{"decision":"dismissed","note":"` + long(1001) + `"}`},
+		{"a ruling's forfeit player", http.MethodPost, "/v1/admin/pulse/reports/7/resolve", `{"decision":"upheld","forfeit_player":"` + long(101) + `"}`},
+		{"a team reset's player", http.MethodPost, "/v1/admin/pulse/teams/reset-name", `{"player_a":"` + long(101) + `","player_b":"Ben Example"}`},
+	}
+	for _, tt := range admin {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeAdmins{}
+			if rec := adminDo(t, f, tt.method, tt.path, adminOrigin, tt.body); rec.Code != http.StatusBadRequest || len(f.audits) != 0 {
+				t.Errorf("%s %s = %d %s, audits %q; want 400 and nothing done", tt.method, tt.path, rec.Code, rec.Body, f.audits)
+			}
+		})
+	}
+}
+
+func TestJoiningTheQueueIsRefusedWherePulseMakesNoGames(t *testing.T) {
+	f := newFakeSignIns()
+	f.pulseOff = true
+	rec := playerDo(t, f, http.MethodPut, "/v1/me/pulse/queue", siteOrigin, `{"modes":["1v1"]}`, sessionFor(f, "token", store.Account{ID: 7, Provider: "cge"}))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("PUT /v1/me/pulse/queue = %d %s, want 503", rec.Code, rec.Body)
 	}
 }

@@ -495,14 +495,14 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.6rem;
-  border: 1px solid var(--edge-soft);
+  border: 1px solid var(--inset-edge);
   border-radius: 6px;
-  background: var(--well);
+  background: var(--inset-surface);
 }
 
 .pulse-partner-rank {
   font-weight: 700;
-  color: var(--gold);
+  color: var(--text-accent);
   min-width: 1.75rem;
 }
 
@@ -537,7 +537,7 @@
 .pulse-mode-sep {
   width: 1px;
   height: 1.5rem;
-  background: var(--edge-soft);
+  background: var(--inset-edge);
 }
 
 .pulse-pair-cell {
@@ -555,7 +555,7 @@
 .pulse-teams-section {
   margin-top: 1.5rem;
   padding-top: 1.1rem;
-  border-top: 1px solid var(--edge-soft);
+  border-top: 1px solid var(--inset-edge);
 }
 
 .pulse-teams-list {
@@ -569,9 +569,9 @@
 
 .pulse-team-card {
   padding: 0.75rem 0.9rem;
-  border: 1px solid var(--edge-soft);
+  border: 1px solid var(--inset-edge);
   border-radius: 8px;
-  background: var(--well);
+  background: var(--inset-surface);
   display: flex;
   flex-direction: column;
   gap: 0.45rem;

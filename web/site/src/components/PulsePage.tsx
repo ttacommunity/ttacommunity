@@ -70,7 +70,6 @@ export default function PulsePage({ apiUrl }: Props) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [readySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
-  const [boardRevision, setBoardRevision] = useState(0);
   const prefilledDefaults = useRef(false);
   const notifiedSlotRef = useRef<string | null>(null);
 
@@ -181,11 +180,6 @@ export default function PulsePage({ apiUrl }: Props) {
       setBusy(false);
     }
   };
-
-  const handleMatchUpdated = useCallback(async () => {
-    setBoardRevision((n) => n + 1);
-    await refresh();
-  }, [refresh]);
 
   const finishedCount = useMemo(
     () => recentMatches.filter((m) => m.state === 'finished').length,
@@ -319,7 +313,6 @@ export default function PulsePage({ apiUrl }: Props) {
                 match={currentMatch}
                 myCGELogin={myCGELogin}
                 seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
-                onUpdated={handleMatchUpdated}
               />
             )}
 
@@ -341,7 +334,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">
                         First time here? You can customize your modes (1v1, 3p, 4p, 2v2) and ready-check sound in{' '}
-                        <a href="/account/?back=/pulse/#pulse-options">Queue options</a>, or jump straight into 1v1 below.
+                        <a href="/account/?back=/pulse/#pulse">Queue options</a>, or jump straight into 1v1 below.
                       </p>
                     )}
                     {isQueued && (myPulse.queue.partners?.length || myPulse.queue.partner) && (
@@ -377,7 +370,7 @@ export default function PulsePage({ apiUrl }: Props) {
                           Leave Queue
                         </button>
                       )}
-                      <a className="btn-quiet" href="/account/?back=/pulse/#pulse-options">
+                      <a className="btn-quiet" href="/account/?back=/pulse/#pulse">
                         Queue options
                       </a>
                     </div>
@@ -404,7 +397,7 @@ export default function PulsePage({ apiUrl }: Props) {
         <PulseLeaderboardPanel
           apiUrl={apiUrl}
           initialSeasonSlug={state?.season?.slug}
-          refreshKey={boardRevision + finishedCount}
+          refreshKey={finishedCount}
         />
 
         <PulseMatchesPanel
@@ -412,7 +405,6 @@ export default function PulsePage({ apiUrl }: Props) {
           seasonSlug={state?.season?.slug}
           myCGELogin={myCGELogin}
           sharedMatches={recentMatches}
-          onMatchUpdated={handleMatchUpdated}
         />
       </Panels>
     </>

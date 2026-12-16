@@ -2,9 +2,12 @@
 package cge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +21,8 @@ type MockClient struct {
 	byCode  map[string]ManagedGame
 	byRef   map[string]string
 	blocked map[string]string
+	changed map[string]time.Time
+	failing map[string][]error
 }
 
 // NewMockClient returns an empty MockClient using the provided clock (or time.Now).
@@ -30,7 +35,26 @@ func NewMockClient(now func() time.Time) *MockClient {
 		byCode:  make(map[string]ManagedGame),
 		byRef:   make(map[string]string),
 		blocked: make(map[string]string),
+		changed: make(map[string]time.Time),
+		failing: make(map[string][]error),
 	}
+}
+
+// FailNext makes the next call of op ("create", "start", "cancel" or "list") return err instead of acting.
+func (m *MockClient) FailNext(op string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.failing[op] = append(m.failing[op], err)
+}
+
+// failed takes the error the next call of op is to return, nil when it is to act. The caller holds the lock.
+func (m *MockClient) failed(op string) error {
+	queue := m.failing[op]
+	if len(queue) == 0 {
+		return nil
+	}
+	m.failing[op] = queue[1:]
+	return queue[0]
 }
 
 // BlockPlayer causes CreateGame to reject requests including login with the given CGE error code
@@ -46,6 +70,9 @@ func (m *MockClient) CreateGame(_ context.Context, req CreateGameRequest) (Manag
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := m.failed("create"); err != nil {
+		return ManagedGame{}, err
+	}
 	if req.Reference != "" {
 		if code, ok := m.byRef[req.Reference]; ok {
 			return cloneGame(m.byCode[code]), nil
@@ -64,7 +91,7 @@ func (m *MockClient) CreateGame(_ context.Context, req CreateGameRequest) (Manag
 	code := fmt.Sprintf("MOCK%04d", m.seq)
 	players := make([]ManagedGamePlayer, len(req.Players))
 	for i, login := range req.Players {
-		players[i] = ManagedGamePlayer{Seat: i + 1, Player: login}
+		players[i] = ManagedGamePlayer{Seat: i + 1, Player: Player{Login: login}}
 	}
 	g := ManagedGame{
 		Code:      code,
@@ -81,6 +108,7 @@ func (m *MockClient) CreateGame(_ context.Context, req CreateGameRequest) (Manag
 		Players:   players,
 	}
 	m.byCode[code] = g
+	m.changed[code] = g.CreatedAt
 	if req.Reference != "" {
 		m.byRef[req.Reference] = code
 	}
@@ -92,6 +120,9 @@ func (m *MockClient) StartGame(_ context.Context, code string) (ManagedGame, err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := m.failed("start"); err != nil {
+		return ManagedGame{}, err
+	}
 	key := strings.ToUpper(strings.TrimSpace(code))
 	g, ok := m.byCode[key]
 	if !ok {
@@ -103,8 +134,60 @@ func (m *MockClient) StartGame(_ context.Context, code string) (ManagedGame, err
 	started := m.now().UTC()
 	g.State = "running"
 	g.StartedAt = &started
+	age := "A"
+	g.Age = &age
 	m.byCode[key] = g
+	m.changed[key] = started
 	return cloneGame(g), nil
+}
+
+// CancelGame cancels a prepared or running mock game.
+func (m *MockClient) CancelGame(_ context.Context, code string) (ManagedGame, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if err := m.failed("cancel"); err != nil {
+		return ManagedGame{}, err
+	}
+	key := strings.ToUpper(strings.TrimSpace(code))
+	g, ok := m.byCode[key]
+	if !ok {
+		return ManagedGame{}, &APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Game not found."}
+	}
+	if g.State != "prepared" && g.State != "running" {
+		return ManagedGame{}, &APIError{Status: http.StatusConflict, Code: "invalid_state", Message: "Game is finished or cancelled."}
+	}
+	g.State = "cancelled"
+	m.byCode[key] = g
+	m.changed[key] = m.now().UTC()
+	return cloneGame(g), nil
+}
+
+// ListGames returns the mock games changed at or after since, newest first by creation.
+func (m *MockClient) ListGames(_ context.Context, since time.Time) ([]ManagedGame, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if err := m.failed("list"); err != nil {
+		return nil, err
+	}
+	var games []ManagedGame
+	for code, g := range m.byCode {
+		if !m.changed[code].Before(since) {
+			games = append(games, cloneGame(g))
+		}
+	}
+	slices.SortFunc(games, func(a, b ManagedGame) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(b.Code, a.Code))
+	})
+	return games, nil
+}
+
+// Codes returns the codes of every mock game, in order.
+func (m *MockClient) Codes() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Sorted(maps.Keys(m.byCode))
 }
 
 // GetGame returns the current mock game state.
@@ -133,8 +216,11 @@ func (m *MockClient) FinishGame(code string, players []ManagedGamePlayer) error 
 	finished := m.now().UTC()
 	g.State = "finished"
 	g.FinishedAt = &finished
+	age := "IV"
+	g.Age = &age
 	g.Players = append([]ManagedGamePlayer(nil), players...)
 	m.byCode[key] = g
+	m.changed[key] = finished
 	return nil
 }
 

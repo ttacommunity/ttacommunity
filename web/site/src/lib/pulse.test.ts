@@ -8,7 +8,6 @@ import {
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
-  isAssignedCreator,
   isMatchParticipant,
   modeTierOf,
   pulseJoinBlockReason,
@@ -136,12 +135,11 @@ describe('pulse match results and spoiler-free mode', () => {
     team2_score: 340,
     team_outcome: 'draw',
     ruling_note: '',
-    manual: false,
     players: [
-      { seat: 1, player: 'Alpha', cge_login: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
-      { seat: 2, player: 'Beta', cge_login: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
-      { seat: 3, player: 'Gamma', cge_login: 'Gamma', team: 2, is_fixed_pair: false, result: 'finished', standing: 2, score: 175 },
-      { seat: 4, player: 'Delta', cge_login: 'Delta', team: 2, is_fixed_pair: false, result: 'finished', standing: 4, score: 165 },
+      { seat: 1, player: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
+      { seat: 2, player: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
+      { seat: 3, player: 'Gamma', team: 2, is_fixed_pair: false, result: 'finished', standing: 2, score: 175 },
+      { seat: 4, player: 'Delta', team: 2, is_fixed_pair: false, result: 'finished', standing: 4, score: 165 },
     ],
   };
 
@@ -159,13 +157,6 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(isMatchParticipant(base2v2, 'alpha')).toBe(true);
     expect(isMatchParticipant(base2v2, 'Outsider')).toBe(false);
     expect(isMatchParticipant(base2v2, null)).toBe(false);
-  });
-
-  it('identifies the assigned creator only on manual matches', () => {
-    const manual: PulseMatch = { ...base2v2, manual: true, creator: 'Alpha' };
-    expect(isAssignedCreator(manual, 'alpha')).toBe(true);
-    expect(isAssignedCreator(manual, 'Beta')).toBe(false);
-    expect(isAssignedCreator({ ...base2v2, creator: 'Alpha' }, 'Alpha')).toBe(false);
   });
 
   it('finds the player active match (prepared or running) and ignores finished matches', () => {

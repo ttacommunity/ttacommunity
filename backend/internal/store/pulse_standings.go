@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,7 +156,7 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 
 	if len(ids) > 0 {
 		prows, err := r.pool.Query(ctx, `
-			SELECT mp.match_id, mp.player_id, p.name, coalesce(mp.team, 0), mp.is_fixed_pair,
+			SELECT mp.match_id, mp.player_id, `+shownPlayer("p")+`, coalesce(mp.team, 0), mp.is_fixed_pair,
 			       coalesce(mp.result, ''), mp.standing, mp.score
 			FROM pulse_match_players mp
 			JOIN players p USING (player_id)
@@ -197,6 +198,24 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		}
 	}
 	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, sealCalibration)
+	standings.Individual = slices.DeleteFunc(standings.Individual, func(row pulse.StandingRow) bool { return row.Name == DeletedPlayer })
+	standings.Pairs = slices.DeleteFunc(standings.Pairs, func(row pulse.PairStandingRow) bool {
+		return row.PlayerA == DeletedPlayer || row.PlayerB == DeletedPlayer
+	})
+	rank := 0
+	for i := range standings.Individual {
+		if !standings.Individual[i].Provisional {
+			rank++
+			standings.Individual[i].Rank = rank
+		}
+	}
+	rank = 0
+	for i := range standings.Pairs {
+		if !standings.Pairs[i].Provisional {
+			rank++
+			standings.Pairs[i].Rank = rank
+		}
+	}
 	if len(standings.Pairs) > 0 {
 		teamNames := r.loadPulseTeamNames(ctx)
 		for i := range standings.Pairs {

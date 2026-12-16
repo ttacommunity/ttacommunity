@@ -54,16 +54,16 @@ func TestHTTPClientCachesTokenAndCreatesStartsGetsGame(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"code":"KALOBE","reference":"pulse-1","name":"TTA Pulse - NO PACTS","state":"prepared","settings":{"speed":"superBlitz","card_set":"mix","rules":"digital"},"created_at":"2026-12-10T12:00:00Z","started_at":null,"finished_at":null,"players":[{"seat":1,"player":"Alpha","result":null,"standing":null,"score":null},{"seat":2,"player":"Beta","result":null,"standing":null,"score":null}]}`))
+			_, _ = w.Write([]byte(`{"code":"KALOBE","reference":"pulse-1","name":"TTA Pulse - NO PACTS","state":"prepared","settings":{"speed":"superBlitz","card_set":"mix","rules":"digital"},"created_at":"2026-12-10T12:00:00Z","started_at":null,"finished_at":null,"players":[{"seat":1,"player":{"id":"3f9a0c5e1b7d42a8c6e0f19d2b4a7c35","login":"Alpha"},"result":null,"standing":null,"score":null},{"seat":2,"player":{"id":"e27b5c90a14f6d38b2c0e9a7f15d4c63","login":"Beta"},"result":null,"standing":null,"score":null}]}`))
 
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/games/KALOBE/start":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusAccepted)
-			_, _ = w.Write([]byte(`{"code":"KALOBE","reference":"pulse-1","name":"TTA Pulse - NO PACTS","state":"prepared","settings":{"speed":"superBlitz","card_set":"mix","rules":"digital"},"created_at":"2026-12-10T12:00:00Z","started_at":null,"finished_at":null,"players":[{"seat":1,"player":"Alpha","result":null,"standing":null,"score":null},{"seat":2,"player":"Beta","result":null,"standing":null,"score":null}]}`))
+			_, _ = w.Write([]byte(`{"code":"KALOBE","reference":"pulse-1","name":"TTA Pulse - NO PACTS","state":"prepared","settings":{"speed":"superBlitz","card_set":"mix","rules":"digital"},"created_at":"2026-12-10T12:00:00Z","started_at":null,"finished_at":null,"players":[{"seat":1,"player":{"id":"3f9a0c5e1b7d42a8c6e0f19d2b4a7c35","login":"Alpha"},"result":null,"standing":null,"score":null},{"seat":2,"player":{"id":"e27b5c90a14f6d38b2c0e9a7f15d4c63","login":"Beta"},"result":null,"standing":null,"score":null}]}`))
 
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/games/KALOBE":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"code":"KALOBE","reference":"pulse-1","name":"TTA Pulse - NO PACTS","state":"finished","settings":{"speed":"superBlitz","card_set":"mix","rules":"digital"},"created_at":"2026-12-10T12:00:00Z","started_at":"2026-12-10T12:00:05Z","finished_at":"2026-12-10T12:35:00Z","players":[{"seat":1,"player":"Alpha","result":"finished","standing":1,"score":187},{"seat":2,"player":"Beta","result":"resigned","standing":2,"score":-9}]}`))
+			_, _ = w.Write([]byte(`{"code":"KALOBE","reference":"pulse-1","name":"TTA Pulse - NO PACTS","state":"finished","settings":{"speed":"superBlitz","card_set":"mix","rules":"digital"},"created_at":"2026-12-10T12:00:00Z","started_at":"2026-12-10T12:00:05Z","finished_at":"2026-12-10T12:35:00Z","players":[{"seat":1,"player":{"id":"3f9a0c5e1b7d42a8c6e0f19d2b4a7c35","login":"Alpha"},"result":"finished","standing":1,"score":187},{"seat":2,"player":{"id":"e27b5c90a14f6d38b2c0e9a7f15d4c63","login":"Beta"},"result":"resigned","standing":2,"score":-9}]}`))
 
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
@@ -102,6 +102,9 @@ func TestHTTPClientCachesTokenAndCreatesStartsGetsGame(t *testing.T) {
 	finished, err := client.GetGame(ctx, "KALOBE")
 	if err != nil {
 		t.Fatalf("GetGame: %v", err)
+	}
+	if want := (Player{ID: "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35", Login: "Alpha"}); len(finished.Players) != 2 || finished.Players[0].Player != want {
+		t.Errorf("the finished game's first player = %+v, want %+v", finished.Players, want)
 	}
 	if finished.State != "finished" || len(finished.Players) != 2 || finished.Players[0].Score == nil || *finished.Players[0].Score != 187 {
 		t.Errorf("finished = %+v, want finished with score 187", finished)
@@ -237,8 +240,8 @@ func TestMockClientLifecycleAndIdempotency(t *testing.T) {
 	st1, st2 := 1, 2
 	r1, r2 := "finished", "finished"
 	if err := mock.FinishGame(g1.Code, []ManagedGamePlayer{
-		{Seat: 1, Player: "Alpha", Result: &r1, Standing: &st1, Score: &s1},
-		{Seat: 2, Player: "Beta", Result: &r2, Standing: &st2, Score: &s2},
+		{Seat: 1, Player: Player{Login: "Alpha"}, Result: &r1, Standing: &st1, Score: &s1},
+		{Seat: 2, Player: Player{Login: "Beta"}, Result: &r2, Standing: &st2, Score: &s2},
 	}); err != nil {
 		t.Fatalf("FinishGame: %v", err)
 	}
@@ -249,5 +252,59 @@ func TestMockClientLifecycleAndIdempotency(t *testing.T) {
 	}
 	if got.State != "finished" || got.Players[0].Score == nil || *got.Players[0].Score != 150 {
 		t.Errorf("got = %+v, want finished with score 150", got)
+	}
+}
+
+// gamesServer answers the token request, and every other request with handle.
+func gamesServer(t *testing.T, handle http.HandlerFunc) *HTTPClient {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth/token" {
+			_, _ = w.Write([]byte(`{"token_type":"Bearer","expires_in":900,"access_token":"tok"}`))
+			return
+		}
+		handle(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return NewHTTPClient(GamesConfig{BaseURL: srv.URL, Credentials: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: srv.Client()})
+}
+
+func TestListGamesReadsEveryPageOfTheGamesChangedSince(t *testing.T) {
+	var asked []string
+	c := gamesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/games" {
+			t.Errorf("%s %s, want GET /api/v1/games", r.Method, r.URL.Path)
+		}
+		asked = append(asked, r.URL.Query().Get("changed_since")+" after="+r.URL.Query().Get("after"))
+		if r.URL.Query().Get("after") == "" {
+			_, _ = w.Write([]byte(`{"data":[{"code":"KALOBE","reference":"pulse-1-1","state":"running","age":"II","changed_at":"2031-02-01T12:40:00Z",
+				"players":[{"seat":1,"player":{"id":"3f9a0c5e1b7d42a8c6e0f19d2b4a7c35","login":"Ann"}}]}],"next_after":"page-2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"code":"MIRUNA","reference":"pulse-1-2","state":"finished","age":"IV"}],"next_after":null}`))
+	})
+	since := time.Date(2031, 2, 1, 12, 30, 0, 0, time.UTC)
+	games, err := c.ListGames(context.Background(), since)
+	if err != nil {
+		t.Fatalf("ListGames: %v", err)
+	}
+	if want := []string{"2031-02-01T12:30:00Z after=", "2031-02-01T12:30:00Z after=page-2"}; strings.Join(asked, "; ") != strings.Join(want, "; ") {
+		t.Errorf("asked = %q, want %q", asked, want)
+	}
+	if len(games) != 2 || games[0].Code != "KALOBE" || games[0].Age == nil || *games[0].Age != "II" || games[0].Players[0].Player.Login != "Ann" || games[1].State != "finished" {
+		t.Errorf("games = %+v, want KALOBE in age II with Ann seated, then MIRUNA finished", games)
+	}
+}
+
+func TestCancelGameCancelsByCode(t *testing.T) {
+	c := gamesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/games/KALOBE/cancel" {
+			t.Errorf("%s %s, want POST /api/v1/games/KALOBE/cancel", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"code":"KALOBE","state":"cancelled"}`))
+	})
+	g, err := c.CancelGame(context.Background(), " kalobe ")
+	if err != nil || g.State != "cancelled" {
+		t.Errorf("CancelGame = %+v, %v; want the cancelled game", g, err)
 	}
 }

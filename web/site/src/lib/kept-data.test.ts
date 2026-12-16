@@ -38,6 +38,18 @@ const data: MyData = {
   email_links: [
     { address: 'ann@example.test', return_path: '/account/', created_at: '2026-10-21T12:00:00Z', expires_at: '2026-10-21T13:00:00Z', used_at: null, kept_until: '2026-10-23T12:00:00Z' },
   ],
+  pulse: null,
+};
+
+const pulse: NonNullable<MyData['pulse']> = {
+  modes: ['1v1', '2v2_fixed'],
+  fallback_modes: ['3p'],
+  partners: ['Ben', 'Cat'],
+  stay_queued: true,
+  discord_alerts: false,
+  push_devices: ['2026-12-01T09:00:00Z', '2026-12-05T10:30:00Z'],
+  queued_for: ['2026-12-16T11:30:00Z'],
+  teams: ['Golden Bronze Knights'],
 };
 
 /** group finds a group by id, failing the test when it is missing. */
@@ -228,5 +240,30 @@ describe('fetchMyData', () => {
 
   it('fails on any other answer', async () => {
     await expect(fetchMyData('https://api.example', recorded(500, { error: 'boom', request_id: 'r1' }).fetchFn)).rejects.toThrow('boom (ref r1)');
+  });
+});
+
+describe('keptGroups for TTA Pulse', () => {
+  it.each([
+    ['an account whose member has no player', null],
+    ['a player Pulse holds nothing of', { ...pulse, modes: [], fallback_modes: [], partners: [], stay_queued: false, push_devices: [], queued_for: [], teams: [] }],
+  ])('has no Pulse group for %s', (_, held) => {
+    expect(keptGroups({ ...data, pulse: held }, ZONE, country).map((g) => g.id)).not.toContain('pulse');
+  });
+
+  it.each([
+    ['removed', 'modes', '1v1 Duel, 2v2 (Fixed Partner)'],
+    ['removed', 'fallback_modes', '3-Player'],
+    ['removed', 'partners', 'Ben, Cat'],
+    ['removed', 'stay_queued', 'Yes'],
+    ['removed', 'push_devices', `${at('2026-12-01T09:00:00Z')}; ${at('2026-12-05T10:30:00Z')}`],
+    ['removed', 'queued_for', at('2026-12-16T11:30:00Z')],
+    ['stays', 'teams', 'Golden Bronze Knights'],
+  ])('lists under %s the %s Pulse holds', (listId, key, want) => {
+    expect(fact(keptGroups({ ...data, pulse }, ZONE, country), 'pulse', listId, key)).toBe(want);
+  });
+
+  it('leaves out a choice that is off', () => {
+    expect(fact(keptGroups({ ...data, pulse }, ZONE, country), 'pulse', 'removed', 'discord_alerts')).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@
 import Chip from '@ttac/shared/Chip';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@ttac/shared/ratings';
-import { formatDay } from '@ttac/shared/time';
+import { formatDate, formatDay, viewerZone } from '@ttac/shared/time';
 import { podiumCard, seasonName, type PodiumCard } from '../lib/catalogue-view';
 import { settled, type Load } from '@ttac/shared/load';
 import { score } from '@ttac/shared/numbers';
@@ -437,7 +437,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                               <div className="match-item-meta">
                                 <span className="tag">{m.mode}</span>
                                 {isLive && <span className="tag tag-special">Live</span>}
-                                <span className="match-date">{formatDay(when)}</span>
+                                <span className="match-date">{formatDate(when, viewerZone())}</span>
                                 {m.game_code && (
                                   <span className="home-replay">
                                     <CopyCode code={m.game_code} />

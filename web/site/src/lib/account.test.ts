@@ -58,6 +58,7 @@ describe('accountTab', () => {
     ['nothing named: the stats', '', '', 'stats'],
     ['a tab named in the hash', '#data', '', 'data'],
     ['the notifications named in the hash', '#notifications', '', 'notifications'],
+    ['the Pulse options named in the hash', '#pulse', '', 'pulse'],
     ['the hash wins over a sign-in result', '#notifications', '?signin=added', 'notifications'],
     ['an unknown hash: the stats', '#pairings', '', 'stats'],
     ['signed in again: the stats', '', '?signin=ok', 'stats'],
