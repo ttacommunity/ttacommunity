@@ -18,6 +18,8 @@ const cgePlayerOne = "3f9a0c5e1b7d42a8c6e0f19d2b4a7c35"
 
 func (f *fakeSignIns) CGEReady() bool { return !f.cgeOff }
 
+func (f *fakeSignIns) PulseGames() bool { return !f.pulseOff }
+
 func (f *fakeSignIns) CGEAuthURL(state, verifier string) string {
 	f.verifier = verifier
 	return "https://cge.example/oauth/authorize?state=" + url.QueryEscape(state)

@@ -100,8 +100,6 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: cge-signin-dev
-            - name: PULSE_CGE_GAMES
-              value: "1"
             - name: VAPID_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:

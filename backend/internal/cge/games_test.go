@@ -254,3 +254,57 @@ func TestMockClientLifecycleAndIdempotency(t *testing.T) {
 		t.Errorf("got = %+v, want finished with score 150", got)
 	}
 }
+
+// gamesServer answers the token request, and every other request with handle.
+func gamesServer(t *testing.T, handle http.HandlerFunc) *HTTPClient {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth/token" {
+			_, _ = w.Write([]byte(`{"token_type":"Bearer","expires_in":900,"access_token":"tok"}`))
+			return
+		}
+		handle(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return NewHTTPClient(GamesConfig{BaseURL: srv.URL, Credentials: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: srv.Client()})
+}
+
+func TestListGamesReadsEveryPageOfTheGamesChangedSince(t *testing.T) {
+	var asked []string
+	c := gamesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/games" {
+			t.Errorf("%s %s, want GET /api/v1/games", r.Method, r.URL.Path)
+		}
+		asked = append(asked, r.URL.Query().Get("changed_since")+" after="+r.URL.Query().Get("after"))
+		if r.URL.Query().Get("after") == "" {
+			_, _ = w.Write([]byte(`{"data":[{"code":"KALOBE","reference":"pulse-1-1","state":"running","age":"II","changed_at":"2031-02-01T12:40:00Z",
+				"players":[{"seat":1,"player":{"id":"3f9a0c5e1b7d42a8c6e0f19d2b4a7c35","login":"Ann"}}]}],"next_after":"page-2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"code":"MIRUNA","reference":"pulse-1-2","state":"finished","age":"IV"}],"next_after":null}`))
+	})
+	since := time.Date(2031, 2, 1, 12, 30, 0, 0, time.UTC)
+	games, err := c.ListGames(context.Background(), since)
+	if err != nil {
+		t.Fatalf("ListGames: %v", err)
+	}
+	if want := []string{"2031-02-01T12:30:00Z after=", "2031-02-01T12:30:00Z after=page-2"}; strings.Join(asked, "; ") != strings.Join(want, "; ") {
+		t.Errorf("asked = %q, want %q", asked, want)
+	}
+	if len(games) != 2 || games[0].Code != "KALOBE" || games[0].Age == nil || *games[0].Age != "II" || games[0].Players[0].Player.Login != "Ann" || games[1].State != "finished" {
+		t.Errorf("games = %+v, want KALOBE in age II with Ann seated, then MIRUNA finished", games)
+	}
+}
+
+func TestCancelGameCancelsByCode(t *testing.T) {
+	c := gamesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/games/KALOBE/cancel" {
+			t.Errorf("%s %s, want POST /api/v1/games/KALOBE/cancel", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"code":"KALOBE","state":"cancelled"}`))
+	})
+	g, err := c.CancelGame(context.Background(), " kalobe ")
+	if err != nil || g.State != "cancelled" {
+		t.Errorf("CancelGame = %+v, %v; want the cancelled game", g, err)
+	}
+}

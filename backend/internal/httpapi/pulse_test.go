@@ -134,10 +134,6 @@ func (f *fakeSignIns) SendPulseTestDiscordDM(_ context.Context, _ []byte, _ time
 	return f.pulseErr
 }
 
-func (f *fakeSignIns) ReportPulseManualResult(_ context.Context, _ []byte, _ int64, _ string, _ []store.ManualSeatResult, _ time.Time) error {
-	return f.pulseErr
-}
-
 func (f *fakeAdmins) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, error) {
 	return nil, nil
 }
@@ -400,17 +396,6 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE preferences status = %d, want 204", rec.Code)
 	}
-
-	// Manual match result submission returns 204; duplicate/finished returns 409.
-	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/result", []byte(`{"game_code":"MANU99","results":[{"seat":1,"result":"finished","score":190},{"seat":2,"result":"finished","score":150}]}`), origin)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("POST manual result status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	signIns.pulseErr = store.ErrPulseAlreadyFinished
-	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/result", []byte(`{"results":[{"seat":1,"result":"finished","score":190},{"seat":2,"result":"finished","score":150}]}`), origin)
-	if rec.Code != http.StatusConflict {
-		t.Errorf("finished POST manual result status = %d, want 409", rec.Code)
-	}
 }
 
 func TestGetPulseMatches(t *testing.T) {
@@ -518,9 +503,6 @@ func TestPulseWritesRefuseWhatIsLongerThanTheSpecAllows(t *testing.T) {
 		{"an answer's partner", http.MethodPost, "/v1/me/pulse/teams/respond-name", `{"partner":"` + long(101) + `","accept":true}`},
 		{"a pact report's note", http.MethodPost, "/v1/me/pulse/matches/7/pact-report", `{"note":"` + long(1001) + `"}`},
 		{"a pact report's accused", http.MethodPost, "/v1/me/pulse/matches/7/pact-report", `{"accused":"` + long(101) + `"}`},
-		{"a result's game code", http.MethodPost, "/v1/me/pulse/matches/7/result", `{"game_code":"` + long(17) + `","results":[{"seat":1,"result":"finished","score":10}]}`},
-		{"a result with more seats than four", http.MethodPost, "/v1/me/pulse/matches/7/result",
-			`{"results":[` + strings.Join(slices.Repeat([]string{`{"seat":1,"result":"finished","score":10}`}, 5), ",") + `]}`},
 	}
 	for _, tt := range player {
 		t.Run(tt.name, func(t *testing.T) {
@@ -545,5 +527,14 @@ func TestPulseWritesRefuseWhatIsLongerThanTheSpecAllows(t *testing.T) {
 				t.Errorf("%s %s = %d %s, audits %q; want 400 and nothing done", tt.method, tt.path, rec.Code, rec.Body, f.audits)
 			}
 		})
+	}
+}
+
+func TestJoiningTheQueueIsRefusedWherePulseMakesNoGames(t *testing.T) {
+	f := newFakeSignIns()
+	f.pulseOff = true
+	rec := playerDo(t, f, http.MethodPut, "/v1/me/pulse/queue", siteOrigin, `{"modes":["1v1"]}`, sessionFor(f, "token", store.Account{ID: 7, Provider: "cge"}))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("PUT /v1/me/pulse/queue = %d %s, want 503", rec.Code, rec.Body)
 	}
 }

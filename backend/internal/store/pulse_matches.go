@@ -3,7 +3,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,7 +13,7 @@ import (
 	"ttacommunity/backend/internal/pulse"
 )
 
-// Pact report and manual result sentinel errors.
+// Pact report sentinel errors.
 var (
 	ErrPulseMatchNotFound   = errors.New("pulse match not found")
 	ErrPulseNotParticipant  = errors.New("only participants of this match can report a pact")
@@ -23,19 +22,7 @@ var (
 	ErrPulseReportNotFound  = errors.New("pact report not found")
 	ErrPulseReportClosed    = errors.New("pact report is already resolved")
 	ErrPulseBadRuling       = errors.New("invalid pact ruling")
-	ErrPulseNotManual       = errors.New("only manual-mode Pulse matches accept manual result reports")
-	ErrPulseAlreadyFinished = errors.New("this Pulse match is already finished")
-	ErrPulseBadCode         = errors.New("game code must be 4 to 16 letters or digits")
-	ErrPulseBadResults      = errors.New("every seat must have a valid result and score")
-	ErrPulseDuplicateCode   = errors.New("that game code is already recorded on another Pulse match")
 )
-
-// ManualSeatResult is one seat's submitted outcome for a manual-mode Pulse match.
-type ManualSeatResult struct {
-	Seat   int    `json:"seat"`
-	Result string `json:"result"`
-	Score  *int   `json:"score"`
-}
 
 // PulseMatchPlayerRow is one seated player in a Pulse match.
 type PulseMatchPlayerRow struct {
@@ -69,9 +56,6 @@ type PulseMatchRow struct {
 	RulingForfeitPlayer *string
 	RulingNote          string
 	RuledAt             *time.Time
-	Manual              bool
-	CreatorName         *string
-	ReportedByName      *string
 	Players             []PulseMatchPlayerRow
 }
 
@@ -98,14 +82,11 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
-		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at,
-		       m.manual, `+shownPlayer("cp")+`, `+shownPlayer("rp")+`
+		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
 		LEFT JOIN players fp ON fp.player_id = m.ruling_forfeit_player_id
-		LEFT JOIN players cp ON cp.player_id = m.creator_player_id
-		LEFT JOIN players rp ON rp.player_id = m.reported_by_player_id
 		WHERE ($1 = '' OR s.slug = $1)
 		  AND ($2 = '' OR m.mode = $2)
 		ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
@@ -124,7 +105,6 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State,
 			&m.CreatedAt, &m.StartedAt, &m.FinishedAt,
 			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &m.RulingNote, &m.RuledAt,
-			&m.Manual, &m.CreatorName, &m.ReportedByName,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match: %w", err)
 		}
@@ -267,41 +247,6 @@ func (s *PlayerStore) ReportPulsePact(ctx context.Context, sessionHash []byte, m
 		return 0, ErrPulseAlreadyReported
 	default:
 		return 0, pulseRefusalError(status)
-	}
-}
-
-// ReportPulseManualResult submits final per-seat scores and optional game code for a manual-mode Pulse match.
-func (s *PlayerStore) ReportPulseManualResult(ctx context.Context, sessionHash []byte, matchID int64, gameCode string, results []ManualSeatResult, at time.Time) error {
-	payload, err := json.Marshal(results)
-	if err != nil {
-		return fmt.Errorf("marshal manual results: %w", err)
-	}
-	var status string
-	err = s.pool.QueryRow(ctx, `SELECT pulse_report_manual_result($1, $2, $3, $4, $5::jsonb)`,
-		sessionHash, at.UTC(), matchID, strings.TrimSpace(gameCode), string(payload),
-	).Scan(&status)
-	if err != nil {
-		return fmt.Errorf("pulse_report_manual_result: %w", err)
-	}
-	switch status {
-	case "ok":
-		return nil
-	case "not-found":
-		return ErrPulseMatchNotFound
-	case "not-manual":
-		return ErrPulseNotManual
-	case "already-finished":
-		return ErrPulseAlreadyFinished
-	case "not-participant":
-		return ErrPulseNotParticipant
-	case "bad-code":
-		return ErrPulseBadCode
-	case "bad-results":
-		return ErrPulseBadResults
-	case "duplicate-code":
-		return ErrPulseDuplicateCode
-	default:
-		return pulseRefusalError(status)
 	}
 }
 

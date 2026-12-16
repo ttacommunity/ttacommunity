@@ -71,6 +71,9 @@ func (s *server) GetMyPulseQueue(ctx context.Context, _ GetMyPulseQueueRequestOb
 }
 
 func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequestObject) (PutMyPulseQueueResponseObject, error) {
+	if !s.signIns.PulseGames() {
+		return PutMyPulseQueue503JSONResponse{unavailable503("TTA Pulse is not set up here")}, nil
+	}
 	if s.signIns.CGEReady() {
 		if acc, err := accountFrom(ctx); err == nil && !hasCGELogin(acc) {
 			return PutMyPulseQueue403JSONResponse{NotLinkedJSONResponse{Error: "connect your CGE account to join TTA Pulse"}}, nil
@@ -184,10 +187,10 @@ func toPrefModes(in []string) []PulsePreferenceMode {
 
 // The spec's limits on what Pulse's routes take.
 const (
-	maxPulseModes, maxPulsePartners, maxPulseSeats = 5, 6, 4
-	maxPulseName, maxPulseTeamName, maxPulseNote   = 100, 32, 1000
-	maxPulseGameCode, maxPulseSlug                 = 16, 64
-	pulseTooLong                                   = "longer than is allowed"
+	maxPulseModes, maxPulsePartners              = 5, 6
+	maxPulseName, maxPulseTeamName, maxPulseNote = 100, 32, 1000
+	maxPulseSlug                                 = 64
+	pulseTooLong                                 = "longer than is allowed"
 )
 
 // longer reports whether any of values has more characters than limit.
@@ -538,9 +541,6 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 			RulingForfeitPlayer: m.RulingForfeitPlayer,
 			RulingNote:          m.RulingNote,
 			RuledAt:             m.RuledAt,
-			Manual:              m.Manual,
-			Creator:             m.CreatorName,
-			ReportedBy:          m.ReportedByName,
 			Players:             players,
 		}
 	}
@@ -581,44 +581,6 @@ func (s *server) PostMyPulsePactReport(ctx context.Context, req PostMyPulsePactR
 		return PostMyPulsePactReport404JSONResponse{notFound404(err.Error())}, nil
 	case errors.Is(err, store.ErrPulseAlreadyReported):
 		return PostMyPulsePactReport409JSONResponse{conflict409(err.Error())}, nil
-	}
-	return nil, err
-}
-
-func (s *server) PostMyPulseMatchResult(ctx context.Context, req PostMyPulseMatchResultRequestObject) (PostMyPulseMatchResultResponseObject, error) {
-	if req.Body == nil || len(req.Body.Results) == 0 {
-		return PostMyPulseMatchResult400JSONResponse{badRequest400("results are required")}, nil
-	}
-	gameCode := ""
-	if req.Body.GameCode != nil {
-		gameCode = *req.Body.GameCode
-	}
-	if longer(maxPulseGameCode, gameCode) || len(req.Body.Results) > maxPulseSeats {
-		return PostMyPulseMatchResult400JSONResponse{badRequest400(pulseTooLong)}, nil
-	}
-	results := make([]store.ManualSeatResult, len(req.Body.Results))
-	for i, r := range req.Body.Results {
-		results[i] = store.ManualSeatResult{
-			Seat:   r.Seat,
-			Result: string(r.Result),
-			Score:  r.Score,
-		}
-	}
-	hash, _ := ctx.Value(sessionKey{}).([]byte)
-	err := s.signIns.ReportPulseManualResult(ctx, hash, req.MatchId, gameCode, results, s.now())
-	switch {
-	case err == nil:
-		return PostMyPulseMatchResult204Response{}, nil
-	case errors.Is(err, store.ErrPulseBadCode), errors.Is(err, store.ErrPulseBadResults):
-		return PostMyPulseMatchResult400JSONResponse{badRequest400(err.Error())}, nil
-	case errors.Is(err, store.ErrNoSession):
-		return PostMyPulseMatchResult401JSONResponse{signedOut401("not signed in")}, nil
-	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrPulseNotParticipant):
-		return PostMyPulseMatchResult403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
-	case errors.Is(err, store.ErrPulseMatchNotFound):
-		return PostMyPulseMatchResult404JSONResponse{notFound404(err.Error())}, nil
-	case errors.Is(err, store.ErrPulseNotManual), errors.Is(err, store.ErrPulseAlreadyFinished), errors.Is(err, store.ErrPulseDuplicateCode):
-		return PostMyPulseMatchResult409JSONResponse{conflict409(err.Error())}, nil
 	}
 	return nil, err
 }

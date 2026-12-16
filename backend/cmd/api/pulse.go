@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ttacommunity/backend/internal/cge"
@@ -66,54 +67,87 @@ func openPulseWebPush(getenv func(string) string, support string) (*webpush.Send
 	return s, nil
 }
 
-// openPulseCGE returns what starts Pulse's games: CGE's API with getenv's CGE_CLIENT_ID and _SECRET when
-// PULSE_CGE_GAMES is 1, a stand-in for this machine alone when PULSE_DEV_MOCK is 1, else nil: players start
-// their games by hand. CGE's games without both keys, or the stand-in anywhere else, is an error.
+// openPulseCGE returns what starts Pulse's games: CGE's API when getenv's CGE_CLIENT_ID and _SECRET are set, a
+// stand-in for this machine alone when PULSE_DEV_MOCK is 1, else nil: Pulse then makes no game. One key without
+// the other, or the stand-in anywhere else or beside the keys, is an error.
 func openPulseCGE(getenv func(string) string) (cge.GamesClient, error) {
-	real, mock := getenv("PULSE_CGE_GAMES") == "1", getenv("PULSE_DEV_MOCK") == "1"
 	id, secret := strings.TrimSpace(getenv("CGE_CLIENT_ID")), strings.TrimSpace(getenv("CGE_CLIENT_SECRET"))
 	switch {
-	case mock:
-		if real || !strings.HasPrefix(getenv("API_ADDR"), "127.0.0.1:") || getenv("KUBERNETES_SERVICE_HOST") != "" {
-			return nil, errors.New("PULSE_DEV_MOCK is for this machine alone: API_ADDR on 127.0.0.1, outside Kubernetes, and no PULSE_CGE_GAMES")
+	case getenv("PULSE_DEV_MOCK") == "1":
+		if id != "" || secret != "" || !strings.HasPrefix(getenv("API_ADDR"), "127.0.0.1:") || getenv("KUBERNETES_SERVICE_HOST") != "" {
+			return nil, errors.New("PULSE_DEV_MOCK is for this machine alone: API_ADDR on 127.0.0.1, outside Kubernetes, and no CGE_CLIENT_ID")
 		}
 		return cge.NewMockClient(time.Now), nil
-	case real:
-		if id == "" || secret == "" {
-			return nil, errors.New("PULSE_CGE_GAMES needs CGE_CLIENT_ID and CGE_CLIENT_SECRET")
-		}
+	case id != "" && secret != "":
 		return cge.NewHTTPClient(cge.GamesConfig{Credentials: cge.Credentials{ClientID: id, ClientSecret: secret}}), nil
+	case id != "" || secret != "":
+		return nil, errors.New("CGE_CLIENT_ID and CGE_CLIENT_SECRET: set both, or neither")
 	}
 	return nil, nil
 }
 
+// pulseGamesEvery is how often the games step runs: with five matches a run, under CGE's 30 writes a minute.
+const pulseGamesEvery = 20 * time.Second
+
+// runPulseLoop runs Pulse's timed work until ctx ends. Every ten seconds it sends the ready alerts that are due,
+// one round at a time in a goroutine of their own so a slow push service delays no launch, and launches the slots
+// that are due. The games step runs beside it (runPulseGames).
 func runPulseLoop(ctx context.Context, admins *store.AdminStore, games cge.GamesClient, dm pulseDMBot, push *webpush.Sender, siteOrigin string, log *slog.Logger) {
 	if admins == nil {
 		return
 	}
-	launchTick := time.NewTicker(10 * time.Second)
-	pollTick := time.NewTicker(time.Minute)
-	defer launchTick.Stop()
-	defer pollTick.Stop()
-
+	go runPulseGames(ctx, admins, games, log)
+	tick := time.NewTicker(10 * time.Second)
+	defer tick.Stop()
 	rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano()>>1)))
+	var alerting atomic.Bool
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-launchTick.C:
-			sendPulseReadyAlerts(ctx, admins, dm, push, siteOrigin, now.UTC(), log)
-			if n, err := admins.LaunchDuePulseSlots(ctx, games, now.UTC(), rng); err != nil {
+		case now := <-tick.C:
+			if alerting.CompareAndSwap(false, true) {
+				go func() {
+					defer alerting.Store(false)
+					round, cancel := context.WithTimeout(ctx, time.Minute)
+					defer cancel()
+					sendPulseReadyAlerts(round, admins, dm, push, siteOrigin, now.UTC(), log)
+				}()
+			}
+			launch, cancel := context.WithTimeout(ctx, 30*time.Second)
+			n, err := admins.LaunchDuePulseSlots(launch, now.UTC(), rng)
+			cancel()
+			if err != nil {
 				log.Error("pulse slot launch failed", "err", err)
 			} else if n > 0 {
-				log.Info("pulse slots launched", "matches", n)
+				log.Info("pulse matches made", "matches", n)
 			}
-		case now := <-pollTick.C:
-			if n, err := admins.PollPulseMatches(ctx, games, now.UTC()); err != nil {
-				log.Error("pulse match poll failed", "err", err)
-			} else if n > 0 {
-				log.Info("pulse matches updated", "updated", n)
-			}
+		}
+	}
+}
+
+// runPulseGames runs the games step until ctx ends: every twenty seconds, or after as long as CGE asked us to
+// wait, each run with a minute at most. With no games client there is nothing to run.
+func runPulseGames(ctx context.Context, admins *store.AdminStore, games cge.GamesClient, log *slog.Logger) {
+	if games == nil {
+		return
+	}
+	wait := pulseGamesEvery
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		round, cancel := context.WithTimeout(ctx, time.Minute)
+		run, err := admins.RunPulseGames(round, games, time.Now().UTC())
+		cancel()
+		wait = max(pulseGamesEvery, run.Wait)
+		switch {
+		case err != nil:
+			log.Error("pulse games step failed", "err", err)
+		case run.Started+run.Failed+run.Updated > 0 || run.Wait > 0:
+			log.Info("pulse games step", "started", run.Started, "failed", run.Failed, "updated", run.Updated, "wait_s", int(run.Wait.Seconds()))
 		}
 	}
 }

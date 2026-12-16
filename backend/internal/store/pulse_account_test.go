@@ -6,15 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"ttacommunity/backend/internal/cge"
 )
 
 // pulsePlayers adds a player for each name and returns their ids in order.
@@ -116,9 +113,9 @@ func TestPulseShowsAHiddenPlayerOnlyAsDeleted(t *testing.T) {
 	ann, ben := ids[0], ids[1]
 	slug := "s" + snowflake()
 	slot := pulseOpenSlot(t, pool, slug, ann)
-	exec(t, pool, "a finished match ben created and reported", `
-		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, finished_at, manual, creator_player_id, reported_by_player_id)
-		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'finished', now(), true, $3, $3 FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+	exec(t, pool, "a finished match of theirs", `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, finished_at)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'finished', now() FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
 		INSERT INTO pulse_match_players (match_id, seat, player_id, result, standing, score)
 		SELECT match_id, seat, player, 'finished', seat, 100 - seat FROM m, (VALUES (1, $4::bigint), (2, $3::bigint)) AS s(seat, player)`,
 		"ref-"+slug, slot, ben, ann)
@@ -132,9 +129,6 @@ func TestPulseShowsAHiddenPlayerOnlyAsDeleted(t *testing.T) {
 	m := matches[0]
 	if len(m.Players) != 2 || m.Players[0].PlayerName != n("ann") || m.Players[1].PlayerName != DeletedPlayer {
 		t.Errorf("seats = %+v, want ann by name and ben as %q", m.Players, DeletedPlayer)
-	}
-	if m.CreatorName == nil || *m.CreatorName != DeletedPlayer || m.ReportedByName == nil || *m.ReportedByName != DeletedPlayer {
-		t.Errorf("creator and reporter = %v %v, want both %q", m.CreatorName, m.ReportedByName, DeletedPlayer)
 	}
 
 	board, err := r.PulseLeaderboard(ctx, slug, "1v1", signInAt)
@@ -219,39 +213,5 @@ func TestPushSubscriptionRefusals(t *testing.T) {
 				t.Errorf("subscriptions = %v, want the one saved, untouched", got)
 			}
 		})
-	}
-}
-
-func TestLaunchingASlotMakesAGameAndAPlayerOfEachSeatedMember(t *testing.T) {
-	alone(t) // launching takes every slot that is due
-	pool, a, p, b := playersFixture(t)
-	ctx := context.Background()
-	hour := signInAt.Truncate(time.Hour).Add(time.Hour)
-	exec(t, pool, "a season", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('s1', 'Season 1', $1, $2)", hour.Add(-24*time.Hour), hour.Add(90*24*time.Hour))
-	_, ann := pulseMember(t, a, p, b, "ann")
-	_, ben := pulseMember(t, a, p, b, "benny")
-	atOpen, atReady, atLaunch := hour.Add(10*time.Minute), hour.Add(28*time.Minute), hour.Add(29*time.Minute+35*time.Second)
-	for _, session := range [][]byte{ann, ben} {
-		if err := p.JoinPulseQueue(ctx, session, []string{"1v1"}, nil, nil, false, atOpen); err != nil {
-			t.Fatalf("JoinPulseQueue: %v", err)
-		}
-		if err := p.MarkPulseReady(ctx, session, atReady); err != nil {
-			t.Fatalf("MarkPulseReady: %v", err)
-		}
-	}
-	players := fmt.Sprintf("SELECT name FROM players WHERE name IN ('%s', '%s') ORDER BY 1", b.n("ann"), b.n("benny"))
-	if before := rowsOf(t, pool, players); len(before) != 0 {
-		t.Fatalf("players before the launch = %v, want none: queueing makes no player", before)
-	}
-
-	launched, err := a.LaunchDuePulseSlots(ctx, cge.NewMockClient(func() time.Time { return atLaunch }), atLaunch, rand.New(rand.NewPCG(1, 2)))
-	if err != nil || launched != 1 {
-		t.Fatalf("LaunchDuePulseSlots = %d, %v; want one match", launched, err)
-	}
-	seats := rowsOf(t, pool, `SELECT p.name || ' ' || (m.cge_game_code IS NOT NULL) || ' ' || (mem.player_id = p.player_id)
-		FROM pulse_match_players mp JOIN pulse_matches m USING (match_id) JOIN players p USING (player_id)
-		JOIN members mem ON mem.tta_name = p.name ORDER BY 1`)
-	if want := []string{b.n("ann") + " true true", b.n("benny") + " true true"}; !slices.Equal(seats, want) {
-		t.Errorf("seats (player, has a game code, is the member's player) = %v, want %v", seats, want)
 	}
 }

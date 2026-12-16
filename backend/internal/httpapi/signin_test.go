@@ -57,6 +57,8 @@ type fakeSignIns struct {
 	pulseErr   error
 	// pulsePushCalls counts the push subscription saves and removals that reached the store.
 	pulsePushCalls int
+	// pulseOff makes Pulse unable to make games.
+	pulseOff bool
 }
 
 func newFakeSignIns() *fakeSignIns {

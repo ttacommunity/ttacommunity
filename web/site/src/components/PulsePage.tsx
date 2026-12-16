@@ -70,7 +70,6 @@ export default function PulsePage({ apiUrl }: Props) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [readySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
-  const [boardRevision, setBoardRevision] = useState(0);
   const prefilledDefaults = useRef(false);
   const notifiedSlotRef = useRef<string | null>(null);
 
@@ -181,11 +180,6 @@ export default function PulsePage({ apiUrl }: Props) {
       setBusy(false);
     }
   };
-
-  const handleMatchUpdated = useCallback(async () => {
-    setBoardRevision((n) => n + 1);
-    await refresh();
-  }, [refresh]);
 
   const finishedCount = useMemo(
     () => recentMatches.filter((m) => m.state === 'finished').length,
@@ -319,7 +313,6 @@ export default function PulsePage({ apiUrl }: Props) {
                 match={currentMatch}
                 myCGELogin={myCGELogin}
                 seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
-                onUpdated={handleMatchUpdated}
               />
             )}
 
@@ -404,7 +397,7 @@ export default function PulsePage({ apiUrl }: Props) {
         <PulseLeaderboardPanel
           apiUrl={apiUrl}
           initialSeasonSlug={state?.season?.slug}
-          refreshKey={boardRevision + finishedCount}
+          refreshKey={finishedCount}
         />
 
         <PulseMatchesPanel
@@ -412,7 +405,6 @@ export default function PulsePage({ apiUrl }: Props) {
           seasonSlug={state?.season?.slug}
           myCGELogin={myCGELogin}
           sharedMatches={recentMatches}
-          onMatchUpdated={handleMatchUpdated}
         />
       </Panels>
     </>

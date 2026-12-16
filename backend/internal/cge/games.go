@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 )
 
 const (
+	// maxGamePages bounds a list of games: 500 a page.
+	maxGamePages = 20
 	// DefaultBaseURL is the production CGE Account host.
 	DefaultBaseURL = "https://account.czechgames.com"
 	// ScopeGamesManage is the OAuth 2 application scope required to create, start and read games.
@@ -75,7 +78,9 @@ type ManagedGame struct {
 	CreatedAt  time.Time           `json:"created_at"`
 	StartedAt  *time.Time          `json:"started_at"`
 	FinishedAt *time.Time          `json:"finished_at"`
-	Players    []ManagedGamePlayer `json:"players"`
+	// Age is how far the game got (A, I, II, III, IV), nil while it is prepared.
+	Age     *string             `json:"age"`
+	Players []ManagedGamePlayer `json:"players"`
 }
 
 // APIError represents an error response returned by the CGE Account API.
@@ -98,7 +103,8 @@ func (e *APIError) Error() string {
 type GamesClient interface {
 	CreateGame(ctx context.Context, req CreateGameRequest) (ManagedGame, error)
 	StartGame(ctx context.Context, code string) (ManagedGame, error)
-	GetGame(ctx context.Context, code string) (ManagedGame, error)
+	CancelGame(ctx context.Context, code string) (ManagedGame, error)
+	ListGames(ctx context.Context, since time.Time) ([]ManagedGame, error)
 }
 
 // GamesConfig configures an HTTPClient for the CGE Account API games endpoints.
@@ -174,6 +180,38 @@ func (c *HTTPClient) GetGame(ctx context.Context, code string) (ManagedGame, err
 		return ManagedGame{}, err
 	}
 	return out, nil
+}
+
+// CancelGame calls POST /api/v1/games/{code}/cancel: a prepared or running game ends, without results.
+func (c *HTTPClient) CancelGame(ctx context.Context, code string) (ManagedGame, error) {
+	var out ManagedGame
+	path := "/api/v1/games/" + url.PathEscape(strings.ToUpper(strings.TrimSpace(code))) + "/cancel"
+	if err := c.doJSON(ctx, http.MethodPost, path, nil, &out); err != nil {
+		return ManagedGame{}, err
+	}
+	return out, nil
+}
+
+// ListGames calls GET /api/v1/games for the application's games changed at or after since, reading every page:
+// those created, started, finished or cancelled since, and the running ones in which a player moved.
+func (c *HTTPClient) ListGames(ctx context.Context, since time.Time) ([]ManagedGame, error) {
+	var games []ManagedGame
+	query := url.Values{"changed_since": {since.UTC().Format(time.RFC3339)}, "limit": {"500"}}
+	for range maxGamePages {
+		var page struct {
+			Data      []ManagedGame `json:"data"`
+			NextAfter *string       `json:"next_after"`
+		}
+		if err := c.doJSON(ctx, http.MethodGet, "/api/v1/games?"+query.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		games = append(games, page.Data...)
+		if page.NextAfter == nil || *page.NextAfter == "" {
+			return games, nil
+		}
+		query.Set("after", *page.NextAfter)
+	}
+	return nil, errors.New("cge: the list of games has more pages than we read")
 }
 
 func (c *HTTPClient) doJSON(ctx context.Context, method, path string, body []byte, out any) error {

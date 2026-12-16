@@ -127,6 +127,7 @@ func main() {
 	if os.Getenv("PULSE_DEV_MOCK") == "1" {
 		log.Warn("Pulse's games are a stand-in for local development (PULSE_DEV_MOCK)")
 	}
+	signIns.pulseGames = pulseGames != nil
 	var pulseDM pulseDMBot
 	if dmBot, ok := admins.bot.(pulseDMBot); ok {
 		pulseDM = dmBot
@@ -439,14 +440,16 @@ type cgeSignIn interface {
 // login, and knows the site.
 type signInDeps struct {
 	*store.PlayerStore
-	discord   discordSignIn
-	openID    map[string]openIDSignIn
-	cge       cgeSignIn
-	email     emailSignIn
-	site      string
-	pushKey   string
-	pulseDM   pulseDMBot
-	dmLimiter *pulseTestDMLimiter
+	discord discordSignIn
+	openID  map[string]openIDSignIn
+	cge     cgeSignIn
+	email   emailSignIn
+	site    string
+	pushKey string
+	// pulseGames is whether Pulse has a games client here.
+	pulseGames bool
+	pulseDM    pulseDMBot
+	dmLimiter  *pulseTestDMLimiter
 }
 
 // PushPublicKey returns the base64url VAPID applicationServerKey when Web Push is configured, or "" when disabled.
@@ -497,6 +500,9 @@ func (d signInDeps) OpenIDUser(ctx context.Context, provider, code, verifier, no
 
 // CGEReady reports whether connecting a CGE account is set up.
 func (d signInDeps) CGEReady() bool { return d.cge != nil }
+
+// PulseGames reports whether Pulse can make games here.
+func (d signInDeps) PulseGames() bool { return d.pulseGames }
 
 // CGEAuthURL is where connecting a CGE account sends the browser.
 func (d signInDeps) CGEAuthURL(state, verifier string) string {

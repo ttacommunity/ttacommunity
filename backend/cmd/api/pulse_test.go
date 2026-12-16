@@ -46,7 +46,7 @@ func TestPulseWebPushIsOffOrFullySetUp(t *testing.T) {
 	}
 }
 
-func TestPulseGamesAreByHandOrFullySetUp(t *testing.T) {
+func TestPulseGamesAreOffOrFullySetUp(t *testing.T) {
 	local := []string{"API_ADDR", "127.0.0.1:8080"}
 	with := func(base []string, more ...string) func(string) string {
 		return settings(append(append([]string{}, base...), more...)...)
@@ -56,14 +56,13 @@ func TestPulseGamesAreByHandOrFullySetUp(t *testing.T) {
 		getenv        func(string) string
 		wantOn, wantE bool
 	}{
-		{"nothing set: games by hand", with(local), false, false},
-		{"CGE's games with the application's keys", with(local, "PULSE_CGE_GAMES", "1", "CGE_CLIENT_ID", "id", "CGE_CLIENT_SECRET", "secret"), true, false},
-		{"CGE's games with no keys", with(local, "PULSE_CGE_GAMES", "1"), false, true},
-		{"CGE's games with half the keys", with(local, "PULSE_CGE_GAMES", "1", "CGE_CLIENT_ID", "id"), false, true},
+		{"nothing set: no games", with(local), false, false},
+		{"the application's keys", with(local, "CGE_CLIENT_ID", "id", "CGE_CLIENT_SECRET", "secret"), true, false},
+		{"half the keys", with(local, "CGE_CLIENT_ID", "id"), false, true},
 		{"the stand-in on this machine", with(local, "PULSE_DEV_MOCK", "1"), true, false},
 		{"the stand-in on another address", settings("API_ADDR", ":8080", "PULSE_DEV_MOCK", "1"), false, true},
 		{"the stand-in in Kubernetes", with(local, "PULSE_DEV_MOCK", "1", "KUBERNETES_SERVICE_HOST", "10.0.0.1"), false, true},
-		{"the stand-in beside CGE's games", with(local, "PULSE_DEV_MOCK", "1", "PULSE_CGE_GAMES", "1", "CGE_CLIENT_ID", "id", "CGE_CLIENT_SECRET", "secret"), false, true},
+		{"the stand-in beside the keys", with(local, "PULSE_DEV_MOCK", "1", "CGE_CLIENT_ID", "id", "CGE_CLIENT_SECRET", "secret"), false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

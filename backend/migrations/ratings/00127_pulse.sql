@@ -35,9 +35,8 @@ CREATE TABLE public.pulse_matches (
     ruling_forfeit_player_id bigint,
     ruling_note text DEFAULT ''::text NOT NULL,
     ruled_at timestamp with time zone,
-    manual boolean DEFAULT false NOT NULL,
-    creator_player_id bigint,
-    reported_by_player_id bigint,
+    age text,
+    CONSTRAINT pulse_matches_age_check CHECK (((age IS NULL) OR (age = ANY (ARRAY['A'::text, 'I'::text, 'II'::text, 'III'::text, 'IV'::text])))),
     CONSTRAINT pulse_matches_cge_game_code_check CHECK (((cge_game_code IS NULL) OR (cge_game_code ~ '^[A-Z0-9]{4,16}$'::text))),
     CONSTRAINT pulse_matches_check CHECK (((ruling_forfeit_team IS NULL) OR (mode = '2v2'::text))),
     CONSTRAINT pulse_matches_check1 CHECK (((ruled_at IS NULL) = ((ruling_forfeit_team IS NULL) AND (ruling_forfeit_player_id IS NULL)))),
@@ -256,12 +255,6 @@ ALTER TABLE ONLY public.pulse_match_players
 
 ALTER TABLE ONLY public.pulse_match_players
     ADD CONSTRAINT pulse_match_players_player_id_fkey FOREIGN KEY (player_id) REFERENCES public.players(player_id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.pulse_matches
-    ADD CONSTRAINT pulse_matches_creator_player_id_fkey FOREIGN KEY (creator_player_id) REFERENCES public.players(player_id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.pulse_matches
-    ADD CONSTRAINT pulse_matches_reported_by_player_id_fkey FOREIGN KEY (reported_by_player_id) REFERENCES public.players(player_id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.pulse_matches
     ADD CONSTRAINT pulse_matches_ruling_forfeit_player_id_fkey FOREIGN KEY (ruling_forfeit_player_id) REFERENCES public.players(player_id) ON DELETE RESTRICT;
@@ -598,6 +591,7 @@ DECLARE
     next_start timestamptz := pulse_next_slot_start(at);
     phase text := pulse_slot_phase(at, next_start);
     sid bigint;
+    slot_state text;
     season_id_val bigint;
     season_starts_at timestamptz;
     season_ends_at timestamptz;
@@ -658,8 +652,12 @@ BEGIN
 
     INSERT INTO pulse_slots (season_id, starts_at, state)
     VALUES (season_id_val, next_start, phase)
-    ON CONFLICT (starts_at) DO UPDATE SET state = EXCLUDED.state
-    RETURNING slot_id INTO sid;
+    ON CONFLICT (starts_at) DO UPDATE
+        SET state = CASE WHEN pulse_slots.state IN ('open', 'ready_check') THEN EXCLUDED.state ELSE pulse_slots.state END
+    RETURNING slot_id, state INTO sid, slot_state;
+    IF slot_state NOT IN ('open', 'ready_check') THEN
+        RETURN 'slot-locked';
+    END IF;
 
     INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_member_ids, joined_at, auto_requeue)
     VALUES (sid, mp.member_id, pref, fb, resolved.pids, at, coalesce(req_auto_requeue, false))
@@ -959,124 +957,6 @@ END
 $function$;
 -- +goose StatementEnd
 
--- pulse_report_manual_result records the result of a match started by hand, reported by one of its players.
--- +goose StatementBegin
-CREATE FUNCTION pulse_report_manual_result(session bytea, at timestamp with time zone, p_match_id bigint, p_game_code text, p_results jsonb)
- RETURNS text
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-DECLARE
-    mp record;
-    m pulse_matches%ROWTYPE;
-    clean_code text;
-    seat_count integer;
-    given_count integer;
-BEGIN
-    mp := pulse_member(session, at);
-    IF mp.refusal IS NOT NULL THEN
-        RETURN mp.refusal;
-    END IF;
-
-    SELECT * INTO m FROM pulse_matches WHERE match_id = p_match_id FOR UPDATE;
-    IF NOT FOUND THEN
-        RETURN 'not-found';
-    END IF;
-    IF NOT m.manual THEN
-        RETURN 'not-manual';
-    END IF;
-    IF m.state NOT IN ('prepared', 'running') THEN
-        RETURN 'already-finished';
-    END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM pulse_match_players p
-        WHERE p.match_id = p_match_id AND p.player_id = mp.player_id
-    ) THEN
-        RETURN 'not-participant';
-    END IF;
-
-    clean_code := upper(trim(coalesce(p_game_code, '')));
-    IF clean_code = '' THEN
-        clean_code := NULL;
-    ELSIF clean_code !~ '^[A-Z0-9]{4,16}$' THEN
-        RETURN 'bad-code';
-    END IF;
-
-    IF p_results IS NULL OR jsonb_typeof(p_results) <> 'array' THEN
-        RETURN 'bad-results';
-    END IF;
-
-    SELECT count(*) INTO seat_count FROM pulse_match_players WHERE match_id = p_match_id;
-    SELECT count(*) INTO given_count
-    FROM jsonb_to_recordset(p_results) AS x(seat integer, result text, score integer);
-    IF given_count <> seat_count THEN
-        RETURN 'bad-results';
-    END IF;
-
-    IF EXISTS (
-        SELECT 1
-        FROM jsonb_to_recordset(p_results) AS x(seat integer, result text, score integer)
-        WHERE x.seat IS NULL
-           OR x.result NOT IN ('finished', 'resigned', 'timed_out')
-           OR (x.result <> 'timed_out' AND x.score IS NULL)
-    ) THEN
-        RETURN 'bad-results';
-    END IF;
-
-    -- Verify every seat of the match is present exactly once.
-    IF (
-        SELECT count(DISTINCT x.seat)
-        FROM jsonb_to_recordset(p_results) AS x(seat integer, result text, score integer)
-        JOIN pulse_match_players p ON p.match_id = p_match_id AND p.seat = x.seat
-    ) <> seat_count THEN
-        RETURN 'bad-results';
-    END IF;
-
-    -- Update per-seat results and compute standings (timed_out gets NULL standing & NULL score).
-    WITH parsed AS (
-        SELECT
-            x.seat,
-            x.result,
-            CASE WHEN x.result = 'timed_out' THEN NULL ELSE x.score END AS eff_score
-        FROM jsonb_to_recordset(p_results) AS x(seat integer, result text, score integer)
-    ),
-    ranked AS (
-        SELECT
-            seat,
-            result,
-            eff_score,
-            CASE
-                WHEN result = 'timed_out' THEN NULL
-                ELSE rank() OVER (
-                    PARTITION BY (result = 'timed_out')
-                    ORDER BY eff_score DESC
-                )::smallint
-            END AS calc_standing
-        FROM parsed
-    )
-    UPDATE pulse_match_players p
-    SET result = r.result,
-        score = r.eff_score,
-        standing = r.calc_standing
-    FROM ranked r
-    WHERE p.match_id = p_match_id AND p.seat = r.seat;
-
-    UPDATE pulse_matches
-    SET state = 'finished',
-        finished_at = at,
-        cge_game_code = coalesce(clean_code, cge_game_code),
-        reported_by_player_id = mp.player_id
-    WHERE match_id = p_match_id;
-
-    RETURN 'ok';
-EXCEPTION
-    WHEN unique_violation THEN
-        RETURN 'duplicate-code';
-END
-$function$;
--- +goose StatementEnd
-
 -- pulse_report_pact files a pact report on a match by one of its players.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_report_pact(session bytea, at timestamp with time zone, p_match_id bigint, p_accused_name text, p_note text)
@@ -1335,8 +1215,6 @@ REVOKE ALL ON FUNCTION pulse_public_state(timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_public_state(timestamp with time zone) TO ratings_read;
 GRANT EXECUTE ON FUNCTION pulse_public_state(timestamp with time zone) TO ratings_admin;
 GRANT EXECUTE ON FUNCTION pulse_public_state(timestamp with time zone) TO ratings_player;
-REVOKE ALL ON FUNCTION pulse_report_manual_result(bytea,timestamp with time zone,bigint,text,jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pulse_report_manual_result(bytea,timestamp with time zone,bigint,text,jsonb) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,text,text) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean) FROM PUBLIC;
@@ -1426,7 +1304,6 @@ DROP FUNCTION pulse_my_queue(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_teams(bytea,timestamp with time zone);
 DROP FUNCTION pulse_propose_team_name(bytea,timestamp with time zone,text,text);
 DROP FUNCTION pulse_public_state(timestamp with time zone);
-DROP FUNCTION pulse_report_manual_result(bytea,timestamp with time zone,bigint,text,jsonb);
 DROP FUNCTION pulse_report_pact(bytea,timestamp with time zone,bigint,text,text);
 DROP FUNCTION pulse_respond_team_name(bytea,timestamp with time zone,text,boolean);
 DROP FUNCTION pulse_save_preferences_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean,boolean);
