@@ -217,7 +217,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 <th className="col-center cell-nowrap">
                   Rating Band
                   <ColumnNote
-                    note={`Estimated range the current rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
+                    note={`Estimated range the score can move to once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.`}
                   />
                 </th>
               )}
