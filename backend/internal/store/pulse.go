@@ -267,31 +267,30 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, games cge.GamesCli
 
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.GamesClient, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0), q.partner_player_ids,
-		       coalesce(pr.rating, 1500.0)
+		SELECT q.member_id, m.tta_name, q.modes, q.fallback_modes, q.partner_member_ids, coalesce(pr.rating, 1500.0)
 		FROM pulse_queue_entries q
+		JOIN members m USING (member_id)
 		LEFT JOIN player_ratings pr
-		       ON pr.player_id = q.player_id
+		       ON pr.player_id = m.player_id
 		      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
 		      AND pr.player_count = 2
 		      AND pr.model_type = 'glicko2_daneo_continuous'
 		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL
-		ORDER BY q.joined_at, q.player_id`, sl.slotID)
+		ORDER BY q.joined_at, q.member_id`, sl.slotID)
 	if err != nil {
 		return 0, fmt.Errorf("load ready pulse entries: %w", err)
 	}
 	var entries []pulse.Entry
 	for rows.Next() {
 		var (
-			pid         int64
-			login       string
+			member      int64
+			name        string
 			rawModes    []string
 			rawFallback []string
-			partnerID   int64
 			partnerIDs  []int64
 			rating      float64
 		)
-		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID, &partnerIDs, &rating); err != nil {
+		if err := rows.Scan(&member, &name, &rawModes, &rawFallback, &partnerIDs, &rating); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("scan ready pulse entry: %w", err)
 		}
@@ -304,12 +303,11 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			fallback[i] = pulse.PreferenceMode(m)
 		}
 		entries = append(entries, pulse.Entry{
-			PlayerID:      pid,
-			CGELogin:      login,
+			MemberID:      member,
+			Name:          name,
 			Rating:        rating,
 			Modes:         modes,
 			FallbackModes: fallback,
-			PartnerID:     partnerID,
 			PartnerIDs:    partnerIDs,
 		})
 	}
@@ -332,19 +330,16 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			state     string
 			startedAt *time.Time
 			manual    bool
-			creatorID *int64
 		)
 		if games == nil {
 			manual = true
 			state = "running"
 			t := now
 			startedAt = &t
-			cid := m.Players[0].PlayerID
-			creatorID = &cid
 		} else {
 			logins := make([]string, len(m.Players))
 			for j, p := range m.Players {
-				logins[j] = p.CGELogin
+				logins[j] = p.Name
 			}
 			game, err := games.CreateGame(ctx, cge.CreateGameRequest{
 				Players:              logins,
@@ -385,6 +380,18 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 		if err != nil {
 			return created, fmt.Errorf("begin pulse match insert: %w", err)
 		}
+		// A seated member becomes a player here, when a match of theirs is made.
+		players := make([]int64, len(m.Players))
+		for j, p := range m.Players {
+			if err := tx.QueryRow(ctx, "SELECT member_player($1)", p.MemberID).Scan(&players[j]); err != nil {
+				_ = tx.Rollback(ctx)
+				return created, fmt.Errorf("the player of a seated member: %w", err)
+			}
+		}
+		var creatorID *int64
+		if manual {
+			creatorID = &players[0]
+		}
 		var matchID int64
 		err = tx.QueryRow(ctx, `
 			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, cge_game_code, game_name, state, created_at, started_at, manual, creator_player_id)
@@ -396,16 +403,16 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			_ = tx.Rollback(ctx)
 			return created, fmt.Errorf("insert pulse match: %w", err)
 		}
-		for _, p := range m.Players {
+		for j, p := range m.Players {
 			var team *int
 			if p.Team > 0 {
 				tVal := p.Team
 				team = &tVal
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO pulse_match_players (match_id, seat, player_id, cge_login, team, is_fixed_pair)
-				VALUES ($1, $2, $3, $4, $5, $6)`,
-				matchID, p.Seat, p.PlayerID, p.CGELogin, team, p.IsFixedPair,
+				INSERT INTO pulse_match_players (match_id, seat, player_id, team, is_fixed_pair)
+				VALUES ($1, $2, $3, $4, $5)`,
+				matchID, p.Seat, players[j], team, p.IsFixedPair,
 			); err != nil {
 				_ = tx.Rollback(ctx)
 				return created, fmt.Errorf("insert pulse match player: %w", err)
@@ -415,10 +422,10 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.
 			return created, fmt.Errorf("commit pulse match: %w", err)
 		}
 		if m.Mode == pulse.Match2v2 {
-			a.ensureFixedTeamsForMatch(ctx, m.Players, now, rng)
+			a.ensureFixedTeamsForMatch(ctx, m.Players, players, now, rng)
 		}
 		for _, p := range m.Players {
-			matchedIDs = append(matchedIDs, p.PlayerID)
+			matchedIDs = append(matchedIDs, p.MemberID)
 		}
 		created++
 	}
@@ -455,15 +462,15 @@ func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, ma
 			ON CONFLICT (starts_at) DO UPDATE SET state = pulse_slots.state
 			RETURNING slot_id
 		)
-		INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes, fallback_modes, partner_player_id, partner_player_ids, joined_at, auto_requeue)
-		SELECT t.slot_id, q.player_id, q.cge_login, q.modes, q.fallback_modes, q.partner_player_id, q.partner_player_ids, $3, q.auto_requeue
+		INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_member_ids, joined_at, auto_requeue)
+		SELECT t.slot_id, q.member_id, q.modes, q.fallback_modes, q.partner_member_ids, $3, q.auto_requeue
 		FROM pulse_queue_entries q
 		CROSS JOIN target t
 		WHERE q.slot_id = $4
 		  AND q.auto_requeue = true
 		  AND (q.ready_at IS NOT NULL OR (SELECT count(*) FROM pulse_queue_entries q2 WHERE q2.slot_id = $4) = 1)
-		  AND NOT (q.player_id = ANY($5::bigint[]))
-		ON CONFLICT (slot_id, player_id) DO NOTHING`,
+		  AND NOT (q.member_id = ANY($5::bigint[]))
+		ON CONFLICT (slot_id, member_id) DO NOTHING`,
 		sl.startsAt, sl.seasonID, now, sl.slotID, matchedIDs,
 	)
 	return err
@@ -542,11 +549,11 @@ func (a *AdminStore) PollPulseMatches(ctx context.Context, games cge.GamesClient
 
 // ensureFixedTeamsForMatch auto-assigns a persistent unique TTA-themed name to any fixed 2v2 pair
 // that does not yet have a pulse_teams record.
-func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, players []pulse.SeatedPlayer, now time.Time, rng *rand.Rand) {
-	byTeam := make(map[int][]pulse.SeatedPlayer, 2)
-	for _, p := range players {
+func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, seated []pulse.SeatedPlayer, players []int64, now time.Time, rng *rand.Rand) {
+	byTeam := make(map[int][]int64, 2)
+	for i, p := range seated {
 		if p.Team > 0 && p.IsFixedPair {
-			byTeam[p.Team] = append(byTeam[p.Team], p)
+			byTeam[p.Team] = append(byTeam[p.Team], players[i])
 		}
 	}
 	if len(byTeam) == 0 {
@@ -557,7 +564,7 @@ func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, players []pul
 		if len(pair) != 2 {
 			continue
 		}
-		lo, hi := pair[0].PlayerID, pair[1].PlayerID
+		lo, hi := pair[0], pair[1]
 		if lo > hi {
 			lo, hi = hi, lo
 		}

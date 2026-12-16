@@ -378,7 +378,7 @@ func (a *AdminStore) ResolvePulsePactReport(ctx context.Context, reportID int64,
 				SELECT mp.player_id
 				FROM pulse_match_players mp
 				JOIN players p USING (player_id)
-				WHERE mp.match_id = $1 AND (lower(p.name) = lower($2) OR lower(mp.cge_login) = lower($2))
+				WHERE mp.match_id = $1 AND lower(p.name) = lower($2)
 				LIMIT 1`, matchID, name,
 			).Scan(&pid)
 			if errors.Is(err, pgx.ErrNoRows) {

@@ -37,10 +37,10 @@ func TestValidatePreferences(t *testing.T) {
 
 func TestMatch1v1PairsClosestRatings(t *testing.T) {
 	entries := []Entry{
-		{PlayerID: 1, CGELogin: "P1", Rating: 1800, Modes: []PreferenceMode{Mode1v1}},
-		{PlayerID: 2, CGELogin: "P2", Rating: 1200, Modes: []PreferenceMode{Mode1v1}},
-		{PlayerID: 3, CGELogin: "P3", Rating: 1790, Modes: []PreferenceMode{Mode1v1}},
-		{PlayerID: 4, CGELogin: "P4", Rating: 1210, Modes: []PreferenceMode{Mode1v1}},
+		{MemberID: 1, Name: "P1", Rating: 1800, Modes: []PreferenceMode{Mode1v1}},
+		{MemberID: 2, Name: "P2", Rating: 1200, Modes: []PreferenceMode{Mode1v1}},
+		{MemberID: 3, Name: "P3", Rating: 1790, Modes: []PreferenceMode{Mode1v1}},
+		{MemberID: 4, Name: "P4", Rating: 1210, Modes: []PreferenceMode{Mode1v1}},
 	}
 	res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
 	if len(res.Matches) != 2 || len(res.Unmatched) != 0 {
@@ -52,8 +52,8 @@ func TestMatch1v1PairsClosestRatings(t *testing.T) {
 		if m.Mode != Match1v1 || len(m.Players) != 2 {
 			t.Fatalf("unexpected match: %+v", m)
 		}
-		paired[m.Players[0].PlayerID] = m.Players[1].PlayerID
-		paired[m.Players[1].PlayerID] = m.Players[0].PlayerID
+		paired[m.Players[0].MemberID] = m.Players[1].MemberID
+		paired[m.Players[1].MemberID] = m.Players[0].MemberID
 	}
 	if paired[1] != 3 || paired[2] != 4 {
 		t.Errorf("pairings = %v, want 1<->3 and 2<->4", paired)
@@ -65,10 +65,10 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 		entries := []Entry{
 			// Player 1 prefers 2v2_fixed over 1v1; Player 2 prefers 1v1 over 2v2_fixed.
 			// Because at least one prefers 2v2_fixed, they stay together as a fixed 2v2 team.
-			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed, Mode1v1}, PartnerID: 2},
-			{PlayerID: 2, CGELogin: "A2", Rating: 1520, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 1},
-			{PlayerID: 3, CGELogin: "B1", Rating: 1490, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 4, CGELogin: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 1, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed, Mode1v1}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "A2", Rating: 1520, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			{MemberID: 3, Name: "B1", Rating: 1490, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 4, Name: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(3, 4)))
 		if len(res.Matches) != 1 || len(res.Unmatched) != 0 {
@@ -81,8 +81,8 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 		teamOf := map[int64]int{}
 		fixedOf := map[int64]bool{}
 		for _, p := range m.Players {
-			teamOf[p.PlayerID] = p.Team
-			fixedOf[p.PlayerID] = p.IsFixedPair
+			teamOf[p.MemberID] = p.Team
+			fixedOf[p.MemberID] = p.IsFixedPair
 		}
 		if teamOf[1] != teamOf[2] || teamOf[3] != teamOf[4] || teamOf[1] == teamOf[3] {
 			t.Errorf("teams = %v, want {1,2} vs {3,4}", teamOf)
@@ -94,8 +94,8 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 
 	t.Run("both partners prefer 1v1 over fallback 2v2_fixed so they play 1v1", func(t *testing.T) {
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 2},
-			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 1},
+			{MemberID: 1, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(5, 6)))
 		if len(res.Matches) != 1 || res.Matches[0].Mode != Match1v1 {
@@ -105,10 +105,10 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 
 	t.Run("both partners tie 2v2_fixed and 1v1 in preferred so they team up in 2v2", func(t *testing.T) {
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 2},
-			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerID: 1},
-			{PlayerID: 3, CGELogin: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 4, CGELogin: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 1, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "A2", Rating: 1510, Modes: []PreferenceMode{Mode1v1, Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			{MemberID: 3, Name: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 4, Name: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(5, 6)))
 		if len(res.Matches) != 1 || res.Matches[0].Mode != Match2v2 {
@@ -118,8 +118,8 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 
 	t.Run("fixed pair falls back to 1v1 when no 2v2 opponents exist", func(t *testing.T) {
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed, Mode1v1}, PartnerID: 2},
-			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Fixed, Mode1v1}, PartnerID: 1},
+			{MemberID: 1, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed, Mode1v1}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "A2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Fixed, Mode1v1}, PartnerIDs: []int64{1}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(7, 8)))
 		if len(res.Matches) != 1 || res.Matches[0].Mode != Match1v1 {
@@ -129,10 +129,10 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 
 	t.Run("non-mutual fixed partner is ignored", func(t *testing.T) {
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 2},
-			{PlayerID: 2, CGELogin: "A2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 3, CGELogin: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 4, CGELogin: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 1, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "A2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 3, Name: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 4, Name: "B2", Rating: 1510, Modes: []PreferenceMode{Mode2v2Random}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(9, 10)))
 		if len(res.Matches) != 0 {
@@ -143,9 +143,9 @@ func TestMatchFixed2v2VsRandom2v2AndPriorityRule(t *testing.T) {
 
 func TestMatchPrefers3pOverLeavingPlayerUnmatched(t *testing.T) {
 	entries := []Entry{
-		{PlayerID: 1, CGELogin: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode3p}},
-		{PlayerID: 2, CGELogin: "P2", Rating: 1510, Modes: []PreferenceMode{Mode1v1, Mode3p}},
-		{PlayerID: 3, CGELogin: "P3", Rating: 1520, Modes: []PreferenceMode{Mode1v1, Mode3p}},
+		{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode3p}},
+		{MemberID: 2, Name: "P2", Rating: 1510, Modes: []PreferenceMode{Mode1v1, Mode3p}},
+		{MemberID: 3, Name: "P3", Rating: 1520, Modes: []PreferenceMode{Mode1v1, Mode3p}},
 	}
 	res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(11, 12)))
 	if len(res.Matches) != 1 || res.Matches[0].Mode != Match3p || len(res.Unmatched) != 0 {
@@ -155,10 +155,10 @@ func TestMatchPrefers3pOverLeavingPlayerUnmatched(t *testing.T) {
 
 func TestMatch2v2SeatingPolicies(t *testing.T) {
 	entries := []Entry{
-		{PlayerID: 1, CGELogin: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 2},
-		{PlayerID: 2, CGELogin: "A2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 1},
-		{PlayerID: 3, CGELogin: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 4},
-		{PlayerID: 4, CGELogin: "B2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerID: 3},
+		{MemberID: 1, Name: "A1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+		{MemberID: 2, Name: "A2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+		{MemberID: 3, Name: "B1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{4}},
+		{MemberID: 4, Name: "B2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{3}},
 	}
 
 	t.Run("abab alternates teams", func(t *testing.T) {
@@ -181,10 +181,10 @@ func TestMatch2v2SeatingPolicies(t *testing.T) {
 func TestMatchTiedPreferredModesVaryRandomlyAndBeatFallback(t *testing.T) {
 	// 4 equal-rated players with 1v1 = 4p (Preferred) and 2v2_random (Fallback).
 	entries := []Entry{
-		{PlayerID: 1, CGELogin: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
-		{PlayerID: 2, CGELogin: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
-		{PlayerID: 3, CGELogin: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
-		{PlayerID: 4, CGELogin: "P4", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 4, Name: "P4", Rating: 1500, Modes: []PreferenceMode{Mode1v1, Mode4p}, FallbackModes: []PreferenceMode{Mode2v2Random}},
 	}
 	seen1v1, seen4p := false, false
 	for seed := uint64(1); seed <= 30; seed++ {
@@ -209,11 +209,11 @@ func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
 	t.Run("prefers higher mutual partner rank and falls through when #1 is absent", func(t *testing.T) {
 		// P1 prefers [P2, P3]; both P2 and P3 prefer [P1]; P4 and P5 are 2v2_random opponents.
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "P1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2, 3}},
-			{PlayerID: 2, CGELogin: "P2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
-			{PlayerID: 3, CGELogin: "P3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
-			{PlayerID: 4, CGELogin: "P4", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 5, CGELogin: "P5", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2, 3}},
+			{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{1}},
+			{MemberID: 4, Name: "P4", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 5, Name: "P5", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
 		if len(res.Matches) != 1 || res.Matches[0].Mode != Match2v2 {
@@ -221,7 +221,7 @@ func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
 		}
 		teamOf := make(map[int64]int)
 		for _, p := range res.Matches[0].Players {
-			teamOf[p.PlayerID] = p.Team
+			teamOf[p.MemberID] = p.Team
 		}
 		if teamOf[1] == 0 || teamOf[1] != teamOf[2] {
 			t.Errorf("expected P1 paired with #1 partner P2, got teams %v", teamOf)
@@ -237,7 +237,7 @@ func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
 		}
 		teamOf3 := make(map[int64]int)
 		for _, p := range res3.Matches[0].Players {
-			teamOf3[p.PlayerID] = p.Team
+			teamOf3[p.MemberID] = p.Team
 		}
 		if teamOf3[1] == 0 || teamOf3[1] != teamOf3[3] {
 			t.Errorf("expected P1 paired with fallback #2 partner P3, got teams %v", teamOf3)
@@ -246,10 +246,10 @@ func TestMatchOrderedMutualPartnersAndNoForceRandom(t *testing.T) {
 
 	t.Run("one-sided partner list cannot force a 2v2_random player into a fixed team", func(t *testing.T) {
 		entries := []Entry{
-			{PlayerID: 1, CGELogin: "P1", Rating: 1400, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
-			{PlayerID: 2, CGELogin: "TopPlayer", Rating: 1900, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 3, CGELogin: "P3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
-			{PlayerID: 4, CGELogin: "P4", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 1, Name: "P1", Rating: 1400, Modes: []PreferenceMode{Mode2v2Fixed}, PartnerIDs: []int64{2}},
+			{MemberID: 2, Name: "TopPlayer", Rating: 1900, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 3, Name: "P3", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+			{MemberID: 4, Name: "P4", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
 		}
 		res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
 		if len(res.Matches) != 0 {

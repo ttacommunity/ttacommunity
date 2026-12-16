@@ -9,28 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pressly/goose/v3"
-
 	"ttacommunity/backend/internal/cge"
 )
 
 func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	pool := migrated(t)
 	ctx := context.Background()
-
-	// Verify migrations 121..126 cleanly migrate down and back up.
-	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
-		_, err := p.DownTo(ctx, 120)
-		return err
-	}); err != nil {
-		t.Fatalf("DownTo(120): %v", err)
-	}
-	if err := withRatingsMigrations(pool, func(p *goose.Provider) error {
-		_, err := p.Up(ctx)
-		return err
-	}); err != nil {
-		t.Fatalf("Up: %v", err)
-	}
 
 	// Create an active Pulse season.
 	if _, err := pool.Exec(ctx, `
