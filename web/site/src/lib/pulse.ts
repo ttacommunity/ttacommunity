@@ -499,17 +499,15 @@ export async function reportPulsePact(
   return data.report_id;
 }
 
-/** isMatchParticipant reports whether cgeLogin is seated in match. */
-export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
-  if (!cgeLogin) return false;
-  const target = cgeLogin.toLowerCase();
-  return match.players.some((p) => p.player.toLowerCase() === target);
+
+/** pactSuspects lists the players of match a report may name: everyone but the one reporting, at seat. */
+export function pactSuspects(match: PulseMatch, seat: number | null): string[] {
+  return match.players.filter((p) => p.seat !== seat).map((p) => p.player);
 }
 
-/** pactSuspects lists the players of match a report may name: everyone seated but the one reporting, by cgeLogin. */
-export function pactSuspects(match: PulseMatch, cgeLogin: string): string[] {
-  const me = cgeLogin.toLowerCase();
-  return match.players.filter((p) => p.player.toLowerCase() !== me).map((p) => p.player);
+/** mySeatIn returns the member's seat in the match with matchId, or null when they did not play it. */
+export function mySeatIn(mine: Pick<MyPulseQueue, 'my_seats'> | null, matchId: number): number | null {
+  return mine?.my_seats?.find((s) => s.match_id === matchId)?.seat ?? null;
 }
 
 /** gameAge names the Age a running game is in, such as "Age II", or null before CGE reports one and once it ends. */

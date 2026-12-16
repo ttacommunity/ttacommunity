@@ -8,12 +8,12 @@ import { pactSuspects, reportPulsePact, type PulseMatch } from '../lib/pulse';
 interface Props {
   apiUrl: string;
   match: PulseMatch;
-  /** The CGE login of the player reporting, left out of who can be named. */
-  myCGELogin: string;
+  /** The seat of the player reporting, left out of who can be named. */
+  mySeat: number;
 }
 
 /** PulsePactReport shows the button, the sheet while it is open, and how the report went. */
-export default function PulsePactReport({ apiUrl, match, myCGELogin }: Props) {
+export default function PulsePactReport({ apiUrl, match, mySeat }: Props) {
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const [accused, setAccused] = useState('');
   const [note, setNote] = useState('');
@@ -82,7 +82,7 @@ export default function PulsePactReport({ apiUrl, match, myCGELogin }: Props) {
             <label htmlFor={`${id}-accused`}>Player who accepted a pact (optional)</label>
             <select id={`${id}-accused`} className="input-antique" value={accused} onChange={(e) => setAccused(e.target.value)}>
               <option value="">Not specified</option>
-              {pactSuspects(match, myCGELogin).map((name) => (
+              {pactSuspects(match, mySeat).map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>

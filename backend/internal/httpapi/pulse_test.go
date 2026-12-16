@@ -192,11 +192,8 @@ func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (st
 	return f.pulseQueue, nil
 }
 
-func (f *fakeSignIns) MyLatestPulseMatch(_ context.Context, _ []byte, _ time.Time) (store.PulseSeat, bool, error) {
-	if f.pulseSeat == nil {
-		return store.PulseSeat{}, false, nil
-	}
-	return *f.pulseSeat, true, nil
+func (f *fakeSignIns) MyPulseSeats(_ context.Context, _ []byte, _ time.Time) ([]store.PulseSeat, error) {
+	return f.pulseSeats, nil
 }
 
 func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue bool, _ time.Time) error {
@@ -561,16 +558,16 @@ func TestJoiningTheQueueIsRefusedWherePulseMakesNoGames(t *testing.T) {
 	}
 }
 
-func TestMyPulseQueueCarriesMyNewestMatchAndSeat(t *testing.T) {
+func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
 	age := "II"
 	tests := []struct {
 		name      string
-		seat      *store.PulseSeat
+		seats     []store.PulseSeat
 		wantMatch string
 		wantSeat  string
 	}{
-		{"a member seated in a running game", &store.PulseSeat{MatchID: 41, Seat: 3}, "41", "3"},
+		{"a member seated in a running game", []store.PulseSeat{{MatchID: 41, Seat: 3}, {MatchID: 40, Seat: 1}}, "41", `[{"match_id":41,"seat":3},{"match_id":40,"seat":1}]`},
 		{"a member who has played no game", nil, "", ""},
 	}
 	for _, tt := range tests {
@@ -578,7 +575,7 @@ func TestMyPulseQueueCarriesMyNewestMatchAndSeat(t *testing.T) {
 			signIns := newFakeSignIns()
 			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "cge", Username: "pulse_player", Member: &store.LinkedMember{Name: "PulseAlpha"}}
 			signIns.pulseQueue = store.PulseMyQueue{CGELogin: "PulseAlpha", SlotStartsAt: now.Add(2 * time.Minute)}
-			signIns.pulseSeat = tt.seat
+			signIns.pulseSeats = tt.seats
 			ratings := &fakeRatings{pulseMatches: []store.PulseMatchRow{{MatchID: 41, Mode: "2v2", State: "running", Age: &age, CreatedAt: now}}}
 			mux := NewMux(ratings, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
 			req := httptest.NewRequest(http.MethodGet, "/v1/me/pulse", nil)
@@ -589,14 +586,14 @@ func TestMyPulseQueueCarriesMyNewestMatchAndSeat(t *testing.T) {
 				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
 			}
 			if tt.wantMatch == "" {
-				if strings.Contains(rec.Body.String(), "latest_match") || strings.Contains(rec.Body.String(), "my_seat") {
-					t.Errorf("body = %s, want no latest_match or my_seat", rec.Body)
+				if strings.Contains(rec.Body.String(), "latest_match") || strings.Contains(rec.Body.String(), "my_seats") {
+					t.Errorf("body = %s, want no latest_match or my_seats", rec.Body)
 				}
 				return
 			}
 			wantJSON(t, rec.Body.Bytes(), "latest_match.match_id", tt.wantMatch)
 			wantJSON(t, rec.Body.Bytes(), "latest_match.age", `"II"`)
-			wantJSON(t, rec.Body.Bytes(), "my_seat", tt.wantSeat)
+			wantJSON(t, rec.Body.Bytes(), "my_seats", tt.wantSeat)
 		})
 	}
 }

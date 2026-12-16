@@ -5830,14 +5830,14 @@ type MyPulseQueue struct {
 	LatestMatch *PulseMatch           `json:"latest_match,omitempty"`
 	Modes       []PulsePreferenceMode `json:"modes"`
 
-	// MySeat The member's seat in latest_match.
-	MySeat        *int       `json:"my_seat,omitempty"`
-	Partner       *string    `json:"partner,omitempty"`
-	PartnerMutual bool       `json:"partner_mutual"`
-	Partners      *[]string  `json:"partners,omitempty"`
-	Queued        bool       `json:"queued"`
-	ReadyAt       *time.Time `json:"ready_at,omitempty"`
-	SlotStartsAt  time.Time  `json:"slot_starts_at"`
+	// MySeats The member's seats in their hundred newest matches, newest first.
+	MySeats       *[]PulseSeat `json:"my_seats,omitempty"`
+	Partner       *string      `json:"partner,omitempty"`
+	PartnerMutual bool         `json:"partner_mutual"`
+	Partners      *[]string    `json:"partners,omitempty"`
+	Queued        bool         `json:"queued"`
+	ReadyAt       *time.Time   `json:"ready_at,omitempty"`
+	SlotStartsAt  time.Time    `json:"slot_starts_at"`
 }
 
 // MyPulseTeam defines model for MyPulseTeam.
@@ -6801,6 +6801,12 @@ type PulseSeasonSummary struct {
 
 // PulseSeasonSummarySeating2v2 defines model for PulseSeasonSummary.Seating2v2.
 type PulseSeasonSummarySeating2v2 string
+
+// PulseSeat defines model for PulseSeat.
+type PulseSeat struct {
+	MatchId int64 `json:"match_id"`
+	Seat    int   `json:"seat"`
+}
 
 // PulseSlotPhase defines model for PulseSlotPhase.
 type PulseSlotPhase string

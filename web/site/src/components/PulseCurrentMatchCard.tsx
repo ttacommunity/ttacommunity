@@ -12,14 +12,13 @@ import PlayerLink from './PlayerLink';
 interface Props {
   apiUrl: string;
   match: PulseMatch;
-  myCGELogin: string;
   /** The member's seat in match, marked as theirs. */
   mySeat: number;
   seasonRulesLabel?: string;
 }
 
 
-export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, mySeat, seasonRulesLabel }: Props) {
+export default function PulseCurrentMatchCard({ apiUrl, match, mySeat, seasonRulesLabel }: Props) {
   const team1 = match.players.filter((p) => p.team === 1);
   const team2 = match.players.filter((p) => p.team === 2);
 
@@ -72,7 +71,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, mySea
 
       {match.mode === '2v2' && (
         <div className="pulse-actions">
-          <PulsePactReport apiUrl={apiUrl} match={match} myCGELogin={myCGELogin} />
+          <PulsePactReport apiUrl={apiUrl} match={match} mySeat={mySeat} />
         </div>
       )}
     </Panel>

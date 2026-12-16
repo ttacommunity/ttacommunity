@@ -707,17 +707,22 @@ func toPulseMatch(m store.PulseMatchRow) PulseMatch {
 	}
 }
 
-// addLatestPulseMatch puts the signed-in member's newest match, and their seat in it, on q; a member with none gets neither.
+// addLatestPulseMatch puts the signed-in member's seats, and their newest match, on q; a member with none gets neither.
 func (s *server) addLatestPulseMatch(ctx context.Context, hash []byte, q *MyPulseQueue) error {
-	seat, ok, err := s.signIns.MyLatestPulseMatch(ctx, hash, s.now())
-	if err != nil || !ok {
+	seats, err := s.signIns.MyPulseSeats(ctx, hash, s.now())
+	if err != nil || len(seats) == 0 {
 		return err
 	}
-	m, ok, err := s.ratings.PulseMatchByID(ctx, seat.MatchID, s.now().UTC())
+	out := make([]PulseSeat, len(seats))
+	for i, seat := range seats {
+		out[i] = PulseSeat{MatchId: seat.MatchID, Seat: seat.Seat}
+	}
+	q.MySeats = &out
+	m, ok, err := s.ratings.PulseMatchByID(ctx, seats[0].MatchID, s.now().UTC())
 	if err != nil || !ok {
 		return err
 	}
 	match := toPulseMatch(m)
-	q.LatestMatch, q.MySeat = &match, &seat.Seat
+	q.LatestMatch = &match
 	return nil
 }

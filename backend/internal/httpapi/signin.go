@@ -63,7 +63,7 @@ type SignIns interface {
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
 	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
 	MyPulseQueue(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseMyQueue, error)
-	MyLatestPulseMatch(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseSeat, bool, error)
+	MyPulseSeats(ctx context.Context, tokenHash []byte, now time.Time) ([]store.PulseSeat, error)
 	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, now time.Time) error
 	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
 	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error

@@ -16,11 +16,12 @@ import {
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
-  isMatchParticipant,
+  mySeatIn,
   seatOutcomeTone,
   seatPlace,
   type PulseMatch,
   type PulseMatchMode,
+  type MyPulseQueue,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
@@ -42,7 +43,8 @@ const SPOILER_KEY = 'ttac.pulse.spoilerFree';
 interface Props {
   apiUrl: string;
   seasonSlug?: string;
-  myCGELogin?: string | null;
+  /** The signed-in member's own Pulse data, for their seats; null when signed out. */
+  mine: MyPulseQueue | null;
   sharedMatches?: readonly PulseMatch[];
 }
 
@@ -55,7 +57,7 @@ function matchTime(instant: string, zone: string): string {
   }
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, sharedMatches }: Props) {
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatches }: Props) {
   const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
   const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
@@ -116,7 +118,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
       {load.kind === 'ready' && matches.length > 0 && (
         <div className="pulse-match-list">
           {matches.map((m) => {
-            const canParticipate = isMatchParticipant(m, myCGELogin);
+            const mySeat = mySeatIn(mine, m.match_id);
             return (
               <Inset key={m.match_id}>
                 <div className="pulse-match-row">
@@ -165,9 +167,9 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                     })}
                   </div>
 
-                  {canParticipate && m.mode === '2v2' && myCGELogin && (
+                  {mySeat !== null && m.mode === '2v2' && (
                     <div className="pulse-match-actions">
-                      <PulsePactReport apiUrl={apiUrl} match={m} myCGELogin={myCGELogin} />
+                      <PulsePactReport apiUrl={apiUrl} match={m} mySeat={mySeat} />
                     </div>
                   )}
                 </div>

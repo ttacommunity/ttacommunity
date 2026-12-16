@@ -731,34 +731,6 @@ END
 $function$;
 -- +goose StatementEnd
 
--- pulse_my_latest_match is the session's member's newest Pulse match and their seat in it, or nothing when they have none.
--- +goose StatementBegin
-CREATE FUNCTION pulse_my_latest_match(session bytea, at timestamp with time zone)
- RETURNS TABLE(match_id bigint, seat smallint)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-#variable_conflict use_column
-DECLARE
-    mp record;
-BEGIN
-    mp := pulse_member(session, at);
-    IF mp.refusal IS NOT NULL OR mp.player_id IS NULL THEN
-        RETURN;
-    END IF;
-    RETURN QUERY
-    SELECT m.match_id, p.seat
-    FROM pulse_matches m
-    JOIN pulse_match_players p ON p.match_id = m.match_id
-    LEFT JOIN pulse_slots sl ON sl.slot_id = m.slot_id
-    WHERE p.player_id = mp.player_id
-    ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
-    LIMIT 1;
-END
-$function$;
--- +goose StatementEnd
-
 -- pulse_my_preferences is the session's member's saved modes, partners by name and choices.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_my_preferences(session bytea, at timestamp with time zone)
@@ -843,6 +815,34 @@ BEGIN
     END IF;
 
     RETURN QUERY SELECT NULL::text, mp.name, next_start, true, q.modes, q.fallback_modes, pnames[1], pnames, mutual, q.ready_at, q.auto_requeue;
+END
+$function$;
+-- +goose StatementEnd
+
+-- pulse_my_seats is the session's member's seats in their hundred newest Pulse matches, newest first.
+-- +goose StatementBegin
+CREATE FUNCTION pulse_my_seats(session bytea, at timestamp with time zone)
+ RETURNS TABLE(match_id bigint, seat smallint)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+    mp record;
+BEGIN
+    mp := pulse_member(session, at);
+    IF mp.refusal IS NOT NULL OR mp.player_id IS NULL THEN
+        RETURN;
+    END IF;
+    RETURN QUERY
+    SELECT m.match_id, p.seat
+    FROM pulse_matches m
+    JOIN pulse_match_players p ON p.match_id = m.match_id
+    LEFT JOIN pulse_slots sl ON sl.slot_id = m.slot_id
+    WHERE p.player_id = mp.player_id
+    ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
+    LIMIT 100;
 END
 $function$;
 -- +goose StatementEnd
@@ -1231,12 +1231,12 @@ REVOKE ALL ON FUNCTION pulse_leave_queue(bytea,timestamp with time zone) FROM PU
 GRANT EXECUTE ON FUNCTION pulse_leave_queue(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_mark_ready(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_mark_ready(bytea,timestamp with time zone) TO ratings_player;
-REVOKE ALL ON FUNCTION pulse_my_latest_match(bytea,timestamp with time zone) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pulse_my_latest_match(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_my_preferences(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_my_preferences(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_my_queue(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_my_queue(bytea,timestamp with time zone) TO ratings_player;
+REVOKE ALL ON FUNCTION pulse_my_seats(bytea,timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pulse_my_seats(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_my_teams(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_my_teams(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_propose_team_name(bytea,timestamp with time zone,text,text) FROM PUBLIC;
@@ -1329,9 +1329,9 @@ DROP FUNCTION pulse_forget_member(bigint);
 DROP FUNCTION pulse_join_queue_tiered(bytea,timestamp with time zone,text[],text[],text[],boolean);
 DROP FUNCTION pulse_leave_queue(bytea,timestamp with time zone);
 DROP FUNCTION pulse_mark_ready(bytea,timestamp with time zone);
-DROP FUNCTION pulse_my_latest_match(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_preferences(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_queue(bytea,timestamp with time zone);
+DROP FUNCTION pulse_my_seats(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_teams(bytea,timestamp with time zone);
 DROP FUNCTION pulse_propose_team_name(bytea,timestamp with time zone,text,text);
 DROP FUNCTION pulse_public_state(timestamp with time zone);

@@ -17,6 +17,7 @@ import {
   leaveMyPulseQueue,
   matchesAreStale,
   myCurrentMatch,
+  mySeatIn,
   myFailedMatch,
   slotClock,
   normalizePartners,
@@ -227,7 +228,6 @@ export default function PulsePage({ apiUrl }: Props) {
 
   const zone = viewerZone();
   const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
-  const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
   const mine = myPulse?.kind === 'ok' ? myPulse.queue : null;
   const currentMatch = myCurrentMatch(mine);
   const failedMatch = myFailedMatch(mine);
@@ -412,12 +412,11 @@ export default function PulsePage({ apiUrl }: Props) {
             </Panel>
 
 
-            {currentMatch !== null && myCGELogin !== null && mine?.my_seat !== undefined && (
+            {currentMatch !== null && mySeatIn(mine, currentMatch.match_id) !== null && (
               <PulseCurrentMatchCard
                 apiUrl={apiUrl}
                 match={currentMatch}
-                mySeat={mine.my_seat}
-                myCGELogin={myCGELogin}
+                mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
                 seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
               />
             )}
@@ -434,7 +433,7 @@ export default function PulsePage({ apiUrl }: Props) {
         <PulseMatchesPanel
           apiUrl={apiUrl}
           seasonSlug={state?.season?.slug}
-          myCGELogin={myCGELogin}
+          mine={mine}
           sharedMatches={recentMatches}
         />
       </Panels>

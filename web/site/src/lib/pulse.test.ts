@@ -7,7 +7,6 @@ import {
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
-  isMatchParticipant,
   modeTierOf,
   pulseJoinBlockReason,
   pulseOnboardingState,
@@ -23,6 +22,7 @@ import {
   pactSuspects,
   gameAge,
   myCurrentMatch,
+  mySeatIn,
   myFailedMatch,
   seatPlace,
   slotClock,
@@ -162,10 +162,19 @@ describe('pulse match results and spoiler-free mode', () => {
   });
 
   it.each([
-    { name: 'everyone but the one reporting', me: 'alpha', want: ['Beta', 'Gamma', 'Delta'] },
-    { name: 'everyone for a login not seated', me: 'Outsider', want: ['Alpha', 'Beta', 'Gamma', 'Delta'] },
-  ])('pactSuspects lists $name', ({ me, want }) => {
-    expect(pactSuspects(base2v2, me)).toEqual(want);
+    { name: 'everyone but the one reporting', seat: 1, want: ['Beta', 'Gamma', 'Delta'] },
+    { name: 'everyone when the reporter is not seated', seat: null, want: ['Alpha', 'Beta', 'Gamma', 'Delta'] },
+  ])('pactSuspects lists $name', ({ seat, want }) => {
+    expect(pactSuspects(base2v2, seat)).toEqual(want);
+  });
+
+  it.each([
+    { name: 'a game I played', match: 41, want: 3 },
+    { name: 'a game I did not play', match: 7, want: null },
+  ])('mySeatIn gives my seat in $name', ({ match, want }) => {
+    const mine = { my_seats: [{ match_id: 41, seat: 3 }, { match_id: 40, seat: 1 }] };
+    expect(mySeatIn(mine, match)).toBe(want);
+    expect(mySeatIn(null, match)).toBeNull();
   });
 
   it.each([
@@ -197,12 +206,6 @@ describe('pulse match results and spoiler-free mode', () => {
     const mine = { latest_match: state === null ? undefined : ({ ...base2v2, match_id: 1, state } as PulseMatch) };
     expect(myCurrentMatch(mine)?.match_id ?? null).toBe(current);
     expect(myFailedMatch(mine)?.match_id ?? null).toBe(failed);
-  });
-
-  it('detects match participants case-insensitively', () => {
-    expect(isMatchParticipant(base2v2, 'alpha')).toBe(true);
-    expect(isMatchParticipant(base2v2, 'Outsider')).toBe(false);
-    expect(isMatchParticipant(base2v2, null)).toBe(false);
   });
 
   it('switches default standings scope to ranked once 10+ players calibrate', () => {

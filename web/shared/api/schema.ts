@@ -9638,8 +9638,13 @@ export interface components {
             auto_requeue?: boolean;
             /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
             latest_match?: components["schemas"]["PulseMatch"];
-            /** @description The member's seat in latest_match. */
-            my_seat?: number;
+            /** @description The member's seats in their hundred newest matches, newest first. */
+            my_seats?: components["schemas"]["PulseSeat"][];
+        };
+        PulseSeat: {
+            /** Format: int64 */
+            match_id: number;
+            seat: number;
         };
         PulseQueueRequest: {
             modes: components["schemas"]["PulsePreferenceMode"][];

@@ -285,7 +285,7 @@ func TestPulseMatchesSayWhichAgeARunningGameIsIn(t *testing.T) {
 	}
 }
 
-func TestAPulseMemberHearsOfTheirNewestMatchAndTheirSeat(t *testing.T) {
+func TestAPulseMemberHearsOfTheirSeatsNewestFirst(t *testing.T) {
 	pool, a, p, b := playersFixture(t)
 	ctx := context.Background()
 	ann, session := pulseMember(t, a, p, b, "ann")
@@ -305,14 +305,16 @@ func TestAPulseMemberHearsOfTheirNewestMatchAndTheirSeat(t *testing.T) {
 		}
 		return id
 	}
-	match(b.n("older"), annPlayer, benPlayer)
+	older := match(b.n("older"), annPlayer, benPlayer)
 	newest := match(b.n("newer"), benPlayer, annPlayer)
+	match(b.n("bens-only"), benPlayer)
 
-	got, ok, err := p.MyLatestPulseMatch(ctx, session, signInAt)
-	if err != nil || !ok || got.MatchID != newest || got.Seat != 2 {
-		t.Errorf("MyLatestPulseMatch = %+v, %v, %v; want match %d, seat 2", got, ok, err, newest)
+	got, err := p.MyPulseSeats(ctx, session, signInAt)
+	want := []PulseSeat{{MatchID: newest, Seat: 2}, {MatchID: older, Seat: 1}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("MyPulseSeats = %+v, %v; want %+v", got, err, want)
 	}
-	if _, ok, err := p.MyLatestPulseMatch(ctx, none, signInAt); err != nil || ok {
-		t.Errorf("for a member with no match: ok = %v, err = %v; want none", ok, err)
+	if got, err := p.MyPulseSeats(ctx, none, signInAt); err != nil || len(got) != 0 {
+		t.Errorf("for a member with no match: %+v, %v; want none", got, err)
 	}
 }
