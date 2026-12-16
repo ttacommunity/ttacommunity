@@ -226,7 +226,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       <div className="pulse-sound-option">
         <CheckOption
           label="Ready checks to my devices"
-          help="Sends the ready check to each device you turned notifications on for, under Notifications."
+          help="Sends your ready checks to each phone or computer where Notifications on this device is ticked, on your account's Notifications tab. Without this, those devices get no ready checks."
           checked={notifyPush}
           disabled={busy}
           onChange={setNotifyPush}

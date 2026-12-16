@@ -3,7 +3,8 @@ import { useRef } from 'react';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import CheckOption from './CheckOption';
 import PulseSoundOption from './PulseSoundOption';
-import PushDevice from './PushDevice';
+import OutcomeNotice from '@ttac/shared/OutcomeNotice';
+import useDeviceNotices from './useDeviceNotices';
 
 interface Props {
   apiUrl: string;
@@ -42,8 +43,7 @@ export default function PulseNoticesSheet({ apiUrl, opener, onClose, sound, onSo
           <PulseSoundOption enabled={sound} onChange={onSound} />
         </SheetSection>
         <SheetSection title="On this device">
-          <PushDevice apiUrl={apiUrl} />
-          <CheckOption label="Ready checks to my devices" checked={devicesWanted} onChange={onDevicesWanted} />
+          <ReadyChecksHere apiUrl={apiUrl} wanted={devicesWanted} onWanted={onDevicesWanted} />
         </SheetSection>
         <SheetSection title="On Discord">
           <p>
@@ -53,5 +53,43 @@ export default function PulseNoticesSheet({ apiUrl, opener, onClose, sound, onSo
         </SheetSection>
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * ReadyChecksHere is one switch for ready checks on this device: on, it turns this device's notifications on and asks
+ * for ready checks on devices; off, it stops ready checks and leaves the device's notifications as they are.
+ */
+function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted: boolean; onWanted: (on: boolean) => void }) {
+  const d = useDeviceNotices(apiUrl);
+  if (d.kind === null) return null;
+  if (d.kind === 'none') return <p>This browser cannot show notifications.</p>;
+  const on = d.on && wanted;
+  return (
+    <>
+      <CheckOption
+        label="Tell this device when my ready check opens"
+        help={
+          d.kind === 'push'
+            ? 'Even when the site is closed.'
+            : 'While the site is open in a tab. On an iPhone or iPad, add the site to your Home Screen (Share, then Add to Home Screen) to get them when it is closed.'
+        }
+        checked={on}
+        disabled={d.busy}
+        onChange={(next) => {
+          if (!next) {
+            onWanted(false);
+            return;
+          }
+          void (d.on ? Promise.resolve(true) : d.change(true)).then((ok) => ok && onWanted(true));
+        }}
+      />
+      {on && (
+        <button type="button" className="btn-quiet" disabled={d.busy} onClick={d.test}>
+          Test notification
+        </button>
+      )}
+      <span role="status">{d.outcome !== null && <OutcomeNotice kind={d.outcome.kind} text={d.outcome.text} onClose={d.clearOutcome} />}</span>
+    </>
   );
 }
