@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accountHref,
   accountTab,
+  signInReturn,
   draftChanges,
   accountState,
   backLabel,
@@ -50,15 +51,16 @@ const asked = (status: 'pending' | 'approved' | 'refused', reason = '') => ({ na
 
 describe('accountTab', () => {
   it.each([
-    ['nothing named: the notifications', '', '', 'notifications'],
+    ['nothing named: the stats', '', '', 'stats'],
     ['a tab named in the hash', '#data', '', 'data'],
-    ['the stats named in the hash', '#stats', '', 'stats'],
+    ['the notifications named in the hash', '#notifications', '', 'notifications'],
     ['the hash wins over a sign-in result', '#notifications', '?signin=added', 'notifications'],
-    ['an unknown hash: the notifications', '#pairings', '', 'notifications'],
+    ['an unknown hash: the stats', '#pairings', '', 'stats'],
+    ['signed in again: the stats', '', '?signin=ok', 'stats'],
     ['a first sign-in: details to fill in', '', '?signin=first', 'sign-in'],
     ['a way in just added', '', '?signin=added&way=google', 'sign-in'],
     ['a way in refused', '', '?signin=taken', 'sign-in'],
-    ['an account just deleted is signed out: no tab', '', '?signin=deleted', 'notifications'],
+    ['an account just deleted is signed out: no tab', '', '?signin=deleted', 'stats'],
   ])('%s', (_name, hash, search, want) => {
     expect(accountTab(hash, new URLSearchParams(search))).toBe(want);
   });
@@ -415,6 +417,25 @@ describe('accountHref', () => {
     ['dropping how a sign-in ended', '/ratings/', '?signin=ok', '/account/?back=%2Fratings%2F'],
   ])('%s', (_name, path, search, want) => {
     expect(accountHref(path, search)).toBe(want);
+  });
+
+  it.each([
+    ['from a page', '/blitz/', '', '/account/?back=%2Fblitz%2F&resume=1'],
+    ['from the account page', '/account/', '', '/account/'],
+  ])('a link that signs in to carry on: %s', (_name, path, search, want) => {
+    expect(accountHref(path, search, true)).toBe(want);
+  });
+});
+
+describe('signInReturn', () => {
+  it.each([
+    ["the nav's sign-in, from a page: the account page, keeping the way back", '?back=%2Fblitz%2F', '/account/?back=%2Fblitz%2F'],
+    ["the nav's sign-in on the account page: the account page", '', '/account/'],
+    ["a page's sign-in link: back to that page", '?back=%2Fblitz%2F&resume=1', '/blitz/'],
+    ["a page's link with no way back: the account page", '?resume=1', '/account/'],
+    ['a way back off the site: the account page', '?back=%2F%2Fevil.test&resume=1', '/account/'],
+  ])('%s', (_name, search, want) => {
+    expect(signInReturn(new URLSearchParams(search))).toBe(want);
   });
 });
 

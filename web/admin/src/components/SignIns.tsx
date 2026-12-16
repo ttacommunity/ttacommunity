@@ -8,7 +8,7 @@ import * as req from '../lib/admin-requests';
 import { outcomeOf, shownAt, type Outcome } from '../lib/outcome';
 import { detailsHint, requestHint, standing, who } from '../lib/sign-ins';
 import Notice, { Loading, NoticeRow } from './Notice';
-import Count from './Count';
+import Count from '@ttac/shared/Count';
 import AdminTable from './AdminTable';
 
 const ZONE = viewerZone();

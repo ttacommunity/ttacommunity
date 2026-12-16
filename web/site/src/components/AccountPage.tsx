@@ -8,7 +8,7 @@ import { errorText, type Load } from '@ttac/shared/load';
 import { PROVIDER_NAMES } from '@ttac/shared/providers';
 import { knownZones, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
-import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
+import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
@@ -19,6 +19,7 @@ import usePlayerSearch from './usePlayerSearch';
 import Turnstile from './Turnstile';
 import Waiting from './Waiting';
 import './Account.css';
+import Count from '@ttac/shared/Count';
 import Note from '@ttac/shared/Note';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from './Panel';
@@ -52,6 +53,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
   const first = isFirstSignIn(params);
   const [opening] = useState(() => accountTab(window.location.hash, params));
   const back = backPath(params.get('back'));
+  const returnTo = signInReturn(params);
   const [load, setLoad] = useState<Load<Me | null>>({ kind: 'loading' });
 
   useEffect(() => {
@@ -59,6 +61,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
     sharedMe(apiUrl)
       .then((me) => {
         rememberSignedIn(browserStorage(), me !== null);
+        if (me !== null) window.dispatchEvent(new Event('ttac:signed-in'));
         setLoad({ kind: 'ready', data: me });
       })
       .catch((e: unknown) => setLoad({ kind: 'error', message: errorText(e) }));
@@ -90,6 +93,7 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
             first={first}
             opening={opening}
             back={back}
+            returnTo={returnTo}
             refresh={refresh}
           />
         )}
@@ -98,21 +102,21 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
   );
 }
 
-type AccountProps = Props & { me: Me | null; state: AccountState; first: boolean; opening: AccountTab; back: string | null; refresh: () => void };
+type AccountProps = Props & { me: Me | null; state: AccountState; first: boolean; opening: AccountTab; back: string | null; returnTo: string; refresh: () => void };
 
-function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, refresh }: AccountProps) {
+function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, returnTo, refresh }: AccountProps) {
   const [hash, setHash] = useHash();
   const shown = shownTab(ACCOUNT_TABS, hashTab(ACCOUNT_TABS, hash) ?? opening);
   const [dataOpened, setDataOpened] = useState(false);
   const [statsOpened, setStatsOpened] = useState(false);
+  const [unread, setUnread] = useState(0);
   useEffect(() => {
     if (shown === 'data') setDataOpened(true);
     if (shown === 'stats') setStatsOpened(true);
   }, [shown]);
-  if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} back={back} />;
+  if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} returnTo={returnTo} />;
   const who = signedInAs(me);
   const tabs = [
-    { value: 'notifications' as const, label: 'Notifications', panel: <AccountNews apiUrl={apiUrl} /> },
     {
       value: 'stats' as const,
       label: 'Your stats',
@@ -123,6 +127,16 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
           playerName={state.kind === 'linked' ? state.member.player : ''}
         />
       ),
+    },
+    {
+      value: 'notifications' as const,
+      label: (
+        <>
+          Notifications
+          <Count n={unread} what="unread" />
+        </>
+      ),
+      panel: <AccountNews apiUrl={apiUrl} onUnread={setUnread} />,
     },
     {
       value: 'sign-in' as const,
@@ -176,8 +190,7 @@ function BackLink({ back, changed, saved }: { back: string | null; changed: bool
   );
 }
 
-function SignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turnstileSitekey: string; back: string | null }) {
-  const returnTo = back ?? window.location.pathname;
+function SignIn({ apiUrl, turnstileSitekey, returnTo }: { apiUrl: string; turnstileSitekey: string; returnTo: string }) {
   const [emailOpen, setEmailOpen] = useState(false);
   return (
     <Panel id="account-sign-in" title="Sign in or create an account" size="reading">

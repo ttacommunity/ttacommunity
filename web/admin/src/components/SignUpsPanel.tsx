@@ -9,7 +9,7 @@ import { canAccept, openBlocker, pendingNote, signUpsSummary, type AdminSignUps 
 import type { Region } from '../lib/zones';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
-import Count from './Count';
+import Count from '@ttac/shared/Count';
 import Notice from './Notice';
 import ZonePick from './ZonePick';
 

@@ -6,7 +6,7 @@ import { editionHref } from '@ttac/shared/blitz';
 import { ADMIN_EDITION_COLUMNS } from '../lib/blitz-page';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { Loading } from './Notice';
-import Count from './Count';
+import Count from '@ttac/shared/Count';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
 

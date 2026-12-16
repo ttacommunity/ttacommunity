@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountNews, bannerToShow, dismissedHere, externalLink, dismissesBanner, rememberDismissed, type MyNewsItem, type NewsItem } from './news';
+import { accountNews, unreadCount, bannerToShow, dismissedHere, externalLink, dismissesBanner, rememberDismissed, type MyNewsItem, type NewsItem } from './news';
 
 const item = (id: number, audience: NewsItem['audience']): NewsItem => ({
   id, title: `Item ${id}`, body: '', link: null, audience, published_at: '2026-12-01T09:00:00Z', banner_until: null,
@@ -54,6 +54,13 @@ describe('accountNews', () => {
   it("keeps the signed-in players' and whole-site items not dismissed, in order", () => {
     const got = accountNews([mine(5, 'site', true), mine(4, 'site'), mine(3, 'players'), mine(2, 'news_page'), mine(1, 'players', true)]);
     expect(got.map((n) => n.id)).toEqual([4, 3]);
+  });
+});
+
+describe('unreadCount', () => {
+  const mine = (id: number, audience: NewsItem['audience'], unread: boolean, dismissed = false): MyNewsItem => ({ ...item(id, audience), unread, dismissed });
+  it("counts the unread items the account page lists, not the news page's or those dismissed", () => {
+    expect(unreadCount([mine(4, 'site', true, true), mine(3, 'players', true), mine(2, 'news_page', true), mine(1, 'site', false)])).toBe(1);
   });
 });
 
