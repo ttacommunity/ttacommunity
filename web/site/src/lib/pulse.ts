@@ -119,14 +119,6 @@ export function pulseJoinBlockReason(
   return null;
 }
 
-/** canJoinPulse reports whether at least one mode is selected and fixed 2v2 has at least one partner. */
-export function canJoinPulse(
-  preferred: readonly PulsePreferenceMode[],
-  fallback: readonly PulsePreferenceMode[],
-  partners: string | readonly string[],
-): boolean {
-  return pulseJoinBlockReason(preferred, fallback, partners) === null;
-}
 
 /** formatCountdown turns a millisecond duration into MM:SS, clamped at 00:00. */
 export function formatCountdown(ms: number): string {
@@ -157,6 +149,12 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
   return { label: 'Ready-check opens in', remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
 }
 
+/** slotIsOver says whether slot has started by nowMs, so a page showing its countdown asks for the next one. */
+export function slotIsOver(slot: Pick<PulseSlotSummary, 'starts_at'>, nowMs: number): boolean {
+  const startsAt = Date.parse(slot.starts_at);
+  return !Number.isNaN(startsAt) && nowMs >= startsAt;
+}
+
 /** slotClock writes the time (HH:MM) an instant falls at on zone's clocks, or nothing for an instant it cannot read. */
 export function slotClock(instant: string, zone: string): string {
   return Number.isNaN(Date.parse(instant)) ? '' : clockOrUtc(zone, instant).clock;
@@ -178,6 +176,33 @@ export function shouldPopUpReadyCheck(c: {
   shown: string | null;
 }): boolean {
   return c.potential && c.wanted && c.tabOn && c.phase === 'ready_check' && c.queued && !c.ready && c.slot !== null && c.slot !== c.shown;
+}
+
+const SPEED_NAMES: Record<string, string> = {
+  superBlitz: 'Superblitz',
+  liveBlitz: 'Live Blitz',
+  liveStandard: 'Live Standard',
+  liveRelaxed: 'Live Relaxed',
+};
+const CARD_SET_NAMES: Record<string, string> = { mix: 'Random Mix', expansion: 'Expansion', rebalanced: 'Rebalanced', original: 'Original' };
+const RULES_NAMES: Record<string, string> = { digital: 'Digital rules', boardgame: 'Boardgame rules' };
+
+/** speedName, cardSetName and rulesName name a season's game speed, card set and rules; a value with no name is shown as it is. */
+export const speedName = (v: string): string => SPEED_NAMES[v] ?? v;
+export const cardSetName = (v: string): string => CARD_SET_NAMES[v] ?? v;
+export const rulesName = (v: string): string => RULES_NAMES[v] ?? v;
+
+/** seasonTerms writes a season's speed, card set and rules as one line, such as "Superblitz · Random Mix · Digital rules". */
+export function seasonTerms(season: { speed: string; card_set: string; rules: string }): string {
+  return [speedName(season.speed), cardSetName(season.card_set), rulesName(season.rules)].join(' · ');
+}
+
+/** bandPlace says where score falls in the band lo to hi, as a percentage along it; a score outside it is at that end, and says which. */
+export function bandPlace(score: number, lo: number, hi: number): { at: number; outside: 'below' | 'above' | null } {
+  if (hi <= lo) return { at: 50, outside: null };
+  if (score < lo) return { at: 0, outside: 'below' };
+  if (score > hi) return { at: 100, outside: 'above' };
+  return { at: Math.round(((score - lo) / (hi - lo)) * 100), outside: null };
 }
 
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */

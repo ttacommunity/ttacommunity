@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canJoinPulse,
   connectCGEHref,
   defaultStandingsScope,
   formatCountdown,
@@ -25,6 +24,9 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  bandPlace,
+  seasonTerms,
+  slotIsOver,
   discordChoice,
   type PulseDiscordStatus,
   shouldPopUpReadyCheck,
@@ -49,17 +51,6 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
     ({ preferred: pref, fallback: fb } = setModeTier(pref, fb, '3p', 'fallback'));
     expect(pref).toEqual(['1v1']);
     expect(fb).toEqual(['4p', '3p']);
-  });
-
-  it.each([
-    { pref: [] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
-    { pref: ['1v1'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: true },
-    { pref: [] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: '', want: true },
-    { pref: ['2v2_fixed'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
-    { pref: [] as PulsePreferenceMode[], fb: ['2v2_fixed'] as PulsePreferenceMode[], partner: '  ', want: false },
-    { pref: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
-  ])('canJoinPulse($pref, $fb, $partner) = $want', ({ pref, fb, partner, want }) => {
-    expect(canJoinPulse(pref, fb, partner)).toBe(want);
   });
 
   it('explains why saving or joining is blocked', () => {
@@ -331,5 +322,41 @@ describe('discordChoice', () => {
   ])('$name', ({ state, canTick, note, link }) => {
     const got = discordChoice({ state, server: state === 'unavailable' ? undefined : 'Invented Server' } as PulseDiscordStatus);
     expect(got).toEqual({ canTick, note, link });
+  });
+});
+
+describe('slotIsOver', () => {
+  const slot = { starts_at: '2031-01-01T12:30:00Z' } as PulseSlotSummary;
+  it.each([
+    { name: 'before the slot starts', now: '2031-01-01T12:29:59Z', want: false },
+    { name: 'as it starts', now: '2031-01-01T12:30:00Z', want: true },
+    { name: 'after it started', now: '2031-01-01T12:45:00Z', want: true },
+  ])('$name: $want', ({ now, want }) => {
+    expect(slotIsOver(slot, Date.parse(now))).toBe(want);
+  });
+  it('a slot whose start cannot be read is not over, so nothing is asked for again and again', () => {
+    expect(slotIsOver({ starts_at: 'soon' } as PulseSlotSummary, Date.parse('2031-01-01T12:45:00Z'))).toBe(false);
+  });
+});
+
+describe('seasonTerms', () => {
+  it.each([
+    { name: 'the usual season', season: { speed: 'superBlitz', card_set: 'mix', rules: 'digital' }, want: 'Superblitz · Random Mix · Digital rules' },
+    { name: 'a slower season with the board game rules', season: { speed: 'liveStandard', card_set: 'original', rules: 'boardgame' }, want: 'Live Standard · Original · Boardgame rules' },
+    { name: 'a value with no name yet, shown as it is', season: { speed: 'asyncLong', card_set: 'expansion', rules: 'digital' }, want: 'asyncLong · Expansion · Digital rules' },
+  ])('$name', ({ season, want }) => {
+    expect(seasonTerms(season)).toBe(want);
+  });
+});
+
+describe('bandPlace', () => {
+  it.each([
+    { name: 'a score a quarter of the way along', score: 1100, lo: 1000, hi: 1400, want: { at: 25, outside: null } },
+    { name: 'a score at the top', score: 1400, lo: 1000, hi: 1400, want: { at: 100, outside: null } },
+    { name: 'a score below the band, drawn at its start', score: 552.5, lo: 607.6, hi: 635.4, want: { at: 0, outside: 'below' } },
+    { name: 'a score above the band, drawn at its end', score: 1500, lo: 1000, hi: 1400, want: { at: 100, outside: 'above' } },
+    { name: 'a band with no width, drawn in the middle', score: 900, lo: 900, hi: 900, want: { at: 50, outside: null } },
+  ])('$name', ({ score, lo, hi, want }) => {
+    expect(bandPlace(score, lo, hi)).toEqual(want);
   });
 });

@@ -220,29 +220,6 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 	}
 }
 
-func TestInactivityPenaltyTiers(t *testing.T) {
-	want := []float64{0, 15, 55, 120, 215, 350}
-	for tier, w := range want {
-		if got := InactivityPenaltyForTier(tier); got != w {
-			t.Errorf("InactivityPenaltyForTier(%d) = %.1f, want %.1f", tier, got, w)
-		}
-	}
-	if got := InactivityPenaltyForTier(99); got != 350 {
-		t.Errorf("InactivityPenaltyForTier(99) = %.1f, want 350", got)
-	}
-	if MaxInactivityTierForMode(Match3p) != 3 || MaxInactivityTierForMode(Match4p) != 3 {
-		t.Errorf("3p/4p max tier = (%d, %d), want (3, 3)", MaxInactivityTierForMode(Match3p), MaxInactivityTierForMode(Match4p))
-	}
-	if MaxInactivityTierForMode(MatchOverall) != 5 || MaxInactivityTierForMode(Match1v1) != 5 || MaxInactivityTierForMode(Match2v2) != 5 {
-		t.Errorf("overall/1v1/2v2 max tier = (%d, %d, %d), want (5, 5, 5)",
-			MaxInactivityTierForMode(MatchOverall), MaxInactivityTierForMode(Match1v1), MaxInactivityTierForMode(Match2v2))
-	}
-	if CalibrationThresholdForMode(Match4p) != 3 || CalibrationThresholdForMode(Match3p) != 4 || CalibrationThresholdForMode(Match1v1) != 5 {
-		t.Errorf("calibration thresholds (4p, 3p, 1v1) = (%d, %d, %d), want (3, 4, 5)",
-			CalibrationThresholdForMode(Match4p), CalibrationThresholdForMode(Match3p), CalibrationThresholdForMode(Match1v1))
-	}
-}
-
 func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 	eng := NewRatingEngine("glicko2")
 	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

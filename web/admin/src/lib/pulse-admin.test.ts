@@ -19,11 +19,12 @@ describe('pulse admin helpers', () => {
 
   it('creates a 3-month superBlitz/mix/digital default draft', () => {
     const d = defaultSeasonDraft(new Date(2026, 11, 11, 12, 30));
+    expect(d.name).toBe('December 2026 season');
+    expect(d.slug).toBe('december-2026-season');
     expect(d.speed).toBe('superBlitz');
     expect(d.cardSet).toBe('mix');
     expect(d.rules).toBe('digital');
     expect(d.seating2v2).toBe('random');
     expect(d.ratingModel).toBe('glicko2');
-    expect(d.slug).toBe('test-season-2026');
   });
 });
