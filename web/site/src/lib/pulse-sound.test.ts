@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  soundButton,
   isReadySoundEnabled,
   READY_SOUND_STORAGE_KEY,
   setReadySoundEnabled,
@@ -73,5 +74,16 @@ describe('shouldPlayReadySound', () => {
     ['stops once ready is clicked', { ...base, ready: true }, false],
   ])('%s', (_name, input, want) => {
     expect(shouldPlayReadySound(input)).toBe(want);
+  });
+});
+
+describe('soundButton', () => {
+  it.each([
+    { name: 'on, and the browser plays it', enabled: true, allowed: true, want: 'on' },
+    { name: 'on, but the browser blocks it until the page is touched', enabled: true, allowed: false, want: 'blocked' },
+    { name: 'off', enabled: false, allowed: true, want: 'off' },
+    { name: 'off, with the browser blocking too: off is what the player chose', enabled: false, allowed: false, want: 'off' },
+  ])('$name: $want', ({ enabled, allowed, want }) => {
+    expect(soundButton(enabled, allowed)).toBe(want);
   });
 });

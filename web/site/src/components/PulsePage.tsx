@@ -48,6 +48,7 @@ import Panels from './Panels';
 import PulseCurrentMatchCard from './PulseCurrentMatchCard';
 import PulseLeaderboardPanel from './PulseLeaderboardPanel';
 import PulseMatchesPanel from './PulseMatchesPanel';
+import PulseSoundButton from './PulseSoundButton';
 import PulseOnboardingCard from './PulseOnboardingCard';
 import Waiting from './Waiting';
 import './PulsePage.css';
@@ -77,7 +78,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [hasSavedPrefs, setHasSavedPrefs] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: OutcomeKind; text: string } | null>(null);
-  const [readySound] = useState(() => isReadySoundEnabled());
+  const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
   const prefilledDefaults = useRef(false);
   const preferences = useRef<Promise<MyPulsePreferences | null> | null>(null);
@@ -369,7 +370,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 myPulse?.kind === 'ok' && (
                   <>
                     <p className="pulse-options-summary">
-                      {summarizePulseOptions(modes, fallbackModes, partners, readySound, autoRequeue)}
+                      {summarizePulseOptions(modes, fallbackModes, partners, autoRequeue)}
                     </p>
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">
@@ -408,6 +409,7 @@ export default function PulsePage({ apiUrl }: Props) {
                       <a className="btn-antique" href="/account/?back=/pulse/#pulse">
                         Queue options
                       </a>
+                      <PulseSoundButton enabled={readySound} onChange={setReadySound} />
                     </div>
 
                     {!isQueued && countdown?.phase === 'launching' && (

@@ -185,12 +185,11 @@ export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;
 }
 
-/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partners and sound setting. */
+/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partners and staying queued. */
 export function summarizePulseOptions(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
-  soundEnabled: boolean,
   autoRequeue = false,
 ): string {
   const parts: string[] = [];
@@ -201,7 +200,6 @@ export function summarizePulseOptions(
     parts.push(`${list.length === 1 ? 'Partner' : 'Partners'}: ${list.join(' → ')}`);
   }
   if (autoRequeue) parts.push('Auto-requeue: On');
-  parts.push(`Sound: ${soundEnabled ? 'On' : 'Off'}`);
   return parts.join(' · ');
 }
 

@@ -70,31 +70,28 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
 
   it.each([
     [
-      'preferred only with sound on',
+      'preferred only',
       ['1v1'] as PulsePreferenceMode[],
       [] as PulsePreferenceMode[],
       '',
-      true,
-      'Preferred: 1v1 Duel · Sound: On',
+      'Preferred: 1v1 Duel',
     ],
     [
-      'preferred, fallback, fixed partner and sound off',
+      'preferred, fallback and a fixed partner',
       ['1v1', '2v2_fixed'] as PulsePreferenceMode[],
       ['4p'] as PulsePreferenceMode[],
       'PulseBeta',
-      false,
-      'Preferred: 1v1 Duel, 2v2 (Fixed Partner) · Fallback: 4-Player · Partner: PulseBeta · Sound: Off',
+      'Preferred: 1v1 Duel, 2v2 (Fixed Partner) · Fallback: 4-Player · Partner: PulseBeta',
     ],
     [
       'fallback only',
       [] as PulsePreferenceMode[],
       ['3p'] as PulsePreferenceMode[],
       '',
-      true,
-      'Fallback: 3-Player · Sound: On',
+      'Fallback: 3-Player',
     ],
-  ])('summarizePulseOptions: %s', (_name, pref, fb, partner, sound, want) => {
-    expect(summarizePulseOptions(pref, fb, partner, sound)).toBe(want);
+  ])('summarizePulseOptions: %s', (_name, pref, fb, partner, want) => {
+    expect(summarizePulseOptions(pref, fb, partner)).toBe(want);
   });
 });
 

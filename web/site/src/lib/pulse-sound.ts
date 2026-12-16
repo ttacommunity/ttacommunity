@@ -52,6 +52,21 @@ export function shouldPlayReadySound(input: ReadySoundCheck): boolean {
   return input.enabled && input.phase === 'ready_check' && input.queued && !input.ready;
 }
 
+/** SoundButton is what the lobby's sound button shows: the chime on, off, or on but blocked until the page is touched. */
+export type SoundButton = 'on' | 'off' | 'blocked';
+
+/** soundButton says what the sound button shows for the player's choice and whether the browser lets the page play sound. */
+export function soundButton(enabled: boolean, allowed: boolean): SoundButton {
+  if (!enabled) return 'off';
+  return allowed ? 'on' : 'blocked';
+}
+
+/** soundAllowed reports whether the browser lets this page play sound now: it has been touched, or its audio is running. */
+export function soundAllowed(): boolean {
+  if (typeof navigator !== 'undefined' && navigator.userActivation !== undefined) return navigator.userActivation.hasBeenActive;
+  return sharedCtx !== null && sharedCtx.state === 'running';
+}
+
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (sharedCtx !== null && sharedCtx.state !== 'closed') return sharedCtx;
