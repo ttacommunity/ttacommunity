@@ -16,7 +16,7 @@ var (
 	ErrPulseBadPush           = errors.New("invalid push subscription")
 	ErrPulseNoDiscord         = errors.New("link your Discord account in Ways in above before testing Discord DMs")
 	ErrPulseTestCooldown      = errors.New("please wait 30 seconds between test Discord DMs")
-	ErrPulseBotUnavailable    = errors.New("Discord bot is not configured on this server")
+	ErrPulseBotUnavailable    = errors.New("the Discord bot is not configured on this server")
 	ErrPulseBadTeamName       = errors.New("invalid team name")
 	ErrPulseTeamNotFound      = errors.New("team not found")
 	ErrPulseTeamLocked        = errors.New("custom renaming is locked for this team")
