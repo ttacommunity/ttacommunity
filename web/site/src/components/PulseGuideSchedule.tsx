@@ -1,4 +1,4 @@
-/** Renders one concise schedule sentence on /pulse/info/ reflecting the currently active season's settings. */
+/** The Pulse guide's line about the season now running: its slot interval, speed, card set and rules; nothing between seasons. */
 import { useEffect, useState } from 'react';
 import { cardSetName, fetchPulseState, rulesName, speedName, type PulseState } from '../lib/pulse';
 
@@ -22,15 +22,7 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
   }, [apiUrl]);
 
   const season = state?.active ? state.season : undefined;
-  if (!season) {
-    return (
-      <p>
-        During active seasons, games launch on a fixed schedule (default every <strong>30 minutes</strong>, Superblitz ·
-        Random Mix · Digital rules) with a <strong>2-minute ready-check</strong> before each slot and an optional sound
-        alert in your <a href="/account/#pulse">queue options</a>.
-      </p>
-    );
-  }
+  if (!season) return null;
 
   const speed = speedName(season.speed);
   const cardSet = cardSetName(season.card_set);
@@ -42,9 +34,7 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
 
   return (
     <p>
-      In <strong>{season.name}</strong>, games launch <strong>{intervalText}</strong> ({speed} · {cardSet} · {rules}),
-      with a <strong>2-minute ready-check</strong> opening 2m 30s before launch and an optional repeating sound alert in
-      your <a href="/account/#pulse">queue options</a>.
+      This season, <strong>{season.name}</strong>, launches games <strong>{intervalText}</strong> ({speed} · {cardSet} · {rules}).
     </p>
   );
 }
