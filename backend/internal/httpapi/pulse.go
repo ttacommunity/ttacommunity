@@ -470,7 +470,6 @@ func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequest
 			players[j] = PulseMatchPlayer{
 				Seat:             p.Seat,
 				Player:           p.PlayerName,
-				CgeLogin:         p.CGELogin,
 				Team:             p.Team,
 				IsFixedPair:      p.IsFixedPair,
 				Result:           p.Result,

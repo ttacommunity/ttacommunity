@@ -204,7 +204,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
             const isCreator = isAssignedCreator(m, myCGELogin);
             const canSubmitManual = canParticipate && m.manual && (m.state === 'running' || m.state === 'prepared');
             const others = m.players.filter(
-              (p) => !myCGELogin || p.cge_login.toLowerCase() !== myCGELogin.toLowerCase(),
+              (p) => !myCGELogin || p.player.toLowerCase() !== myCGELogin.toLowerCase(),
             );
             return (
               <Inset key={m.match_id}>

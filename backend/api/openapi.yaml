@@ -16306,13 +16306,11 @@ components:
     PulseMatchPlayer:
       type: object
       additionalProperties: false
-      required: [seat, player, cge_login, is_fixed_pair]
+      required: [seat, player, is_fixed_pair]
       properties:
         seat:
           type: integer
         player:
-          type: string
-        cge_login:
           type: string
         team:
           type: integer

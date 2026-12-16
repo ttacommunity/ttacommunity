@@ -424,8 +424,8 @@ func TestGetPulseMatches(t *testing.T) {
 				State:      "finished",
 				CreatedAt:  now,
 				Players: []store.PulseMatchPlayerRow{
-					{Seat: 1, PlayerName: "PulseAlpha", CGELogin: "PulseAlpha", Score: &score1},
-					{Seat: 2, PlayerName: "PulseBeta", CGELogin: "PulseBeta", Score: &score2},
+					{Seat: 1, PlayerName: "PulseAlpha", Score: &score1},
+					{Seat: 2, PlayerName: "PulseBeta", Score: &score2},
 				},
 			},
 		},

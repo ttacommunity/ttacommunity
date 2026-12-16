@@ -42,7 +42,6 @@ type PulseMatchPlayerRow struct {
 	Seat             int
 	PlayerID         int64
 	PlayerName       string
-	CGELogin         string
 	Team             *int
 	IsFixedPair      bool
 	Result           *string
@@ -99,8 +98,8 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
-		       m.ruling_forfeit_team, fp.name, m.ruling_note, m.ruled_at,
-		       m.manual, cp.name, rp.name
+		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at,
+		       m.manual, `+shownPlayer("cp")+`, `+shownPlayer("rp")+`
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
@@ -141,7 +140,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	}
 
 	prows, err := r.pool.Query(ctx, `
-		SELECT mp.match_id, mp.seat, mp.player_id, p.name, mp.cge_login, mp.team, mp.is_fixed_pair,
+		SELECT mp.match_id, mp.seat, mp.player_id, `+shownPlayer("p")+`, mp.team, mp.is_fixed_pair,
 		       mp.result, mp.standing, mp.score
 		FROM pulse_match_players mp
 		JOIN players p USING (player_id)
@@ -158,7 +157,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 			pl  PulseMatchPlayerRow
 		)
 		if err := prows.Scan(
-			&mid, &pl.Seat, &pl.PlayerID, &pl.PlayerName, &pl.CGELogin, &pl.Team, &pl.IsFixedPair,
+			&mid, &pl.Seat, &pl.PlayerID, &pl.PlayerName, &pl.Team, &pl.IsFixedPair,
 			&pl.Result, &pl.Standing, &pl.Score,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match player: %w", err)

@@ -6656,7 +6656,6 @@ type PulseMatchMode string
 
 // PulseMatchPlayer defines model for PulseMatchPlayer.
 type PulseMatchPlayer struct {
-	CgeLogin         string   `json:"cge_login"`
 	DeltaProvisional *bool    `json:"delta_provisional,omitempty"`
 	IsFixedPair      bool     `json:"is_fixed_pair"`
 	Player           string   `json:"player"`

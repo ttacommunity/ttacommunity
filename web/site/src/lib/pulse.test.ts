@@ -138,10 +138,10 @@ describe('pulse match results and spoiler-free mode', () => {
     ruling_note: '',
     manual: false,
     players: [
-      { seat: 1, player: 'Alpha', cge_login: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
-      { seat: 2, player: 'Beta', cge_login: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
-      { seat: 3, player: 'Gamma', cge_login: 'Gamma', team: 2, is_fixed_pair: false, result: 'finished', standing: 2, score: 175 },
-      { seat: 4, player: 'Delta', cge_login: 'Delta', team: 2, is_fixed_pair: false, result: 'finished', standing: 4, score: 165 },
+      { seat: 1, player: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
+      { seat: 2, player: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
+      { seat: 3, player: 'Gamma', team: 2, is_fixed_pair: false, result: 'finished', standing: 2, score: 175 },
+      { seat: 4, player: 'Delta', team: 2, is_fixed_pair: false, result: 'finished', standing: 4, score: 165 },
     ],
   };
 

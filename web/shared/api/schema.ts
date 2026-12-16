@@ -9708,7 +9708,6 @@ export interface components {
         PulseMatchPlayer: {
             seat: number;
             player: string;
-            cge_login: string;
             team?: number | null;
             is_fixed_pair: boolean;
             result?: string | null;

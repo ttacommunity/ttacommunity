@@ -32,7 +32,7 @@ interface Props {
 
 function isSelf(p: PulseMatchPlayer, myCGELogin: string): boolean {
   const me = myCGELogin.toLowerCase();
-  return p.cge_login.toLowerCase() === me || p.player.toLowerCase() === me;
+  return p.player.toLowerCase() === me;
 }
 
 export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seasonRulesLabel, onUpdated }: Props) {

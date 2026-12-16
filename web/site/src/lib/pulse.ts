@@ -485,7 +485,7 @@ export async function reportPulsePact(
 export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
   if (!cgeLogin) return false;
   const target = cgeLogin.toLowerCase();
-  return match.players.some((p) => p.cge_login.toLowerCase() === target || p.player.toLowerCase() === target);
+  return match.players.some((p) => p.player.toLowerCase() === target);
 }
 
 /** isAssignedCreator reports whether cgeLogin is the designated player responsible for creating a manual match. */
