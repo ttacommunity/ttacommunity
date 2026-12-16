@@ -89,6 +89,75 @@ END
 $$;
 -- +goose StatementEnd
 
+-- A player keeps their five newest push subscriptions, a key has a key's length, and a subscription is removed
+-- by naming its endpoint.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION pulse_save_push_subscription(
+    session bytea,
+    at timestamptz,
+    req_endpoint text,
+    req_p256dh text,
+    req_auth text
+) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    mp record;
+BEGIN
+    mp := pulse_member_player(session, at);
+    IF mp.refusal IS NOT NULL THEN
+        RETURN mp.refusal;
+    END IF;
+    IF req_endpoint IS NULL OR left(req_endpoint, 8) <> 'https://' OR length(req_endpoint) > 2048 THEN
+        RETURN 'bad-endpoint';
+    END IF;
+    IF req_p256dh IS NULL OR length(trim(req_p256dh)) NOT BETWEEN 1 AND 200 OR req_auth IS NULL OR length(trim(req_auth)) NOT BETWEEN 1 AND 100 THEN
+        RETURN 'bad-keys';
+    END IF;
+
+    INSERT INTO pulse_push_subscriptions (player_id, endpoint, p256dh, auth, created_at)
+    VALUES (mp.player_id, req_endpoint, trim(req_p256dh), trim(req_auth), at)
+    ON CONFLICT (endpoint) DO UPDATE SET
+        player_id = EXCLUDED.player_id,
+        p256dh = EXCLUDED.p256dh,
+        auth = EXCLUDED.auth,
+        created_at = EXCLUDED.created_at;
+    DELETE FROM pulse_push_subscriptions
+    WHERE player_id = mp.player_id
+      AND subscription_id NOT IN (SELECT subscription_id FROM pulse_push_subscriptions WHERE player_id = mp.player_id
+                                  ORDER BY created_at DESC, subscription_id DESC LIMIT 5);
+
+    RETURN 'ok';
+END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION pulse_delete_push_subscription(
+    session bytea,
+    at timestamptz,
+    req_endpoint text
+) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    mp record;
+BEGIN
+    mp := pulse_member_player(session, at);
+    IF mp.refusal IS NOT NULL THEN
+        RETURN mp.refusal;
+    END IF;
+    IF req_endpoint IS NULL OR length(trim(req_endpoint)) = 0 THEN
+        RETURN 'bad-endpoint';
+    END IF;
+    DELETE FROM pulse_push_subscriptions WHERE player_id = mp.player_id AND endpoint = req_endpoint;
+    RETURN 'ok';
+END
+$$;
+-- +goose StatementEnd
+
 -- own_pulse_data is what Pulse holds of the player of the session's member, for the page of data we keep: their
 -- saved modes and partners by name, their choices, when each device was registered for push, the slots they
 -- queue for, and their teams' names. No row for a session with no linked player.
@@ -116,6 +185,69 @@ GRANT EXECUTE ON FUNCTION own_pulse_data(bytea, timestamptz) TO ratings_player;
 
 -- +goose Down
 DROP FUNCTION own_pulse_data(bytea, timestamptz);
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION pulse_save_push_subscription(
+    session bytea,
+    at timestamptz,
+    req_endpoint text,
+    req_p256dh text,
+    req_auth text
+) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    mp record;
+BEGIN
+    mp := pulse_member_player(session, at);
+    IF mp.refusal IS NOT NULL THEN
+        RETURN mp.refusal;
+    END IF;
+    IF req_endpoint IS NULL OR left(req_endpoint, 8) <> 'https://' OR length(req_endpoint) > 2048 THEN
+        RETURN 'bad-endpoint';
+    END IF;
+    IF req_p256dh IS NULL OR length(trim(req_p256dh)) = 0 OR req_auth IS NULL OR length(trim(req_auth)) = 0 THEN
+        RETURN 'bad-keys';
+    END IF;
+
+    INSERT INTO pulse_push_subscriptions (player_id, endpoint, p256dh, auth, created_at)
+    VALUES (mp.player_id, req_endpoint, trim(req_p256dh), trim(req_auth), at)
+    ON CONFLICT (endpoint) DO UPDATE SET
+        player_id = EXCLUDED.player_id,
+        p256dh = EXCLUDED.p256dh,
+        auth = EXCLUDED.auth,
+        created_at = EXCLUDED.created_at;
+
+    RETURN 'ok';
+END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION pulse_delete_push_subscription(
+    session bytea,
+    at timestamptz,
+    req_endpoint text
+) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO public, pg_temp
+    AS $$
+DECLARE
+    mp record;
+BEGIN
+    mp := pulse_member_player(session, at);
+    IF mp.refusal IS NOT NULL THEN
+        RETURN mp.refusal;
+    END IF;
+    IF req_endpoint IS NULL OR length(trim(req_endpoint)) = 0 THEN
+        DELETE FROM pulse_push_subscriptions WHERE player_id = mp.player_id;
+    ELSE
+        DELETE FROM pulse_push_subscriptions WHERE player_id = mp.player_id AND endpoint = req_endpoint;
+    END IF;
+    RETURN 'ok';
+END
+$$;
+-- +goose StatementEnd
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION delete_own_account(session bytea, at timestamptz) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER

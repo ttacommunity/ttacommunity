@@ -58,6 +58,7 @@ func TestEncryptAndSendWebPush(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSender: %v", err)
 	}
+	sender.allow = anyHost
 
 	wantPayload := `{"title":"TTA Pulse Ready-Check","url":"/pulse/"}`
 	if err := sender.Send(context.Background(), sub, []byte(wantPayload), 120); err != nil {
@@ -132,6 +133,9 @@ func TestNewSenderRefusesAPublicKeyThatIsNotThePrivateKeys(t *testing.T) {
 	}
 }
 
+// anyHost lets a test's sender post to its own server.
+func anyHost(string) bool { return true }
+
 // testSender returns a sender with a fresh key pair that trusts srv's certificate, and a subscription at srv.
 func testSender(t *testing.T, srv *httptest.Server) (*Sender, Subscription) {
 	t.Helper()
@@ -151,6 +155,7 @@ func testSender(t *testing.T, srv *httptest.Server) (*Sender, Subscription) {
 	if err != nil {
 		t.Fatalf("NewSender: %v", err)
 	}
+	sender.allow = anyHost
 	return sender, Subscription{
 		Endpoint: srv.URL + "/push/device-secret-token",
 		P256DH:   base64.RawURLEncoding.EncodeToString(device.PublicKey().Bytes()),
@@ -199,5 +204,42 @@ func TestSendRefusesAnEndpointThatIsNotHTTPS(t *testing.T) {
 		if err := sender.Send(context.Background(), sub, []byte("hi"), 60); !errors.Is(err, ErrBadEndpoint) {
 			t.Errorf("Send to %q = %v, want ErrBadEndpoint", endpoint, err)
 		}
+	}
+}
+
+func TestKnownServiceTakesOnlyTheBrowsersPushServices(t *testing.T) {
+	tests := []struct {
+		endpoint string
+		want     bool
+	}{
+		{"https://fcm.googleapis.com/fcm/send/abc", true},
+		{"https://updates.push.services.mozilla.com/wpush/v2/abc", true},
+		{"https://wns2-by3p.notify.windows.com/w/?token=abc", true},
+		{"https://web.push.apple.com/abc", true},
+		{"https://api.push.apple.com/abc", true},
+		{"https://push.example/abc", false},
+		{"https://fcm.googleapis.com.evil.example/abc", false},
+		{"https://evilnotify.windows.com/abc", false},
+		{"https://evil.example/fcm.googleapis.com", false},
+		{"https://user@fcm.googleapis.com/abc", false},
+		{"https://fcm.googleapis.com:8443/abc", false},
+		{"http://fcm.googleapis.com/abc", false},
+		{"https://10.0.0.1/abc", false},
+		{"not a url", false},
+	}
+	for _, tt := range tests {
+		if got := KnownService(tt.endpoint); got != tt.want {
+			t.Errorf("KnownService(%q) = %v, want %v", tt.endpoint, got, tt.want)
+		}
+	}
+}
+
+func TestSendRefusesAnEndpointOfNoKnownService(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the endpoint was called") }))
+	defer srv.Close()
+	sender, sub := testSender(t, srv)
+	sender.allow = KnownService
+	if err := sender.Send(context.Background(), sub, []byte("hi"), 60); !errors.Is(err, ErrBadEndpoint) {
+		t.Errorf("Send to a host that is no push service = %v, want ErrBadEndpoint", err)
 	}
 }

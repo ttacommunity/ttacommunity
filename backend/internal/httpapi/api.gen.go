@@ -8290,7 +8290,7 @@ type GetChallengeBoardParams struct {
 
 // DeleteMyPulsePushParams defines parameters for DeleteMyPulsePush.
 type DeleteMyPulsePushParams struct {
-	Endpoint *string `form:"endpoint,omitempty" json:"endpoint,omitempty"`
+	Endpoint string `form:"endpoint" json:"endpoint"`
 }
 
 // GetMoviesParams defines parameters for GetMovies.
@@ -9465,7 +9465,7 @@ type ServerInterface interface {
 	// PutMyPulsePreferences Save your default TTA Pulse game preferences
 	// (PUT /v1/me/pulse/preferences)
 	PutMyPulsePreferences(w http.ResponseWriter, r *http.Request)
-	// DeleteMyPulsePush Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+	// DeleteMyPulsePush Remove the Web Push subscription at an endpoint
 	// (DELETE /v1/me/pulse/push)
 	DeleteMyPulsePush(w http.ResponseWriter, r *http.Request, params DeleteMyPulsePushParams)
 	// PutMyPulsePush Register a Web Push subscription for TTA Pulse ready-check alerts
@@ -15533,9 +15533,9 @@ func (siw *ServerInterfaceWrapper) DeleteMyPulsePush(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params DeleteMyPulsePushParams
 
-	// ------------- Optional query parameter "endpoint" -------------
+	// ------------- Required query parameter "endpoint" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -33762,6 +33762,21 @@ func (response DeleteMyPulsePush204Response) VisitDeleteMyPulsePushResponse(w ht
 	return nil
 }
 
+type DeleteMyPulsePush400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteMyPulsePush400JSONResponse) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMyPulsePush401JSONResponse struct{ SignedOutJSONResponse }
 
 func (response DeleteMyPulsePush401JSONResponse) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
@@ -37855,7 +37870,7 @@ type StrictServerInterface interface {
 	// PutMyPulsePreferences Save your default TTA Pulse game preferences
 	// (PUT /v1/me/pulse/preferences)
 	PutMyPulsePreferences(ctx context.Context, request PutMyPulsePreferencesRequestObject) (PutMyPulsePreferencesResponseObject, error)
-	// DeleteMyPulsePush Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+	// DeleteMyPulsePush Remove the Web Push subscription at an endpoint
 	// (DELETE /v1/me/pulse/push)
 	DeleteMyPulsePush(ctx context.Context, request DeleteMyPulsePushRequestObject) (DeleteMyPulsePushResponseObject, error)
 	// PutMyPulsePush Register a Web Push subscription for TTA Pulse ready-check alerts

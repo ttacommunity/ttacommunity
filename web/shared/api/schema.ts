@@ -2102,7 +2102,7 @@ export interface paths {
         /** Register a Web Push subscription for TTA Pulse ready-check alerts */
         put: operations["putMyPulsePush"];
         post?: never;
-        /** Remove a Web Push subscription (or all subscriptions when endpoint is omitted) */
+        /** Remove the Web Push subscription at an endpoint */
         delete: operations["deleteMyPulsePush"];
         options?: never;
         head?: never;
@@ -12686,8 +12686,8 @@ export interface operations {
     };
     deleteMyPulsePush: {
         parameters: {
-            query?: {
-                endpoint?: string;
+            query: {
+                endpoint: string;
             };
             header?: never;
             path?: never;
@@ -12702,6 +12702,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotLinked"];
         };

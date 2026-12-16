@@ -2979,16 +2979,19 @@ paths:
     delete:
       operationId: deleteMyPulsePush
       tags: [players]
-      summary: Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+      summary: Remove the Web Push subscription at an endpoint
       parameters:
         - name: endpoint
           in: query
-          required: false
+          required: true
           schema:
             type: string
+            maxLength: 2048
       responses:
         "204":
           description: Subscription removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/SignedOut"
         "403":

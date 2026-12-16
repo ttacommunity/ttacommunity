@@ -384,7 +384,7 @@ export async function subscribePulsePush(apiUrl: string, vapidPublicKey: string)
   if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
-/** unsubscribePulsePush unsubscribes this browser from PushManager and deletes the endpoint on the API. */
+/** unsubscribePulsePush unsubscribes this browser from PushManager and deletes its endpoint on the API; a browser with no subscription has none there. */
 export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
   let endpoint = '';
   if (supportsWebPush()) {
@@ -399,8 +399,8 @@ export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
       // Still clean up server-side subscription.
     }
   }
-  const qs = endpoint ? `?${new URLSearchParams({ endpoint })}` : '';
-  const res = await fetch(`${apiUrl}/v1/me/pulse/push${qs}`, {
+  if (endpoint === '') return;
+  const res = await fetch(`${apiUrl}/v1/me/pulse/push?${new URLSearchParams({ endpoint })}`, {
     method: 'DELETE',
     credentials: 'include',
   });

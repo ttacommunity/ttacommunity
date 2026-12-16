@@ -4,7 +4,10 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,5 +169,64 @@ func TestKeptDataListsWhatPulseHoldsOfThePlayer(t *testing.T) {
 	}
 	if len(got.PushDevices) != 1 || !got.PushDevices[0].Equal(day("2031-02-01").Add(10*time.Hour)) || len(got.QueuedFor) != 1 || !slices.Equal(got.Teams, []string{b.n("Agreed")}) {
 		t.Errorf("devices, queue and teams = %v %v %v, want one device of 1 Feb 2031 10:00, one slot and the team", got.PushDevices, got.QueuedFor, got.Teams)
+	}
+}
+
+// pulseMember adds a player named name with a member linked to it, signs the member in, and returns the player's
+// id and the session's token hash.
+func pulseMember(t *testing.T, pool *pgxpool.Pool, a *AdminStore, p *PlayerStore, b built, name string) (int64, []byte) {
+	t.Helper()
+	player := pulsePlayers(t, pool, b.n(name))[0]
+	member, err := a.AddMember(context.Background(), Member{Name: b.n(name), DiscordName: b.n(name + "_discord"), Zone: "Pacific/Auckland"})
+	if err != nil {
+		t.Fatalf("AddMember: %v", err)
+	}
+	exec(t, pool, "linking the member to its player", "UPDATE members SET player_id = $1 WHERE member_id = $2", player, member)
+	signedIn(t, p, discordID(b.id("100000000000000009"), b.n(name+"_discord"), ""), b.n(name+"-token"))
+	return player, tokenHash(b.n(name + "-token"))
+}
+
+func TestAPlayerKeepsTheirFiveNewestPushSubscriptions(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, session := pulseMember(t, pool, a, p, b, "ann")
+	for i := range 7 {
+		endpoint := fmt.Sprintf("https://push.example/%s/%d", b.n("ann"), i)
+		if err := p.SavePulsePushSubscription(ctx, session, endpoint, "key", "auth", signInAt.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatalf("saving subscription %d: %v", i, err)
+		}
+	}
+	got := rowsOf(t, pool, fmt.Sprintf("SELECT right(endpoint, 1) FROM pulse_push_subscriptions WHERE player_id = %d ORDER BY 1", ann))
+	if want := []string{"2", "3", "4", "5", "6"}; !slices.Equal(got, want) {
+		t.Errorf("subscriptions kept = %v, want the five newest %v", got, want)
+	}
+}
+
+func TestPushSubscriptionRefusals(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, session := pulseMember(t, pool, a, p, b, "ann")
+	endpoint := "https://push.example/" + b.n("ann")
+	if err := p.SavePulsePushSubscription(ctx, session, endpoint, "key", "auth", signInAt); err != nil {
+		t.Fatalf("saving a subscription: %v", err)
+	}
+	long := strings.Repeat("k", 300)
+	tests := []struct {
+		name string
+		do   func() error
+	}{
+		{"removing with no endpoint named", func() error { return p.DeletePulsePushSubscription(ctx, session, "", signInAt) }},
+		{"a key far longer than a key is", func() error { return p.SavePulsePushSubscription(ctx, session, endpoint+"/2", long, "auth", signInAt) }},
+		{"an auth secret far longer than one is", func() error { return p.SavePulsePushSubscription(ctx, session, endpoint+"/3", "key", long, signInAt) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.do(); !errors.Is(err, ErrPulseBadPush) {
+				t.Errorf("err = %v, want ErrPulseBadPush", err)
+			}
+			if got := rowsOf(t, pool, fmt.Sprintf("SELECT endpoint FROM pulse_push_subscriptions WHERE player_id = %d", ann)); !slices.Equal(got, []string{endpoint}) {
+				t.Errorf("subscriptions = %v, want the one saved, untouched", got)
+			}
+		})
 	}
 }

@@ -29,8 +29,28 @@ import (
 // ErrGone reports that the push service returned 404 or 410, meaning the subscription should be deleted.
 var ErrGone = errors.New("push subscription expired or unsubscribed")
 
-// ErrBadEndpoint reports a subscription whose endpoint is not a plain https address.
-var ErrBadEndpoint = errors.New("webpush: endpoint must be https")
+// ErrBadEndpoint reports a subscription whose endpoint is not a plain https address of a known push service.
+var ErrBadEndpoint = errors.New("webpush: endpoint must be https at a browser's push service")
+
+// pushHosts are the browsers' push services: Chrome and those built on it, Firefox, Edge (any host under
+// notify.windows.com) and Safari (any host under push.apple.com, as WebKit asks servers to allow).
+var pushHosts = []string{"fcm.googleapis.com", "updates.push.services.mozilla.com", ".notify.windows.com", ".push.apple.com"}
+
+// KnownService reports whether endpoint is an https address, on the default port and with no user, at one of
+// the browsers' push services. A sender posts nowhere else.
+func KnownService(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, known := range pushHosts {
+		if host == known || (strings.HasPrefix(known, ".") && strings.HasSuffix(host, known)) {
+			return true
+		}
+	}
+	return false
+}
 
 // Subscription holds a browser's PushSubscription endpoint and ECDH/auth secrets (base64url encoded).
 type Subscription struct {
@@ -60,6 +80,7 @@ type Sender struct {
 	subject string
 	hc      *http.Client
 	now     func() time.Time
+	allow   func(endpoint string) bool
 }
 
 // NewSender parses raw base64url VAPID P-256 keys (65-byte uncompressed public, 32-byte scalar private).
@@ -102,6 +123,7 @@ func NewSender(cfg Config) (*Sender, error) {
 		privKey: priv,
 		subject: subject,
 		hc:      hc,
+		allow:   KnownService,
 		now:     now,
 	}, nil
 }
@@ -112,7 +134,7 @@ func (s *Sender) PublicKey() string { return s.pubRaw }
 // Send encrypts payload with RFC 8291 aes128gcm and POSTs it to sub.Endpoint with a VAPID JWT.
 func (s *Sender) Send(ctx context.Context, sub Subscription, payload []byte, ttlSeconds int) error {
 	u, err := url.Parse(sub.Endpoint)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || !s.allow(sub.Endpoint) {
 		return ErrBadEndpoint
 	}
 	body, err := EncryptPayload(sub, payload)

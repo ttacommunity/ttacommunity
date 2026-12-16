@@ -117,10 +117,12 @@ func (f *fakeSignIns) ClearPulsePreferences(_ context.Context, _ []byte, _ time.
 }
 
 func (f *fakeSignIns) SavePulsePushSubscription(_ context.Context, _ []byte, _, _, _ string, _ time.Time) error {
+	f.pulsePushCalls++
 	return f.pulseErr
 }
 
 func (f *fakeSignIns) DeletePulsePushSubscription(_ context.Context, _ []byte, _ string, _ time.Time) error {
+	f.pulsePushCalls++
 	return f.pulseErr
 }
 
@@ -470,5 +472,30 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/leaderboard?season=s1-2026&mode=2v2", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/pulse/leaderboard status = %d, want 200", rec.Code)
+	}
+}
+
+func TestPulsePushRoutesRefuseWhatIsNoSubscription(t *testing.T) {
+	tests := []struct {
+		name, method, path, body string
+		want                     int
+	}{
+		{"a subscription at a browser's push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusNoContent},
+		{"an endpoint that is no push service", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"https://internal.example/hook","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"an endpoint that is not https", http.MethodPut, "/v1/me/pulse/push", `{"endpoint":"http://fcm.googleapis.com/fcm/send/abc","p256dh":"key","auth":"auth"}`, http.StatusBadRequest},
+		{"removing a named endpoint", http.MethodDelete, "/v1/me/pulse/push?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fabc", "", http.StatusNoContent},
+		{"removing with no endpoint named", http.MethodDelete, "/v1/me/pulse/push", "", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			rec := playerDo(t, f, tt.method, tt.path, siteOrigin, tt.body, sessionFor(f, "token", store.Account{ID: 7}))
+			if rec.Code != tt.want {
+				t.Errorf("%s %s = %d %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
+			}
+			if tt.want == http.StatusBadRequest && f.pulsePushCalls != 0 {
+				t.Errorf("the store was asked %d times, want a refused request never to reach it", f.pulsePushCalls)
+			}
+		})
 	}
 }

@@ -162,7 +162,8 @@ func (s *PlayerStore) SavePulsePushSubscription(ctx context.Context, sessionHash
 	return pulseRefusalError(res)
 }
 
-// DeletePulsePushSubscription removes one Web Push subscription (or all for the player when endpoint is empty).
+// DeletePulsePushSubscription removes the signed-in player's Web Push subscription at endpoint, or returns
+// ErrPulseBadPush when none is named.
 func (s *PlayerStore) DeletePulsePushSubscription(ctx context.Context, sessionHash []byte, endpoint string, at time.Time) error {
 	var res string
 	err := s.pool.QueryRow(ctx, `SELECT pulse_delete_push_subscription($1, $2, $3)`,
@@ -170,6 +171,9 @@ func (s *PlayerStore) DeletePulsePushSubscription(ctx context.Context, sessionHa
 	).Scan(&res)
 	if err != nil {
 		return fmt.Errorf("pulse_delete_push_subscription: %w", err)
+	}
+	if res == "bad-endpoint" {
+		return ErrPulseBadPush
 	}
 	return pulseRefusalError(res)
 }

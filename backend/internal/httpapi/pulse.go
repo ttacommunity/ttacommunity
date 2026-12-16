@@ -4,8 +4,10 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/webpush"
 )
 
 func (s *server) GetPulseState(ctx context.Context, _ GetPulseStateRequestObject) (GetPulseStateResponseObject, error) {
@@ -331,6 +333,9 @@ func (s *server) PutMyPulsePush(ctx context.Context, req PutMyPulsePushRequestOb
 	if req.Body == nil || req.Body.Endpoint == "" || req.Body.P256dh == "" || req.Body.Auth == "" {
 		return PutMyPulsePush400JSONResponse{badRequest400("endpoint, p256dh and auth are required")}, nil
 	}
+	if !webpush.KnownService(req.Body.Endpoint) {
+		return PutMyPulsePush400JSONResponse{badRequest400("this browser's push service is not one we send to")}, nil
+	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	err := s.signIns.SavePulsePushSubscription(ctx, hash, req.Body.Endpoint, req.Body.P256dh, req.Body.Auth, s.now())
 	switch {
@@ -347,15 +352,16 @@ func (s *server) PutMyPulsePush(ctx context.Context, req PutMyPulsePushRequestOb
 }
 
 func (s *server) DeleteMyPulsePush(ctx context.Context, req DeleteMyPulsePushRequestObject) (DeleteMyPulsePushResponseObject, error) {
-	hash, _ := ctx.Value(sessionKey{}).([]byte)
-	endpoint := ""
-	if req.Params.Endpoint != nil {
-		endpoint = *req.Params.Endpoint
+	if strings.TrimSpace(req.Params.Endpoint) == "" || len(req.Params.Endpoint) > 2048 {
+		return DeleteMyPulsePush400JSONResponse{badRequest400("name the endpoint to remove")}, nil
 	}
-	err := s.signIns.DeletePulsePushSubscription(ctx, hash, endpoint, s.now())
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.DeletePulsePushSubscription(ctx, hash, req.Params.Endpoint, s.now())
 	switch {
 	case err == nil:
 		return DeleteMyPulsePush204Response{}, nil
+	case errors.Is(err, store.ErrPulseBadPush):
+		return DeleteMyPulsePush400JSONResponse{badRequest400(err.Error())}, nil
 	case errors.Is(err, store.ErrNoSession):
 		return DeleteMyPulsePush401JSONResponse{signedOut401("not signed in")}, nil
 	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
