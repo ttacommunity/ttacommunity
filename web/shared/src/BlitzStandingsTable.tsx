@@ -33,22 +33,22 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
           <SortHeader col="played" sort={sort} onSort={sortBy} align="end" hint="Rounds played, forfeits included">
             Rounds
           </SortHeader>
-          <SortHeader col="results" sort={sort} onSort={sortBy} align="end" hint="Win–Loss–Tie">
-            Results
+          <SortHeader col="results" sort={sort} onSort={sortBy} align="end">
+            W-L-T
           </SortHeader>
           <SortHeader col="byes" sort={sort} onSort={sortBy} align="end">
             Byes
           </SortHeader>
           {tieBreaks && (
             <>
-              <SortHeader col="cut1" sort={sort} onSort={sortBy} align="end">
-                <abbr title="Buchholz Cut 1">BH-C1</abbr>
+              <SortHeader col="cut1" sort={sort} onSort={sortBy} align="end" hint="Buchholz Cut 1">
+                BH-C1
               </SortHeader>
-              <SortHeader col="buchholz" sort={sort} onSort={sortBy} align="end">
-                <abbr title="Buchholz">BH</abbr>
+              <SortHeader col="buchholz" sort={sort} onSort={sortBy} align="end" hint="Buchholz">
+                BH
               </SortHeader>
-              <SortHeader col="sb" sort={sort} onSort={sortBy} align="end">
-                <abbr title="Sonneborn-Berger">SB</abbr>
+              <SortHeader col="sb" sort={sort} onSort={sortBy} align="end" hint="Sonneborn-Berger">
+                SB
               </SortHeader>
             </>
           )}

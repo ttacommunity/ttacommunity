@@ -1,5 +1,5 @@
 /** A player's page for the current run, as upstream's: ratings by model, history chart, games and rivals. */
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   currentRun,
   player as fetchPlayer,
@@ -70,7 +70,7 @@ import { counted, ordinal, score } from '@ttac/shared/numbers';
 import Message from './Message';
 import PlayerHeader from './PlayerHeader';
 import { SortButton } from '@ttac/shared/SortHeader';
-import { TipNote, tipProps, useTip } from '@ttac/shared/Tip';
+import { ColumnNote, useTip } from '@ttac/shared/Tip';
 import { nextSort } from '@ttac/shared/sort';
 import { useAddressView, type Address } from './useAddressView';
 import { OptionsToggle } from './SideDrawer';
@@ -348,7 +348,6 @@ function Games({
 }) {
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
-  const deltaTip = useId();
   const deltaNote =
     'Estimated Game Rating Delta: An approximate standalone Glicko update against pre-month baseline ratings. Does not represent the actual monthly batch rating change (see FAQ).';
   return (
@@ -382,10 +381,10 @@ function Games({
               <th>Type</th>
               <th>Place</th>
               <th scope="col">
-                <a href="/ratings/faq/#game-deltas" className="th-link" {...tipProps(deltaTip, deltaNote)}>
-                  ΔR <span className="delta-info-icon" aria-hidden="true">ⓘ</span>
-                  <TipNote id={deltaTip} note={deltaNote} />
+                <a href="/ratings/faq/#game-deltas" className="th-link">
+                  ΔR
                 </a>
+                <ColumnNote note={deltaNote} />
               </th>
               <th>Replay</th>
               <th>Participants &amp; Scores</th>

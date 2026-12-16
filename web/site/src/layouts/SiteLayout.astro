@@ -63,7 +63,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
       import { currentRun, siteVisits } from '@ttac/shared/ratings';
       import { viewerZone } from '@ttac/shared/time';
       import { runFacts } from '../lib/run-facts';
-      import { placeTooltip } from '../lib/tooltip-position';
+      import { startTooltips } from '@ttac/shared/tooltip';
 
       // Without an answer the footer keeps its plain wording; without a visit count it leaves the visits out.
       const facts = document.querySelector('.run-facts');
@@ -81,40 +81,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
         new ResizeObserver(setHeight).observe(header);
       }
 
-      const tooltip = document.querySelector<HTMLElement>('.site-tooltip');
-      let target: HTMLElement | null = null;
-      const place = () => {
-        if (!tooltip || !target) return;
-        const at = placeTooltip(
-          target.getBoundingClientRect(),
-          { width: tooltip.offsetWidth, height: tooltip.offsetHeight },
-          { width: window.innerWidth, height: window.innerHeight },
-          target.classList.contains('tooltip-bottom'),
-        );
-        tooltip.style.left = `${at.left}px`;
-        tooltip.style.top = `${at.top}px`;
-      };
-      const show = (e: Event) => {
-        const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tooltip]') : null;
-        const text = el?.dataset.tooltip?.trim();
-        if (!tooltip || !el || !text) return;
-        target = el;
-        tooltip.textContent = text;
-        tooltip.classList.add('visible');
-        place();
-      };
-      const hide = (e: Event) => {
-        const next = e instanceof MouseEvent || e instanceof FocusEvent ? e.relatedTarget : null;
-        if (!tooltip || !target || (next instanceof Node && target.contains(next))) return;
-        target = null;
-        tooltip.classList.remove('visible');
-      };
-      document.addEventListener('mouseover', show, { passive: true });
-      document.addEventListener('focusin', show);
-      document.addEventListener('mouseout', hide, { passive: true });
-      document.addEventListener('focusout', hide);
-      window.addEventListener('scroll', place, { passive: true });
-      window.addEventListener('resize', place, { passive: true });
+      startTooltips();
     </script>
   </body>
 </html>

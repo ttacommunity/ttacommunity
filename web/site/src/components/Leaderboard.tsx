@@ -54,7 +54,7 @@ import {
   type View,
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
-import Tip, { useTip } from '@ttac/shared/Tip';
+import { ColumnNote, useTip } from '@ttac/shared/Tip';
 import { remember } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
 import './Leaderboard.css';
@@ -254,18 +254,23 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
 
 
-const headers: [SortKey | null, string, string][] = [
+const headers: [SortKey | null, string, string | undefined][] = [
   ['rank', 'Rank', 'Current competitive ranking based on Conservative Rating (C = μ - 3σ).'],
-  [null, 'Flag', "Player's registered national flag."],
-  ['name', 'Player', 'Player username.'],
+  [null, 'Flag', undefined],
+  ['name', 'Player', undefined],
   [null, 'Title', 'Official TTA Titles: WC (World Champion), GM (Grandmaster), M (Master), P (Platinum), G (Gold), S (Silver), B (Bronze), W (Wood).'],
   ['c_rating', 'C-Rating', 'Conservative Rating: C = Rating - 3 × RD (99.7% confidence lower bound). Prevents unearned top spots with high uncertainty.'],
   ['rating', 'Rating ± RD', 'Glicko-2 Skill Rating (mean μ) and Rating Deviation (RD / σ). Default starting rating is 1500 ± 350.'],
   ['opps', 'Opps', 'Total competitive opponents faced across all recorded tournament games in this format.'],
-  [null, 'W-L-D', 'Total Wins, Losses, and Draws accumulated across competitive tournament matches.'],
+  [null, 'W-L-D', undefined],
   ['win_rate', 'Win %', 'Effective win percentage: (Wins + 0.5 × Draws) / Opponents × 100.'],
   ['last_played', 'Last Played', "Date of player's most recent competitive match. Players without games in > 12 months are retired."],
 ];
+
+/** unbroken is a column's name with hyphens a line cannot break at, so C-Rating and W-L-D stay whole. */
+function unbroken(name: string): string {
+  return name.replaceAll('-', '\u2011');
+}
 
 /** wldName is the W-L-D heading: in a year's archive it names the year, or the career. */
 function wldName(view: View): string {
@@ -273,8 +278,9 @@ function wldName(view: View): string {
   return view.stats === 'career' ? 'W-L-D (Career)' : `W-L-D (${view.year})`;
 }
 
-function wldTip(view: View): string {
-  if (view.year === null) return 'Total Wins, Losses, and Draws accumulated across competitive tournament matches.';
+/** wldTip is the W-L-D column's note in a year's archive, saying whose record it shows; the plain board needs none. */
+function wldTip(view: View): string | undefined {
+  if (view.year === null) return undefined;
   const how = '(Ratings are calculated based on the chosen reset mode).';
   return view.stats === 'career'
     ? `Cumulative career match record through Season ${view.year}. ${how}`
@@ -357,10 +363,13 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
             {headers.map(([key, name, tip], i) => (
               <th key={name} scope="col" className={i === 0 ? 'col-pinned' : undefined} aria-sort={key === null ? undefined : sortWay(view, key)}>
                 {key === null ? (
-                  <Tip note={name === 'W-L-D' ? wldTip(view) : tip}>{name === 'W-L-D' ? wldName(view) : name}</Tip>
+                  <>
+                    {unbroken(name === 'W-L-D' ? wldName(view) : name)}
+                    <ColumnNote note={name === 'W-L-D' ? wldTip(view) : tip} />
+                  </>
                 ) : (
                   <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={tip}>
-                    {name}
+                    {unbroken(name)}
                   </SortLink>
                 )}
               </th>
@@ -411,7 +420,8 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
                 <Change value={changes?.get(p.name)?.c_rating} what="C-Rating" />
               </td>
               <td>
-                <span className="rating-primary">{show.rating(p.rating)}</span>{' '}
+                <span className="rating-primary">{show.rating(p.rating)}</span>
+                {'\u00A0'}
                 <span className="rating-rd">{show.rd(p.rd)}</span>
                 <Change value={changes?.get(p.name)?.rating} what="Rating" />
               </td>
