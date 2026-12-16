@@ -2118,8 +2118,8 @@ export interface paths {
         /**
          * Whether ready checks can reach you on Discord
          * @description Where the signed-in member stands with the official TTA Discord, whose bot sends ready-check messages:
-         *     a member, signed in with Discord but not in the server, with no Discord sign-in, or unknown when
-         *     Discord did not answer.
+         *     a member, signed in with Discord but not in the server, with no Discord sign-in, off when this site
+         *     sends no ready checks on Discord, or unknown when Discord did not answer.
          */
         get: operations["getMyPulseDiscord"];
         put?: never;
@@ -9754,7 +9754,7 @@ export interface components {
         };
         PulseDiscordStatus: {
             /** @enum {string} */
-            state: "member" | "not-member" | "no-login" | "unavailable";
+            state: "member" | "not-member" | "no-login" | "off" | "unavailable";
             /** @description The official server's name, when Discord gave it */
             server?: string;
         };
@@ -17652,7 +17652,7 @@ export const adminNostradamusStatusStatusValues: ReadonlyArray<FlattenedDeepRequ
 export const pulsePreferenceModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulsePreferenceMode"]> = ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"];
 export const pulseSlotPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSlotPhase"]> = ["open", "ready_check", "launching"];
 export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonSummary"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const pulseDiscordStatusStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseDiscordStatus"]["state"]> = ["member", "not-member", "no-login", "unavailable"];
+export const pulseDiscordStatusStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseDiscordStatus"]["state"]> = ["member", "not-member", "no-login", "off", "unavailable"];
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
 export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];

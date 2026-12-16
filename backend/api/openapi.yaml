@@ -3008,8 +3008,8 @@ paths:
       summary: Whether ready checks can reach you on Discord
       description: |
         Where the signed-in member stands with the official TTA Discord, whose bot sends ready-check messages:
-        a member, signed in with Discord but not in the server, with no Discord sign-in, or unknown when
-        Discord did not answer.
+        a member, signed in with Discord but not in the server, with no Discord sign-in, off when this site
+        sends no ready checks on Discord, or unknown when Discord did not answer.
       responses:
         "200":
           description: The member's Discord status
@@ -16398,7 +16398,7 @@ components:
       properties:
         state:
           type: string
-          enum: [member, not-member, no-login, unavailable]
+          enum: [member, not-member, no-login, off, unavailable]
         server:
           type: string
           description: The official server's name, when Discord gave it

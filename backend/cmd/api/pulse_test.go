@@ -109,7 +109,7 @@ func TestTheDiscordStatusSaysWhatAReadyCheckMessageNeeds(t *testing.T) {
 		{"a member of the official server", in, "100000000000000001", store.DiscordStatus{State: "member", Server: "Invented Server"}},
 		{"signed in with Discord but not in the server", in, "100000000000000002", store.DiscordStatus{State: "not-member", Server: "Invented Server"}},
 		{"no Discord sign-in", in, "", store.DiscordStatus{State: "no-login", Server: "Invented Server"}},
-		{"a site with no bot", nil, "100000000000000001", store.DiscordStatus{State: "unavailable"}},
+		{"a site with no bot", nil, "100000000000000001", store.DiscordStatus{State: "off"}},
 		{"Discord not answering", fakeServer{down: true}, "100000000000000001", store.DiscordStatus{State: "unavailable"}},
 	}
 	for _, tt := range tests {

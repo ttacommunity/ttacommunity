@@ -364,6 +364,8 @@ export function discordChoice(status: PulseDiscordStatus): DiscordChoice {
       return { canTick: false, note: `Join ${server} on Discord to get ready checks there.`, link: 'discord' };
     case 'no-login':
       return { canTick: false, note: 'Add Discord under Ways in to get ready checks there.', link: 'sign-in' };
+    case 'off':
+      return { canTick: false, note: 'Ready checks are not sent on Discord from this site.', link: null };
   }
   return { canTick: false, note: 'Discord is not answering just now, so we cannot check. Try again later.', link: null };
 }

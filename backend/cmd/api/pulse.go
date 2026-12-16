@@ -49,10 +49,10 @@ type discordServer interface {
 }
 
 // discordStatus says where the Discord account discordID ("" for none) stands with the official server, asking bot
-// (nil when the site has none); a Discord that does not answer is unavailable, never a guess.
+// (nil when the site has none, which is off); a Discord that does not answer is unavailable, never a guess.
 func discordStatus(ctx context.Context, bot discordServer, discordID string) store.DiscordStatus {
 	if bot == nil {
-		return store.DiscordStatus{State: "unavailable"}
+		return store.DiscordStatus{State: "off"}
 	}
 	name, err := bot.GuildName(ctx, officialDiscordServer)
 	if err != nil {

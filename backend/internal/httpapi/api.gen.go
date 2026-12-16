@@ -1293,6 +1293,7 @@ const (
 	PulseDiscordStatusStateMember      PulseDiscordStatusState = "member"
 	PulseDiscordStatusStateNoLogin     PulseDiscordStatusState = "no-login"
 	PulseDiscordStatusStateNotMember   PulseDiscordStatusState = "not-member"
+	PulseDiscordStatusStateOff         PulseDiscordStatusState = "off"
 	PulseDiscordStatusStateUnavailable PulseDiscordStatusState = "unavailable"
 )
 
@@ -1304,6 +1305,8 @@ func (e PulseDiscordStatusState) Valid() bool {
 	case PulseDiscordStatusStateNoLogin:
 		return true
 	case PulseDiscordStatusStateNotMember:
+		return true
+	case PulseDiscordStatusStateOff:
 		return true
 	case PulseDiscordStatusStateUnavailable:
 		return true
