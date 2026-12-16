@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountHref,
+  accountTab,
   draftChanges,
   accountState,
   backLabel,
@@ -46,6 +47,21 @@ const google = { provider: 'google' as const, username: 'Player One', display_na
 const byGoogle: Me = { ...base, provider: 'google', username: 'Player One', logins: [google] };
 const ann = { name: 'ann', player: 'Ann', banned: false, ban_reason: '' };
 const asked = (status: 'pending' | 'approved' | 'refused', reason = '') => ({ name: 'ann', status, reason, requested_at: '2026-10-18T12:00:00Z' });
+
+describe('accountTab', () => {
+  it.each([
+    ['nothing named: the notifications', '', '', 'notifications'],
+    ['a tab named in the hash', '#data', '', 'data'],
+    ['the hash wins over a sign-in result', '#notifications', '?signin=added', 'notifications'],
+    ['an unknown hash: the notifications', '#pairings', '', 'notifications'],
+    ['a first sign-in: details to fill in', '', '?signin=first', 'sign-in'],
+    ['a way in just added', '', '?signin=added&way=google', 'sign-in'],
+    ['a way in refused', '', '?signin=taken', 'sign-in'],
+    ['an account just deleted is signed out: no tab', '', '?signin=deleted', 'notifications'],
+  ])('%s', (_name, hash, search, want) => {
+    expect(accountTab(hash, new URLSearchParams(search))).toBe(want);
+  });
+});
 
 describe('accountState', () => {
   it.each([

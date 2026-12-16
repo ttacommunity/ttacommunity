@@ -1,4 +1,4 @@
-/* "Data we keep": the account page's dialog of everything kept about the player. */
+/* "Data we keep": the account page's list of everything kept about the player. */
 .kept-rule {
   margin: 0 0 0.75rem;
   color: var(--text-muted);
