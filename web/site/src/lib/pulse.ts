@@ -1,4 +1,5 @@
 /** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
+import { clockOrUtc } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
 
 export type PulsePreferenceMode = components['schemas']['PulsePreferenceMode'];
@@ -145,6 +146,7 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
   const readyAt = Date.parse(slot.ready_check_at);
   const lockAt = Date.parse(slot.lock_at);
   const startsAt = Date.parse(slot.starts_at);
+  if ([readyAt, lockAt, startsAt].some(Number.isNaN)) return { label: 'Ready-check opens in', remainingMs: 0, phase: 'open' };
   if (nowMs >= lockAt) {
     return { label: 'Launching games in', remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
   }
@@ -152,6 +154,11 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
     return { label: 'Ready-check closes in', remainingMs: Math.max(0, lockAt - nowMs), phase: 'ready_check' };
   }
   return { label: 'Ready-check opens in', remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
+}
+
+/** slotClock writes the time (HH:MM) an instant falls at on zone's clocks, or nothing for an instant it cannot read. */
+export function slotClock(instant: string, zone: string): string {
+  return Number.isNaN(Date.parse(instant)) ? '' : clockOrUtc(zone, instant).clock;
 }
 
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */

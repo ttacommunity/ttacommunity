@@ -1,4 +1,5 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import { formatTime, viewerZone } from '@ttac/shared/time';
 import { statusClass } from '@ttac/shared/status';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
@@ -43,7 +44,17 @@ interface Props {
   sharedMatches?: readonly PulseMatch[];
 }
 
+/** matchTime writes when a match finished (or was made) on zone's clocks, or nothing for a time it cannot read. */
+function matchTime(instant: string, zone: string): string {
+  try {
+    return formatTime(instant, zone);
+  } catch {
+    return '';
+  }
+}
+
 export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, sharedMatches }: Props) {
+  const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
   const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
   const [load, setLoad] = useState<LoadState>(() => (sharedMatches !== undefined ? { kind: 'ready' } : { kind: 'loading' }));
@@ -108,7 +119,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
       id="pulse-matches"
       icon="🎮"
       title="Recent Matches"
-      subtitle="Live and completed TTA Pulse games. Toggle spoiler-free mode to hide scores while browsing replay codes."
+      subtitle={`Live and completed TTA Pulse games, times in ${zone}. Toggle spoiler-free mode to hide scores while browsing replay codes.`}
       aside={
         <button
           type="button"
@@ -151,12 +162,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                     <strong>{formatMatchResult(m, spoilerFree)}</strong>
                     <CopyCode code={m.game_code ?? null} what="game code" />
                     <span className="pulse-mode-detail">
-                      {new Date(m.created_at).toLocaleString([], {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {matchTime(m.finished_at ?? m.created_at, zone)}
                     </span>
                   </div>
 

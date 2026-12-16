@@ -1,4 +1,5 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
+import { viewerZone } from '@ttac/shared/time';
 import MetricCard, { MetricGrid } from './MetricCard';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
@@ -16,6 +17,7 @@ import {
   formatCountdown,
   leaveMyPulseQueue,
   matchesAreStale,
+  slotClock,
   normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
@@ -222,7 +224,8 @@ export default function PulsePage({ apiUrl }: Props) {
     [recentMatches],
   );
 
-  const slotTime = state?.slot ? new Date(state.slot.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const zone = viewerZone();
+  const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
   const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
   const currentMatch = useMemo(() => findMyCurrentMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
@@ -291,7 +294,7 @@ export default function PulsePage({ apiUrl }: Props) {
             <Panel
               id="pulse-next-slot"
               icon="⏱"
-              title={`Next launch: ${slotTime}`}
+              title={slotTime === '' ? 'Next launch' : `Next launch: ${slotTime} (${zone})`}
               subtitle={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
               aside={
                 countdown && (

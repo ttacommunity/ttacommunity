@@ -20,6 +20,7 @@ import {
   type PulsePreferenceMode,
   type PulseSlotSummary,
   matchesAreStale,
+  slotClock,
 } from './pulse';
 import type { PulseState } from './pulse';
 
@@ -247,5 +248,22 @@ describe('matchesAreStale', () => {
     { name: 'a minute of refreshes passed, since a game ends without the slot changing', before: open, now: open, since: 4, want: true },
   ])('$name: $want', ({ before, now, since, want }) => {
     expect(matchesAreStale(before, now, since)).toBe(want);
+  });
+});
+
+describe('slotClock', () => {
+  it.each([
+    { name: 'a slot on the viewer clocks', at: '2031-01-01T04:30:00Z', zone: 'Australia/Sydney', want: '15:30' },
+    { name: 'the same slot in another zone', at: '2031-01-01T04:30:00Z', zone: 'Europe/Berlin', want: '05:30' },
+    { name: 'a time the API sent in another form', at: 'soon', zone: 'Europe/Berlin', want: '' },
+  ])('$name: $want', ({ at, zone, want }) => {
+    expect(slotClock(at, zone)).toBe(want);
+  });
+});
+
+describe('slotCountdown with a time it cannot read', () => {
+  it('counts nothing down and stays open, never NaN', () => {
+    const slot = { starts_at: 'soon', ready_check_at: 'soon', lock_at: 'soon', phase: 'open' } as unknown as PulseSlotSummary;
+    expect(slotCountdown(slot, Date.parse('2031-01-01T00:00:00Z'))).toEqual({ label: 'Ready-check opens in', remainingMs: 0, phase: 'open' });
   });
 });
