@@ -1,8 +1,10 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
+import MetricCard, { MetricGrid } from './MetricCard';
+import OutcomeNotice from '@ttac/shared/OutcomeNotice';
+import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
-import Inset from '@ttac/shared/Inset';
 import { sharedMe, type Me } from '../lib/account';
 import {
   confirmPulseReady,
@@ -68,7 +70,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [hasSavedPrefs, setHasSavedPrefs] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: OutcomeKind; text: string } | null>(null);
   const [readySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
   const prefilledDefaults = useRef(false);
@@ -173,14 +175,14 @@ export default function PulsePage({ apiUrl }: Props) {
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
-        setFeedback('Joined and marked ready! Stay tuned for your game to launch in the TTA app.');
+        setFeedback({ kind: 'done', text: 'Joined and marked ready! Stay tuned for your game to launch in the TTA app.' });
       } else {
         setMyPulse({ kind: 'ok', queue: saved });
-        setFeedback('Queue preferences saved for the next slot.');
+        setFeedback({ kind: 'done', text: 'Queue preferences saved for the next slot.' });
       }
       void refresh();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not save queue preferences.');
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save queue preferences.' });
     } finally {
       setBusy(false);
     }
@@ -191,10 +193,10 @@ export default function PulsePage({ apiUrl }: Props) {
     setFeedback(null);
     try {
       await leaveMyPulseQueue(apiUrl);
-      setFeedback('Left the upcoming slot.');
+      setFeedback({ kind: 'done', text: 'Left the upcoming slot.' });
       await refresh();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not leave the queue.');
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not leave the queue.' });
     } finally {
       setBusy(false);
     }
@@ -206,10 +208,10 @@ export default function PulsePage({ apiUrl }: Props) {
     try {
       const saved = await confirmPulseReady(apiUrl);
       setMyPulse({ kind: 'ok', queue: saved });
-      setFeedback('Ready confirmed! Stay tuned for your game to launch in the TTA app.');
+      setFeedback({ kind: 'done', text: 'Ready confirmed! Stay tuned for your game to launch in the TTA app.' });
       void refresh();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not confirm ready.');
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not confirm ready.' });
     } finally {
       setBusy(false);
     }
@@ -299,29 +301,15 @@ export default function PulsePage({ apiUrl }: Props) {
                 )
               }
             >
-              <div className="pulse-grid">
-                <Inset>
-                  <strong>{state.slot.queued_total}</strong> queued
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.ready_total}</strong> ready
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['1v1']}</strong> 1v1
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['3p']}</strong> 3p
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['4p']}</strong> 4p
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['2v2_fixed']}</strong> 2v2 fixed
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['2v2_random']}</strong> 2v2 random
-                </Inset>
-              </div>
+              <MetricGrid compact>
+                <MetricCard label="Queued" value={state.slot.queued_total} />
+                <MetricCard label="Ready" value={state.slot.ready_total} />
+                <MetricCard label="1v1" value={state.slot.mode_counts['1v1']} />
+                <MetricCard label="3p" value={state.slot.mode_counts['3p']} />
+                <MetricCard label="4p" value={state.slot.mode_counts['4p']} />
+                <MetricCard label="2v2 fixed" value={state.slot.mode_counts['2v2_fixed']} />
+                <MetricCard label="2v2 random" value={state.slot.mode_counts['2v2_random']} />
+              </MetricGrid>
             </Panel>
 
             {countdown?.phase === 'ready_check' && isQueued && (
@@ -411,11 +399,9 @@ export default function PulsePage({ apiUrl }: Props) {
                     )}
                     {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
 
-                    {feedback && (
-                      <p role="status" className="pulse-mode-detail">
-                        {feedback}
-                      </p>
-                    )}
+                    <div role="status">
+        {feedback !== null && <OutcomeNotice kind={feedback.kind} text={feedback.text} onClose={() => setFeedback(null)} />}
+      </div>
                   </>
                 )
               )}

@@ -1,4 +1,7 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import OutcomeNotice from '@ttac/shared/OutcomeNotice';
+import type { OutcomeKind } from '@ttac/shared/outcome';
+import Message from './Message';
 import { useCallback, useEffect, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
@@ -49,7 +52,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
   const [accused, setAccused] = useState('');
   const [note, setNote] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
-  const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [reportNotice, setReportNotice] = useState<{ kind: OutcomeKind; text: string } | null>(null);
 
   const loadMatches = useCallback(async () => {
     try {
@@ -91,9 +94,9 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
     try {
       await reportPulsePact(apiUrl, matchId, accused, note);
       setReportingId(null);
-      setReportNotice('Pact report submitted for moderator review.');
+      setReportNotice({ kind: 'done', text: 'Pact report submitted for moderator review.' });
     } catch (err) {
-      setReportNotice(err instanceof Error ? err.message : 'Could not submit pact report.');
+      setReportNotice({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not submit pact report.' });
     } finally {
       setReportBusy(false);
     }
@@ -120,16 +123,16 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
         <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
       </div>
 
-      {reportNotice && (
-        <p role="status" className="pulse-mode-detail">
-          {reportNotice}
-        </p>
-      )}
+      <div role="status">
+        {reportNotice !== null && (
+          <OutcomeNotice kind={reportNotice.kind} text={reportNotice.text} onClose={() => setReportNotice(null)} />
+        )}
+      </div>
 
       {load.kind !== 'ready' && <Waiting load={load} what="recent Pulse matches" form="inline" />}
 
       {load.kind === 'ready' && matches.length === 0 && (
-        <p className="pulse-mode-detail">No Pulse matches recorded for this filter yet.</p>
+        <Message form="inline">No Pulse matches recorded for this filter yet.</Message>
       )}
 
       {load.kind === 'ready' && matches.length > 0 && (

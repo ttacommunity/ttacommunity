@@ -1,4 +1,6 @@
 /** Prominent card on the TTA Pulse lobby showing the signed-in player's active (prepared or running) match. */
+import OutcomeNotice from '@ttac/shared/OutcomeNotice';
+import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
@@ -27,7 +29,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
   const [accused, setAccused] = useState('');
   const [pactNote, setPactNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: OutcomeKind; text: string } | null>(null);
 
   const openPactForm = () => {
     setAccused('');
@@ -42,9 +44,9 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
     try {
       await reportPulsePact(apiUrl, match.match_id, accused, pactNote);
       setFormKind('none');
-      setNotice('Pact report submitted for moderator review.');
+      setNotice({ kind: 'done', text: 'Pact report submitted for moderator review.' });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Could not submit pact report.');
+      setNotice({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not submit pact report.' });
     } finally {
       setBusy(false);
     }
@@ -74,7 +76,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
             { label: 'Team 2', members: team2 },
           ].map((team) => (
             <Inset key={team.label}>
-              <div className="pulse-team-card">
+              <div className="pulse-team-members">
                 <strong>{team.label}</strong>
                 {team.members.map((p) => (
                   <span key={p.seat} className="pulse-seat-chip">
@@ -151,11 +153,9 @@ export default function PulseCurrentMatchCard({ apiUrl, match, myCGELogin, seaso
         </div>
       )}
 
-      {notice && (
-        <p role="status" className="pulse-mode-detail">
-          {notice}
-        </p>
-      )}
+      <div role="status">
+        {notice !== null && <OutcomeNotice kind={notice.kind} text={notice.text} onClose={() => setNotice(null)} />}
+      </div>
     </Panel>
   );
 }

@@ -1,4 +1,8 @@
 /** Per-mode seasonal TTA Pulse leaderboard with options menu (Ranked vs All, Conservative vs Raw, calibration range, Activity tiers). */
+import { statusClass } from '@ttac/shared/status';
+import Message from './Message';
+import ScrollTable from './ScrollTable';
+import ViewBar from './ViewBar';
 import CheckOption from './CheckOption';
 import { ColumnNote } from '@ttac/shared/Tip';
 import { useEffect, useState } from 'react';
@@ -42,25 +46,12 @@ interface Props {
 }
 
 function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
-  if (tier <= 0) {
-    return (
-      <span className="pulse-activity-active">Active</span>
-    );
-  }
-  const severity = tier >= 3 ? 'pulse-inactivity-high' : 'pulse-inactivity-mild';
+  if (tier <= 0) return <span className={statusClass('good')}>Active</span>;
   return (
-    <span className={`pulse-inactivity-badge ${severity}`}>
+    <span className={statusClass(tier >= 3 ? 'bad' : 'warn')}>
       Tier {tier} (−{penalty})
     </span>
   );
-}
-
-function RankBadge({ rank, provisional }: { rank: number; provisional: boolean }) {
-  if (provisional || rank <= 0) {
-    return <span className="pulse-rank-unranked">—</span>;
-  }
-  const medal = rank === 1 ? ' pulse-rank-1' : rank === 2 ? ' pulse-rank-2' : rank === 3 ? ' pulse-rank-3' : '';
-  return <span className={`pulse-rank-num${medal}`}>{rank}</span>;
 }
 
 function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
@@ -209,37 +200,40 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       </div>
 
       {optionsOpen && (
-        <div id="pulse-board-options" className="pulse-board-options">
-          <div className="pulse-option-group">
-            <span className="pulse-mode-detail">Players</span>
-            <Segmented
-              label="Player calibration filter"
-              look="choice"
-              options={scopeOptions}
-              value={scope}
-              onChange={setScopeOverride}
-            />
-          </div>
-          <CheckOption
+        <div id="pulse-board-options">
+          <ViewBar
+            actions={          <CheckOption
             label="Show raw rating (r ± RD)"
             checked={showRaw}
             onChange={setShowRaw}
           />
+            }
+          >
+            <Segmented
+              label="Players shown"
+              look="filter"
+              options={scopeOptions}
+              value={scope}
+              onChange={setScopeOverride}
+            />
+          </ViewBar>
         </div>
       )}
 
       {load.kind !== 'ready' && <Waiting load={load} what="the seasonal leaderboard" form="inline" />}
 
       {load.kind === 'ready' && !hasRows && (
-        <p className="pulse-mode-detail">
+        <Message form="inline">
           {totalCount > 0 && scope === 'ranked'
             ? `No players have finished ${board?.calibration_target ?? 5} calibration games in ${mode} yet. Switch Options to "All players" to view provisional entries.`
             : `No finished ${mode} matches in this season yet.`}
-        </p>
+        </Message>
       )}
 
       {load.kind === 'ready' && board !== null && hasRows && (
+        <ScrollTable label="Seasonal standings">
         <table className="leaderboard-table pulse-standings-table">
+          <caption className="visually-hidden">Seasonal standings, {mode}</caption>
           <thead>
             <tr>
               <th className="rank-col">#</th>
@@ -290,8 +284,8 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       key={`${p.player_a}-${p.player_b}`}
                       className={`${p.provisional ? 'pulse-row-provisional' : ''}${firstProv ? ' pulse-row-divider' : ''}`}
                     >
-                      <td className="rank-col">
-                        <RankBadge rank={p.rank} provisional={p.provisional} />
+                      <td className={!p.provisional && p.rank >= 1 && p.rank <= 3 ? 'rank-col top-3-rank' : 'rank-col'}>
+                        {p.provisional || p.rank <= 0 ? '—' : p.rank}
                       </td>
                       <td className="col-start">
                         {p.team_name ? (
@@ -351,8 +345,8 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       key={r.player}
                       className={`${r.provisional ? 'pulse-row-provisional' : ''}${firstProv ? ' pulse-row-divider' : ''}`}
                     >
-                      <td className="rank-col">
-                        <RankBadge rank={r.rank} provisional={r.provisional} />
+                      <td className={!r.provisional && r.rank >= 1 && r.rank <= 3 ? 'rank-col top-3-rank' : 'rank-col'}>
+                        {r.provisional || r.rank <= 0 ? '—' : r.rank}
                       </td>
                       <td className="col-start">
                         <PlayerLink name={r.player} />
@@ -390,6 +384,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 })}
           </tbody>
         </table>
+        </ScrollTable>
       )}
     </Panel>
   );

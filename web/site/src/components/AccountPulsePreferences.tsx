@@ -1,4 +1,5 @@
 /** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound. */
+import Inset from '@ttac/shared/Inset';
 import CheckOption from './CheckOption';
 import { useEffect, useState } from 'react';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
@@ -357,7 +358,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
               const draft = renameDrafts[t.partner] ?? '';
               const isBusy = teamBusy === t.partner;
               return (
-                <li key={t.partner} className="pulse-team-card">
+                <li key={t.partner}>
+<Inset>
+<div className="pulse-team-members">
                   <div className="pulse-team-header">
                     <strong>{t.team_name}</strong>
                     <span className="pulse-mode-detail">with {t.partner}</span>
@@ -464,7 +467,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
                       </button>
                     </div>
                   )}
-                </li>
+                </div>
+</Inset>
+</li>
               );
             })}
           </ul>
