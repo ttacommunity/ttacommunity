@@ -159,6 +159,17 @@ func (m guildMember) member() (GuildMember, error) {
 // membersPage is the most members Discord lists in one call.
 const membersPage = 1000
 
+// GuildName returns the name of guild, a server the bot is in.
+func (b *Bot) GuildName(ctx context.Context, guild string) (string, error) {
+	var g struct {
+		Name string `json:"name"`
+	}
+	if err := b.call(ctx, http.MethodGet, "/guilds/"+url.PathEscape(guild), nil, &g); err != nil {
+		return "", err
+	}
+	return g.Name, nil
+}
+
 // Member returns user as a member of guild, and whether they are in it at all.
 func (b *Bot) Member(ctx context.Context, guild, user string) (GuildMember, bool, error) {
 	var m guildMember

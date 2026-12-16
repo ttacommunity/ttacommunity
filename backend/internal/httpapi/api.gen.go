@@ -1288,6 +1288,30 @@ func (e PodiumSource) Valid() bool {
 	}
 }
 
+// Defines values for PulseDiscordStatusState.
+const (
+	PulseDiscordStatusStateMember      PulseDiscordStatusState = "member"
+	PulseDiscordStatusStateNoLogin     PulseDiscordStatusState = "no-login"
+	PulseDiscordStatusStateNotMember   PulseDiscordStatusState = "not-member"
+	PulseDiscordStatusStateUnavailable PulseDiscordStatusState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the PulseDiscordStatusState enum.
+func (e PulseDiscordStatusState) Valid() bool {
+	switch e {
+	case PulseDiscordStatusStateMember:
+		return true
+	case PulseDiscordStatusStateNoLogin:
+		return true
+	case PulseDiscordStatusStateNotMember:
+		return true
+	case PulseDiscordStatusStateUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseLeaderboardMode.
 const (
 	PulseLeaderboardModeN1v1    PulseLeaderboardMode = "1v1"
@@ -6629,6 +6653,16 @@ type PreviousRating struct {
 	Rd      float64 `json:"rd"`
 }
 
+// PulseDiscordStatus defines model for PulseDiscordStatus.
+type PulseDiscordStatus struct {
+	// Server The official server's name, when Discord gave it
+	Server *string                 `json:"server,omitempty"`
+	State  PulseDiscordStatusState `json:"state"`
+}
+
+// PulseDiscordStatusState defines model for PulseDiscordStatus.State.
+type PulseDiscordStatusState string
+
 // PulseLeaderboard defines model for PulseLeaderboard.
 type PulseLeaderboard struct {
 	CalibratedCount    int                    `json:"calibrated_count"`
@@ -9468,6 +9502,9 @@ type ServerInterface interface {
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
+	// GetMyPulseDiscord Whether ready checks can reach you on Discord
+	// (GET /v1/me/pulse/discord)
+	GetMyPulseDiscord(w http.ResponseWriter, r *http.Request)
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64)
@@ -15448,6 +15485,20 @@ func (siw *ServerInterfaceWrapper) GetMyPulseQueue(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyPulseDiscord operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPulseDiscord(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPulseDiscord(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyPulsePactReport operation middleware
 func (siw *ServerInterfaceWrapper) PostMyPulsePactReport(w http.ResponseWriter, r *http.Request) {
 
@@ -18324,6 +18375,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/push", wrapper.DeleteMyPush)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/push", wrapper.PutMyPush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/push/test", wrapper.PostMyPushTest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/discord", wrapper.GetMyPulseDiscord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/test-discord", wrapper.PostMyPulseTestDiscord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/teams", wrapper.GetMyPulseTeams)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/teams/propose-name", wrapper.PostMyPulseTeamProposeName)
@@ -33380,6 +33432,50 @@ func (response GetMyPulseQueue403JSONResponse) VisitGetMyPulseQueueResponse(w ht
 	return err
 }
 
+type GetMyPulseDiscordRequestObject struct {
+}
+
+type GetMyPulseDiscordResponseObject interface {
+	VisitGetMyPulseDiscordResponse(w http.ResponseWriter) error
+}
+
+type GetMyPulseDiscord200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyPulseDiscord200JSONResponse struct {
+	Body    PulseDiscordStatus
+	Headers GetMyPulseDiscord200ResponseHeaders
+}
+
+func (response GetMyPulseDiscord200JSONResponse) VisitGetMyPulseDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPulseDiscord401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyPulseDiscord401JSONResponse) VisitGetMyPulseDiscordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyPulsePactReportRequestObject struct {
 	MatchId int64 `json:"match_id"`
 	Body    *PostMyPulsePactReportJSONRequestBody
@@ -37887,6 +37983,9 @@ type StrictServerInterface interface {
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(ctx context.Context, request GetMyPulseQueueRequestObject) (GetMyPulseQueueResponseObject, error)
+	// GetMyPulseDiscord Whether ready checks can reach you on Discord
+	// (GET /v1/me/pulse/discord)
+	GetMyPulseDiscord(ctx context.Context, request GetMyPulseDiscordRequestObject) (GetMyPulseDiscordResponseObject, error)
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(ctx context.Context, request PostMyPulsePactReportRequestObject) (PostMyPulsePactReportResponseObject, error)
@@ -43958,6 +44057,30 @@ func (sh *strictHandler) GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMyPulseQueueResponseObject); ok {
 		if err := validResponse.VisitGetMyPulseQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyPulseDiscord operation middleware
+func (sh *strictHandler) GetMyPulseDiscord(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPulseDiscordRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPulseDiscord(ctx, request.(GetMyPulseDiscordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPulseDiscord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPulseDiscordResponseObject); ok {
+		if err := validResponse.VisitGetMyPulseDiscordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

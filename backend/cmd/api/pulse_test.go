@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"testing"
+
+	"ttacommunity/backend/internal/store"
 )
 
 // settings is a getenv over the settings given.
@@ -69,6 +73,49 @@ func TestPulseGamesAreOffOrFullySetUp(t *testing.T) {
 			games, err := openPulseCGE(tt.getenv)
 			if (err != nil) != tt.wantE || (games != nil) != tt.wantOn {
 				t.Errorf("openPulseCGE = client %v, err %v; want one %v, an error %v", games != nil, err, tt.wantOn, tt.wantE)
+			}
+		})
+	}
+}
+
+// fakeServer is the official server as a test bot sees it: who is in it, its name, and whether Discord answers.
+type fakeServer struct {
+	members map[string]bool
+	down    bool
+}
+
+func (f fakeServer) IsMember(_ context.Context, guild, user string) (bool, error) {
+	if f.down {
+		return false, errors.New("discord is down")
+	}
+	return guild == officialDiscordServer && f.members[user], nil
+}
+
+func (f fakeServer) GuildName(_ context.Context, guild string) (string, error) {
+	if f.down || guild != officialDiscordServer {
+		return "", errors.New("no such server")
+	}
+	return "Invented Server", nil
+}
+
+func TestTheDiscordStatusSaysWhatAReadyCheckMessageNeeds(t *testing.T) {
+	in := fakeServer{members: map[string]bool{"100000000000000001": true}}
+	tests := []struct {
+		name    string
+		bot     discordServer
+		discord string
+		want    store.DiscordStatus
+	}{
+		{"a member of the official server", in, "100000000000000001", store.DiscordStatus{State: "member", Server: "Invented Server"}},
+		{"signed in with Discord but not in the server", in, "100000000000000002", store.DiscordStatus{State: "not-member", Server: "Invented Server"}},
+		{"no Discord sign-in", in, "", store.DiscordStatus{State: "no-login", Server: "Invented Server"}},
+		{"a site with no bot", nil, "100000000000000001", store.DiscordStatus{State: "unavailable"}},
+		{"Discord not answering", fakeServer{down: true}, "100000000000000001", store.DiscordStatus{State: "unavailable"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := discordStatus(context.Background(), tt.bot, tt.discord); got != tt.want {
+				t.Errorf("discordStatus = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

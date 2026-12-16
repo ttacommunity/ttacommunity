@@ -352,6 +352,23 @@ func (s *server) PostMyPulseTeamRespondName(ctx context.Context, req PostMyPulse
 	return nil, err
 }
 
+// GetMyPulseDiscord says whether ready checks can reach the signed-in member on Discord.
+func (s *server) GetMyPulseDiscord(ctx context.Context, _ GetMyPulseDiscordRequestObject) (GetMyPulseDiscordResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	st, err := s.signIns.PulseDiscordStatus(ctx, hash, s.now())
+	if errors.Is(err, store.ErrNoSession) {
+		return GetMyPulseDiscord401JSONResponse{signedOut401("not signed in")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	body := PulseDiscordStatus{State: PulseDiscordStatusState(st.State)}
+	if st.Server != "" {
+		body.Server = &st.Server
+	}
+	return GetMyPulseDiscord200JSONResponse{Body: body, Headers: GetMyPulseDiscord200ResponseHeaders{CacheControl: cacheNone}}, nil
+}
+
 func (s *server) PostMyPulseTestDiscord(ctx context.Context, _ PostMyPulseTestDiscordRequestObject) (PostMyPulseTestDiscordResponseObject, error) {
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	err := s.signIns.SendPulseTestDiscordDM(ctx, hash, s.now())

@@ -57,8 +57,11 @@ type fakeSignIns struct {
 	pulseSeats []store.PulseSeat
 	// pushTestErr is what SendTestPush answers.
 	pushTestErr error
-	pulsePrefs  store.PulsePreferences
-	pulseErr    error
+	// discordStatus and discordStatusErr are what PulseDiscordStatus answers.
+	discordStatus    store.DiscordStatus
+	discordStatusErr error
+	pulsePrefs       store.PulsePreferences
+	pulseErr         error
 	// pulsePushCalls counts the push subscription saves and removals that reached the store.
 	pulsePushCalls int
 	// pulseOff makes Pulse unable to make games.

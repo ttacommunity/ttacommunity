@@ -638,3 +638,44 @@ func TestPostMyPushTest(t *testing.T) {
 func (f *fakeSignIns) SendTestPush(_ context.Context, _ []byte, _ string, _ time.Time) error {
 	return f.pushTestErr
 }
+
+func TestGetMyPulseDiscord(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	tests := []struct {
+		name       string
+		status     store.DiscordStatus
+		err        error
+		wantStatus int
+		wantState  string
+		wantServer string
+	}{
+		{"a member", store.DiscordStatus{State: "member", Server: "Invented Server"}, nil, http.StatusOK, `"member"`, `"Invented Server"`},
+		{"Discord not answering", store.DiscordStatus{State: "unavailable"}, nil, http.StatusOK, `"unavailable"`, ""},
+		{"signed out", store.DiscordStatus{}, store.ErrNoSession, http.StatusUnauthorized, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			signIns := newFakeSignIns()
+			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "discord", Username: "pulse_player"}
+			signIns.discordStatus, signIns.discordStatusErr = tt.status, tt.err
+			mux := NewMux(&fakeRatings{}, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+			req := httptest.NewRequest(http.MethodGet, "/v1/me/pulse/discord", nil)
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if tt.wantState != "" {
+				wantJSON(t, rec.Body.Bytes(), "state", tt.wantState)
+			}
+			if tt.wantServer != "" {
+				wantJSON(t, rec.Body.Bytes(), "server", tt.wantServer)
+			}
+		})
+	}
+}
+
+func (f *fakeSignIns) PulseDiscordStatus(_ context.Context, _ []byte, _ time.Time) (store.DiscordStatus, error) {
+	return f.discordStatus, f.discordStatusErr
+}

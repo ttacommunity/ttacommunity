@@ -38,6 +38,39 @@ func (l *pulseTestDMLimiter) Allow(key string, now time.Time) bool {
 	return true
 }
 
+// officialDiscordServer is the official TTA Discord's server id, as Discord's invite lookup gives it for the site's
+// invite (web/site/src/lib/links.ts); the bot that sends ready checks is in it.
+const officialDiscordServer = "358698681672925195"
+
+// discordServer is what discordStatus asks Discord: whether someone is in a server, and its name.
+type discordServer interface {
+	IsMember(ctx context.Context, guild, user string) (bool, error)
+	GuildName(ctx context.Context, guild string) (string, error)
+}
+
+// discordStatus says where the Discord account discordID ("" for none) stands with the official server, asking bot
+// (nil when the site has none); a Discord that does not answer is unavailable, never a guess.
+func discordStatus(ctx context.Context, bot discordServer, discordID string) store.DiscordStatus {
+	if bot == nil {
+		return store.DiscordStatus{State: "unavailable"}
+	}
+	name, err := bot.GuildName(ctx, officialDiscordServer)
+	if err != nil {
+		return store.DiscordStatus{State: "unavailable"}
+	}
+	if discordID == "" {
+		return store.DiscordStatus{State: "no-login", Server: name}
+	}
+	in, err := bot.IsMember(ctx, officialDiscordServer, discordID)
+	switch {
+	case err != nil:
+		return store.DiscordStatus{State: "unavailable"}
+	case in:
+		return store.DiscordStatus{State: "member", Server: name}
+	}
+	return store.DiscordStatus{State: "not-member", Server: name}
+}
+
 type pulseDMBot interface {
 	SendDM(ctx context.Context, userID, content string) error
 }

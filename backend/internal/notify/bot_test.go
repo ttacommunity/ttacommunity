@@ -378,3 +378,15 @@ func TestTheBotListsEveryMemberOfAServerPageByPage(t *testing.T) {
 		t.Errorf("asked Discord %d times (%v), want once a page", len(asked), asked)
 	}
 }
+
+func TestTheBotReadsAServersName(t *testing.T) {
+	var got []request
+	bot := fakeDiscord(t, map[string]string{"GET /guilds/400000000000000001": `{"id":"400000000000000001","name":"Invented Server"}`}, &got)
+	name, err := bot.GuildName(context.Background(), "400000000000000001")
+	if err != nil || name != "Invented Server" {
+		t.Errorf("GuildName = %q, %v; want the server's name", name, err)
+	}
+	if _, err := bot.GuildName(context.Background(), "400000000000000002"); err == nil {
+		t.Error("GuildName of a server the bot is not in = no error, want Discord's refusal")
+	}
+}

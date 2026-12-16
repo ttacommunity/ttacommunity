@@ -1,4 +1,6 @@
 /** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound. */
+import { ColumnNote } from '@ttac/shared/Tip';
+import { TTA_DISCORD } from '../lib/links';
 import Inset from '@ttac/shared/Inset';
 import CheckOption from './CheckOption';
 import { useEffect, useState } from 'react';
@@ -7,6 +9,8 @@ import {
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
+  discordChoice,
+  fetchMyPulseDiscord,
   fetchMyPulseTeams,
   normalizePartners,
   proposePulseTeamName,
@@ -16,6 +20,7 @@ import {
   saveMyPulseQueue,
   sendMyPulseTestDiscord,
   type MyPulseTeam,
+  type PulseDiscordStatus,
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import {
@@ -30,6 +35,11 @@ interface Props {
   back?: string | null;
 }
 
+const CHECKING_DISCORD = { canTick: false, note: 'Checking whether ready checks can reach you on Discord…', link: null } as const;
+
+const DISCORD_NOTE =
+  'Ready checks come as a direct message from our bot. Discord only delivers it to members of the Through The Ages server who allow messages from its members: in Discord, open the server\'s menu, then Privacy Settings, and turn on Direct Messages. If the test is refused, that setting is usually why.';
+
 export default function AccountPulsePreferences({ apiUrl, back = null }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
@@ -42,6 +52,8 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [notifyDiscord, setNotifyDiscord] = useState(false);
   const [notifyPush, setNotifyPush] = useState(false);
+  const [discordStatus, setDiscordStatus] = useState<PulseDiscordStatus | null>(null);
+  const discord = discordStatus === null ? CHECKING_DISCORD : discordChoice(discordStatus);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
@@ -61,8 +73,10 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     Promise.all([
       fetchMyPulsePreferences(apiUrl),
       fetchMyPulseTeams(apiUrl).catch(() => [] as MyPulseTeam[]),
+      fetchMyPulseDiscord(apiUrl),
     ])
-      .then(([prefs, myTeams]) => {
+      .then(([prefs, myTeams, status]) => {
+        if (active) setDiscordStatus(status);
         if (!active) return;
         if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
@@ -173,13 +187,16 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
       <div className="pulse-sound-option">
         <CheckOption
-          label="Discord DM ready-check ping"
-          help="Receive a Discord DM from the TTA Community bot when a ready-check opens with 2+ players queued (requires Discord linked in Ways in above — triggers native mobile push on iOS & Android)."
-          checked={notifyDiscord}
-          disabled={busy}
+          label="Ready checks as a Discord message"
+          help={discord.note}
+          checked={notifyDiscord && discord.canTick}
+          disabled={busy || !discord.canTick}
           onChange={setNotifyDiscord}
         />
-        {notifyDiscord && (
+        <ColumnNote note={DISCORD_NOTE} label="About ready checks on Discord" />
+        {discord.link === 'discord' && <a href={TTA_DISCORD}>Join the TTA Discord</a>}
+        {discord.link === 'sign-in' && <a href="#sign-in">Ways in</a>}
+        {notifyDiscord && discord.canTick && (
           <button
             type="button"
             className="btn-quiet"

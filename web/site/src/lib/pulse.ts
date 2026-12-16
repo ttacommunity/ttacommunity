@@ -13,6 +13,7 @@ export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
+export type PulseDiscordStatus = components['schemas']['PulseDiscordStatus'];
 export type MyPulseTeam = components['schemas']['MyPulseTeam'];
 export type MyPulseTeamList = components['schemas']['MyPulseTeamList'];
 
@@ -339,6 +340,34 @@ export async function respondPulseTeamName(apiUrl: string, partner: string, acce
   if (!res.ok) throw new Error(await readError(res));
   const data = (await res.json()) as MyPulseTeamList;
   return data.teams ?? [];
+}
+
+/** fetchMyPulseDiscord asks where the signed-in member stands with the official TTA Discord; unavailable when the API cannot say. */
+export async function fetchMyPulseDiscord(apiUrl: string): Promise<PulseDiscordStatus> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/discord`, { credentials: 'include', cache: 'no-store' });
+  if (!res.ok) return { state: 'unavailable' };
+  return (await res.json()) as PulseDiscordStatus;
+}
+
+/** DiscordChoice is what the Discord option shows: whether it can be turned on, a note, and where to go to make it so. */
+export interface DiscordChoice {
+  canTick: boolean;
+  note: string;
+  link: 'discord' | 'sign-in' | null;
+}
+
+/** discordChoice says what the Discord option shows for a member's status: only a member of the server can turn it on. */
+export function discordChoice(status: PulseDiscordStatus): DiscordChoice {
+  const server = status.server ?? 'the TTA Discord';
+  switch (status.state) {
+    case 'member':
+      return { canTick: true, note: `You are a member of ${server}.`, link: null };
+    case 'not-member':
+      return { canTick: false, note: `Join ${server} on Discord to get ready checks there.`, link: 'discord' };
+    case 'no-login':
+      return { canTick: false, note: 'Add Discord under Ways in to get ready checks there.', link: 'sign-in' };
+  }
+  return { canTick: false, note: 'Discord is not answering just now, so we cannot check. Try again later.', link: null };
 }
 
 /** sendMyPulseTestDiscord triggers a rate-limited test ready-check DM to the player's linked Discord account. */

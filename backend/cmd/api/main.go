@@ -138,6 +138,9 @@ func main() {
 		signIns.pulseDM = dmBot
 		signIns.dmLimiter = newPulseTestDMLimiter(30 * time.Second)
 	}
+	if server, ok := admins.bot.(discordServer); ok {
+		signIns.officialServer = server
+	}
 	go sendNotifications(ctx, admins.AdminStore, ratings, admins.poster, admins.bot, admins.origin, signIns.SiteOrigin(), log)
 	go runPulseLoop(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
 	if os.Getenv("EMAIL_DEV_MAIL") != "" {
@@ -453,6 +456,8 @@ type signInDeps struct {
 	// push sends test notifications, one a device every 30 seconds (pushLimiter); nil when push is off.
 	push        *webpush.Sender
 	pushLimiter *pulseTestDMLimiter
+	// discord tells who is in the official TTA Discord; nil when the site has no bot.
+	officialServer discordServer
 	// pulseGames is whether Pulse has a games client here.
 	pulseGames bool
 	pulseDM    pulseDMBot
@@ -467,16 +472,9 @@ func (d signInDeps) SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte
 	if d.pulseDM == nil {
 		return store.ErrPulseBotUnavailable
 	}
-	k, err := d.KeptData(ctx, tokenHash, now)
+	discordID, err := d.discordIDOf(ctx, tokenHash, now)
 	if err != nil {
 		return err
-	}
-	var discordID string
-	for _, l := range k.Logins {
-		if l.Provider == "discord" && l.Subject != "" {
-			discordID = l.Subject
-			break
-		}
 	}
 	if discordID == "" {
 		return store.ErrPulseNoDiscord
@@ -519,6 +517,29 @@ func (d signInDeps) SendTestPush(ctx context.Context, tokenHash []byte, endpoint
 		return store.ErrPushNotYours
 	}
 	return err
+}
+
+// discordIDOf returns the Discord account the session's member signs in with, or "" when they have none.
+func (d signInDeps) discordIDOf(ctx context.Context, tokenHash []byte, now time.Time) (string, error) {
+	k, err := d.KeptData(ctx, tokenHash, now)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range k.Logins {
+		if l.Provider == "discord" && l.Subject != "" {
+			return l.Subject, nil
+		}
+	}
+	return "", nil
+}
+
+// PulseDiscordStatus says where the session's member stands with the official TTA Discord, for ready-check messages.
+func (d signInDeps) PulseDiscordStatus(ctx context.Context, tokenHash []byte, now time.Time) (store.DiscordStatus, error) {
+	discordID, err := d.discordIDOf(ctx, tokenHash, now)
+	if err != nil {
+		return store.DiscordStatus{}, err
+	}
+	return discordStatus(ctx, d.officialServer, discordID), nil
 }
 
 // OpenIDReady reports whether signing in with provider is set up.

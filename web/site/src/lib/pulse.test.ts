@@ -25,6 +25,8 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  discordChoice,
+  type PulseDiscordStatus,
   shouldPopUpReadyCheck,
   slotClock,
 } from './pulse';
@@ -319,5 +321,17 @@ describe('shouldPopUpReadyCheck', () => {
     { name: 'for the next slot after the last one', over: { shown: 'b' }, want: true },
   ])('$name: $want', ({ over, want }) => {
     expect(shouldPopUpReadyCheck({ ...ready, ...over } as Parameters<typeof shouldPopUpReadyCheck>[0])).toBe(want);
+  });
+});
+
+describe('discordChoice', () => {
+  it.each([
+    { name: 'a member may turn it on', state: 'member', canTick: true, note: 'You are a member of Invented Server.', link: null },
+    { name: 'someone not in the server is pointed to it', state: 'not-member', canTick: false, note: 'Join Invented Server on Discord to get ready checks there.', link: 'discord' },
+    { name: 'someone without Discord is pointed to Ways in', state: 'no-login', canTick: false, note: 'Add Discord under Ways in to get ready checks there.', link: 'sign-in' },
+    { name: 'when Discord does not answer, nothing is guessed', state: 'unavailable', canTick: false, note: 'Discord is not answering just now, so we cannot check. Try again later.', link: null },
+  ])('$name', ({ state, canTick, note, link }) => {
+    const got = discordChoice({ state, server: state === 'unavailable' ? undefined : 'Invented Server' } as PulseDiscordStatus);
+    expect(got).toEqual({ canTick, note, link });
   });
 });

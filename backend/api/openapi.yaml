@@ -3001,6 +3001,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/me/pulse/discord:
+    get:
+      operationId: getMyPulseDiscord
+      tags: [players]
+      summary: Whether ready checks can reach you on Discord
+      description: |
+        Where the signed-in member stands with the official TTA Discord, whose bot sends ready-check messages:
+        a member, signed in with Discord but not in the server, with no Discord sign-in, or unknown when
+        Discord did not answer.
+      responses:
+        "200":
+          description: The member's Discord status
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseDiscordStatus"
+        "401":
+          $ref: "#/components/responses/SignedOut"
   /v1/me/pulse/test-discord:
     post:
       operationId: postMyPulseTestDiscord
@@ -16370,6 +16391,17 @@ components:
           type: boolean
         public_key:
           type: string
+    PulseDiscordStatus:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [member, not-member, no-login, unavailable]
+        server:
+          type: string
+          description: The official server's name, when Discord gave it
     PushTestRequest:
       type: object
       additionalProperties: false
