@@ -1,0 +1,604 @@
+/* Layout for the TTA Pulse lobby page; shared components carry their own styling. */
+
+.pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.pulse-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.pulse-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pulse-mode-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.pulse-mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.pulse-mode-detail {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.pulse-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.pulse-priority-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pulse-priority-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pulse-partner-field {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 24rem;
+}
+
+.pulse-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.pulse-ready-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pulse-matches-bar {
+  margin-bottom: 1rem;
+}
+
+.pulse-match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pulse-match-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pulse-match-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pulse-match-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+}
+
+.pulse-seat-chip {
+  white-space: nowrap;
+}
+
+.pulse-match-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.pulse-seat-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pulse-score-input {
+  width: 6.5rem;
+}
+
+.pulse-report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-width: 28rem;
+  margin-top: 0.5rem;
+}
+
+.pulse-board-aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pulse-board-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.pulse-sound-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.pulse-sound-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.pulse-options-summary {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.pulse-current-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.pulse-team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pulse-current-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.pulse-board-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.pulse-option-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pulse-row-provisional {
+  opacity: 0.85;
+}
+
+.pulse-prov-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--calibration-edge);
+  background: var(--calibration-tint);
+  border-radius: 999px;
+  color: var(--calibration);
+}
+
+.pulse-range-tag {
+  margin-left: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.pulse-seat-win {
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  border-left: 3px solid var(--win);
+}
+
+.pulse-seat-loss {
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  border-left: 3px solid var(--loss);
+}
+
+.pulse-seat-draw {
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  border-left: 3px solid var(--text-accent);
+}
+
+.pulse-delta {
+  margin-left: 0.35rem;
+  font-family: var(--font-stats);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pulse-delta-pos {
+  color: var(--win);
+}
+
+.pulse-delta-neg {
+  color: var(--loss);
+}
+
+.pulse-delta-pos-provisional {
+  color: var(--win-provisional);
+}
+
+.pulse-delta-neg-provisional {
+  color: var(--loss-provisional);
+}
+
+.pulse-seat-win.pulse-seat-provisional {
+  border-left-color: var(--win-provisional);
+}
+
+.pulse-seat-loss.pulse-seat-provisional {
+  border-left-color: var(--loss-provisional);
+}
+
+.pulse-activity-active {
+  font-size: 0.82rem;
+  color: var(--win);
+}
+
+.pulse-inactivity-badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pulse-inactivity-mild {
+  border: 1px solid var(--text-accent);
+  color: var(--text-accent);
+}
+
+.pulse-inactivity-high {
+  border: 1px solid var(--loss);
+  color: var(--loss);
+}
+
+.pulse-standings-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.pulse-num-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pulse-row-divider td {
+  border-top: 2px dashed var(--border-subtle);
+}
+
+.pulse-rank-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-family: var(--font-stats);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.pulse-rank-1 {
+  border: 1px solid var(--text-accent-bright);
+  color: var(--text-accent-bright);
+}
+
+.pulse-rank-2 {
+  border: 1px solid var(--text-soft);
+  color: var(--text-soft);
+}
+
+.pulse-rank-3 {
+  border: 1px solid var(--text-accent);
+  color: var(--text-accent);
+}
+
+.pulse-rank-unranked {
+  color: var(--text-muted);
+}
+
+.pulse-rating-cell {
+  white-space: nowrap;
+}
+
+.pulse-rating-primary {
+  font-family: var(--font-stats);
+}
+
+.pulse-rating-penalized {
+  color: var(--text-accent);
+}
+
+.pulse-rating-penalized-high {
+  color: var(--loss);
+}
+
+.pulse-range-band {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--calibration-edge);
+  background: var(--calibration-tint);
+  border-radius: 999px;
+  font-family: var(--font-stats);
+  font-size: 0.76rem;
+  color: var(--calibration);
+}
+
+.pulse-range-bound {
+  color: var(--calibration);
+}
+
+.pulse-range-track {
+  position: relative;
+  display: inline-block;
+  width: 2.2rem;
+  height: 2px;
+  background: var(--calibration-edge);
+  border-radius: 999px;
+}
+
+.pulse-range-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--calibration);
+}
+
+.pulse-range-spread {
+  color: var(--calibration);
+  font-weight: 600;
+}
+
+.pulse-onboarding {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.pulse-onboarding-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pulse-onboarding-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-faint);
+}
+
+.pulse-onboarding-step.is-active {
+  border-color: var(--text-accent);
+}
+
+.pulse-onboarding-step.is-done {
+  opacity: 0.75;
+}
+
+.pulse-step-badge {
+  flex-shrink: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-accent-bright);
+}
+
+.pulse-onboarding-step.is-done .pulse-step-badge {
+  color: var(--win);
+  border-color: var(--win);
+}
+
+.pulse-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pulse-step-body .pulse-actions {
+  margin-top: 0.5rem;
+}
+
+
+.pulse-partner-list {
+  list-style: none;
+  margin: 0.4rem 0 0.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pulse-partner-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--edge-soft);
+  border-radius: 6px;
+  background: var(--well);
+}
+
+.pulse-partner-rank {
+  font-weight: 700;
+  color: var(--gold);
+  min-width: 1.75rem;
+}
+
+.pulse-partner-name {
+  flex: 1;
+}
+
+.pulse-partner-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.pulse-partner-add {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pulse-partner-add > :first-child {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.pulse-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.pulse-mode-sep {
+  width: 1px;
+  height: 1.5rem;
+  background: var(--edge-soft);
+}
+
+.pulse-pair-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.pulse-pair-team-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pulse-teams-section {
+  margin-top: 1.5rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--edge-soft);
+}
+
+.pulse-teams-list {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pulse-team-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--edge-soft);
+  border-radius: 8px;
+  background: var(--well);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pulse-team-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pulse-team-proposal,
+.pulse-team-rename {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pulse-team-rename input {
+  flex: 1;
+  min-width: 13rem;
+}
+
+.pulse-team-actions {
+  display: flex;
+  gap: 0.4rem;
+}

@@ -1,0 +1,83 @@
+---
+/** Concise TTA Pulse rules, matchmaking and rating guide. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import PageHeader from '@ttac/shared/PageHeader';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import Panel from '../../../components/Panel';
+import PulseGuideSchedule from '../../../components/PulseGuideSchedule';
+---
+<SiteLayout
+  title="TTA Pulse Guide | Through the Ages community"
+  description="How TTA Pulse works: scheduled Superblitz matchmaking, mode preferences, GlickoD calibration, inactivity tiers, and 2v2 rules."
+  width="narrow"
+>
+  <PageHeader
+    icon="📖"
+    title="TTA Pulse: Rules & Rating Guide"
+    subtitle="How the scheduled Superblitz queue, seasonal GlickoD ladder, and 2v2 mode work."
+  />
+
+  <Panel label="TTA Pulse guide" holds="text">
+    <h2>1. Schedule</h2>
+    <PulseGuideSchedule client:only="react" apiUrl={PUBLIC_API_URL} />
+
+    <h2>2. Mode Preferences</h2>
+    <p>
+      In your <a href="/account/#pulse-options">queue options</a>, set each mode to <strong>Preferred</strong> (top choices — ties are broken randomly for best table fit), <strong>Fallback</strong> (backup only if no Preferred match can form), or <strong>Off</strong>.
+    </p>
+
+    <h2>3. Ratings &amp; Ranking</h2>
+    <p>
+      Each 3-month season runs a <strong>hard reset</strong>, starting every player at <code>r = 1500</code>, <code>RD = 350</code>. Standings track an <strong>Overall</strong> rating across all free-for-all games (<code>1v1</code>, <code>3p</code>, and <code>4p</code> combined), alongside separate per-mode tables for <code>1v1</code>, <code>3p</code>, <code>4p</code>, and <code>2v2</code>. For fair early-season tables, the matchmaker may fall back to long-term community ratings for pairing only — never for the seasonal leaderboard.
+    </p>
+    <ul>
+      <li>
+        <strong>GlickoD Calibration:</strong> Every player starts with a short calibration period — <strong>5 games</strong> in Overall, <code>1v1</code>, and <code>2v2</code>; <strong>4 games</strong> in <code>3p</code>; and <strong>3 games</strong> in <code>4p</code>. Its purpose is fairness: once you finish calibrating, your early matches are re-evaluated using your established strength so opponents you faced early on receive accurate credit. Two weeks before a season ends, remaining uncalibrated players are finalized at their current game count and new season entries close (players with at least one finished game in the season can keep playing) so the closing weeks are settled without pending shifts. See the <a href="/ratings/faq/#pulse-recalibration">Pulse Recalibration FAQ</a> for worked examples and common questions.
+      </li>
+      <li>
+        <strong>Conservative Ranking &amp; Rating Band:</strong> Standings rank players by <code>Score = r &minus; 3 &middot; RD &minus; Inactivity Penalty</code>, so climbing the leaderboard requires both winning and playing enough games to shrink your uncertainty. When you have played against still-uncalibrated opponents, the leaderboard also displays a <span class="pulse-guide-band">rating band</span> showing the estimated range your current rating can shift once those past opponents finish calibrating — and provisional match deltas are tinted with the same blue until calibration settles.
+      </li>
+      <li>
+        <strong>Inactivity Penalty:</strong> To discourage rating camping, inactivity adds <strong>+1 tier per idle week</strong> and playing a game reduces it by <strong>&minus;1 tier</strong>. Overall, <code>1v1</code>, and <code>2v2</code> cap at <strong>Tier 5</strong> (<code>0 / &minus;15 / &minus;55 / &minus;120 / &minus;215 / &minus;350</code>), while <code>3p</code> and <code>4p</code> cap at <strong>Tier 3</strong> (<code>&minus;120</code> max).
+      </li>
+    </ul>
+
+    <h2>4. 2v2 Mode (Separate from Overall)</h2>
+    <p>
+      <strong>2v2 is a completely separate track</strong> — 2v2 games never count toward your Overall Pulse standings or stats.
+    </p>
+    <ul>
+      <li>
+        <strong>Ordered Mutual Partners (Up to 6) &amp; Random Partners:</strong> You can queue for <em>2v2 (Random Partner)</em>, <em>2v2 (Fixed Partner)</em>, or both. For Fixed Partner, save up to <strong>6 preferred friends in priority order</strong> — matching is strictly mutual (you can only pair with someone who also lists you, never pulled from random 2v2). When mutual friends are ready and at least one puts <em>2v2 (Fixed Partner)</em> at or above <em>1v1</em>, the highest-priority mutual pair matches first.
+      </li>
+      <li>
+        <strong>Persistent TTA Team Names:</strong> Each fixed 2v2 pair is automatically assigned a unique TTA-themed team name that persists across seasons. Either teammate can propose a custom name (3–32 characters) in <a href="/account/#pulse-options">Account → Queue options</a>; it takes effect only after the other partner accepts.
+      </li>
+      <li>
+        <strong>Pacts Forbidden (2v2 Only):</strong> Accepting a pact is strictly forbidden in 2v2 Pulse games (declined offers are fine; 1v1, 3p, and 4p follow standard rules). Participants can flag an accepted pact for moderator review and a team-forfeit ruling.
+      </li>
+      <li>
+        <strong>Scoring &amp; Timeouts:</strong> Team score is the <strong>sum of both teammates&apos; culture</strong>. An exact tie is a <strong>draw</strong>; a timeout by either teammate forfeits the team.
+      </li>
+      <li>
+        <strong>Team Rating Adaptation:</strong> 2v2 Individual uses a custom multiplayer team Glicko-2 adaptation by DANeo — pooling team rating by mean and team uncertainty by quadratic mean, scaling expected outcomes by <code>&radic;2</code>, and damping individual updates by your teammate&apos;s certainty so playing alongside an uncalibrated random partner does not swing an established player wildly. Fixed pairs also compete on their own separate <strong>Fixed Pairs</strong> leaderboard.
+      </li>
+    </ul>
+
+    <p>
+      Ready to play? Head back to the <a href="/pulse/">TTA Pulse lobby</a>, check the <a href="/pulse/faq/">Pulse FAQ</a>, or update your <a href="/account/#pulse-options">queue options</a>.
+    </p>
+  </Panel>
+</SiteLayout>
+
+<style>
+  .pulse-guide-band {
+    display: inline-block;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--calibration-edge);
+    background: var(--calibration-tint);
+    color: var(--calibration);
+    font-weight: 600;
+  }
+</style>

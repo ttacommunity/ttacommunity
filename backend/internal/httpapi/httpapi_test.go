@@ -58,9 +58,15 @@ type fakeRatings struct {
 	banner       *store.NewsItem
 
 	// playedSeats is what PlayedSeats answers; seatsOf the players it was asked for, seatsRun the run (me_stats_test.go).
-	playedSeats []store.PlayedSeat
-	seatsOf     []int64
-	seatsRun    int64
+	playedSeats      []store.PlayedSeat
+	seatsOf          []int64
+	seatsRun         int64
+	pulseState       store.PulsePublicState
+	pulseActive      bool
+	pulseMatches     []store.PulseMatchRow
+	pulseSeasons     []store.PulseSeasonRow
+	pulseLeaderboard store.PulseLeaderboard
+	pulseErr         error
 }
 
 func (f *fakeRatings) History(_ context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error) {
@@ -271,6 +277,7 @@ type readsOnly struct {
 	MyStatsReads
 	NostradamusReads
 	DiscordReads
+	PulseReads
 }
 
 type observed struct {
