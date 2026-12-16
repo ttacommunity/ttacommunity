@@ -1,0 +1,18 @@
+.check-option {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.check-option label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.check-option-help {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  max-width: 60ch;
+}

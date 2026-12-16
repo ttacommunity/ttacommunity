@@ -1,4 +1,5 @@
 /** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
+import { clockOrUtc } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
 
 export type PulsePreferenceMode = components['schemas']['PulsePreferenceMode'];
@@ -145,6 +146,7 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
   const readyAt = Date.parse(slot.ready_check_at);
   const lockAt = Date.parse(slot.lock_at);
   const startsAt = Date.parse(slot.starts_at);
+  if ([readyAt, lockAt, startsAt].some(Number.isNaN)) return { label: 'Ready-check opens in', remainingMs: 0, phase: 'open' };
   if (nowMs >= lockAt) {
     return { label: 'Launching games in', remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
   }
@@ -152,6 +154,11 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
     return { label: 'Ready-check closes in', remainingMs: Math.max(0, lockAt - nowMs), phase: 'ready_check' };
   }
   return { label: 'Ready-check opens in', remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
+}
+
+/** slotClock writes the time (HH:MM) an instant falls at on zone's clocks, or nothing for an instant it cannot read. */
+export function slotClock(instant: string, zone: string): string {
+  return Number.isNaN(Date.parse(instant)) ? '' : clockOrUtc(zone, instant).clock;
 }
 
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */
@@ -423,6 +430,18 @@ export async function clearMyPulsePreferences(apiUrl: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(await readError(res));
 }
 
+/** How many refreshes the lobby goes before asking for the recent matches anyway: a game ends without the slot changing. */
+const MATCHES_EVERY = 4;
+
+/**
+ * matchesAreStale says whether the lobby asks for the recent matches again: on its first refresh, when the
+ * slot or its phase changed, and after `since` refreshes without asking reached MATCHES_EVERY.
+ */
+export function matchesAreStale(before: PulseState | null, now: PulseState, since: number): boolean {
+  if (before === null || since >= MATCHES_EVERY) return true;
+  return before.slot?.starts_at !== now.slot?.starts_at || before.slot?.phase !== now.slot?.phase;
+}
+
 export async function fetchPulseMatches(
   apiUrl: string,
   season?: string,
@@ -480,22 +499,33 @@ export async function reportPulsePact(
   return data.report_id;
 }
 
-/** isMatchParticipant reports whether cgeLogin is seated in match. */
-export function isMatchParticipant(match: PulseMatch, cgeLogin: string | null | undefined): boolean {
-  if (!cgeLogin) return false;
-  const target = cgeLogin.toLowerCase();
-  return match.players.some((p) => p.player.toLowerCase() === target);
+
+/** pactSuspects lists the players of match a report may name: everyone but the one reporting, at seat. */
+export function pactSuspects(match: PulseMatch, seat: number | null): string[] {
+  return match.players.filter((p) => p.seat !== seat).map((p) => p.player);
 }
 
-/** findMyCurrentMatch returns the player's newest prepared or running Pulse match, or null when idle. */
-export function findMyCurrentMatch(
-  matches: readonly PulseMatch[],
-  cgeLogin: string | null | undefined,
-): PulseMatch | null {
-  if (!cgeLogin) return null;
-  return (
-    matches.find((m) => (m.state === 'prepared' || m.state === 'running') && isMatchParticipant(m, cgeLogin)) ?? null
-  );
+/** mySeatIn returns the member's seat in the match with matchId, or null when they did not play it. */
+export function mySeatIn(mine: Pick<MyPulseQueue, 'my_seats'> | null, matchId: number): number | null {
+  return mine?.my_seats?.find((s) => s.match_id === matchId)?.seat ?? null;
+}
+
+/** gameAge names the Age a running game is in, such as "Age II", or null before CGE reports one and once it ends. */
+export function gameAge(match: PulseMatch): string | null {
+  return match.state === 'running' && match.age ? `Age ${match.age}` : null;
+}
+
+
+/** myCurrentMatch returns the member's newest match while it is being launched or played, or null. */
+export function myCurrentMatch(mine: Pick<MyPulseQueue, 'latest_match'> | null): PulseMatch | null {
+  const m = mine?.latest_match;
+  return m !== undefined && (m.state === 'prepared' || m.state === 'running') ? m : null;
+}
+
+/** myFailedMatch returns the member's newest match when CGE could not start it, or null. */
+export function myFailedMatch(mine: Pick<MyPulseQueue, 'latest_match'> | null): PulseMatch | null {
+  const m = mine?.latest_match;
+  return m?.state === 'failed' ? m : null;
 }
 
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
@@ -551,6 +581,12 @@ export function formatRatingDelta(delta: number | null | undefined): string | nu
 }
 
 export type SeatTone = 'win' | 'loss' | 'draw' | 'neutral';
+
+/** seatPlace returns the place a seat finished in a free-for-all game, or null while hidden, unfinished or in 2v2. */
+export function seatPlace(match: PulseMatch, player: PulseMatchPlayer, spoilerFree: boolean): number | null {
+  if (spoilerFree || match.state !== 'finished' || match.mode === '2v2') return null;
+  return player.standing ?? null;
+}
 
 /** seatOutcomeTone returns the visual win/loss/draw tone for one seat, always neutral when spoilerFree or unfinished. */
 export function seatOutcomeTone(match: PulseMatch, player: PulseMatchPlayer, spoilerFree: boolean): SeatTone {

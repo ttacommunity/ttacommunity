@@ -819,6 +819,34 @@ END
 $function$;
 -- +goose StatementEnd
 
+-- pulse_my_seats is the session's member's seats in their hundred newest Pulse matches, newest first.
+-- +goose StatementBegin
+CREATE FUNCTION pulse_my_seats(session bytea, at timestamp with time zone)
+ RETURNS TABLE(match_id bigint, seat smallint)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+    mp record;
+BEGIN
+    mp := pulse_member(session, at);
+    IF mp.refusal IS NOT NULL OR mp.player_id IS NULL THEN
+        RETURN;
+    END IF;
+    RETURN QUERY
+    SELECT m.match_id, p.seat
+    FROM pulse_matches m
+    JOIN pulse_match_players p ON p.match_id = m.match_id
+    LEFT JOIN pulse_slots sl ON sl.slot_id = m.slot_id
+    WHERE p.player_id = mp.player_id
+    ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
+    LIMIT 100;
+END
+$function$;
+-- +goose StatementEnd
+
 -- pulse_my_teams lists the 2v2 teams of the session's member's player, with any name proposed.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_my_teams(session bytea, at timestamp with time zone)
@@ -1207,6 +1235,8 @@ REVOKE ALL ON FUNCTION pulse_my_preferences(bytea,timestamp with time zone) FROM
 GRANT EXECUTE ON FUNCTION pulse_my_preferences(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_my_queue(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_my_queue(bytea,timestamp with time zone) TO ratings_player;
+REVOKE ALL ON FUNCTION pulse_my_seats(bytea,timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pulse_my_seats(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_my_teams(bytea,timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_my_teams(bytea,timestamp with time zone) TO ratings_player;
 REVOKE ALL ON FUNCTION pulse_propose_team_name(bytea,timestamp with time zone,text,text) FROM PUBLIC;
@@ -1301,6 +1331,7 @@ DROP FUNCTION pulse_leave_queue(bytea,timestamp with time zone);
 DROP FUNCTION pulse_mark_ready(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_preferences(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_queue(bytea,timestamp with time zone);
+DROP FUNCTION pulse_my_seats(bytea,timestamp with time zone);
 DROP FUNCTION pulse_my_teams(bytea,timestamp with time zone);
 DROP FUNCTION pulse_propose_team_name(bytea,timestamp with time zone,text,text);
 DROP FUNCTION pulse_public_state(timestamp with time zone);

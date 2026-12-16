@@ -21,6 +21,10 @@ func (s *winChanceRatingsStub) PulseState(_ context.Context, _ time.Time) (store
 	return store.PulsePublicState{}, false, nil
 }
 
+func (s *winChanceRatingsStub) PulseMatchByID(_ context.Context, _ int64, _ time.Time) (store.PulseMatchRow, bool, error) {
+	return store.PulseMatchRow{}, false, nil
+}
+
 func (s *winChanceRatingsStub) PulseMatches(_ context.Context, _, _ string, _ int, _ time.Time) ([]store.PulseMatchRow, error) {
 	return nil, nil
 }
@@ -55,6 +59,15 @@ func (f *fakeRatings) PulseState(_ context.Context, _ time.Time) (store.PulsePub
 		return store.PulsePublicState{}, false, f.pulseErr
 	}
 	return f.pulseState, f.pulseActive, nil
+}
+
+func (f *fakeRatings) PulseMatchByID(_ context.Context, id int64, _ time.Time) (store.PulseMatchRow, bool, error) {
+	for _, m := range f.pulseMatches {
+		if m.MatchID == id {
+			return m, true, nil
+		}
+	}
+	return store.PulseMatchRow{}, false, nil
 }
 
 func (f *fakeRatings) PulseMatches(_ context.Context, _, _ string, _ int, _ time.Time) ([]store.PulseMatchRow, error) {
@@ -177,6 +190,10 @@ func (f *fakeSignIns) MyPulseQueue(_ context.Context, _ []byte, _ time.Time) (st
 		return store.PulseMyQueue{}, f.pulseErr
 	}
 	return f.pulseQueue, nil
+}
+
+func (f *fakeSignIns) MyPulseSeats(_ context.Context, _ []byte, _ time.Time) ([]store.PulseSeat, error) {
+	return f.pulseSeats, nil
 }
 
 func (f *fakeSignIns) JoinPulseQueue(_ context.Context, _ []byte, modes, fallback, partners []string, autoRequeue bool, _ time.Time) error {
@@ -400,7 +417,7 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 
 func TestGetPulseMatches(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
-	code := "KALOBE"
+	code, age := "KALOBE", "III"
 	score1, score2 := 180, 160
 	r := &fakeRatings{
 		pulseMatches: []store.PulseMatchRow{
@@ -410,7 +427,8 @@ func TestGetPulseMatches(t *testing.T) {
 				Mode:       "1v1",
 				GameCode:   &code,
 				GameName:   "Pulse 1v1 - NO PACTS",
-				State:      "finished",
+				State:      "running",
+				Age:        &age,
 				CreatedAt:  now,
 				Players: []store.PulseMatchPlayerRow{
 					{Seat: 1, PlayerName: "PulseAlpha", Score: &score1},
@@ -432,6 +450,7 @@ func TestGetPulseMatches(t *testing.T) {
 	if len(got.Matches) != 1 || got.Matches[0].MatchId != 11 || len(got.Matches[0].Players) != 2 {
 		t.Errorf("got = %+v, want 1 match with 2 players", got)
 	}
+	wantJSON(t, rec.Body.Bytes(), "matches.0.age", `"III"`)
 }
 
 func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
@@ -536,5 +555,45 @@ func TestJoiningTheQueueIsRefusedWherePulseMakesNoGames(t *testing.T) {
 	rec := playerDo(t, f, http.MethodPut, "/v1/me/pulse/queue", siteOrigin, `{"modes":["1v1"]}`, sessionFor(f, "token", store.Account{ID: 7, Provider: "cge"}))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("PUT /v1/me/pulse/queue = %d %s, want 503", rec.Code, rec.Body)
+	}
+}
+
+func TestMyPulseQueueCarriesMySeatsAndNewestMatch(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
+	age := "II"
+	tests := []struct {
+		name      string
+		seats     []store.PulseSeat
+		wantMatch string
+		wantSeat  string
+	}{
+		{"a member seated in a running game", []store.PulseSeat{{MatchID: 41, Seat: 3}, {MatchID: 40, Seat: 1}}, "41", `[{"match_id":41,"seat":3},{"match_id":40,"seat":1}]`},
+		{"a member who has played no game", nil, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			signIns := newFakeSignIns()
+			signIns.sessions[string(hashToken("live-session"))] = store.Account{ID: 1, Provider: "cge", Username: "pulse_player", Member: &store.LinkedMember{Name: "PulseAlpha"}}
+			signIns.pulseQueue = store.PulseMyQueue{CGELogin: "PulseAlpha", SlotStartsAt: now.Add(2 * time.Minute)}
+			signIns.pulseSeats = tt.seats
+			ratings := &fakeRatings{pulseMatches: []store.PulseMatchRow{{MatchID: 41, Mode: "2v2", State: "running", Age: &age, CreatedAt: now}}}
+			mux := NewMux(ratings, nil, signIns, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+			req := httptest.NewRequest(http.MethodGet, "/v1/me/pulse", nil)
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "live-session"})
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+			}
+			if tt.wantMatch == "" {
+				if strings.Contains(rec.Body.String(), "latest_match") || strings.Contains(rec.Body.String(), "my_seats") {
+					t.Errorf("body = %s, want no latest_match or my_seats", rec.Body)
+				}
+				return
+			}
+			wantJSON(t, rec.Body.Bytes(), "latest_match.match_id", tt.wantMatch)
+			wantJSON(t, rec.Body.Bytes(), "latest_match.age", `"II"`)
+			wantJSON(t, rec.Body.Bytes(), "my_seats", tt.wantSeat)
+		})
 	}
 }

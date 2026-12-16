@@ -56,6 +56,7 @@ type PulseMatchRow struct {
 	RulingForfeitPlayer *string
 	RulingNote          string
 	RuledAt             *time.Time
+	Age                 *string // the Age CGE last reported the game in: A, I, II, III or IV
 	Players             []PulseMatchPlayerRow
 }
 
@@ -79,18 +80,33 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
+	return r.pulseMatches(ctx, strings.TrimSpace(seasonSlug), strings.TrimSpace(mode), 0, limit, asOf)
+}
+
+// PulseMatchByID returns the Pulse match id, and false when there is none.
+func (r *RatingsReader) PulseMatchByID(ctx context.Context, id int64, asOf time.Time) (PulseMatchRow, bool, error) {
+	matches, err := r.pulseMatches(ctx, "", "", id, 1, asOf)
+	if err != nil || len(matches) == 0 {
+		return PulseMatchRow{}, false, err
+	}
+	return matches[0], true, nil
+}
+
+// pulseMatches reads up to limit matches of a season and mode (” for any), or the one match id when it is not 0.
+func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode string, id int64, limit int, asOf time.Time) ([]PulseMatchRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
-		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at
+		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at, m.age
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
 		LEFT JOIN players fp ON fp.player_id = m.ruling_forfeit_player_id
 		WHERE ($1 = '' OR s.slug = $1)
 		  AND ($2 = '' OR m.mode = $2)
+		  AND ($4 = 0 OR m.match_id = $4)
 		ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
-		LIMIT $3`, strings.TrimSpace(seasonSlug), strings.TrimSpace(mode), limit)
+		LIMIT $3`, seasonSlug, mode, limit, id)
 	if err != nil {
 		return nil, fmt.Errorf("pulse matches query: %w", err)
 	}
@@ -104,7 +120,7 @@ func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode strin
 		if err := rows.Scan(
 			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State,
 			&m.CreatedAt, &m.StartedAt, &m.FinishedAt,
-			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &m.RulingNote, &m.RuledAt,
+			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &m.RulingNote, &m.RuledAt, &m.Age,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match: %w", err)
 		}

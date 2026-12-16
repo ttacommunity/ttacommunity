@@ -263,3 +263,58 @@ func TestAPulseBoardIsRatedAgainOnlyWhenSomethingChanged(t *testing.T) {
 		t.Errorf("rated %d times after an hour passed, want a third: the inactivity penalty moves with time", got)
 	}
 }
+
+func TestPulseMatchesSayWhichAgeARunningGameIsIn(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug, ids[0])
+	exec(t, pool, "a running match in Age II", `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, started_at, age)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'running', now(), 'II' FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+		INSERT INTO pulse_match_players (match_id, seat, player_id) SELECT match_id, seat, player FROM m, (VALUES (1, $3::bigint), (2, $4::bigint)) AS s(seat, player)`,
+		"r-"+slug, slot, ids[0], ids[1])
+
+	matches, err := NewRatingsReader(asReader(t, pool)).PulseMatches(context.Background(), slug, "", 10, signInAt)
+	if err != nil {
+		t.Fatalf("PulseMatches: %v", err)
+	}
+	if len(matches) != 1 || matches[0].Age == nil || *matches[0].Age != "II" {
+		t.Errorf("matches = %+v, want the one running match in Age II", matches)
+	}
+}
+
+func TestAPulseMemberHearsOfTheirSeatsNewestFirst(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, session := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
+	_, none := pulseMember(t, a, p, b, "cy")
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	match := func(reference string, seats ...int64) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(context.Background(), `INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state)
+			SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'running' FROM pulse_slots WHERE slot_id = $2 RETURNING match_id`, reference, slot).Scan(&id); err != nil {
+			t.Fatalf("a match: %v", err)
+		}
+		for i, player := range seats {
+			exec(t, pool, "a seat", "INSERT INTO pulse_match_players (match_id, seat, player_id) VALUES ($1, $2, $3)", id, i+1, player)
+		}
+		return id
+	}
+	older := match(b.n("older"), annPlayer, benPlayer)
+	newest := match(b.n("newer"), benPlayer, annPlayer)
+	match(b.n("bens-only"), benPlayer)
+
+	got, err := p.MyPulseSeats(ctx, session, signInAt)
+	want := []PulseSeat{{MatchID: newest, Seat: 2}, {MatchID: older, Seat: 1}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("MyPulseSeats = %+v, %v; want %+v", got, err, want)
+	}
+	if got, err := p.MyPulseSeats(ctx, none, signInAt); err != nil || len(got) != 0 {
+		t.Errorf("for a member with no match: %+v, %v; want none", got, err)
+	}
+}

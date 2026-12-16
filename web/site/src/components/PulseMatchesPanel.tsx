@@ -1,19 +1,27 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import Place from './Place';
+import { SpoilerButton } from './Spoilers';
+import { formatTime, viewerZone } from '@ttac/shared/time';
+import { statusClass } from '@ttac/shared/status';
+import Message from './Message';
+import PulsePactReport from './PulsePactReport';
 import { useCallback, useEffect, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { browserStorage } from '@ttac/shared/storage';
 import {
+  gameAge,
   fetchPulseMatches,
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
-  isMatchParticipant,
-  reportPulsePact,
+  mySeatIn,
   seatOutcomeTone,
+  seatPlace,
   type PulseMatch,
   type PulseMatchMode,
+  type MyPulseQueue,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
@@ -35,21 +43,27 @@ const SPOILER_KEY = 'ttac.pulse.spoilerFree';
 interface Props {
   apiUrl: string;
   seasonSlug?: string;
-  myCGELogin?: string | null;
+  /** The signed-in member's own Pulse data, for their seats; null when signed out. */
+  mine: MyPulseQueue | null;
   sharedMatches?: readonly PulseMatch[];
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, sharedMatches }: Props) {
+/** matchTime writes when a match finished (or was made) on zone's clocks, or nothing for a time it cannot read. */
+function matchTime(instant: string, zone: string): string {
+  try {
+    return formatTime(instant, zone);
+  } catch {
+    return '';
+  }
+}
+
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatches }: Props) {
+  const zone = viewerZone();
   const [mode, setMode] = useState<ModeFilter>('all');
   const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
   const [load, setLoad] = useState<LoadState>(() => (sharedMatches !== undefined ? { kind: 'ready' } : { kind: 'loading' }));
   const [matches, setMatches] = useState<PulseMatch[]>(() => (sharedMatches !== undefined ? [...sharedMatches] : []));
 
-  const [reportingId, setReportingId] = useState<number | null>(null);
-  const [accused, setAccused] = useState('');
-  const [note, setNote] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
-  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   const loadMatches = useCallback(async () => {
     try {
@@ -78,81 +92,43 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
     });
   };
 
-  const openReport = (m: PulseMatch) => {
-    setReportingId(m.match_id);
-    setAccused('');
-    setNote('');
-    setReportNotice(null);
-  };
 
-  const submitReport = async (matchId: number) => {
-    setReportBusy(true);
-    setReportNotice(null);
-    try {
-      await reportPulsePact(apiUrl, matchId, accused, note);
-      setReportingId(null);
-      setReportNotice('Pact report submitted for moderator review.');
-    } catch (err) {
-      setReportNotice(err instanceof Error ? err.message : 'Could not submit pact report.');
-    } finally {
-      setReportBusy(false);
-    }
-  };
 
   return (
     <Panel
       id="pulse-matches"
       icon="🎮"
       title="Recent Matches"
-      subtitle="Live and completed TTA Pulse games. Toggle spoiler-free mode to hide scores while browsing replay codes."
+      subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
       aside={
-        <button
-          type="button"
-          className="btn-quiet btn-compact"
-          aria-pressed={spoilerFree}
-          onClick={toggleSpoiler}
-        >
-          {spoilerFree ? 'Spoiler-free: On' : 'Spoiler-free: Off'}
-        </button>
+        <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
       }
     >
       <div className="pulse-matches-bar">
         <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
       </div>
 
-      {reportNotice && (
-        <p role="status" className="pulse-mode-detail">
-          {reportNotice}
-        </p>
-      )}
 
       {load.kind !== 'ready' && <Waiting load={load} what="recent Pulse matches" form="inline" />}
 
       {load.kind === 'ready' && matches.length === 0 && (
-        <p className="pulse-mode-detail">No Pulse matches recorded for this filter yet.</p>
+        <Message form="inline">No Pulse matches recorded for this filter yet.</Message>
       )}
 
       {load.kind === 'ready' && matches.length > 0 && (
         <div className="pulse-match-list">
           {matches.map((m) => {
-            const canParticipate = isMatchParticipant(m, myCGELogin);
-            const others = m.players.filter(
-              (p) => !myCGELogin || p.player.toLowerCase() !== myCGELogin.toLowerCase(),
-            );
+            const mySeat = mySeatIn(mine, m.match_id);
             return (
               <Inset key={m.match_id}>
                 <div className="pulse-match-row">
                   <div className="pulse-match-head">
                     <span className="pill">{m.mode}</span>
+                    {gameAge(m) !== null && <span className="tag">{gameAge(m)}</span>}
                     <strong>{formatMatchResult(m, spoilerFree)}</strong>
                     <CopyCode code={m.game_code ?? null} what="game code" />
                     <span className="pulse-mode-detail">
-                      {new Date(m.created_at).toLocaleString([], {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {matchTime(m.finished_at ?? m.created_at, zone)}
                     </span>
                   </div>
 
@@ -173,77 +149,27 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
                             : 'pulse-mode-detail';
                       return (
                         <span key={p.seat} className={`pulse-seat-chip pulse-seat-${tone}${isProvDelta ? ' pulse-seat-provisional' : ''}`}>
-                          {m.mode === '2v2' && p.team != null ? `T${p.team} · ` : `#${p.seat} `}
+                          {m.mode === '2v2' && p.team != null ? (
+                            `T${p.team} · `
+                          ) : seatPlace(m, p, spoilerFree) !== null ? (
+                            <Place n={seatPlace(m, p, spoilerFree) ?? 0} />
+                          ) : (
+                            `#${p.seat} `
+                          )}
                           <PlayerLink name={p.player} />
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
                           {isProvDelta && (
-                            <span
-                              className="pulse-prov-tag"
-                              title="Provisional delta: at least one participant is still in calibration in this mode."
-                            >
-                              provisional
-                            </span>
+                            <span className={`${statusClass('calibration')} pulse-prov-tag`}>provisional</span>
                           )}
                         </span>
                       );
                     })}
                   </div>
 
-                  {canParticipate && m.mode === '2v2' && reportingId !== m.match_id && (
+                  {mySeat !== null && m.mode === '2v2' && (
                     <div className="pulse-match-actions">
-                      <button type="button" className="btn-text btn-compact" onClick={() => openReport(m)}>
-                        Report accepted pact
-                      </button>
-                    </div>
-                  )}
-
-                  {reportingId === m.match_id && (
-                    <div className="pulse-report-form">
-                      <label htmlFor={`pulse-accused-${m.match_id}`}>Player who accepted a pact (optional)</label>
-                      <select
-                        id={`pulse-accused-${m.match_id}`}
-                        className="input-antique"
-                        value={accused}
-                        onChange={(e) => setAccused(e.target.value)}
-                      >
-                        <option value="">Select participant…</option>
-                        {others.map((o) => (
-                          <option key={o.seat} value={o.player}>
-                            {o.player}
-                          </option>
-                        ))}
-                      </select>
-                      <label htmlFor={`pulse-note-${m.match_id}`}>
-                        Turn / details (replay code {m.game_code ?? 'n/a'} is attached automatically)
-                      </label>
-                      <input
-                        id={`pulse-note-${m.match_id}`}
-                        type="text"
-                        className="input-antique"
-                        maxLength={1000}
-                        placeholder="e.g. Accepted military pact in Age II, turn 14"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                      />
-                      <div className="pulse-actions">
-                        <button
-                          type="button"
-                          className="btn-antique btn-compact"
-                          disabled={reportBusy}
-                          onClick={() => void submitReport(m.match_id)}
-                        >
-                          Submit report
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-quiet btn-compact"
-                          disabled={reportBusy}
-                          onClick={() => setReportingId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
+                      <PulsePactReport apiUrl={apiUrl} match={m} mySeat={mySeat} />
                     </div>
                   )}
                 </div>

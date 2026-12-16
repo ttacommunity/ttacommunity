@@ -16143,6 +16143,26 @@ components:
           nullable: true
         auto_requeue:
           type: boolean
+        latest_match:
+          description: The member's newest Pulse match, whatever its state; absent when they have played none.
+          allOf:
+            - $ref: "#/components/schemas/PulseMatch"
+        my_seats:
+          type: array
+          maxItems: 100
+          description: The member's seats in their hundred newest matches, newest first.
+          items:
+            $ref: "#/components/schemas/PulseSeat"
+    PulseSeat:
+      type: object
+      additionalProperties: false
+      required: [match_id, seat]
+      properties:
+        match_id:
+          type: integer
+          format: int64
+        seat:
+          type: integer
     PulseQueueRequest:
       type: object
       additionalProperties: false
@@ -16368,6 +16388,11 @@ components:
         state:
           type: string
           enum: [prepared, running, finished, cancelled, failed]
+        age:
+          type: string
+          nullable: true
+          enum: [A, I, II, III, IV]
+          description: The Age CGE last reported the game in; empty before its first report.
         created_at:
           type: string
           format: date-time

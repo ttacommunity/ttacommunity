@@ -1315,6 +1315,33 @@ func (e PulseLeaderboardMode) Valid() bool {
 	}
 }
 
+// Defines values for PulseMatchAge.
+const (
+	PulseMatchAgeA   PulseMatchAge = "A"
+	PulseMatchAgeI   PulseMatchAge = "I"
+	PulseMatchAgeII  PulseMatchAge = "II"
+	PulseMatchAgeIII PulseMatchAge = "III"
+	PulseMatchAgeIV  PulseMatchAge = "IV"
+)
+
+// Valid indicates whether the value is a known member of the PulseMatchAge enum.
+func (e PulseMatchAge) Valid() bool {
+	switch e {
+	case PulseMatchAgeA:
+		return true
+	case PulseMatchAgeI:
+		return true
+	case PulseMatchAgeII:
+		return true
+	case PulseMatchAgeIII:
+		return true
+	case PulseMatchAgeIV:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PulseMatchState.
 const (
 	PulseMatchStateCancelled PulseMatchState = "cancelled"
@@ -5798,13 +5825,19 @@ type MyPulseQueue struct {
 	AutoRequeue   *bool                 `json:"auto_requeue,omitempty"`
 	CgeLogin      string                `json:"cge_login"`
 	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
-	Modes         []PulsePreferenceMode `json:"modes"`
-	Partner       *string               `json:"partner,omitempty"`
-	PartnerMutual bool                  `json:"partner_mutual"`
-	Partners      *[]string             `json:"partners,omitempty"`
-	Queued        bool                  `json:"queued"`
-	ReadyAt       *time.Time            `json:"ready_at,omitempty"`
-	SlotStartsAt  time.Time             `json:"slot_starts_at"`
+
+	// LatestMatch The member's newest Pulse match, whatever its state; absent when they have played none.
+	LatestMatch *PulseMatch           `json:"latest_match,omitempty"`
+	Modes       []PulsePreferenceMode `json:"modes"`
+
+	// MySeats The member's seats in their hundred newest matches, newest first.
+	MySeats       *[]PulseSeat `json:"my_seats,omitempty"`
+	Partner       *string      `json:"partner,omitempty"`
+	PartnerMutual bool         `json:"partner_mutual"`
+	Partners      *[]string    `json:"partners,omitempty"`
+	Queued        bool         `json:"queued"`
+	ReadyAt       *time.Time   `json:"ready_at,omitempty"`
+	SlotStartsAt  time.Time    `json:"slot_starts_at"`
 }
 
 // MyPulseTeam defines model for MyPulseTeam.
@@ -6609,6 +6642,8 @@ type PulseLeaderboardMode string
 
 // PulseMatch defines model for PulseMatch.
 type PulseMatch struct {
+	// Age The Age CGE last reported the game in; empty before its first report.
+	Age                 *PulseMatchAge         `json:"age,omitempty"`
 	CreatedAt           time.Time              `json:"created_at"`
 	FinishedAt          *time.Time             `json:"finished_at,omitempty"`
 	GameCode            *string                `json:"game_code,omitempty"`
@@ -6627,6 +6662,9 @@ type PulseMatch struct {
 	Team2Score          *int                   `json:"team2_score,omitempty"`
 	TeamOutcome         *PulseMatchTeamOutcome `json:"team_outcome,omitempty"`
 }
+
+// PulseMatchAge The Age CGE last reported the game in; empty before its first report.
+type PulseMatchAge string
 
 // PulseMatchState defines model for PulseMatch.State.
 type PulseMatchState string
@@ -6763,6 +6801,12 @@ type PulseSeasonSummary struct {
 
 // PulseSeasonSummarySeating2v2 defines model for PulseSeasonSummary.Seating2v2.
 type PulseSeasonSummarySeating2v2 string
+
+// PulseSeat defines model for PulseSeat.
+type PulseSeat struct {
+	MatchId int64 `json:"match_id"`
+	Seat    int   `json:"seat"`
+}
 
 // PulseSlotPhase defines model for PulseSlotPhase.
 type PulseSlotPhase string
