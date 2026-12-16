@@ -44,6 +44,9 @@ func (s *server) PostAdminPulseSeason(ctx context.Context, req PostAdminPulseSea
 	if req.Body == nil {
 		return PostAdminPulseSeason400JSONResponse{badRequest400("season body is required")}, nil
 	}
+	if longer(maxPulseSlug, req.Body.Slug) || longer(maxPulseName, req.Body.Name) {
+		return PostAdminPulseSeason400JSONResponse{badRequest400(pulseTooLong)}, nil
+	}
 	in := store.PulseSeasonInput{
 		Slug:                 req.Body.Slug,
 		Name:                 req.Body.Name,
@@ -95,6 +98,9 @@ func (s *server) PostAdminPulseSeason(ctx context.Context, req PostAdminPulseSea
 func (s *server) PatchAdminPulseSeason(ctx context.Context, req PatchAdminPulseSeasonRequestObject) (PatchAdminPulseSeasonResponseObject, error) {
 	if req.Body == nil {
 		return PatchAdminPulseSeason400JSONResponse{badRequest400("season patch body is required")}, nil
+	}
+	if req.Body.Name != nil && longer(maxPulseName, *req.Body.Name) {
+		return PatchAdminPulseSeason400JSONResponse{badRequest400(pulseTooLong)}, nil
 	}
 	patch := store.PulseSeasonPatch{
 		Name:                 req.Body.Name,
@@ -179,6 +185,9 @@ func (s *server) PostAdminPulseReportResolve(ctx context.Context, req PostAdminP
 	if req.Body.Note != nil {
 		note = *req.Body.Note
 	}
+	if longer(maxPulseName, forfeitPlayer) || longer(maxPulseNote, note) {
+		return PostAdminPulseReportResolve400JSONResponse{badRequest400(pulseTooLong)}, nil
+	}
 	var forfeitTeam *int
 	if req.Body.ForfeitTeam != nil {
 		v := int(*req.Body.ForfeitTeam)
@@ -233,6 +242,9 @@ func (s *server) GetAdminPulseTeams(ctx context.Context, _ GetAdminPulseTeamsReq
 func (s *server) PostAdminPulseTeamResetName(ctx context.Context, req PostAdminPulseTeamResetNameRequestObject) (PostAdminPulseTeamResetNameResponseObject, error) {
 	if req.Body == nil || req.Body.PlayerA == "" || req.Body.PlayerB == "" {
 		return PostAdminPulseTeamResetName400JSONResponse{badRequest400("player_a and player_b are required")}, nil
+	}
+	if longer(maxPulseName, req.Body.PlayerA, req.Body.PlayerB) {
+		return PostAdminPulseTeamResetName400JSONResponse{badRequest400(pulseTooLong)}, nil
 	}
 	lockRenames := req.Body.LockRenames != nil && *req.Body.LockRenames
 	me, _ := adminFrom(ctx)

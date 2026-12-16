@@ -9,6 +9,8 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -495,6 +497,52 @@ func TestPulsePushRoutesRefuseWhatIsNoSubscription(t *testing.T) {
 			}
 			if tt.want == http.StatusBadRequest && f.pulsePushCalls != 0 {
 				t.Errorf("the store was asked %d times, want a refused request never to reach it", f.pulsePushCalls)
+			}
+		})
+	}
+}
+
+func TestPulseWritesRefuseWhatIsLongerThanTheSpecAllows(t *testing.T) {
+	long := func(n int) string { return strings.Repeat("x", n) }
+	names := func(n int) string {
+		return `["` + strings.Join(slices.Repeat([]string{"Ann Example"}, n), `","`) + `"]`
+	}
+	player := []struct{ name, method, path, body string }{
+		{"queue: a partner's name", http.MethodPut, "/v1/me/pulse/queue", `{"modes":["2v2_fixed"],"partners":["` + long(101) + `"]}`},
+		{"queue: more partners than six", http.MethodPut, "/v1/me/pulse/queue", `{"modes":["2v2_fixed"],"partners":` + names(7) + `}`},
+		{"queue: more modes than there are", http.MethodPut, "/v1/me/pulse/queue", `{"modes":["1v1","3p","4p","2v2_fixed","2v2_random","1v1"]}`},
+		{"preferences: a partner's name", http.MethodPut, "/v1/me/pulse/preferences", `{"modes":["2v2_fixed"],"partners":["` + long(101) + `"]}`},
+		{"preferences: more partners than six", http.MethodPut, "/v1/me/pulse/preferences", `{"modes":["2v2_fixed"],"partners":` + names(7) + `}`},
+		{"a team name", http.MethodPost, "/v1/me/pulse/teams/propose-name", `{"partner":"Ben Example","name":"` + long(33) + `"}`},
+		{"a team name's partner", http.MethodPost, "/v1/me/pulse/teams/propose-name", `{"partner":"` + long(101) + `","name":"Golden Knights"}`},
+		{"an answer's partner", http.MethodPost, "/v1/me/pulse/teams/respond-name", `{"partner":"` + long(101) + `","accept":true}`},
+		{"a pact report's note", http.MethodPost, "/v1/me/pulse/matches/7/pact-report", `{"note":"` + long(1001) + `"}`},
+		{"a pact report's accused", http.MethodPost, "/v1/me/pulse/matches/7/pact-report", `{"accused":"` + long(101) + `"}`},
+		{"a result's game code", http.MethodPost, "/v1/me/pulse/matches/7/result", `{"game_code":"` + long(17) + `","results":[{"seat":1,"result":"finished","score":10}]}`},
+		{"a result with more seats than four", http.MethodPost, "/v1/me/pulse/matches/7/result",
+			`{"results":[` + strings.Join(slices.Repeat([]string{`{"seat":1,"result":"finished","score":10}`}, 5), ",") + `]}`},
+	}
+	for _, tt := range player {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			if rec := playerDo(t, f, tt.method, tt.path, siteOrigin, tt.body, sessionFor(f, "token", store.Account{ID: 7, Provider: "cge"})); rec.Code != http.StatusBadRequest {
+				t.Errorf("%s %s = %d %s, want 400", tt.method, tt.path, rec.Code, rec.Body)
+			}
+		})
+	}
+	admin := []struct{ name, method, path, body string }{
+		{"a season's slug", http.MethodPost, "/v1/admin/pulse/seasons", `{"slug":"` + long(65) + `","name":"Season 1","starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-04-01T00:00:00Z"}`},
+		{"a season's name", http.MethodPost, "/v1/admin/pulse/seasons", `{"slug":"s1","name":"` + long(101) + `","starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-04-01T00:00:00Z"}`},
+		{"a season's new name", http.MethodPatch, "/v1/admin/pulse/seasons/s1", `{"name":"` + long(101) + `"}`},
+		{"a ruling's note", http.MethodPost, "/v1/admin/pulse/reports/7/resolve", `{"decision":"dismissed","note":"` + long(1001) + `"}`},
+		{"a ruling's forfeit player", http.MethodPost, "/v1/admin/pulse/reports/7/resolve", `{"decision":"upheld","forfeit_player":"` + long(101) + `"}`},
+		{"a team reset's player", http.MethodPost, "/v1/admin/pulse/teams/reset-name", `{"player_a":"` + long(101) + `","player_b":"Ben Example"}`},
+	}
+	for _, tt := range admin {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeAdmins{}
+			if rec := adminDo(t, f, tt.method, tt.path, adminOrigin, tt.body); rec.Code != http.StatusBadRequest || len(f.audits) != 0 {
+				t.Errorf("%s %s = %d %s, audits %q; want 400 and nothing done", tt.method, tt.path, rec.Code, rec.Body, f.audits)
 			}
 		})
 	}

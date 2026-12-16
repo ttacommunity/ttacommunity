@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/webpush"
@@ -84,6 +85,9 @@ func (s *server) PutMyPulseQueue(ctx context.Context, req PutMyPulseQueueRequest
 		fallback = toModeStrings(*req.Body.FallbackModes)
 	}
 	partners := extractPartners(req.Body.Partners, req.Body.Partner)
+	if len(modes) > maxPulseModes || len(fallback) > maxPulseModes || len(partners) > maxPulsePartners || longer(maxPulseName, partners...) {
+		return PutMyPulseQueue400JSONResponse{badRequest400(pulseTooLong)}, nil
+	}
 	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
@@ -178,6 +182,24 @@ func toPrefModes(in []string) []PulsePreferenceMode {
 	return out
 }
 
+// The spec's limits on what Pulse's routes take.
+const (
+	maxPulseModes, maxPulsePartners, maxPulseSeats = 5, 6, 4
+	maxPulseName, maxPulseTeamName, maxPulseNote   = 100, 32, 1000
+	maxPulseGameCode, maxPulseSlug                 = 16, 64
+	pulseTooLong                                   = "longer than is allowed"
+)
+
+// longer reports whether any of values has more characters than limit.
+func longer(limit int, values ...string) bool {
+	for _, v := range values {
+		if utf8.RuneCountInString(v) > limit {
+			return true
+		}
+	}
+	return false
+}
+
 func extractPartners(list *[]string, single *string) []string {
 	if list != nil && len(*list) > 0 {
 		return *list
@@ -261,6 +283,9 @@ func (s *server) PostMyPulseTeamProposeName(ctx context.Context, req PostMyPulse
 	if req.Body == nil || req.Body.Partner == "" || req.Body.Name == "" {
 		return PostMyPulseTeamProposeName400JSONResponse{badRequest400("partner and name are required")}, nil
 	}
+	if longer(maxPulseName, req.Body.Partner) || longer(maxPulseTeamName, req.Body.Name) {
+		return PostMyPulseTeamProposeName400JSONResponse{badRequest400(pulseTooLong)}, nil
+	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
 	err := s.signIns.ProposePulseTeamName(ctx, hash, req.Body.Partner, req.Body.Name, now)
@@ -291,6 +316,9 @@ func (s *server) PostMyPulseTeamProposeName(ctx context.Context, req PostMyPulse
 func (s *server) PostMyPulseTeamRespondName(ctx context.Context, req PostMyPulseTeamRespondNameRequestObject) (PostMyPulseTeamRespondNameResponseObject, error) {
 	if req.Body == nil || req.Body.Partner == "" {
 		return PostMyPulseTeamRespondName400JSONResponse{badRequest400("partner is required")}, nil
+	}
+	if longer(maxPulseName, req.Body.Partner) {
+		return PostMyPulseTeamRespondName400JSONResponse{badRequest400(pulseTooLong)}, nil
 	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	now := s.now()
@@ -415,6 +443,9 @@ func (s *server) PutMyPulsePreferences(ctx context.Context, req PutMyPulsePrefer
 		fallback = toModeStrings(*req.Body.FallbackModes)
 	}
 	partners := extractPartners(req.Body.Partners, req.Body.Partner)
+	if len(modes) > maxPulseModes || len(fallback) > maxPulseModes || len(partners) > maxPulsePartners || longer(maxPulseName, partners...) {
+		return PutMyPulsePreferences400JSONResponse{badRequest400(pulseTooLong)}, nil
+	}
 	autoRequeue := req.Body.AutoRequeue != nil && *req.Body.AutoRequeue
 	notifyDiscord := req.Body.NotifyDiscord != nil && *req.Body.NotifyDiscord
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
@@ -529,6 +560,9 @@ func (s *server) PostMyPulsePactReport(ctx context.Context, req PostMyPulsePactR
 			note = *req.Body.Note
 		}
 	}
+	if longer(maxPulseName, accused) || longer(maxPulseNote, note) {
+		return PostMyPulsePactReport400JSONResponse{badRequest400(pulseTooLong)}, nil
+	}
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	reportID, err := s.signIns.ReportPulsePact(ctx, hash, req.MatchId, accused, note, s.now())
 	switch {
@@ -558,6 +592,9 @@ func (s *server) PostMyPulseMatchResult(ctx context.Context, req PostMyPulseMatc
 	gameCode := ""
 	if req.Body.GameCode != nil {
 		gameCode = *req.Body.GameCode
+	}
+	if longer(maxPulseGameCode, gameCode) || len(req.Body.Results) > maxPulseSeats {
+		return PostMyPulseMatchResult400JSONResponse{badRequest400(pulseTooLong)}, nil
 	}
 	results := make([]store.ManualSeatResult, len(req.Body.Results))
 	for i, r := range req.Body.Results {
