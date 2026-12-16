@@ -1,4 +1,5 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import { SpoilerButton } from './Spoilers';
 import { formatTime, viewerZone } from '@ttac/shared/time';
 import { statusClass } from '@ttac/shared/status';
 import Message from './Message';
@@ -93,16 +94,9 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, myCGELogin, shar
       id="pulse-matches"
       icon="🎮"
       title="Recent Matches"
-      subtitle={`Live and completed TTA Pulse games, times in ${zone}. Toggle spoiler-free mode to hide scores while browsing replay codes.`}
+      subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
       aside={
-        <button
-          type="button"
-          className="btn-quiet btn-compact"
-          aria-pressed={spoilerFree}
-          onClick={toggleSpoiler}
-        >
-          {spoilerFree ? 'Spoiler-free: On' : 'Spoiler-free: Off'}
-        </button>
+        <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
       }
     >
       <div className="pulse-matches-bar">
