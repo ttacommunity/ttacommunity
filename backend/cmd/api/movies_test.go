@@ -227,3 +227,12 @@ func TestStartMovieJobWithoutACronJobIsNotSetUp(t *testing.T) {
 		t.Errorf("MovieJobGoing error = %v, want %v", err, enginejob.ErrNotSetUp)
 	}
 }
+
+func TestStartSyncWithoutACronJobIsNotSetUp(t *testing.T) {
+	if _, err := (adminDeps{}).StartSync(context.Background()); !errors.Is(err, enginejob.ErrNotSetUp) {
+		t.Errorf("StartSync error = %v, want %v", err, enginejob.ErrNotSetUp)
+	}
+	if _, err := (adminDeps{}).SyncGoing(context.Background()); !errors.Is(err, enginejob.ErrNotSetUp) {
+		t.Errorf("SyncGoing error = %v, want %v", err, enginejob.ErrNotSetUp)
+	}
+}

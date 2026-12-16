@@ -18,7 +18,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [api-dev, engine-dev, movies-dev, feeds-dev]
+                values: [api-dev, engine-dev, movies-dev, feeds-dev, sync-dev]
       ports:
         - protocol: TCP
           port: 5432
@@ -33,7 +33,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [api-dev, engine-dev, movies-dev, feeds-dev]
+        values: [api-dev, engine-dev, movies-dev, feeds-dev, sync-dev]
   policyTypes: [Egress]
   egress:
     - to:

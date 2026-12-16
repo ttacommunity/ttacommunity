@@ -11,3 +11,7 @@ builds:
     main: ./cmd/load
     env: [CGO_ENABLED=0]
     flags: [-trimpath]
+  - id: sync
+    main: ./cmd/sync
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]

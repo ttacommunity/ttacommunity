@@ -18,7 +18,7 @@ registry='ghcr.io/ttacommunity/ttacommunity'
 # sources lists the paths image $1 is built from, one a line. Go never builds a _test.go file into a binary.
 sources() {
   case $1 in
-    api | load) printf '%s\n' backend ':(exclude,glob)backend/**/*_test.go' ;;
+    api | load | sync) printf '%s\n' backend ':(exclude,glob)backend/**/*_test.go' ;;
     engine) printf '%s\n' engine scripts/engine-image.sh ;;
     *) return 1 ;;
   esac
@@ -27,7 +27,7 @@ sources() {
 # tools lists the mise.toml tools image $1's build installs (.github/workflows/images.yml).
 tools() {
   case $1 in
-    api | load) echo "go ko crane" ;;
+    api | load | sync) echo "go ko crane" ;;
     engine) echo "uv crane" ;;
   esac
 }

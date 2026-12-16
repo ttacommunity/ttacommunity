@@ -52,6 +52,10 @@ type fakeAdmins struct {
 	// moviesErr is what starting the Movies job answers; moviesGoing what MovieJobGoing does.
 	moviesErr   error
 	moviesGoing bool
+	// syncErr is what starting a sync answers; syncGoing what SyncGoing does.
+	syncErr   error
+	syncGoing bool
+	sync      store.CGESyncState
 	// engine is what EngineGoing answers: "" for a run going, "ended" for none, "unset" for not set up,
 	// "unreachable" for an error.
 	engine string

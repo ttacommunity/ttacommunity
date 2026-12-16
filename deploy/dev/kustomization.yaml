@@ -18,8 +18,14 @@ patches:
       kind: Role
       name: api-starts-engine
     patch: |-
-      - {op: test, path: /rules/0/resourceNames, value: [engine, movies]}
-      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev]}
+      - {op: test, path: /rules/0/resourceNames, value: [engine, movies, sync]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev, sync-dev]}
+  - target:
+      kind: Role
+      name: sync-starts-engine
+    patch: |-
+      - {op: test, path: /rules/0/resourceNames, value: [engine]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev]}
   - target:
       kind: NetworkPolicy
       name: api-from-tunnel
@@ -35,13 +41,13 @@ patches:
       - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel-dev]}
       - {op: test, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api}
       - {op: replace, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api-dev}
-  # Dev has no configuration backup: only its api.
+  # Dev has no configuration backup: only its api and sync.
   - target:
       kind: NetworkPolicy
       name: to-kube-api
     patch: |-
-      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [api, backup-config]}
-      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [api-dev]}
+      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [api, backup-config, sync]}
+      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [api-dev, sync-dev]}
 
 # The dev site's images: the same as production's on main; a trial on branch dev pins its own here.
 images:

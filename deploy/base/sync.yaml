@@ -1,0 +1,121 @@
+# The sync with CGE's API: fetches every tournament shared with us, loads what changed, anonymises deleted
+# accounts, rates and publishes when a game changed, and deletes old runs. Its own account may start the engine's
+# runs, nothing else. It runs every night; admin can start it too ("Sync with CGE now"), or by hand:
+#   kubectl -n ttacommunity create job --from=cronjob/sync sync-manual-1
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sync
+  namespace: ttacommunity
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sync-starts-engine
+  namespace: ttacommunity
+rules:
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    resourceNames: [engine]
+    verbs: [get]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [list, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sync-starts-engine
+  namespace: ttacommunity
+subjects:
+  - kind: ServiceAccount
+    name: sync
+    namespace: ttacommunity
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sync-starts-engine
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sync
+  namespace: ttacommunity
+spec:
+  # After midnight UTC, when a month closes: the run on the 1st makes the new monthly list.
+  schedule: "0 1 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Two: a new pod's first database connection is refused (below), and its restart must not end the Job.
+      backoffLimit: 2
+      # A first load reads CGE for a quarter of an hour, and each ranking's run takes the engine's time.
+      activeDeadlineSeconds: 14400
+      template:
+        metadata:
+          labels:
+            app: sync
+        spec:
+          # A new pod's first connection can be refused before the NetworkPolicy admits it; a restart keeps the pod.
+          restartPolicy: OnFailure
+          serviceAccountName: sync
+          automountServiceAccountToken: true
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: workload-size
+                        operator: In
+                        values: [large, medium, small]
+          tolerations:
+            - key: workload-class
+              operator: Equal
+              value: amd64-opt-in
+              effect: NoSchedule
+          imagePullSecrets:
+            - name: ghcr
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sync
+              image: ghcr.io/ttacommunity/ttacommunity/sync
+              args: [-all, -apply]
+              env:
+                - name: RATINGS_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-engine
+                      key: database-url
+                - name: CGE_CLIENT_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: cge-signin
+                      key: client-id
+                - name: CGE_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: cge-signin
+                      key: client-secret
+                - name: ENGINE_CRONJOB
+                  value: engine
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]

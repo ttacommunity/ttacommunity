@@ -14,6 +14,7 @@ import NewGroupForm from './NewGroupForm';
 import TournamentTable from './TournamentTable';
 import AdminList from './AdminList';
 import RunsPanel from './RunsPanel';
+import SyncCard from './SyncCard';
 import DataCard from './DataCard';
 import StandingsCheckPanel from './StandingsCheckPanel';
 import GameChangesPanel from './GameChangesPanel';
@@ -112,7 +113,12 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
     case 'games':
       return <GameChangesPanel />;
     case 'runs':
-      return <RunsPanel />;
+      return (
+        <>
+          <SyncCard />
+          <RunsPanel />
+        </>
+      );
     case 'standings':
       return <StandingsCheckPanel />;
     case 'titles':
