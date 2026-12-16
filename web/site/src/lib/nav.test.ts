@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breadcrumb, devSignOutHref, placeOf, sections } from './nav';
+import { breadcrumb, countText, devSignOutHref, placeOf, sections } from './nav';
 
 describe('sections', () => {
   it('lists Home, then the sections with pages', () => {
@@ -8,6 +8,15 @@ describe('sections', () => {
   it('gives every page a description', () => {
     const pages = sections.flatMap((s) => s.pages);
     expect(pages.filter((p) => p.description === '')).toEqual([]);
+  });
+  it.each([
+    ['Movies', 'movies'],
+    ['Bread & Circuses', 'news'],
+  ])('counts what is new on %s', (label, count) => {
+    expect(sections.find((s) => s.label === label)?.count).toBe(count);
+  });
+  it('counts unseen news on the news page too', () => {
+    expect(sections.flatMap((s) => s.pages).find((p) => p.href === '/news/')?.count).toBe('news');
   });
   it('lists each page once', () => {
     const hrefs = sections.flatMap((s) => s.pages.map((p) => p.href));
@@ -34,6 +43,7 @@ describe('placeOf', () => {
     ['blitz', '/blitz/', 'Tournaments', 'Blitz'],
     ['movies', '/movies/', 'Movies', undefined],
     ['Nostradamus', '/nostradamus/', 'Bread & Circuses', 'Nostradamus'],
+    ['the news', '/news/', 'Bread & Circuses', 'News'],
     ['challenges', '/challenges/', 'Bread & Circuses', 'Challenges'],
     ['a challenge', '/challenges/1ai/', 'Bread & Circuses', 'Challenges'],
     ["a challenge tab's page", '/challenges/weekly/', 'Bread & Circuses', 'Challenges'],
@@ -84,5 +94,16 @@ describe('devSignOutHref', () => {
     ['before the browser knows the host', '', null],
   ] as const)('on %s', (_name, host, want) => {
     expect(devSignOutHref(host)).toBe(want);
+  });
+});
+
+describe('countText', () => {
+  it.each([
+    [0, ''],
+    [1, '1'],
+    [99, '99'],
+    [100, '99+'],
+  ])('writes %i as %j', (n, want) => {
+    expect(countText(n)).toBe(want);
   });
 });

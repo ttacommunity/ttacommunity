@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as req from './admin-requests';
 
 const BADGE = { id: 7, label: 'TD', description: 'Runs it', players: ['ann', 'bob'] };
+const NEWS = { title: 'Ratings out', body: '', link: null, audience: 'site' as const, published_at: '2026-12-01T09:00:00.000Z', banner_until: null };
 const ENDPOINT = { name: 'Admins', url: 'https://discord.com/api/webhooks/100000000000000001/token', events: ['link_request' as const], prefix: '[dev]' };
 
 describe('admin requests', () => {
@@ -97,6 +98,10 @@ describe('admin requests', () => {
     ['publishing a run', req.publishRun(12), '/api/runs/12/publish', 'POST', undefined],
     ['protecting a run', req.protectRun(12, true), '/api/runs/12', 'PATCH', { protected: true }],
     ['deleting a run', req.deleteRun(12), '/api/runs/12', 'DELETE', undefined],
+    // News
+    ['a news item posted', req.addNews(NEWS), '/api/news', 'POST', NEWS],
+    ['a news item changed', req.setNews(3, NEWS), '/api/news/3', 'PUT', NEWS],
+    ['a news item removed', req.removeNews(3), '/api/news/3', 'DELETE', undefined],
     // Notifications
     ['a new notification endpoint', req.addEndpoint(ENDPOINT), '/api/notification-endpoints', 'POST', { ...ENDPOINT, format: 'discord' }],
     ['a notification endpoint', req.setEndpoint(3, ENDPOINT), '/api/notification-endpoints/3', 'PUT', { ...ENDPOINT, format: 'discord' }],

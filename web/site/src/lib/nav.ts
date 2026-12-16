@@ -1,10 +1,17 @@
 /** The site's sections and their pages, the one list the header, its phone menu and the breadcrumb are built from. */
 
+/** NavCount is what a signed-in player has not seen yet, counted beside a section or page: new videos, or news. */
+export type NavCount = 'movies' | 'news';
+
+/** countLabels name each count for a screen reader. */
+export const countLabels: Record<NavCount, string> = { movies: 'New videos', news: 'Unread news' };
+
 export interface NavPage {
   label: string;
   href: string;
   /** One line under the label in the section's menu. */
   description: string;
+  count?: NavCount;
 }
 
 /** A section opens a menu of its pages; one without pages, Home, is a plain link. */
@@ -12,6 +19,7 @@ export interface NavSection {
   label: string;
   href?: string;
   pages: NavPage[];
+  count?: NavCount;
 }
 
 /** sections is every section in the header's order. A page is added when it exists. */
@@ -39,12 +47,14 @@ export const sections: readonly NavSection[] = [
   },
   {
     label: 'Bread & Circuses',
+    count: 'news',
     pages: [
+      { label: 'News', href: '/news/', description: 'Announcements from the maintainers, newest first', count: 'news' },
       { label: 'Nostradamus', href: '/nostradamus/', description: 'Predict the World Championship, round by round' },
       { label: 'Challenges', href: '/challenges/', description: 'Highscores, players, the weekly winners, and submitting yours' },
     ],
   },
-  { label: 'Movies', href: '/movies/', pages: [] },
+  { label: 'Movies', href: '/movies/', pages: [], count: 'movies' },
 ];
 
 /** Place is where a path sits: its section, and the menu page it is or is below (none for Home). */
@@ -89,4 +99,10 @@ export function breadcrumb(path: string): Crumb[] {
 /** devSignOutHref returns where Cloudflare Access signs a tester out of the dev site, or null on any other host, where no Access stands in front. */
 export function devSignOutHref(hostname: string): string | null {
   return hostname.startsWith('dev.') ? '/cdn-cgi/access/logout' : null;
+}
+
+/** countText writes a count for its badge: nothing for none, 99+ past 99. */
+export function countText(n: number): string {
+  if (n <= 0) return '';
+  return n > 99 ? '99+' : String(n);
 }

@@ -21,6 +21,7 @@ import DataTabs from './DataTabs';
 import TitlesPanel from './TitlesPanel';
 import BadgesPanel from './BadgesPanel';
 import NotificationsPanel from './NotificationsPanel';
+import NewsPanel from './NewsPanel';
 import DiscordBotPanel from './DiscordBotPanel';
 import CommunityPanel from './CommunityPanel';
 import BlitzPanel from './BlitzPanel';
@@ -131,6 +132,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <MoviesPanel />;
     case 'images':
       return <ImagesPanel />;
+    case 'news':
+      return <NewsPanel />;
 
   }
 }

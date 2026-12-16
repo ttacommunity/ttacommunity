@@ -2,7 +2,11 @@
 /** The page shell every site page uses: the header, a breadcrumb below a section on phones, and upstream's footer around the page's content. */
 import '@ttac/shared/styles/theme.css';
 import { breadcrumb } from '../lib/nav';
+import { PUBLIC_API_URL } from 'astro:env/client';
 import SiteHeader from '../components/SiteHeader.astro';
+import NewsBanner from '../components/NewsBanner';
+// The banner's CSS goes with the layout's stylesheet: imported by the island alone, it is inlined, which the CSP blocks.
+import '../components/NewsBanner.css';
 
 interface Props {
   title: string;
@@ -26,6 +30,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
   </head>
   <body>
     <SiteHeader />
+    <NewsBanner client:only="react" apiUrl={PUBLIC_API_URL} />
 
     <main class:list={[{ 'main-narrow': width === 'narrow' }]}>
       {crumbs.length > 0 && (

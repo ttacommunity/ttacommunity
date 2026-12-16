@@ -1,7 +1,8 @@
 /** The nav's account link: Sign in, or who is signed in, leading to the account page with the way back to this one, and for admins and organisers a link to admin. It asks the api only in a browser that has signed in. */
 import { useEffect, useState } from 'react';
-import { accountHref, navLabel, rememberSignedIn, seemsSignedIn, sharedMe, showsAdminLink, withoutSignInParam } from '../lib/account';
+import { accountHref, fetchMe, navLabel, rememberSignedIn, seemsSignedIn, sharedMe, showsAdminLink, withoutSignInParam } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
+import { countText, type NavCount } from '../lib/nav';
 
 /** NavAccount marks a sign-in that just finished, then names whoever is signed in. */
 export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: string; adminUrl: string; current: boolean }) {
@@ -15,29 +16,38 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
     // A first sign-in's mark is the account page's to read and clear.
     if (signin === 'ok') window.history.replaceState(null, '', withoutSignInParam(window.location.pathname, window.location.search));
     setHref(accountHref(window.location.pathname, window.location.search));
-    const updateMoviesBadge = (count: number) => {
-      for (const el of document.querySelectorAll<HTMLElement>('[data-movies-badge]')) {
-        if (count > 0) {
-          el.textContent = count > 99 ? '99+' : String(count);
-          el.hidden = false;
-        } else {
-          el.textContent = '';
-          el.hidden = true;
-        }
+    const showCount = (kind: NavCount, n: number) => {
+      for (const el of document.querySelectorAll<HTMLElement>(`[data-count="${kind}"]`)) {
+        el.textContent = countText(n);
+        el.hidden = n <= 0;
       }
     };
-    const onMoviesSeen = () => updateMoviesBadge(0);
+    const onMoviesSeen = () => showCount('movies', 0);
+    const onNewsSeen = () => showCount('news', 0);
+    // News dismissed or a banner closed: what is missed is counted again.
+    const onNewsChanged = () =>
+      fetchMe(apiUrl)
+        .then((me) => showCount('news', me?.unseen_news ?? 0))
+        .catch(() => undefined);
     window.addEventListener('ttac:movies-seen', onMoviesSeen);
-    if (!seemsSignedIn(store)) return () => window.removeEventListener('ttac:movies-seen', onMoviesSeen);
+    window.addEventListener('ttac:news-seen', onNewsSeen);
+    window.addEventListener('ttac:news-changed', onNewsChanged);
+    const stop = () => {
+      window.removeEventListener('ttac:movies-seen', onMoviesSeen);
+      window.removeEventListener('ttac:news-seen', onNewsSeen);
+      window.removeEventListener('ttac:news-changed', onNewsChanged);
+    };
+    if (!seemsSignedIn(store)) return stop;
     sharedMe(apiUrl)
       .then((me) => {
         if (me === null) rememberSignedIn(store, false);
         setLabel(navLabel(me));
         setAdmin(showsAdminLink(me));
-        updateMoviesBadge(me?.unseen_movies ?? 0);
+        showCount('movies', me?.unseen_movies ?? 0);
+        showCount('news', me?.unseen_news ?? 0);
       })
       .catch(() => undefined);
-    return () => window.removeEventListener('ttac:movies-seen', onMoviesSeen);
+    return stop;
   }, [apiUrl]);
   return (
     <>
