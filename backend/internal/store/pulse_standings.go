@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -198,6 +199,9 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		}
 	}
 	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, sealCalibration)
+	if !standings.Settled && ratingModel != "elo" {
+		slog.Warn("pulse: the standings' calibration did not settle", "season", foundSlug, "mode", mode, "matches", len(matches))
+	}
 	standings.Individual = slices.DeleteFunc(standings.Individual, func(row pulse.StandingRow) bool { return row.Name == DeletedPlayer })
 	standings.Pairs = slices.DeleteFunc(standings.Pairs, func(row pulse.PairStandingRow) bool {
 		return row.PlayerA == DeletedPlayer || row.PlayerB == DeletedPlayer
