@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canJoinPulse,
   connectCGEHref,
   defaultStandingsScope,
   formatCountdown,
@@ -25,6 +24,7 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  seasonTerms,
   slotIsOver,
   discordChoice,
   type PulseDiscordStatus,
@@ -50,17 +50,6 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
     ({ preferred: pref, fallback: fb } = setModeTier(pref, fb, '3p', 'fallback'));
     expect(pref).toEqual(['1v1']);
     expect(fb).toEqual(['4p', '3p']);
-  });
-
-  it.each([
-    { pref: [] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
-    { pref: ['1v1'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: true },
-    { pref: [] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: '', want: true },
-    { pref: ['2v2_fixed'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
-    { pref: [] as PulsePreferenceMode[], fb: ['2v2_fixed'] as PulsePreferenceMode[], partner: '  ', want: false },
-    { pref: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
-  ])('canJoinPulse($pref, $fb, $partner) = $want', ({ pref, fb, partner, want }) => {
-    expect(canJoinPulse(pref, fb, partner)).toBe(want);
   });
 
   it('explains why saving or joining is blocked', () => {
@@ -346,5 +335,15 @@ describe('slotIsOver', () => {
   });
   it('a slot whose start cannot be read is not over, so nothing is asked for again and again', () => {
     expect(slotIsOver({ starts_at: 'soon' } as PulseSlotSummary, Date.parse('2031-01-01T12:45:00Z'))).toBe(false);
+  });
+});
+
+describe('seasonTerms', () => {
+  it.each([
+    { name: 'the usual season', season: { speed: 'superBlitz', card_set: 'mix', rules: 'digital' }, want: 'Superblitz · Random Mix · Digital rules' },
+    { name: 'a slower season with the board game rules', season: { speed: 'liveStandard', card_set: 'original', rules: 'boardgame' }, want: 'Live Standard · Original · Boardgame rules' },
+    { name: 'a value with no name yet, shown as it is', season: { speed: 'asyncLong', card_set: 'expansion', rules: 'digital' }, want: 'asyncLong · Expansion · Digital rules' },
+  ])('$name', ({ season, want }) => {
+    expect(seasonTerms(season)).toBe(want);
   });
 });

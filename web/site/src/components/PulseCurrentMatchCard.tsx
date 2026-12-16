@@ -26,7 +26,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, mySeat, seasonRul
     <Panel
       id="pulse-current-game"
       icon="⚔️"
-      title={`Your Current Game · ${match.mode.toUpperCase()}`}
+      title={`Your Current Game · ${match.mode}`}
       subtitle={`${match.game_name}${seasonRulesLabel ? ` · ${seasonRulesLabel}` : ''}`}
       aside={
         <div className="pulse-board-aside">

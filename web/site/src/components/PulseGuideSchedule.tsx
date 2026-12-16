@@ -1,29 +1,10 @@
 /** Renders one concise schedule sentence on /pulse/info/ reflecting the currently active season's settings. */
 import { useEffect, useState } from 'react';
-import { fetchPulseState, type PulseState } from '../lib/pulse';
+import { cardSetName, fetchPulseState, rulesName, speedName, type PulseState } from '../lib/pulse';
 
 interface Props {
   apiUrl: string;
 }
-
-const SPEED_LABELS: Record<string, string> = {
-  superBlitz: 'Superblitz',
-  liveBlitz: 'Live Blitz',
-  liveStandard: 'Live Standard',
-  liveRelaxed: 'Live Relaxed',
-};
-
-const CARD_SET_LABELS: Record<string, string> = {
-  mix: 'Random Mix',
-  expansion: 'Expansion',
-  rebalanced: 'Rebalanced',
-  original: 'Original',
-};
-
-const RULES_LABELS: Record<string, string> = {
-  digital: 'Digital rules',
-  boardgame: 'Boardgame rules',
-};
 
 export default function PulseGuideSchedule({ apiUrl }: Props) {
   const [state, setState] = useState<PulseState | null>(null);
@@ -51,9 +32,9 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
     );
   }
 
-  const speed = SPEED_LABELS[season.speed] ?? season.speed;
-  const cardSet = CARD_SET_LABELS[season.card_set] ?? season.card_set;
-  const rules = RULES_LABELS[season.rules] ?? season.rules;
+  const speed = speedName(season.speed);
+  const cardSet = cardSetName(season.card_set);
+  const rules = rulesName(season.rules);
   const intervalText =
     season.slot_interval_minutes === 60
       ? 'every hour'

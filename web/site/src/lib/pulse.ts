@@ -119,14 +119,6 @@ export function pulseJoinBlockReason(
   return null;
 }
 
-/** canJoinPulse reports whether at least one mode is selected and fixed 2v2 has at least one partner. */
-export function canJoinPulse(
-  preferred: readonly PulsePreferenceMode[],
-  fallback: readonly PulsePreferenceMode[],
-  partners: string | readonly string[],
-): boolean {
-  return pulseJoinBlockReason(preferred, fallback, partners) === null;
-}
 
 /** formatCountdown turns a millisecond duration into MM:SS, clamped at 00:00. */
 export function formatCountdown(ms: number): string {
@@ -184,6 +176,25 @@ export function shouldPopUpReadyCheck(c: {
   shown: string | null;
 }): boolean {
   return c.potential && c.wanted && c.tabOn && c.phase === 'ready_check' && c.queued && !c.ready && c.slot !== null && c.slot !== c.shown;
+}
+
+const SPEED_NAMES: Record<string, string> = {
+  superBlitz: 'Superblitz',
+  liveBlitz: 'Live Blitz',
+  liveStandard: 'Live Standard',
+  liveRelaxed: 'Live Relaxed',
+};
+const CARD_SET_NAMES: Record<string, string> = { mix: 'Random Mix', expansion: 'Expansion', rebalanced: 'Rebalanced', original: 'Original' };
+const RULES_NAMES: Record<string, string> = { digital: 'Digital rules', boardgame: 'Boardgame rules' };
+
+/** speedName, cardSetName and rulesName name a season's game speed, card set and rules; a value with no name is shown as it is. */
+export const speedName = (v: string): string => SPEED_NAMES[v] ?? v;
+export const cardSetName = (v: string): string => CARD_SET_NAMES[v] ?? v;
+export const rulesName = (v: string): string => RULES_NAMES[v] ?? v;
+
+/** seasonTerms writes a season's speed, card set and rules as one line, such as "Superblitz · Random Mix · Digital rules". */
+export function seasonTerms(season: { speed: string; card_set: string; rules: string }): string {
+  return [speedName(season.speed), cardSetName(season.card_set), rulesName(season.rules)].join(' · ');
 }
 
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */
