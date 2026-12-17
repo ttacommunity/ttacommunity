@@ -306,11 +306,17 @@ before changing a file there.
   pull request, that one's branch (a stack, merged bottom first). **Read a
   pull request's base before merging it** (`gh pr view <n> --json
   baseRefName`): GitHub's required checks guard only merges into `main`
-- **`dev` is for trying work on the dev site** before it reaches `main`. A
-  maintainer rebuilds it from `main` and the branches under test; nothing
-  is committed on `dev` itself. A fix found while testing is a commit on
-  the branch it fixes (in a stack, the top branch), and `dev` is rebuilt
-  from that branch
+- **`dev` is a playground** for trying work on the dev site before it
+  reaches `main`. Every change starts on a branch: commit there, push it,
+  then merge the branch into `dev` (it need not fast-forward). Never commit
+  on `dev` itself, so each branch stays clean to merge into `main`. A fix
+  found while testing is a commit on the branch it fixes (in a stack, the
+  top branch), merged into `dev` again
+- **New work may reset `dev`**, once all of its work is safe on a pushed
+  branch. This lists any commit on `dev` that no other branch has; it must
+  print nothing:
+  `git fetch origin; git log --oneline --no-merges origin/dev --not --exclude=origin/dev --exclude=origin/HEAD --remotes=origin`.
+  Then `git push --force-with-lease origin <branch>:dev`
 - **Work on an issue starts from it**: `gh issue develop <n> --base main
   --checkout` (or "Create a branch" on the issue) makes a branch linked to
   it. End the PR's **What it does** with `Closes #<n>`, so merging to `main`
