@@ -16426,7 +16426,7 @@ components:
           enum: [random, abab, abba]
         rating_model:
           type: string
-          enum: [glicko2, elo, openskill]
+          enum: [glicko2]
         slot_interval_minutes:
           type: integer
           minimum: 5
@@ -16457,7 +16457,7 @@ components:
           enum: [random, abab, abba]
         rating_model:
           type: string
-          enum: [glicko2, elo, openskill]
+          enum: [glicko2]
         slot_interval_minutes:
           type: integer
           minimum: 5
@@ -16491,7 +16491,7 @@ components:
           enum: [random, abab, abba]
         rating_model:
           type: string
-          enum: [glicko2, elo, openskill]
+          enum: [glicko2]
         slot_interval_minutes:
           type: integer
           minimum: 5

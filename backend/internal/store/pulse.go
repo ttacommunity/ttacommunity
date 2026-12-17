@@ -323,7 +323,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 // launchSlot pairs a slot's ready members and writes what LaunchDuePulseSlots describes; a is in its transaction.
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.member_id, m.tta_name, q.modes, q.fallback_modes,
+		SELECT q.member_id, pulse_player_of(q.member_id), m.tta_name, q.modes, q.fallback_modes,
 		       ARRAY(SELECT o.member_id FROM unnest(q.partner_player_ids) WITH ORDINALITY u(player, n)
 		             JOIN pulse_queue_entries o ON o.slot_id = q.slot_id AND o.ready_at IS NOT NULL AND pulse_player_of(o.member_id) = u.player
 		             ORDER BY u.n),
@@ -340,20 +340,28 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 	if err != nil {
 		return 0, fmt.Errorf("reading the ready entries: %w", err)
 	}
+	var playerIDs []int64
 	entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pulse.Entry, error) {
 		var e pulse.Entry
+		var pid int64
 		var modes, fallback []string
-		err := r.Scan(&e.MemberID, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating)
+		err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating)
 		for _, m := range modes {
 			e.Modes = append(e.Modes, pulse.PreferenceMode(m))
 		}
 		for _, m := range fallback {
 			e.FallbackModes = append(e.FallbackModes, pulse.PreferenceMode(m))
 		}
+		playerIDs = append(playerIDs, pid)
 		return e, err
 	})
 	if err != nil {
 		return 0, fmt.Errorf("reading the ready entries: %w", err)
+	}
+	if len(entries) >= 2 {
+		if err := a.applyPulsePairingRatings(ctx, sl.seasonID, entries, playerIDs, now); err != nil {
+			return 0, fmt.Errorf("loading Pulse pairing ratings: %w", err)
+		}
 	}
 
 	res := pulse.Match(entries, pulse.Config{Seating2v2: pulse.SeatingPolicy(sl.seating2v2)}, rng)
@@ -807,6 +815,144 @@ func (a *AdminStore) ResetAdminPulseTeamName(ctx context.Context, playerA, playe
 	}
 	if err != nil {
 		return AdminPulseTeam{}, fmt.Errorf("reset pulse team name: %w", err)
+	}
+	return out, nil
+}
+
+// applyPulsePairingRatings replaces each ready entry's fallback community rating with their
+// calibrated Pulse season rating (Overall for FFA modes; 2v2 Individual -> Overall for 2v2-only entries).
+func (a *AdminStore) applyPulsePairingRatings(ctx context.Context, seasonID int64, entries []pulse.Entry, playerIDs []int64, now time.Time) error {
+	var startsAt, endsAt time.Time
+	if err := a.pool.QueryRow(ctx, `SELECT starts_at, ends_at FROM pulse_seasons WHERE season_id = $1`, seasonID).Scan(&startsAt, &endsAt); err != nil {
+		return err
+	}
+	var sealAt time.Time
+	if !endsAt.IsZero() {
+		sealAt = endsAt
+		if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
+			sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
+		}
+	}
+	calOverall, err := a.calibratedSeasonRatings(ctx, seasonID, pulse.MatchOverall, now, sealAt)
+	if err != nil {
+		return err
+	}
+	need2v2 := false
+	for _, e := range entries {
+		if is2v2OnlyEntry(e) {
+			need2v2 = true
+			break
+		}
+	}
+	var cal2v2 map[int64]float64
+	if need2v2 {
+		cal2v2, err = a.calibratedSeasonRatings(ctx, seasonID, pulse.Match2v2, now, sealAt)
+		if err != nil {
+			return err
+		}
+	}
+	for i := range entries {
+		pid := playerIDs[i]
+		if is2v2OnlyEntry(entries[i]) {
+			if r, ok := cal2v2[pid]; ok {
+				entries[i].Rating = r
+				continue
+			}
+		}
+		if r, ok := calOverall[pid]; ok {
+			entries[i].Rating = r
+		}
+	}
+	return nil
+}
+
+func is2v2OnlyEntry(e pulse.Entry) bool {
+	if len(e.Modes)+len(e.FallbackModes) == 0 {
+		return false
+	}
+	for _, list := range [][]pulse.PreferenceMode{e.Modes, e.FallbackModes} {
+		for _, m := range list {
+			if m != pulse.Mode2v2Fixed && m != pulse.Mode2v2Random {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (a *AdminStore) calibratedSeasonRatings(ctx context.Context, seasonID int64, mode pulse.MatchMode, asOf, sealAt time.Time) (map[int64]float64, error) {
+	var (
+		mrows pgx.Rows
+		err   error
+	)
+	if mode == pulse.MatchOverall {
+		mrows, err = a.pool.Query(ctx, `
+			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
+			FROM pulse_matches
+			WHERE season_id = $1 AND mode IN ('1v1', '3p', '4p') AND state = 'finished'
+			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`, seasonID)
+	} else {
+		mrows, err = a.pool.Query(ctx, `
+			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
+			FROM pulse_matches
+			WHERE season_id = $1 AND mode = $2 AND state = 'finished'
+			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`, seasonID, string(mode))
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer mrows.Close()
+
+	var matches []pulse.FinishedMatch
+	matchIdx := make(map[int64]int)
+	var matchIDs []int64
+	for mrows.Next() {
+		var m pulse.FinishedMatch
+		var modeStr string
+		if err := mrows.Scan(&m.MatchID, &modeStr, &m.FinishedAt, &m.RulingForfeitTeam, &m.RulingForfeitPlayerID); err != nil {
+			return nil, err
+		}
+		m.Mode = pulse.MatchMode(modeStr)
+		matchIdx[m.MatchID] = len(matches)
+		matchIDs = append(matchIDs, m.MatchID)
+		matches = append(matches, m)
+	}
+	if err := mrows.Err(); err != nil {
+		return nil, err
+	}
+	if len(matches) == 0 {
+		return nil, nil
+	}
+
+	prows, err := a.pool.Query(ctx, `
+		SELECT mp.match_id, mp.player_id, p.name, coalesce(mp.team, 0), mp.is_fixed_pair,
+		       coalesce(mp.result, ''), mp.standing, mp.score
+		FROM pulse_match_players mp
+		JOIN players p USING (player_id)
+		WHERE mp.match_id = ANY($1)
+		ORDER BY mp.match_id, mp.seat`, matchIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer prows.Close()
+	for prows.Next() {
+		var matchID int64
+		var fp pulse.FinishedPlayer
+		if err := prows.Scan(&matchID, &fp.PlayerID, &fp.Name, &fp.Team, &fp.IsFixedPair, &fp.Result, &fp.Standing, &fp.Score); err != nil {
+			return nil, err
+		}
+		matches[matchIdx[matchID]].Players = append(matches[matchIdx[matchID]].Players, fp)
+	}
+	if err := prows.Err(); err != nil {
+		return nil, err
+	}
+
+	standings := pulse.NewRatingEngine("glicko2").RateModeAtSeal(mode, matches, asOf, sealAt)
+	out := make(map[int64]float64, len(standings.Individual))
+	for _, row := range standings.Individual {
+		if !row.Provisional {
+			out[row.PlayerID] = row.Rating
+		}
 	}
 	return out, nil
 }

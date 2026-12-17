@@ -246,19 +246,13 @@ func (e AdminPulseSeasonCreateCardSet) Valid() bool {
 
 // Defines values for AdminPulseSeasonCreateRatingModel.
 const (
-	AdminPulseSeasonCreateRatingModelElo       AdminPulseSeasonCreateRatingModel = "elo"
-	AdminPulseSeasonCreateRatingModelGlicko2   AdminPulseSeasonCreateRatingModel = "glicko2"
-	AdminPulseSeasonCreateRatingModelOpenskill AdminPulseSeasonCreateRatingModel = "openskill"
+	AdminPulseSeasonCreateRatingModelGlicko2 AdminPulseSeasonCreateRatingModel = "glicko2"
 )
 
 // Valid indicates whether the value is a known member of the AdminPulseSeasonCreateRatingModel enum.
 func (e AdminPulseSeasonCreateRatingModel) Valid() bool {
 	switch e {
-	case AdminPulseSeasonCreateRatingModelElo:
-		return true
 	case AdminPulseSeasonCreateRatingModelGlicko2:
-		return true
-	case AdminPulseSeasonCreateRatingModelOpenskill:
 		return true
 	default:
 		return false
@@ -345,19 +339,13 @@ func (e AdminPulseSeasonCreateSpeed) Valid() bool {
 
 // Defines values for AdminPulseSeasonPatchRatingModel.
 const (
-	AdminPulseSeasonPatchRatingModelElo       AdminPulseSeasonPatchRatingModel = "elo"
-	AdminPulseSeasonPatchRatingModelGlicko2   AdminPulseSeasonPatchRatingModel = "glicko2"
-	AdminPulseSeasonPatchRatingModelOpenskill AdminPulseSeasonPatchRatingModel = "openskill"
+	AdminPulseSeasonPatchRatingModelGlicko2 AdminPulseSeasonPatchRatingModel = "glicko2"
 )
 
 // Valid indicates whether the value is a known member of the AdminPulseSeasonPatchRatingModel enum.
 func (e AdminPulseSeasonPatchRatingModel) Valid() bool {
 	switch e {
-	case AdminPulseSeasonPatchRatingModelElo:
-		return true
 	case AdminPulseSeasonPatchRatingModelGlicko2:
-		return true
-	case AdminPulseSeasonPatchRatingModelOpenskill:
 		return true
 	default:
 		return false
@@ -1467,19 +1455,13 @@ func (e PulsePreferenceMode) Valid() bool {
 
 // Defines values for PulseSeasonInfoRatingModel.
 const (
-	PulseSeasonInfoRatingModelElo       PulseSeasonInfoRatingModel = "elo"
-	PulseSeasonInfoRatingModelGlicko2   PulseSeasonInfoRatingModel = "glicko2"
-	PulseSeasonInfoRatingModelOpenskill PulseSeasonInfoRatingModel = "openskill"
+	PulseSeasonInfoRatingModelGlicko2 PulseSeasonInfoRatingModel = "glicko2"
 )
 
 // Valid indicates whether the value is a known member of the PulseSeasonInfoRatingModel enum.
 func (e PulseSeasonInfoRatingModel) Valid() bool {
 	switch e {
-	case PulseSeasonInfoRatingModelElo:
-		return true
 	case PulseSeasonInfoRatingModelGlicko2:
-		return true
-	case PulseSeasonInfoRatingModelOpenskill:
 		return true
 	default:
 		return false

@@ -1,13 +1,12 @@
-// Pluggable season rating engines for TTA Pulse: RB48 team Glicko-2 with 5-game
-// retrospective calibration, conservative ranking (r - 3*RD), non-linear weekly
-// inactivity RD drift, provisional opponent ranges, and pairwise Elo fallback.
+// Season rating engine for TTA Pulse: RB48 team Glicko-2 with retrospective
+// calibration, conservative ranking (r - 3*RD), weekly inactivity penalties,
+// true season sealing, and provisional opponent ranges.
 package pulse
 
 import (
 	"cmp"
 	"math"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -174,16 +173,12 @@ type RatingEngine interface {
 	RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings
 	RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
 	RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
+	RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings
 }
 
-// NewRatingEngine returns the RatingEngine for model ("elo" or "glicko2", defaulting to Glicko-2).
-func NewRatingEngine(model string) RatingEngine {
-	switch strings.ToLower(strings.TrimSpace(model)) {
-	case "elo":
-		return &eloEngine{}
-	default:
-		return &glicko2Engine{}
-	}
+// NewRatingEngine returns Pulse's Glicko-2 RatingEngine.
+func NewRatingEngine(_ string) RatingEngine {
+	return &glicko2Engine{}
 }
 
 type ratingState struct {
@@ -219,45 +214,6 @@ func canonicalPair(a, b FinishedPlayer) (pairKey, string, string) {
 	return pairKey{b.PlayerID, a.PlayerID}, b.Name, a.Name
 }
 
-// --- Elo Engine ---
-
-type eloEngine struct{}
-
-func (e *eloEngine) Name() string { return "elo" }
-
-func (e *eloEngine) Rate(matches []FinishedMatch) SeasonStandings {
-	return e.RateAt(matches, time.Time{})
-}
-
-func (e *eloEngine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings {
-	return e.RateSeason(matches, asOf, false)
-}
-
-func (e *eloEngine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
-	return e.RateMode(Match1v1, matches, asOf, seasonEnded)
-}
-
-func (e *eloEngine) RateMode(mode MatchMode, matches []FinishedMatch, _ time.Time, _ bool) SeasonStandings {
-	maxTier := MaxInactivityTierForMode(mode)
-	calTarget := CalibrationThresholdForMode(mode)
-	pass := runPass(false, false, matches, updateElo, nil, nil, nil, false, false, maxTier, calTarget)
-	return buildStandings("elo", pass, nil, nil, time.Time{}, maxTier, calTarget)
-}
-
-func updateElo(st *ratingState, opps []oppOutcome) {
-	if len(opps) == 0 {
-		return
-	}
-	const kFactor = 32.0
-	scale := kFactor / float64(len(opps))
-	var delta float64
-	for _, o := range opps {
-		exp := 1.0 / (1.0 + math.Pow(10, (o.rating-st.rating)/400.0))
-		delta += scale * (o.score - exp)
-	}
-	st.rating += delta
-}
-
 // --- RB48 Team Glicko-2 Engine ---
 
 type glicko2Engine struct{}
@@ -277,23 +233,50 @@ func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seas
 }
 
 func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
+	if seasonEnded {
+		return g.RateModeAtSeal(mode, matches, asOf, asOf)
+	}
+	return g.RateModeAtSeal(mode, matches, asOf, time.Time{})
+}
+
+// RateModeAtSeal computes seasonal standings with a true seal at sealAt: when !sealAt.IsZero()
+// and !asOf.Before(sealAt), all pre-seal calibration priors are finalized strictly on matches
+// finished before sealAt, and matches finished at or after sealAt are rated forward-only so no
+// pre-seal rating or match delta ever shifts again.
+func (g *glicko2Engine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
+	sealed := !sealAt.IsZero() && !asOf.IsZero() && !asOf.Before(sealAt)
+
+	if sealed {
+		var preSeal, postSeal []FinishedMatch
+		for _, m := range matches {
+			if m.FinishedAt.Before(sealAt) {
+				preSeal = append(preSeal, m)
+			} else {
+				postSeal = append(postSeal, m)
+			}
+		}
+		indivPriors, pairPriors, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, true)
+		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, nil, false, true, maxTier, calTarget)
+		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget)
+		standings := buildStandings("glicko2", pass, nil, nil, asOf, maxTier, calTarget)
+		standings.Settled = settled
+		return standings
+	}
 
 	// Solve converged batch calibration priors via damped fixed-point relaxation (alpha = 0.5).
-	indivPriors, pairPriors, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, seasonEnded)
+	indivPriors, pairPriors, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, false)
 
 	// Final pass: calibrated players hold their converged prior across games 1..calTarget
 	// (preventing double valuation) and update chronologically from game calTarget+1 onward.
-	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, seasonEnded, maxTier, calTarget)
+	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, false, maxTier, calTarget)
 
 	// Identify players still uncalibrated (< calTarget games before the 2-week cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
-	if !seasonEnded {
-		for id, st := range pass2.indiv {
-			if st.games < calTarget {
-				uncalPlayers[id] = st
-			}
+	for id, st := range pass2.indiv {
+		if st.games < calTarget {
+			uncalPlayers[id] = st
 		}
 	}
 	var lowPass, highPass *passResult
@@ -471,7 +454,11 @@ func updateGlicko2Batch(r, rd, vol float64, groups []matchOppGroup) (float64, fl
 			if weight == 0 {
 				weight = 1.0
 			}
-			e := 1.0 / (1.0 + math.Exp(-teamScale*g*(mu-muJ)))
+			muSelf := mu
+			if o.hasSelfRating {
+				muSelf = (o.selfRating - 1500.0) / glickoScale
+			}
+			e := 1.0 / (1.0 + math.Exp(-teamScale*g*(muSelf-muJ)))
 			vInv += weight * g * g * e * (1.0 - e)
 			mSum += weight * g * (o.score - e)
 		}
@@ -541,11 +528,13 @@ func updateGlicko2(st *ratingState, opps []oppOutcome) {
 // --- Shared Match Processing & Two-Pass Runner ---
 
 type oppOutcome struct {
-	rating    float64
-	rd        float64
-	score     float64
-	teamScale float64
-	weight    float64
+	rating        float64
+	rd            float64
+	score         float64
+	teamScale     float64
+	weight        float64
+	selfRating    float64
+	hasSelfRating bool
 }
 
 type passResult struct {
@@ -698,6 +687,40 @@ func runPass(
 	}
 
 	return res
+}
+
+// applyForwardMatches rates post-seal matches chronologically on top of a sealed pre-seal passResult
+// without revisiting any pre-seal calibration priors or pre-seal match deltas.
+func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(*ratingState, []oppOutcome), maxTier, calTarget int) {
+	if len(matches) == 0 {
+		return
+	}
+	getIndiv := func(p FinishedPlayer) *ratingState {
+		st, ok := res.indiv[p.PlayerID]
+		if !ok {
+			st = newRatingState(p.PlayerID, p.Name, "", true)
+			res.indiv[p.PlayerID] = st
+		}
+		return st
+	}
+	getPair := func(a, b FinishedPlayer) *ratingState {
+		k, na, nb := canonicalPair(a, b)
+		st, ok := res.pairs[k]
+		if !ok {
+			st = newRatingState(0, na, nb, true)
+			res.pairs[k] = st
+		}
+		return st
+	}
+	snapIndiv := func(st *ratingState) (float64, float64) { return st.rating, st.rd }
+	snapPair := func(_ pairKey, st *ratingState) (float64, float64) { return st.rating, st.rd }
+	for _, m := range matches {
+		if m.Mode == Match2v2 {
+			apply2v2Match(m, false, getIndiv, getPair, updater, snapIndiv, snapPair, nil, nil, nil, nil, false, maxTier, calTarget, res)
+		} else {
+			applyFFAMatch(m, false, getIndiv, updater, snapIndiv, nil, nil, false, maxTier, calTarget, res)
+		}
+	}
 }
 
 func buildStandings(
@@ -1061,16 +1084,18 @@ func apply2v2Match(
 	// w_match = (1/sqrt(2)) * g(phi_teammate) for Bayesian teammate clarity + dilution.
 	sqrt2 := math.Sqrt(2.0)
 	invSqrt2 := 1.0 / sqrt2
-	updateTeamIndiv := func(team []*ratingState, snapRD [2]float64, oppR, oppRD, score float64) {
+	updateTeamIndiv := func(team []*ratingState, snapRD [2]float64, ownTeamR, oppR, oppRD, score float64) {
 		for i, st := range team {
 			mateRD := snapRD[1-i]
 			wTeam := glickoG(mateRD / glickoScale)
 			opps := []oppOutcome{{
-				rating:    oppR,
-				rd:        oppRD,
-				score:     score,
-				teamScale: sqrt2,
-				weight:    invSqrt2 * wTeam,
+				rating:        oppR,
+				rd:            oppRD,
+				score:         score,
+				teamScale:     sqrt2,
+				weight:        invSqrt2 * wTeam,
+				selfRating:    ownTeamR,
+				hasSelfRating: true,
 			}}
 			if batchCal && st.games < calTarget {
 				calGroupsIndiv[st.id] = append(calGroupsIndiv[st.id], matchOppGroup{
@@ -1090,8 +1115,8 @@ func apply2v2Match(
 		}
 	}
 
-	updateTeamIndiv(t1States, t1SnapRD, t2AvgR, t2QuadRD, s1Score)
-	updateTeamIndiv(t2States, t2SnapRD, t1AvgR, t1QuadRD, s2Score)
+	updateTeamIndiv(t1States, t1SnapRD, t1AvgR, t2AvgR, t2QuadRD, s1Score)
+	updateTeamIndiv(t2States, t2SnapRD, t2AvgR, t1AvgR, t1QuadRD, s2Score)
 
 	// Fixed pairs are rated as atomic N=1 units against the opposing pair or random team average.
 	t1Fixed := t1[0].IsFixedPair && t1[1].IsFixedPair
