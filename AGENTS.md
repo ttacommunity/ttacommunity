@@ -318,7 +318,8 @@ before changing a file there.
   nothing. Branch names alone link nothing
 - **Commit messages**: one line, imperative, capitalised, no full stop, about
   50 characters (72 at most). Describe the change in plain words:
-  `Add sign-in with Discord to the API`. No AI or tool attribution trailers
+  `Add sign-in with Discord to the API`. It may name the issue it resolves.
+  No AI or tool attribution trailers
 - **Contributors outside the maintainers sign off each commit**
   (`git commit -s`): `CONTRIBUTING.md` says why, and `checks/dco.sh` fails
   a pull request whose commits lack it. A maintainer is exempt once their
@@ -330,8 +331,10 @@ before changing a file there.
   until the end
 - **Pull requests have two sections only**: **What it does** and **How to
   test it** (commands and URLs). Merging needs a maintainer
-- **One issue per pull request.** Work for another issue goes on its own
-  branch. A side fix rides along only when **What it does** names it
+- **One commit per issue.** A pull request may carry several related
+  issues, each in its own commit and each with its `Closes #<n>`. Unrelated
+  work goes on its own branch. A side fix rides along only when **What it
+  does** names it
 - **No `WIP` commits reach `main`.** Fold fix-ups, such as formatting or
   a forgotten file, into the commit they fix before the image build
 - **In PowerShell, backticks are escapes**, so `--body "…"` loses its
