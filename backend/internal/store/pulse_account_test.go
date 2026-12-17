@@ -295,6 +295,31 @@ func TestPulseMatchesSayWhichAgeARunningGameIsIn(t *testing.T) {
 	}
 }
 
+func TestPulseMatchesPlaceARuledForfeitLast(t *testing.T) {
+	pool := shared(t)
+	n := names()
+	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
+	slug := "s" + snowflake()
+	slot := pulseOpenSlot(t, pool, slug)
+	exec(t, pool, "a finished match whose winner forfeited by ruling", `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, started_at, finished_at, ruling_forfeit_player_id, ruled_at)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'finished', now(), now(), $3, now() FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
+		INSERT INTO pulse_match_players (match_id, seat, player_id, result, standing, score)
+		SELECT match_id, seat, player, 'finished', standing, 100 FROM m, (VALUES (1, $3::bigint, 1), (2, $4::bigint, 2)) AS s(seat, player, standing)`,
+		"r-"+slug, slot, ids[0], ids[1])
+
+	matches, err := NewRatingsReader(asReader(t, pool)).PulseMatches(context.Background(), slug, "", 10, signInAt)
+	if err != nil || len(matches) != 1 || len(matches[0].Players) != 2 {
+		t.Fatalf("PulseMatches = %+v, %v; want the one match with both seats", matches, err)
+	}
+	for _, p := range matches[0].Players {
+		want := map[int64]int{ids[0]: 2, ids[1]: 1}[p.PlayerID]
+		if p.Place == nil || *p.Place != want {
+			t.Errorf("seat %d place = %v, want %d", p.Seat, p.Place, want)
+		}
+	}
+}
+
 func TestAPulseMemberHearsOfTheirSeatsNewestFirst(t *testing.T) {
 	pool, a, p, b := playersFixture(t)
 	ctx := context.Background()

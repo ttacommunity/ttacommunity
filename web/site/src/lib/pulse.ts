@@ -540,9 +540,10 @@ export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): stri
     const winner = match.team_outcome === 'team1_win' ? 'Team 1' : 'Team 2';
     return `${winner} wins (${t1} – ${t2})`;
   }
-  const winner = match.players.find((p) => p.standing === 1);
-  if (!winner) return 'Finished';
-  return winner.score != null ? `${winner.player} won (${winner.score})` : `${winner.player} won`;
+  const winners = match.players.filter((p) => p.place === 1);
+  if (winners.length !== 1) return 'Finished';
+  const winner = winners[0];
+  return winner.result === 'finished' && winner.score != null ? `${winner.player} won (${winner.score})` : `${winner.player} won`;
 }
 
 export const AUTO_RANKED_THRESHOLD = 10;
@@ -567,7 +568,7 @@ export type SeatTone = 'win' | 'loss' | 'draw' | 'neutral';
 /** seatPlace returns the place a seat finished in a free-for-all game, or null while hidden, unfinished or in 2v2. */
 export function seatPlace(match: PulseMatch, player: PulseMatchPlayer, spoilerFree: boolean): number | null {
   if (spoilerFree || match.state !== 'finished' || match.mode === '2v2') return null;
-  return player.standing ?? null;
+  return player.place ?? null;
 }
 
 /** seatOutcomeTone returns the visual win/loss/draw tone for one seat, always neutral when spoilerFree or unfinished. */
@@ -585,12 +586,11 @@ export function seatOutcomeTone(match: PulseMatch, player: PulseMatchPlayer, spo
   if (match.ruling_forfeit_player && match.ruling_forfeit_player.toLowerCase() === player.player.toLowerCase()) {
     return 'loss';
   }
-  if (player.result === 'timed_out') return 'loss';
-  if (player.standing === 1) {
-    const firstCount = match.players.filter((p) => p.standing === 1).length;
+  if (player.place === 1) {
+    const firstCount = match.players.filter((p) => p.place === 1).length;
     return firstCount > 1 ? 'draw' : 'win';
   }
-  if (player.standing != null) return 'loss';
+  if (player.place != null) return 'loss';
   return 'neutral';
 }
 

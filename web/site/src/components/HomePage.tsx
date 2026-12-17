@@ -438,8 +438,8 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                                 <div className="match-seats-content">
                                   {m.players.map((p, idx) => {
                                     const place =
-                                      isFinished && isRevealed && (p.standing === 1 || p.standing === 2 || p.standing === 3)
-                                        ? p.standing
+                                      isFinished && isRevealed && (p.place === 1 || p.place === 2 || p.place === 3)
+                                        ? p.place
                                         : undefined;
                                     const scoreText = isFinished ? formatSeatScore(p) : '';
                                     return (

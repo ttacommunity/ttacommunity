@@ -169,14 +169,37 @@ describe('pulse match results and spoiler-free mode', () => {
   });
 
   it.each([
-    { name: 'a finished free-for-all seat', mode: '3p', state: 'finished', hidden: false, standing: 2, want: 2 },
-    { name: 'a seat while results are hidden', mode: '3p', state: 'finished', hidden: true, standing: 2, want: null },
-    { name: 'a game still running', mode: '4p', state: 'running', hidden: false, standing: null, want: null },
-    { name: 'a 2v2 seat, whose result is its team', mode: '2v2', state: 'finished', hidden: false, standing: 1, want: null },
-  ])('seatPlace gives $name: $want', ({ mode, state, hidden, standing, want }) => {
+    { name: 'a finished free-for-all seat', mode: '3p', state: 'finished', hidden: false, place: 2, want: 2 },
+    { name: 'a seat while results are hidden', mode: '3p', state: 'finished', hidden: true, place: 2, want: null },
+    { name: 'a game still running', mode: '4p', state: 'running', hidden: false, place: null, want: null },
+    { name: 'a 2v2 seat, whose result is its team', mode: '2v2', state: 'finished', hidden: false, place: null, want: null },
+  ])('seatPlace gives $name: $want', ({ mode, state, hidden, place, want }) => {
     const match = { ...base2v2, mode, state } as PulseMatch;
-    const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing, score: 150 };
+    const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing: 1, score: 150, place };
     expect(seatPlace(match, seat, hidden)).toBe(want);
+  });
+
+  describe('a 1v1 whose last player resigned after the other timed out', () => {
+    const match = {
+      ...base2v2,
+      mode: '1v1',
+      players: [
+        { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'resigned', standing: 2, score: -9, place: 1 },
+        { seat: 2, player: 'Beta', team: null, is_fixed_pair: false, result: 'timed_out', standing: null, score: null, place: 2 },
+      ],
+    } as PulseMatch;
+
+    it.each([
+      { seat: 0, place: 1, tone: 'win' },
+      { seat: 1, place: 2, tone: 'loss' },
+    ])('places seat $seat at $place, a $tone', ({ seat, place, tone }) => {
+      expect(seatPlace(match, match.players[seat], false)).toBe(place);
+      expect(seatOutcomeTone(match, match.players[seat], false)).toBe(tone);
+    });
+
+    it('names the resigner the winner', () => {
+      expect(formatMatchResult(match, false)).toBe('Alpha won');
+    });
   });
 
   it.each([

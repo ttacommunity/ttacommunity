@@ -9623,8 +9623,11 @@ export interface components {
             team?: number | null;
             is_fixed_pair: boolean;
             result?: string | null;
+            /** @description CGE's standing, as CGE sent it */
             standing?: number | null;
             score?: number | null;
+            /** @description The seat's place in a finished free-for-all match, as the ratings count it: a ruled forfeit last, then seats that timed out, the rest by CGE's standing; equal seats share a place. Null in 2v2 and until the match finishes */
+            place?: number | null;
             rating_delta?: number | null;
             delta_provisional?: boolean;
         };

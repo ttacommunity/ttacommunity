@@ -963,6 +963,22 @@ func applyFFAMatch(
 	}
 }
 
+// Places returns each player's place in a free-for-all match, in the order given, ranked as the ratings rank
+// them: a ruled forfeit last, then seats that timed out, the rest by CGE's standing; equal seats share a place.
+func Places(players []FinishedPlayer, forfeitPID *int64) []int {
+	places := make([]int, len(players))
+	for i, p := range players {
+		key := effectiveRankKey(p, forfeitPID)
+		places[i] = 1
+		for _, o := range players {
+			if effectiveRankKey(o, forfeitPID) < key {
+				places[i]++
+			}
+		}
+	}
+	return places
+}
+
 func effectiveRankKey(p FinishedPlayer, forfeitPID *int64) int {
 	if forfeitPID != nil && p.PlayerID == *forfeitPID {
 		return 100
