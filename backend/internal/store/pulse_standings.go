@@ -230,21 +230,18 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 	}
 
 	effectiveAsOf := asOf
-	sealCalibration := false
+	var sealAt time.Time
 	if !effectiveAsOf.IsZero() && !endsAt.IsZero() {
 		if effectiveAsOf.After(endsAt) {
 			effectiveAsOf = endsAt
 		}
-		sealAt := endsAt
+		sealAt = endsAt
 		if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
 			sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
 		}
-		if !asOf.Before(sealAt) {
-			sealCalibration = true
-		}
 	}
-	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, sealCalibration)
-	if !standings.Settled && ratingModel != "elo" {
+	standings := pulse.NewRatingEngine(ratingModel).RateModeAtSeal(pulse.MatchMode(mode), matches, effectiveAsOf, sealAt)
+	if !standings.Settled {
 		slog.Warn("pulse: the standings' calibration did not settle", "season", foundSlug, "mode", mode, "matches", len(matches))
 	}
 	standings.Individual = slices.DeleteFunc(standings.Individual, func(row pulse.StandingRow) bool { return row.Name == DeletedPlayer })

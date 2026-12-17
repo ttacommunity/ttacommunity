@@ -413,3 +413,103 @@ func TestPlacesRankSeatsAsTheRatingsDo(t *testing.T) {
 		})
 	}
 }
+
+func TestTrueSealFreezesPreSealRatingsAndDeltas(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	sealAt := base.Add(14 * 24 * time.Hour)
+	s1, s2 := 1, 2
+	mk1v1 := func(id int64, at time.Time, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: at,
+			Players: []FinishedPlayer{
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &s1},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &s2},
+			},
+		}
+	}
+
+	// Pre-seal: Alice plays 5 games (3-2 vs Bob/Cara), Bob plays 2 games (uncalibrated before seal).
+	preSeal := []FinishedMatch{
+		mk1v1(1, base.Add(1*time.Hour), 1, "Alice", 2, "Bob"),
+		mk1v1(2, base.Add(2*time.Hour), 1, "Alice", 2, "Bob"),
+		mk1v1(3, base.Add(3*time.Hour), 1, "Alice", 3, "Cara"),
+		mk1v1(4, base.Add(4*time.Hour), 3, "Cara", 1, "Alice"),
+		mk1v1(5, base.Add(5*time.Hour), 3, "Cara", 1, "Alice"),
+	}
+	eng := NewRatingEngine("glicko2")
+	asOf := sealAt.Add(5 * time.Hour)
+	atSeal := eng.RateModeAtSeal(Match1v1, preSeal, asOf, sealAt)
+
+	// Post-seal: Bob plays 4 more games against Cara (reaching 6 games total) and wins them all.
+	withPost := append(slices.Clone(preSeal),
+		mk1v1(6, sealAt.Add(1*time.Hour), 2, "Bob", 3, "Cara"),
+		mk1v1(7, sealAt.Add(2*time.Hour), 2, "Bob", 3, "Cara"),
+		mk1v1(8, sealAt.Add(3*time.Hour), 2, "Bob", 3, "Cara"),
+		mk1v1(9, sealAt.Add(4*time.Hour), 2, "Bob", 3, "Cara"),
+	)
+	afterPost := eng.RateModeAtSeal(Match1v1, withPost, asOf, sealAt)
+
+	// Alice did not play after sealAt, so her rating and every pre-seal match delta must stay frozen.
+	findRow := func(rows []StandingRow, id int64) StandingRow {
+		for _, r := range rows {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d not found", id)
+		return StandingRow{}
+	}
+	aliceSeal := findRow(atSeal.Individual, 1)
+	alicePost := findRow(afterPost.Individual, 1)
+	if alicePost.Rating != aliceSeal.Rating || alicePost.ConservativeRating != aliceSeal.ConservativeRating {
+		t.Errorf("Alice shifted after true seal: got (%v, cons %v), want (%v, cons %v)",
+			alicePost.Rating, alicePost.ConservativeRating, aliceSeal.Rating, aliceSeal.ConservativeRating)
+	}
+	for _, id := range []int64{1, 2, 3, 4, 5} {
+		k := MatchPlayerKey{MatchID: id, PlayerID: 1}
+		if afterPost.MatchDeltas[k] != atSeal.MatchDeltas[k] {
+			t.Errorf("pre-seal delta for match %d shifted: got %+v, want %+v", id, afterPost.MatchDeltas[k], atSeal.MatchDeltas[k])
+		}
+	}
+}
+
+func Test2v2ExpectedResultCountsTeammateRating(t *testing.T) {
+	// Alice (1500) paired with a strong teammate (1800) vs a 1650-avg opponent team has an even 50/50
+	// team matchup (team avg 1650 vs 1650), so winning yields a noticeably smaller gain than if Alice
+	// were paired with a weak teammate (1200, team avg 1350 vs 1650).
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	runWithMate := func(mateRating float64) float64 {
+		alice := &ratingState{id: 1, name: "Alice", rating: 1500, rd: 150, vol: 0.06, hasRD: true, games: 5}
+		mate := &ratingState{id: 2, name: "Mate", rating: mateRating, rd: 150, vol: 0.06, hasRD: true, games: 5}
+		opp1 := &ratingState{id: 3, name: "Opp1", rating: 1650, rd: 150, vol: 0.06, hasRD: true, games: 5}
+		opp2 := &ratingState{id: 4, name: "Opp2", rating: 1650, rd: 150, vol: 0.06, hasRD: true, games: 5}
+		pass := passResult{
+			indiv:  map[int64]*ratingState{1: alice, 2: mate, 3: opp1, 4: opp2},
+			pairs:  map[pairKey]*ratingState{},
+			deltas: map[MatchPlayerKey]MatchDelta{},
+		}
+		s1, s2, s3, s4 := 200, 190, 150, 140
+		m := FinishedMatch{
+			MatchID:    10,
+			Mode:       Match2v2,
+			FinishedAt: base,
+			Players: []FinishedPlayer{
+				{PlayerID: 1, Name: "Alice", Team: 1, Result: "finished", Score: &s1},
+				{PlayerID: 2, Name: "Mate", Team: 1, Result: "finished", Score: &s2},
+				{PlayerID: 3, Name: "Opp1", Team: 2, Result: "finished", Score: &s3},
+				{PlayerID: 4, Name: "Opp2", Team: 2, Result: "finished", Score: &s4},
+			},
+		}
+		applyForwardMatches(&pass, []FinishedMatch{m}, updateGlicko2, MaxInactivityTier, CalibrationThreshold)
+		return alice.rating - 1500
+	}
+
+	gainWithStrongMate := runWithMate(1800)
+	gainWithWeakMate := runWithMate(1200)
+	if !(gainWithWeakMate > gainWithStrongMate+10) {
+		t.Errorf("2v2 expected score should use team average: gainWithWeakMate = %.2f, gainWithStrongMate = %.2f",
+			gainWithWeakMate, gainWithStrongMate)
+	}
+}

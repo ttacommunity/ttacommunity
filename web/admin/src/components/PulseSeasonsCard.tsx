@@ -234,17 +234,6 @@ export default function PulseSeasonsCard() {
               </select>
             </label>
             <label>
-              <span>Rating model</span>
-              <select
-                className="input-antique"
-                value={draft.ratingModel}
-                onChange={(e) => setDraft((d) => ({ ...d, ratingModel: e.target.value as SeasonDraft['ratingModel'] }))}
-              >
-                <option value="glicko2">glicko2</option>
-                <option value="elo">elo</option>
-              </select>
-            </label>
-            <label>
               <span>Timeslots</span>
               <select
                 className="input-antique"

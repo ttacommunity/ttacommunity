@@ -246,3 +246,102 @@ func TestRunPulseGamesCancelsAGameRunningOverTwelveHours(t *testing.T) {
 		t.Errorf("the game at CGE is %s, want cancelled", g.State)
 	}
 }
+
+func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
+	// Distinct name lengths because pulseMember keys its Discord snowflake on len(name).
+	s := queuedSlot(t, []string{"ann", "benny", "cora", "darius"}, "ann", "benny", "cora", "darius")
+	ctx := context.Background()
+
+	// Give everyone community 2p ratings where ann and benny are tied at 1500, cora is high (1850), darius is low (1150).
+	run := publishedRun(t, s.pool)
+	makeCurrent(t, s.pool, run)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("ann"), nil, 1400)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("benny"), nil, 1400)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1750)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("darius"), nil, 1050)
+
+	// Calibrate ann (5-0, high Pulse rating) and benny (0-5, low Pulse rating) in the current season.
+	var seasonID int64
+	if err := s.pool.QueryRow(ctx, `SELECT season_id FROM pulse_seasons WHERE slug = 's1'`).Scan(&seasonID); err != nil {
+		t.Fatalf("read season_id: %v", err)
+	}
+	annID := playerID(t, s.pool, s.b.n("ann"))
+	bennyID := playerID(t, s.pool, s.b.n("benny"))
+	var pastSlotID int64
+	if err := s.pool.QueryRow(ctx, `
+		INSERT INTO pulse_slots (season_id, starts_at, state)
+		VALUES ($1, $2, 'launched') RETURNING slot_id`, seasonID, s.atOpen.Add(-12*time.Hour)).Scan(&pastSlotID); err != nil {
+		t.Fatalf("insert past slot: %v", err)
+	}
+	for i := 0; i < 5; i++ {
+		finishedAt := s.atOpen.Add(-time.Duration(10-i) * time.Hour)
+		var matchID int64
+		if err := s.pool.QueryRow(ctx, `
+			INSERT INTO pulse_matches (season_id, slot_id, reference, game_name, mode, state, created_at, finished_at)
+			VALUES ($1, $2, 'pulse-cal-' || $4::int::text, 'Pulse 1v1', '1v1', 'finished', $3, $3) RETURNING match_id`, seasonID, pastSlotID, finishedAt, i).Scan(&matchID); err != nil {
+			t.Fatalf("insert finished match %d: %v", i, err)
+		}
+		exec(t, s.pool, "match seats", `
+			INSERT INTO pulse_match_players (match_id, player_id, seat, result, standing, score)
+			VALUES ($1, $2, 1, 'finished', 1, 200), ($1, $3, 2, 'finished', 2, 150)`, matchID, annID, bennyID)
+	}
+
+	if made := s.launch(t, s.atLaunch); made != 2 {
+		t.Fatalf("matches made = %d, want 2", made)
+	}
+
+	// Because ann is calibrated high (~1750+) and benny low (~1250-) in Pulse,
+	// ann must pair with cora (1850 community) and benny with darius (1150 community).
+	pairs := rowsOf(t, s.pool, `
+		SELECT string_agg(p.name, ' vs ' ORDER BY p.name)
+		FROM pulse_matches m
+		JOIN pulse_match_players mp USING (match_id)
+		JOIN players p USING (player_id)
+		WHERE m.state = 'prepared'
+		GROUP BY m.match_id
+		ORDER BY 1`)
+	want := []string{
+		s.b.n("ann") + " vs " + s.b.n("cora"),
+		s.b.n("benny") + " vs " + s.b.n("darius"),
+	}
+	if !slices.Equal(pairs, want) {
+		t.Errorf("prepared pairs = %v, want %v (calibrated Pulse ratings override community ratings)", pairs, want)
+	}
+}
+
+func TestPulseSeasonOnlyAcceptsGlicko2RatingModel(t *testing.T) {
+	pool := shared(t)
+	a := NewAdminStore(asAdminLogin(t, pool))
+	b := build(pool, t.Name())
+	ctx := context.Background()
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(90 * 24 * time.Hour)
+
+	for _, bad := range []string{"elo", "openskill"} {
+		t.Run("rejects "+bad, func(t *testing.T) {
+			_, err := a.CreatePulseSeason(ctx, PulseSeasonInput{
+				Slug:        "bad-" + bad + "-" + b.id("1"),
+				Name:        "Bad Model",
+				StartsAt:    start,
+				EndsAt:      end,
+				RatingModel: bad,
+			})
+			if !errors.Is(err, ErrPulseBadSeason) {
+				t.Errorf("CreatePulseSeason(%q) err = %v, want ErrPulseBadSeason", bad, err)
+			}
+		})
+	}
+
+	got, err := a.CreatePulseSeason(ctx, PulseSeasonInput{
+		Slug:     "ok-glicko2-" + b.id("2"),
+		Name:     "Glicko2 Default",
+		StartsAt: start,
+		EndsAt:   end,
+	})
+	if err != nil {
+		t.Fatalf("CreatePulseSeason default: %v", err)
+	}
+	if got.RatingModel != "glicko2" {
+		t.Errorf("RatingModel = %q, want glicko2", got.RatingModel)
+	}
+}

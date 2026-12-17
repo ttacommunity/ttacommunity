@@ -9755,7 +9755,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
             /** @enum {string} */
-            rating_model?: "glicko2" | "elo" | "openskill";
+            rating_model?: "glicko2";
             slot_interval_minutes?: number;
         };
         AdminPulseSeasonPatch: {
@@ -9769,7 +9769,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
             /** @enum {string} */
-            rating_model?: "glicko2" | "elo" | "openskill";
+            rating_model?: "glicko2";
             slot_interval_minutes?: number;
         };
         PulseSeasonInfo: {
@@ -9786,7 +9786,7 @@ export interface components {
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
             /** @enum {string} */
-            rating_model: "glicko2" | "elo" | "openskill";
+            rating_model: "glicko2";
             slot_interval_minutes: number;
         };
         PulseSeasonList: {
@@ -17472,8 +17472,8 @@ export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequi
 export const adminPulseSeasonCreateCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
 export const adminPulseSeasonCreateRulesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rules"]> = ["digital", "boardgame"];
 export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const adminPulseSeasonCreateRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rating_model"]> = ["glicko2", "elo", "openskill"];
+export const adminPulseSeasonCreateRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rating_model"]> = ["glicko2"];
 export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const adminPulseSeasonPatchRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["rating_model"]> = ["glicko2", "elo", "openskill"];
+export const adminPulseSeasonPatchRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["rating_model"]> = ["glicko2"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const pulseSeasonInfoRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["rating_model"]> = ["glicko2", "elo", "openskill"];
+export const pulseSeasonInfoRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["rating_model"]> = ["glicko2"];
