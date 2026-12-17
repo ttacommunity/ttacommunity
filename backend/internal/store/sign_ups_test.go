@@ -220,3 +220,42 @@ func TestASignUpWaitsWhileRoundOneIsPairedAndIsThenRefused(t *testing.T) {
 		}
 	})
 }
+
+func TestAcceptingASignUpEntersItOnlyOnceItsAccountIsLinked(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		link bool
+		want error
+	}{
+		{"an account not linked yet: refused, still waiting", false, ErrSignUpUnlinked},
+		{"an account linked since it signed up: entered", true, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, p, reader, _, b := signUpsFixture(t)
+			ctx := context.Background()
+			openSignUps(t, b, a, nil)
+			if got, err := p.SignUp(ctx, tokenHash(b.n("uma")), b.slug, "2026", b.n("Uma"), signUpAt); err != nil || got != "pending" {
+				t.Fatalf("SignUp(Uma, unlinked) = %q, %v; want pending", got, err)
+			}
+			pending, err := a.PendingSignUps(ctx, b.slug, "2026")
+			if err != nil || len(pending) != 1 {
+				t.Fatalf("PendingSignUps = %+v, %v; want Uma's", pending, err)
+			}
+			if tt.link {
+				uma, err := p.Session(ctx, tokenHash(b.n("uma")), signUpAt)
+				if err != nil {
+					t.Fatalf("Session(uma): %v", err)
+				}
+				approved(t, a, p, uma, b.n("Uma"))
+			}
+			if err := a.AcceptSignUp(ctx, b.slug, "2026", pending[0].ID, signUpAt); !errors.Is(err, tt.want) {
+				t.Errorf("AcceptSignUp = %v, want %v", err, tt.want)
+			}
+			if got := entered(t, b, reader, b.n("Uma")); got != tt.link {
+				t.Errorf("Uma entered = %v, want %v", got, tt.link)
+			}
+		})
+	}
+}

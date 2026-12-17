@@ -1,6 +1,5 @@
 // What we keep about a signed-in player, all of it, for "Data we keep" on the account page: their account, each way
-// in, their member once linked, their requests to be linked, their sign-ups waiting for a link, their sessions and their
-// emailed sign-in links.
+// in, their member once linked, their sign-ups waiting for a link, their sessions and their emailed sign-in links.
 package store
 
 import (
@@ -17,7 +16,6 @@ type KeptData struct {
 	Account    KeptAccount
 	Logins     []KeptLogin
 	Member     *Member
-	Requests   []KeptRequest
 	SignUps    []KeptSignUp
 	Sessions   []KeptSession
 	EmailLinks []KeptEmailLink
@@ -52,13 +50,6 @@ type KeptAccount struct {
 type KeptLogin struct {
 	Provider, Subject, Username, DisplayName, Email string
 	CreatedAt, SignedInAt                           time.Time
-}
-
-// KeptRequest is a request to be linked: the name asked for, its answer and any reason, and when each came.
-type KeptRequest struct {
-	Name, Status, Reason string
-	RequestedAt          time.Time
-	DecidedAt            *time.Time
 }
 
 // KeptSignUp is a sign-up waiting for the account to be linked: the tournament (its series' name and the edition), the
@@ -113,9 +104,6 @@ func (s *PlayerStore) KeptData(ctx context.Context, tokenHash []byte, now time.T
 			return err
 		}
 		if k.Member, err = ownMember(ctx, tx, tokenHash, now); err != nil {
-			return err
-		}
-		if k.Requests, err = keptRequests(ctx, tx, account); err != nil {
 			return err
 		}
 		if k.SignUps, err = keptSignUps(ctx, tx, tokenHash, now); err != nil {
@@ -191,21 +179,6 @@ func ownMember(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time) 
 	}
 	m.Country = orEmpty(country)
 	return &m, nil
-}
-
-// keptRequests is every request account made to be linked, latest first.
-func keptRequests(ctx context.Context, tx pgx.Tx, account int64) ([]KeptRequest, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT tta_name, status, reason, requested_at, decided_at
-		FROM link_requests WHERE account_id = $1 ORDER BY request_id DESC`, account)
-	if err != nil {
-		return nil, fmt.Errorf("reading requests to be linked: %w", err)
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (KeptRequest, error) {
-		var q KeptRequest
-		err := r.Scan(&q.Name, &q.Status, &q.Reason, &q.RequestedAt, &q.DecidedAt)
-		return q, err
-	})
 }
 
 // keptSignUps is the pending sign-ups of the session hashing to tokenHash at now, oldest first.

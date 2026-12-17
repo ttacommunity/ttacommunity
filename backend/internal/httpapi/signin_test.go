@@ -108,19 +108,6 @@ func (f *fakeSignIns) DeleteAccount(_ context.Context, hash []byte, _ time.Time)
 	return nil
 }
 
-func (f *fakeSignIns) RequestLink(_ context.Context, login int64, name string, _ time.Time) error {
-	switch {
-	case strings.TrimSpace(name) == "":
-		return store.ErrBadLinkName
-	case login == 8:
-		return store.ErrAlreadyLinked
-	case name == "taken":
-		return store.ErrNameLinked
-	}
-	f.notes = append(f.notes, "request "+name)
-	return nil
-}
-
 func (f *fakeSignIns) SetOwnDetails(_ context.Context, _ int64, country, zone *string) error {
 	if country != nil && *country == "ZZ" {
 		return store.ErrBadMember
@@ -318,7 +305,6 @@ func TestMeAnswersTheSiteAboutItsSession(t *testing.T) {
 	linked := sessionFor(f, "linked", store.Account{ID: 8, Provider: "discord", Username: "player_one", DisplayName: "Player One",
 		Member:  &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann"},
 		Country: "NZ", Zone: "Pacific/Auckland", Banned: true, BanReason: "Left games unfinished",
-		Request:   &store.LinkRequest{Name: "ann", Status: "approved", RequestedAt: time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)},
 		AdminRole: org})
 	tests := []struct {
 		name     string
@@ -351,12 +337,10 @@ func TestMeAnswersTheSiteAboutItsSession(t *testing.T) {
 	rec := playerDo(t, f, http.MethodGet, "/v1/me", siteOrigin, "", linked)
 	wantJSON(t, rec.Body.Bytes(), "username", `"player_one"`)
 	wantJSON(t, rec.Body.Bytes(), "member.name", `"ann"`)
-	wantJSON(t, rec.Body.Bytes(), "request.requested_at", `"2026-10-18T12:00:00Z"`)
 	wantJSON(t, rec.Body.Bytes(), "member.banned", `true`)
 	wantJSON(t, rec.Body.Bytes(), "member.ban_reason", `"Left games unfinished"`)
 	wantJSON(t, rec.Body.Bytes(), "country", `"NZ"`)
 	wantJSON(t, rec.Body.Bytes(), "zone", `"Pacific/Auckland"`)
-	wantJSON(t, rec.Body.Bytes(), "request.status", `"approved"`)
 	wantJSON(t, rec.Body.Bytes(), "admin_role", `"organiser"`)
 }
 
@@ -365,13 +349,13 @@ func TestPlayerChangesComeOnlyFromTheSite(t *testing.T) {
 		name, method, path, origin string
 		want                       int
 	}{
-		{"asking to be linked from another site", http.MethodPut, "/v1/me/link-request", "https://evil.example", http.StatusForbidden},
-		{"asking to be linked with no Origin", http.MethodPut, "/v1/me/link-request", "", http.StatusForbidden},
+		{"changing your details from another site", http.MethodPatch, "/v1/me/details", "https://evil.example", http.StatusForbidden},
+		{"changing your details with no Origin", http.MethodPatch, "/v1/me/details", "", http.StatusForbidden},
 		{"signing out from another site", http.MethodPost, "/v1/auth/sign-out", "https://evil.example", http.StatusForbidden},
 		{"deleting an account from another site", http.MethodDelete, "/v1/me", "https://evil.example", http.StatusForbidden},
 		{"deleting an account with no Origin", http.MethodDelete, "/v1/me", "", http.StatusForbidden},
-		{"a preflight from another site", http.MethodOptions, "/v1/me/link-request", "https://evil.example", http.StatusForbidden},
-		{"a preflight from the site", http.MethodOptions, "/v1/me/link-request", siteOrigin, http.StatusNoContent},
+		{"a preflight from another site", http.MethodOptions, "/v1/me/details", "https://evil.example", http.StatusForbidden},
+		{"a preflight from the site", http.MethodOptions, "/v1/me/details", siteOrigin, http.StatusNoContent},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -392,40 +376,6 @@ func TestPlayerChangesComeOnlyFromTheSite(t *testing.T) {
 	}
 	if rec := playerDo(t, newFakeSignIns(), http.MethodOptions, "/v1/me", siteOrigin, ""); !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "DELETE") {
 		t.Errorf("preflight for /v1/me allows %q, want DELETE", rec.Header().Get("Access-Control-Allow-Methods"))
-	}
-}
-
-func TestAskingToBeLinked(t *testing.T) {
-	tests := []struct {
-		name  string
-		login int64
-		body  string
-		want  int
-	}{
-		{"a name", 7, `{"name":"ann"}`, http.StatusNoContent},
-		{"an empty name", 7, `{"name":" "}`, http.StatusBadRequest},
-		{"no body", 7, ``, http.StatusBadRequest},
-		{"already linked", 8, `{"name":"ann"}`, http.StatusConflict},
-		{"a name another account holds", 7, `{"name":"taken"}`, http.StatusConflict},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFakeSignIns()
-			rec := playerDo(t, f, http.MethodPut, "/v1/me/link-request", siteOrigin, tt.body, sessionFor(f, "token", store.Account{ID: tt.login}))
-			if rec.Code != tt.want {
-				t.Errorf("PUT /v1/me/link-request %s = %d %s, want %d", tt.body, rec.Code, rec.Body, tt.want)
-			}
-		})
-	}
-	f := newFakeSignIns()
-	rec := playerDo(t, f, http.MethodPut, "/v1/me/link-request", siteOrigin, `{"name":"taken"}`, sessionFor(f, "token", store.Account{ID: 7}))
-	if body := rec.Body.String(); !strings.Contains(body, "linked to another account") || !strings.Contains(body, "support@example.test") {
-		t.Errorf("a name another account holds = %s, want it said, with where to write", body)
-	}
-	f = newFakeSignIns()
-	playerDo(t, f, http.MethodPut, "/v1/me/link-request", siteOrigin, `{"name":"ann"}`)
-	if len(f.notes) != 0 {
-		t.Errorf("a request with no session reached the store: %q", f.notes)
 	}
 }
 
@@ -501,14 +451,14 @@ func TestPlayerRoutesRefuseWhenSignInIsNotSetUp(t *testing.T) {
 	}
 }
 
-func TestMeShowsNoMemberOrRequestAsNull(t *testing.T) {
+func TestMeShowsNoMemberOrRoleAsNull(t *testing.T) {
 	f := newFakeSignIns()
 	rec := playerDo(t, f, http.MethodGet, "/v1/me", siteOrigin, "", sessionFor(f, "token", store.Account{ID: 7, Provider: "discord", Username: "player_two"}))
 	var got map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("GET /v1/me body %s: %v", rec.Body, err)
 	}
-	for _, k := range []string{"member", "request", "admin_role"} {
+	for _, k := range []string{"member", "admin_role"} {
 		if v, ok := got[k]; !ok || v != nil {
 			t.Errorf("%s = %v (present %v), want null", k, v, ok)
 		}
@@ -526,7 +476,6 @@ func TestMyDataAnswersWithEverythingKept(t *testing.T) {
 			CreatedAt: at, SignedInAt: later}},
 		Member: &store.Member{Name: "Ann", CGEUser: &cge, Player: "Ann", DiscordName: "player_one", Email: "ann@example.test",
 			Country: "NZ", Zone: "Pacific/Auckland", Banned: true, BanReason: "Abusive", BannedAt: &later, CreatedAt: at},
-		Requests:   []store.KeptRequest{{Name: "Ann", Status: "approved", RequestedAt: at, DecidedAt: &later}},
 		SignUps:    []store.KeptSignUp{{Tournament: "US Open 2026", Name: "Ann", SignedUpAt: at}},
 		Sessions:   []store.KeptSession{{Provider: "discord", CreatedAt: at, Ends: at.Add(store.SessionLife), ThisBrowser: true}},
 		EmailLinks: []store.KeptEmailLink{{Address: "ann@example.test", ReturnPath: "/account", CreatedAt: at, ExpiresAt: later, KeptUntil: at.Add(48 * time.Hour)}},
@@ -547,7 +496,6 @@ func TestMyDataAnswersWithEverythingKept(t *testing.T) {
 		"member.cge_user":          `501`,
 		"member.country":           `"NZ"`,
 		"member.banned_at":         `"2026-10-18T13:00:00Z"`,
-		"requests.0.decided_at":    `"2026-10-18T13:00:00Z"`,
 		"sign_ups.0.tournament":    `"US Open 2026"`,
 		"sign_ups.0.signed_up_at":  `"2026-10-18T12:00:00Z"`,
 		"sessions.0.ends_at":       `"2026-11-17T12:00:00Z"`,
@@ -565,7 +513,7 @@ func TestMyDataShowsNoLinkAsNull(t *testing.T) {
 	rec := playerDo(t, f, http.MethodGet, "/v1/me/data", siteOrigin, "", sessionFor(f, "token", store.Account{ID: 7}))
 	for path, want := range map[string]string{
 		"member": `null`, "account.linked_how": `null`, "account.linked_at": `null`, "account.zone": `"Pacific/Auckland"`,
-		"logins": `[]`, "requests": `[]`, "sessions": `[]`, "email_links": `[]`,
+		"logins": `[]`, "sessions": `[]`, "email_links": `[]`,
 	} {
 		wantJSON(t, rec.Body.Bytes(), path, want)
 	}

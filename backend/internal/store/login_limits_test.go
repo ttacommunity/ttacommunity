@@ -32,7 +32,6 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 			{"ratings_read", "SELECT * FROM admin_audit", nil},
 			{"ratings_read", "SELECT * FROM accounts", nil},
 			{"ratings_read", "SELECT * FROM logins", nil},
-			{"ratings_read", "SELECT * FROM link_requests", nil},
 			{"ratings_read", "SELECT * FROM player_sessions", nil},
 			{"ratings_read", "SELECT discord_name FROM members", nil},
 			{"ratings_read", "SELECT member_id FROM blitz_organisers", nil},

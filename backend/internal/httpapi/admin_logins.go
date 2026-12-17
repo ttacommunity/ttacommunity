@@ -1,5 +1,5 @@
-// Admin's view of players' accounts: listed with their ways in, their requests to be linked approved or refused, and
-// an account unlinked from its member by admins and organisers; removed by admins only.
+// Admin's view of players' accounts: listed with their ways in, and an account unlinked from its member by admins and
+// organisers; removed by admins only.
 package httpapi
 
 import (
@@ -26,60 +26,8 @@ func (s *server) GetAdminAccounts(ctx context.Context, _ GetAdminAccountsRequest
 			how := LinkedHow(a.LinkedHow)
 			out[i].LinkedHow = &how
 		}
-		if r := a.Request; r != nil {
-			out[i].Request = &AdminLinkRequest{Id: r.ID, Name: r.Name, Country: r.Country, Zone: r.Zone, Member: r.Member, MemberDiscord: r.MemberDiscord,
-				MemberEmail: r.MemberEmail, MemberCountry: r.MemberCountry, MemberZone: r.MemberZone, RequestedAt: r.RequestedAt}
-		}
-		if r := a.Refused; r != nil {
-			out[i].Refused = &AdminLinkRefused{Name: r.Name, Reason: r.Reason}
-		}
 	}
 	return GetAdminAccounts200JSONResponse{Body: out, Headers: GetAdminAccounts200ResponseHeaders{CacheControl: cacheNone}}, nil
-}
-
-func (s *server) PutAdminLinkApproval(ctx context.Context, req PutAdminLinkApprovalRequestObject) (PutAdminLinkApprovalResponseObject, error) {
-	me, _ := adminFrom(ctx)
-	var got store.LinkApproved
-	err := s.admins.Change(ctx, func(tx Admins) error {
-		var err error
-		if got, err = tx.ApproveLink(ctx, req.LinkRequest, s.now()); err != nil {
-			return err
-		}
-		return tx.Audit(ctx, me.DiscordID, "link.approve", fmt.Sprint(req.LinkRequest), map[string]any{"member": got.MemberID, "created": got.Created})
-	})
-	switch {
-	case errors.Is(err, store.ErrNoRequest):
-		return PutAdminLinkApproval404JSONResponse{notFound404("no such request waiting for an answer")}, nil
-	case errors.Is(err, store.ErrAlreadyLinked), errors.Is(err, store.ErrMemberHasAccount),
-		errors.Is(err, store.ErrBadMember):
-		return PutAdminLinkApproval409JSONResponse{conflict409(err.Error())}, nil
-	case err != nil:
-		return nil, err
-	}
-	return PutAdminLinkApproval200JSONResponse{Body: LinkApproved{Member: got.Member, Created: got.Created},
-		Headers: PutAdminLinkApproval200ResponseHeaders{CacheControl: cacheNone}}, nil
-}
-
-func (s *server) PutAdminLinkRefusal(ctx context.Context, req PutAdminLinkRefusalRequestObject) (PutAdminLinkRefusalResponseObject, error) {
-	me, _ := adminFrom(ctx)
-	if req.Body == nil {
-		return PutAdminLinkRefusal400JSONResponse{badRequest400("a reason the player sees: reason, which may be empty")}, nil
-	}
-	err := s.admins.Change(ctx, func(tx Admins) error {
-		if err := tx.RefuseLink(ctx, req.LinkRequest, req.Body.Reason, s.now()); err != nil {
-			return err
-		}
-		return tx.Audit(ctx, me.DiscordID, "link.refuse", fmt.Sprint(req.LinkRequest), req.Body)
-	})
-	switch {
-	case errors.Is(err, store.ErrBadReason):
-		return PutAdminLinkRefusal400JSONResponse{badRequest400(err.Error())}, nil
-	case errors.Is(err, store.ErrNoRequest):
-		return PutAdminLinkRefusal404JSONResponse{notFound404("no such request waiting for an answer")}, nil
-	case err != nil:
-		return nil, err
-	}
-	return PutAdminLinkRefusal204Response{}, nil
 }
 
 func (s *server) DeleteAdminAccountMember(ctx context.Context, req DeleteAdminAccountMemberRequestObject) (DeleteAdminAccountMemberResponseObject, error) {

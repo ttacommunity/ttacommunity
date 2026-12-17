@@ -19,8 +19,8 @@ func TestEndpointTakes(t *testing.T) {
 		n    Notification
 		want bool
 	}{
-		{"an event it takes", NotificationEndpoint{Events: []string{"link_request"}}, Notification{Kind: "link_request"}, true},
-		{"an event it does not", NotificationEndpoint{Events: []string{"sign_up"}}, Notification{Kind: "link_request"}, false},
+		{"an event it takes", NotificationEndpoint{Events: []string{"sign_up"}}, Notification{Kind: "sign_up"}, true},
+		{"an event it does not", NotificationEndpoint{Events: []string{"blitz_report"}}, Notification{Kind: "sign_up"}, false},
 		{"a feed failing, to one taking feed_failing", NotificationEndpoint{Events: []string{"feed_failing"}}, Notification{Kind: "feed_recovered"}, true},
 		{"a Blitz thread, to one taking blitz_threads", NotificationEndpoint{Events: []string{"blitz_threads"}}, Notification{Kind: "blitz_deadline"}, true},
 		{"a reminder for this endpoint", NotificationEndpoint{ID: 3, Events: []string{"blitz_reminder"}}, Notification{Kind: "blitz_reminder", ForEndpoint: 3}, true},

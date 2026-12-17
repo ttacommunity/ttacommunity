@@ -33,7 +33,6 @@ type SignIns interface {
 	SignOut(ctx context.Context, tokenHash []byte) error
 	// DeleteAccount deletes the account whose session hashes to tokenHash; an ended session is store.ErrNoSession.
 	DeleteAccount(ctx context.Context, tokenHash []byte, now time.Time) error
-	RequestLink(ctx context.Context, login int64, name string, now time.Time) error
 	SetOwnDetails(ctx context.Context, login int64, country, zone *string) error
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
@@ -276,16 +275,6 @@ func sessionCookieWith(token string, maxAge int) *http.Cookie {
 // the provider answers.
 func flowCookieWith(value, path string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: flowCookie, Value: value, Path: path, MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
-}
-
-// nameLinkedMessage tells a player the TTA username they asked for has an account already, and what to do.
-func nameLinkedMessage(support string) string {
-	msg := "Sorry, this TTA username is already linked to another account. If that is you, sign in with that account; " +
-		"you can add this way of signing in to it there, then delete this one."
-	if support != "" {
-		msg += " If you think this is a mistake, write to " + support + "."
-	}
-	return msg
 }
 
 // accountPath is the account page, where a sign-in returns when it has nowhere else to go.

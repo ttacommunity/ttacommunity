@@ -98,23 +98,17 @@ func TestConnectingACGEAccountIsRefused(t *testing.T) {
 	}
 }
 
-func TestConnectingACGEAccountOverridesAnUnlinkAndEndsAPendingRequest(t *testing.T) {
-	pool, a, p, b := playersFixture(t)
+func TestConnectingACGEAccountOverridesAnUnlink(t *testing.T) {
+	pool, _, p, b := playersFixture(t)
 	ctx := context.Background()
 	me := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
 	exec(t, pool, "unlinking as an admin does", "UPDATE accounts SET auto_link = false WHERE account_id = $1", me.ID)
-	if err := p.RequestLink(ctx, me.ID, b.n("typed"), signInAt); err != nil {
-		t.Fatalf("RequestLink: %v", err)
-	}
 	if err := p.AddLogin(ctx, tokenHash(b.n("token")), cgeID(b.n("Ann")), signInAt); err != nil {
 		t.Fatalf("AddLogin: %v", err)
 	}
 	got, err := p.Session(ctx, tokenHash(b.n("token")), signInAt)
 	if err != nil || got.Member == nil || got.Member.Name != b.n("Ann") {
 		t.Errorf("the account = %+v, %v; want member Ann", got.Member, err)
-	}
-	if rows := accountsOf(t, a, me.ID); len(rows) != 1 || rows[0].Request != nil {
-		t.Errorf("accounts = %+v, want no request waiting", rows)
 	}
 }
 
@@ -234,6 +228,41 @@ func TestACGESignInIsKeptOnlyUnderCGEsID(t *testing.T) {
 			_, err := p.SignIn(context.Background(), Identity{Provider: "cge", Subject: subject, Username: b.n("Ann")}, tokenHash(b.n("token")), signInAt)
 			if err == nil {
 				t.Errorf("SignIn with the CGE subject %q was kept, want it refused", subject)
+			}
+		})
+	}
+}
+
+func TestAFirstCGESignInJoinsTheAccountItsMemberIsLinkedTo(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// cgeBefore is a CGE login of another id the linked account already has, or empty.
+		cgeBefore string
+		wantJoin  bool
+	}{
+		{"an account with no CGE login: joined", "", true},
+		{"an account with another CGE login already: a new account of its own", "the earlier CGE account", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, _, p, b := playersFixture(t)
+			addMembers(t, pool, member{Name: b.n("Ann")})
+			held := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("discord"))
+			exec(t, pool, "an admin approving a link does",
+				"UPDATE accounts SET member_id = (SELECT member_id FROM members WHERE tta_name = $2), linked_how = 'approved', linked_at = $3 WHERE account_id = $1",
+				held.ID, b.n("Ann"), signInAt)
+			if tt.cgeBefore != "" {
+				exec(t, pool, "an earlier CGE login does",
+					"INSERT INTO logins (account_id, provider, subject, username, created_at, signed_in_at) VALUES ($1, 'cge', $2, $3, $4, $4)",
+					held.ID, cgeIDFrom(b.n(tt.cgeBefore), b.n("Ann")).Subject, b.n("Ann"), signInAt)
+			}
+			got := signedIn(t, p, cgeID(b.n("Ann")), b.n("cge"))
+			if joined := got.ID == held.ID; joined != tt.wantJoin {
+				t.Errorf("the CGE sign-in's account = %d (the linked account is %d), joined = %v, want %v", got.ID, held.ID, joined, tt.wantJoin)
+			}
+			if tt.wantJoin && (got.Member == nil || got.Member.Name != b.n("Ann")) {
+				t.Errorf("the joined account's member = %+v, want Ann", got.Member)
 			}
 		})
 	}

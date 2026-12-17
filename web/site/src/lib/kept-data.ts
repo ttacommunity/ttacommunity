@@ -45,13 +45,6 @@ export function keptGroups(data: MyData, zone: string, countryName: (code: strin
       empty: '',
     },
     {
-      id: 'requests',
-      heading: 'Requests to be linked',
-      rule: 'Removed if you delete your account.',
-      lists: data.requests.map((r, i) => list(`request-${i}`, r.name, '', requestFacts(r, when))),
-      empty: 'None.',
-    },
-    {
       id: 'sign-ups',
       heading: 'Sign-ups waiting for a link',
       rule: 'Each removed when you are entered, when you withdraw or an organiser removes it, or if you delete your account.',
@@ -93,7 +86,7 @@ export function keptGroups(data: MyData, zone: string, countryName: (code: strin
 
 /** LINKED_HOW says how an account came to be linked to its player record. */
 const LINKED_HOW: Record<NonNullable<MyData['account']['linked_how']>, string> = {
-  approved: 'By an approved request',
+  approved: 'By an admin',
   match: 'By your matching Discord name or email',
   cge: 'By your CGE account',
 };
@@ -180,14 +173,6 @@ const challengesGroup: KeptGroup = {
   lists: [],
   empty: '',
 };
-
-function requestFacts(r: MyData['requests'][number], when: (instant: string) => string): Fact[] {
-  const answered = r.decided_at === null ? '' : ` ${when(r.decided_at)}`;
-  const answer = r.status === 'pending' ? 'Waiting for an answer' : `${r.status === 'approved' ? 'Approved' : 'Refused'}${answered}`;
-  const facts = [fact('asked', 'Asked', when(r.requested_at)), fact('answer', 'Answer', answer)];
-  if (r.status === 'refused' && r.reason !== '') facts.push(fact('reason', 'Reason', r.reason));
-  return facts;
-}
 
 /** fetchMyData returns everything kept about the signed-in player, or null when nobody is signed in. */
 export async function fetchMyData(base: string, fetchFn: typeof fetch = fetch): Promise<MyData | null> {

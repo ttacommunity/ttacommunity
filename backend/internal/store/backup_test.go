@@ -27,7 +27,6 @@ func withPeople(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
 		`INSERT INTO accounts (created_at) VALUES (now())`,
 		`INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id)
 		 SELECT 'discord', '100000000000000002', 'ann', now(), now(), account_id FROM accounts`,
-		`INSERT INTO link_requests (tta_name, requested_at, account_id) SELECT 'Ann', now(), account_id FROM accounts`,
 		`INSERT INTO player_sessions (token_hash, login_id, created_at, expires_at) SELECT sha256('session'), login_id, now(), now() FROM logins`,
 		`INSERT INTO email_links (token_hash, address, return_path, created_at, expires_at)
 		 VALUES (sha256('link'), 'ann@example.test', '/', now(), now())`,

@@ -1,4 +1,4 @@
-/** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, connecting a CGE account, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
+/** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
 import { useEffect, useState, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab, shownTab } from '@ttac/shared/tabs';
@@ -8,15 +8,13 @@ import { errorText, type Load } from '@ttac/shared/load';
 import { PROVIDER_NAMES } from '@ttac/shared/providers';
 import { knownZones, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
-import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
+import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanged, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
 import AccountStats from './AccountStats';
 import Inset from '@ttac/shared/Inset';
 import KeptData from './KeptData';
-import PlayerSearch from './PlayerSearch';
-import usePlayerSearch from './usePlayerSearch';
 import Turnstile from './Turnstile';
 import Waiting from './Waiting';
 import './Account.css';
@@ -150,7 +148,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
           pulseOpened && <AccountPulsePreferences apiUrl={apiUrl} back={back} />
         ) : (
           <Inset form="line">
-            Your TTA Pulse queue options show once your sign-in is linked to your TTA username: ask for it in <a href="#sign-in">Sign-in &amp; details</a>.
+            Your TTA Pulse queue options show once your sign-in is linked to your TTA username: connect your CGE account in <a href="#sign-in">Sign-in &amp; details</a>.
           </Inset>
         ),
     },
@@ -159,9 +157,9 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
       label: 'Sign-in & details',
       panel: (
         <Panel label="Sign-in and details" size="reading">
-          {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
+          {state.kind === 'linked' ? <Linked state={state} /> : <p>Connect your CGE account below to link your sign-in to your TTA username, so the site knows which player you are.</p>}
           <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
-          <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
+          <Details apiUrl={apiUrl} me={me} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
           <SignOut apiUrl={apiUrl} />
         </Panel>
@@ -392,25 +390,6 @@ function Banned({ state }: { state: AccountState }) {
   );
 }
 
-/** LinkStatus says where a request to be linked stands. */
-function LinkStatus({ state }: { state: Exclude<AccountState, { kind: 'linked' | 'signed-out' }> }) {
-  if (state.kind === 'waiting') {
-    return (
-      <p>
-        You asked to be linked to <strong>{state.name}</strong>. An admin or organiser will check it is you; this page shows their answer.
-      </p>
-    );
-  }
-  if (state.kind === 'refused') {
-    return (
-      <p>
-        Your request to be linked to <strong>{state.name}</strong> was not approved{state.reason === '' ? '.' : `: ${state.reason}`} You may ask again.
-      </p>
-    );
-  }
-  return <p>Link your sign-in to your TTA username, so the site knows which player you are.</p>;
-}
-
 /** CGEConnection offers to connect the player's CGE account, which proves their TTA username and links the account at once. Nothing once one is connected (it is among the ways in), or where CGE is not set up. */
 function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked: boolean }) {
   const cge = cgeAccount(apiUrl, me);
@@ -421,7 +400,7 @@ function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked:
       <p className="account-muted">
         {linked
           ? 'Connect the CGE account you play Through the Ages with, to confirm your TTA username and sign in with it.'
-          : 'Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once, with no wait for an admin.'}{' '}
+          : 'Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once.'}{' '}
         You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <a href="/pulse/">TTA Pulse</a> needs
         that to start your games for you.
       </p>
@@ -434,20 +413,16 @@ function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked:
   );
 }
 
-type DetailsProps = { apiUrl: string; me: Me; state: Exclude<AccountState, { kind: 'signed-out' }>; back: string | null; refresh: () => void };
+type DetailsProps = { apiUrl: string; me: Me; back: string | null; refresh: () => void };
 
-/** Details is the player's form: the TTA username to be linked to while not linked, and their country and zone, saved together. */
-function Details({ apiUrl, me, state, back, refresh }: DetailsProps) {
-  const linked = state.kind === 'linked';
-  const saved: Draft = { name: state.kind === 'waiting' || state.kind === 'refused' ? state.name : '', country: me.country ?? '', zone: me.zone };
+/** Details is the player's form: their country and zone, saved together. */
+function Details({ apiUrl, me, back, refresh }: DetailsProps) {
+  const saved: Draft = { country: me.country ?? '', zone: me.zone };
   const [draft, setDraft] = useState<Draft>(saved);
   const [countries, setCountries] = useState<Country[]>([]);
-  const [searching, setSearching] = useState(saved.name !== '');
   const [outcome, setOutcome] = useState<SaveOutcome | null>(null);
   const [busy, setBusy] = useState(false);
-  const changes = draftChanges(saved, draft);
-  const asking = !linked && changes.name;
-  const changed = asking || changes.details;
+  const changed = draftChanged(saved, draft);
 
   useEffect(() => {
     fetchCountries(apiUrl)
@@ -455,37 +430,22 @@ function Details({ apiUrl, me, state, back, refresh }: DetailsProps) {
       .catch(() => setCountries([]));
   }, [apiUrl]);
 
-  const players = usePlayerSearch(apiUrl, !linked && searching);
-
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     setBusy(true);
     setOutcome(null);
-    const asked = asking ? await askToBeLinked(apiUrl, draft.name) : null;
-    const details = changes.details && asked?.ok !== false ? await changeMyDetails(apiUrl, { country: draft.country, zone: draft.zone }) : null;
+    const details = changed ? await changeMyDetails(apiUrl, { country: draft.country, zone: draft.zone }) : null;
     setBusy(false);
-    setOutcome(saveOutcome(asked, details));
-    if (asked?.ok === true || details?.ok === true) refresh();
+    setOutcome(saveOutcome(details));
+    if (details?.ok === true) refresh();
   };
 
   const browserZone = viewerZone();
-  const suggestion = suggestedCountry(players.map((p) => ({ name: p.name, country: p.country ?? null })), draft.name, draft.zone, browserZone);
+  const suggestion = suggestedCountry(draft.zone, browserZone);
   const suggestionName = countries.find((c) => c.code === suggestion)?.name ?? suggestion;
   return (
     <form className="account-form" onSubmit={(e) => void save(e)}>
       <h3 className="account-subheading">Your details</h3>
-      {!linked && (
-        <>
-          <label htmlFor="account-tta-name">Your TTA username, as in the app</label>
-          <PlayerSearch
-            id="account-tta-name"
-            players={players}
-            value={draft.name}
-            onChange={(name) => setDraft((d) => ({ ...d, name }))}
-            onFocus={() => setSearching(true)}
-          />
-        </>
-      )}
       <label htmlFor="account-country">Country, for the flag beside your name</label>
       <div className="account-row">
         <select id="account-country" className="input-antique" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })}>
@@ -518,7 +478,6 @@ function Details({ apiUrl, me, state, back, refresh }: DetailsProps) {
           </button>
         )}
       </div>
-      {!linked && <p className="account-muted">Your country and time zone also help an admin or organiser check it is you.</p>}
       <div className="account-row">
         <button type="submit" className="btn-antique" disabled={busy || !changed}>
           {busy ? 'Saving…' : 'Save'}
