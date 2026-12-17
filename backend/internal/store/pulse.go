@@ -25,6 +25,7 @@ var (
 	ErrPulseSeasonClosing  = errors.New("new entries for this season are closed during the final 2 weeks — join next season")
 	ErrPulseBadModes       = errors.New("invalid or duplicate mode preferences")
 	ErrPulseBadPartner     = errors.New("invalid fixed 2v2 partner")
+	ErrPulseNoPlayer       = errors.New("connect your CGE account first: Pulse plays as your CGE account")
 	ErrPulseNotReadyWindow = errors.New("ready-check is not open yet")
 	ErrPulseNotQueued      = errors.New("not in the queue for this slot")
 )
@@ -176,7 +177,8 @@ func (s *PlayerStore) MyPulseSeats(ctx context.Context, sessionHash []byte, at t
 	return seats, nil
 }
 
-// JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot.
+// JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot. A member
+// with no player (no recorded game and no CGE link) is refused with ErrPulseNoPlayer.
 func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, at time.Time) error {
 	cleaned := cleanPartnerNames(partnerNames)
 	var res string
@@ -220,6 +222,8 @@ func pulseRefusalError(code string) error {
 		return ErrNoSession
 	case "not-linked":
 		return ErrNotLinked
+	case "no-player":
+		return ErrPulseNoPlayer
 	case "banned":
 		return ErrMemberBanned
 	case "no-season":
@@ -331,7 +335,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 		      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
 		      AND pr.player_count = 2
 		      AND pr.model_type = 'glicko2_daneo_continuous'
-		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL
+		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL AND pulse_player_of(q.member_id) IS NOT NULL
 		ORDER BY q.joined_at, q.member_id`, sl.slotID)
 	if err != nil {
 		return 0, fmt.Errorf("reading the ready entries: %w", err)
@@ -366,7 +370,6 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 			sl.seasonID, sl.slotID, string(m.Mode), fmt.Sprintf("pulse-%d-%d", sl.slotID, i+1), name, now).Scan(&matchID); err != nil {
 			return 0, fmt.Errorf("adding a match: %w", err)
 		}
-		// A seated member becomes a player here, when a match of theirs is made.
 		players := make([]int64, len(m.Players))
 		for j, p := range m.Players {
 			var team *int
@@ -375,7 +378,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 			}
 			if err := a.pool.QueryRow(ctx, `
 				INSERT INTO pulse_match_players (match_id, seat, player_id, team, is_fixed_pair)
-				VALUES ($1, $2, member_player($3), $4, $5) RETURNING player_id`,
+				VALUES ($1, $2, pulse_player_of($3), $4, $5) RETURNING player_id`,
 				matchID, p.Seat, p.MemberID, team, p.IsFixedPair).Scan(&players[j]); err != nil {
 				return 0, fmt.Errorf("seating a member: %w", err)
 			}

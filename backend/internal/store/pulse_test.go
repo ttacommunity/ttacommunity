@@ -32,7 +32,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	atReady := time.Date(2026, 12, 10, 12, 28, 0, 0, time.UTC)
 	atLaunch := time.Date(2026, 12, 10, 12, 29, 35, 0, time.UTC)
 
-	// Sign in and link two players with invented Discord IDs.
+	// Sign in and link two players with invented Discord IDs; each member has their player, as a CGE link makes them.
 	tokA := tokenHash("pulse-tok-a")
 	tokB := tokenHash("pulse-tok-b")
 	if _, err := players.SignIn(ctx, discordID("100000000000000101", "pulse_a", "PulseA"), tokA, atOpen); err != nil {
@@ -49,8 +49,9 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 		{"100000000000000102", "PulseBeta"},
 	} {
 		if _, err := pool.Exec(ctx, `
-			WITH m AS (
-				INSERT INTO members (tta_name) VALUES ($2) RETURNING member_id
+			WITH p AS (INSERT INTO players (name) VALUES ($2) RETURNING player_id),
+			m AS (
+				INSERT INTO members (tta_name, player_id) SELECT $2, player_id FROM p RETURNING member_id
 			)
 			UPDATE accounts a SET member_id = m.member_id, linked_at = now(), linked_how = 'approved'
 			FROM logins l, m

@@ -381,6 +381,13 @@ func TestMyPulseQueueLifecycleAndErrors(t *testing.T) {
 		t.Errorf("PUT queue during season closing status = %d, want 409", rec.Code)
 	}
 
+	// A member with no player (no CGE account linked) is refused with 403.
+	signIns.pulseErr = store.ErrPulseNoPlayer
+	rec = reqWithSession(http.MethodPut, "/v1/me/pulse/queue", []byte(`{"modes":["1v1"]}`), origin)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "connect your CGE account") {
+		t.Errorf("PUT queue with no player status = %d, body = %s; want 403 saying to connect CGE", rec.Code, rec.Body.String())
+	}
+
 	// Pact report happy path returns 201 with report_id; duplicate returns 409.
 	signIns.pulseErr = nil
 	rec = reqWithSession(http.MethodPost, "/v1/me/pulse/matches/7/pact-report", []byte(`{"accused":"PulseBeta","note":"Age II pact"}`), origin)

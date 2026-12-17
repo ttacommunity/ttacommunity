@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -57,13 +58,27 @@ func TestAPulsePartnerIsRefusedWithWhatIsWrong(t *testing.T) {
 	}
 }
 
+func TestNamingAPartnerMakesNoPlayer(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	_, session := pulseMember(t, a, p, b, "ann")
+	if _, err := a.AddMember(context.Background(), Member{Name: b.n("Newcomer"), Zone: "Pacific/Auckland"}); err != nil {
+		t.Fatalf("AddMember: %v", err)
+	}
+	err := p.SavePulsePreferences(context.Background(), session, []string{"2v2_fixed"}, nil, []string{b.n("Newcomer")}, PulseChoices{}, signInAt)
+	if !errors.Is(err, ErrPulseBadPartner) || !strings.Contains(err.Error(), "no rated player is named") {
+		t.Errorf("naming a member with no player = %v, want ErrPulseBadPartner saying no rated player is named so", err)
+	}
+	if got := rowsOf(t, pool, fmt.Sprintf("SELECT count(*) FROM players WHERE name = '%s'", b.n("Newcomer"))); got[0] != "0" {
+		t.Errorf("players named Newcomer = %s, want 0: naming a partner makes no player", got[0])
+	}
+}
+
 func TestTwoMembersNamingEachOthersPlayersArePairedFor2v2Fixed(t *testing.T) {
 	s := queuedSlot(t, nil)
 	ctx := context.Background()
 	for _, name := range []string{"ann", "benny", "cy", "dorothy"} {
 		_, s.sessions[name] = pulseMember(t, s.a, s.p, s.b, name)
 	}
-	pulsePlayers(t, s.pool, s.b.n("ann"), s.b.n("benny")) // rated players with no link to their members yet; cy and dorothy have none
 	join := func(name, partner string) {
 		t.Helper()
 		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"2v2_fixed"}, nil, []string{s.b.n(partner)}, false, s.atOpen); err != nil {

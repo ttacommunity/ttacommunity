@@ -43,7 +43,7 @@ func pulseOpenSlot(t *testing.T, pool *pgxpool.Pool, slug string) int64 {
 	return slot
 }
 
-// pulseMember adds a member named name, signs them in, and returns the member's id and the session's token hash.
+// pulseMember adds a member named name with their player, as a CGE link makes them, signs them in, and returns the member's id and the session's token hash.
 // The member has no player: pulsePlayer gives them one.
 func pulseMember(t *testing.T, a *AdminStore, p *PlayerStore, b built, name string) (int64, []byte) {
 	t.Helper()
@@ -52,10 +52,15 @@ func pulseMember(t *testing.T, a *AdminStore, p *PlayerStore, b built, name stri
 		t.Fatalf("AddMember: %v", err)
 	}
 	signedIn(t, p, discordID(b.id("10000000000000000"+fmt.Sprint(len(name))), b.n(name+"_discord"), ""), b.n(name+"-token"))
+	if _, err := a.pool.Exec(context.Background(), `
+		WITH p AS (INSERT INTO players (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING player_id)
+		UPDATE members SET player_id = (SELECT player_id FROM p) WHERE member_id = $2`, b.n(name), member); err != nil {
+		t.Fatalf("giving the member its player, as a CGE link does: %v", err)
+	}
 	return member, tokenHash(b.n(name + "-token"))
 }
 
-// pulsePlayer adds a player named as member is and links the two, returning the player's id.
+// pulsePlayer is the player named as member is, linked to it, returning the player's id.
 func pulsePlayer(t *testing.T, pool *pgxpool.Pool, b built, name string, member int64) int64 {
 	t.Helper()
 	player := pulsePlayers(t, pool, b.n(name))[0]

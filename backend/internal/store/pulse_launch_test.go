@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -67,17 +66,25 @@ func (s pulseSlot) matches(t *testing.T) []string {
 	return rowsOf(t, s.pool, "SELECT state || ' ' || coalesce(cge_game_code, 'none') || ' ' || coalesce(age, 'none') FROM pulse_matches ORDER BY match_id")
 }
 
-func TestLaunchingASlotMakesItsMatchAndAPlayerOfEachSeatedMember(t *testing.T) {
+func TestLaunchingASlotSeatsEachMembersPlayerAndMakesNone(t *testing.T) {
 	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
-	players := fmt.Sprintf("SELECT name FROM players WHERE name IN ('%s', '%s') ORDER BY 1", s.b.n("ann"), s.b.n("benny"))
-	if before := rowsOf(t, s.pool, players); len(before) != 0 {
-		t.Fatalf("players before the launch = %v, want none: queueing makes no player", before)
+	noPlayer, err := s.a.AddMember(context.Background(), Member{Name: s.b.n("Newcomer"), Zone: "Pacific/Auckland"})
+	if err != nil {
+		t.Fatalf("AddMember: %v", err)
 	}
+	exec(t, s.pool, "a ready entry, first in the queue, of a member with no player", `
+		INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_player_ids, joined_at, ready_at)
+		SELECT slot_id, $1, ARRAY['1v1'], ARRAY[]::text[], ARRAY[]::bigint[], $2, $3 FROM pulse_queue_entries LIMIT 1`, noPlayer, s.atOpen.Add(-time.Minute), s.atReady)
+	count := "SELECT count(*) FROM players"
+	before := rowsOf(t, s.pool, count)
 
 	if made := s.launch(t, s.atLaunch); made != 1 {
 		t.Fatalf("matches made = %d, want 1", made)
 	}
 
+	if after := rowsOf(t, s.pool, count); !slices.Equal(after, before) {
+		t.Errorf("players after the launch = %v, before %v: a launch makes no player", after, before)
+	}
 	seats := rowsOf(t, s.pool, `SELECT p.name || ' ' || (mem.player_id = p.player_id)
 		FROM pulse_match_players mp JOIN players p USING (player_id) JOIN members mem ON mem.tta_name = p.name ORDER BY 1`)
 	if want := []string{s.b.n("ann") + " true", s.b.n("benny") + " true"}; !slices.Equal(seats, want) {
@@ -89,6 +96,20 @@ func TestLaunchingASlotMakesItsMatchAndAPlayerOfEachSeatedMember(t *testing.T) {
 	left := rowsOf(t, s.pool, "SELECT sl.state || ' ' || (SELECT count(*) FROM pulse_queue_entries q WHERE q.slot_id = sl.slot_id) FROM pulse_slots sl")
 	if !slices.Equal(left, []string{"launched 0"}) {
 		t.Errorf("slot and its queue entries = %v, want launched with none left", left)
+	}
+}
+
+func TestAMemberWithNoPlayerCannotJoinPulse(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	hour := signInAt.Truncate(time.Hour).Add(time.Hour)
+	exec(t, pool, "a season", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, 'Season', $2, $3)", "s"+b.id("1"), hour.Add(-24*time.Hour), hour.Add(90*24*time.Hour))
+	if _, err := a.AddMember(context.Background(), Member{Name: b.n("ann"), DiscordName: b.n("ann_discord"), Zone: "Pacific/Auckland"}); err != nil {
+		t.Fatalf("AddMember: %v", err)
+	}
+	signedIn(t, p, discordID(b.id("100000000000000001"), b.n("ann_discord"), ""), b.n("token"))
+	err := p.JoinPulseQueue(context.Background(), tokenHash(b.n("token")), []string{"1v1"}, nil, nil, false, hour.Add(10*time.Minute))
+	if !errors.Is(err, ErrPulseNoPlayer) {
+		t.Errorf("JoinPulseQueue for a member with no player = %v, want ErrPulseNoPlayer", err)
 	}
 }
 

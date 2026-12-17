@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -265,5 +266,52 @@ func TestAFirstCGESignInJoinsTheAccountItsMemberIsLinkedTo(t *testing.T) {
 				t.Errorf("the joined account's member = %+v, want Ann", got.Member)
 			}
 		})
+	}
+}
+
+func TestLinkingByCGEMakesTheMembersPlayer(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// player is a ratings player already of the login's name, or empty.
+		player string
+		login  string
+	}{
+		{"nobody we know: a new player of that name", "", "Newcomer"},
+		{"a player of that name already: that one, no second", "Bob", "BOB"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, _, p, b := playersFixture(t)
+			if tt.player != "" {
+				ensurePlayers(t, pool, b.n(tt.player))
+			}
+			signedIn(t, p, cgeID(b.n(tt.login)), b.n("token"))
+			got := rowsOf(t, pool, fmt.Sprintf(`SELECT p.name FROM members m JOIN players p USING (player_id) WHERE lower(m.tta_name) = lower('%s')`, b.n(tt.login)))
+			want := b.n(tt.login)
+			if tt.player != "" {
+				want = b.n(tt.player)
+			}
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("the member's player = %v, want %s", got, want)
+			}
+			if n := rowsOf(t, pool, fmt.Sprintf(`SELECT count(*) FROM players WHERE lower(name) = lower('%s')`, b.n(tt.login))); n[0] != "1" {
+				t.Errorf("players of that name = %s, want 1", n[0])
+			}
+		})
+	}
+}
+
+func TestACGESignInGivesALinkedMemberWithNoPlayerTheirPlayer(t *testing.T) {
+	pool, _, p, b := playersFixture(t)
+	addMembers(t, pool, member{Name: b.n("Ann")})
+	held := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("discord"))
+	exec(t, pool, "an admin approving a link does",
+		"UPDATE accounts SET member_id = (SELECT member_id FROM members WHERE tta_name = $2), linked_how = 'approved', linked_at = $3 WHERE account_id = $1",
+		held.ID, b.n("Ann"), signInAt)
+	signedIn(t, p, cgeID(b.n("Ann")), b.n("cge"))
+	got := rowsOf(t, pool, fmt.Sprintf(`SELECT p.name FROM members m JOIN players p USING (player_id) WHERE m.tta_name = '%s'`, b.n("Ann")))
+	if len(got) != 1 || got[0] != b.n("Ann") {
+		t.Errorf("the linked member's player after a CGE sign-in = %v, want Ann", got)
 	}
 }
