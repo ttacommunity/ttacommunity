@@ -74,7 +74,7 @@ func TestDeletingAnAccountForgetsTheMemberInPulse(t *testing.T) {
 	exec(t, pool, "ann's preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_discord) VALUES ($1, ARRAY['1v1'], true)", ann)
 	exec(t, pool, "ann's queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, ann)
 	exec(t, pool, "ben's preferences, with ann his only partner",
-		"INSERT INTO pulse_preferences (member_id, modes, partner_member_ids) VALUES ($1, ARRAY['1v1', '2v2_fixed'], ARRAY[$2::bigint])", ben, ann)
+		"INSERT INTO pulse_preferences (member_id, modes, partner_player_ids) VALUES ($1, ARRAY['1v1', '2v2_fixed'], ARRAY[$2::bigint])", ben, annPlayer)
 	exec(t, pool, "their team, with ann's proposal waiting",
 		"INSERT INTO pulse_teams (player_a_id, player_b_id, name, proposed_name, proposed_by, proposed_at) VALUES (least($1::bigint, $2), greatest($1::bigint, $2), $3, $4, $1, now())",
 		annPlayer, benPlayer, b.n("Agreed"), b.n("Proposed"))
@@ -90,7 +90,7 @@ func TestDeletingAnAccountForgetsTheMemberInPulse(t *testing.T) {
 	}
 	var partners []int64
 	var modes []string
-	if err := pool.QueryRow(ctx, "SELECT partner_member_ids, modes FROM pulse_preferences WHERE member_id = $1", ben).Scan(&partners, &modes); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT partner_player_ids, modes FROM pulse_preferences WHERE member_id = $1", ben).Scan(&partners, &modes); err != nil {
 		t.Fatalf("reading ben's preferences: %v", err)
 	}
 	if len(partners) != 0 || !slices.Equal(modes, []string{"1v1"}) {
@@ -154,8 +154,8 @@ func TestKeptDataListsWhatPulseHoldsOfTheMember(t *testing.T) {
 	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
 	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
 	exec(t, pool, "a push subscription", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth, created_at) VALUES ($1, $2, 'key', 'auth', '2031-02-01T10:00:00Z')", ann, "https://push.example/"+b.n("ann"))
-	exec(t, pool, "preferences", `INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_member_ids, auto_requeue, notify_discord)
-		VALUES ($1, ARRAY['2v2_fixed'], ARRAY['1v1'], ARRAY[$2::bigint], true, true)`, ann, ben)
+	exec(t, pool, "preferences", `INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_player_ids, auto_requeue, notify_discord)
+		VALUES ($1, ARRAY['2v2_fixed'], ARRAY['1v1'], ARRAY[$2::bigint], true, true)`, ann, benPlayer)
 	exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, ann)
 	exec(t, pool, "a team", "INSERT INTO pulse_teams (player_a_id, player_b_id, name) VALUES (least($1::bigint, $2), greatest($1::bigint, $2), $3)", annPlayer, benPlayer, b.n("Agreed"))
 
