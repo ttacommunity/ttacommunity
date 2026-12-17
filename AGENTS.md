@@ -300,13 +300,22 @@ before changing a file there.
 
 ## Git and pull requests
 
-- Branch from the latest `main`; never commit to `main` directly. The
-  pre-push hook refuses a push to `main`
+- Branch from the latest `main`; never commit to `main` or `dev` directly.
+  The pre-push hook refuses a push to `main`
+- **A pull request targets `main`**, or, when it builds on another open
+  pull request, that one's branch (a stack, merged bottom first). **Read a
+  pull request's base before merging it** (`gh pr view <n> --json
+  baseRefName`): GitHub's required checks guard only merges into `main`
+- **`dev` is for trying work on the dev site** before it reaches `main`. A
+  maintainer rebuilds it from `main` and the branches under test; nothing
+  is committed on `dev` itself. A fix found while testing is a commit on
+  the branch it fixes (in a stack, the top branch), and `dev` is rebuilt
+  from that branch
 - **Work on an issue starts from it**: `gh issue develop <n> --base main
   --checkout` (or "Create a branch" on the issue) makes a branch linked to
   it. End the PR's **What it does** with `Closes #<n>`, so merging to `main`
-  closes the issue.
-  Branch names alone link nothing
+  closes the issue. A stacked PR merging into another branch closes
+  nothing. Branch names alone link nothing
 - **Commit messages**: one line, imperative, capitalised, no full stop, about
   50 characters (72 at most). Describe the change in plain words:
   `Add sign-in with Discord to the API`. No AI or tool attribution trailers
