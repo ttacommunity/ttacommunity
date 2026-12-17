@@ -430,7 +430,7 @@ func TestEveryPlayerFunctionRefusesAnEndedSession(t *testing.T) {
 					t.Errorf("DeleteAccount = %v, want ErrNoSession", err)
 				}
 				var logins, audits int
-				if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM logins WHERE account_id = $1), (SELECT count(*) FROM admin_audit WHERE target = $2)", l.ID, fmt.Sprint(l.ID)).Scan(&logins, &audits); err != nil {
+				if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM logins WHERE account_id = $1), (SELECT count(*) FROM admin_audit WHERE target = $2 AND starts_with(action, 'account.'))", l.ID, fmt.Sprint(l.ID)).Scan(&logins, &audits); err != nil {
 					t.Fatal(err)
 				}
 				if logins != 1 || audits != 0 {
@@ -520,7 +520,7 @@ func TestDeletingAnAccountRemovesTheSignInAndClearsItsMembersDetails(t *testing.
 			t.Errorf("signing in again linked %+v, want no member", again.Member)
 		}
 		var who, action, target, detail string
-		if err := pool.QueryRow(ctx, "SELECT discord_id, action, target, detail::text FROM admin_audit WHERE target = $1", fmt.Sprint(l.ID)).Scan(&who, &action, &target, &detail); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT discord_id, action, target, detail::text FROM admin_audit WHERE target = $1 AND starts_with(action, 'account.')", fmt.Sprint(l.ID)).Scan(&who, &action, &target, &detail); err != nil {
 			t.Fatalf("reading the audit: %v", err)
 		}
 		if who != "" || action != "account.delete-own" || target != fmt.Sprint(l.ID) || detail != fmt.Sprintf(`{"member": %d}`, ann) {
@@ -548,7 +548,7 @@ func TestDeletingAnAccountRemovesTheSignInAndClearsItsMembersDetails(t *testing.
 			t.Errorf("logins left = %d, want the other player's 1", logins)
 		}
 		var target, detail string
-		if err := pool.QueryRow(ctx, "SELECT target, detail::text FROM admin_audit WHERE target = $1", fmt.Sprint(l.ID)).Scan(&target, &detail); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT target, detail::text FROM admin_audit WHERE target = $1 AND starts_with(action, 'account.')", fmt.Sprint(l.ID)).Scan(&target, &detail); err != nil {
 			t.Fatalf("reading the audit: %v", err)
 		}
 		if target != fmt.Sprint(l.ID) || detail != "{}" {

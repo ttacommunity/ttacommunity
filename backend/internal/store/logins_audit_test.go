@@ -12,11 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// auditRows returns the action, target and detail of the audit's entries about target, oldest first.
-func auditRows(t *testing.T, pool *pgxpool.Pool, target string) []string {
+// auditRows returns the action, target and detail of the audit's entries of kind (an action's prefix, such as
+// "login.") about target, oldest first: ids of other kinds of record can share target's number.
+func auditRows(t *testing.T, pool *pgxpool.Pool, kind, target string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
-		"SELECT action || ' ' || target || ' ' || detail::text FROM admin_audit WHERE target = $1 ORDER BY audit_id", target)
+		"SELECT action || ' ' || target || ' ' || detail::text FROM admin_audit WHERE target = $1 AND starts_with(action, $2) ORDER BY audit_id", target, kind)
 	if err != nil {
 		t.Fatalf("reading the audit: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestAddingAndRemovingAWayInIsAuditedByIds(t *testing.T) {
 			"login.add " + account + ` {"provider": "email"}`,
 			"login.remove " + account + ` {"provider": "discord"}`,
 		}
-		if got := auditRows(t, pool, account); !slices.Equal(got, want) {
+		if got := auditRows(t, pool, "login.", account); !slices.Equal(got, want) {
 			t.Errorf("audit = %q, want %q", got, want)
 		}
 	})
@@ -67,7 +68,7 @@ func TestAddingAndRemovingAWayInIsAuditedByIds(t *testing.T) {
 		signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("same"))
 		signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_renamed"), ""), b.n("renamed"))
 		want := []string{"member.discord " + strconv.FormatInt(ann, 10) + ` {"account": ` + strconv.FormatInt(l.ID, 10) + `}`}
-		if got := auditRows(t, pool, strconv.FormatInt(ann, 10)); !slices.Equal(got, want) {
+		if got := auditRows(t, pool, "member.", strconv.FormatInt(ann, 10)); !slices.Equal(got, want) {
 			t.Errorf("audit = %q, want one entry, for the rename: %q", got, want)
 		}
 	})
