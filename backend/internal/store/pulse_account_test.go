@@ -28,14 +28,15 @@ func pulsePlayers(t *testing.T, pool *pgxpool.Pool, names ...string) []int64 {
 }
 
 // pulseOpenSlot adds a season named slug with one open slot, at a time no other test's slot has, and returns the slot.
-func pulseOpenSlot(t *testing.T, pool *pgxpool.Pool, slug string, apart int64) int64 {
+func pulseOpenSlot(t *testing.T, pool *pgxpool.Pool, slug string) int64 {
 	t.Helper()
 	var slot int64
 	err := pool.QueryRow(context.Background(), `
 		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at)
 		           VALUES ($1, $1, '2040-01-01T00:00:00Z', '2040-04-01T00:00:00Z') RETURNING season_id)
 		INSERT INTO pulse_slots (season_id, starts_at)
-		SELECT season_id, '2040-01-02T00:00:00Z'::timestamptz + make_interval(secs => $2) FROM s RETURNING slot_id`, slug, apart).Scan(&slot)
+		SELECT season_id, '2040-01-02T00:00:00Z'::timestamptz + make_interval(secs => nextval(pg_get_serial_sequence('pulse_slots', 'slot_id')))
+		FROM s RETURNING slot_id`, slug).Scan(&slot)
 	if err != nil {
 		t.Fatalf("adding a season and slot: %v", err)
 	}
@@ -68,7 +69,7 @@ func TestDeletingAnAccountForgetsTheMemberInPulse(t *testing.T) {
 	ann, session := pulseMember(t, a, p, b, "ann")
 	ben, _ := pulseMember(t, a, p, b, "benny")
 	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
-	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
 	exec(t, pool, "ann's push subscription", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')", ann, "https://push.example/"+b.n("ann"))
 	exec(t, pool, "ann's preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_discord) VALUES ($1, ARRAY['1v1'], true)", ann)
 	exec(t, pool, "ann's queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, ann)
@@ -112,7 +113,7 @@ func TestPulseShowsAHiddenPlayerOnlyAsDeleted(t *testing.T) {
 	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
 	ann, ben := ids[0], ids[1]
 	slug := "s" + snowflake()
-	slot := pulseOpenSlot(t, pool, slug, ann)
+	slot := pulseOpenSlot(t, pool, slug)
 	exec(t, pool, "a finished match of theirs", `
 		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, finished_at)
 		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'finished', now() FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
@@ -151,7 +152,7 @@ func TestKeptDataListsWhatPulseHoldsOfTheMember(t *testing.T) {
 	}
 
 	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
-	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
 	exec(t, pool, "a push subscription", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth, created_at) VALUES ($1, $2, 'key', 'auth', '2031-02-01T10:00:00Z')", ann, "https://push.example/"+b.n("ann"))
 	exec(t, pool, "preferences", `INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_member_ids, auto_requeue, notify_discord)
 		VALUES ($1, ARRAY['2v2_fixed'], ARRAY['1v1'], ARRAY[$2::bigint], true, true)`, ann, ben)
@@ -222,7 +223,7 @@ func TestAPulseBoardIsRatedAgainOnlyWhenSomethingChanged(t *testing.T) {
 	n := names()
 	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
 	slug := "s" + snowflake()
-	slot := pulseOpenSlot(t, pool, slug, ids[0])
+	slot := pulseOpenSlot(t, pool, slug)
 	finish := func(reference string, winner, loser int64) {
 		t.Helper()
 		exec(t, pool, "a finished match", `
@@ -246,11 +247,15 @@ func TestAPulseBoardIsRatedAgainOnlyWhenSomethingChanged(t *testing.T) {
 
 	first := board(at)
 	board(at.Add(time.Minute))
+	others := pulsePlayers(t, pool, n("cat"), n("dan"))
+	exec(t, pool, "a team that never played this season is renamed", `
+		INSERT INTO pulse_teams (player_a_id, player_b_id, name, created_at, updated_at) VALUES (least($1::bigint, $2::bigint), greatest($1::bigint, $2::bigint), $3, now(), now())`,
+		others[0], others[1], n("Elsewhere"))
 	if _, err := r.PulseMatches(ctx, slug, "1v1", 10, at.Add(2*time.Minute)); err != nil {
 		t.Fatalf("PulseMatches: %v", err)
 	}
 	if got := r.pulseRated.Load(); got != 1 {
-		t.Errorf("the season was rated %d times for three requests with nothing changed, want once", got)
+		t.Errorf("the season was rated %d times for three requests with nothing of its own changed, want once", got)
 	}
 
 	finish("b-"+slug, ids[1], ids[0])
@@ -269,7 +274,7 @@ func TestPulseMatchesSayWhichAgeARunningGameIsIn(t *testing.T) {
 	n := names()
 	ids := pulsePlayers(t, pool, n("ann"), n("ben"))
 	slug := "s" + snowflake()
-	slot := pulseOpenSlot(t, pool, slug, ids[0])
+	slot := pulseOpenSlot(t, pool, slug)
 	exec(t, pool, "a running match in Age II", `
 		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, started_at, age)
 		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', 'running', now(), 'II' FROM pulse_slots WHERE slot_id = $2 RETURNING match_id)
@@ -292,7 +297,7 @@ func TestAPulseMemberHearsOfTheirSeatsNewestFirst(t *testing.T) {
 	ben, _ := pulseMember(t, a, p, b, "benny")
 	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
 	_, none := pulseMember(t, a, p, b, "cy")
-	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
 	match := func(reference string, seats ...int64) int64 {
 		t.Helper()
 		var id int64
@@ -324,7 +329,7 @@ func TestReadyCheckPushesGoOnlyToMembersWhoAskedForThem(t *testing.T) {
 	ctx := context.Background()
 	ann, _ := pulseMember(t, a, p, b, "ann")
 	ben, _ := pulseMember(t, a, p, b, "benny")
-	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
 	for _, m := range []struct {
 		member int64
 		push   bool
