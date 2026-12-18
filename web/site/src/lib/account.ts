@@ -10,13 +10,8 @@ import { ZONE_COUNTRIES } from './zone-countries';
 export type Me = components['schemas']['Me'];
 export type MyMember = components['schemas']['MyMember'];
 
-/** AccountState is what the account page shows: signed out; signed in but not linked, waiting for an answer, or refused; or linked to a member. */
-export type AccountState =
-  | { kind: 'signed-out' }
-  | { kind: 'unlinked' }
-  | { kind: 'waiting'; name: string }
-  | { kind: 'refused'; name: string; reason: string }
-  | { kind: 'linked'; member: MyMember; playerHref: string | null };
+/** AccountState is what the account page shows: signed out; signed in but not linked; or linked to a member. */
+export type AccountState = { kind: 'signed-out' } | { kind: 'unlinked' } | { kind: 'linked'; member: MyMember; playerHref: string | null };
 
 /** accountState reads who is signed in into what the account page shows. */
 export function accountState(me: Me | null): AccountState {
@@ -24,8 +19,6 @@ export function accountState(me: Me | null): AccountState {
   if (me.member !== null) {
     return { kind: 'linked', member: me.member, playerHref: me.member.player === '' ? null : playerHref(me.member.player) };
   }
-  if (me.request?.status === 'pending') return { kind: 'waiting', name: me.request.name };
-  if (me.request?.status === 'refused') return { kind: 'refused', name: me.request.name, reason: me.request.reason };
   return { kind: 'unlinked' };
 }
 
@@ -39,7 +32,7 @@ export function deleteQuestion(state: AccountState): Question {
   const text =
     state.kind === 'linked'
       ? `Every way you sign in goes, with every session, and the Discord name, country and time zone on ${state.member.name}, and an email address your sign-ins gave it, are cleared. ${state.member.name}'s games and ratings stay. This cannot be undone.`
-      : 'Every way you sign in goes, with every session, your requests to be linked and the details you gave. This cannot be undone.';
+      : 'Every way you sign in goes, with every session and the details you gave. This cannot be undone.';
   return { heading: 'Delete your account?', text, action: 'Delete account', final: true };
 }
 
@@ -165,7 +158,7 @@ export function backLabel(changed: boolean, saved: boolean): string {
 export type SignInNotice = SaveOutcome;
 
 /** ACCOUNT_TABS are the signed-in account page's tabs, in order. */
-export const ACCOUNT_TABS = ['stats', 'notifications', 'sign-in', 'data'] as const;
+export const ACCOUNT_TABS = ['stats', 'notifications', 'pulse', 'sign-in', 'data'] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
 /** accountTab is the tab the account page opens on: the one the hash names, else sign-in and details after a first sign-in, one that did not finish or a way in added or refused, else the stats. */
@@ -261,11 +254,9 @@ export function zoneOptions(supported: readonly string[], current: string): stri
   return ['Unknown', ...(current === 'Unknown' || known.includes(current) ? [] : [current]), ...known];
 }
 
-/** suggestedCountry is the country to offer: the ratings player's whose name was typed (any case), else the country of the zone chosen, else of the browser's zone; null when none is known. */
-export function suggestedCountry(players: readonly { name: string; country: string | null }[], typed: string, zone: string, browserZone: string): string | null {
-  const name = typed.trim().toLowerCase();
-  const player = name === '' ? undefined : players.find((p) => p.name.toLowerCase() === name);
-  return player?.country ?? ZONE_COUNTRIES[zone] ?? ZONE_COUNTRIES[browserZone] ?? null;
+/** suggestedCountry is the country to offer: the country of the zone chosen, else of the browser's zone; null when none is known. */
+export function suggestedCountry(zone: string, browserZone: string): string | null {
+  return ZONE_COUNTRIES[zone] ?? ZONE_COUNTRIES[browserZone] ?? null;
 }
 
 /** AccountApiError is an answer from the api other than the one asked for. */
@@ -337,40 +328,26 @@ export async function change(fetchFn: typeof fetch, base: string, method: string
   return res.ok ? { ok: true } : { ok: false, message: await failureMessage(res) };
 }
 
-/** askToBeLinked asks for the signed-in player to be linked to the TTA username name. */
-export function askToBeLinked(base: string, name: string, fetchFn: typeof fetch = fetch): Promise<Done> {
-  return change(fetchFn, base, 'PUT', '/v1/me/link-request', { name: name.trim() });
-}
-
 /** changeMyDetails changes the player's own country ('' for none) and zone: their member's once linked, kept with the sign-in until then. */
 export function changeMyDetails(base: string, details: { country: string; zone: string }, fetchFn: typeof fetch = fetch): Promise<Done> {
   return change(fetchFn, base, 'PATCH', '/v1/me/details', details);
 }
 
-/** Draft is the account form: the TTA username asked for, the country ('' for none) and the zone. */
-export type Draft = { name: string; country: string; zone: string };
+/** Draft is the account form: the country ('' for none) and the zone. */
+export type Draft = { country: string; zone: string };
 
-/** draftChanges says what saving the form would send: the request to be linked, the details, both or neither. */
-export function draftChanges(saved: Draft, draft: Draft): { name: boolean; details: boolean } {
-  const name = draft.name.trim();
-  return { name: name !== '' && name !== saved.name.trim(), details: draft.country !== saved.country || draft.zone !== saved.zone };
+/** draftChanged says whether saving the form would send anything: the country or the zone changed. */
+export function draftChanged(saved: Draft, draft: Draft): boolean {
+  return draft.country !== saved.country || draft.zone !== saved.zone;
 }
 
 /** SaveOutcome is what a save did: done, or refused and why; OutcomeNotice gives it its word. */
 export type SaveOutcome = { kind: 'done' | 'refused'; text: string };
 
-/** saveOutcome says what a save did from the request to be linked and the details change, each null when not sent. */
-export function saveOutcome(asked: Done | null, details: Done | null): SaveOutcome {
-  const refused = (text: string): SaveOutcome => ({ kind: 'refused', text });
-  const done = (text: string): SaveOutcome => ({ kind: 'done', text });
-  if (asked !== null && !asked.ok) return refused(asked.message);
-  if (details !== null && !details.ok) {
-    return refused(asked === null ? details.message : `Sent your request to be linked, but your country and time zone were not saved: ${details.message}`);
-  }
-  if (asked !== null && details !== null) return done('Sent your request to be linked, and saved your country and time zone.');
-  if (asked !== null) return done('Sent your request to be linked.');
-  if (details !== null) return done('Saved your country and time zone.');
-  return refused('Nothing to save.');
+/** saveOutcome says what a save did from the details change, null when nothing was sent. */
+export function saveOutcome(details: Done | null): SaveOutcome {
+  if (details === null) return { kind: 'refused', text: 'Nothing to save.' };
+  return details.ok ? { kind: 'done', text: 'Saved your country and time zone.' } : { kind: 'refused', text: details.message };
 }
 
 /** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has. */

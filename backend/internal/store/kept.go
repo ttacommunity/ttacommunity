@@ -1,6 +1,5 @@
 // What we keep about a signed-in player, all of it, for "Data we keep" on the account page: their account, each way
-// in, their member once linked, their requests to be linked, their sign-ups waiting for a link, their sessions and their
-// emailed sign-in links.
+// in, their member once linked, their sign-ups waiting for a link, their sessions and their emailed sign-in links.
 package store
 
 import (
@@ -17,10 +16,22 @@ type KeptData struct {
 	Account    KeptAccount
 	Logins     []KeptLogin
 	Member     *Member
-	Requests   []KeptRequest
 	SignUps    []KeptSignUp
 	Sessions   []KeptSession
 	EmailLinks []KeptEmailLink
+	// Pulse is nil until the account's member has a player.
+	Pulse *KeptPulse
+}
+
+// KeptPulse is what TTA Pulse holds of a player: the modes saved, preferred and fallback, their partners by name
+// in order, whether they stay queued and take Discord alerts, when each device was registered for push, the
+// slots they queue for, and their teams' names.
+type KeptPulse struct {
+	Modes, FallbackModes, Partners []string
+	StayQueued, DiscordAlerts      bool
+	PushAlerts                     bool
+	PushDevices, QueuedFor         []time.Time
+	Teams                          []string
 }
 
 // KeptAccount is the account itself: when it was made, the country and zone given before a link (empty once linked,
@@ -39,13 +50,6 @@ type KeptAccount struct {
 type KeptLogin struct {
 	Provider, Subject, Username, DisplayName, Email string
 	CreatedAt, SignedInAt                           time.Time
-}
-
-// KeptRequest is a request to be linked: the name asked for, its answer and any reason, and when each came.
-type KeptRequest struct {
-	Name, Status, Reason string
-	RequestedAt          time.Time
-	DecidedAt            *time.Time
 }
 
 // KeptSignUp is a sign-up waiting for the account to be linked: the tournament (its series' name and the edition), the
@@ -102,16 +106,16 @@ func (s *PlayerStore) KeptData(ctx context.Context, tokenHash []byte, now time.T
 		if k.Member, err = ownMember(ctx, tx, tokenHash, now); err != nil {
 			return err
 		}
-		if k.Requests, err = keptRequests(ctx, tx, account); err != nil {
-			return err
-		}
 		if k.SignUps, err = keptSignUps(ctx, tx, tokenHash, now); err != nil {
 			return err
 		}
 		if k.Sessions, err = keptSessions(ctx, tx, account, tokenHash); err != nil {
 			return err
 		}
-		k.EmailLinks, err = keptEmailLinks(ctx, tx, account)
+		if k.EmailLinks, err = keptEmailLinks(ctx, tx, account); err != nil {
+			return err
+		}
+		k.Pulse, err = keptPulse(ctx, tx, tokenHash, now)
 		return err
 	})
 	return k, err
@@ -177,21 +181,6 @@ func ownMember(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time) 
 	return &m, nil
 }
 
-// keptRequests is every request account made to be linked, latest first.
-func keptRequests(ctx context.Context, tx pgx.Tx, account int64) ([]KeptRequest, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT tta_name, status, reason, requested_at, decided_at
-		FROM link_requests WHERE account_id = $1 ORDER BY request_id DESC`, account)
-	if err != nil {
-		return nil, fmt.Errorf("reading requests to be linked: %w", err)
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (KeptRequest, error) {
-		var q KeptRequest
-		err := r.Scan(&q.Name, &q.Status, &q.Reason, &q.RequestedAt, &q.DecidedAt)
-		return q, err
-	})
-}
-
 // keptSignUps is the pending sign-ups of the session hashing to tokenHash at now, oldest first.
 func keptSignUps(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time) ([]KeptSignUp, error) {
 	rows, err := tx.Query(ctx, "SELECT series || ' ' || label, tta_name, signed_up_at FROM my_sign_ups($1, $2)", tokenHash, now)
@@ -237,4 +226,18 @@ func keptEmailLinks(ctx context.Context, tx pgx.Tx, account int64) ([]KeptEmailL
 		l.KeptUntil = l.CreatedAt.Add(linkKeep)
 		return l, err
 	})
+}
+
+// keptPulse is what Pulse holds of the player of the session hashing to tokenHash at now, nil when it has none.
+func keptPulse(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time) (*KeptPulse, error) {
+	var k KeptPulse
+	err := tx.QueryRow(ctx, "SELECT * FROM own_pulse_data($1, $2)", tokenHash, now).
+		Scan(&k.Modes, &k.FallbackModes, &k.Partners, &k.StayQueued, &k.DiscordAlerts, &k.PushAlerts, &k.PushDevices, &k.QueuedFor, &k.Teams)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading what Pulse keeps: %w", err)
+	}
+	return &k, nil
 }

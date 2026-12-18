@@ -14,7 +14,7 @@ import Count from '@ttac/shared/Count';
 import { type Props } from './BlitzEditionProps';
 import { ResultForm } from './BlitzResultForms';
 
-/** FlaggedResults lists the players' reports flagged for an organiser, with a count, as Members lists the requests waiting: each one kept as reported, corrected in place, or reset for the players to report again; it says when none is flagged. */
+/** FlaggedResults lists the players' reports flagged for an organiser, with a count: each one kept as reported, corrected in place, or reset for the players to report again; it says when none is flagged. */
 export function FlaggedResults({ at, ed, regions, onReload, outcome, say }: Omit<Props, 'countries'>) {
   const dialog = useDialog();
   // correcting is the flagged game whose form is open, as "<match>-<game>".

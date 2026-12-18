@@ -157,6 +157,8 @@
 .status-good { color: var(--status-good); }
 .status-warn { color: var(--status-warn); }
 .status-bad { color: var(--status-bad); }
+/* Calibration: a figure that is still provisional, on its own tint. */
+.status-calibration { border-color: var(--calibration-edge); background: var(--calibration-tint); color: var(--calibration); }
 
 /* A count beside a tab or a menu's link: how many wait, or how many are new. */
 .count {

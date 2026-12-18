@@ -33,7 +33,6 @@ type SignIns interface {
 	SignOut(ctx context.Context, tokenHash []byte) error
 	// DeleteAccount deletes the account whose session hashes to tokenHash; an ended session is store.ErrNoSession.
 	DeleteAccount(ctx context.Context, tokenHash []byte, now time.Time) error
-	RequestLink(ctx context.Context, login int64, name string, now time.Time) error
 	SetOwnDetails(ctx context.Context, login int64, country, zone *string) error
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
@@ -61,6 +60,25 @@ type SignIns interface {
 	SignUp(ctx context.Context, tokenHash []byte, slug, edition, name string, now time.Time) (string, error)
 	WithdrawSignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) error
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
+	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
+	MyPulseQueue(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseMyQueue, error)
+	MyPulseSeats(ctx context.Context, tokenHash []byte, now time.Time) ([]store.PulseSeat, error)
+	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, now time.Time) error
+	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
+	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
+	ReportPulsePact(ctx context.Context, tokenHash []byte, matchID int64, accusedName, note string, now time.Time) (int64, error)
+	MyPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) (store.PulsePreferences, error)
+	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, choices store.PulseChoices, now time.Time) error
+	ClearPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) error
+	MyPulseTeams(ctx context.Context, tokenHash []byte, now time.Time) ([]store.MyPulseTeam, error)
+	ProposePulseTeamName(ctx context.Context, tokenHash []byte, partnerName, newName string, now time.Time) error
+	RespondPulseTeamName(ctx context.Context, tokenHash []byte, partnerName string, accept bool, now time.Time) error
+	SavePushSubscription(ctx context.Context, tokenHash []byte, endpoint, p256dh, auth string, now time.Time) error
+	DeletePushSubscription(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
+	PushPublicKey() string
+	SendTestPush(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
+	PulseDiscordStatus(ctx context.Context, tokenHash []byte, now time.Time) (store.DiscordStatus, error)
+	SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte, now time.Time) error
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.
 	SiteOrigin() string
 	// SupportAddress is where players write with trouble, or "" when none is set.
@@ -76,6 +94,8 @@ type SignIns interface {
 	// CGEReady reports whether connecting a CGE account is set up here; CGEAuthURL and CGELogin start and finish
 	// one, CGELogin answering CGE's id for the player and their CGE login.
 	CGEReady() bool
+	// PulseGames reports whether Pulse can make games here: without that, nobody is queued.
+	PulseGames() bool
 	CGEAuthURL(state, verifier string) string
 	CGELogin(ctx context.Context, code, verifier string) (id, login string, err error)
 	// AddLogin adds a Discord, Microsoft, Google or CGE account to the account whose session hashes to tokenHash.
@@ -255,16 +275,6 @@ func sessionCookieWith(token string, maxAge int) *http.Cookie {
 // the provider answers.
 func flowCookieWith(value, path string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: flowCookie, Value: value, Path: path, MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
-}
-
-// nameLinkedMessage tells a player the TTA username they asked for has an account already, and what to do.
-func nameLinkedMessage(support string) string {
-	msg := "Sorry, this TTA username is already linked to another account. If that is you, sign in with that account; " +
-		"you can add this way of signing in to it there, then delete this one."
-	if support != "" {
-		msg += " If you think this is a mistake, write to " + support + "."
-	}
-	return msg
 }
 
 // accountPath is the account page, where a sign-in returns when it has nowhere else to go.

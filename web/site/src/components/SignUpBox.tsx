@@ -101,7 +101,7 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
               Sign up
             </button>
           </div>
-          <Note>Your account is not linked to a TTA username yet. Signing up asks the organisers to link it: you are entered once they do.</Note>
+          <Note>Your account is not linked to a TTA username yet: connect your CGE account on <a href="/account/#sign-in">your account page</a>, and you are entered once it is linked.</Note>
         </form>
       )}
       {box.kind === 'entered' && (
@@ -116,8 +116,8 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
         <p className="sign-up-row">
           <span>
             {box.canWithdraw
-              ? `You signed up as ${box.name}. You are entered once the organisers link your account to that username.`
-              : `Sign-ups have closed. You signed up as ${box.name}, and the organisers decide whether you are entered once they link your account.`}
+              ? `You signed up as ${box.name}. You are entered once your account is linked: connect your CGE account on your account page.`
+              : `Sign-ups have closed. You signed up as ${box.name}, and the organisers decide whether you are entered once your account is linked.`}
           </span>
           {box.canWithdraw && (
             <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onWithdraw)}>

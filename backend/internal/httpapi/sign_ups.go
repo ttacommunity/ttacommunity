@@ -156,9 +156,6 @@ func (s *server) GetAdminSignUps(ctx context.Context, req GetAdminSignUpsRequest
 	body := AdminSignUps{SignUps: signUpsOf(state), Pending: make([]AdminPendingSignUp, len(pending))}
 	for i, p := range pending {
 		body.Pending[i] = AdminPendingSignUp{Id: p.ID, Account: p.Account, Name: p.Name, SignedUpAt: p.SignedUpAt, Linked: nullableText(p.Linked)}
-		if p.Request != 0 {
-			body.Pending[i].Request = new(p.Request)
-		}
 	}
 	return GetAdminSignUps200JSONResponse(body), nil
 }
@@ -216,9 +213,9 @@ func (s *server) PostAdminSignUpAccept(ctx context.Context, req PostAdminSignUpA
 		return PostAdminSignUpAccept404JSONResponse{notFound404("no such season")}, nil
 	case errors.Is(err, store.ErrNoSignUp):
 		return PostAdminSignUpAccept404JSONResponse{notFound404("no such sign-up")}, nil
-	case errors.Is(err, store.ErrNoRequest):
-		return PostAdminSignUpAccept409JSONResponse{conflict409("the account has no request to be linked waiting: link it in Accounts first")}, nil
-	case errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrMemberHasAccount), errors.Is(err, store.ErrAlreadyLinked):
+	case errors.Is(err, store.ErrSignUpUnlinked):
+		return PostAdminSignUpAccept409JSONResponse{conflict409("the account is not linked yet: the player links it by signing in with CGE")}, nil
+	case errors.Is(err, store.ErrMemberBanned):
 		return PostAdminSignUpAccept409JSONResponse{conflict409(err.Error())}, nil
 	case err != nil:
 		return nil, err

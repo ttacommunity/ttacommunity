@@ -3,7 +3,7 @@ import * as req from './admin-requests';
 
 const BADGE = { id: 7, label: 'TD', description: 'Runs it', players: ['ann', 'bob'] };
 const NEWS = { title: 'Ratings out', body: '', link: null, audience: 'site' as const, published_at: '2026-12-01T09:00:00.000Z', banner_until: null };
-const ENDPOINT = { name: 'Admins', url: 'https://discord.com/api/webhooks/100000000000000001/token', events: ['link_request' as const], prefix: '[dev]' };
+const ENDPOINT = { name: 'Admins', url: 'https://discord.com/api/webhooks/100000000000000001/token', events: ['sign_up' as const], prefix: '[dev]' };
 
 describe('admin requests', () => {
   it.each([
@@ -79,8 +79,6 @@ describe('admin requests', () => {
     ['an admin', req.setAdmin('100000000000000001', 'Ann', 'organiser'), '/api/admins/100000000000000001', 'PUT', { name: 'Ann', role: 'organiser' }],
     ['removing an admin', req.removeAdmin('100000000000000001'), '/api/admins/100000000000000001', 'DELETE', undefined],
     // Players' sign-ins
-    ['approving a link request', req.approveLink(20), '/api/link-requests/20/approval', 'PUT', undefined],
-    ['refusing one, the reason trimmed', req.refuseLink(20, ' Message us first '), '/api/link-requests/20/refusal', 'PUT', { reason: 'Message us first' }],
     ['unlinking an account', req.unlinkAccount(3), '/api/accounts/3/member', 'DELETE', undefined],
     ['removing an account', req.removeAccount(3), '/api/accounts/3', 'DELETE', undefined],
     ['a new badge, trimmed', req.addBadge(' Founder ', ' Was there '), '/api/badges', 'POST', { label: 'Founder', description: 'Was there' }],

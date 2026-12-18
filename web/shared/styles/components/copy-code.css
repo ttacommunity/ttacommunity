@@ -6,7 +6,8 @@
 }
 
 .copy-code code {
-  padding: 0.15rem 0.4rem;
+  padding: 0.15rem 0.5rem;
+  line-height: 1.4;
   background: var(--surface-code);
   border: 1px solid var(--border-subtle);
   border-radius: 3px;

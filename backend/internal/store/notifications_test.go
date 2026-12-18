@@ -32,16 +32,16 @@ func endpoint(t *testing.T, a *AdminStore, name string, n int, events ...string)
 	return id
 }
 
-// outboxFixture is reportsFixture with its link requests already answered and sent, the admin store on the admin
-// login, and one endpoint taking every event.
+// outboxFixture is reportsFixture with its sign-ins' notifications already sent, the admin store on the admin login,
+// and one endpoint taking blitz reports and flags.
 func outboxFixture(t *testing.T) (*AdminStore, *PlayerStore, []int64, built) {
 	t.Helper()
 	alone(t) // sends every due notification
 	a, p, _, _, matches, b := reportsFixture(t)
 	admin := NewAdminStore(asAdminLogin(t, a.pool.(*pgxpool.Pool)))
-	endpoint(t, admin, "Everything", 1, "link_request", "blitz_report", "blitz_flag")
+	endpoint(t, admin, "Everything", 1, "blitz_report", "blitz_flag")
 	if got := sent(t, admin, sendsAt); len(got) != 0 {
-		t.Fatalf("the fixture's answered requests sent %q, want nothing", got)
+		t.Fatalf("the fixture's sign-ins sent %q, want nothing", got)
 	}
 	return admin, p, matches, b
 }
@@ -64,8 +64,6 @@ func notificationLine(n Notification) string {
 	switch n.Kind {
 	case "sign_up":
 		return fmt.Sprintf("%s name=%s sign-ins=%s linked=%s", n.Kind, n.Name, strings.Join(n.SignIns, ","), n.LinkedHow)
-	case "link_request":
-		return fmt.Sprintf("%s name=%s sign-ins=%s", n.Kind, n.Name, strings.Join(n.SignIns, ","))
 	}
 	return fmt.Sprintf("%s %s/%s %q round=%d %s v %s result=%s by=%s corrected=%t flag=%s", n.Kind, n.Slug, n.Edition, n.Series,
 		n.Round, n.A, n.B, n.Result, n.ReportedBy, n.Corrected, n.FlagReason)
@@ -74,28 +72,24 @@ func notificationLine(n Notification) string {
 func TestOnlyOnePassSendsAtATimeSoNotificationsGoInOrder(t *testing.T) {
 	a, p, _, b := outboxFixture(t)
 	ctx := context.Background()
-	for _, who := range []struct{ id, user, name string }{{b.id("100000000000000005"), b.n("eve"), b.n("Eve")}, {b.id("100000000000000006"), b.n("fay"), "Fay"}} {
-		l := signedIn(t, p, discordID(who.id, who.user, who.name), who.user)
-		if err := p.RequestLink(ctx, l.ID, who.name, reportsAt); err != nil {
-			t.Fatalf("RequestLink(%s): %v", who.name, err)
-		}
-	}
+	endpoint(t, a, "Sign-ins", 2, "sign_up")
+	signedIn(t, p, discordID(b.id("100000000000000005"), b.n("eve"), b.n("Eve")), b.n("eve"))
+	emailSignedIn(t, p, b.n("fay@example.test"), b.n("fay"))
 	var first []string
 	var meanwhile []string
-	// A sign-in's own notification, which this endpoint does not take, comes first: 2 is Eve's sign-in and request.
-	got, err := a.SendNotifications(ctx, sendsAt, 2, func(_ context.Context, n Notification, _ NotificationEndpoint) error {
+	got, err := a.SendNotifications(ctx, sendsAt, 1, func(_ context.Context, n Notification, _ NotificationEndpoint) error {
 		first = append(first, notificationLine(n))
 		meanwhile = sent(t, a, sendsAt)
 		return nil
 	})
 	if err != nil || got != (NotificationsSent{Sent: 1}) {
-		t.Fatalf("SendNotifications(2) = %+v, %v (first %q, meanwhile %q); want Eve's request sent", got, err, first, meanwhile)
+		t.Fatalf("SendNotifications(1) = %+v, %v (first %q, meanwhile %q); want Eve's sign-in sent", got, err, first, meanwhile)
 	}
 	if len(meanwhile) != 0 {
 		t.Errorf("a second pass meanwhile sent %q, want nothing: it would go ahead of the first pass's next", meanwhile)
 	}
 	if rest := sent(t, a, sendsAt); len(rest) != 1 || len(first) != 1 || rest[0] == first[0] {
-		t.Errorf("sent %q then %q, want each report once, in turn", first, rest)
+		t.Errorf("sent %q then %q, want each sign-in once, in turn", first, rest)
 	}
 }
 
@@ -121,7 +115,7 @@ func TestANotificationBeingSentIsNotSentTwice(t *testing.T) {
 func TestTheDatabaseRefusesABadNotificationEndpoint(t *testing.T) {
 	t.Parallel()
 	t.Run("the database refuses a bad notification endpoint", func(t *testing.T) {
-		good := NotificationEndpoint{Name: "Admins", URL: webhook(2), Format: "discord", Events: []string{"link_request"}}
+		good := NotificationEndpoint{Name: "Admins", URL: webhook(2), Format: "discord", Events: []string{"sign_up"}}
 		tests := []struct {
 			name   string
 			change func(e *NotificationEndpoint)
@@ -134,12 +128,12 @@ func TestTheDatabaseRefusesABadNotificationEndpoint(t *testing.T) {
 			{"a Discord webhook URL with more after it", func(e *NotificationEndpoint) { e.URL = webhook(2) + "/../x" }},
 			{"another format", func(e *NotificationEndpoint) { e.Format = "slack" }},
 			{"no format", func(e *NotificationEndpoint) { e.Format = "" }},
-			{"an unknown event", func(e *NotificationEndpoint) { e.Events = []string{"link_request", "pizza"} }},
+			{"an unknown event", func(e *NotificationEndpoint) { e.Events = []string{"sign_up", "pizza"} }},
 			{"a prefix over 20 characters", func(e *NotificationEndpoint) { e.Prefix = strings.Repeat("a", 21) }},
 		}
 		a := NewAdminStore(asAdminLogin(t, shared(t)))
 		ctx := context.Background()
-		id := endpoint(t, a, "Kept", 3, "link_request")
+		id := endpoint(t, a, "Kept", 3, "sign_up")
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				e := good
@@ -157,7 +151,7 @@ func TestTheDatabaseRefusesABadNotificationEndpoint(t *testing.T) {
 
 	t.Run("an endpoint is not added without AURL", func(t *testing.T) {
 		a := NewAdminStore(asAdminLogin(t, shared(t)))
-		_, err := a.AddNotificationEndpoint(context.Background(), NotificationEndpoint{Name: "Admins", Format: "discord", Events: []string{"link_request"}}, reportsAt)
+		_, err := a.AddNotificationEndpoint(context.Background(), NotificationEndpoint{Name: "Admins", Format: "discord", Events: []string{"sign_up"}}, reportsAt)
 		if !errors.Is(err, ErrBadNotificationEndpoint) {
 			t.Errorf("AddNotificationEndpoint without a URL: %v, want ErrBadNotificationEndpoint", err)
 		}

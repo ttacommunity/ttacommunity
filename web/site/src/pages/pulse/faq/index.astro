@@ -1,0 +1,85 @@
+---
+/** Frequently asked questions about TTA Pulse matchmaking, the Ready check, and rules. */
+import PageHeader from '@ttac/shared/PageHeader';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import Panel from '../../../components/Panel';
+import Panels from '../../../components/Panels';
+---
+<SiteLayout
+  title="TTA Pulse FAQ | Through the Ages community"
+  description="Frequently asked questions about TTA Pulse: scheduled timeslots, blind matchmaking, Ready checks, launching in the TTA app, and Digital rules."
+  width="narrow"
+>
+  <PageHeader
+    icon="❓"
+    title="TTA Pulse: FAQ"
+    subtitle="Common questions about matchmaking, the Ready check, launching games, and rules."
+  />
+
+  <Panels>
+    <Panel id="matchmaking" title="Matchmaking & Queue" holds="text">
+      <h3>Why does Pulse use scheduled timeslots instead of an open queue?</h3>
+      <p>
+        Concentrating players into fixed timeslots gathers more people into the same pool at once. That gives the matchmaker a better chance to create balanced matchups and fill all game modes (<code>1v1</code>, <code>3p</code>, <code>4p</code>, and <code>2v2</code>) instead of spreading players thinly across random times.
+      </p>
+
+      <h3>Can I choose a specific opponent?</h3>
+      <p>
+        No. Pulse is a competitive blind matchmaking queue, so the matchmaker assigns opponents automatically to create the fairest games for each slot. (The only exception is teaming up with a <strong>Fixed Partner</strong> in <code>2v2</code>.)
+      </p>
+
+      <h3>Can I see who else is in the queue?</h3>
+      <p>
+        No. Queue participants are kept hidden to keep matchmaking fair and prevent opponent dodging or sniping.
+      </p>
+    </Panel>
+
+    <Panel id="ready-check" title="Ready Check & Launching Games" holds="text">
+      <h3>What is the difference between being &ldquo;queued&rdquo; and &ldquo;ready&rdquo;?</h3>
+      <ul>
+        <li>
+          <strong>Queued</strong> means you plan to play in the upcoming timeslot.
+        </li>
+        <li>
+          <strong>Ready</strong> is a short confirmation window right before the slot starts that verifies you are actually at your device and ready to play.
+        </li>
+      </ul>
+
+      <h3>Can I stay automatically readied up?</h3>
+      <p>
+        No. Requiring an active Ready click for each slot prevents AFK players from starting live games and ruining them for the table. If no match is found for your preferences in a slot, you will need to queue and confirm again for the next one.
+      </p>
+
+      <h3>What happens if someone declines or misses the Ready check? Do I lose my slot?</h3>
+      <p>
+        No. Matchmaking only runs <strong>after</strong> the Ready window closes, using only the players who clicked Ready. A player who misses or declines the Ready check is simply dropped before pairings are created, so they cannot ruin your match for that slot.
+      </p>
+
+      <h3>Do Pulse games launch on the website or in the TTA app?</h3>
+      <p>
+        Matchmaking and the Ready check happen on the website, and once pairings are made the game is created directly in the <strong>official TTA app</strong>.
+      </p>
+
+      <h3>Does the TTA app need to be open when the game starts?</h3>
+      <p>
+        No. Just like async games, the TTA app will send you a notification when the game starts and it is your turn. Having the app open simply lets you see the new game appear right away. Note that app notifications only fire <em>after</em> a game is created — you still need to be on the Pulse page for the Ready check.
+      </p>
+    </Panel>
+
+    <Panel id="rules" title="Rules" holds="text">
+      <h3>Does Pulse use Digital or Tabletop rules?</h3>
+      <p>
+        Pulse uses <strong>Digital rules</strong>. They are more streamlined, keep live games shorter, and stay consistent with standard competitive online TTA play.
+      </p>
+
+      <h3>Can I play Pulse on an alternate or smurf account?</h3>
+      <p>
+        No. Every player is allowed <strong>only one account</strong> in TTA Pulse. Playing on smurf or alternate accounts to avoid risking your main rating distorts matchmaking and the seasonal leaderboard, and is strictly forbidden.
+      </p>
+
+      <p>
+        Looking for schedule, rating, or 2v2 details? See the <a href="/pulse/info/">Rules &amp; Rating Guide</a>, or head back to the <a href="/pulse/">TTA Pulse lobby</a>.
+      </p>
+    </Panel>
+  </Panels>
+</SiteLayout>

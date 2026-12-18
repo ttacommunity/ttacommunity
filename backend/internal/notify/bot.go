@@ -47,6 +47,20 @@ func NewBot(hc *http.Client, api, token string) *Bot {
 	return &Bot{hc: hc, api: strings.TrimSuffix(api, "/"), token: token}
 }
 
+// SendDM opens (or reuses) a direct-message channel with userID and posts content to it.
+func (b *Bot) SendDM(ctx context.Context, userID, content string) error {
+	var ch struct {
+		ID string `json:"id"`
+	}
+	if err := b.call(ctx, http.MethodPost, "/users/@me/channels", map[string]string{"recipient_id": userID}, &ch); err != nil {
+		return err
+	}
+	if ch.ID == "" {
+		return errors.New("discord returned empty dm channel id")
+	}
+	return b.call(ctx, http.MethodPost, "/channels/"+url.PathEscape(ch.ID)+"/messages", map[string]string{"content": content}, nil)
+}
+
 // GuildOf returns the id of the server channel is in.
 func (b *Bot) GuildOf(ctx context.Context, channel string) (string, error) {
 	var c struct {
@@ -144,6 +158,23 @@ func (m guildMember) member() (GuildMember, error) {
 
 // membersPage is the most members Discord lists in one call.
 const membersPage = 1000
+
+// InviteServer returns the id and name of the server the invite code is for, as anyone may ask Discord.
+func (b *Bot) InviteServer(ctx context.Context, code string) (string, string, error) {
+	var inv struct {
+		Guild struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"guild"`
+	}
+	if err := b.call(ctx, http.MethodGet, "/invites/"+url.PathEscape(code), nil, &inv); err != nil {
+		return "", "", err
+	}
+	if inv.Guild.ID == "" {
+		return "", "", errors.New("calling Discord: the invite names no server")
+	}
+	return inv.Guild.ID, inv.Guild.Name, nil
+}
 
 // Member returns user as a member of guild, and whether they are in it at all.
 func (b *Bot) Member(ctx context.Context, guild, user string) (GuildMember, bool, error) {

@@ -167,27 +167,46 @@ func TestAnonymiseCGEPlayersReplacesTheCopiesOfTheirName(t *testing.T) {
 		     e AS (INSERT INTO nostradamus_editions (slug, name, tournament_id) SELECT $6, 'Nostradamus', tournament_id FROM t RETURNING edition_id),
 		     n AS (INSERT INTO nostradamus_participants (edition_id, name) SELECT edition_id, $2 FROM e),
 		     u AS (INSERT INTO tournament_sign_ups (tournament_id, account_id, tta_name, signed_up_at) SELECT tournament_id, $3, $2, '2031-02-01' FROM t),
-		     r AS (INSERT INTO link_requests (tta_name, requested_at, account_id) VALUES ($2, '2031-02-01', $3)),
 		     w AS (INSERT INTO challenge_weeks (week, week_of, challenge_id) VALUES ($4, '2031-02-02', $5))
 		INSERT INTO challenge_week_places (week, place, position, name, domination) VALUES ($4, 'winner', 0, $2, 90)`,
 		b.slug, ann, account, week, challenge, edition)
 	copies := fmt.Sprintf(`
-		SELECT 'link request: ' || tta_name FROM link_requests WHERE account_id = %[1]d
-		UNION ALL SELECT 'sign-up: ' || tta_name FROM tournament_sign_ups WHERE account_id = %[1]d
+		SELECT 'sign-up: ' || tta_name FROM tournament_sign_ups WHERE account_id = %[1]d
 		UNION ALL SELECT 'challenge entry: ' || name FROM challenge_entries WHERE challenge_id = '%[2]s'
 		UNION ALL SELECT 'week place: ' || name FROM challenge_week_places WHERE week = %[3]d
 		UNION ALL SELECT 'Nostradamus: ' || p.name FROM nostradamus_participants p JOIN nostradamus_editions e USING (edition_id) WHERE e.slug = '%[5]s'
 		UNION ALL SELECT 'organiser: ' || t.organiser FROM tournaments t JOIN series s USING (series_id) WHERE s.slug = '%[4]s'
 		ORDER BY 1`, account, challenge, week, b.slug, edition)
-	if before := rowsOf(t, pool, copies); len(before) != 6 {
-		t.Fatalf("the copies of the name before anonymising = %v, want six", before)
+	if before := rowsOf(t, pool, copies); len(before) != 5 {
+		t.Fatalf("the copies of the name before anonymising = %v, want five", before)
 	}
 
 	anonymise(t, pool, id)
 
 	label := rowsOf(t, pool, fmt.Sprintf("SELECT p.name FROM cge_ids c JOIN players p USING (player_id) WHERE c.cge_id = '%s'", id))[0]
-	want := []string{"Nostradamus: " + label, "challenge entry: " + label, "link request: " + label, "organiser: ", "sign-up: " + label, "week place: " + label}
+	want := []string{"Nostradamus: " + label, "challenge entry: " + label, "organiser: ", "sign-up: " + label, "week place: " + label}
 	if got := rowsOf(t, pool, copies); !slices.Equal(got, want) {
 		t.Errorf("the copies of the name after anonymising = %v, want %v", got, want)
+	}
+}
+
+func TestAnonymiseCGEPlayersForgetsThemInPulse(t *testing.T) {
+	pool, b := catalogue(t)
+	id, _ := deletedPlayer(t, pool, b, true)
+	ann := rowsOf(t, pool, fmt.Sprintf("SELECT member_id FROM members WHERE tta_name = '%s'", b.n("ann")))[0]
+	exec(t, pool, "her push subscription and queue entry", fmt.Sprintf(`
+		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, $1, '2040-01-01', '2040-04-01') RETURNING season_id),
+		     sl AS (INSERT INTO pulse_slots (season_id, starts_at) SELECT season_id, '2040-01-02'::timestamptz + make_interval(secs => nextval(pg_get_serial_sequence('pulse_slots', 'slot_id'))) FROM s RETURNING slot_id),
+		     q AS (INSERT INTO pulse_queue_entries (slot_id, member_id, modes) SELECT slot_id, %[1]s, ARRAY['1v1'] FROM sl)
+		INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES (%[1]s, $2, 'key', 'auth')`, ann),
+		"s"+b.id("1"), "https://push.example/"+b.n("ann"))
+
+	anonymise(t, pool, id)
+
+	left := rowsOf(t, pool, fmt.Sprintf(`
+		SELECT 'push' FROM push_subscriptions WHERE member_id = %[1]s
+		UNION ALL SELECT 'queue' FROM pulse_queue_entries WHERE member_id = %[1]s ORDER BY 1`, ann))
+	if len(left) != 0 {
+		t.Errorf("what Pulse holds of her = %v, want no subscription and no queue entry", left)
 	}
 }

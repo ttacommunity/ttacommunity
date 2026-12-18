@@ -630,7 +630,7 @@
     margin-bottom: 0.4rem;
   }
 }
-/* A count beside a tab or heading: the requests to be linked waiting for an answer. */
+/* A count beside a tab or heading: what waits for an admin or organiser. */
 
 
 
@@ -791,4 +791,10 @@ details.admin-subsection > summary h3 {
   border-radius: 4px;
   font-size: 0.8rem;
   white-space: pre-wrap;
+}
+
+/* The pact ruling sheet's fields: one above the other, the note as wide as the sheet. */
+.pulse-ruling-fields {
+  flex-direction: column;
+  align-items: stretch;
 }

@@ -27,11 +27,10 @@ export function openBlocker(shown: boolean, rounds: number): string {
 export function pendingNote(p: PendingSignUp, zone: string): string {
   const when = `Signed up ${formatInstant(p.signed_up_at, zone)}.`;
   if (p.linked !== null) return `${when} Linked to ${p.linked} after sign-ups closed: Accept enters them.`;
-  if (p.request !== null) return `${when} Accept approves its request to be linked to ${p.name}, and enters them.`;
-  return `${when} Its request to be linked was answered: link account ${p.account} under Members first.`;
+  return `${when} Waiting for the player to link their account by connecting their CGE account.`;
 }
 
-/** canAccept says whether accepting a sign-up can enter it: its account is linked by now, or has a request to be linked to approve. The API refuses the rest. */
+/** canAccept says whether accepting a sign-up can enter it: its account is linked by now. The API refuses the rest. */
 export function canAccept(p: PendingSignUp): boolean {
-  return p.linked !== null || p.request !== null;
+  return p.linked !== null;
 }
