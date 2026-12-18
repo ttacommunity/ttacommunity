@@ -20,6 +20,7 @@ import {
 } from '@ttac/shared/ratings';
 import CareerBox from './CareerBox';
 import GameCardsSheet from './GameCardsSheet';
+import { sharedMe } from '../lib/account';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
 import PlayerOptionsDrawer from './PlayerOptionsDrawer';
@@ -379,6 +380,21 @@ function Games({
   onRatingFilter: (next: GameRatingFilter) => void;
 }) {
   const [cardsForGame, setCardsForGame] = useState<{ gameId: number; opener: HTMLElement } | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    sharedMe(apiUrl)
+      .then((me) => {
+        if (!cancelled) setIsAdmin(me?.admin_role === 'admin');
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl]);
+  const colSpan = isAdmin ? 8 : 7;
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
   const deltaNote =
@@ -427,15 +443,15 @@ function Games({
                 <ColumnNote note={deltaNote} />
               </th>
               <th>Replay</th>
-              <th>Cards</th>
+              {isAdmin && <th title="Admin only: log leaders &amp; wonders">Cards</th>}
               <th>Participants &amp; Scores</th>
             </tr>
           </thead>
           <tbody>
-            <Waiting load={state} what="the games" form="row" colSpan={8} />
+            <Waiting load={state} what="the games" form="row" colSpan={colSpan} />
             {data !== null && data.matches.length === 0 && (
               <tr>
-                <td colSpan={8} className="cell-empty">
+                <td colSpan={colSpan} className="cell-empty">
                   {!ratingFilter.rated && !ratingFilter.unrated ? 'Select Rated or Unrated above to see matches.' : 'No recent match history found.'}
                 </td>
               </tr>
@@ -456,16 +472,18 @@ function Games({
                 <td>
                   <CopyCode code={m.replay_code} />
                 </td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn-antique btn-compact"
-                    title="View or log leaders & wonders for this game"
-                    onClick={(e) => setCardsForGame({ gameId: m.match_id, opener: e.currentTarget })}
-                  >
-                    🃏
-                  </button>
-                </td>
+                {isAdmin && (
+                  <td>
+                    <button
+                      type="button"
+                      className="btn-antique btn-compact"
+                      title="Admin only: view or log leaders & wonders for this game"
+                      onClick={(e) => setCardsForGame({ gameId: m.match_id, opener: e.currentTarget })}
+                    >
+                      🃏
+                    </button>
+                  </td>
+                )}
                 <td>
                   <div className="seats">
                     {m.seats.map((s, i) => (
