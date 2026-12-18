@@ -21,6 +21,7 @@ const PROVIDERS: Record<Provider, { name: string; id: string }> = {
   email: { name: 'Email', id: 'Your email address' },
   microsoft: { name: 'Microsoft', id: 'The id Microsoft gives you for this site alone' },
   google: { name: 'Google', id: "Your Google account's id" },
+  cge: { name: 'CGE', id: 'The id CGE gives you for this site alone' },
 };
 
 const fact = (key: string, label: string, value: string, note = ''): Fact => ({ key, label, value, note });
@@ -87,8 +88,15 @@ export function keptGroups(data: MyData, zone: string, countryName: (code: strin
   return groups;
 }
 
+/** LINKED_HOW says how an account came to be linked to its player record. */
+const LINKED_HOW: Record<NonNullable<MyData['account']['linked_how']>, string> = {
+  approved: 'By an approved request',
+  match: 'By your matching Discord name or email',
+  cge: 'By your CGE account',
+};
+
 function accountFacts(a: MyData['account'], when: (instant: string) => string, countryName: (code: string) => string): Fact[] {
-  const how = a.linked_how === 'approved' ? 'By an approved request' : 'By your matching Discord name or email';
+  const how = LINKED_HOW[a.linked_how ?? 'match'];
   const facts = [
     fact('created', 'Made', when(a.created_at)),
     fact('linked', 'Linked to your player record', a.linked_how === null || a.linked_at === null ? 'Not yet' : `${how}, ${when(a.linked_at)}`),
@@ -115,13 +123,12 @@ function memberGroup(m: NonNullable<MyData['member']>, when: (instant: string) =
     fact('tta_name', 'TTA username', m.name),
     fact('cge_user', 'CGE user number', m.cge_user === null ? 'Not known' : String(m.cge_user)),
     fact('player', 'Name on the ratings pages', m.player === '' ? 'None yet: no rated games' : m.player),
-    ...(m.email_cleared ? [] : email),
     fact('ban', 'Ban', !m.banned ? 'None' : `Since ${m.banned_at === null ? 'an unknown date' : when(m.banned_at)}${m.ban_reason === '' ? '' : `: ${m.ban_reason}`}`),
     fact('created', 'Record made', when(m.created_at)),
   ];
   const cleared = [
     ...(m.discord_name === '' ? [] : [fact('discord_name', 'Discord name', m.discord_name)]),
-    ...(m.email_cleared ? email : []),
+    ...email,
     ...(m.country === null ? [] : [fact('country', 'Country', countryName(m.country))]),
     fact('zone', 'Time zone', m.zone),
   ];

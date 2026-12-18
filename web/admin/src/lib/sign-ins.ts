@@ -4,10 +4,11 @@ import type { AdminAccount } from './admin-api';
 
 type Request = NonNullable<AdminAccount['request']>;
 
-/** who names an account by its ways in: each Discord username with its display name when it differs, the email address, and a Microsoft or Google account's name, marked as whose it is (its email has its own column). */
+/** who names an account by its ways in: each Discord username with its display name when it differs, the email address, a Microsoft or Google account's name, marked as whose it is (its email has its own column), and a CGE login, marked as one. */
 export function who(a: AdminAccount): string {
   return a.logins
     .map((l) => {
+      if (l.provider === 'cge') return `${l.username} (${PROVIDER_NAMES.cge})`;
       if (isOpenID(l.provider)) return hasOwnName(l.provider, l.username) ? `${l.username} (${PROVIDER_NAMES[l.provider]})` : l.username;
       return l.display_name === '' || l.display_name === l.username ? l.username : `${l.username} (${l.display_name})`;
     })
@@ -78,8 +79,9 @@ export function standing(l: AdminAccount): { text: string; detail: string } {
   return { text: 'has not asked to be linked', detail: '' };
 }
 
-/** howLinked says how an account came to be linked: by a recorded Discord name or email, or by an approved request; empty when it is not. */
+/** howLinked says how an account came to be linked: by a recorded Discord name or email, by its CGE account, or by an approved request; empty when it is not. */
 export function howLinked(l: AdminAccount): string {
   if (l.linked_how === 'match') return 'linked by Discord name or email';
+  if (l.linked_how === 'cge') return 'linked by CGE account';
   return l.linked_how === 'approved' ? 'approved' : '';
 }

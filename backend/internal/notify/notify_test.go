@@ -41,6 +41,8 @@ func TestText(t *testing.T) {
 		n    store.Notification
 		want string
 	}{
+		{"a new player linked by their CGE account", store.Notification{Kind: "sign_up", Name: "Dee", SignIns: []string{"cge"}, LinkedHow: "cge"},
+			"**New player**: someone signed in with CGE for the first time and was linked by their CGE account to **Dee**. <" + admin + "/#members>"},
 		{"a new player linked automatically", store.Notification{Kind: "sign_up", Name: "Dee", SignIns: []string{"discord"}, LinkedHow: "match"},
 			"**New player**: someone signed in with Discord for the first time and was linked automatically to **Dee**. <" + admin + "/#members>"},
 		{"a new player not linked", store.Notification{Kind: "sign_up", SignIns: []string{"email"}},

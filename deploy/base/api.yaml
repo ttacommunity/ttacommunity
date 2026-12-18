@@ -189,6 +189,20 @@ spec:
                 secretKeyRef:
                   name: google-signin
                   key: client-secret
+            # CGE accounts: the application CGE registered for this site (the dev site has its own). Without the Secret
+            # signing in with and connecting a CGE account are off; with one key alone the api refuses to start.
+            - name: CGE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: cge-signin
+                  key: client-id
+                  optional: true
+            - name: CGE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cge-signin
+                  key: client-secret
+                  optional: true
             # Email sign-in: Resend sends the links from noreply@, the email names where to write, and
             # Turnstile guards the form. The api refuses to start with only some of these.
             - name: EMAIL_FROM

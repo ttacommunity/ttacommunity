@@ -203,7 +203,7 @@ serve a production build locally and put it and the API behind
 
    ```bash
    cd backend && set -a && . ../.env && set +a &&
-     ADMIN_DEV_USER= DISCORD_DEV_USER= MICROSOFT_DEV_USER= GOOGLE_DEV_USER= EMAIL_DEV_MAIL= \
+     ADMIN_DEV_USER= DISCORD_DEV_USER= MICROSOFT_DEV_USER= GOOGLE_DEV_USER= CGE_DEV_USER= EMAIL_DEV_MAIL= \
      MICROSOFT_DEV_EMAIL= GOOGLE_DEV_EMAIL= DISCORD_CLIENT_ID=tunnel DISCORD_CLIENT_SECRET=tunnel \
      TURNSTILE_SECRET= RESEND_API_KEY= EMAIL_FROM= EMAIL_SUPPORT= \
      MICROSOFT_CLIENT_ID= MICROSOFT_CLIENT_SECRET= GOOGLE_CLIENT_ID= GOOGLE_CLIENT_SECRET= \
@@ -300,7 +300,7 @@ scripts/share-player.sh
 It opens the tunnel, then runs:
 
 - a second API on port 8090, with the Discord dev sign-in on as
-  `local_player` and admin's, Microsoft's and Google's off. Email's, if
+  `local_player` and admin's, Microsoft's, Google's and CGE's off. Email's, if
   `.env` has it, prints its sign-in links in your terminal, so a visitor
   cannot finish one
 - the site, built against the tunnel's URL, on port 4323
