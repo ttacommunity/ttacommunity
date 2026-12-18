@@ -63,6 +63,12 @@ var keptColumns = map[string]string{
 	"email_links.return_path":    "shown: the page it returns to",
 	"email_links.created_at":     "shown: when it was sent",
 	// A notification to admins holds ids only and is deleted once posted, seconds later; what it says is shown above.
+	"game_seat_cards.game_id":                  "omitted: the leaders and wonders logged for a game, left out for now",
+	"game_seat_cards.seat":                     "omitted: the leaders and wonders logged for a game, left out for now",
+	"game_seat_cards.leaders":                  "omitted: the leaders and wonders logged for a game, left out for now",
+	"game_seat_cards.wonders":                  "omitted: the leaders and wonders logged for a game, left out for now",
+	"game_seat_cards.updated_by":               "omitted: the leaders and wonders logged for a game, left out for now",
+	"game_seat_cards.updated_at":               "omitted: the leaders and wonders logged for a game, left out for now",
 	"notification_outbox.notification_id":      "omitted: our own number for the notification",
 	"notification_outbox.kind":                 "omitted: a notification to admins, deleted once posted",
 	"notification_outbox.account_id":           "omitted: the new account it tells admins of, theirs",
