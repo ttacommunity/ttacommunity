@@ -9,9 +9,14 @@ import { formatScore, formatWinRate, sortCardStats, type CardSortKey } from '../
 import { AGES, type CardAge, type CardKind } from '../lib/tta-cards';
 import './CardsStatsPage.css';
 
+function initialPlayerParam(): string {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get('player')?.trim() ?? '';
+}
+
 export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
-  const [playerInput, setPlayerInput] = useState('');
-  const [player, setPlayer] = useState('');
+  const [playerInput, setPlayerInput] = useState(initialPlayerParam);
+  const [player, setPlayer] = useState(initialPlayerParam);
   const [players, setPlayers] = useState<'' | '2' | '3' | '4'>('');
   const [seat, setSeat] = useState<'' | '1' | '2' | '3' | '4'>('');
   const [rated, setRated] = useState<'all' | 'rated' | 'unrated'>('all');
@@ -65,12 +70,28 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     }
   };
 
+  const applyPlayer = (next: string) => {
+    const trimmed = next.trim();
+    setPlayerInput(trimmed);
+    setPlayer(trimmed);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (trimmed) url.searchParams.set('player', trimmed);
+      else url.searchParams.delete('player');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  };
+
   return (
     <div className="csp-wrap">
       <PageHeader
-        title="Leaders & Wonders"
+        title={player ? `Leaders & Wonders — ${player}` : 'Leaders & Wonders'}
         icon="🃏"
-        subtitle="Appearances and normalized finishing scores across shared game logs. Score per game is (N − place) / (N − 1), with ties averaged (2P: 1 / 0; 3P: 1 / 0.5 / 0; 4P: 1 / 0.667 / 0.333 / 0)."
+        subtitle={
+          player
+            ? `Personal statistics for ${player} (counting only ${player}'s own seats). Score per game is (N − place) / (N − 1), with ties averaged.`
+            : 'Appearances and normalized finishing scores across all shared game logs. Score per game is (N − place) / (N − 1), with ties averaged (2P: 1 / 0; 3P: 1 / 0.5 / 0; 4P: 1 / 0.667 / 0.333 / 0).'
+        }
       />
 
       <Panel
@@ -88,7 +109,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
           className="csp-filters"
           onSubmit={(e) => {
             e.preventDefault();
-            setPlayer(playerInput.trim());
+            applyPlayer(playerInput);
           }}
         >
           <label className="csp-field">
@@ -108,10 +129,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                 <button
                   type="button"
                   className="btn-antique btn-compact"
-                  onClick={() => {
-                    setPlayerInput('');
-                    setPlayer('');
-                  }}
+                  onClick={() => applyPlayer('')}
                 >
                   Clear
                 </button>

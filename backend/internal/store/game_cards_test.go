@@ -86,6 +86,29 @@ func TestGameCardsSaveReadAndPermissions(t *testing.T) {
 	if len(got.Seats[1].Leaders) != 0 || len(got.Seats[1].Wonders) != 0 {
 		t.Fatalf("seat 2 after clear = %+v, want empty", got.Seats[1])
 	}
+
+	// Verify ratings_player has the table grants SaveGameCards relies on in production.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SET LOCAL ROLE ratings_player`); err != nil {
+		t.Fatalf("SET LOCAL ROLE ratings_player: %v", err)
+	}
+	var pc int
+	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM seats ms WHERE ms.game_id = g.game_id) FROM games g WHERE g.game_id = $1 AND g.state = 'played'`, gameID).Scan(&pc); err != nil {
+		t.Fatalf("ratings_player reading games/seats: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO game_seat_cards (game_id, seat, leaders, wonders)
+		VALUES ($1, 2, ARRAY['homer'], ARRAY['colossus'])
+		ON CONFLICT (game_id, seat) DO UPDATE SET leaders = EXCLUDED.leaders`, gameID); err != nil {
+		t.Fatalf("ratings_player writing game_seat_cards: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM game_seat_cards WHERE game_id = $1 AND seat = 2`, gameID); err != nil {
+		t.Fatalf("ratings_player deleting game_seat_cards: %v", err)
+	}
 }
 
 func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
@@ -158,6 +181,12 @@ func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
 	}
 	if moses == nil || moses.Appearances != 2 || moses.Wins != 1 || math.Abs(moses.AvgScore-(5.0/6.0)) > 1e-6 {
 		t.Fatalf("moses stat = %+v, want appearances=2 wins=1 avg=0.833333", moses)
+	}
+	// Opponent cs_p2's leader (homer) must not be counted in cs_p1's personal stats.
+	for _, c := range res.Cards {
+		if c.ID == "homer" && c.Appearances != 0 {
+			t.Fatalf("homer appeared %d times in cs_p1 personal stats, want 0", c.Appearances)
+		}
 	}
 
 	// Filter to 4P unrated: moses avg = 2/3.
