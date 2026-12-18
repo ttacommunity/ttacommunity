@@ -214,8 +214,9 @@ func TestCardSpritesSaveReadAndRoleGrants(t *testing.T) {
 	for i := range sig {
 		sig[i] = float32(i) / 32.0
 	}
+	thumb := "data:image/png;base64,iVBORw0KGgo="
 	n, err := p.SaveCardSprites(ctx, 0, []CardSpriteInput{
-		{CardID: "boudica", Kind: "leader", Signature: sig},
+		{CardID: "boudica", Kind: "leader", Signature: sig, Thumbnail: thumb},
 	})
 	if err != nil || n != 1 {
 		t.Fatalf("SaveCardSprites = (%d, %v), want (1, nil)", n, err)
@@ -224,15 +225,22 @@ func TestCardSpritesSaveReadAndRoleGrants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CardSprites: %v", err)
 	}
-	found := false
+	var savedID int64
 	for _, sp := range got {
-		if sp.CardID == "boudica" && len(sp.Signature) == 32 {
-			found = true
+		if sp.CardID == "boudica" && len(sp.Signature) == 32 && sp.Thumbnail == thumb {
+			savedID = sp.SpriteID
 			break
 		}
 	}
-	if !found {
-		t.Fatalf("saved boudica sprite not returned by CardSprites")
+	if savedID == 0 {
+		t.Fatalf("saved boudica sprite with thumbnail not returned by CardSprites")
+	}
+	updated, err := p.UpdateCardSprite(ctx, savedID, "homer")
+	if err != nil || updated.CardID != "homer" || updated.Thumbnail != thumb {
+		t.Fatalf("UpdateCardSprite = (%+v, %v), want card_id=homer", updated, err)
+	}
+	if err := p.DeleteCardSprite(ctx, savedID); err != nil {
+		t.Fatalf("DeleteCardSprite: %v", err)
 	}
 
 	// Verify ratings_player can insert and read card_sprites in production.

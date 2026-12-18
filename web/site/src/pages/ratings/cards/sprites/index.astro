@@ -1,0 +1,12 @@
+---
+/** Admin-only drag-and-drop manager for learned leader and wonder icon sprites. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../../layouts/SiteLayout.astro';
+import CardSpritesPage from '../../../../components/CardSpritesPage';
+---
+<SiteLayout
+  title="Learned Card Sprites | Through the Ages"
+  description="Admin tool to inspect, reassign by drag and drop, or delete learned leader and wonder icon sprites."
+>
+  <CardSpritesPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

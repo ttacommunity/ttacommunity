@@ -230,6 +230,39 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	}, nil
 }
 
+func (s *server) GetMyCardSprites(ctx context.Context, _ GetMyCardSpritesRequestObject) (GetMyCardSpritesResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if l.AdminRole != store.RoleAdmin {
+		return GetMyCardSprites403JSONResponse{forbidden("viewing card sprites is limited to admins")}, nil
+	}
+	sprites, err := s.ratings.CardSprites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]CardSpriteItem, len(sprites))
+	for i, sp := range sprites {
+		items[i] = CardSpriteItem{
+			SpriteId:  sp.SpriteID,
+			CardId:    sp.CardID,
+			Kind:      CardSpriteItemKind(sp.Kind),
+			Thumbnail: sp.Thumbnail,
+			CreatedAt: sp.CreatedAt,
+		}
+	}
+	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
+	return GetMyCardSprites200JSONResponse{
+		Body: CardSpritesListResponse{
+			Sprites:        items,
+			LearnedLeaders: learnedL,
+			LearnedWonders: learnedW,
+		},
+		Headers: GetMyCardSprites200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
 func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesRequestObject) (PostMyCardSpritesResponseObject, error) {
 	l, err := accountFrom(ctx)
 	if err != nil {
@@ -243,10 +276,15 @@ func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesReq
 	}
 	items := make([]store.CardSpriteInput, len(req.Body.Sprites))
 	for i, sp := range req.Body.Sprites {
+		thumb := ""
+		if sp.Thumbnail != nil {
+			thumb = *sp.Thumbnail
+		}
 		items[i] = store.CardSpriteInput{
 			CardID:    sp.CardId,
 			Kind:      ttacards.Kind(sp.Kind),
 			Signature: sp.Signature,
+			Thumbnail: thumb,
 		}
 	}
 	saved, err := s.signIns.SaveCardSprites(ctx, l.ID, items)
@@ -268,5 +306,81 @@ func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesReq
 			LearnedWonders: learnedW,
 		},
 		Headers: PostMyCardSprites200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PatchMyCardSprite(ctx context.Context, req PatchMyCardSpriteRequestObject) (PatchMyCardSpriteResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if l.AdminRole != store.RoleAdmin {
+		return PatchMyCardSprite403JSONResponse{forbidden("editing card sprites is limited to admins")}, nil
+	}
+	if req.SpriteId < 1 {
+		return PatchMyCardSprite400JSONResponse{badRequestBody("bad parameter: sprite_id")}, nil
+	}
+	if req.Body == nil || req.Body.CardId == "" {
+		return PatchMyCardSprite400JSONResponse{badRequestBody("missing card_id")}, nil
+	}
+	updated, err := s.signIns.UpdateCardSprite(ctx, req.SpriteId, req.Body.CardId)
+	switch {
+	case errors.Is(err, store.ErrSpriteNotFound):
+		return PatchMyCardSprite404JSONResponse{notFound404("no such card sprite")}, nil
+	case errors.Is(err, store.ErrBadGameCards):
+		return PatchMyCardSprite400JSONResponse{badRequestBody(err.Error())}, nil
+	case err != nil:
+		return nil, err
+	}
+	sprites, err := s.ratings.CardSprites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
+	return PatchMyCardSprite200JSONResponse{
+		Body: UpdateCardSpriteResponse{
+			Sprite: CardSpriteItem{
+				SpriteId:  updated.SpriteID,
+				CardId:    updated.CardID,
+				Kind:      CardSpriteItemKind(updated.Kind),
+				Thumbnail: updated.Thumbnail,
+				CreatedAt: updated.CreatedAt,
+			},
+			LearnedLeaders: learnedL,
+			LearnedWonders: learnedW,
+		},
+		Headers: PatchMyCardSprite200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) DeleteMyCardSprite(ctx context.Context, req DeleteMyCardSpriteRequestObject) (DeleteMyCardSpriteResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if l.AdminRole != store.RoleAdmin {
+		return DeleteMyCardSprite403JSONResponse{forbidden("deleting card sprites is limited to admins")}, nil
+	}
+	if req.SpriteId < 1 {
+		return DeleteMyCardSprite400JSONResponse{badRequestBody("bad parameter: sprite_id")}, nil
+	}
+	err = s.signIns.DeleteCardSprite(ctx, req.SpriteId)
+	if errors.Is(err, store.ErrSpriteNotFound) {
+		return DeleteMyCardSprite404JSONResponse{notFound404("no such card sprite")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sprites, err := s.ratings.CardSprites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
+	return DeleteMyCardSprite200JSONResponse{
+		Body: DeleteCardSpriteResponse{
+			LearnedLeaders: learnedL,
+			LearnedWonders: learnedW,
+		},
+		Headers: DeleteMyCardSprite200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }

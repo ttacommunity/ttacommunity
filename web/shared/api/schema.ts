@@ -1734,7 +1734,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List all learned leader and wonder sprites with thumbnails (admin only) */
+        get: operations["getMyCardSprites"];
         put?: never;
         /** Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only) */
         post: operations["postMyCardSprites"];
@@ -1742,6 +1743,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/me/cards/sprites/{sprite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a learned card sprite (admin only) */
+        delete: operations["deleteMyCardSprite"];
+        options?: never;
+        head?: never;
+        /** Reassign a learned sprite to another canonical card ID (admin only) */
+        patch: operations["patchMyCardSprite"];
         trace?: never;
     };
     "/v1/me/stats": {
@@ -9976,6 +9995,34 @@ export interface components {
             /** @enum {string} */
             kind: "leader" | "wonder";
             signature: number[];
+            thumbnail?: string;
+        };
+        CardSpriteItem: {
+            /** Format: int64 */
+            sprite_id: number;
+            card_id: string;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            thumbnail: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CardSpritesListResponse: {
+            sprites: components["schemas"]["CardSpriteItem"][];
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        UpdateCardSpriteRequest: {
+            card_id: string;
+        };
+        UpdateCardSpriteResponse: {
+            sprite: components["schemas"]["CardSpriteItem"];
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        DeleteCardSpriteResponse: {
+            learned_leaders: number;
+            learned_wonders: number;
         };
         SaveCardSpritesRequest: {
             sprites: components["schemas"]["CardSpriteInput"][];
@@ -12301,6 +12348,29 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getMyCardSprites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Learned sprites and progress counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardSpritesListResponse"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     postMyCardSprites: {
         parameters: {
             query?: never;
@@ -12327,6 +12397,64 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteMyCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated sprite counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchMyCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCardSpriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated sprite and counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMyStats: {
@@ -17781,5 +17909,6 @@ export const parseGameCardsRequestMime_typeValues: ReadonlyArray<FlattenedDeepRe
 export const detectedIconKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["kind"]> = ["leader", "wonder"];
 export const detectedIconSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["source"]> = ["sprite", "ai", "unknown"];
 export const cardSpriteInputKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteInput"]["kind"]> = ["leader", "wonder"];
+export const cardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteItem"]["kind"]> = ["leader", "wonder"];
 export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["age"]> = ["A", "I", "II", "III"];
 export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];
