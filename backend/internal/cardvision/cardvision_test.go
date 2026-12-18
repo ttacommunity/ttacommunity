@@ -116,3 +116,39 @@ func TestParseScreenshotSurfacesUpstreamErrorsAndTimeouts(t *testing.T) {
 		t.Fatalf("got err = %v, want 504 UpstreamError", err)
 	}
 }
+
+func TestParseScreenshotFallsBackOn503(t *testing.T) {
+	var tried []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tried = append(tried, r.URL.Path)
+		if len(tried) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"message":"high demand"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"candidates": [{
+				"content": {
+					"parts": [{"text": "{\"seats\":[{\"seat\":1,\"leaders\":[\"homer\"],\"wonders\":[]}]}"}]
+				}
+			}]
+		}`))
+	}))
+	defer srv.Close()
+
+	p := New("test-key", "")
+	p.baseURL = srv.URL
+	got, err := p.ParseScreenshot(context.Background(), "", "image/png", []byte("pngbytes"), []SeatPlayer{
+		{Seat: 1, Player: "DANeo"},
+	})
+	if err != nil {
+		t.Fatalf("ParseScreenshot with 503 fallback: %v", err)
+	}
+	if len(tried) != 2 || !strings.Contains(tried[0], "gemini-3.5-flash-lite") || !strings.Contains(tried[1], "gemini-3.6-flash") {
+		t.Fatalf("tried models = %v, want flash-lite then 3.6-flash", tried)
+	}
+	if len(got) != 1 || len(got[0].Leaders) != 1 || got[0].Leaders[0] != "homer" {
+		t.Fatalf("got = %+v, want [homer]", got)
+	}
+}
