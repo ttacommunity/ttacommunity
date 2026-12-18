@@ -250,6 +250,49 @@ func TestApplyCGEAPIWritesAStagesSettingsAndTimes(t *testing.T) {
 	}
 }
 
+func TestApplyCGEAPIKeepsEachGroupsStandingsInCGEsLatestOrder(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	answer := apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150)))
+	standings := func(first, second string) []cge.Group {
+		return []cge.Group{{Name: "Bronze 1", Type: "regular", Standings: []cge.Standing{
+			{Position: 1, Player: *apiPlayer(b.n(first)), Points: 19, GamesPlayed: 7},
+			{Position: 2, Player: *apiPlayer(b.n(second)), Points: 19, GamesPlayed: 7, GamesTimedOut: 1}}}}
+	}
+	answer[0].Stages[0].Standings = standings("ann", "bob")
+	loadAPI(t, pool, answer)
+	answer[0].Stages[0].Standings = standings("bob", "ann")
+	_, got := loadAPI(t, pool, answer)
+
+	rows := rowsOf(t, pool, fmt.Sprintf(`SELECT concat_ws(' | ', s.group_name, s.position, p.name, s.points, s.games, s.timed_out)
+		FROM stage_standings s JOIN players p USING (player_id)
+		WHERE s.stage_id IN (SELECT stage_id FROM groups WHERE cge_tournament = %d) ORDER BY s.position`, cgeT))
+	for i := range rows {
+		rows[i] = b.plain(rows[i])
+	}
+	want := []string{"Bronze 1 | 1 | bob | 19 | 7 | 0", "Bronze 1 | 2 | ann | 19 | 7 | 1"}
+	if !slices.Equal(rows, want) || got.StandingsWritten != 2 {
+		t.Errorf("the stage's standings after a second load = %q (%d written), want %q: CGE's latest order replaces the first", rows, got.StandingsWritten, want)
+	}
+}
+
+func TestApplyCGEAPILeavesOutAStandingOfAPlayerItCannotTell(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	answer := apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150)))
+	answer[0].Stages[0].Standings = []cge.Group{{Name: "Bronze 1", Type: "regular", Standings: []cge.Standing{
+		{Position: 1, Player: *apiPlayer(b.n("ann")), Points: 9, GamesPlayed: 7},
+		{Position: 2, Player: cge.Player{ID: apiPlayer(b.n("gone")).ID}, Points: 4, GamesPlayed: 7}}}}
+
+	_, got := loadAPI(t, pool, answer)
+
+	if got.StandingsWritten != 1 || got.StandingsLeftOut != 1 {
+		t.Errorf("standings written, left out = %d, %d; want 1, 1: a deleted account with no id we hold names no player", got.StandingsWritten, got.StandingsLeftOut)
+	}
+}
+
 func TestApplyCGEAPIPlacesATournamentNewToUsInAHiddenSeriesOfItsOwn(t *testing.T) {
 	pool, b := catalogue(t)
 	cgeT := b.num(77)

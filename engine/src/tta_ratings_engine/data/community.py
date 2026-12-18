@@ -348,13 +348,26 @@ def _load_facts(conn: DictConnection, run_id: int) -> Facts:
             {"stage": r["cge_season"], "group": r["group_name"], "place": r["place"] or r["row_number"],
              "player": player_of.get(r["cge_user"], Player(r["name"], r["player_id"])), "points": r["points"]}
             for r in conn.execute(
-                # A cup's season is every stage of its CGE tournament; the others', their linked stages.
-                """SELECT c.cge_season, c.group_name, c.place, c.row_number, c.cge_user, a.player_id, p.name, c.points
+                # A cup's season is every stage of its CGE tournament; the others', their linked stages. A stage with
+                # standings from CGE's API takes those; one without, the scraped table's.
+                """WITH ours AS (
+                     SELECT y.stage_id, y.cge_tournament, y.cge_stage_number FROM stages y WHERE EXISTS (
+                       SELECT 1 FROM stages x WHERE x.tournament_id = %(season)s
+                       AND x.cge_tournament = y.cge_tournament AND (%(cup)s OR x.stage_id = y.stage_id)))
+                   SELECT o.cge_stage_number AS cge_season, a.group_name, a.position AS place, a.position AS row_number,
+                          NULL::int AS cge_user, a.player_id, p.name, a.points
+                   FROM stage_standings a JOIN ours o USING (stage_id) JOIN players p USING (player_id)
+                   WHERE a.games > 0
+                   UNION ALL
+                   SELECT c.cge_season, c.group_name, c.place, c.row_number, c.cge_user, a.player_id, p.name, c.points
                    FROM cge_standings c JOIN player_accounts a USING (cge_user) JOIN players p ON p.player_id = a.player_id
                    WHERE c.games > 0 AND EXISTS (
-                     SELECT 1 FROM stages x WHERE x.tournament_id = %s
-                     AND x.cge_tournament = c.cge_tournament AND (%s OR x.cge_stage_number = c.cge_season))""",
-                (s["season_id"], s["cup"]),
+                     SELECT 1 FROM stages x WHERE x.tournament_id = %(season)s
+                     AND x.cge_tournament = c.cge_tournament AND (%(cup)s OR x.cge_stage_number = c.cge_season))
+                   AND NOT EXISTS (
+                     SELECT 1 FROM stage_standings a JOIN ours o USING (stage_id)
+                     WHERE o.cge_tournament = c.cge_tournament AND o.cge_stage_number = c.cge_season)""",
+                {"season": s["season_id"], "cup": s["cup"]},
             )
         ]  # fmt: skip
         if not s["lines"] and s["scoring"] == "league" and s["label"].isdigit():

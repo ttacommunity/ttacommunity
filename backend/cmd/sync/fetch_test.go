@@ -264,3 +264,14 @@ func TestFetchCGESaysHowManyStagesItHasReadOfThoseItWill(t *testing.T) {
 		t.Errorf("progress = %v, want %v: three stages to read, the finished one left out", seen, want)
 	}
 }
+
+func TestLoadInputHandsOnEachStagesStandings(t *testing.T) {
+	groups := []cge.Group{{Name: "Silver 8", Type: "regular", Standings: []cge.Standing{{Position: 1, Player: cge.Player{ID: "a"}}}}}
+	f := cgeFetched{Tournaments: []cgeTournament{{Stages: []cgeStage{{Stage: cge.Stage{StageRef: cge.StageRef{Number: 19}, Groups: groups}}}}}}
+
+	got := loadInput(f)[0].Stages[0].Standings
+
+	if len(got) != 1 || got[0].Name != "Silver 8" || len(got[0].Standings) != 1 {
+		t.Errorf("stage 19's standings handed to the store = %+v, want %+v", got, groups)
+	}
+}
