@@ -192,7 +192,12 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
       await saveGameCards(apiUrl, gameId, payloadFromDrafts(drafts));
       const toLearn = detectedIcons
         .filter((ic) => ic.learn && ic.card_id !== '' && ic.signature.length > 0)
-        .map((ic) => ({ card_id: ic.card_id, kind: ic.kind, signature: ic.signature }));
+        .map((ic) => ({
+          card_id: ic.card_id,
+          kind: ic.kind,
+          signature: ic.signature,
+          thumbnail: ic.thumbnail || undefined,
+        }));
       if (isAdmin && toLearn.length > 0) {
         const res = await saveCardSprites(apiUrl, toLearn);
         setLearnedCounts({ leaders: res.learned_leaders, wonders: res.learned_wonders });
@@ -242,12 +247,17 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
               ) : (
                 <>
                   Admins: Ctrl+V an Online Game Results screenshot here to auto-fill.
-                  {learnedCounts && (
+                  {learnedCounts ? (
                     <>
                       {' '}
-                      <strong>
+                      <a href="/ratings/cards/sprites/">
                         Learned: {learnedCounts.leaders}/48 leaders · {learnedCounts.wonders}/32 wonders
-                      </strong>
+                      </a>
+                    </>
+                  ) : (
+                    <>
+                      {' '}
+                      <a href="/ratings/cards/sprites/">Manage learned sprites</a>
                     </>
                   )}
                   {!geminiKey && (

@@ -57,6 +57,20 @@ func (f *fakeSignIns) SaveCardSprites(_ context.Context, _ int64, items []store.
 	return len(items), nil
 }
 
+func (f *fakeSignIns) UpdateCardSprite(_ context.Context, spriteID int64, cardID string) (store.CardSprite, error) {
+	if spriteID == 999 {
+		return store.CardSprite{}, store.ErrSpriteNotFound
+	}
+	return store.CardSprite{SpriteID: spriteID, CardID: cardID, Kind: ttacards.KindLeader}, nil
+}
+
+func (f *fakeSignIns) DeleteCardSprite(_ context.Context, spriteID int64) error {
+	if spriteID == 999 {
+		return store.ErrSpriteNotFound
+	}
+	return nil
+}
+
 func TestGetGameCardsAndCardStats(t *testing.T) {
 	f := &fakeRatings{}
 	rec, _ := serve(t, f, "/v1/games/42/cards")
@@ -173,5 +187,17 @@ func TestPostMyGameCardsParse(t *testing.T) {
 		t.Fatalf("admin POST sprites = %d %s, want 200", rec.Code, rec.Body.String())
 	} else {
 		wantJSON(t, rec.Body.Bytes(), "saved", `1`)
+	}
+	if rec := playerDoWith(t, f, si, http.MethodGet, "/v1/me/cards/sprites", siteOrigin, "", annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin GET sprites = %d, want 403", rec.Code)
+	}
+	if rec := playerDoWith(t, f, si, http.MethodGet, "/v1/me/cards/sprites", siteOrigin, "", adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin GET sprites = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if rec := playerDoWith(t, f, si, http.MethodPatch, "/v1/me/cards/sprites/5", siteOrigin, `{"card_id":"homer"}`, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin PATCH sprite = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if rec := playerDoWith(t, f, si, http.MethodDelete, "/v1/me/cards/sprites/5", siteOrigin, "", adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin DELETE sprite = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 }
