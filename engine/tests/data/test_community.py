@@ -509,6 +509,21 @@ def test_derive_community_reads_only_what_counts(conn, run_id, catalogue, add_ma
         "FROM players WHERE name = 'dee'",
         (run_id,),
     )
+    # A stage with standings from CGE's API takes them over the scraped table's.
+    catalogue("international", "31", [("", 21, 22)], quarter=(2025, 4))
+    points_table(conn, "international", 2025, {("Silver", 1): 102, ("Silver", 2): 76})  # fmt: skip
+    cge_line(conn, 21, 22, "Silver 8", 1, "nan")
+    cge_line(conn, 21, 22, "Silver 8", 2, "mo")
+    batch = conn.execute(
+        "INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id"
+    ).fetchone()
+    for position, player in ((1, "mo"), (2, "nan")):
+        conn.execute(
+            "INSERT INTO stage_standings (stage_id, group_name, position, player_id, points, games, timed_out, batch_id) "
+            "SELECT x.stage_id, 'Silver 8', %s, p.player_id, 19, 7, 0, %s FROM stages x, players p "
+            "WHERE x.cge_tournament = 21 AND x.cge_stage_number = 22 AND p.name = %s",
+            (position, batch["batch_id"], player),
+        )
     # A deleted CGE account keeps the name our games have for it.
     catalogue("intermezzo", "25", [("", 19, 20)], quarter=(2025, 1))
     points_table(conn, "intermezzo", 2025, {("Gold", 1): 185})
@@ -547,6 +562,7 @@ def test_derive_community_reads_only_what_counts(conn, run_id, catalogue, add_ma
 
     assert event_points(conn, run_id) == {
         ("international", "30"): {"ann": 1000, "bob": 20},
+        ("international", "31"): {"mo": 102, "nan": 76},
         ("international", "33"): {"dee": 410},
         ("intermezzo", "25"): {"Mallard": 185},
         ("wimbledon", "2025"): {"eve": 1000, "fay": 5, "gus": 480, "hal": 770},

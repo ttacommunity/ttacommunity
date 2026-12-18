@@ -208,13 +208,15 @@ func writeCGESummary(w io.Writer, f cgeFetched, tally cgeTally, gaps store.CGEAP
 	fmt.Fprintf(w, "logins of several accounts: %s\n", strings.Join(gaps.SeveralAccounts, ", "))
 }
 
-// loadInput is what f read, as the store loads it: each tournament's stages with their games by group.
+// loadInput is what f read, as the store loads it: each tournament's stages with their games and standings by
+// group; a stage read with no groups hands on an empty list, not none.
 func loadInput(f cgeFetched) []store.CGEAPITournament {
 	var in []store.CGEAPITournament
 	for _, t := range f.Tournaments {
 		loaded := store.CGEAPITournament{Tournament: t.Tournament}
 		for _, s := range t.Stages {
-			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games})
+			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games,
+				Standings: append([]cge.Group{}, s.Groups...)})
 		}
 		in = append(in, loaded)
 	}
@@ -243,6 +245,7 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 	fmt.Fprintf(w, "  CGE's ids    %d learned for our players\n", got.IDsLearned)
 	fmt.Fprintf(w, "  players      %d added for logins no player had\n", got.PlayersAdded)
 	fmt.Fprintf(w, "  settings     %d stages took CGE's settings\n", got.SettingsWritten)
+	fmt.Fprintf(w, "  standings    %d rows of CGE's group standings; %d left out, their player unknown\n", got.StandingsWritten, got.StandingsLeftOut)
 	if !names {
 		return
 	}

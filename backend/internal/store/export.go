@@ -39,7 +39,7 @@ var ExportTables = slices.Concat([]string{
 	"import_batches", "data_loads", "players", "player_accounts", "player_names", "cge_ids", "members",
 	"series", "tournaments", "stages", "groups", "group_members", "settings",
 	"games", "seats", "game_changes",
-	"rankings", "ranking_series", "cge_tournaments", "cge_tournament_moderators", "cge_standings",
+	"rankings", "ranking_series", "cge_tournaments", "cge_tournament_moderators", "cge_standings", "stage_standings",
 	"community_editions", "community_points", "community_quarters", "community_ladders", "community_scores", "community_standings",
 	"tournament_career_honours", "tournament_cup_podiums", "tournament_finish_dates",
 	"tournament_group_divisions", "tournament_ladder_wins", "tournament_official_placements",
