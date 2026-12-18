@@ -177,10 +177,16 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 		seatPlayers[i] = cardvision.SeatPlayer{Seat: seat.Seat, Player: seat.Player}
 	}
 	parsed, err := s.cardParser.ParseScreenshot(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers)
-	if errors.Is(err, cardvision.ErrBadImage) {
+	var upErr *cardvision.UpstreamError
+	switch {
+	case errors.Is(err, cardvision.ErrBadImage):
 		return PostMyGameCardsParse400JSONResponse{badRequestBody(err.Error())}, nil
-	}
-	if err != nil {
+	case errors.As(err, &upErr):
+		if upErr.Status >= 400 && upErr.Status < 500 && upErr.Status != 429 {
+			return PostMyGameCardsParse400JSONResponse{badRequestBody(upErr.Error())}, nil
+		}
+		return PostMyGameCardsParse503JSONResponse{unavailable503(upErr.Error())}, nil
+	case err != nil:
 		return nil, err
 	}
 	out := make([]SeatCardsInput, len(parsed))
