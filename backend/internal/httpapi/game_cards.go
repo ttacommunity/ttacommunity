@@ -15,7 +15,7 @@ import (
 // CardParser extracts leaders and wonders per seat from an end-screen screenshot.
 type CardParser interface {
 	Configured() bool
-	ParseScreenshot(ctx context.Context, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer) ([]store.SeatCardsInput, error)
+	ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer) ([]store.SeatCardsInput, error)
 }
 
 func (s *server) GetGameCards(ctx context.Context, req GetGameCardsRequestObject) (GetGameCardsResponseObject, error) {
@@ -154,8 +154,12 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if req.Body == nil || req.Body.Data == "" {
 		return PostMyGameCardsParse400JSONResponse{badRequestBody("missing screenshot data")}, nil
 	}
-	if s.cardParser == nil || !s.cardParser.Configured() {
-		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured")}, nil
+	var apiKeyOverride string
+	if req.Body.ApiKey != nil {
+		apiKeyOverride = *req.Body.ApiKey
+	}
+	if s.cardParser == nil || (!s.cardParser.Configured() && apiKeyOverride == "") {
+		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured — enter your Gemini API key or set GEMINI_API_KEY on the server")}, nil
 	}
 	imageBytes, err := base64.StdEncoding.DecodeString(req.Body.Data)
 	if err != nil {
@@ -172,7 +176,7 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	for i, seat := range gc.Seats {
 		seatPlayers[i] = cardvision.SeatPlayer{Seat: seat.Seat, Player: seat.Player}
 	}
-	parsed, err := s.cardParser.ParseScreenshot(ctx, string(req.Body.MimeType), imageBytes, seatPlayers)
+	parsed, err := s.cardParser.ParseScreenshot(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers)
 	if errors.Is(err, cardvision.ErrBadImage) {
 		return PostMyGameCardsParse400JSONResponse{badRequestBody(err.Error())}, nil
 	}

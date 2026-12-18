@@ -13,10 +13,21 @@ interface Props {
   onClose: () => void;
 }
 
+const GEMINI_KEY_STORAGE = 'ttac_gemini_api_key';
+
+function readStoredKey(): string {
+  try {
+    return window.localStorage.getItem(GEMINI_KEY_STORAGE) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
+  const [geminiKey, setGeminiKey] = useState<string>(readStoredKey);
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -72,7 +83,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
       for (let i = 0; i < bytes.length; i += 0x8000) {
         bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
-      const res = await parseGameCards(apiUrl, gameId, file.type, btoa(bin));
+      const res = await parseGameCards(apiUrl, gameId, file.type, btoa(bin), geminiKey.trim() || undefined);
       const merged = game.seats.map((s) => {
         const hit = res.seats.find((x) => x.seat === s.seat);
         return hit ? { ...s, leaders: hit.leaders, wonders: hit.wonders } : s;
@@ -153,6 +164,25 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
                   const file = e.target.files?.[0];
                   if (file) void parseFile(file);
                   e.target.value = '';
+                }}
+              />
+            </label>
+            <label className="gcs-key-row">
+              <span className="gcs-muted">Gemini API key (stored only in this browser):</span>
+              <input
+                type="password"
+                className="input-antique gcs-key-input"
+                placeholder="Paste key from aistudio.google.com/apikey"
+                value={geminiKey}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setGeminiKey(v);
+                  try {
+                    if (v.trim()) window.localStorage.setItem(GEMINI_KEY_STORAGE, v.trim());
+                    else window.localStorage.removeItem(GEMINI_KEY_STORAGE);
+                  } catch {
+                    // ignore storage errors
+                  }
                 }}
               />
             </label>

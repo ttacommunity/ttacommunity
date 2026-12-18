@@ -16,7 +16,7 @@ func TestParserRedactsSecretAndChecksConfig(t *testing.T) {
 		t.Fatalf("String() leaked key: %s", p.String())
 	}
 	unconfigured := New("", "")
-	_, err := unconfigured.ParseScreenshot(context.Background(), "image/png", []byte{1, 2, 3}, nil)
+	_, err := unconfigured.ParseScreenshot(context.Background(), "", "image/png", []byte{1, 2, 3}, nil)
 	if !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v, want ErrNotConfigured", err)
 	}
@@ -41,7 +41,7 @@ func TestParseScreenshotCallsGeminiAndNormalizes(t *testing.T) {
 
 	p := New("test-key", "gemini-2.5-flash")
 	p.baseURL = srv.URL
-	got, err := p.ParseScreenshot(context.Background(), "image/png", []byte("pngbytes"), []SeatPlayer{
+	got, err := p.ParseScreenshot(context.Background(), "", "image/png", []byte("pngbytes"), []SeatPlayer{
 		{Seat: 1, Player: "DANeo"},
 		{Seat: 2, Player: "Archangel"},
 	})

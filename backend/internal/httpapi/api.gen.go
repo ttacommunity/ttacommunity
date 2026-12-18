@@ -6338,6 +6338,7 @@ type NotificationTest struct {
 
 // ParseGameCardsRequest defines model for ParseGameCardsRequest.
 type ParseGameCardsRequest struct {
+	ApiKey   *string                       `json:"api_key,omitempty"`
 	Data     string                        `json:"data"`
 	MimeType ParseGameCardsRequestMimeType `json:"mime_type"`
 }
