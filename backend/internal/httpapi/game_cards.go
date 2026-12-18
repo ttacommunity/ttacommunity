@@ -146,9 +146,6 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
-	if l.AdminRole != store.RoleAdmin {
-		return PostMyGameCardsParse403JSONResponse{forbidden("screenshot parsing is currently limited to admins")}, nil
-	}
 	if req.GameId < 1 {
 		return PostMyGameCardsParse400JSONResponse{badRequestBody("bad parameter: game_id")}, nil
 	}
@@ -156,7 +153,7 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 		return PostMyGameCardsParse400JSONResponse{badRequestBody("missing screenshot data")}, nil
 	}
 	var apiKeyOverride string
-	if req.Body.ApiKey != nil {
+	if req.Body.ApiKey != nil && l.AdminRole == store.RoleAdmin {
 		apiKeyOverride = *req.Body.ApiKey
 	}
 	if s.cardParser == nil {
@@ -173,9 +170,20 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
-	sprites, err := s.ratings.CardSprites(ctx)
-	if err != nil {
-		return nil, err
+	isAdmin := l.AdminRole == store.RoleAdmin
+	if !isAdmin {
+		participant := false
+		if l.Member != nil {
+			for _, seat := range gc.Seats {
+				if seat.Player == l.Member.Player {
+					participant = true
+					break
+				}
+			}
+		}
+		if !participant {
+			return PostMyGameCardsParse403JSONResponse{forbidden("only game participants or admins can parse screenshots for this game")}, nil
+		}
 	}
 	seatPlayers := make([]cardvision.SeatPlayer, len(gc.Seats))
 	for i, seat := range gc.Seats {
@@ -186,7 +194,7 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 			Culture:   seat.Culture,
 		}
 	}
-	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers, sprites)
+	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers, nil)
 	var upErr *cardvision.UpstreamError
 	switch {
 	case errors.Is(err, cardvision.ErrNotConfigured):

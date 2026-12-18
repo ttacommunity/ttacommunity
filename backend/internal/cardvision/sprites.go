@@ -1,9 +1,11 @@
-// Pure-Go pill detection, icon cropping, and sprite signature matching for TTA Online Game Results screenshots.
+// Pure-Go pill detection, icon cropping, and baked-in 80-card sprite matching for TTA Online Game Results screenshots.
 package cardvision
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
 	_ "image/jpeg"
@@ -11,15 +13,38 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"sync"
 
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/ttacards"
 )
 
+//go:embed baked_sprites.json
+var bakedSpritesJSON []byte
+
+type bakedSprite struct {
+	CardID string    `json:"card_id"`
+	Kind   string    `json:"kind"`
+	Age    string    `json:"age"`
+	W      int       `json:"w"`
+	H      int       `json:"h"`
+	RGB    []float32 `json:"rgb"`
+}
+
+var loadBakedSprites = sync.OnceValue(func() []bakedSprite {
+	var out []bakedSprite
+	if err := json.Unmarshal(bakedSpritesJSON, &out); err != nil {
+		panic("cardvision: invalid embedded baked_sprites.json: " + err.Error())
+	}
+	return out
+})
+
 const (
-	leaderMatchThreshold = 0.65
-	wonderMatchThreshold = 0.72
-	sigGridSize          = 16
+	leaderGridSize       = 20
+	wonderGridW          = 20
+	wonderGridH          = 16
+	leaderMatchThreshold = 0.50
+	wonderMatchThreshold = 0.45
 	thumbSize            = 44
 )
 
@@ -48,11 +73,18 @@ type rect struct {
 	x0, y0, x1, y1 int
 }
 
-// CountLearnedSprites returns the number of distinct leader and wonder card IDs in sprites.
-func CountLearnedSprites(sprites []store.CardSprite) (leaders, wonders int) {
+// CountLearnedSprites returns the number of distinct leader and wonder card IDs in the embedded library (plus any extra sprites).
+func CountLearnedSprites(extra []store.CardSprite) (leaders, wonders int) {
 	seenL := map[string]bool{}
 	seenW := map[string]bool{}
-	for _, s := range sprites {
+	for _, s := range loadBakedSprites() {
+		if s.Kind == string(ttacards.KindLeader) {
+			seenL[s.CardID] = true
+		} else if s.Kind == string(ttacards.KindWonder) {
+			seenW[s.CardID] = true
+		}
+	}
+	for _, s := range extra {
 		if s.Kind == ttacards.KindLeader {
 			seenL[s.CardID] = true
 		} else if s.Kind == ttacards.KindWonder {
@@ -62,18 +94,19 @@ func CountLearnedSprites(sprites []store.CardSprite) (leaders, wonders int) {
 	return len(seenL), len(seenW)
 }
 
-// ExtractIcons locates the player result pills in a TTA Online Game Results screenshot and crops each leader and wonder icon.
-func ExtractIcons(imageBytes []byte, seats []SeatPlayer) ([]DetectedIcon, bool) {
+// MatchBakedScreenshot extracts all leader and wonder icons from an Online Game Results screenshot
+// and matches them locally against the embedded 80-card sprite library with zero AI calls.
+func MatchBakedScreenshot(imageBytes []byte, seats []SeatPlayer) (ParseResult, bool) {
 	if len(seats) < 2 || len(seats) > 4 {
-		return nil, false
+		return ParseResult{}, false
 	}
 	img, _, err := image.Decode(bytes.NewReader(imageBytes))
 	if err != nil {
-		return nil, false
+		return ParseResult{}, false
 	}
 	pills := detectPills(img, len(seats))
 	if len(pills) != len(seats) {
-		return nil, false
+		return ParseResult{}, false
 	}
 	// Online Game Results stacks players top-to-bottom by finishing placement (then culture descending).
 	ordered := slices.Clone(seats)
@@ -90,66 +123,94 @@ func ExtractIcons(imageBytes []byte, seats []SeatPlayer) ([]DetectedIcon, bool) 
 		return a.Seat - b.Seat
 	})
 
+	baked := loadBakedSprites()
+	ageOrder := []string{"A", "I", "II", "III"}
 	var icons []DetectedIcon
 	for i, pill := range pills {
 		seatNum := ordered[i].Seat
 		leaders, wonders, strip := extractPillIcons(img, pill)
 		for idx, lr := range leaders {
+			rgb := leaderPatch(img, lr)
+			filterAge := ""
+			if len(leaders) == 4 && idx < 4 {
+				filterAge = ageOrder[idx]
+			}
+			cardID, sim := bestBakedLeader(rgb, filterAge, baked)
+			src := "unknown"
+			if cardID != "" && sim >= leaderMatchThreshold {
+				src = "sprite"
+			} else {
+				cardID = ""
+			}
 			icons = append(icons, DetectedIcon{
-				Seat:      seatNum,
-				Kind:      ttacards.KindLeader,
-				Index:     idx,
-				Source:    "unknown",
-				Thumbnail: encodeThumbnail(img, lr),
-				Signature: leaderSignature(img, lr),
+				Seat:       seatNum,
+				Kind:       ttacards.KindLeader,
+				Index:      idx,
+				CardID:     cardID,
+				Confidence: sim,
+				Source:     src,
+				Thumbnail:  encodeThumbnail(img, lr),
 			})
 		}
 		for idx, wr := range wonders {
+			rgb := wonderPatch(img, wr, strip)
+			cardID, sim := bestBakedWonder(rgb, baked)
+			src := "unknown"
+			if cardID != "" && sim >= wonderMatchThreshold {
+				src = "sprite"
+			} else {
+				cardID = ""
+			}
 			icons = append(icons, DetectedIcon{
-				Seat:      seatNum,
-				Kind:      ttacards.KindWonder,
-				Index:     idx,
-				Source:    "unknown",
-				Thumbnail: encodeThumbnail(img, wr),
-				Signature: wonderSignature(img, wr, strip),
+				Seat:       seatNum,
+				Kind:       ttacards.KindWonder,
+				Index:      idx,
+				CardID:     cardID,
+				Confidence: sim,
+				Source:     src,
+				Thumbnail:  encodeThumbnail(img, wr),
 			})
 		}
 	}
-	return icons, len(icons) > 0
+	learnedL, learnedW := CountLearnedSprites(nil)
+	return ParseResult{
+		Seats:          seatsFromIcons(icons, seats),
+		DetectedIcons:  icons,
+		LearnedLeaders: learnedL,
+		LearnedWonders: learnedW,
+		UsedAI:         false,
+	}, true
 }
 
-// MatchSprites matches each detected icon against confirmed sprites and reports whether every icon matched.
-func MatchSprites(icons []DetectedIcon, sprites []store.CardSprite) bool {
-	if len(icons) == 0 || len(sprites) == 0 {
-		return false
-	}
-	allMatched := true
-	for i := range icons {
-		threshold := wonderMatchThreshold
-		if icons[i].Kind == ttacards.KindLeader {
-			threshold = leaderMatchThreshold
+func bestBakedLeader(rgb []float32, filterAge string, baked []bakedSprite) (string, float64) {
+	bestCard := ""
+	bestSim := -1.0
+	for _, sp := range baked {
+		if sp.Kind != string(ttacards.KindLeader) {
+			continue
 		}
-		bestCard := ""
-		bestSim := -1.0
-		for _, sp := range sprites {
-			if sp.Kind != icons[i].Kind || len(sp.Signature) != len(icons[i].Signature) {
-				continue
-			}
-			sim := cosineSim(icons[i].Signature, sp.Signature)
-			if sim > bestSim {
-				bestSim = sim
-				bestCard = sp.CardID
-			}
+		if filterAge != "" && sp.Age != filterAge {
+			continue
 		}
-		if bestCard != "" && bestSim >= threshold {
-			icons[i].CardID = bestCard
-			icons[i].Confidence = bestSim
-			icons[i].Source = "sprite"
-		} else {
-			allMatched = false
+		if sim := leaderNCC(rgb, sp.RGB); sim > bestSim {
+			bestSim, bestCard = sim, sp.CardID
 		}
 	}
-	return allMatched
+	return bestCard, bestSim
+}
+
+func bestBakedWonder(rgb []float32, baked []bakedSprite) (string, float64) {
+	bestCard := ""
+	bestSim := -1.0
+	for _, sp := range baked {
+		if sp.Kind != string(ttacards.KindWonder) {
+			continue
+		}
+		if sim := wonderNCC(rgb, sp.RGB); sim > bestSim {
+			bestSim, bestCard = sim, sp.CardID
+		}
+	}
+	return bestCard, bestSim
 }
 
 func rgbAt(img image.Image, x, y int) (uint8, uint8, uint8) {
@@ -200,7 +261,6 @@ func detectPills(img image.Image, expectedSeats int) []rect {
 			rowMaxSpan[y] = rect{bestX0, y, bestX1, y + 1}
 		}
 	}
-	// Bridge 1-row vertical gaps caused by dark score digits or leader hats.
 	for y := 1; y < h-1; y++ {
 		if rowMaxSpan[y].x1 == 0 && rowMaxSpan[y-1].x1 > 0 && rowMaxSpan[y+1].x1 > 0 {
 			rowMaxSpan[y] = rowMaxSpan[y-1]
@@ -223,7 +283,7 @@ func detectPills(img image.Image, expectedSeats int) []rect {
 		bh := cur.y1 - cur.y0
 		bw := cur.x1 - cur.x0
 		aspect := float64(bw) / float64(max(1, bh))
-		if bh >= h/25 && bh <= h/3 && aspect >= 2.5 && aspect <= 7.5 {
+		if bh >= h/25 && bh <= h*48/100 && aspect >= 2.5 && aspect <= 7.5 {
 			bands = append(bands, cur)
 		}
 		inBand = false
@@ -285,6 +345,18 @@ func detectPills(img image.Image, expectedSeats int) []rect {
 	if bestScore > 25 {
 		return nil
 	}
+	// Align all pills to the minimum x1 so the winner's golden glow rays never shift Pill 1's boxes.
+	if len(best) > 1 {
+		minX1 := best[0].x1
+		for _, bd := range best[1:] {
+			if bd.x1 < minX1 {
+				minX1 = bd.x1
+			}
+		}
+		for i := range best {
+			best[i].x1 = minX1
+		}
+	}
 	out := make([]rect, len(best))
 	for i, bd := range best {
 		out[i] = rect{bd.x0, bd.y0, bd.x1, bd.y1}
@@ -300,8 +372,8 @@ func extractPillIcons(img image.Image, pill rect) (leaders []rect, wonders []rec
 	if stripLeft < pill.x0 {
 		stripLeft = pill.x0
 	}
-	stripTop := int(math.Round(float64(pill.y0) + 0.30*ph))
-	stripBot := int(math.Round(float64(pill.y1) - 0.18*ph))
+	stripTop := int(math.Round(float64(pill.y0) + 0.34*ph))
+	stripBot := int(math.Round(float64(pill.y1) - 0.19*ph))
 	strip = rect{stripLeft, stripTop, stripRight, stripBot}
 
 	cy := float64(pill.y0+pill.y1) / 2.0
@@ -338,7 +410,7 @@ func extractPillIcons(img image.Image, pill rect) (leaders []rect, wonders []rec
 		for y := 0; y < sh; y++ {
 			r, g, bl := rgbAt(img, b.Min.X+strip.x0+x, b.Min.Y+strip.y0+y)
 			dr, dg, db := int(r)-rowMedR[y], int(g)-rowMedG[y], int(bl)-rowMedB[y]
-			if math.Sqrt(float64(dr*dr+dg*dg+db*db)) > 38 {
+			if math.Sqrt(float64(dr*dr+dg*dg+db*db)) > 48 {
 				colCount[x]++
 				if y < colMinY[x] {
 					colMinY[x] = y
@@ -351,9 +423,9 @@ func extractPillIcons(img image.Image, pill rect) (leaders []rect, wonders []rec
 	}
 
 	inBlob, bx0, gap := false, 0, 0
-	maxGap := max(1, int(math.Round(0.02*ph)))
+	maxGap := max(2, int(math.Round(0.035*ph)))
 	minBlobW := max(4, int(math.Round(0.10*ph)))
-	minColH := max(3, sh/9)
+	minColH := max(3, sh/6)
 	emit := func(bx1 int) {
 		if bx1-bx0 < minBlobW {
 			return
@@ -395,94 +467,192 @@ func stripRowMedians(img image.Image, strip rect) (medR, medG, medB []int) {
 	b := img.Bounds()
 	sw, sh := strip.x1-strip.x0, strip.y1-strip.y0
 	medR, medG, medB = make([]int, sh), make([]int, sh), make([]int, sh)
-	rs, gs, bs := make([]int, sw), make([]int, sw), make([]int, sw)
+	margin := max(3, sw/16)
 	for y := 0; y < sh; y++ {
-		for x := 0; x < sw; x++ {
+		var rs, gs, bs []int
+		for x := 2; x < 2+margin && x < sw; x++ {
 			r, g, bl := rgbAt(img, b.Min.X+strip.x0+x, b.Min.Y+strip.y0+y)
-			rs[x], gs[x], bs[x] = int(r), int(g), int(bl)
+			rs, gs, bs = append(rs, int(r)), append(gs, int(g)), append(bs, int(bl))
+		}
+		for x := sw - margin - 2; x < sw-2 && x >= 0; x++ {
+			r, g, bl := rgbAt(img, b.Min.X+strip.x0+x, b.Min.Y+strip.y0+y)
+			rs, gs, bs = append(rs, int(r)), append(gs, int(g)), append(bs, int(bl))
 		}
 		sort.Ints(rs)
 		sort.Ints(gs)
 		sort.Ints(bs)
-		medR[y], medG[y], medB[y] = rs[sw/2], gs[sw/2], bs[sw/2]
+		medR[y], medG[y], medB[y] = rs[len(rs)/2], gs[len(gs)/2], bs[len(bs)/2]
 	}
 	return medR, medG, medB
 }
 
-func leaderSignature(img image.Image, r rect) []float32 {
+func leaderPatch(img image.Image, r rect) []float32 {
 	b := img.Bounds()
 	w, h := float64(max(1, r.x1-r.x0)), float64(max(1, r.y1-r.y0))
-	vec := make([]float64, 0, sigGridSize*sigGridSize*3)
-	for gy := 0; gy < sigGridSize; gy++ {
-		dy := (float64(gy)+0.5)/sigGridSize - 0.5
-		for gx := 0; gx < sigGridSize; gx++ {
-			dx := (float64(gx)+0.5)/sigGridSize - 0.5
-			if dx*dx+dy*dy > 0.22 {
-				continue
-			}
-			x := r.x0 + int(math.Floor((float64(gx)+0.5)*w/sigGridSize))
-			y := r.y0 + int(math.Floor((float64(gy)+0.5)*h/sigGridSize))
+	out := make([]float32, leaderGridSize*leaderGridSize*3)
+	for gy := 0; gy < leaderGridSize; gy++ {
+		y := r.y0 + int(math.Floor((float64(gy)+0.5)*h/leaderGridSize))
+		for gx := 0; gx < leaderGridSize; gx++ {
+			x := r.x0 + int(math.Floor((float64(gx)+0.5)*w/leaderGridSize))
 			cr, cg, cb := rgbAt(img, b.Min.X+x, b.Min.Y+y)
-			vec = append(vec, float64(cr), float64(cg), float64(cb))
+			idx := (gy*leaderGridSize + gx) * 3
+			out[idx], out[idx+1], out[idx+2] = float32(cr), float32(cg), float32(cb)
 		}
-	}
-	return normalizeVector(vec)
-}
-
-func wonderSignature(img image.Image, r, strip rect) []float32 {
-	b := img.Bounds()
-	w, h := float64(max(1, r.x1-r.x0)), float64(max(1, r.y1-r.y0))
-	medR, medG, medB := stripRowMedians(img, strip)
-	vec := make([]float64, 0, sigGridSize*sigGridSize*3)
-	for gy := 0; gy < sigGridSize; gy++ {
-		y := r.y0 + int(math.Floor((float64(gy)+0.5)*h/sigGridSize))
-		sy := max(0, min(len(medR)-1, y-strip.y0))
-		for gx := 0; gx < sigGridSize; gx++ {
-			x := r.x0 + int(math.Floor((float64(gx)+0.5)*w/sigGridSize))
-			cr, cg, cb := rgbAt(img, b.Min.X+x, b.Min.Y+y)
-			dr, dg, db := int(cr)-medR[sy], int(cg)-medG[sy], int(cb)-medB[sy]
-			if math.Sqrt(float64(dr*dr+dg*dg+db*db)) <= 32 {
-				// Mask out player-colored strip background so wonders match across player colors.
-				vec = append(vec, 0, 0, 0)
-			} else {
-				vec = append(vec, float64(cr), float64(cg), float64(cb))
-			}
-		}
-	}
-	return normalizeVector(vec)
-}
-
-func normalizeVector(vec []float64) []float32 {
-	if len(vec) == 0 {
-		return nil
-	}
-	mean := 0.0
-	for _, v := range vec {
-		mean += v
-	}
-	mean /= float64(len(vec))
-	norm := 0.0
-	for i := range vec {
-		vec[i] -= mean
-		norm += vec[i] * vec[i]
-	}
-	norm = math.Sqrt(norm)
-	out := make([]float32, len(vec))
-	if norm == 0 {
-		return out
-	}
-	for i, v := range vec {
-		out[i] = float32(v / norm)
 	}
 	return out
 }
 
-func cosineSim(a, b []float32) float64 {
-	var s float64
-	for i := range a {
-		s += float64(a[i]) * float64(b[i])
+func wonderPatch(img image.Image, r, strip rect) []float32 {
+	b := img.Bounds()
+	sh := float64(max(1, strip.y1-strip.y0))
+	scale := float64(wonderGridH) / sh
+	cx := float64(r.x0+r.x1) / 2.0
+	cy := float64(r.y0+r.y1) / 2.0
+	medR, medG, medB := stripRowMedians(img, strip)
+	out := make([]float32, wonderGridW*wonderGridH*3)
+	for gy := 0; gy < wonderGridH; gy++ {
+		sy := int(math.Round(cy + (float64(gy)-float64(wonderGridH)/2.0+0.5)/scale))
+		rowIdx := max(0, min(len(medR)-1, sy-strip.y0))
+		for gx := 0; gx < wonderGridW; gx++ {
+			sx := int(math.Round(cx + (float64(gx)-float64(wonderGridW)/2.0+0.5)/scale))
+			idx := (gy*wonderGridW + gx) * 3
+			if sx < strip.x0 || sx >= strip.x1 || sy < strip.y0 || sy >= strip.y1 {
+				out[idx], out[idx+1], out[idx+2] = -1, -1, -1
+				continue
+			}
+			cr, cg, cb := rgbAt(img, b.Min.X+sx, b.Min.Y+sy)
+			dr, dg, db := int(cr)-medR[rowIdx], int(cg)-medG[rowIdx], int(cb)-medB[rowIdx]
+			if math.Sqrt(float64(dr*dr+dg*dg+db*db)) <= 36 {
+				out[idx], out[idx+1], out[idx+2] = -1, -1, -1
+			} else {
+				out[idx], out[idx+1], out[idx+2] = float32(cr), float32(cg), float32(cb)
+			}
+		}
 	}
-	return s
+	return out
+}
+
+func leaderNCC(a, b []float32) float64 {
+	const G = leaderGridSize
+	if len(a) != G*G*3 || len(b) != G*G*3 {
+		return -1
+	}
+	best := -1.0
+	for dy := -2; dy <= 2; dy++ {
+		for dx := -2; dx <= 2; dx++ {
+			var sumA, sumB, n float64
+			for gy := 3; gy < G-3; gy++ {
+				ny := gy + dy
+				cy := (float64(gy)+0.5)/G - 0.5
+				for gx := 3; gx < G-3; gx++ {
+					cx := (float64(gx)+0.5)/G - 0.5
+					if cx*cx+cy*cy > 0.14 {
+						continue
+					}
+					nx := gx + dx
+					ia := (gy*G + gx) * 3
+					ib := (ny*G + nx) * 3
+					sumA += float64(a[ia]) + float64(a[ia+1]) + float64(a[ia+2])
+					sumB += float64(b[ib]) + float64(b[ib+1]) + float64(b[ib+2])
+					n += 3
+				}
+			}
+			meanA, meanB := sumA/n, sumB/n
+			var dot, normA, normB float64
+			for gy := 3; gy < G-3; gy++ {
+				ny := gy + dy
+				cy := (float64(gy)+0.5)/G - 0.5
+				for gx := 3; gx < G-3; gx++ {
+					cx := (float64(gx)+0.5)/G - 0.5
+					if cx*cx+cy*cy > 0.14 {
+						continue
+					}
+					nx := gx + dx
+					ia := (gy*G + gx) * 3
+					ib := (ny*G + nx) * 3
+					for c := 0; c < 3; c++ {
+						da := float64(a[ia+c]) - meanA
+						db := float64(b[ib+c]) - meanB
+						dot += da * db
+						normA += da * da
+						normB += db * db
+					}
+				}
+			}
+			if normA > 0 && normB > 0 {
+				if sim := dot / math.Sqrt(normA*normB); sim > best {
+					best = sim
+				}
+			}
+		}
+	}
+	return best
+}
+
+func wonderNCC(a, b []float32) float64 {
+	const G = wonderGridW
+	const H = wonderGridH
+	if len(a) != G*H*3 || len(b) != G*H*3 {
+		return -1
+	}
+	best := -1.0
+	for dy := -2; dy <= 2; dy++ {
+		for dx := -2; dx <= 2; dx++ {
+			var inter, union int
+			var sumA, sumB, n float64
+			for gy := 2; gy < H-2; gy++ {
+				ny := gy + dy
+				for gx := 2; gx < G-2; gx++ {
+					nx := gx + dx
+					ia := (gy*G + gx) * 3
+					ib := (ny*G + nx) * 3
+					fa := a[ia] >= 0
+					fb := b[ib] >= 0
+					if fa || fb {
+						union++
+					}
+					if fa && fb {
+						inter++
+						sumA += float64(a[ia]) + float64(a[ia+1]) + float64(a[ia+2])
+						sumB += float64(b[ib]) + float64(b[ib+1]) + float64(b[ib+2])
+						n += 3
+					}
+				}
+			}
+			if union == 0 || inter < 8 {
+				continue
+			}
+			iou := float64(inter) / float64(union)
+			meanA, meanB := sumA/n, sumB/n
+			var dot, normA, normB float64
+			for gy := 2; gy < H-2; gy++ {
+				ny := gy + dy
+				for gx := 2; gx < G-2; gx++ {
+					nx := gx + dx
+					ia := (gy*G + gx) * 3
+					ib := (ny*G + nx) * 3
+					if a[ia] < 0 || b[ib] < 0 {
+						continue
+					}
+					for c := 0; c < 3; c++ {
+						da := float64(a[ia+c]) - meanA
+						db := float64(b[ib+c]) - meanB
+						dot += da * db
+						normA += da * da
+						normB += db * db
+					}
+				}
+			}
+			ncc := 0.0
+			if normA > 0 && normB > 0 {
+				ncc = max(0, dot/math.Sqrt(normA*normB))
+			}
+			if score := 0.55*iou + 0.45*ncc; score > best {
+				best = score
+			}
+		}
+	}
+	return best
 }
 
 func encodeThumbnail(img image.Image, r rect) string {
