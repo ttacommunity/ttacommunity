@@ -94,9 +94,9 @@ func (p *Parser) Configured() bool {
 	return p != nil && p.apiKey != ""
 }
 
-// ParseScreenshotWithSprites extracts icon crops, matches them against learned sprites first,
-// and only calls Gemini Vision when unlearned icons remain (or pill detection could not locate all rows).
-func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []SeatPlayer, sprites []store.CardSprite) (ParseResult, error) {
+// ParseScreenshotWithSprites matches leader and wonder icons locally against the embedded 80-card sprite library
+// (instant, zero AI tokens, no API key needed). Only falls back to Gemini Vision if pill detection fails and an API key is configured.
+func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []SeatPlayer, _ []store.CardSprite) (ParseResult, error) {
 	switch mimeType {
 	case "image/png", "image/jpeg", "image/webp":
 	default:
@@ -106,16 +106,8 @@ func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride,
 		return ParseResult{}, fmt.Errorf("%w: image must be 1 byte to 5 MB", ErrBadImage)
 	}
 
-	learnedL, learnedW := CountLearnedSprites(sprites)
-	icons, extracted := ExtractIcons(imageBytes, seats)
-	if extracted && MatchSprites(icons, sprites) {
-		return ParseResult{
-			Seats:          seatsFromIcons(icons, seats),
-			DetectedIcons:  icons,
-			LearnedLeaders: learnedL,
-			LearnedWonders: learnedW,
-			UsedAI:         false,
-		}, nil
+	if res, ok := MatchBakedScreenshot(imageBytes, seats); ok {
+		return res, nil
 	}
 
 	key := strings.TrimSpace(apiKeyOverride)
@@ -123,34 +115,17 @@ func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride,
 		key = p.apiKey
 	}
 	if key == "" {
-		if extracted {
-			return ParseResult{
-				Seats:          seatsFromIcons(icons, seats),
-				DetectedIcons:  icons,
-				LearnedLeaders: learnedL,
-				LearnedWonders: learnedW,
-				UsedAI:         false,
-			}, nil
-		}
-		return ParseResult{}, ErrNotConfigured
+		return ParseResult{}, fmt.Errorf("%w: could not locate player result rows in this screenshot — crop around the Online Game Results panel", ErrBadImage)
 	}
 
 	aiSeats, err := p.ParseScreenshot(ctx, key, mimeType, imageBytes, seats)
 	if err != nil {
 		return ParseResult{}, err
 	}
-	if !extracted {
-		return ParseResult{
-			Seats:          aiSeats,
-			LearnedLeaders: learnedL,
-			LearnedWonders: learnedW,
-			UsedAI:         true,
-		}, nil
-	}
-	mergedSeats := mergeIconsWithAI(icons, aiSeats, seats)
+	learnedL, learnedW := CountLearnedSprites(nil)
 	return ParseResult{
-		Seats:          mergedSeats,
-		DetectedIcons:  icons,
+		Seats:          aiSeats,
+		DetectedIcons:  []DetectedIcon{},
 		LearnedLeaders: learnedL,
 		LearnedWonders: learnedW,
 		UsedAI:         true,
@@ -179,70 +154,6 @@ func seatsFromIcons(icons []DetectedIcon, expected []SeatPlayer) []store.SeatCar
 		raw = append(raw, *sc)
 	}
 	return normalizeSeats(raw, expected)
-}
-
-func mergeIconsWithAI(icons []DetectedIcon, aiSeats []store.SeatCardsInput, expected []SeatPlayer) []store.SeatCardsInput {
-	aiBySeat := map[int]store.SeatCardsInput{}
-	for _, s := range aiSeats {
-		aiBySeat[s.Seat] = s
-	}
-	// Attach AI guesses to unlearned icons by seat and left-to-right index.
-	leaderPos := map[int]int{}
-	wonderPos := map[int]int{}
-	for i := range icons {
-		ic := &icons[i]
-		ai := aiBySeat[ic.Seat]
-		if ic.Kind == ttacards.KindLeader {
-			idx := leaderPos[ic.Seat]
-			leaderPos[ic.Seat] = idx + 1
-			if ic.Source != "sprite" && idx < len(ai.Leaders) {
-				ic.CardID = ai.Leaders[idx]
-				ic.Source = "ai"
-			}
-		} else {
-			idx := wonderPos[ic.Seat]
-			wonderPos[ic.Seat] = idx + 1
-			if ic.Source != "sprite" && idx < len(ai.Wonders) {
-				ic.CardID = ai.Wonders[idx]
-				ic.Source = "ai"
-			}
-		}
-	}
-	// Build merged seats: sprite-matched cards override AI guesses; fall back to AI for any seat without icons.
-	out := make([]store.SeatCardsInput, len(expected))
-	for i, sp := range expected {
-		ai := aiBySeat[sp.Seat]
-		var leaders, wonders []string
-		hasLeaderIcon, hasWonderIcon := false, false
-		for _, ic := range icons {
-			if ic.Seat != sp.Seat {
-				continue
-			}
-			if ic.Kind == ttacards.KindLeader {
-				hasLeaderIcon = true
-				if ic.CardID != "" {
-					leaders = append(leaders, ic.CardID)
-				}
-			} else {
-				hasWonderIcon = true
-				if ic.CardID != "" {
-					wonders = append(wonders, ic.CardID)
-				}
-			}
-		}
-		if !hasLeaderIcon {
-			leaders = ai.Leaders
-		}
-		if !hasWonderIcon {
-			wonders = ai.Wonders
-		}
-		out[i] = store.SeatCardsInput{
-			Seat:    sp.Seat,
-			Leaders: filterLeaders(leaders),
-			Wonders: filterWonders(wonders),
-		}
-	}
-	return out
 }
 
 // ParseScreenshot extracts leaders and wonders for each seat from an end-screen screenshot.
