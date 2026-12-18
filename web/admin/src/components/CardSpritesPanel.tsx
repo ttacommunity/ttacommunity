@@ -231,6 +231,7 @@ export default function CardSpritesPanel() {
                 const learnedList = sourceFilter === 'baked' ? [] : (learnedByCard.get(card.id) ?? []);
                 const isDrop = dropCardId === card.id;
                 return (
+                  // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions
                   <div
                     key={card.id}
                     className={`csp-card${isDrop ? ' drop-over' : ''}`}
@@ -260,6 +261,8 @@ export default function CardSpritesPanel() {
                       {learnedList.map((sp) => (
                         <div
                           key={sp.sprite_id}
+                          role="button"
+                          tabIndex={0}
                           className={`csp-thumb-wrap learned${dragSpriteId === sp.sprite_id ? ' dragging' : ''}`}
                           draggable
                           onDragStart={(e) => onDragStart(e, sp.sprite_id)}
