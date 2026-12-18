@@ -17,6 +17,7 @@ import {
   leaveMyPulseQueue,
   matchesAreStale,
   shouldPopUpReadyCheck,
+  shouldRefreshLobby,
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
@@ -92,6 +93,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const refreshRef = useRef<() => Promise<void>>(async () => undefined);
   const signedOut = useRef(false);
   const lastState = useRef<PulseState | null>(null);
+  const waitingRef = useRef({ queued: false, ready: false });
   const sinceMatches = useRef(0);
 
   const myPreferences = useCallback(() => {
@@ -163,7 +165,7 @@ export default function PulsePage({ apiUrl }: Props) {
 
   useEffect(() => {
     const whenShown = () => {
-      if (!document.hidden) void refresh();
+      if (shouldRefreshLobby({ hidden: document.hidden, ...waitingRef.current })) void refresh();
     };
     whenShown();
     const poll = window.setInterval(whenShown, 15_000);
@@ -262,6 +264,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const failedMatch = myFailedMatch(mine);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
+  waitingRef.current = { queued: isQueued, ready: isReady };
   const onboarding = useMemo(
     () =>
       pulseOnboardingState({
