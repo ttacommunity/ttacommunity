@@ -146,6 +146,8 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
       holds="table"
       actions={
         <>
+          {error && <span className="gcs-error" role="alert">{error}</span>}
+          {!error && statusMsg && <span className="gcs-saved" role="status">{statusMsg}</span>}
           <button type="button" className="btn-antique" onClick={() => dialog.current?.close()}>
             Close
           </button>
