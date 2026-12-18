@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   padding: 0.55rem 0.75rem;
   border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: var(--surface-inset);
 }
 
@@ -43,7 +43,7 @@
 
 .gcs-seat-card {
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   padding: 0.75rem 0.9rem;
   background: var(--surface-card);
   display: grid;
