@@ -35,7 +35,7 @@ func pulseOpenSlot(t *testing.T, pool *pgxpool.Pool, slug string) int64 {
 		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at)
 		           VALUES ($1, $1, '2040-01-01T00:00:00Z', '2040-04-01T00:00:00Z') RETURNING season_id)
 		INSERT INTO pulse_slots (season_id, starts_at)
-		SELECT season_id, '2040-01-02T00:00:00Z'::timestamptz + make_interval(secs => nextval(pg_get_serial_sequence('pulse_slots', 'slot_id')))
+		SELECT season_id, '2040-01-02T00:00:00Z'::timestamptz + make_interval(mins => 3 * nextval(pg_get_serial_sequence('pulse_slots', 'slot_id'))::int)
 		FROM s RETURNING slot_id`, slug).Scan(&slot)
 	if err != nil {
 		t.Fatalf("adding a season and slot: %v", err)
