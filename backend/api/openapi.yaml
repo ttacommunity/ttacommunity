@@ -2516,6 +2516,24 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
   /v1/me/cards/sprites:
+    get:
+      operationId: getMyCardSprites
+      tags: [players]
+      summary: List all learned leader and wonder sprites with thumbnails (admin only)
+      responses:
+        "200":
+          description: Learned sprites and progress counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardSpritesListResponse"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       operationId: postMyCardSprites
       tags: [players]
@@ -2542,6 +2560,73 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/me/cards/sprites/{sprite_id}:
+    patch:
+      operationId: patchMyCardSprite
+      tags: [players]
+      summary: Reassign a learned sprite to another canonical card ID (admin only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCardSpriteRequest"
+      responses:
+        "200":
+          description: Updated sprite and counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteMyCardSprite
+      tags: [players]
+      summary: Delete a learned card sprite (admin only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Updated sprite counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/stats:
     get:
       operationId: getMyStats
@@ -16940,6 +17025,66 @@ components:
           items:
             type: number
             format: float
+        thumbnail:
+          type: string
+    CardSpriteItem:
+      type: object
+      additionalProperties: false
+      required: [sprite_id, card_id, kind, thumbnail, created_at]
+      properties:
+        sprite_id:
+          type: integer
+          format: int64
+        card_id:
+          type: string
+        kind:
+          type: string
+          enum: [leader, wonder]
+        thumbnail:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    CardSpritesListResponse:
+      type: object
+      additionalProperties: false
+      required: [sprites, learned_leaders, learned_wonders]
+      properties:
+        sprites:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSpriteItem"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    UpdateCardSpriteRequest:
+      type: object
+      additionalProperties: false
+      required: [card_id]
+      properties:
+        card_id:
+          type: string
+    UpdateCardSpriteResponse:
+      type: object
+      additionalProperties: false
+      required: [sprite, learned_leaders, learned_wonders]
+      properties:
+        sprite:
+          $ref: "#/components/schemas/CardSpriteItem"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    DeleteCardSpriteResponse:
+      type: object
+      additionalProperties: false
+      required: [learned_leaders, learned_wonders]
+      properties:
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
     SaveCardSpritesRequest:
       type: object
       additionalProperties: false

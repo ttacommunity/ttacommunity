@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import SortHeader from '@ttac/shared/SortHeader';
 import { cardStats, type CardStat, type CardStats } from '@ttac/shared/ratings';
+import { fetchMe } from '../lib/account';
 import Panel from './Panel';
 import ScrollTable from './ScrollTable';
 import { formatScore, formatWinRate, sortCardStats, type CardSortKey } from '../lib/card-stats';
@@ -25,8 +26,23 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
   const [sortKey, setSortKey] = useState<CardSortKey>('appearances');
   const [sortDesc, setSortDesc] = useState(true);
   const [data, setData] = useState<CardStats | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMe(apiUrl)
+      .then((me) => {
+        if (!cancelled) setIsAdmin(me?.admin_role === 'admin');
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,11 +114,18 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
         id="cards-filters"
         title="Filters"
         aside={
-          data !== null && (
-            <span className="tag">
-              {data.logged_games} logged {data.logged_games === 1 ? 'game' : 'games'}
-            </span>
-          )
+          <>
+            {data !== null && (
+              <span className="tag">
+                {data.logged_games} logged {data.logged_games === 1 ? 'game' : 'games'}
+              </span>
+            )}
+            {isAdmin && (
+              <a href="/ratings/cards/sprites/" className="btn-antique btn-compact">
+                🖼️ Manage Sprites
+              </a>
+            )}
+          </>
         }
       >
         <form

@@ -40,7 +40,11 @@ export type SaveGameCardsRequest = components['schemas']['SaveGameCardsRequest']
 export type ParseGameCardsResponse = components['schemas']['ParseGameCardsResponse'];
 export type DetectedIcon = components['schemas']['DetectedIcon'];
 export type CardSpriteInput = components['schemas']['CardSpriteInput'];
+export type CardSpriteItem = components['schemas']['CardSpriteItem'];
+export type CardSpritesListResponse = components['schemas']['CardSpritesListResponse'];
 export type SaveCardSpritesResponse = components['schemas']['SaveCardSpritesResponse'];
+export type UpdateCardSpriteResponse = components['schemas']['UpdateCardSpriteResponse'];
+export type DeleteCardSpriteResponse = components['schemas']['DeleteCardSpriteResponse'];
 export type CardStats = components['schemas']['CardStats'];
 export type CardStat = components['schemas']['CardStat'];
 export type CountryRatings = components['schemas']['CountryRatings'];
@@ -691,4 +695,57 @@ export async function saveCardSprites(
     throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
   }
   return (await res.json()) as SaveCardSpritesResponse;
+}
+
+/** Lists all learned card sprites with thumbnails (admin only). */
+export async function listCardSprites(base: string, fetchFn: typeof fetch = fetch): Promise<CardSpritesListResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as CardSpritesListResponse;
+}
+
+/** Reassigns a learned card sprite to another canonical card ID (admin only). */
+export async function updateCardSprite(
+  base: string,
+  spriteId: number,
+  cardId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<UpdateCardSpriteResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites/${spriteId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ card_id: cardId }),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as UpdateCardSpriteResponse;
+}
+
+/** Deletes a learned card sprite (admin only). */
+export async function deleteCardSprite(
+  base: string,
+  spriteId: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<DeleteCardSpriteResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites/${spriteId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as DeleteCardSpriteResponse;
 }
