@@ -6595,8 +6595,10 @@ type PlayerListFigures struct {
 
 // PlayerMatch defines model for PlayerMatch.
 type PlayerMatch struct {
-	Date    openapi_types.Date `json:"date"`
-	MatchId int64              `json:"match_id"`
+	// CardsLogged Whether leaders or wonders have been logged for this game
+	CardsLogged *bool              `json:"cards_logged,omitempty"`
+	Date        openapi_types.Date `json:"date"`
+	MatchId     int64              `json:"match_id"`
 
 	// Place Where a game sits in the catalogue, and its name built from that
 	Place GamePlace `json:"place"`

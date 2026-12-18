@@ -540,6 +540,7 @@ function Games({
   onRatingFilter: (next: GameRatingFilter) => void;
 }) {
   const [cardsForGame, setCardsForGame] = useState<{ gameId: number; opener: HTMLElement } | null>(null);
+  const [loggedOverrides, setLoggedOverrides] = useState<Record<number, boolean>>({});
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -614,7 +615,9 @@ function Games({
                 </td>
               </tr>
             )}
-            {data?.matches.map((m) => (
+            {data?.matches.map((m) => {
+              const cardsLogged = loggedOverrides[m.match_id] ?? Boolean(m.cards_logged);
+              return (
               <tr key={m.match_id}>
                 <td className="cell-date">{m.date}</td>
                 <td className="cell-tournament">{m.place.name}</td>
@@ -634,11 +637,15 @@ function Games({
                   <td>
                     <button
                       type="button"
-                      className="btn-antique btn-compact"
-                      title="Admin only: view or log leaders & wonders for this game"
+                      className={cardsLogged ? 'btn-antique btn-compact cards-logged' : 'btn-antique btn-compact'}
+                      title={
+                        cardsLogged
+                          ? 'Admin only: leaders & wonders tracked — click to view or edit'
+                          : 'Admin only: log leaders & wonders for this game'
+                      }
                       onClick={(e) => setCardsForGame({ gameId: m.match_id, opener: e.currentTarget })}
                     >
-                      🃏
+                      {cardsLogged ? '✓ 🃏' : '🃏'}
                     </button>
                   </td>
                 )}
@@ -658,7 +665,8 @@ function Games({
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </ScrollTable>
@@ -676,6 +684,9 @@ function Games({
           gameId={cardsForGame.gameId}
           opener={cardsForGame.opener}
           onClose={() => setCardsForGame(null)}
+          onSaved={(hasCards) =>
+            setLoggedOverrides((prev) => ({ ...prev, [cardsForGame.gameId]: hasCards }))
+          }
         />
       )}
     </Panel>
