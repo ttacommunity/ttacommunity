@@ -69,8 +69,13 @@ func (p *Parser) Configured() bool {
 }
 
 // ParseScreenshot extracts leaders and wonders for each seat from an end-screen screenshot.
-func (p *Parser) ParseScreenshot(ctx context.Context, mimeType string, imageBytes []byte, seats []SeatPlayer) ([]store.SeatCardsInput, error) {
-	if !p.Configured() {
+// If apiKeyOverride is non-empty, it is used for this request instead of the server's configured key.
+func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []SeatPlayer) ([]store.SeatCardsInput, error) {
+	key := strings.TrimSpace(apiKeyOverride)
+	if key == "" && p != nil {
+		key = p.apiKey
+	}
+	if key == "" {
 		return nil, ErrNotConfigured
 	}
 	switch mimeType {
@@ -93,7 +98,7 @@ func (p *Parser) ParseScreenshot(ctx context.Context, mimeType string, imageByte
 		return nil, fmt.Errorf("building gemini request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", p.apiKey)
+	req.Header.Set("x-goog-api-key", key)
 
 	resp, err := p.client.Do(req)
 	if err != nil {

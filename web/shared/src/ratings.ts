@@ -652,13 +652,15 @@ export async function parseGameCards(
   gameId: number,
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
   data: string,
+  apiKey?: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<ParseGameCardsResponse> {
+  const payload = apiKey ? { mime_type: mimeType, data, api_key: apiKey } : { mime_type: mimeType, data };
   const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/games/${gameId}/cards/parse`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mime_type: mimeType, data }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const { error, requestId } = errorFields(await res.json().catch(() => null));
