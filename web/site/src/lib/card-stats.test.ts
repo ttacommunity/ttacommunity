@@ -4,9 +4,9 @@ import { draftFromSeats, formatScore, formatWinRate, payloadFromDrafts, sortCard
 import { TTA_CARDS } from './tta-cards';
 
 describe('TTA_CARDS', () => {
-  it('holds 56 unique cards across ages A-III', () => {
-    expect(TTA_CARDS).toHaveLength(56);
-    expect(new Set(TTA_CARDS.map((c) => c.id)).size).toBe(56);
+  it('holds 80 unique cards across ages A-III', () => {
+    expect(TTA_CARDS).toHaveLength(80);
+    expect(new Set(TTA_CARDS.map((c) => c.id)).size).toBe(80);
   });
 });
 
