@@ -154,8 +154,12 @@ func TestPostMyGameCardsParse(t *testing.T) {
 		return rec
 	}
 
-	if rec := doParse(fakeCardParser{configured: true}, annCookie); rec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin parse = %d %s, want 403", rec.Code, rec.Body.String())
+	outsiderCookie := sessionFor(si, "out-tok", store.Account{ID: 4, Member: &store.LinkedMember{PlayerID: 44, Player: "Outsider"}})
+	if rec := doParse(fakeCardParser{configured: true}, outsiderCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("outsider parse = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	if rec := doParse(fakeCardParser{configured: true}, annCookie); rec.Code != http.StatusOK {
+		t.Fatalf("participant parse = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	if rec := doParse(fakeCardParser{configured: false}, adminCookie); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unconfigured parse = %d %s, want 503", rec.Code, rec.Body.String())

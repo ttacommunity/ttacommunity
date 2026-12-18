@@ -61,7 +61,6 @@ export default function ImagesPanel() {
   };
 
   return (
-    <>
     <AdminCard id="images-heading" title="Images">
       {dialog.element}
       <p className="muted">
@@ -104,19 +103,5 @@ export default function ImagesPanel() {
         </AdminTable>
       )}
     </AdminCard>
-    <AdminCard id="card-sprites-heading" title="Learned Card Sprites">
-      <p className="muted">
-        Inspect, drag-and-drop reassign, or delete learned leader and wonder icon crops used by the screenshot parser.
-      </p>
-      <div className="format-bar">
-        <a
-          href={`${siteUrlFor(window.location.hostname)}/ratings/cards/sprites/`}
-          className="btn-antique"
-        >
-          🖼️ Open Card Sprites Manager
-        </a>
-      </div>
-    </AdminCard>
-    </>
   );
 }
