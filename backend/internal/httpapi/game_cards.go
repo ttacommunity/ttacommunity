@@ -112,6 +112,9 @@ func (s *server) PutMyGameCards(ctx context.Context, req PutMyGameCardsRequestOb
 	if err != nil {
 		return nil, err
 	}
+	if l.AdminRole != store.RoleAdmin {
+		return PutMyGameCards403JSONResponse{forbidden("logging game cards is currently limited to admins")}, nil
+	}
 	if req.GameId < 1 {
 		return PutMyGameCards400JSONResponse{badRequestBody("bad parameter: game_id")}, nil
 	}
@@ -146,6 +149,9 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
+	if l.AdminRole != store.RoleAdmin {
+		return PostMyGameCardsParse403JSONResponse{forbidden("screenshot parsing is currently limited to admins")}, nil
+	}
 	if req.GameId < 1 {
 		return PostMyGameCardsParse400JSONResponse{badRequestBody("bad parameter: game_id")}, nil
 	}
@@ -169,21 +175,6 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	}
 	if err != nil {
 		return nil, err
-	}
-	isAdmin := l.AdminRole == store.RoleAdmin
-	if !isAdmin {
-		participant := false
-		if l.Member != nil {
-			for _, seat := range gc.Seats {
-				if seat.Player == l.Member.Player {
-					participant = true
-					break
-				}
-			}
-		}
-		if !participant {
-			return PostMyGameCardsParse403JSONResponse{forbidden("only game participants or admins can parse screenshots for this game")}, nil
-		}
 	}
 	seatPlayers := make([]cardvision.SeatPlayer, len(gc.Seats))
 	for i, seat := range gc.Seats {

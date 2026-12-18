@@ -103,8 +103,8 @@ func TestPutMyGameCardsPermissions(t *testing.T) {
 	si := newFakeSignIns()
 	annCookie := sessionFor(si, "ann-tok", store.Account{ID: 1, Member: &store.LinkedMember{PlayerID: 11, Player: "Ann"}})
 	rec := playerDoWith(t, f, si, http.MethodPut, "/v1/me/games/42/cards", siteOrigin, `{"seats":[{"seat":1,"leaders":["moses"],"wonders":[]}]}`, annCookie)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("participant PUT = %d %s, want 204", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin PUT = %d %s, want 403", rec.Code, rec.Body.String())
 	}
 
 	bobCookie := sessionFor(si, "bob-tok", store.Account{ID: 2, Member: &store.LinkedMember{PlayerID: 22, Player: "Bob"}})
@@ -154,12 +154,8 @@ func TestPostMyGameCardsParse(t *testing.T) {
 		return rec
 	}
 
-	outsiderCookie := sessionFor(si, "out-tok", store.Account{ID: 4, Member: &store.LinkedMember{PlayerID: 44, Player: "Outsider"}})
-	if rec := doParse(fakeCardParser{configured: true}, outsiderCookie); rec.Code != http.StatusForbidden {
-		t.Fatalf("outsider parse = %d %s, want 403", rec.Code, rec.Body.String())
-	}
-	if rec := doParse(fakeCardParser{configured: true}, annCookie); rec.Code != http.StatusOK {
-		t.Fatalf("participant parse = %d %s, want 200", rec.Code, rec.Body.String())
+	if rec := doParse(fakeCardParser{configured: true}, annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin parse = %d %s, want 403", rec.Code, rec.Body.String())
 	}
 	if rec := doParse(fakeCardParser{configured: false}, adminCookie); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unconfigured parse = %d %s, want 503", rec.Code, rec.Body.String())
