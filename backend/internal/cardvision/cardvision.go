@@ -29,7 +29,24 @@ var (
 	ErrNotConfigured = errors.New("screenshot parsing is not configured")
 	// ErrBadImage is returned when the image type or size is unsupported.
 	ErrBadImage = errors.New("invalid screenshot")
+	// ErrUpstream is returned when Gemini rejects the request (e.g. bad API key or quota).
+	ErrUpstream = errors.New("gemini API error")
 )
+
+// UpstreamError carries Gemini's HTTP status and safe error message.
+type UpstreamError struct {
+	Status  int
+	Message string
+}
+
+func (e *UpstreamError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("gemini error (%d): %s", e.Status, e.Message)
+	}
+	return fmt.Sprintf("gemini returned status %d", e.Status)
+}
+
+func (e *UpstreamError) Unwrap() error { return ErrUpstream }
 
 // SeatPlayer identifies one seat in the game so the vision model maps each player pill to its seat.
 type SeatPlayer struct {
@@ -110,7 +127,17 @@ func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType s
 		return nil, fmt.Errorf("reading gemini response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gemini returned status %d", resp.StatusCode)
+		var apiErr struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(body, &apiErr)
+		msg := strings.TrimSpace(apiErr.Error.Message)
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return nil, &UpstreamError{Status: resp.StatusCode, Message: msg}
 	}
 
 	var parsed struct {
@@ -139,14 +166,11 @@ func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType s
 }
 
 func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[string]any {
-	var leaderIDs, wonderIDs []string
 	var leaderNames, wonderNames []string
 	for _, c := range ttacards.All() {
 		if c.Kind == ttacards.KindLeader {
-			leaderIDs = append(leaderIDs, c.ID)
 			leaderNames = append(leaderNames, fmt.Sprintf("%s (Age %s: %s)", c.ID, c.Age, c.Name))
 		} else {
-			wonderIDs = append(wonderIDs, c.ID)
 			wonderNames = append(wonderNames, fmt.Sprintf("%s (Age %s: %s)", c.ID, c.Age, c.Name))
 		}
 	}
@@ -157,9 +181,9 @@ func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[st
 	prompt := fmt.Sprintf(
 		"Read this Through the Ages 'Online Game Results' (or 'Final Events') screenshot. "+
 			"Match each player row to the seats (%s). "+
-			"For each seat, list the circular leader portraits shown left-to-right using only these leader IDs: %s. "+
-			"List the built wonder miniatures shown beside them using only these wonder IDs: %s. "+
-			"Omit any age where no leader or wonder was built.",
+			"For each seat, list the circular leader portraits shown left-to-right using ONLY these exact leader IDs: %s. "+
+			"List ALL wonder miniatures shown in that player's colored strip (including BOTH completed wonders AND unfinished wonders with construction cubes underneath them) using ONLY these exact wonder IDs: %s. "+
+			"Omit any age where no leader or wonder is shown.",
 		strings.Join(seatList, ", "),
 		strings.Join(leaderNames, "; "),
 		strings.Join(wonderNames, "; "),
@@ -178,6 +202,7 @@ func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[st
 		},
 		"generationConfig": map[string]any{
 			"responseMimeType": "application/json",
+			"thinkingConfig":   map[string]any{"thinkingBudget": 0},
 			"responseSchema": map[string]any{
 				"type": "OBJECT",
 				"properties": map[string]any{
@@ -189,11 +214,11 @@ func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[st
 								"seat": map[string]any{"type": "INTEGER"},
 								"leaders": map[string]any{
 									"type":  "ARRAY",
-									"items": map[string]any{"type": "STRING", "enum": leaderIDs},
+									"items": map[string]any{"type": "STRING"},
 								},
 								"wonders": map[string]any{
 									"type":  "ARRAY",
-									"items": map[string]any{"type": "STRING", "enum": wonderIDs},
+									"items": map[string]any{"type": "STRING"},
 								},
 							},
 							"required": []string{"seat", "leaders", "wonders"},

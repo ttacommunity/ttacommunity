@@ -161,6 +161,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
           <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
           <Details apiUrl={apiUrl} me={me} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
+          {me.admin_role === 'admin' && <GeminiKeySetting />}
           <SignOut apiUrl={apiUrl} />
         </Panel>
       ),
@@ -602,6 +603,75 @@ async function leave(end: () => Promise<Done>, to: string, problem: (message: st
   }
   rememberSignedIn(browserStorage(), false);
   window.location.assign(to);
+}
+
+/** GeminiKeySetting stores an optional browser-local Gemini API key for admin screenshot parsing. */
+function GeminiKeySetting() {
+  const STORAGE_KEY = 'ttac_gemini_api_key';
+  const [key, setKey] = useState(() => {
+    try {
+      return window.localStorage.getItem(STORAGE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [saved, setSaved] = useState(false);
+
+  const save = () => {
+    try {
+      if (key.trim()) window.localStorage.setItem(STORAGE_KEY, key.trim());
+      else window.localStorage.removeItem(STORAGE_KEY);
+      setSaved(true);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  return (
+    <section className="account-section">
+      <h3>Screenshot parser (Gemini API key)</h3>
+      <p className="muted">
+        Stored only in this browser for <code>Ctrl+V</code> leader &amp; wonder parsing. Get a key at{' '}
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+          aistudio.google.com/apikey
+        </a>
+        .
+      </p>
+      <div className="account-row">
+        <input
+          type="password"
+          className="input-antique"
+          placeholder="Paste Gemini API key"
+          value={key}
+          onChange={(e) => {
+            setKey(e.target.value);
+            setSaved(false);
+          }}
+        />
+        <button type="button" className="btn-antique" onClick={save}>
+          Save key
+        </button>
+        {key && (
+          <button
+            type="button"
+            className="btn-antique"
+            onClick={() => {
+              setKey('');
+              setSaved(false);
+              try {
+                window.localStorage.removeItem(STORAGE_KEY);
+              } catch {
+                // ignore storage errors
+              }
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      {saved && <p className="muted">Saved in this browser.</p>}
+    </section>
+  );
 }
 
 /** SignOut signs this browser out. */
