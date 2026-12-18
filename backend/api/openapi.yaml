@@ -2515,6 +2515,33 @@ paths:
           $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/me/cards/sprites:
+    post:
+      operationId: postMyCardSprites
+      tags: [players]
+      summary: Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCardSpritesRequest"
+      responses:
+        "200":
+          description: Sprites saved and updated counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveCardSpritesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/me/stats:
     get:
       operationId: getMyStats
@@ -16852,15 +16879,87 @@ components:
           type: string
         api_key:
           type: string
+    DetectedIcon:
+      type: object
+      additionalProperties: false
+      required: [seat, kind, index, card_id, confidence, source, thumbnail, signature]
+      properties:
+        seat:
+          type: integer
+        kind:
+          type: string
+          enum: [leader, wonder]
+        index:
+          type: integer
+        card_id:
+          type: string
+        confidence:
+          type: number
+          format: float
+        source:
+          type: string
+          enum: [sprite, ai, unknown]
+        thumbnail:
+          type: string
+        signature:
+          type: array
+          items:
+            type: number
+            format: float
     ParseGameCardsResponse:
       type: object
       additionalProperties: false
-      required: [seats]
+      required: [seats, detected_icons, learned_leaders, learned_wonders, used_ai]
       properties:
         seats:
           type: array
           items:
             $ref: "#/components/schemas/SeatCardsInput"
+        detected_icons:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectedIcon"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+        used_ai:
+          type: boolean
+    CardSpriteInput:
+      type: object
+      additionalProperties: false
+      required: [card_id, kind, signature]
+      properties:
+        card_id:
+          type: string
+        kind:
+          type: string
+          enum: [leader, wonder]
+        signature:
+          type: array
+          items:
+            type: number
+            format: float
+    SaveCardSpritesRequest:
+      type: object
+      additionalProperties: false
+      required: [sprites]
+      properties:
+        sprites:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSpriteInput"
+    SaveCardSpritesResponse:
+      type: object
+      additionalProperties: false
+      required: [saved, learned_leaders, learned_wonders]
+      properties:
+        saved:
+          type: integer
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
     CardStat:
       type: object
       additionalProperties: false

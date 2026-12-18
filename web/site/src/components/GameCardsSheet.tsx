@@ -1,11 +1,22 @@
 /** Modal sheet for viewing and logging shared leaders and wonders per seat on a played game. */
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import Sheet from '@ttac/shared/Sheet';
-import { gameCards, parseGameCards, saveGameCards, type GameCards } from '@ttac/shared/ratings';
+import {
+  gameCards,
+  parseGameCards,
+  saveCardSprites,
+  saveGameCards,
+  type DetectedIcon,
+  type GameCards,
+} from '@ttac/shared/ratings';
 import { fetchMe } from '../lib/account';
 import { draftFromSeats, payloadFromDrafts, toggleWonder, type SeatDraft } from '../lib/card-stats';
-import { AGES, cardsFor } from '../lib/tta-cards';
+import { AGES, cardById, cardsFor } from '../lib/tta-cards';
 import './GameCardsSheet.css';
+
+interface LearnIcon extends DetectedIcon {
+  learn: boolean;
+}
 
 interface Props {
   apiUrl: string;
@@ -28,6 +39,8 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
+  const [detectedIcons, setDetectedIcons] = useState<LearnIcon[]>([]);
+  const [learnedCounts, setLearnedCounts] = useState<{ leaders: number; wonders: number } | null>(null);
   const [geminiKey] = useState<string>(readStoredKey);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -98,7 +111,18 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
         return hit ? { ...s, leaders: hit.leaders, wonders: hit.wonders } : s;
       });
       setDrafts(draftFromSeats(merged));
-      setStatusMsg('Auto-filled from screenshot — review and click Save cards.');
+      setLearnedCounts({ leaders: res.learned_leaders, wonders: res.learned_wonders });
+      setDetectedIcons(
+        res.detected_icons.map((ic) => ({
+          ...ic,
+          learn: ic.source !== 'sprite' && ic.card_id !== '',
+        })),
+      );
+      setStatusMsg(
+        res.used_ai
+          ? 'Auto-filled from screenshot — review AI guesses below and click Save cards to learn them.'
+          : 'Matched locally from learned sprites (0 AI tokens) — review and click Save cards.',
+      );
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not parse screenshot');
     } finally {
@@ -122,13 +146,63 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
     }
   };
 
+  const onChangeDetectedCard = (iconIdx: number, nextCardId: string) => {
+    setStatusMsg(null);
+    const target = detectedIcons[iconIdx];
+    if (!target) return;
+    const prevCardId = target.card_id;
+    setDetectedIcons((prev) =>
+      prev.map((ic, i) => (i === iconIdx ? { ...ic, card_id: nextCardId, learn: nextCardId !== '' } : ic)),
+    );
+    setDrafts((prev) =>
+      prev.map((d) => {
+        if (d.seat !== target.seat) return d;
+        if (target.kind === 'leader') {
+          const nextByAge = { ...d.leadersByAge };
+          if (prevCardId) {
+            const oldCard = cardById(prevCardId);
+            if (oldCard && nextByAge[oldCard.age] === prevCardId) {
+              nextByAge[oldCard.age] = '';
+            }
+          }
+          if (nextCardId) {
+            const newCard = cardById(nextCardId);
+            if (newCard) nextByAge[newCard.age] = nextCardId;
+          }
+          return { ...d, leadersByAge: nextByAge };
+        }
+        let nextWonders = d.wonders.filter((w) => w !== prevCardId);
+        if (nextCardId && !nextWonders.includes(nextCardId)) {
+          nextWonders = [...nextWonders, nextCardId];
+        }
+        return { ...d, wonders: nextWonders };
+      }),
+    );
+  };
+
+  const onToggleLearn = (iconIdx: number) => {
+    setDetectedIcons((prev) => prev.map((ic, i) => (i === iconIdx ? { ...ic, learn: !ic.learn } : ic)));
+  };
+
   const onSave = async () => {
     setSaving(true);
     setError(null);
     setStatusMsg(null);
     try {
       await saveGameCards(apiUrl, gameId, payloadFromDrafts(drafts));
-      setStatusMsg('Saved to shared game log.');
+      const toLearn = detectedIcons
+        .filter((ic) => ic.learn && ic.card_id !== '' && ic.signature.length > 0)
+        .map((ic) => ({ card_id: ic.card_id, kind: ic.kind, signature: ic.signature }));
+      if (isAdmin && toLearn.length > 0) {
+        const res = await saveCardSprites(apiUrl, toLearn);
+        setLearnedCounts({ leaders: res.learned_leaders, wonders: res.learned_wonders });
+        setDetectedIcons((prev) => prev.map((ic) => (ic.learn && ic.card_id ? { ...ic, source: 'sprite', learn: false } : ic)));
+        setStatusMsg(
+          `Saved cards + learned ${res.saved} icon${res.saved === 1 ? '' : 's'} (${res.learned_leaders}/48 leaders · ${res.learned_wonders}/32 wonders).`,
+        );
+      } else {
+        setStatusMsg('Saved to shared game log.');
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not save game cards');
     } finally {
@@ -168,6 +242,14 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
               ) : (
                 <>
                   Admins: Ctrl+V an Online Game Results screenshot here to auto-fill.
+                  {learnedCounts && (
+                    <>
+                      {' '}
+                      <strong>
+                        Learned: {learnedCounts.leaders}/48 leaders · {learnedCounts.wonders}/32 wonders
+                      </strong>
+                    </>
+                  )}
                   {!geminiKey && (
                     <>
                       {' '}
@@ -211,6 +293,68 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
                       #{s.placement} · {Math.round(s.culture)} culture
                     </span>
                   </header>
+                  {detectedIcons.some((ic) => ic.seat === s.seat) && (
+                    <div className="gcs-detected">
+                      <span className="gcs-wonder-age-label">
+                        Detected icons from screenshot (fix any wrong mapping before saving to teach it):
+                      </span>
+                      <div className="gcs-detected-grid">
+                        {detectedIcons.map((ic, idx) => {
+                          if (ic.seat !== s.seat) return null;
+                          const badge =
+                            ic.source === 'sprite'
+                              ? `✓ ${Math.round(ic.confidence * 100)}%`
+                              : ic.source === 'ai'
+                                ? 'AI guess'
+                                : 'Unknown';
+                          return (
+                            <div key={`${ic.kind}-${ic.index}`} className={`gcs-icon-card ${ic.source}`}>
+                              <div className="gcs-icon-top">
+                                {ic.thumbnail && (
+                                  <img
+                                    src={ic.thumbnail}
+                                    alt={`${ic.kind} ${ic.index + 1}`}
+                                    className="gcs-icon-thumb"
+                                    width={44}
+                                    height={44}
+                                  />
+                                )}
+                                <div className="gcs-icon-meta">
+                                  <span className="gcs-icon-badge">{badge}</span>
+                                  <label className="gcs-learn-check">
+                                    <input
+                                      type="checkbox"
+                                      checked={ic.learn}
+                                      disabled={!ic.card_id}
+                                      onChange={() => onToggleLearn(idx)}
+                                    />
+                                    <span>Learn</span>
+                                  </label>
+                                </div>
+                              </div>
+                              <select
+                                className="input-antique gcs-icon-select"
+                                aria-label={`Seat ${s.seat} detected ${ic.kind} ${ic.index + 1}`}
+                                value={ic.card_id}
+                                onChange={(e) => onChangeDetectedCard(idx, e.target.value)}
+                              >
+                                <option value="">— Ignore / None —</option>
+                                {AGES.map((age) => (
+                                  <optgroup key={age} label={`Age ${age}`}>
+                                    {cardsFor(ic.kind, age).map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        {c.name}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                ))}
+                              </select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div className="gcs-leaders">
                     {AGES.map((age) => (
                       <label key={age} className="gcs-field">

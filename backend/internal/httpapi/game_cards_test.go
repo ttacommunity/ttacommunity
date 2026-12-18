@@ -39,6 +39,10 @@ func (f *fakeRatings) CardStats(_ context.Context, _ store.CardStatsFilter) (sto
 	}, nil
 }
 
+func (f *fakeRatings) CardSprites(_ context.Context) ([]store.CardSprite, error) {
+	return nil, nil
+}
+
 func (f *fakeSignIns) SaveGameCards(_ context.Context, _, playerID int64, isAdmin bool, gameID int64, _ []store.SeatCardsInput) error {
 	if gameID == 999 {
 		return store.ErrGameNotFound
@@ -47,6 +51,10 @@ func (f *fakeSignIns) SaveGameCards(_ context.Context, _, playerID int64, isAdmi
 		return store.ErrNotParticipant
 	}
 	return nil
+}
+
+func (f *fakeSignIns) SaveCardSprites(_ context.Context, _ int64, items []store.CardSpriteInput) (int, error) {
+	return len(items), nil
 }
 
 func TestGetGameCardsAndCardStats(t *testing.T) {
@@ -103,8 +111,15 @@ type fakeCardParser struct {
 }
 
 func (p fakeCardParser) Configured() bool { return p.configured }
-func (p fakeCardParser) ParseScreenshot(_ context.Context, _, _ string, _ []byte, _ []cardvision.SeatPlayer) ([]store.SeatCardsInput, error) {
-	return []store.SeatCardsInput{{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}}}, nil
+func (p fakeCardParser) ParseScreenshotWithSprites(_ context.Context, apiKeyOverride, _ string, _ []byte, _ []cardvision.SeatPlayer, _ []store.CardSprite) (cardvision.ParseResult, error) {
+	if !p.configured && apiKeyOverride == "" {
+		return cardvision.ParseResult{}, cardvision.ErrNotConfigured
+	}
+	return cardvision.ParseResult{
+		Seats:         []store.SeatCardsInput{{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}}},
+		DetectedIcons: []cardvision.DetectedIcon{},
+		UsedAI:        true,
+	}, nil
 }
 
 func TestPostMyGameCardsParse(t *testing.T) {
@@ -148,4 +163,15 @@ func TestPostMyGameCardsParse(t *testing.T) {
 		t.Fatalf("admin parse = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	wantJSON(t, rec.Body.Bytes(), "seats.0.leaders.0", `"moses"`)
+
+	// POST /v1/me/cards/sprites is admin-only.
+	spriteBody := `{"sprites":[{"card_id":"boudica","kind":"leader","signature":[0.1,0.2,0.3,0.4,0.1,0.2,0.3,0.4,0.1,0.2,0.3,0.4,0.1,0.2,0.3,0.4]}]}`
+	if rec := playerDoWith(t, f, si, http.MethodPost, "/v1/me/cards/sprites", siteOrigin, spriteBody, annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin POST sprites = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	if rec := playerDoWith(t, f, si, http.MethodPost, "/v1/me/cards/sprites", siteOrigin, spriteBody, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin POST sprites = %d %s, want 200", rec.Code, rec.Body.String())
+	} else {
+		wantJSON(t, rec.Body.Bytes(), "saved", `1`)
+	}
 }
