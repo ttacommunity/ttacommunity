@@ -17,9 +17,10 @@ interface Props {
   gameId: number;
   opener: HTMLElement;
   onClose: () => void;
+  onSaved?: (hasCards: boolean) => void;
 }
 
-export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Props) {
+export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
@@ -121,8 +122,10 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
     setError(null);
     setStatusMsg(null);
     try {
-      await saveGameCards(apiUrl, gameId, payloadFromDrafts(drafts));
+      const payload = payloadFromDrafts(drafts);
+      await saveGameCards(apiUrl, gameId, payload);
       setStatusMsg('Saved to shared game log.');
+      onSaved?.(payload.some((s) => s.leaders.length > 0 || s.wonders.length > 0));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not save game cards');
     } finally {

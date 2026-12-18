@@ -7546,6 +7546,8 @@ export interface components {
             rating_delta: number | null;
             /** @description Whether the run rated the game */
             rated: boolean;
+            /** @description Whether leaders or wonders have been logged for this game */
+            cards_logged?: boolean;
             /** @description Seat order */
             seats: components["schemas"]["Seat"][];
         };
