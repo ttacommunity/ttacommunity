@@ -103,7 +103,7 @@ type fakeCardParser struct {
 }
 
 func (p fakeCardParser) Configured() bool { return p.configured }
-func (p fakeCardParser) ParseScreenshot(_ context.Context, _ string, _ []byte, _ []cardvision.SeatPlayer) ([]store.SeatCardsInput, error) {
+func (p fakeCardParser) ParseScreenshot(_ context.Context, _, _ string, _ []byte, _ []cardvision.SeatPlayer) ([]store.SeatCardsInput, error) {
 	return []store.SeatCardsInput{{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}}}, nil
 }
 
@@ -130,6 +130,18 @@ func TestPostMyGameCardsParse(t *testing.T) {
 	}
 	if rec := doParse(fakeCardParser{configured: false}, adminCookie); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unconfigured parse = %d %s, want 503", rec.Code, rec.Body.String())
+	}
+	// BYOK api_key works even when server key is unset.
+	byokPayload := `{"mime_type":"image/png","data":"` + base64.StdEncoding.EncodeToString([]byte("png")) + `","api_key":"browser-key"}`
+	mux := NewMux(f, nil, si, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond), WithCardParser(fakeCardParser{configured: false}))
+	byokReq := httptest.NewRequest(http.MethodPost, "/v1/me/games/42/cards/parse", strings.NewReader(byokPayload))
+	byokReq.Header.Set("Origin", siteOrigin)
+	byokReq.Header.Set("Content-Type", "application/json")
+	byokReq.AddCookie(adminCookie)
+	byokRec := httptest.NewRecorder()
+	mux.ServeHTTP(byokRec, byokReq)
+	if byokRec.Code != http.StatusOK {
+		t.Fatalf("BYOK parse = %d %s, want 200", byokRec.Code, byokRec.Body.String())
 	}
 	rec := doParse(fakeCardParser{configured: true}, adminCookie)
 	if rec.Code != http.StatusOK {

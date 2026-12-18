@@ -9932,6 +9932,7 @@ export interface components {
             /** @enum {string} */
             mime_type: "image/png" | "image/jpeg" | "image/webp";
             data: string;
+            api_key?: string;
         };
         ParseGameCardsResponse: {
             seats: components["schemas"]["SeatCardsInput"][];

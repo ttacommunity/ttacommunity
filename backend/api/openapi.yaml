@@ -16902,6 +16902,8 @@ components:
           enum: [image/png, image/jpeg, image/webp]
         data:
           type: string
+        api_key:
+          type: string
     ParseGameCardsResponse:
       type: object
       additionalProperties: false
