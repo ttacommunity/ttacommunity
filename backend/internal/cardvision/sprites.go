@@ -743,10 +743,10 @@ func renderPatchThumbnail(rgb []float32, w, h int) string {
 		if v <= 0 {
 			return 0
 		}
-		if v >= 1 {
+		if v >= 255 {
 			return 255
 		}
-		return uint8(math.Round(float64(v) * 255))
+		return uint8(math.Round(float64(v)))
 	}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
