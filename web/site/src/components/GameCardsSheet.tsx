@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import Sheet from '@ttac/shared/Sheet';
 import { gameCards, parseGameCards, saveGameCards, type GameCards } from '@ttac/shared/ratings';
+import { fetchMe } from '../lib/account';
 import { draftFromSeats, payloadFromDrafts, toggleWonder, type SeatDraft } from '../lib/card-stats';
 import { AGES, cardsFor } from '../lib/tta-cards';
 import './GameCardsSheet.css';
@@ -28,6 +29,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
   const [geminiKey] = useState<string>(readStoredKey);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -38,6 +40,13 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
     let cancelled = false;
     setLoading(true);
     setError(null);
+    fetchMe(apiUrl)
+      .then((me) => {
+        if (!cancelled) setIsAdmin(me?.admin_role === 'admin');
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
     gameCards(apiUrl, gameId)
       .then((g) => {
         if (cancelled) return;
@@ -98,6 +107,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
   };
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    if (!isAdmin) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
@@ -148,7 +158,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
       }
     >
       <div className="sheet-body gcs-body" onPaste={onPaste}>
-        {game && (
+        {game && isAdmin && (
           <div className="gcs-paste-bar">
             <span className="gcs-muted">
               {parsing ? (
