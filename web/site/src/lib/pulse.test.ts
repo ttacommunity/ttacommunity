@@ -30,6 +30,7 @@ import {
   discordChoice,
   type PulseDiscordStatus,
   shouldPopUpReadyCheck,
+  shouldRefreshLobby,
   slotClock,
 } from './pulse';
 import type { PulseState } from './pulse';
@@ -315,6 +316,17 @@ describe('slotCountdown with a time it cannot read', () => {
   it('counts nothing down and stays open, never NaN', () => {
     const slot = { starts_at: 'soon', ready_check_at: 'soon', lock_at: 'soon', phase: 'open' } as unknown as PulseSlotSummary;
     expect(slotCountdown(slot, Date.parse('2031-01-01T00:00:00Z'))).toEqual({ label: 'Ready-check opens in', remainingMs: 0, phase: 'open' });
+  });
+});
+
+describe('shouldRefreshLobby', () => {
+  it.each([
+    { name: 'while the lobby is shown', c: { hidden: false, queued: false, ready: false }, want: true },
+    { name: 'while hidden, for a queued player not yet ready', c: { hidden: true, queued: true, ready: false }, want: true },
+    { name: 'while hidden, for a player not queued', c: { hidden: true, queued: false, ready: false }, want: false },
+    { name: 'while hidden, for a player already ready', c: { hidden: true, queued: true, ready: true }, want: false },
+  ])('$name: $want', ({ c, want }) => {
+    expect(shouldRefreshLobby(c)).toBe(want);
   });
 });
 

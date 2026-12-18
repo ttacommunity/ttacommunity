@@ -7,6 +7,7 @@ import ToggleGroup from '@ttac/shared/ToggleGroup';
 import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import TitleSearch from '../components/TitleSearch';
 import CheckOption from '../components/CheckOption';
+import InstallSite from '../components/InstallSite';
 import { RevealButton, SpoilerButton } from '../components/Spoilers';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
@@ -622,6 +623,13 @@ const rows = [
           <CheckOption label="Stay in queue if no opponent was found" help="A sample explanation of what ticking this does." checked={true} onChange={() => {}} />
           <CheckOption label="An option that needs no explanation" checked={false} onChange={() => {}} />
         </p>
+      </DesignSection>
+
+      <DesignSection title="Install offer">
+        <p slot="about">Beside a device's notification switch, <code>InstallSite</code> offers to install the site as an app: the browser's own prompt where it gives one, the Home Screen steps on an iPhone or iPad, and nothing once installed or where neither works. What shows here is what this browser gets.</p>
+        <div class="design-row">
+          <InstallSite client:only="react" />
+        </div>
       </DesignSection>
 
       <DesignSection title="Table">

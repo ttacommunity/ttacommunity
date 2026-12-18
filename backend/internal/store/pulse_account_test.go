@@ -35,7 +35,7 @@ func pulseOpenSlot(t *testing.T, pool *pgxpool.Pool, slug string) int64 {
 		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at)
 		           VALUES ($1, $1, '2040-01-01T00:00:00Z', '2040-04-01T00:00:00Z') RETURNING season_id)
 		INSERT INTO pulse_slots (season_id, starts_at)
-		SELECT season_id, '2040-01-02T00:00:00Z'::timestamptz + make_interval(secs => nextval(pg_get_serial_sequence('pulse_slots', 'slot_id')))
+		SELECT season_id, '2040-01-02T00:00:00Z'::timestamptz + make_interval(mins => 3 * nextval(pg_get_serial_sequence('pulse_slots', 'slot_id'))::int)
 		FROM s RETURNING slot_id`, slug).Scan(&slot)
 	if err != nil {
 		t.Fatalf("adding a season and slot: %v", err)
@@ -386,6 +386,79 @@ func TestReadyCheckPushesGoOnlyToMembersWhoAskedForThem(t *testing.T) {
 	}
 	if devices[ann] != 1 || devices[ben] != 0 {
 		t.Errorf("devices pushed to = ann %d, ben %d; want ann's one and none of ben's, who did not ask", devices[ann], devices[ben])
+	}
+}
+
+func TestTwoClaimsAtOnceAlertAMemberOnce(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, _ := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
+	for _, m := range []int64{ann, ben} {
+		exec(t, pool, "preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", m)
+		exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, m)
+	}
+	var startsAt time.Time
+	if err := pool.QueryRow(ctx, "SELECT starts_at FROM pulse_slots WHERE slot_id = $1", slot).Scan(&startsAt); err != nil {
+		t.Fatalf("the slot's start: %v", err)
+	}
+
+	results := make(chan []PulseReadyAlert, 2)
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			alerts, err := a.ClaimPulseReadyAlerts(ctx, startsAt.Add(-time.Minute))
+			results <- alerts
+			errs <- err
+		}()
+	}
+	claimed := map[int64]int{}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatalf("ClaimPulseReadyAlerts: %v", err)
+		}
+		for _, al := range <-results {
+			claimed[al.MemberID]++
+		}
+	}
+	if claimed[ann] != 1 || claimed[ben] != 1 {
+		t.Errorf("alerts from two claims at once = ann %d, ben %d; want one each", claimed[ann], claimed[ben])
+	}
+}
+
+func TestAMemberQueuedForAnotherSlotGetsNoReadyAlert(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, _ := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	cy, _ := pulseMember(t, a, p, b, "cy")
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
+	other := pulseOpenSlot(t, pool, "s"+b.id("2"))
+	for _, m := range []int64{ann, ben, cy} {
+		exec(t, pool, "preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", m)
+		exec(t, pool, "a device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
+			m, "https://fcm.googleapis.com/fcm/send/"+b.n(fmt.Sprint(m)))
+	}
+	for _, m := range []int64{ann, ben} {
+		exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, m)
+	}
+	exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", other, cy)
+	var startsAt time.Time
+	if err := pool.QueryRow(ctx, "SELECT starts_at FROM pulse_slots WHERE slot_id = $1", slot).Scan(&startsAt); err != nil {
+		t.Fatalf("the slot's start: %v", err)
+	}
+
+	alerts, err := a.ClaimPulseReadyAlerts(ctx, startsAt.Add(-time.Minute))
+	if err != nil {
+		t.Fatalf("ClaimPulseReadyAlerts: %v", err)
+	}
+	alerted := map[int64]bool{}
+	for _, al := range alerts {
+		alerted[al.MemberID] = true
+	}
+	if !alerted[ann] || alerted[cy] {
+		t.Errorf("alerted ann = %v, cy = %v; want ann, queued for the slot, and not cy, queued alone for another", alerted[ann], alerted[cy])
 	}
 }
 
