@@ -45,7 +45,7 @@ export function tabsFor(role: Role): typeof TABS {
 }
 
 // Tabs folded into others: their old addresses open where they went.
-const MOVED: Record<string, string> = { '#runs': '#data', '#games': '#data', '#standings': '#data', '#signins': '#members' };
+const MOVED: Record<string, string> = { '#runs': '#data', '#games': '#data', '#standings': '#data', '#card-sprites': '#data', '#signins': '#members' };
 
 /** tabFrom returns the tab the address's hash names, when role sees it, else Tournaments; #runs, #games and #standings open Data (dataTabFrom picks the sub tab) and #signins Members, where they went. */
 export function tabFrom(hash: string, role: Role): TabKey {
@@ -53,11 +53,11 @@ export function tabFrom(hash: string, role: Role): TabKey {
   return tabsFor(role).find((t) => `#${t.key}` === named)?.key ?? 'tournaments';
 }
 
-export type Panel = 'tournaments' | 'community' | 'blitz' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'data' | 'games' | 'runs' | 'standings' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type Panel = 'tournaments' | 'community' | 'blitz' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'data' | 'games' | 'runs' | 'standings' | 'card-sprites' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
 
-/** panelsFor returns the panels a tab shows role, in order: rating runs only to an admin. Data shows its panels as sub tabs (dataTabs). */
+/** panelsFor returns the panels a tab shows role, in order: rating runs and card sprites only to an admin. Data shows its panels as sub tabs (dataTabs). */
 export function panelsFor(tab: TabKey, role: Role): Panel[] {
-  if (tab === 'data') return role === 'admin' ? ['data', 'runs', 'games', 'standings'] : ['data', 'games', 'standings'];
+  if (tab === 'data') return role === 'admin' ? ['data', 'runs', 'games', 'standings', 'card-sprites'] : ['data', 'games', 'standings'];
   if (tab === 'titles') return ['titles', 'badges'];
   return [tab];
 }
@@ -68,6 +68,7 @@ const DATA_TABS: Partial<Record<Panel, { hash: string; label: string }>> = {
   runs: { hash: 'runs', label: 'Runs' },
   games: { hash: 'games', label: 'Games' },
   standings: { hash: 'standings', label: 'Standings check' },
+  'card-sprites': { hash: 'card-sprites', label: 'Card sprites' },
 };
 
 /** dataTabs are the Data tab's sub tabs role sees, in order, each its panel, label and address. */

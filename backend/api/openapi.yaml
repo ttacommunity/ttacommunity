@@ -5120,6 +5120,90 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/card-sprites:
+    get:
+      operationId: getAdminCardSprites
+      tags: [admin]
+      summary: Built-in and learned leader/wonder icon sprites (admins only)
+      responses:
+        "200":
+          description: Built-in and DB-learned card sprites
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCardSpritesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/card-sprites/{sprite_id}:
+    patch:
+      operationId: patchAdminCardSprite
+      tags: [admin]
+      summary: Reassign a learned card sprite to another card (admins only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCardSpriteRequest"
+      responses:
+        "200":
+          description: Updated sprite
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteAdminCardSprite
+      tags: [admin]
+      summary: Delete a learned card sprite (admins only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Deleted
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/sync:
     get:
       operationId: getAdminSync
@@ -17105,6 +17189,35 @@ components:
       additionalProperties: false
       required: [sprites, learned_leaders, learned_wonders]
       properties:
+        sprites:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSpriteItem"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    BakedCardSpriteItem:
+      type: object
+      additionalProperties: false
+      required: [card_id, kind, thumbnail]
+      properties:
+        card_id:
+          type: string
+        kind:
+          type: string
+          enum: [leader, wonder]
+        thumbnail:
+          type: string
+    AdminCardSpritesResponse:
+      type: object
+      additionalProperties: false
+      required: [baked, sprites, learned_leaders, learned_wonders]
+      properties:
+        baked:
+          type: array
+          items:
+            $ref: "#/components/schemas/BakedCardSpriteItem"
         sprites:
           type: array
           items:
