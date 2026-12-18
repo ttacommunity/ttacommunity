@@ -90,14 +90,14 @@ HISTORY_COLUMNS = (
 WINDOW_COLUMNS = "model_type, player_count, delta_window, period_date, player_id, rating, rd, c_rating, rank"
 
 
-def run_last_game(conn: DictConnection, run_id: int) -> str | None:
-    """Returns the date of the run's last pair as 'YYYY-MM-DD', the date its delta windows reach back from, or None."""
-    last: str | None = one_row(
+def run_day(conn: DictConnection, run_id: int) -> str:
+    """Returns the UTC day the run started as 'YYYY-MM-DD': the month before it is the run's list."""
+    day: str = one_row(
         conn,
-        "SELECT to_char(max(date), 'YYYY-MM-DD') AS last FROM pairwise_matches WHERE run_id = %s",
+        "SELECT to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day FROM rating_runs WHERE run_id = %s",
         (run_id,),
-    )["last"]
-    return last
+    )["day"]
+    return day
 
 
 def save_model_results(

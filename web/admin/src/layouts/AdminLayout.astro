@@ -23,5 +23,11 @@ const { title, description } = Astro.props;
     <slot />
     <div id="notice-status" class="visually-hidden" role="status"></div>
     <div id="notice-alert" class="visually-hidden" role="alert"></div>
+    <div class="site-tooltip" role="tooltip" aria-hidden="true"></div>
+    <script>
+      import { startTooltips } from '@ttac/shared/tooltip';
+
+      startTooltips();
+    </script>
   </body>
 </html>

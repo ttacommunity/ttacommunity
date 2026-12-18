@@ -184,6 +184,15 @@ describe('leaderboard', () => {
   });
 });
 
+describe('history for Live figures', () => {
+  it('asks for the board a month on from the list\u2019s', async () => {
+    const f = fakeFetch(200, '{"run_id":5,"model":"glicko2_std","format":2,"window":"month","at":"2026-09-30","players":[]}');
+    await history('https://api.example', 5, 'glicko2_std', 2, 'month', f.fetch, true);
+
+    expect(f.calls.map((c) => c.url)).toEqual(['https://api.example/v1/runs/5/history?model=glicko2_std&format=2&window=month&live=true']);
+  });
+});
+
 describe('history', () => {
   it('asks for the board a delta window compares with', async () => {
     const f = fakeFetch(200, '{"run_id":5,"model":"glicko2_std","format":2,"window":"month","at":"2026-09-30","players":[]}');

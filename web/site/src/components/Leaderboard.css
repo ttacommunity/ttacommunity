@@ -12,6 +12,12 @@
   font-size: 0.88rem;
 }
 
+/* What the table is ranked by, at the start of the count's line. */
+.leaderboard-list {
+  float: left;
+  color: var(--text-accent);
+}
+
 .leaderboard-count strong {
   color: var(--text-main);
 }

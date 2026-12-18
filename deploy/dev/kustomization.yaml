@@ -18,8 +18,14 @@ patches:
       kind: Role
       name: api-starts-engine
     patch: |-
-      - {op: test, path: /rules/0/resourceNames, value: [engine, movies]}
-      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev]}
+      - {op: test, path: /rules/0/resourceNames, value: [engine, movies, sync]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev, movies-dev, sync-dev]}
+  - target:
+      kind: Role
+      name: sync-starts-engine
+    patch: |-
+      - {op: test, path: /rules/0/resourceNames, value: [engine]}
+      - {op: replace, path: /rules/0/resourceNames, value: [engine-dev]}
   - target:
       kind: NetworkPolicy
       name: api-from-tunnel
@@ -35,22 +41,25 @@ patches:
       - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [ttac-api-tunnel-dev]}
       - {op: test, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api}
       - {op: replace, path: /spec/egress/1/to/0/podSelector/matchLabels/app, value: api-dev}
-  # Dev has no configuration backup: only its api.
+  # Dev has no configuration backup: only its api and sync.
   - target:
       kind: NetworkPolicy
       name: to-kube-api
     patch: |-
-      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [api, backup-config]}
-      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [api-dev]}
+      - {op: test, path: /spec/podSelector/matchExpressions/0/values, value: [api, backup-config, sync]}
+      - {op: replace, path: /spec/podSelector/matchExpressions/0/values, value: [api-dev, sync-dev]}
 
 # The dev site's images: the same as production's on main; a trial on branch dev pins its own here.
 images:
   - name: ghcr.io/ttacommunity/ttacommunity/api
-    newTag: sha-31f17a4b
-    digest: sha256:c9cdd5d6eea3b661973ce7c7809d3d9dc7dd81a3fa195874cc63067b3854e6b2
+    newTag: sha-3a36d23c
+    digest: sha256:db4273f76347d45da3a6fdc5abb4cf0b395811654d8fec5c8a74fbf5057ec8bd
+  - name: ghcr.io/ttacommunity/ttacommunity/sync
+    newTag: sha-3a36d23c
+    digest: sha256:f54f0ea8dc5c67fb98d1a715f62dd71d9e2688c71a9a2dcfacb8e4ed6c811811
   - name: ghcr.io/ttacommunity/ttacommunity/load
-    newTag: sha-31f17a4b
-    digest: sha256:f92957bc26d849faeeca1056fe676d278e6aa776ce43ba4a373c535b25023700
+    newTag: sha-3a36d23c
+    digest: sha256:e11269b9c57c79385cee12046e00926b7925e7b44289926715c07014cc6cac44
   - name: ghcr.io/ttacommunity/ttacommunity/engine
-    newTag: sha-797ff62c
-    digest: sha256:ce3a7a6ea5150de48017987f90ef61822320d8d46fdb76369023b44bb74be1cb
+    newTag: sha-3a36d23c
+    digest: sha256:c75a879052c29ddc5839defd3488c9fea3a22232954daff726c3e667efee70c4

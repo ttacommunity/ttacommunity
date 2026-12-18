@@ -145,6 +145,20 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
         </select>
       </OptionsSection>
 
+      {view.year === null && (
+        <OptionsSection icon="📅" title="Ranked By" htmlFor="options-live">
+          <select
+            id="options-live"
+            className="input-antique"
+            value={view.live ? 'live' : 'list'}
+            onChange={(e) => go(at({ live: e.target.value === 'live', delta: view.delta === 'last_update' ? 'none' : view.delta }))}
+          >
+            <option value="list">Monthly (official)</option>
+            <option value="live">Live (unofficial)</option>
+          </select>
+        </OptionsSection>
+      )}
+
       <OptionsSection icon="🏅" title="Titles Filter" htmlFor="options-title">
         <TitleSelect id="options-title" titles={titles} value={view.title} onChange={(title) => go(at({ title }))} />
       </OptionsSection>
@@ -157,10 +171,10 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
           onChange={(e) => go(at({ delta: e.target.value as DeltaWindow }))}
         >
           <option value="none">Deltas: Off</option>
-          <option value="last_update">&Delta; Last Webmaster Update</option>
-          <option value="month">&Delta; Last Month (30d)</option>
-          <option value="quarter">&Delta; Last Quarter (90d)</option>
-          <option value="year">&Delta; Last Year (365d)</option>
+          {view.live && <option value="last_update">&Delta; Last Update</option>}
+          <option value="month">&Delta; 1M</option>
+          <option value="quarter">&Delta; 3M</option>
+          <option value="year">&Delta; 1Y</option>
         </select>
       </OptionsSection>
 

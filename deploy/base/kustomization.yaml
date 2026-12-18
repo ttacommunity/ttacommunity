@@ -8,6 +8,7 @@ resources:
   - api.yaml
   - api-rbac.yaml
   - engine.yaml
+  - sync.yaml
   - movies.yaml
   - feeds.yaml
   - cloudflare-tunnel.yaml

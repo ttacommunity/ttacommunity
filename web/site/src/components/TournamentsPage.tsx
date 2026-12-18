@@ -16,6 +16,7 @@ import { cardView } from '../lib/tournament-card';
 import TournamentGames from './TournamentGames';
 import { bracketHref } from '../lib/bracket';
 import { activeYears, catalogueHref, CGE_COLUMNS, cgeRows, entryRows, hasPodiums, placeLabel, placeNames, regulationsBox, seasonDates, seasonName, stageName } from '../lib/catalogue-view';
+import { ratedInLists } from '../lib/leaderboard-view';
 import { tournamentParam } from '@ttac/shared/ratings';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
@@ -252,7 +253,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
         </Panels>
       ) : (
         <Panels>
-          <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} />
+          <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} rated={t.rated} />
           {content !== undefined && (
             <SeriesSections
               content={content}
@@ -278,7 +279,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
               slug={t.slug}
             />
           )}
-          <Stages seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} />
+          <Stages seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
           <TournamentGames apiUrl={apiUrl} run={run} slug={t.slug} seasons={t.seasons} players={t.players} pick={pick} seasonWord={t.season_name} stageWord={t.stage_name} />
         </Panels>
       )}
@@ -292,11 +293,14 @@ function Champions({
   podium,
   onPick,
   word,
+  rated,
 }: {
   seasons: CatalogueSeason[];
   podium: boolean;
   onPick: (season: string) => void;
   word: string;
+  /** Whether the tournament's games are rated: each season then says which monthly lists they count in. */
+  rated: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const lower = word.toLowerCase();
@@ -351,6 +355,7 @@ function Champions({
                   </button>
                   {s.organiser !== null && <div className="season-note">Organised by {s.organiser}</div>}
                   {s.note !== null && <div className="season-note">{s.note}</div>}
+                  {rated && ratedInLists(s.first_game, s.last_game) !== '' && <div className="season-note">Games {ratedInLists(s.first_game, s.last_game)}</div>}
                 </td>
                 {podium && (
                   <>
@@ -387,7 +392,7 @@ function Champions({
 }
 
 /** Stages lists the stages of the seasons played in several, one season at a time, the latest first shown, in the tournament's words. */
-function Stages({ seasons, seasonWord, stageWord }: { seasons: CatalogueSeason[]; seasonWord: string; stageWord: string }) {
+function Stages({ seasons, seasonWord, stageWord, rated }: { seasons: CatalogueSeason[]; seasonWord: string; stageWord: string; rated: boolean }) {
   const [label, setLabel] = useState(seasons[seasons.length - 1]?.label ?? '');
   const [expanded, setExpanded] = useState(false);
   const s = seasons.find((x) => x.label === label) ?? seasons[seasons.length - 1];
@@ -397,6 +402,7 @@ function Stages({ seasons, seasonWord, stageWord }: { seasons: CatalogueSeason[]
       <p className="records-intro">
         {seasonName(s.label, seasonWord)}: {seasonDates(s)} · {counted(s.games, 'game')} · {counted(s.players, 'player')}
         {s.organiser !== null && ` · organised by ${s.organiser}`}
+        {rated && ratedInLists(s.first_game, s.last_game) !== '' && ` · games ${ratedInLists(s.first_game, s.last_game)}`}
       </p>
       {s.note !== null && <Note>{s.note}</Note>}
       <ScrollTable label="Results">

@@ -138,6 +138,7 @@ describe('admin requests', () => {
     // Challenges
     ['a change to an entry', req.setChallengeEntry(7, { hidden: true }), '/api/challenges/entries/7', 'PATCH', { hidden: true }],
     ["a name's entries moved", req.mergeChallengeNames('Ann B', 'ann_b'), '/api/challenges/names', 'POST', { from: 'Ann B', to: 'ann_b' }],
+    ["a sync with CGE's API", req.startSync, '/api/sync', 'POST', undefined],
     // Movies
     ['the Movies job for every creator', req.startMoviesRun(null), '/api/movies/run', 'POST', {}],
     ['the Movies job for one creator', req.startMoviesRun('UC100000000000000001'), '/api/movies/run', 'POST', { channel: 'UC100000000000000001' }],

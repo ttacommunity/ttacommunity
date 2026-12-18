@@ -63,6 +63,11 @@ type MovieAdmin interface {
 	StartMovieJob(ctx context.Context, channelID string) (string, error)
 	// MovieJobGoing reports whether a Movies Job has not finished: enginejob.ErrNotSetUp as StartMovieJob.
 	MovieJobGoing(ctx context.Context) (bool, error)
+	// StartSync starts a sync with CGE's API now and returns the Job's name: enginejob.ErrRunning while one is
+	// going, enginejob.ErrNotSetUp when no sync CronJob is set up here.
+	StartSync(ctx context.Context) (string, error)
+	// SyncGoing reports whether a sync's Job has not finished: enginejob.ErrNotSetUp as StartSync.
+	SyncGoing(ctx context.Context) (bool, error)
 }
 
 // TwitchAdmin is the Twitch streamers whose streams are posted: the feeds, and Twitch's side of them, looking a
@@ -160,6 +165,8 @@ type TournamentAdmin interface {
 // DataAdmin is the data as a whole: its summary, the standings check and the export.
 type DataAdmin interface {
 	DataSummary(ctx context.Context) (store.DataSummary, error)
+	// NewestCGESync returns the newest sync with CGE's API recorded, and false when none ever was.
+	NewestCGESync(ctx context.Context) (store.CGESyncState, bool, error)
 	CheckStandings(ctx context.Context) (store.StandingsCheck, error)
 	// ExportZip writes every input table, as the load job's export, as a zip to w.
 	ExportZip(ctx context.Context, w io.Writer) error

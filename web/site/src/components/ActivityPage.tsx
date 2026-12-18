@@ -22,7 +22,7 @@ const COLUMNS: { col: CountryColumn; label: string; tip?: string }[] = [
   { col: 'gm', label: 'Avg (GM)', tip: 'Average rating of Grandmaster (GM) players in this country' },
   { col: 'm_plus', label: 'Avg (M+)', tip: 'Average rating of Master or higher (GM + M) players in this country' },
   { col: 'p_plus', label: 'Avg (Platinum+)', tip: 'Average rating of Platinum or higher (GM + M + P) players in this country' },
-  { col: 'all', label: 'Avg (All)', tip: 'Average rating across all registered players in this country' },
+  { col: 'all', label: 'Avg (All)' },
 ];
 
 const avg = (x: number | null) => (x === null ? '-' : x.toFixed(1));

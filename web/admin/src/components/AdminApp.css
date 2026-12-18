@@ -780,3 +780,15 @@ details.admin-subsection > summary h3 {
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
+
+/* What a sync has written so far: its own lines, kept as written, scrolling when long. */
+.sync-log {
+  max-height: 22rem;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}

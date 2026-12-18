@@ -6,7 +6,7 @@ import { TRACKS, type Track } from '@ttac/shared/tracks';
 /** Upstream's fixed cutoff, kept for a run that recorded no last game. */
 const UPSTREAM_CUTOFF = '2025-05-31';
 
-/** inactiveCutoff returns the date on or before which a last game makes a player inactive: 12 months before the run's last game. */
+/** inactiveCutoff returns the date on or before which a last game makes a player inactive: 12 months before a board's last day (its list's, or for Live the run's last game). */
 export function inactiveCutoff(lastGame: string | null): string {
   if (lastGame === null) return UPSTREAM_CUTOFF;
   const d = new Date(`${lastGame}T00:00:00Z`);
@@ -58,6 +58,8 @@ export interface View {
   year: number | null;
   /** In a year's archive, the record shown: that year's, or the career up to it. */
   stats: StatsView;
+  /** Rank and rate by every game so far, unofficially, not by the run's monthly list. */
+  live: boolean;
 }
 
 /** The choices remembered between visits, as upstream's session remembers them. */
@@ -78,6 +80,7 @@ export const DEFAULT_VIEW: View = {
   page: 1,
   year: null,
   stats: 'season',
+  live: false,
 };
 
 /** defaultMinOpps is upstream's default minimum opponents: 30 live (0 for blitz/pulse), none in a year's archive. */
@@ -94,7 +97,71 @@ export function withRanking(view: View, ranking: Track): View {
   return { ...view, ranking, minOpps, page: 1 };
 }
 
-export type RankedRow = LeaderboardRow & { displayRank: number; active: boolean; provisional: boolean };
+/** A row as the table rates it, with the player's Live figures when they have played since the list closed. */
+export type BoardRow = LeaderboardRow & { liveNow?: { rating: number; c_rating: number } | null };
+export type RankedRow = BoardRow & { displayRank: number; active: boolean; provisional: boolean };
+type RatingList = Leaderboard['list'];
+
+/**
+ * boardRows are the rows the table rates and ranks by: the run's monthly list, players first rated since left out,
+ * each with their Live figures if they have played since it closed; or with live, or for a run that kept no list,
+ * every game so far.
+ */
+export function boardRows(rows: readonly LeaderboardRow[], list: RatingList, live: boolean): BoardRow[] {
+  if (live || list === null) return rows.map((p) => ({ ...p, liveNow: null }));
+  return rows.flatMap((p) => {
+    if (p.list === null) return [];
+    const played = p.last_played !== null && p.last_played > list.through;
+    return [{ ...p, ...p.list, liveNow: played ? { rating: p.rating, c_rating: p.c_rating } : null }];
+  });
+}
+
+/** monthName names a month ('YYYY-MM') in full: "December 2026". */
+export const monthName = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const dayName = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** nextMonth is the month after a 'YYYY-MM' one. */
+function nextMonth(month: string): string {
+  const d = new Date(`${month}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return d.toISOString().slice(0, 7);
+}
+
+/** shortDay is the day an instant falls on in a zone, as "1 Dec". */
+function shortDay(at: string, zone: string): string {
+  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: zone });
+}
+
+/**
+ * listLine names what the table is ranked by, above it: the run's list, its last day, and when it was published and
+ * last corrected, as days in the reader's zone; or Live and the list it becomes; nothing for a run that kept no list.
+ */
+export function listLine(list: RatingList, live: boolean, zone = 'UTC'): string {
+  if (list === null) return '';
+  if (live) return `Live · unofficial until the ${monthName(nextMonth(list.month))} ratings`;
+  const published = list.published_at === null ? '' : ` · published ${shortDay(list.published_at, zone)}`;
+  const corrected = list.corrected_at === null ? '' : ` · corrected ${shortDay(list.corrected_at, zone)}`;
+  return `${monthName(list.month)} ratings · games to ${dayName(list.through)}${published}${corrected}`;
+}
+
+/**
+ * ratedInLists says which monthly lists games played from first to last ('YYYY-MM-DD') count in: each game in the
+ * list of the month after it finished. Nothing without both dates.
+ */
+export function ratedInLists(first: string | null, last: string | null): string {
+  if (first === null || last === null) return '';
+  const from = nextMonth(first.slice(0, 7));
+  const to = nextMonth(last.slice(0, 7));
+  return from === to ? `count in the ${monthName(from)} ratings` : `count in the ratings of ${monthName(from)} to ${monthName(to)}`;
+}
+
+/** ratingNote is a rating column's note, saying on the list what the figure and the bracketed Live one beside it are. */
+export function ratingNote(note: string, list: RatingList, live: boolean): string {
+  if (list === null || live) return note;
+  return `${note} Official: the ${monthName(list.month)} ratings, games to ${dayName(list.through)}. In brackets, Live: with this month\u2019s games so far, official in the ${monthName(nextMonth(list.month))} ratings.`;
+}
 
 function oneOf<T>(values: readonly T[], value: unknown): T | undefined {
   return values.find((v) => String(v) === value);
@@ -113,6 +180,8 @@ export function parseView(params: URLSearchParams, remembered: Remembered): View
   const y = get('year') ?? '';
   const year = /^\d{4}$/.test(y) && Number(y) >= 2000 && Number(y) <= 2100 ? Number(y) : null;
   const ranking = oneOf(TRACK_SLUGS, get('ranking')) ?? DEFAULT_VIEW.ranking;
+  const live = get('live') === '1';
+  const delta = oneOf(DELTAS, get('delta')) ?? DEFAULT_VIEW.delta;
   return {
     ranking,
     engine: oneOf(ENGINES, get('model')) ?? remembered.engine ?? DEFAULT_VIEW.engine,
@@ -121,13 +190,15 @@ export function parseView(params: URLSearchParams, remembered: Remembered): View
     status: oneOf(STATUSES, get('status')) ?? DEFAULT_VIEW.status,
     title: oneOf(TITLES, get('title')) ?? null,
     minOpps: whole(get('min_opps'), 0) ?? defaultMinOpps(year, ranking),
-    delta: oneOf(DELTAS, get('delta')) ?? DEFAULT_VIEW.delta,
+    // The list does not change between updates, so only Live compares with the last one.
+    delta: delta === 'last_update' && !live ? DEFAULT_VIEW.delta : delta,
     search: (get('search') ?? '').trim(),
     sort: oneOf(SORTS, get('sort')) ?? DEFAULT_VIEW.sort,
     order: order ?? DEFAULT_VIEW.order,
     page: whole(get('page'), 1) ?? DEFAULT_VIEW.page,
     year,
     stats: oneOf<StatsView>(['season', 'career'], get('stats_view')) ?? DEFAULT_VIEW.stats,
+    live,
   };
 }
 
@@ -153,6 +224,7 @@ export function viewParams(view: View, explicit = false): URLSearchParams {
   put('page', String(view.page), '1');
   put('year', view.year === null ? '' : String(view.year), '');
   put('stats_view', view.stats, DEFAULT_VIEW.stats);
+  put('live', view.live ? '1' : '', '');
   return p;
 }
 
@@ -174,7 +246,7 @@ const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? 
  * means a last game after cutoff (inactiveCutoff), or in a year's archive, being among those who played that year.
  */
 export function rankPool(
-  rows: readonly LeaderboardRow[],
+  rows: readonly BoardRow[],
   view: View,
   playedInYear?: ReadonlySet<string>,
   cutoff: string = UPSTREAM_CUTOFF,
@@ -405,9 +477,9 @@ const trackNames: Record<Track, string> = {
 const deltaNames: Record<DeltaWindow, string> = {
   none: 'None',
   last_update: 'Last Update',
-  month: 'Month',
-  quarter: 'Quarter',
-  year: 'Year',
+  month: '1M',
+  quarter: '3M',
+  year: '1Y',
 };
 
 /** chosenFilters lists each filter of a view that differs from the default, as a chip; removing one goes back to the first page. */
@@ -423,6 +495,7 @@ export function chosenFilters(view: View): ChosenFilter[] {
   for (const name of new Set(negative)) {
     add(`out:${name}`, `Excluded: "${name}"`, `Remove exclusion for ${name}`, { ...view, search: includePlayer(view.search, name) }, true);
   }
+  if (view.live) add('live', 'Ranked by: Live (unofficial)', 'Rank by the monthly ratings', { ...view, live: false });
   if (view.title !== null) add('title', `Title: ${view.title}`, 'Clear title filter', { ...view, title: null });
   if (view.status !== DEFAULT_VIEW.status) {
     add('status', `Status: ${view.status === 'all' ? 'All' : 'Inactive'}`, 'Clear status filter', { ...view, status: DEFAULT_VIEW.status });
@@ -447,6 +520,7 @@ export function hasFilters(view: View): boolean {
     view.title !== null ||
     view.status !== DEFAULT_VIEW.status ||
     view.minOpps !== defaultMinOpps(view.year, view.ranking) ||
+    view.live ||
     view.delta !== DEFAULT_VIEW.delta
   );
 }
@@ -533,13 +607,13 @@ export function csvUrl(api: string, run: number, view: View, everyone: boolean):
   if (view.year !== null) {
     q.set('year', String(view.year));
     q.set('stats_view', view.stats);
-  }
+  } else if (view.live) q.set('live', 'true');
   return `${api.replace(/\/+$/, '')}/v1/runs/${run}/leaderboard.csv?${q}`;
 }
 
 /** boardOfYear gives the board a year's archive is shown as: the year's run with the chosen model and format, and no live players, as its rows come from the year (yearRows). */
 export function boardOfYear(year: YearLeaderboard, model: Model, format: Format): Leaderboard {
-  return { run_id: year.run_id, model, format, players: [] };
+  return { run_id: year.run_id, model, format, list: null, players: [] };
 }
 
 /**
@@ -552,6 +626,7 @@ export function yearRows(board: YearLeaderboard, stats: StatsView): { rows: Lead
     return {
       rank: null,
       rank_delta: 0,
+      list: null,
       name: p.name,
       rating: p.rating,
       rd: p.rd,

@@ -10,6 +10,8 @@ import { passBreaksOn } from './src/lib/dev-proxy.ts';
 export default defineConfig({
   server: { port: 4322, host: '127.0.0.1' },
   vite: {
+    // Our scripts are files too, so editing one never changes the CSP's hashes.
+    build: { assetsInlineLimit: (file) => (file.endsWith('.js') ? false : undefined) },
     server: {
       proxy: {
         '/api': {

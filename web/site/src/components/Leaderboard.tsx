@@ -52,9 +52,13 @@ import {
   type RankedRow,
   type SortKey,
   type View,
+  boardRows,
+  listLine,
+  ratingNote,
 } from '../lib/leaderboard-view';
 import { SortLink } from '@ttac/shared/SortHeader';
-import Tip, { useTip } from '@ttac/shared/Tip';
+import { ColumnNote, useTip } from '@ttac/shared/Tip';
+import { viewerZone } from '@ttac/shared/time';
 import { remember } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
 import './Leaderboard.css';
@@ -105,15 +109,24 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
   const yearBoard = state.kind === 'ready' ? state.year : null;
   const fromYear = useMemo(() => (yearBoard === null ? null : yearRows(yearBoard, view.stats)), [yearBoard, view.stats]);
-  const players = useMemo(() => fromYear?.rows ?? (state.kind === 'ready' ? state.board.players : []), [fromYear, state]);
+  const list = state.kind === 'ready' && state.year === null ? state.board.list : null;
+  const players = useMemo(
+    () => fromYear?.rows ?? (state.kind === 'ready' ? boardRows(state.board.players, state.board.list, view.live) : []),
+    [fromYear, state, view.live],
+  );
   const pastWindow = view.delta === 'none' ? null : view.delta;
   const pastBoard = state.kind === 'ready' && state.year === null ? state.board : null;
   const past = useLoad(
-    JSON.stringify([pastBoard?.run_id, pastBoard?.model, pastBoard?.format, pastWindow]),
-    pastBoard === null || pastWindow === null ? null : () => history(apiUrl, pastBoard.run_id, pastBoard.model, pastBoard.format, pastWindow),
+    JSON.stringify([pastBoard?.run_id, pastBoard?.model, pastBoard?.format, pastWindow, view.live]),
+    pastBoard === null || pastWindow === null
+      ? null
+      : () => history(apiUrl, pastBoard.run_id, pastBoard.model, pastBoard.format, pastWindow, fetch, view.live),
   );
-  const changes = useMemo(() => shownChanges(state.kind === 'ready' ? state : null, view.delta, past), [state, view.delta, past]);
-  const cutoff = inactiveCutoff(state.kind === 'ready' ? state.lastGame : null);
+  const changes = useMemo(
+    () => shownChanges(state.kind === 'ready' ? { board: { players }, year: state.year } : null, view.delta, past),
+    [state, players, view.delta, past],
+  );
+  const cutoff = inactiveCutoff(list !== null && !view.live ? list.through : state.kind === 'ready' ? state.lastGame : null);
   const pool = useMemo(() => rankPool(players, view, fromYear?.played, cutoff), [players, view, fromYear, cutoff]);
   const found = useMemo(() => search(pool, view.search), [pool, view.search]);
   const hidden = useMemo(() => hiddenMatches(players, view, view.search, fromYear?.played, cutoff), [players, view, fromYear, cutoff]);
@@ -180,6 +193,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
           {state.kind === 'ready' && (
             <p className="leaderboard-count">
+              {listLine(list, view.live) !== '' && <span className="leaderboard-list">{listLine(list, view.live, viewerZone())}</span>}
               Players: <strong>{count(found.rows.length)}</strong>{' '}
               <span className={`leaderboard-status status-${view.status}`}>
                 {view.status === 'active' ? '(Active Only)' : view.status === 'inactive' ? '(Inactive Only)' : '(All Recorded)'}
@@ -201,6 +215,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                 rows={shown.rows}
                 jumpTo={found.jumpTo}
                 changes={changes}
+                list={list}
                 linkTo={linkTo}
                 caption={`${show.modelLabel(model)}, ${show.formatName(view.format)}, run ${state.board.run_id}`}
                 hidden={hidden === null ? null : { note: hiddenNote(hidden, view, view.search), show: hidden.show }}
@@ -254,18 +269,23 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
 
 
 
-const headers: [SortKey | null, string, string][] = [
+const headers: [SortKey | null, string, string | undefined][] = [
   ['rank', 'Rank', 'Current competitive ranking based on Conservative Rating (C = μ - 3σ).'],
-  [null, 'Flag', "Player's registered national flag."],
-  ['name', 'Player', 'Player username.'],
+  [null, 'Flag', undefined],
+  ['name', 'Player', undefined],
   [null, 'Title', 'Official TTA Titles: WC (World Champion), GM (Grandmaster), M (Master), P (Platinum), G (Gold), S (Silver), B (Bronze), W (Wood).'],
   ['c_rating', 'C-Rating', 'Conservative Rating: C = Rating - 3 × RD (99.7% confidence lower bound). Prevents unearned top spots with high uncertainty.'],
   ['rating', 'Rating ± RD', 'Glicko-2 Skill Rating (mean μ) and Rating Deviation (RD / σ). Default starting rating is 1500 ± 350.'],
   ['opps', 'Opps', 'Total competitive opponents faced across all recorded tournament games in this format.'],
-  [null, 'W-L-D', 'Total Wins, Losses, and Draws accumulated across competitive tournament matches.'],
+  [null, 'W-L-D', undefined],
   ['win_rate', 'Win %', 'Effective win percentage: (Wins + 0.5 × Draws) / Opponents × 100.'],
   ['last_played', 'Last Played', "Date of player's most recent competitive match. Players without games in > 12 months are retired."],
 ];
+
+/** unbroken is a column's name with hyphens a line cannot break at, so C-Rating and W-L-D stay whole. */
+function unbroken(name: string): string {
+  return name.replaceAll('-', '\u2011');
+}
 
 /** wldName is the W-L-D heading: in a year's archive it names the year, or the career. */
 function wldName(view: View): string {
@@ -273,8 +293,9 @@ function wldName(view: View): string {
   return view.stats === 'career' ? 'W-L-D (Career)' : `W-L-D (${view.year})`;
 }
 
-function wldTip(view: View): string {
-  if (view.year === null) return 'Total Wins, Losses, and Draws accumulated across competitive tournament matches.';
+/** wldTip is the W-L-D column's note in a year's archive, saying whose record it shows; the plain board needs none. */
+function wldTip(view: View): string | undefined {
+  if (view.year === null) return undefined;
   const how = '(Ratings are calculated based on the chosen reset mode).';
   return view.stats === 'career'
     ? `Cumulative career match record through Season ${view.year}. ${how}`
@@ -286,6 +307,8 @@ interface TableProps {
   rows: RankedRow[];
   jumpTo: string | null;
   changes: Map<string, Delta> | null;
+  /** The run's monthly list, which the rating columns' notes explain; null for a board without one. */
+  list: Board['list'];
   linkTo: LinkTo;
   caption: string;
   /** Who the search found behind the filters, and the view that shows them; null when nobody is hidden. */
@@ -319,6 +342,19 @@ function RankChange({ delta, rank }: { delta: Delta | undefined; rank: number | 
   );
 }
 
+/** LiveFigure shows a player's Live figure in brackets beside the list's. */
+function LiveFigure({ value }: { value: string }) {
+  const tip = useTip('Live: with this month\u2019s games so far');
+  return (
+    <>
+      {' '}
+      <span className="rating-rd" {...tip.props}>
+        ({value}){tip.note}
+      </span>
+    </>
+  );
+}
+
 /** Calibrating marks a player still calibrating, with how many opponents they have faced. */
 function Calibrating({ opponents }: { opponents: number }) {
   const tip = useTip(`Provisional / Prior Calibration (${opponents}/15 opponents faced)`);
@@ -341,7 +377,7 @@ function Retired() {
 }
 
 /** The table of one page of players, with sortable headers and the searched player highlighted. */
-function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude }: TableProps) {
+function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onExclude }: TableProps) {
   const jumped = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
     const t = setTimeout(() => jumped.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
@@ -357,10 +393,13 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
             {headers.map(([key, name, tip], i) => (
               <th key={name} scope="col" className={i === 0 ? 'col-pinned' : undefined} aria-sort={key === null ? undefined : sortWay(view, key)}>
                 {key === null ? (
-                  <Tip note={name === 'W-L-D' ? wldTip(view) : tip}>{name === 'W-L-D' ? wldName(view) : name}</Tip>
+                  <>
+                    {unbroken(name === 'W-L-D' ? wldName(view) : name)}
+                    <ColumnNote note={name === 'W-L-D' ? wldTip(view) : tip} />
+                  </>
                 ) : (
-                  <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={tip}>
-                    {name}
+                  <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={key === 'c_rating' || key === 'rating' ? ratingNote(tip ?? '', list, view.live) : tip}>
+                    {unbroken(name)}
                   </SortLink>
                 )}
               </th>
@@ -408,11 +447,14 @@ function Table({ view, rows, jumpTo, changes, linkTo, caption, hidden, onExclude
               </td>
               <td>
                 <span className="c-rating-val">{show.cRating(p.c_rating)}</span>
+                {p.liveNow && <LiveFigure value={show.cRating(p.liveNow.c_rating)} />}
                 <Change value={changes?.get(p.name)?.c_rating} what="C-Rating" />
               </td>
               <td>
-                <span className="rating-primary">{show.rating(p.rating)}</span>{' '}
+                <span className="rating-primary">{show.rating(p.rating)}</span>
+                {'\u00A0'}
                 <span className="rating-rd">{show.rd(p.rd)}</span>
+                {p.liveNow && <LiveFigure value={show.rating(p.liveNow.rating)} />}
                 <Change value={changes?.get(p.name)?.rating} what="Rating" />
               </td>
               <td>{p.opponents}</td>
