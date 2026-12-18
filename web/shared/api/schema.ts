@@ -1727,6 +1727,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/cards/sprites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only) */
+        post: operations["postMyCardSprites"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/stats": {
         parameters: {
             query?: never;
@@ -9934,8 +9951,39 @@ export interface components {
             data: string;
             api_key?: string;
         };
+        DetectedIcon: {
+            seat: number;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            index: number;
+            card_id: string;
+            /** Format: float */
+            confidence: number;
+            /** @enum {string} */
+            source: "sprite" | "ai" | "unknown";
+            thumbnail: string;
+            signature: number[];
+        };
         ParseGameCardsResponse: {
             seats: components["schemas"]["SeatCardsInput"][];
+            detected_icons: components["schemas"]["DetectedIcon"][];
+            learned_leaders: number;
+            learned_wonders: number;
+            used_ai: boolean;
+        };
+        CardSpriteInput: {
+            card_id: string;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            signature: number[];
+        };
+        SaveCardSpritesRequest: {
+            sprites: components["schemas"]["CardSpriteInput"][];
+        };
+        SaveCardSpritesResponse: {
+            saved: number;
+            learned_leaders: number;
+            learned_wonders: number;
         };
         CardStat: {
             id: string;
@@ -12251,6 +12299,34 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
+        };
+    };
+    postMyCardSprites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCardSpritesRequest"];
+            };
+        };
+        responses: {
+            /** @description Sprites saved and updated counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveCardSpritesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getMyStats: {
@@ -17702,5 +17778,8 @@ export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDee
 export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const parseGameCardsRequestMime_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ParseGameCardsRequest"]["mime_type"]> = ["image/png", "image/jpeg", "image/webp"];
+export const detectedIconKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["kind"]> = ["leader", "wonder"];
+export const detectedIconSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["source"]> = ["sprite", "ai", "unknown"];
+export const cardSpriteInputKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteInput"]["kind"]> = ["leader", "wonder"];
 export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["age"]> = ["A", "I", "II", "III"];
 export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];

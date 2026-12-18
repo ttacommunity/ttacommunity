@@ -203,3 +203,48 @@ func TestCardStatsNormalizedScoringAndFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestCardSpritesSaveReadAndRoleGrants(t *testing.T) {
+	ctx := context.Background()
+	pool := shared(t)
+	r := NewRatingsReader(pool)
+	p := NewPlayerStore(pool)
+
+	sig := make([]float32, 32)
+	for i := range sig {
+		sig[i] = float32(i) / 32.0
+	}
+	n, err := p.SaveCardSprites(ctx, 0, []CardSpriteInput{
+		{CardID: "boudica", Kind: "leader", Signature: sig},
+	})
+	if err != nil || n != 1 {
+		t.Fatalf("SaveCardSprites = (%d, %v), want (1, nil)", n, err)
+	}
+	got, err := r.CardSprites(ctx)
+	if err != nil {
+		t.Fatalf("CardSprites: %v", err)
+	}
+	found := false
+	for _, sp := range got {
+		if sp.CardID == "boudica" && len(sp.Signature) == 32 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("saved boudica sprite not returned by CardSprites")
+	}
+
+	// Verify ratings_player can insert and read card_sprites in production.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SET LOCAL ROLE ratings_player`); err != nil {
+		t.Fatalf("SET LOCAL ROLE ratings_player: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO card_sprites (card_id, kind, signature) VALUES ('pyramids', 'wonder', $1)`, sig); err != nil {
+		t.Fatalf("ratings_player inserting card_sprites: %v", err)
+	}
+}

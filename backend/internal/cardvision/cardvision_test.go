@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/ttacards"
 )
 
 func TestParserRedactsSecretAndChecksConfig(t *testing.T) {
@@ -150,5 +153,37 @@ func TestParseScreenshotFallsBackOn503(t *testing.T) {
 	}
 	if len(got) != 1 || len(got[0].Leaders) != 1 || got[0].Leaders[0] != "homer" {
 		t.Fatalf("got = %+v, want [homer]", got)
+	}
+}
+
+func TestMatchSpritesAndCount(t *testing.T) {
+	sigA := make([]float32, 32)
+	sigB := make([]float32, 32)
+	for i := range sigA {
+		if i%2 == 0 {
+			sigA[i] = 0.25
+			sigB[i] = -0.25
+		} else {
+			sigA[i] = -0.25
+			sigB[i] = 0.25
+		}
+	}
+	sprites := []store.CardSprite{
+		{CardID: "boudica", Kind: ttacards.KindLeader, Signature: sigA},
+		{CardID: "pyramids", Kind: ttacards.KindWonder, Signature: sigB},
+	}
+	l, w := CountLearnedSprites(sprites)
+	if l != 1 || w != 1 {
+		t.Fatalf("CountLearnedSprites = (%d, %d), want (1, 1)", l, w)
+	}
+	icons := []DetectedIcon{
+		{Seat: 1, Kind: ttacards.KindLeader, Index: 0, Signature: sigA},
+		{Seat: 1, Kind: ttacards.KindWonder, Index: 0, Signature: sigB},
+	}
+	if !MatchSprites(icons, sprites) {
+		t.Fatalf("MatchSprites = false, want true")
+	}
+	if icons[0].CardID != "boudica" || icons[0].Source != "sprite" || icons[1].CardID != "pyramids" {
+		t.Fatalf("unexpected matched icons: %+v", icons)
 	}
 }

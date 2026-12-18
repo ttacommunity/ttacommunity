@@ -10,12 +10,13 @@ import (
 
 	"ttacommunity/backend/internal/cardvision"
 	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/ttacards"
 )
 
 // CardParser extracts leaders and wonders per seat from an end-screen screenshot.
 type CardParser interface {
 	Configured() bool
-	ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer) ([]store.SeatCardsInput, error)
+	ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer, sprites []store.CardSprite) (cardvision.ParseResult, error)
 }
 
 func (s *server) GetGameCards(ctx context.Context, req GetGameCardsRequestObject) (GetGameCardsResponseObject, error) {
@@ -158,8 +159,8 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if req.Body.ApiKey != nil {
 		apiKeyOverride = *req.Body.ApiKey
 	}
-	if s.cardParser == nil || (!s.cardParser.Configured() && apiKeyOverride == "") {
-		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured — enter your Gemini API key or set GEMINI_API_KEY on the server")}, nil
+	if s.cardParser == nil {
+		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured")}, nil
 	}
 	imageBytes, err := base64.StdEncoding.DecodeString(req.Body.Data)
 	if err != nil {
@@ -172,13 +173,24 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	if err != nil {
 		return nil, err
 	}
+	sprites, err := s.ratings.CardSprites(ctx)
+	if err != nil {
+		return nil, err
+	}
 	seatPlayers := make([]cardvision.SeatPlayer, len(gc.Seats))
 	for i, seat := range gc.Seats {
-		seatPlayers[i] = cardvision.SeatPlayer{Seat: seat.Seat, Player: seat.Player}
+		seatPlayers[i] = cardvision.SeatPlayer{
+			Seat:      seat.Seat,
+			Player:    seat.Player,
+			Placement: seat.Placement,
+			Culture:   seat.Culture,
+		}
 	}
-	parsed, err := s.cardParser.ParseScreenshot(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers)
+	parsed, err := s.cardParser.ParseScreenshotWithSprites(ctx, apiKeyOverride, string(req.Body.MimeType), imageBytes, seatPlayers, sprites)
 	var upErr *cardvision.UpstreamError
 	switch {
+	case errors.Is(err, cardvision.ErrNotConfigured):
+		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured — enter your Gemini API key in Account settings or set GEMINI_API_KEY on the server")}, nil
 	case errors.Is(err, cardvision.ErrBadImage):
 		return PostMyGameCardsParse400JSONResponse{badRequestBody(err.Error())}, nil
 	case errors.As(err, &upErr):
@@ -189,12 +201,72 @@ func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsPa
 	case err != nil:
 		return nil, err
 	}
-	out := make([]SeatCardsInput, len(parsed))
-	for i, sc := range parsed {
+	out := make([]SeatCardsInput, len(parsed.Seats))
+	for i, sc := range parsed.Seats {
 		out[i] = SeatCardsInput{Seat: sc.Seat, Leaders: sc.Leaders, Wonders: sc.Wonders}
 	}
+	icons := make([]DetectedIcon, len(parsed.DetectedIcons))
+	for i, ic := range parsed.DetectedIcons {
+		icons[i] = DetectedIcon{
+			Seat:       ic.Seat,
+			Kind:       DetectedIconKind(ic.Kind),
+			Index:      ic.Index,
+			CardId:     ic.CardID,
+			Confidence: float32(ic.Confidence),
+			Source:     DetectedIconSource(ic.Source),
+			Thumbnail:  ic.Thumbnail,
+			Signature:  ic.Signature,
+		}
+	}
 	return PostMyGameCardsParse200JSONResponse{
-		Body:    ParseGameCardsResponse{Seats: out},
+		Body: ParseGameCardsResponse{
+			Seats:          out,
+			DetectedIcons:  icons,
+			LearnedLeaders: parsed.LearnedLeaders,
+			LearnedWonders: parsed.LearnedWonders,
+			UsedAi:         parsed.UsedAI,
+		},
 		Headers: PostMyGameCardsParse200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PostMyCardSprites(ctx context.Context, req PostMyCardSpritesRequestObject) (PostMyCardSpritesResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if l.AdminRole != store.RoleAdmin {
+		return PostMyCardSprites403JSONResponse{forbidden("learning card sprites is limited to admins")}, nil
+	}
+	if req.Body == nil {
+		return PostMyCardSprites400JSONResponse{badRequestBody("missing request body")}, nil
+	}
+	items := make([]store.CardSpriteInput, len(req.Body.Sprites))
+	for i, sp := range req.Body.Sprites {
+		items[i] = store.CardSpriteInput{
+			CardID:    sp.CardId,
+			Kind:      ttacards.Kind(sp.Kind),
+			Signature: sp.Signature,
+		}
+	}
+	saved, err := s.signIns.SaveCardSprites(ctx, l.ID, items)
+	if errors.Is(err, store.ErrBadGameCards) {
+		return PostMyCardSprites400JSONResponse{badRequestBody(err.Error())}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sprites, err := s.ratings.CardSprites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	learnedL, learnedW := cardvision.CountLearnedSprites(sprites)
+	return PostMyCardSprites200JSONResponse{
+		Body: SaveCardSpritesResponse{
+			Saved:          saved,
+			LearnedLeaders: learnedL,
+			LearnedWonders: learnedW,
+		},
+		Headers: PostMyCardSprites200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }
