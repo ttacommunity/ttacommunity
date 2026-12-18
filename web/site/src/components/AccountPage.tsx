@@ -668,6 +668,9 @@ function GeminiKeySetting() {
             Clear
           </button>
         )}
+        <a href="/ratings/cards/sprites/" className="btn-antique">
+          🖼️ Manage Learned Sprites
+        </a>
       </div>
       {saved && <p className="muted">Saved in this browser.</p>}
     </section>
