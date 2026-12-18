@@ -36,6 +36,8 @@ export type Activity = components['schemas']['Activity'];
 export type GameCards = components['schemas']['GameCards'];
 export type GameSeatCards = components['schemas']['GameSeatCards'];
 export type SeatCardsInput = components['schemas']['SeatCardsInput'];
+export type SaveGameCardsRequest = components['schemas']['SaveGameCardsRequest'];
+export type ParseGameCardsResponse = components['schemas']['ParseGameCardsResponse'];
 export type CardStats = components['schemas']['CardStats'];
 export type CardStat = components['schemas']['CardStat'];
 export type CountryRatings = components['schemas']['CountryRatings'];
@@ -642,4 +644,26 @@ export async function saveGameCards(
     const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
     throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
   }
+}
+
+/** Parses an Online Game Results screenshot into per-seat leader and wonder IDs (admin only). */
+export async function parseGameCards(
+  base: string,
+  gameId: number,
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
+  data: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<ParseGameCardsResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/games/${gameId}/cards/parse`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mime_type: mimeType, data }),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as ParseGameCardsResponse;
 }

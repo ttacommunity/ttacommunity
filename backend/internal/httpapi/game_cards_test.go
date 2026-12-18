@@ -2,11 +2,16 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"ttacommunity/backend/internal/cardvision"
 	"ttacommunity/backend/internal/store"
 	"ttacommunity/backend/internal/ttacards"
 )
@@ -91,4 +96,44 @@ func TestPutMyGameCardsPermissions(t *testing.T) {
 	if recAdmin.Code != http.StatusNoContent {
 		t.Fatalf("admin PUT = %d %s, want 204", recAdmin.Code, recAdmin.Body.String())
 	}
+}
+
+type fakeCardParser struct {
+	configured bool
+}
+
+func (p fakeCardParser) Configured() bool { return p.configured }
+func (p fakeCardParser) ParseScreenshot(_ context.Context, _ string, _ []byte, _ []cardvision.SeatPlayer) ([]store.SeatCardsInput, error) {
+	return []store.SeatCardsInput{{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}}}, nil
+}
+
+func TestPostMyGameCardsParse(t *testing.T) {
+	f := &fakeRatings{}
+	si := newFakeSignIns()
+	annCookie := sessionFor(si, "ann-tok", store.Account{ID: 1, Member: &store.LinkedMember{PlayerID: 11, Player: "Ann"}})
+	adminCookie := sessionFor(si, "adm-tok", store.Account{ID: 3, AdminRole: store.RoleAdmin})
+	payload := `{"mime_type":"image/png","data":"` + base64.StdEncoding.EncodeToString([]byte("png")) + `"}`
+
+	doParse := func(parser CardParser, cookie *http.Cookie) *httptest.ResponseRecorder {
+		mux := NewMux(f, nil, si, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond), WithCardParser(parser))
+		req := httptest.NewRequest(http.MethodPost, "/v1/me/games/42/cards/parse", strings.NewReader(payload))
+		req.Header.Set("Origin", siteOrigin)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := doParse(fakeCardParser{configured: true}, annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin parse = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	if rec := doParse(fakeCardParser{configured: false}, adminCookie); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured parse = %d %s, want 503", rec.Code, rec.Body.String())
+	}
+	rec := doParse(fakeCardParser{configured: true}, adminCookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin parse = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	wantJSON(t, rec.Body.Bytes(), "seats.0.leaders.0", `"moses"`)
 }
