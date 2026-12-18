@@ -589,6 +589,48 @@ func (e CalibrationRowMode) Valid() bool {
 	}
 }
 
+// Defines values for CardStatAge.
+const (
+	CardStatAgeA   CardStatAge = "A"
+	CardStatAgeI   CardStatAge = "I"
+	CardStatAgeII  CardStatAge = "II"
+	CardStatAgeIII CardStatAge = "III"
+)
+
+// Valid indicates whether the value is a known member of the CardStatAge enum.
+func (e CardStatAge) Valid() bool {
+	switch e {
+	case CardStatAgeA:
+		return true
+	case CardStatAgeI:
+		return true
+	case CardStatAgeII:
+		return true
+	case CardStatAgeIII:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardStatKind.
+const (
+	CardStatKindLeader CardStatKind = "leader"
+	CardStatKindWonder CardStatKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the CardStatKind enum.
+func (e CardStatKind) Valid() bool {
+	switch e {
+	case CardStatKindLeader:
+		return true
+	case CardStatKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChallengeSet.
 const (
 	ChallengeSetExpansion ChallengeSet = "expansion"
@@ -1927,6 +1969,69 @@ func (e GetAdminPulseReportsParamsState) Valid() bool {
 	case GetAdminPulseReportsParamsStateOpen:
 		return true
 	case GetAdminPulseReportsParamsStateUpheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsRated.
+const (
+	GetCardStatsParamsRatedAll     GetCardStatsParamsRated = "all"
+	GetCardStatsParamsRatedRated   GetCardStatsParamsRated = "rated"
+	GetCardStatsParamsRatedUnrated GetCardStatsParamsRated = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsRated enum.
+func (e GetCardStatsParamsRated) Valid() bool {
+	switch e {
+	case GetCardStatsParamsRatedAll:
+		return true
+	case GetCardStatsParamsRatedRated:
+		return true
+	case GetCardStatsParamsRatedUnrated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsKind.
+const (
+	GetCardStatsParamsKindLeader GetCardStatsParamsKind = "leader"
+	GetCardStatsParamsKindWonder GetCardStatsParamsKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsKind enum.
+func (e GetCardStatsParamsKind) Valid() bool {
+	switch e {
+	case GetCardStatsParamsKindLeader:
+		return true
+	case GetCardStatsParamsKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsAge.
+const (
+	GetCardStatsParamsAgeA   GetCardStatsParamsAge = "A"
+	GetCardStatsParamsAgeI   GetCardStatsParamsAge = "I"
+	GetCardStatsParamsAgeII  GetCardStatsParamsAge = "II"
+	GetCardStatsParamsAgeIII GetCardStatsParamsAge = "III"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsAge enum.
+func (e GetCardStatsParamsAge) Valid() bool {
+	switch e {
+	case GetCardStatsParamsAgeA:
+		return true
+	case GetCardStatsParamsAgeI:
+		return true
+	case GetCardStatsParamsAgeII:
+		return true
+	case GetCardStatsParamsAgeIII:
 		return true
 	default:
 		return false
@@ -3775,6 +3880,29 @@ type CandidateSeat struct {
 	Start *int `json:"start"`
 }
 
+// CardStat defines model for CardStat.
+type CardStat struct {
+	Age         CardStatAge  `json:"age"`
+	Appearances int          `json:"appearances"`
+	AvgScore    float32      `json:"avg_score"`
+	Id          string       `json:"id"`
+	Kind        CardStatKind `json:"kind"`
+	Name        string       `json:"name"`
+	Wins        int          `json:"wins"`
+}
+
+// CardStatAge defines model for CardStat.Age.
+type CardStatAge string
+
+// CardStatKind defines model for CardStat.Kind.
+type CardStatKind string
+
+// CardStats defines model for CardStats.
+type CardStats struct {
+	Cards       []CardStat `json:"cards"`
+	LoggedGames int        `json:"logged_games"`
+}
+
 // CareerPeak defines model for CareerPeak.
 type CareerPeak struct {
 	Date openapi_types.Date `json:"date"`
@@ -4772,6 +4900,16 @@ type GameCandidate struct {
 	TournamentName string `json:"tournament_name"`
 }
 
+// GameCards defines model for GameCards.
+type GameCards struct {
+	Date        openapi_types.Date `json:"date"`
+	GameId      int64              `json:"game_id"`
+	Name        string             `json:"name"`
+	PlayerCount int                `json:"player_count"`
+	Rated       bool               `json:"rated"`
+	Seats       []GameSeatCards    `json:"seats"`
+}
+
 // GameChange defines model for GameChange.
 type GameChange struct {
 	Action GameChangeAction `json:"action"`
@@ -4883,6 +5021,16 @@ type GameSeat struct {
 	// Outcome How the seat ended, as CGE records it; null where CGE's seats are not known
 	Outcome *GameOutcome `json:"outcome"`
 	Score   float64      `json:"score"`
+}
+
+// GameSeatCards defines model for GameSeatCards.
+type GameSeatCards struct {
+	Culture   float32  `json:"culture"`
+	Leaders   []string `json:"leaders"`
+	Placement int      `json:"placement"`
+	Player    string   `json:"player"`
+	Seat      int      `json:"seat"`
+	Wonders   []string `json:"wonders"`
 }
 
 // GameSpan How many games and players a tournament, season or stage has, and when its first and last game were played
@@ -7012,6 +7160,11 @@ type RunProtection struct {
 	Protected bool `json:"protected"`
 }
 
+// SaveGameCardsRequest defines model for SaveGameCardsRequest.
+type SaveGameCardsRequest struct {
+	Seats []SeatCardsInput `json:"seats"`
+}
+
 // SeasonBracket defines model for SeasonBracket.
 type SeasonBracket struct {
 	// Rounds The season's stages, first to last
@@ -7128,6 +7281,13 @@ type SeatAnalysis struct {
 
 	// Tiers Every skill tier, highest first
 	Tiers []SeatTierBand `json:"tiers"`
+}
+
+// SeatCardsInput defines model for SeatCardsInput.
+type SeatCardsInput struct {
+	Leaders []string `json:"leaders"`
+	Seat    int      `json:"seat"`
+	Wonders []string `json:"wonders"`
 }
 
 // SeatOutcome How a player's game ended, as a result form takes it
@@ -8159,6 +8319,25 @@ type FinishMicrosoftSignInParams struct {
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
 }
 
+// GetCardStatsParams defines parameters for GetCardStats.
+type GetCardStatsParams struct {
+	Player  *string                  `form:"player,omitempty" json:"player,omitempty"`
+	Players *int                     `form:"players,omitempty" json:"players,omitempty"`
+	Seat    *int                     `form:"seat,omitempty" json:"seat,omitempty"`
+	Rated   *GetCardStatsParamsRated `form:"rated,omitempty" json:"rated,omitempty"`
+	Kind    *GetCardStatsParamsKind  `form:"kind,omitempty" json:"kind,omitempty"`
+	Age     *GetCardStatsParamsAge   `form:"age,omitempty" json:"age,omitempty"`
+}
+
+// GetCardStatsParamsRated defines parameters for GetCardStats.
+type GetCardStatsParamsRated string
+
+// GetCardStatsParamsKind defines parameters for GetCardStats.
+type GetCardStatsParamsKind string
+
+// GetCardStatsParamsAge defines parameters for GetCardStats.
+type GetCardStatsParamsAge string
+
 // GetChallengesParams defines parameters for GetChallenges.
 type GetChallengesParams struct {
 	// Verified Count only entries that link a Discord proof (the official records), or every entry
@@ -8695,6 +8874,9 @@ type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
 
 // PatchMyDetailsJSONRequestBody defines body for PatchMyDetails for application/json ContentType.
 type PatchMyDetailsJSONRequestBody = MyDetailsChange
+
+// PutMyGameCardsJSONRequestBody defines body for PutMyGameCards for application/json ContentType.
+type PutMyGameCardsJSONRequestBody = SaveGameCardsRequest
 
 // PostMyEmailLoginJSONRequestBody defines body for PostMyEmailLogin for application/json ContentType.
 type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
@@ -9244,6 +9426,9 @@ type ServerInterface interface {
 	// GetBlitzEdition A blitz edition's format and the entrants still in
 	// (GET /v1/blitz/{tournament}/{edition})
 	GetBlitzEdition(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// GetCardStats Leader and wonder appearances and normalized scores across logged games
+	// (GET /v1/cards/stats)
+	GetCardStats(w http.ResponseWriter, r *http.Request, params GetCardStatsParams)
 	// GetChallenges The challenges' highscores page
 	// (GET /v1/challenges)
 	GetChallenges(w http.ResponseWriter, r *http.Request, params GetChallengesParams)
@@ -9274,6 +9459,9 @@ type ServerInterface interface {
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(w http.ResponseWriter, r *http.Request)
+	// GetGameCards Leaders and wonders logged for a played game
+	// (GET /v1/games/{game_id}/cards)
+	GetGameCards(w http.ResponseWriter, r *http.Request, gameId int64)
 	// DeleteMe Delete the signed-in player's account
 	// (DELETE /v1/me)
 	DeleteMe(w http.ResponseWriter, r *http.Request)
@@ -9304,6 +9492,9 @@ type ServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(w http.ResponseWriter, r *http.Request)
+	// PutMyGameCards Save shared leader and wonder logs for a played game
+	// (PUT /v1/me/games/{game_id}/cards)
+	PutMyGameCards(w http.ResponseWriter, r *http.Request, gameId int64)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(w http.ResponseWriter, r *http.Request)
@@ -14464,6 +14655,104 @@ func (siw *ServerInterfaceWrapper) GetBlitzEdition(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetCardStats operation middleware
+func (siw *ServerInterfaceWrapper) GetCardStats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCardStatsParams
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "players" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "players", r.URL.Query(), &params.Players, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "players"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "players", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "seat" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "seat", r.URL.Query(), &params.Seat, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "seat"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "rated" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rated", r.URL.Query(), &params.Rated, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rated"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rated", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "age" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "age", r.URL.Query(), &params.Age, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "age"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "age", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCardStats(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetChallenges operation middleware
 func (siw *ServerInterfaceWrapper) GetChallenges(w http.ResponseWriter, r *http.Request) {
 
@@ -14702,6 +14991,32 @@ func (siw *ServerInterfaceWrapper) AnswerDiscordInteraction(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AnswerDiscordInteraction(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGameCards operation middleware
+func (siw *ServerInterfaceWrapper) GetGameCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "game_id" -------------
+	var gameId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "game_id", r.PathValue("game_id"), &gameId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGameCards(w, r, gameId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15010,6 +15325,32 @@ func (siw *ServerInterfaceWrapper) PatchMyDetails(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchMyDetails(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyGameCards operation middleware
+func (siw *ServerInterfaceWrapper) PutMyGameCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "game_id" -------------
+	var gameId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "game_id", r.PathValue("game_id"), &gameId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyGameCards(w, r, gameId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18139,6 +18480,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/seen", wrapper.PostMyNewsSeen)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/close-banner", wrapper.PostMyNewsCloseBanner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/dismiss", wrapper.PostMyNewsDismiss)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/games/{game_id}/cards", wrapper.GetGameCards)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/cards/stats", wrapper.GetCardStats)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/games/{game_id}/cards", wrapper.PutMyGameCards)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/stats", wrapper.GetMyStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
@@ -31158,6 +31502,51 @@ func (response GetBlitzEdition404JSONResponse) VisitGetBlitzEditionResponse(w ht
 	return err
 }
 
+type GetCardStatsRequestObject struct {
+	Params GetCardStatsParams
+}
+
+type GetCardStatsResponseObject interface {
+	VisitGetCardStatsResponse(w http.ResponseWriter) error
+}
+
+type GetCardStats200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCardStats200JSONResponse struct {
+	Body    CardStats
+	Headers GetCardStats200ResponseHeaders
+}
+
+func (response GetCardStats200JSONResponse) VisitGetCardStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCardStats400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCardStats400JSONResponse) VisitGetCardStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetChallengesRequestObject struct {
 	Params GetChallengesParams
 }
@@ -31553,6 +31942,66 @@ type AnswerDiscordInteraction404JSONResponse struct {
 }
 
 func (response AnswerDiscordInteraction404JSONResponse) VisitAnswerDiscordInteractionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGameCardsRequestObject struct {
+	GameId int64 `json:"game_id"`
+}
+
+type GetGameCardsResponseObject interface {
+	VisitGetGameCardsResponse(w http.ResponseWriter) error
+}
+
+type GetGameCards200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetGameCards200JSONResponse struct {
+	Body    GameCards
+	Headers GetGameCards200ResponseHeaders
+}
+
+func (response GetGameCards200JSONResponse) VisitGetGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGameCards400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetGameCards400JSONResponse) VisitGetGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGameCards404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetGameCards404JSONResponse) VisitGetGameCardsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32254,6 +32703,83 @@ func (response PatchMyDetails403JSONResponse) VisitPatchMyDetailsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCardsRequestObject struct {
+	GameId int64 `json:"game_id"`
+	Body   *PutMyGameCardsJSONRequestBody
+}
+
+type PutMyGameCardsResponseObject interface {
+	VisitPutMyGameCardsResponse(w http.ResponseWriter) error
+}
+
+type PutMyGameCards204Response struct {
+}
+
+func (response PutMyGameCards204Response) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutMyGameCards400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutMyGameCards400JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCards401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PutMyGameCards401JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCards403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutMyGameCards403JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCards404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutMyGameCards404JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -37440,6 +37966,9 @@ type StrictServerInterface interface {
 	// GetBlitzEdition A blitz edition's format and the entrants still in
 	// (GET /v1/blitz/{tournament}/{edition})
 	GetBlitzEdition(ctx context.Context, request GetBlitzEditionRequestObject) (GetBlitzEditionResponseObject, error)
+	// GetCardStats Leader and wonder appearances and normalized scores across logged games
+	// (GET /v1/cards/stats)
+	GetCardStats(ctx context.Context, request GetCardStatsRequestObject) (GetCardStatsResponseObject, error)
 	// GetChallenges The challenges' highscores page
 	// (GET /v1/challenges)
 	GetChallenges(ctx context.Context, request GetChallengesRequestObject) (GetChallengesResponseObject, error)
@@ -37470,6 +37999,9 @@ type StrictServerInterface interface {
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(ctx context.Context, request AnswerDiscordInteractionRequestObject) (AnswerDiscordInteractionResponseObject, error)
+	// GetGameCards Leaders and wonders logged for a played game
+	// (GET /v1/games/{game_id}/cards)
+	GetGameCards(ctx context.Context, request GetGameCardsRequestObject) (GetGameCardsResponseObject, error)
 	// DeleteMe Delete the signed-in player's account
 	// (DELETE /v1/me)
 	DeleteMe(ctx context.Context, request DeleteMeRequestObject) (DeleteMeResponseObject, error)
@@ -37500,6 +38032,9 @@ type StrictServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(ctx context.Context, request PatchMyDetailsRequestObject) (PatchMyDetailsResponseObject, error)
+	// PutMyGameCards Save shared leader and wonder logs for a played game
+	// (PUT /v1/me/games/{game_id}/cards)
+	PutMyGameCards(ctx context.Context, request PutMyGameCardsRequestObject) (PutMyGameCardsResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(ctx context.Context, request PostMyEmailLoginRequestObject) (PostMyEmailLoginResponseObject, error)
@@ -42679,6 +43214,32 @@ func (sh *strictHandler) GetBlitzEdition(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetCardStats operation middleware
+func (sh *strictHandler) GetCardStats(w http.ResponseWriter, r *http.Request, params GetCardStatsParams) {
+	var request GetCardStatsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCardStats(ctx, request.(GetCardStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCardStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCardStatsResponseObject); ok {
+		if err := validResponse.VisitGetCardStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetChallenges operation middleware
 func (sh *strictHandler) GetChallenges(w http.ResponseWriter, r *http.Request, params GetChallengesParams) {
 	var request GetChallengesRequestObject
@@ -42929,6 +43490,32 @@ func (sh *strictHandler) AnswerDiscordInteraction(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AnswerDiscordInteractionResponseObject); ok {
 		if err := validResponse.VisitAnswerDiscordInteractionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGameCards operation middleware
+func (sh *strictHandler) GetGameCards(w http.ResponseWriter, r *http.Request, gameId int64) {
+	var request GetGameCardsRequestObject
+
+	request.GameId = gameId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetGameCards(ctx, request.(GetGameCardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGameCards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGameCardsResponseObject); ok {
+		if err := validResponse.VisitGetGameCardsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -43226,6 +43813,39 @@ func (sh *strictHandler) PatchMyDetails(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchMyDetailsResponseObject); ok {
 		if err := validResponse.VisitPatchMyDetailsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyGameCards operation middleware
+func (sh *strictHandler) PutMyGameCards(w http.ResponseWriter, r *http.Request, gameId int64) {
+	var request PutMyGameCardsRequestObject
+
+	request.GameId = gameId
+
+	var body PutMyGameCardsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyGameCards(ctx, request.(PutMyGameCardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyGameCards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyGameCardsResponseObject); ok {
+		if err := validResponse.VisitPutMyGameCardsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

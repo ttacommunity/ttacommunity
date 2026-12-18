@@ -2364,6 +2364,118 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/games/{game_id}/cards:
+    get:
+      operationId: getGameCards
+      tags: [players]
+      summary: Leaders and wonders logged for a played game
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: The game's seats and their logged leaders and wonders
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameCards"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/cards/stats:
+    get:
+      operationId: getCardStats
+      tags: [players]
+      summary: Leader and wonder appearances and normalized scores across logged games
+      parameters:
+        - name: player
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: players
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2
+            maximum: 4
+        - name: seat
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+        - name: rated
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, rated, unrated]
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [leader, wonder]
+        - name: age
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [A, I, II, III]
+      responses:
+        "200":
+          description: Aggregated leader and wonder statistics
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /v1/me/games/{game_id}/cards:
+    put:
+      operationId: putMyGameCards
+      tags: [players]
+      summary: Save shared leader and wonder logs for a played game
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGameCardsRequest"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/stats:
     get:
       operationId: getMyStats
@@ -16675,3 +16787,101 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PulsePairStandingRow"
+    GameSeatCards:
+      type: object
+      additionalProperties: false
+      required: [seat, player, placement, culture, leaders, wonders]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        placement:
+          type: integer
+        culture:
+          type: number
+        leaders:
+          type: array
+          items:
+            type: string
+        wonders:
+          type: array
+          items:
+            type: string
+    GameCards:
+      type: object
+      additionalProperties: false
+      required: [game_id, name, date, player_count, rated, seats]
+      properties:
+        game_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        date:
+          type: string
+          format: date
+        player_count:
+          type: integer
+        rated:
+          type: boolean
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/GameSeatCards"
+    SeatCardsInput:
+      type: object
+      additionalProperties: false
+      required: [seat, leaders, wonders]
+      properties:
+        seat:
+          type: integer
+        leaders:
+          type: array
+          items:
+            type: string
+        wonders:
+          type: array
+          items:
+            type: string
+    SaveGameCardsRequest:
+      type: object
+      additionalProperties: false
+      required: [seats]
+      properties:
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatCardsInput"
+    CardStat:
+      type: object
+      additionalProperties: false
+      required: [id, name, age, kind, appearances, wins, avg_score]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        age:
+          type: string
+          enum: [A, I, II, III]
+        kind:
+          type: string
+          enum: [leader, wonder]
+        appearances:
+          type: integer
+        wins:
+          type: integer
+        avg_score:
+          type: number
+    CardStats:
+      type: object
+      additionalProperties: false
+      required: [logged_games, cards]
+      properties:
+        logged_games:
+          type: integer
+        cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStat"
