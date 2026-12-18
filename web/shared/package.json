@@ -56,7 +56,8 @@
     "./GameCodeField": "./src/GameCodeField.tsx",
     "./BlitzStandingsTable": "./src/BlitzStandingsTable.tsx",
     "./markdown": "./src/markdown.ts",
-    "./Markdown": "./src/Markdown.tsx"
+    "./Markdown": "./src/Markdown.tsx",
+    "./tta-cards": "./src/tta-cards.ts"
   },
   "dependencies": {
     "mdast-util-from-markdown": "^2.0.3"

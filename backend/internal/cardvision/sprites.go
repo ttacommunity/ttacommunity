@@ -94,9 +94,63 @@ func CountLearnedSprites(extra []store.CardSprite) (leaders, wonders int) {
 	return len(seenL), len(seenW)
 }
 
+// BakedSpriteView is one built-in reference template with a rendered PNG thumbnail for the admin viewer.
+type BakedSpriteView struct {
+	CardID    string
+	Kind      ttacards.Kind
+	Thumbnail string
+}
+
+// BakedSprites returns all embedded reference templates with rendered data-URI PNG thumbnails.
+var BakedSprites = sync.OnceValue(func() []BakedSpriteView {
+	raw := loadBakedSprites()
+	out := make([]BakedSpriteView, len(raw))
+	for i, sp := range raw {
+		out[i] = BakedSpriteView{
+			CardID:    sp.CardID,
+			Kind:      ttacards.Kind(sp.Kind),
+			Thumbnail: renderPatchThumbnail(sp.RGB, sp.W, sp.H),
+		}
+	}
+	return out
+})
+
+func extraToBaked(extra []store.CardSprite) []bakedSprite {
+	if len(extra) == 0 {
+		return nil
+	}
+	out := make([]bakedSprite, 0, len(extra))
+	for _, s := range extra {
+		c, ok := ttacards.Lookup(s.CardID)
+		if !ok {
+			continue
+		}
+		if s.Kind == ttacards.KindLeader && len(s.Signature) == leaderGridSize*leaderGridSize*3 {
+			out = append(out, bakedSprite{
+				CardID: c.ID,
+				Kind:   string(ttacards.KindLeader),
+				Age:    string(c.Age),
+				W:      leaderGridSize,
+				H:      leaderGridSize,
+				RGB:    s.Signature,
+			})
+		} else if s.Kind == ttacards.KindWonder && len(s.Signature) == wonderGridW*wonderGridH*3 {
+			out = append(out, bakedSprite{
+				CardID: c.ID,
+				Kind:   string(ttacards.KindWonder),
+				Age:    string(c.Age),
+				W:      wonderGridW,
+				H:      wonderGridH,
+				RGB:    s.Signature,
+			})
+		}
+	}
+	return out
+}
+
 // MatchBakedScreenshot extracts all leader and wonder icons from an Online Game Results screenshot
-// and matches them locally against the embedded 80-card sprite library with zero AI calls.
-func MatchBakedScreenshot(imageBytes []byte, seats []SeatPlayer) (ParseResult, bool) {
+// and matches them locally against the embedded 80-card sprite library plus any admin-learned DB sprites.
+func MatchBakedScreenshot(imageBytes []byte, seats []SeatPlayer, extra []store.CardSprite) (ParseResult, bool) {
 	if len(seats) < 2 || len(seats) > 4 {
 		return ParseResult{}, false
 	}
@@ -124,6 +178,9 @@ func MatchBakedScreenshot(imageBytes []byte, seats []SeatPlayer) (ParseResult, b
 	})
 
 	baked := loadBakedSprites()
+	if added := extraToBaked(extra); len(added) > 0 {
+		baked = append(slices.Clone(baked), added...)
+	}
 	ageOrder := []string{"A", "I", "II", "III"}
 	var icons []DetectedIcon
 	for i, pill := range pills {
@@ -150,6 +207,7 @@ func MatchBakedScreenshot(imageBytes []byte, seats []SeatPlayer) (ParseResult, b
 				Confidence: sim,
 				Source:     src,
 				Thumbnail:  encodeThumbnail(img, lr),
+				Signature:  rgb,
 			})
 		}
 		for idx, wr := range wonders {
@@ -169,10 +227,11 @@ func MatchBakedScreenshot(imageBytes []byte, seats []SeatPlayer) (ParseResult, b
 				Confidence: sim,
 				Source:     src,
 				Thumbnail:  encodeThumbnail(img, wr),
+				Signature:  rgb,
 			})
 		}
 	}
-	learnedL, learnedW := CountLearnedSprites(nil)
+	learnedL, learnedW := CountLearnedSprites(extra)
 	return ParseResult{
 		Seats:          seatsFromIcons(icons, seats),
 		DetectedIcons:  icons,
@@ -665,6 +724,42 @@ func encodeThumbnail(img image.Image, r rect) string {
 			sx := r.x0 + tx*w/thumbSize
 			cr, cg, cb := rgbAt(img, b.Min.X+sx, b.Min.Y+sy)
 			dst.SetRGBA(tx, ty, color.RGBA{cr, cg, cb, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, dst); err != nil {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+func renderPatchThumbnail(rgb []float32, w, h int) string {
+	if w <= 0 || h <= 0 || len(rgb) < w*h*3 {
+		return ""
+	}
+	scale := 2
+	dst := image.NewRGBA(image.Rect(0, 0, w*scale, h*scale))
+	clamp := func(v float32) uint8 {
+		if v <= 0 {
+			return 0
+		}
+		if v >= 1 {
+			return 255
+		}
+		return uint8(math.Round(float64(v) * 255))
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			idx := (y*w + x) * 3
+			var c color.RGBA
+			if rgb[idx] >= 0 {
+				c = color.RGBA{clamp(rgb[idx]), clamp(rgb[idx+1]), clamp(rgb[idx+2]), 255}
+			}
+			for dy := 0; dy < scale; dy++ {
+				for dx := 0; dx < scale; dx++ {
+					dst.SetRGBA(x*scale+dx, y*scale+dy, c)
+				}
+			}
 		}
 	}
 	var buf bytes.Buffer

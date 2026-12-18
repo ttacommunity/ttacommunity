@@ -466,3 +466,10 @@ export const resetPulseTeamName = (body: Schemas['AdminPulseTeamResetRequest']) 
   to('/api/pulse/teams/reset-name', 'POST', body);
 export const pulseBlocks = get('/api/pulse/blocks');
 export const clearPulseBlock = (memberId: number) => to(`/api/pulse/blocks/${memberId}`, 'DELETE');
+
+/** Card sprites: built-in and admin-learned leader/wonder icon templates. */
+export const cardSprites = get('/api/card-sprites');
+export const updateCardSprite = (spriteId: number, cardId: string) =>
+  to(`/api/card-sprites/${spriteId}`, 'PATCH', { card_id: cardId });
+export const deleteCardSprite = (spriteId: number) =>
+  to(`/api/card-sprites/${spriteId}`, 'DELETE');

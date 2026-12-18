@@ -4,13 +4,23 @@ import Sheet from '@ttac/shared/Sheet';
 import {
   gameCards,
   parseGameCards,
+  saveCardSprites,
   saveGameCards,
+  type CardSpriteInput,
+  type DetectedIcon,
   type GameCards,
 } from '@ttac/shared/ratings';
 import { fetchMe } from '../lib/account';
 import { draftFromSeats, payloadFromDrafts, toggleWonder, type SeatDraft } from '../lib/card-stats';
-import { AGES, cardsFor } from '../lib/tta-cards';
+import { AGES, cardById, cardsFor, TTA_CARDS } from '../lib/tta-cards';
 import './GameCardsSheet.css';
+
+interface IconDraft {
+  key: string;
+  icon: DetectedIcon;
+  cardId: string;
+  learn: boolean;
+}
 
 interface Props {
   apiUrl: string;
@@ -24,6 +34,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
+  const [iconDrafts, setIconDrafts] = useState<IconDraft[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
@@ -64,6 +75,58 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
     setDrafts((prev) =>
       prev.map((d) => (d.seat === seat ? { ...d, leadersByAge: { ...d.leadersByAge, [age]: id } } : d)),
     );
+    const ageIdx = AGES.indexOf(age);
+    setIconDrafts((prev) => {
+      const seatLeaders = prev.filter((x) => x.icon.seat === seat && x.icon.kind === 'leader');
+      if (seatLeaders.length !== 4) return prev;
+      return prev.map((x) =>
+        x.icon.seat === seat && x.icon.kind === 'leader' && x.icon.index === ageIdx
+          ? { ...x, cardId: id, learn: id !== '' }
+          : x,
+      );
+    });
+  };
+
+  const setIconCard = (key: string, nextCardId: string) => {
+    setStatusMsg(null);
+    const target = iconDrafts.find((x) => x.key === key);
+    if (!target) return;
+    const prevCardId = target.cardId;
+    setIconDrafts((prev) =>
+      prev.map((x) => (x.key === key ? { ...x, cardId: nextCardId, learn: nextCardId !== '' } : x)),
+    );
+    if (target.icon.kind === 'leader') {
+      const prevCard = prevCardId ? cardById(prevCardId) : undefined;
+      const nextCard = nextCardId ? cardById(nextCardId) : undefined;
+      setDrafts((prev) =>
+        prev.map((d) => {
+          if (d.seat !== target.icon.seat) return d;
+          const leadersByAge = { ...d.leadersByAge };
+          if (prevCard && leadersByAge[prevCard.age] === prevCard.id) {
+            leadersByAge[prevCard.age] = '';
+          }
+          if (nextCard && nextCard.kind === 'leader') {
+            leadersByAge[nextCard.age] = nextCard.id;
+          }
+          return { ...d, leadersByAge };
+        }),
+      );
+    } else {
+      setDrafts((prev) =>
+        prev.map((d) => {
+          if (d.seat !== target.icon.seat) return d;
+          let wonders = prevCardId ? d.wonders.filter((w) => w !== prevCardId) : [...d.wonders];
+          if (nextCardId && !wonders.includes(nextCardId)) {
+            wonders = [...wonders, nextCardId];
+          }
+          return { ...d, wonders };
+        }),
+      );
+    }
+  };
+
+  const toggleIconLearn = (key: string) => {
+    setIconDrafts((prev) => prev.map((x) => (x.key === key ? { ...x, learn: !x.learn } : x)));
   };
 
   const onToggleWonder = (seat: number, id: string) => {
@@ -93,7 +156,14 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
         return hit ? { ...s, leaders: hit.leaders, wonders: hit.wonders } : s;
       });
       setDrafts(draftFromSeats(merged));
-      setStatusMsg('Auto-filled from screenshot — review and click Save cards.');
+      const detected = (res.detected_icons ?? []).map((icon) => ({
+        key: `${icon.seat}-${icon.kind}-${icon.index}`,
+        icon,
+        cardId: icon.card_id,
+        learn: icon.signature.length > 0 && icon.card_id !== '' && icon.confidence < 0.85,
+      }));
+      setIconDrafts(detected);
+      setStatusMsg('Auto-filled from screenshot — review the detected sprites below, fix any mismatch, and click Save cards to learn.');
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not parse screenshot');
     } finally {
@@ -124,7 +194,25 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
     try {
       const payload = payloadFromDrafts(drafts);
       await saveGameCards(apiUrl, gameId, payload);
-      setStatusMsg('Saved to shared game log.');
+      const toLearn: CardSpriteInput[] = iconDrafts
+        .filter((d) => d.learn && d.cardId !== '' && d.icon.signature.length > 0)
+        .slice(0, 40)
+        .map((d) => ({
+          card_id: d.cardId,
+          kind: d.icon.kind,
+          signature: d.icon.signature,
+          thumbnail: d.icon.thumbnail,
+        }));
+      let learnedCount = 0;
+      if (toLearn.length > 0) {
+        const learned = await saveCardSprites(apiUrl, toLearn);
+        learnedCount = learned.saved;
+      }
+      setStatusMsg(
+        learnedCount > 0
+          ? `Saved to shared game log (+${learnedCount} sprite${learnedCount === 1 ? '' : 's'} learned).`
+          : 'Saved to shared game log.',
+      );
       onSaved?.(payload.some((s) => s.leaders.length > 0 || s.wonders.length > 0));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not save game cards');
@@ -198,6 +286,65 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose, onSave
                       #{s.placement} · {Math.round(s.culture)} culture
                     </span>
                   </header>
+                  {(() => {
+                    const seatIcons = iconDrafts.filter((x) => x.icon.seat === s.seat);
+                    if (seatIcons.length === 0) return null;
+                    return (
+                      <div className="gcs-detected">
+                        <span className="gcs-wonder-age-label">
+                          Detected from screenshot (correct any mismatch to teach the parser on Save)
+                        </span>
+                        <div className="gcs-detected-grid">
+                          {seatIcons.map((item) => {
+                            const options = TTA_CARDS.filter((c) => c.kind === item.icon.kind).sort((a, b) =>
+                              a.name.localeCompare(b.name),
+                            );
+                            const pct = Math.round(item.icon.confidence * 100);
+                            return (
+                              <div key={item.key} className={`gcs-icon-card ${item.icon.source}`}>
+                                <div className="gcs-icon-top">
+                                  {item.icon.thumbnail && (
+                                    <img
+                                      className="gcs-icon-thumb"
+                                      src={item.icon.thumbnail}
+                                      alt={`${item.icon.kind} icon`}
+                                    />
+                                  )}
+                                  <div className="gcs-icon-meta">
+                                    <span className="gcs-icon-badge">
+                                      {item.icon.kind === 'leader' ? 'Leader' : 'Wonder'} · {pct}%
+                                    </span>
+                                    <label className="gcs-learn-check">
+                                      <input
+                                        type="checkbox"
+                                        checked={item.learn}
+                                        disabled={item.cardId === '' || item.icon.signature.length === 0}
+                                        onChange={() => toggleIconLearn(item.key)}
+                                      />
+                                      Learn
+                                    </label>
+                                  </div>
+                                </div>
+                                <select
+                                  className="input-antique gcs-icon-select"
+                                  value={item.cardId}
+                                  aria-label={`Mapped ${item.icon.kind} for ${s.player}`}
+                                  onChange={(e) => setIconCard(item.key, e.target.value)}
+                                >
+                                  <option value="">— Ignore / unknown —</option>
+                                  {options.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      [{c.age}] {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="gcs-leaders">
                     {AGES.map((age) => (
                       <label key={age} className="gcs-field">
