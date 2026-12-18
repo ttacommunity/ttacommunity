@@ -1270,6 +1270,27 @@ func (e NotificationFormat) Valid() bool {
 	}
 }
 
+// Defines values for ParseGameCardsRequestMimeType.
+const (
+	Imagejpeg ParseGameCardsRequestMimeType = "image/jpeg"
+	Imagepng  ParseGameCardsRequestMimeType = "image/png"
+	Imagewebp ParseGameCardsRequestMimeType = "image/webp"
+)
+
+// Valid indicates whether the value is a known member of the ParseGameCardsRequestMimeType enum.
+func (e ParseGameCardsRequestMimeType) Valid() bool {
+	switch e {
+	case Imagejpeg:
+		return true
+	case Imagepng:
+		return true
+	case Imagewebp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PercentileStatus.
 const (
 	PercentileStatusActive   PercentileStatus = "active"
@@ -6335,6 +6356,20 @@ type NotificationTest struct {
 	Message string `json:"message"`
 }
 
+// ParseGameCardsRequest defines model for ParseGameCardsRequest.
+type ParseGameCardsRequest struct {
+	Data     string                        `json:"data"`
+	MimeType ParseGameCardsRequestMimeType `json:"mime_type"`
+}
+
+// ParseGameCardsRequestMimeType defines model for ParseGameCardsRequest.MimeType.
+type ParseGameCardsRequestMimeType string
+
+// ParseGameCardsResponse defines model for ParseGameCardsResponse.
+type ParseGameCardsResponse struct {
+	Seats []SeatCardsInput `json:"seats"`
+}
+
 // Peak The player's best title over their career, if any
 type Peak struct {
 	Code TitleCode `json:"code"`
@@ -8897,6 +8932,9 @@ type PatchMyDetailsJSONRequestBody = MyDetailsChange
 // PutMyGameCardsJSONRequestBody defines body for PutMyGameCards for application/json ContentType.
 type PutMyGameCardsJSONRequestBody = SaveGameCardsRequest
 
+// PostMyGameCardsParseJSONRequestBody defines body for PostMyGameCardsParse for application/json ContentType.
+type PostMyGameCardsParseJSONRequestBody = ParseGameCardsRequest
+
 // PostMyEmailLoginJSONRequestBody defines body for PostMyEmailLogin for application/json ContentType.
 type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
 
@@ -9514,6 +9552,9 @@ type ServerInterface interface {
 	// PutMyGameCards Save shared leader and wonder logs for a played game
 	// (PUT /v1/me/games/{game_id}/cards)
 	PutMyGameCards(w http.ResponseWriter, r *http.Request, gameId int64)
+	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+	// (POST /v1/me/games/{game_id}/cards/parse)
+	PostMyGameCardsParse(w http.ResponseWriter, r *http.Request, gameId int64)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(w http.ResponseWriter, r *http.Request)
@@ -15379,6 +15420,32 @@ func (siw *ServerInterfaceWrapper) PutMyGameCards(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PostMyGameCardsParse operation middleware
+func (siw *ServerInterfaceWrapper) PostMyGameCardsParse(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "game_id" -------------
+	var gameId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "game_id", r.PathValue("game_id"), &gameId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyGameCardsParse(w, r, gameId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyEmailLogin operation middleware
 func (siw *ServerInterfaceWrapper) PostMyEmailLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -18483,6 +18550,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/games/{game_id}/cards", wrapper.GetGameCards)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/cards/stats", wrapper.GetCardStats)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/games/{game_id}/cards", wrapper.PutMyGameCards)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/games/{game_id}/cards/parse", wrapper.PostMyGameCardsParse)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/stats", wrapper.GetMyStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
@@ -32784,6 +32852,112 @@ func (response PutMyGameCards404JSONResponse) VisitPutMyGameCardsResponse(w http
 	return err
 }
 
+type PostMyGameCardsParseRequestObject struct {
+	GameId int64 `json:"game_id"`
+	Body   *PostMyGameCardsParseJSONRequestBody
+}
+
+type PostMyGameCardsParseResponseObject interface {
+	VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error
+}
+
+type PostMyGameCardsParse200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyGameCardsParse200JSONResponse struct {
+	Body    ParseGameCardsResponse
+	Headers PostMyGameCardsParse200ResponseHeaders
+}
+
+func (response PostMyGameCardsParse200JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyGameCardsParse400JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyGameCardsParse401JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyGameCardsParse403JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyGameCardsParse404JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response PostMyGameCardsParse503JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyEmailLoginRequestObject struct {
 	Body *PostMyEmailLoginJSONRequestBody
 }
@@ -38019,6 +38193,9 @@ type StrictServerInterface interface {
 	// PutMyGameCards Save shared leader and wonder logs for a played game
 	// (PUT /v1/me/games/{game_id}/cards)
 	PutMyGameCards(ctx context.Context, request PutMyGameCardsRequestObject) (PutMyGameCardsResponseObject, error)
+	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+	// (POST /v1/me/games/{game_id}/cards/parse)
+	PostMyGameCardsParse(ctx context.Context, request PostMyGameCardsParseRequestObject) (PostMyGameCardsParseResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(ctx context.Context, request PostMyEmailLoginRequestObject) (PostMyEmailLoginResponseObject, error)
@@ -43830,6 +44007,39 @@ func (sh *strictHandler) PutMyGameCards(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMyGameCardsResponseObject); ok {
 		if err := validResponse.VisitPutMyGameCardsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyGameCardsParse operation middleware
+func (sh *strictHandler) PostMyGameCardsParse(w http.ResponseWriter, r *http.Request, gameId int64) {
+	var request PostMyGameCardsParseRequestObject
+
+	request.GameId = gameId
+
+	var body PostMyGameCardsParseJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyGameCardsParse(ctx, request.(PostMyGameCardsParseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyGameCardsParse")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyGameCardsParseResponseObject); ok {
+		if err := validResponse.VisitPostMyGameCardsParseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

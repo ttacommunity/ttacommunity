@@ -25,6 +25,7 @@ import (
 
 	"ttacommunity/backend/internal/access"
 	"ttacommunity/backend/internal/adminroles"
+	"ttacommunity/backend/internal/cardvision"
 	"ttacommunity/backend/internal/cge"
 	"ttacommunity/backend/internal/discord"
 	"ttacommunity/backend/internal/discordbot"
@@ -218,7 +219,8 @@ func main() {
 	log.Info("api listening", "addr", ln.Addr().String())
 	serveMetrics(ctx, os.Getenv("METRICS_ADDR"), reg, log)
 	go httpapi.FinishDeletes(ctx, admins, log)
-	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now), log); err != nil {
+	parser := cardvision.New(os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_MODEL"))
+	if err := httpapi.Serve(ctx, ln, httpapi.NewMux(ratings, admins, signIns, discord, hub, twitchHub, visits, images, log, reg, time.Now, httpapi.WithCardParser(parser)), log); err != nil {
 		log.Error("api stopped", "err", err)
 		os.Exit(1)
 	}

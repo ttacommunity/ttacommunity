@@ -2476,6 +2476,45 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/me/games/{game_id}/cards/parse:
+    post:
+      operationId: postMyGameCardsParse
+      tags: [players]
+      summary: Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParseGameCardsRequest"
+      responses:
+        "200":
+          description: Extracted leaders and wonders per seat
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseGameCardsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/me/stats:
     get:
       operationId: getMyStats
@@ -16793,6 +16832,25 @@ components:
           items:
             type: string
     SaveGameCardsRequest:
+      type: object
+      additionalProperties: false
+      required: [seats]
+      properties:
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatCardsInput"
+    ParseGameCardsRequest:
+      type: object
+      additionalProperties: false
+      required: [mime_type, data]
+      properties:
+        mime_type:
+          type: string
+          enum: [image/png, image/jpeg, image/webp]
+        data:
+          type: string
+    ParseGameCardsResponse:
       type: object
       additionalProperties: false
       required: [seats]
