@@ -485,12 +485,37 @@ func extractPillIcons(img image.Image, pill rect) (leaders []rect, wonders []rec
 	maxGap := max(2, int(math.Round(0.035*ph)))
 	minBlobW := max(4, int(math.Round(0.10*ph)))
 	minColH := max(3, sh/6)
-	emit := func(bx1 int) {
-		if bx1-bx0 < minBlobW {
+	maxSingleW := max(minBlobW*2+2, int(math.Round(0.70*ph)))
+	var emit func(x0, x1 int)
+	emit = func(x0, x1 int) {
+		for x0 < x1 && colCount[x0] < minColH {
+			x0++
+		}
+		for x1 > x0 && colCount[x1-1] < minColH {
+			x1--
+		}
+		bw := x1 - x0
+		if bw < minBlobW {
 			return
 		}
+		// When packed wonders (4-5 on one strip) sit closer than maxGap, split wide blobs at their deepest background valley.
+		if bw > maxSingleW || (bw > int(math.Round(1.45*float64(sh))) && bw >= minBlobW*2+2) {
+			lo, hi := x0+minBlobW, x1-minBlobW
+			bestX, bestC := -1, sh+1
+			for x := lo; x <= hi; x++ {
+				if colCount[x] < bestC {
+					bestC, bestX = colCount[x], x
+				}
+			}
+			// Split if the valley is empty/near-empty (or clearly below minColH for an oversized blob).
+			if bestX >= 0 && (bestC <= 1 || (bw > maxSingleW && bestC < minColH)) {
+				emit(x0, bestX)
+				emit(bestX+1, x1)
+				return
+			}
+		}
 		miny, maxy := sh, 0
-		for cx := bx0; cx < bx1; cx++ {
+		for cx := x0; cx < x1; cx++ {
 			if colMinY[cx] < miny {
 				miny = colMinY[cx]
 			}
@@ -499,7 +524,7 @@ func extractPillIcons(img image.Image, pill rect) (leaders []rect, wonders []rec
 			}
 		}
 		if maxy >= miny {
-			wonders = append(wonders, rect{strip.x0 + bx0, strip.y0 + miny, strip.x0 + bx1, strip.y0 + maxy + 1})
+			wonders = append(wonders, rect{strip.x0 + x0, strip.y0 + miny, strip.x0 + x1, strip.y0 + maxy + 1})
 		}
 	}
 	for x := 0; x < sw; x++ {
@@ -511,13 +536,13 @@ func extractPillIcons(img image.Image, pill rect) (leaders []rect, wonders []rec
 		} else if inBlob {
 			gap++
 			if gap > maxGap {
-				emit(x - gap)
+				emit(bx0, x-gap)
 				inBlob, gap = false, 0
 			}
 		}
 	}
 	if inBlob {
-		emit(sw - gap)
+		emit(bx0, sw-gap)
 	}
 	return leaders, wonders, strip
 }
