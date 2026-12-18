@@ -229,13 +229,22 @@ func requestID(ctx context.Context) string {
 
 // requestDeadline cancels a request's work, its queries included. It is under
 // the server's WriteTimeout, so a handler sees the cancel while it can still answer.
-const requestDeadline = 25 * time.Second
+// cardsParseDeadline gives the admin screenshot parser room for an upstream vision call + fallback.
+const (
+	requestDeadline    = 25 * time.Second
+	cardsParseDeadline = 55 * time.Second
+)
 
 // withDeadline gives each request's context a deadline d away, or keeps an
 // earlier one.
 func withDeadline(next http.Handler, d time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), d)
+		limit := d
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/cards/parse") {
+			limit = cardsParseDeadline
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(limit + 5*time.Second))
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
 		defer cancel()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

@@ -19,10 +19,17 @@ import (
 
 const (
 	// MaxImageBytes caps uploaded screenshots at 5 MB.
-	MaxImageBytes = 5 << 20
-	defaultModel  = "gemini-3.8-flash"
-	defaultBase   = "https://generativelanguage.googleapis.com"
+	MaxImageBytes  = 5 << 20
+	defaultModel   = "gemini-3.5-flash-lite"
+	defaultBase    = "https://generativelanguage.googleapis.com"
+	attemptTimeout = 20 * time.Second
 )
+
+var fallbackModels = []string{
+	"gemini-3.5-flash-lite",
+	"gemini-3.6-flash",
+	"gemini-3.8-flash",
+}
 
 var (
 	// ErrNotConfigured is returned when no Gemini API key is set.
@@ -104,13 +111,59 @@ func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType s
 		return nil, fmt.Errorf("%w: image must be 1 byte to 5 MB", ErrBadImage)
 	}
 
-	reqBody := buildRequest(mimeType, imageBytes, seats)
+	models := p.modelChain()
+	var lastErr error
+	for i, model := range models {
+		got, err := p.callModel(ctx, key, model, mimeType, imageBytes, seats)
+		if err == nil {
+			return got, nil
+		}
+		lastErr = err
+		if i == len(models)-1 || !shouldFallback(err) {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+func (p *Parser) modelChain() []string {
+	out := []string{p.model}
+	for _, m := range fallbackModels {
+		if m != p.model {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func shouldFallback(err error) bool {
+	var up *UpstreamError
+	if !errors.As(err, &up) {
+		return false
+	}
+	return up.Status == http.StatusServiceUnavailable ||
+		up.Status == http.StatusTooManyRequests ||
+		up.Status == http.StatusGatewayTimeout ||
+		up.Status == http.StatusNotFound
+}
+
+func thinkingLevelFor(model string) string {
+	if strings.Contains(model, "3.8-flash") {
+		return "low"
+	}
+	return "minimal"
+}
+
+func (p *Parser) callModel(ctx context.Context, key, model, mimeType string, imageBytes []byte, seats []SeatPlayer) ([]store.SeatCardsInput, error) {
+	reqBody := buildRequest(model, mimeType, imageBytes, seats)
 	raw, err := json.Marshal(reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling gemini request: %w", err)
 	}
-	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent", strings.TrimRight(p.baseURL, "/"), p.model)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
+	attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent", strings.TrimRight(p.baseURL, "/"), model)
+	req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, url, bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("building gemini request: %w", err)
 	}
@@ -119,8 +172,8 @@ func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType s
 
 	resp, err := p.client.Do(req)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, &UpstreamError{Status: http.StatusGatewayTimeout, Message: "request timed out waiting for Gemini; try again or crop the screenshot closer to the results panel"}
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(attemptCtx.Err(), context.DeadlineExceeded) {
+			return nil, &UpstreamError{Status: http.StatusGatewayTimeout, Message: "request timed out waiting for Gemini (" + model + "); try again or crop the screenshot closer to the results panel"}
 		}
 		return nil, &UpstreamError{Status: http.StatusBadGateway, Message: "could not reach Gemini API"}
 	}
@@ -200,7 +253,7 @@ func stripCodeFence(s string) string {
 	return strings.TrimSpace(s)
 }
 
-func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[string]any {
+func buildRequest(model, mimeType string, imageBytes []byte, seats []SeatPlayer) map[string]any {
 	var leaderNames, wonderNames []string
 	for _, c := range ttacards.All() {
 		if c.Kind == ttacards.KindLeader {
@@ -237,7 +290,7 @@ func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[st
 		},
 		"generationConfig": map[string]any{
 			"thinkingConfig": map[string]any{
-				"thinkingLevel": "low",
+				"thinkingLevel": thinkingLevelFor(model),
 			},
 			"responseMimeType": "application/json",
 			"responseSchema": map[string]any{
