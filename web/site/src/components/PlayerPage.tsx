@@ -398,6 +398,13 @@ function Games({
               ⏳ Prior Calibration ({gamesInFormat}/15)
             </span>
           )}
+          <a
+            href={`/ratings/cards/?player=${encodeURIComponent(view.name)}`}
+            className="btn-antique btn-compact"
+            title={`View ${view.name}'s personal Leaders & Wonders statistics`}
+          >
+            <span aria-hidden="true">🃏</span> Leaders &amp; Wonders
+          </a>
           <RatedFilter value={ratingFilter} onChange={onRatingFilter} />
         </>
       }
