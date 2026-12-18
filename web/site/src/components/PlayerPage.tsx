@@ -19,6 +19,8 @@ import {
   type PlayerSeatStats,
 } from '@ttac/shared/ratings';
 import CareerBox from './CareerBox';
+import GameCardsSheet from './GameCardsSheet';
+import { sharedMe } from '../lib/account';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
 import PlayerOptionsDrawer from './PlayerOptionsDrawer';
@@ -211,6 +213,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
         />
 
           <Games
+            apiUrl={apiUrl}
             state={games}
             view={view}
             provisional={provisional}
@@ -356,6 +359,7 @@ function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerVie
 type LinkTo = (next: PlayerView) => Link;
 
 function Games({
+  apiUrl,
   state,
   view,
   provisional,
@@ -365,6 +369,7 @@ function Games({
   ratingFilter,
   onRatingFilter,
 }: {
+  apiUrl: string;
   state: Load<PlayerMatches>;
   view: PlayerView;
   provisional: boolean;
@@ -374,6 +379,23 @@ function Games({
   ratingFilter: GameRatingFilter;
   onRatingFilter: (next: GameRatingFilter) => void;
 }) {
+  const [cardsForGame, setCardsForGame] = useState<{ gameId: number; opener: HTMLElement } | null>(null);
+  const [loggedOverrides, setLoggedOverrides] = useState<Record<number, boolean>>({});
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    sharedMe(apiUrl)
+      .then((me) => {
+        if (!cancelled) setIsAdmin(me?.admin_role === 'admin');
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl]);
+  const colSpan = isAdmin ? 8 : 7;
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
   const deltaNote =
@@ -393,6 +415,13 @@ function Games({
               ⏳ Prior Calibration ({gamesInFormat}/15)
             </span>
           )}
+          <a
+            href={`/ratings/cards/?player=${encodeURIComponent(view.name)}`}
+            className="btn-antique btn-compact"
+            title={`View ${view.name}'s personal Leaders & Wonders statistics`}
+          >
+            <span aria-hidden="true">🃏</span> Leaders &amp; Wonders
+          </a>
           <RatedFilter value={ratingFilter} onChange={onRatingFilter} />
         </>
       }
@@ -415,19 +444,22 @@ function Games({
                 <ColumnNote note={deltaNote} />
               </th>
               <th>Replay</th>
+              {isAdmin && <th title="Admin only: log leaders &amp; wonders">Cards</th>}
               <th>Participants &amp; Scores</th>
             </tr>
           </thead>
           <tbody>
-            <Waiting load={state} what="the games" form="row" colSpan={7} />
+            <Waiting load={state} what="the games" form="row" colSpan={colSpan} />
             {data !== null && data.matches.length === 0 && (
               <tr>
-                <td colSpan={7} className="cell-empty">
+                <td colSpan={colSpan} className="cell-empty">
                   {!ratingFilter.rated && !ratingFilter.unrated ? 'Select Rated or Unrated above to see matches.' : 'No recent match history found.'}
                 </td>
               </tr>
             )}
-            {data?.matches.map((m) => (
+            {data?.matches.map((m) => {
+              const cardsLogged = loggedOverrides[m.match_id] ?? Boolean(m.cards_logged);
+              return (
               <tr key={m.match_id}>
                 <td className="cell-date">{m.date}</td>
                 <td className="cell-tournament">{m.place.name}</td>
@@ -443,6 +475,22 @@ function Games({
                 <td>
                   <CopyCode code={m.replay_code} />
                 </td>
+                {isAdmin && (
+                  <td>
+                    <button
+                      type="button"
+                      className={cardsLogged ? 'btn-antique btn-compact cards-logged' : 'btn-antique btn-compact'}
+                      title={
+                        cardsLogged
+                          ? 'Admin only: leaders & wonders tracked — click to view or edit'
+                          : 'Admin only: log leaders & wonders for this game'
+                      }
+                      onClick={(e) => setCardsForGame({ gameId: m.match_id, opener: e.currentTarget })}
+                    >
+                      {cardsLogged ? '✓ 🃏' : '🃏'}
+                    </button>
+                  </td>
+                )}
                 <td>
                   <div className="seats">
                     {m.seats.map((s, i) => (
@@ -459,7 +507,8 @@ function Games({
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </ScrollTable>
@@ -469,6 +518,17 @@ function Games({
           pages={data.pages}
           link={(matchPage) => linkTo({ ...view, matchPage })}
           go={(matchPage) => go({ ...view, matchPage })}
+        />
+      )}
+      {cardsForGame && (
+        <GameCardsSheet
+          apiUrl={apiUrl}
+          gameId={cardsForGame.gameId}
+          opener={cardsForGame.opener}
+          onClose={() => setCardsForGame(null)}
+          onSaved={(hasCards) =>
+            setLoggedOverrides((prev) => ({ ...prev, [cardsForGame.gameId]: hasCards }))
+          }
         />
       )}
     </Panel>

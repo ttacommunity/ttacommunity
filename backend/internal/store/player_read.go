@@ -81,6 +81,7 @@ type PlayerMatch struct {
 	ReplayCode  *string
 	Seats       []Seat
 	Rated       bool
+	CardsLogged bool
 	Place       GamePlace
 }
 
@@ -366,7 +367,8 @@ func (r *RatingsReader) gamesAsListed(ctx context.Context, rows pgx.Rows) ([]Pla
 		ids[i] = m.ID
 	}
 	lines, err := r.pool.Query(ctx, `
-		SELECT m.game_id, m.name, m.date, m.player_count, m.share_code, m.players, m.cultures
+		SELECT m.game_id, m.name, m.date, m.player_count, m.share_code, m.players, m.cultures,
+		       EXISTS (SELECT 1 FROM game_seat_cards gsc WHERE gsc.game_id = m.game_id)
 		FROM game_lines m WHERE m.game_id = ANY($1)`, ids)
 	if err != nil {
 		return nil, err
@@ -390,7 +392,7 @@ func scanMatch(row pgx.CollectableRow) (PlayerMatch, error) {
 	var m PlayerMatch
 	var names []string
 	var cultures []float64
-	err := row.Scan(&m.ID, &m.Tournament, &m.Date, &m.PlayerCount, &m.ReplayCode, &names, &cultures)
+	err := row.Scan(&m.ID, &m.Tournament, &m.Date, &m.PlayerCount, &m.ReplayCode, &names, &cultures, &m.CardsLogged)
 	for i := range names {
 		m.Seats = append(m.Seats, Seat{Name: names[i], Score: cultures[i]})
 	}

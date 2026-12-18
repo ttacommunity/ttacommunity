@@ -460,6 +460,24 @@ func (e AdminTitle) Valid() bool {
 	}
 }
 
+// Defines values for BakedCardSpriteItemKind.
+const (
+	BakedCardSpriteItemKindLeader BakedCardSpriteItemKind = "leader"
+	BakedCardSpriteItemKindWonder BakedCardSpriteItemKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the BakedCardSpriteItemKind enum.
+func (e BakedCardSpriteItemKind) Valid() bool {
+	switch e {
+	case BakedCardSpriteItemKindLeader:
+		return true
+	case BakedCardSpriteItemKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BlitzBestOfAction.
 const (
 	Accept   BlitzBestOfAction = "accept"
@@ -619,6 +637,84 @@ func (e CalibrationRowMode) Valid() bool {
 	}
 }
 
+// Defines values for CardSpriteInputKind.
+const (
+	CardSpriteInputKindLeader CardSpriteInputKind = "leader"
+	CardSpriteInputKindWonder CardSpriteInputKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the CardSpriteInputKind enum.
+func (e CardSpriteInputKind) Valid() bool {
+	switch e {
+	case CardSpriteInputKindLeader:
+		return true
+	case CardSpriteInputKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardSpriteItemKind.
+const (
+	CardSpriteItemKindLeader CardSpriteItemKind = "leader"
+	CardSpriteItemKindWonder CardSpriteItemKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the CardSpriteItemKind enum.
+func (e CardSpriteItemKind) Valid() bool {
+	switch e {
+	case CardSpriteItemKindLeader:
+		return true
+	case CardSpriteItemKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardStatAge.
+const (
+	CardStatAgeA   CardStatAge = "A"
+	CardStatAgeI   CardStatAge = "I"
+	CardStatAgeII  CardStatAge = "II"
+	CardStatAgeIII CardStatAge = "III"
+)
+
+// Valid indicates whether the value is a known member of the CardStatAge enum.
+func (e CardStatAge) Valid() bool {
+	switch e {
+	case CardStatAgeA:
+		return true
+	case CardStatAgeI:
+		return true
+	case CardStatAgeII:
+		return true
+	case CardStatAgeIII:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardStatKind.
+const (
+	CardStatKindLeader CardStatKind = "leader"
+	CardStatKindWonder CardStatKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the CardStatKind enum.
+func (e CardStatKind) Valid() bool {
+	switch e {
+	case CardStatKindLeader:
+		return true
+	case CardStatKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChallengeSet.
 const (
 	ChallengeSetExpansion ChallengeSet = "expansion"
@@ -682,6 +778,45 @@ func (e DeltaWindow) Valid() bool {
 	case Quarter:
 		return true
 	case Year:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DetectedIconKind.
+const (
+	DetectedIconKindLeader DetectedIconKind = "leader"
+	DetectedIconKindWonder DetectedIconKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the DetectedIconKind enum.
+func (e DetectedIconKind) Valid() bool {
+	switch e {
+	case DetectedIconKindLeader:
+		return true
+	case DetectedIconKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DetectedIconSource.
+const (
+	Ai      DetectedIconSource = "ai"
+	Sprite  DetectedIconSource = "sprite"
+	Unknown DetectedIconSource = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the DetectedIconSource enum.
+func (e DetectedIconSource) Valid() bool {
+	switch e {
+	case Ai:
+		return true
+	case Sprite:
+		return true
+	case Unknown:
 		return true
 	default:
 		return false
@@ -1222,6 +1357,27 @@ const (
 func (e NotificationFormat) Valid() bool {
 	switch e {
 	case NotificationFormatDiscord:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ParseGameCardsRequestMimeType.
+const (
+	Imagejpeg ParseGameCardsRequestMimeType = "image/jpeg"
+	Imagepng  ParseGameCardsRequestMimeType = "image/png"
+	Imagewebp ParseGameCardsRequestMimeType = "image/webp"
+)
+
+// Valid indicates whether the value is a known member of the ParseGameCardsRequestMimeType enum.
+func (e ParseGameCardsRequestMimeType) Valid() bool {
+	switch e {
+	case Imagejpeg:
+		return true
+	case Imagepng:
+		return true
+	case Imagewebp:
 		return true
 	default:
 		return false
@@ -1978,6 +2134,69 @@ func (e GetAdminPulseReportsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for GetCardStatsParamsRated.
+const (
+	GetCardStatsParamsRatedAll     GetCardStatsParamsRated = "all"
+	GetCardStatsParamsRatedRated   GetCardStatsParamsRated = "rated"
+	GetCardStatsParamsRatedUnrated GetCardStatsParamsRated = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsRated enum.
+func (e GetCardStatsParamsRated) Valid() bool {
+	switch e {
+	case GetCardStatsParamsRatedAll:
+		return true
+	case GetCardStatsParamsRatedRated:
+		return true
+	case GetCardStatsParamsRatedUnrated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsKind.
+const (
+	GetCardStatsParamsKindLeader GetCardStatsParamsKind = "leader"
+	GetCardStatsParamsKindWonder GetCardStatsParamsKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsKind enum.
+func (e GetCardStatsParamsKind) Valid() bool {
+	switch e {
+	case GetCardStatsParamsKindLeader:
+		return true
+	case GetCardStatsParamsKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsAge.
+const (
+	GetCardStatsParamsAgeA   GetCardStatsParamsAge = "A"
+	GetCardStatsParamsAgeI   GetCardStatsParamsAge = "I"
+	GetCardStatsParamsAgeII  GetCardStatsParamsAge = "II"
+	GetCardStatsParamsAgeIII GetCardStatsParamsAge = "III"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsAge enum.
+func (e GetCardStatsParamsAge) Valid() bool {
+	switch e {
+	case GetCardStatsParamsAgeA:
+		return true
+	case GetCardStatsParamsAgeI:
+		return true
+	case GetCardStatsParamsAgeII:
+		return true
+	case GetCardStatsParamsAgeIII:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetRatingPercentilesParamsBinWidth.
 const (
 	N100 GetRatingPercentilesParamsBinWidth = 100
@@ -2425,6 +2644,14 @@ type AdminBlitzThreadText struct {
 
 	// NoDiscord The sentence for a player without a Discord username, where {name} is filled in
 	NoDiscord string `json:"no_discord"`
+}
+
+// AdminCardSpritesResponse defines model for AdminCardSpritesResponse.
+type AdminCardSpritesResponse struct {
+	Baked          []BakedCardSpriteItem `json:"baked"`
+	LearnedLeaders int                   `json:"learned_leaders"`
+	LearnedWonders int                   `json:"learned_wonders"`
+	Sprites        []CardSpriteItem      `json:"sprites"`
 }
 
 // AdminChallengeEntries defines model for AdminChallengeEntries.
@@ -3169,6 +3396,16 @@ type BadgeSetting struct {
 	Players *[]string `json:"players,omitempty"`
 }
 
+// BakedCardSpriteItem defines model for BakedCardSpriteItem.
+type BakedCardSpriteItem struct {
+	CardId    string                  `json:"card_id"`
+	Kind      BakedCardSpriteItemKind `json:"kind"`
+	Thumbnail string                  `json:"thumbnail"`
+}
+
+// BakedCardSpriteItemKind defines model for BakedCardSpriteItem.Kind.
+type BakedCardSpriteItemKind string
+
 // BlitzBestOf defines model for BlitzBestOf.
 type BlitzBestOf struct {
 	BestOf int `json:"best_of"`
@@ -3826,6 +4063,59 @@ type CandidateSeat struct {
 
 	// Start The starting position from 1, or null when not known
 	Start *int `json:"start"`
+}
+
+// CardSpriteInput defines model for CardSpriteInput.
+type CardSpriteInput struct {
+	CardId    string              `json:"card_id"`
+	Kind      CardSpriteInputKind `json:"kind"`
+	Signature []float32           `json:"signature"`
+	Thumbnail *string             `json:"thumbnail,omitempty"`
+}
+
+// CardSpriteInputKind defines model for CardSpriteInput.Kind.
+type CardSpriteInputKind string
+
+// CardSpriteItem defines model for CardSpriteItem.
+type CardSpriteItem struct {
+	CardId    string             `json:"card_id"`
+	CreatedAt time.Time          `json:"created_at"`
+	Kind      CardSpriteItemKind `json:"kind"`
+	SpriteId  int64              `json:"sprite_id"`
+	Thumbnail string             `json:"thumbnail"`
+}
+
+// CardSpriteItemKind defines model for CardSpriteItem.Kind.
+type CardSpriteItemKind string
+
+// CardSpritesListResponse defines model for CardSpritesListResponse.
+type CardSpritesListResponse struct {
+	LearnedLeaders int              `json:"learned_leaders"`
+	LearnedWonders int              `json:"learned_wonders"`
+	Sprites        []CardSpriteItem `json:"sprites"`
+}
+
+// CardStat defines model for CardStat.
+type CardStat struct {
+	Age         CardStatAge  `json:"age"`
+	Appearances int          `json:"appearances"`
+	AvgScore    float32      `json:"avg_score"`
+	Id          string       `json:"id"`
+	Kind        CardStatKind `json:"kind"`
+	Name        string       `json:"name"`
+	Wins        int          `json:"wins"`
+}
+
+// CardStatAge defines model for CardStat.Age.
+type CardStatAge string
+
+// CardStatKind defines model for CardStat.Kind.
+type CardStatKind string
+
+// CardStats defines model for CardStats.
+type CardStats struct {
+	Cards       []CardStat `json:"cards"`
+	LoggedGames int        `json:"logged_games"`
 }
 
 // CareerPeak defines model for CareerPeak.
@@ -4544,8 +4834,32 @@ type DataSummary struct {
 	Unplaced int `json:"unplaced"`
 }
 
+// DeleteCardSpriteResponse defines model for DeleteCardSpriteResponse.
+type DeleteCardSpriteResponse struct {
+	LearnedLeaders int `json:"learned_leaders"`
+	LearnedWonders int `json:"learned_wonders"`
+}
+
 // DeltaWindow What a leaderboard delta compares with
 type DeltaWindow string
+
+// DetectedIcon defines model for DetectedIcon.
+type DetectedIcon struct {
+	CardId     string             `json:"card_id"`
+	Confidence float32            `json:"confidence"`
+	Index      int                `json:"index"`
+	Kind       DetectedIconKind   `json:"kind"`
+	Seat       int                `json:"seat"`
+	Signature  []float32          `json:"signature"`
+	Source     DetectedIconSource `json:"source"`
+	Thumbnail  string             `json:"thumbnail"`
+}
+
+// DetectedIconKind defines model for DetectedIcon.Kind.
+type DetectedIconKind string
+
+// DetectedIconSource defines model for DetectedIcon.Source.
+type DetectedIconSource string
 
 // DiscordAllowedMentions defines model for DiscordAllowedMentions.
 type DiscordAllowedMentions struct {
@@ -4819,6 +5133,16 @@ type GameCandidate struct {
 	TournamentName string `json:"tournament_name"`
 }
 
+// GameCards defines model for GameCards.
+type GameCards struct {
+	Date        openapi_types.Date `json:"date"`
+	GameId      int64              `json:"game_id"`
+	Name        string             `json:"name"`
+	PlayerCount int                `json:"player_count"`
+	Rated       bool               `json:"rated"`
+	Seats       []GameSeatCards    `json:"seats"`
+}
+
 // GameChange defines model for GameChange.
 type GameChange struct {
 	Action GameChangeAction `json:"action"`
@@ -4930,6 +5254,16 @@ type GameSeat struct {
 	// Outcome How the seat ended, as CGE records it; null where CGE's seats are not known
 	Outcome *GameOutcome `json:"outcome"`
 	Score   float64      `json:"score"`
+}
+
+// GameSeatCards defines model for GameSeatCards.
+type GameSeatCards struct {
+	Culture   float32  `json:"culture"`
+	Leaders   []string `json:"leaders"`
+	Placement int      `json:"placement"`
+	Player    string   `json:"player"`
+	Seat      int      `json:"seat"`
+	Wonders   []string `json:"wonders"`
 }
 
 // GameSpan How many games and players a tournament, season or stage has, and when its first and last game were played
@@ -6187,6 +6521,25 @@ type NotificationTest struct {
 	Message string `json:"message"`
 }
 
+// ParseGameCardsRequest defines model for ParseGameCardsRequest.
+type ParseGameCardsRequest struct {
+	ApiKey   *string                       `json:"api_key,omitempty"`
+	Data     string                        `json:"data"`
+	MimeType ParseGameCardsRequestMimeType `json:"mime_type"`
+}
+
+// ParseGameCardsRequestMimeType defines model for ParseGameCardsRequest.MimeType.
+type ParseGameCardsRequestMimeType string
+
+// ParseGameCardsResponse defines model for ParseGameCardsResponse.
+type ParseGameCardsResponse struct {
+	DetectedIcons  []DetectedIcon   `json:"detected_icons"`
+	LearnedLeaders int              `json:"learned_leaders"`
+	LearnedWonders int              `json:"learned_wonders"`
+	Seats          []SeatCardsInput `json:"seats"`
+	UsedAi         bool             `json:"used_ai"`
+}
+
 // Peak The player's best title over their career, if any
 type Peak struct {
 	Code TitleCode `json:"code"`
@@ -6298,8 +6651,10 @@ type PlayerListFigures struct {
 
 // PlayerMatch defines model for PlayerMatch.
 type PlayerMatch struct {
-	Date    openapi_types.Date `json:"date"`
-	MatchId int64              `json:"match_id"`
+	// CardsLogged Whether leaders or wonders have been logged for this game
+	CardsLogged *bool              `json:"cards_logged,omitempty"`
+	Date        openapi_types.Date `json:"date"`
+	MatchId     int64              `json:"match_id"`
 
 	// Place Where a game sits in the catalogue, and its name built from that
 	Place GamePlace `json:"place"`
@@ -7037,6 +7392,23 @@ type RunProtection struct {
 	Protected bool `json:"protected"`
 }
 
+// SaveCardSpritesRequest defines model for SaveCardSpritesRequest.
+type SaveCardSpritesRequest struct {
+	Sprites []CardSpriteInput `json:"sprites"`
+}
+
+// SaveCardSpritesResponse defines model for SaveCardSpritesResponse.
+type SaveCardSpritesResponse struct {
+	LearnedLeaders int `json:"learned_leaders"`
+	LearnedWonders int `json:"learned_wonders"`
+	Saved          int `json:"saved"`
+}
+
+// SaveGameCardsRequest defines model for SaveGameCardsRequest.
+type SaveGameCardsRequest struct {
+	Seats []SeatCardsInput `json:"seats"`
+}
+
 // SeasonBracket defines model for SeasonBracket.
 type SeasonBracket struct {
 	// Rounds The season's stages, first to last
@@ -7153,6 +7525,13 @@ type SeatAnalysis struct {
 
 	// Tiers Every skill tier, highest first
 	Tiers []SeatTierBand `json:"tiers"`
+}
+
+// SeatCardsInput defines model for SeatCardsInput.
+type SeatCardsInput struct {
+	Leaders []string `json:"leaders"`
+	Seat    int      `json:"seat"`
+	Wonders []string `json:"wonders"`
 }
 
 // SeatOutcome How a player's game ended, as a result form takes it
@@ -7676,6 +8055,18 @@ type TwitchSubscriptionState struct {
 	Type string `json:"type"`
 }
 
+// UpdateCardSpriteRequest defines model for UpdateCardSpriteRequest.
+type UpdateCardSpriteRequest struct {
+	CardId string `json:"card_id"`
+}
+
+// UpdateCardSpriteResponse defines model for UpdateCardSpriteResponse.
+type UpdateCardSpriteResponse struct {
+	LearnedLeaders int            `json:"learned_leaders"`
+	LearnedWonders int            `json:"learned_wonders"`
+	Sprite         CardSpriteItem `json:"sprite"`
+}
+
 // VersusMatch defines model for VersusMatch.
 type VersusMatch struct {
 	Date       openapi_types.Date `json:"date"`
@@ -8184,6 +8575,25 @@ type FinishMicrosoftSignInParams struct {
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
 }
 
+// GetCardStatsParams defines parameters for GetCardStats.
+type GetCardStatsParams struct {
+	Player  *string                  `form:"player,omitempty" json:"player,omitempty"`
+	Players *int                     `form:"players,omitempty" json:"players,omitempty"`
+	Seat    *int                     `form:"seat,omitempty" json:"seat,omitempty"`
+	Rated   *GetCardStatsParamsRated `form:"rated,omitempty" json:"rated,omitempty"`
+	Kind    *GetCardStatsParamsKind  `form:"kind,omitempty" json:"kind,omitempty"`
+	Age     *GetCardStatsParamsAge   `form:"age,omitempty" json:"age,omitempty"`
+}
+
+// GetCardStatsParamsRated defines parameters for GetCardStats.
+type GetCardStatsParamsRated string
+
+// GetCardStatsParamsKind defines parameters for GetCardStats.
+type GetCardStatsParamsKind string
+
+// GetCardStatsParamsAge defines parameters for GetCardStats.
+type GetCardStatsParamsAge string
+
 // GetChallengesParams defines parameters for GetChallenges.
 type GetChallengesParams struct {
 	// Verified Count only entries that link a Discord proof (the official records), or every entry
@@ -8544,6 +8954,9 @@ type PostAdminBlitzRoundPairingJSONRequestBody = BlitzPairing
 // PutAdminBlitzThreadTextJSONRequestBody defines body for PutAdminBlitzThreadText for application/json ContentType.
 type PutAdminBlitzThreadTextJSONRequestBody = BlitzThreadTextSet
 
+// PatchAdminCardSpriteJSONRequestBody defines body for PatchAdminCardSprite for application/json ContentType.
+type PatchAdminCardSpriteJSONRequestBody = UpdateCardSpriteRequest
+
 // PatchAdminChallengeEntryJSONRequestBody defines body for PatchAdminChallengeEntry for application/json ContentType.
 type PatchAdminChallengeEntryJSONRequestBody = AdminChallengeEntryChange
 
@@ -8709,11 +9122,23 @@ type PutMyBlitzGameJSONRequestBody = BlitzGameRecord
 // PostMyBlitzFlagJSONRequestBody defines body for PostMyBlitzFlag for application/json ContentType.
 type PostMyBlitzFlagJSONRequestBody = BlitzFlag
 
+// PostMyCardSpritesJSONRequestBody defines body for PostMyCardSprites for application/json ContentType.
+type PostMyCardSpritesJSONRequestBody = SaveCardSpritesRequest
+
+// PatchMyCardSpriteJSONRequestBody defines body for PatchMyCardSprite for application/json ContentType.
+type PatchMyCardSpriteJSONRequestBody = UpdateCardSpriteRequest
+
 // PostMyChallengeEntriesJSONRequestBody defines body for PostMyChallengeEntries for application/json ContentType.
 type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
 
 // PatchMyDetailsJSONRequestBody defines body for PatchMyDetails for application/json ContentType.
 type PatchMyDetailsJSONRequestBody = MyDetailsChange
+
+// PutMyGameCardsJSONRequestBody defines body for PutMyGameCards for application/json ContentType.
+type PutMyGameCardsJSONRequestBody = SaveGameCardsRequest
+
+// PostMyGameCardsParseJSONRequestBody defines body for PostMyGameCardsParse for application/json ContentType.
+type PostMyGameCardsParseJSONRequestBody = ParseGameCardsRequest
 
 // PostMyEmailLoginJSONRequestBody defines body for PostMyEmailLogin for application/json ContentType.
 type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
@@ -8888,6 +9313,15 @@ type ServerInterface interface {
 	// PutAdminBlitzThreadText Set what a blitz edition's Discord thread messages say
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/thread-text)
 	PutAdminBlitzThreadText(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// GetAdminCardSprites Built-in and learned leader/wonder icon sprites (admins only)
+	// (GET /v1/admin/card-sprites)
+	GetAdminCardSprites(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminCardSprite Delete a learned card sprite (admins only)
+	// (DELETE /v1/admin/card-sprites/{sprite_id})
+	DeleteAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
+	// PatchAdminCardSprite Reassign a learned card sprite to another card (admins only)
+	// (PATCH /v1/admin/card-sprites/{sprite_id})
+	PatchAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
 	// GetAdminChallengeEntries The challenge entries in a view, newest first (admins and organisers)
 	// (GET /v1/admin/challenges/entries)
 	GetAdminChallengeEntries(w http.ResponseWriter, r *http.Request, params GetAdminChallengeEntriesParams)
@@ -9263,6 +9697,9 @@ type ServerInterface interface {
 	// GetBlitzEdition A blitz edition's format and the entrants still in
 	// (GET /v1/blitz/{tournament}/{edition})
 	GetBlitzEdition(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// GetCardStats Leader and wonder appearances and normalized scores across logged games
+	// (GET /v1/cards/stats)
+	GetCardStats(w http.ResponseWriter, r *http.Request, params GetCardStatsParams)
 	// GetChallenges The challenges' highscores page
 	// (GET /v1/challenges)
 	GetChallenges(w http.ResponseWriter, r *http.Request, params GetChallengesParams)
@@ -9293,6 +9730,9 @@ type ServerInterface interface {
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(w http.ResponseWriter, r *http.Request)
+	// GetGameCards Leaders and wonders logged for a played game
+	// (GET /v1/games/{game_id}/cards)
+	GetGameCards(w http.ResponseWriter, r *http.Request, gameId int64)
 	// DeleteMe Delete the signed-in player's account
 	// (DELETE /v1/me)
 	DeleteMe(w http.ResponseWriter, r *http.Request)
@@ -9314,6 +9754,18 @@ type ServerInterface interface {
 	// PostMyBlitzFlag Flag your opponent's report of a game as wrong
 	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag)
 	PostMyBlitzFlag(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber)
+	// GetMyCardSprites List all learned leader and wonder sprites with thumbnails (admin only)
+	// (GET /v1/me/cards/sprites)
+	GetMyCardSprites(w http.ResponseWriter, r *http.Request)
+	// PostMyCardSprites Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only)
+	// (POST /v1/me/cards/sprites)
+	PostMyCardSprites(w http.ResponseWriter, r *http.Request)
+	// DeleteMyCardSprite Delete a learned card sprite (admin only)
+	// (DELETE /v1/me/cards/sprites/{sprite_id})
+	DeleteMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
+	// PatchMyCardSprite Reassign a learned sprite to another canonical card ID (admin only)
+	// (PATCH /v1/me/cards/sprites/{sprite_id})
+	PatchMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(w http.ResponseWriter, r *http.Request)
@@ -9323,6 +9775,12 @@ type ServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(w http.ResponseWriter, r *http.Request)
+	// PutMyGameCards Save shared leader and wonder logs for a played game
+	// (PUT /v1/me/games/{game_id}/cards)
+	PutMyGameCards(w http.ResponseWriter, r *http.Request, gameId int64)
+	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+	// (POST /v1/me/games/{game_id}/cards/parse)
+	PostMyGameCardsParse(w http.ResponseWriter, r *http.Request, gameId int64)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(w http.ResponseWriter, r *http.Request)
@@ -11244,6 +11702,72 @@ func (siw *ServerInterfaceWrapper) PutAdminBlitzThreadText(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminBlitzThreadText(w, r, tournament, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminCardSprites operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminCardSprites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminCardSprites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminCardSprite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminCardSprite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sprite_id" -------------
+	var spriteId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminCardSprite(w, r, spriteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchAdminCardSprite operation middleware
+func (siw *ServerInterfaceWrapper) PatchAdminCardSprite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sprite_id" -------------
+	var spriteId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchAdminCardSprite(w, r, spriteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14483,6 +15007,104 @@ func (siw *ServerInterfaceWrapper) GetBlitzEdition(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetCardStats operation middleware
+func (siw *ServerInterfaceWrapper) GetCardStats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCardStatsParams
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "players" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "players", r.URL.Query(), &params.Players, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "players"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "players", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "seat" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "seat", r.URL.Query(), &params.Seat, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "seat"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "rated" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rated", r.URL.Query(), &params.Rated, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rated"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rated", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "age" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "age", r.URL.Query(), &params.Age, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "age"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "age", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCardStats(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetChallenges operation middleware
 func (siw *ServerInterfaceWrapper) GetChallenges(w http.ResponseWriter, r *http.Request) {
 
@@ -14721,6 +15343,32 @@ func (siw *ServerInterfaceWrapper) AnswerDiscordInteraction(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AnswerDiscordInteraction(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGameCards operation middleware
+func (siw *ServerInterfaceWrapper) GetGameCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "game_id" -------------
+	var gameId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "game_id", r.PathValue("game_id"), &gameId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGameCards(w, r, gameId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14996,6 +15644,86 @@ func (siw *ServerInterfaceWrapper) PostMyBlitzFlag(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyCardSprites operation middleware
+func (siw *ServerInterfaceWrapper) GetMyCardSprites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyCardSprites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyCardSprites operation middleware
+func (siw *ServerInterfaceWrapper) PostMyCardSprites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyCardSprites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyCardSprite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyCardSprite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sprite_id" -------------
+	var spriteId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyCardSprite(w, r, spriteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchMyCardSprite operation middleware
+func (siw *ServerInterfaceWrapper) PatchMyCardSprite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sprite_id" -------------
+	var spriteId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchMyCardSprite(w, r, spriteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyChallengeEntries operation middleware
 func (siw *ServerInterfaceWrapper) PostMyChallengeEntries(w http.ResponseWriter, r *http.Request) {
 
@@ -15029,6 +15757,58 @@ func (siw *ServerInterfaceWrapper) PatchMyDetails(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchMyDetails(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyGameCards operation middleware
+func (siw *ServerInterfaceWrapper) PutMyGameCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "game_id" -------------
+	var gameId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "game_id", r.PathValue("game_id"), &gameId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyGameCards(w, r, gameId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyGameCardsParse operation middleware
+func (siw *ServerInterfaceWrapper) PostMyGameCardsParse(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "game_id" -------------
+	var gameId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "game_id", r.PathValue("game_id"), &gameId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyGameCardsParse(w, r, gameId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18139,6 +18919,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/seen", wrapper.PostMyNewsSeen)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/close-banner", wrapper.PostMyNewsCloseBanner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/dismiss", wrapper.PostMyNewsDismiss)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/games/{game_id}/cards", wrapper.GetGameCards)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/cards/stats", wrapper.GetCardStats)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/games/{game_id}/cards", wrapper.PutMyGameCards)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/games/{game_id}/cards/parse", wrapper.PostMyGameCardsParse)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cards/sprites", wrapper.GetMyCardSprites)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/cards/sprites", wrapper.PostMyCardSprites)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/cards/sprites/{sprite_id}", wrapper.DeleteMyCardSprite)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/cards/sprites/{sprite_id}", wrapper.PatchMyCardSprite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/stats", wrapper.GetMyStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
@@ -18230,6 +19018,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/regions", wrapper.GetAdminRegions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/export", wrapper.GetAdminExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/data", wrapper.GetAdminData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/card-sprites", wrapper.GetAdminCardSprites)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.DeleteAdminCardSprite)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.PatchAdminCardSprite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/sync", wrapper.GetAdminSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
@@ -22034,6 +22825,246 @@ func (response PutAdminBlitzThreadText403JSONResponse) VisitPutAdminBlitzThreadT
 type PutAdminBlitzThreadText404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response PutAdminBlitzThreadText404JSONResponse) VisitPutAdminBlitzThreadTextResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardSpritesRequestObject struct {
+}
+
+type GetAdminCardSpritesResponseObject interface {
+	VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error
+}
+
+type GetAdminCardSprites200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminCardSprites200JSONResponse struct {
+	Body    AdminCardSpritesResponse
+	Headers GetAdminCardSprites200ResponseHeaders
+}
+
+func (response GetAdminCardSprites200JSONResponse) VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardSprites401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminCardSprites401JSONResponse) VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardSprites403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminCardSprites403JSONResponse) VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSpriteRequestObject struct {
+	SpriteId int64 `json:"sprite_id"`
+}
+
+type DeleteAdminCardSpriteResponseObject interface {
+	VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminCardSprite200ResponseHeaders struct {
+	CacheControl string
+}
+
+type DeleteAdminCardSprite200JSONResponse struct {
+	Body    DeleteCardSpriteResponse
+	Headers DeleteAdminCardSprite200ResponseHeaders
+}
+
+func (response DeleteAdminCardSprite200JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteAdminCardSprite400JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminCardSprite401JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminCardSprite403JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminCardSprite404JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSpriteRequestObject struct {
+	SpriteId int64 `json:"sprite_id"`
+	Body     *PatchAdminCardSpriteJSONRequestBody
+}
+
+type PatchAdminCardSpriteResponseObject interface {
+	VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error
+}
+
+type PatchAdminCardSprite200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PatchAdminCardSprite200JSONResponse struct {
+	Body    UpdateCardSpriteResponse
+	Headers PatchAdminCardSprite200ResponseHeaders
+}
+
+func (response PatchAdminCardSprite200JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PatchAdminCardSprite400JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PatchAdminCardSprite401JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PatchAdminCardSprite403JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PatchAdminCardSprite404JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -31158,6 +32189,51 @@ func (response GetBlitzEdition404JSONResponse) VisitGetBlitzEditionResponse(w ht
 	return err
 }
 
+type GetCardStatsRequestObject struct {
+	Params GetCardStatsParams
+}
+
+type GetCardStatsResponseObject interface {
+	VisitGetCardStatsResponse(w http.ResponseWriter) error
+}
+
+type GetCardStats200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCardStats200JSONResponse struct {
+	Body    CardStats
+	Headers GetCardStats200ResponseHeaders
+}
+
+func (response GetCardStats200JSONResponse) VisitGetCardStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCardStats400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCardStats400JSONResponse) VisitGetCardStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetChallengesRequestObject struct {
 	Params GetChallengesParams
 }
@@ -31553,6 +32629,66 @@ type AnswerDiscordInteraction404JSONResponse struct {
 }
 
 func (response AnswerDiscordInteraction404JSONResponse) VisitAnswerDiscordInteractionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGameCardsRequestObject struct {
+	GameId int64 `json:"game_id"`
+}
+
+type GetGameCardsResponseObject interface {
+	VisitGetGameCardsResponse(w http.ResponseWriter) error
+}
+
+type GetGameCards200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetGameCards200JSONResponse struct {
+	Body    GameCards
+	Headers GetGameCards200ResponseHeaders
+}
+
+func (response GetGameCards200JSONResponse) VisitGetGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGameCards400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetGameCards400JSONResponse) VisitGetGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGameCards404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetGameCards404JSONResponse) VisitGetGameCardsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32088,6 +33224,321 @@ func (response PostMyBlitzFlag409JSONResponse) VisitPostMyBlitzFlagResponse(w ht
 	return err
 }
 
+type GetMyCardSpritesRequestObject struct {
+}
+
+type GetMyCardSpritesResponseObject interface {
+	VisitGetMyCardSpritesResponse(w http.ResponseWriter) error
+}
+
+type GetMyCardSprites200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyCardSprites200JSONResponse struct {
+	Body    CardSpritesListResponse
+	Headers GetMyCardSprites200ResponseHeaders
+}
+
+func (response GetMyCardSprites200JSONResponse) VisitGetMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyCardSprites401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyCardSprites401JSONResponse) VisitGetMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyCardSprites403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetMyCardSprites403JSONResponse) VisitGetMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyCardSpritesRequestObject struct {
+	Body *PostMyCardSpritesJSONRequestBody
+}
+
+type PostMyCardSpritesResponseObject interface {
+	VisitPostMyCardSpritesResponse(w http.ResponseWriter) error
+}
+
+type PostMyCardSprites200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyCardSprites200JSONResponse struct {
+	Body    SaveCardSpritesResponse
+	Headers PostMyCardSprites200ResponseHeaders
+}
+
+func (response PostMyCardSprites200JSONResponse) VisitPostMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyCardSprites400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyCardSprites400JSONResponse) VisitPostMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyCardSprites401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyCardSprites401JSONResponse) VisitPostMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyCardSprites403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyCardSprites403JSONResponse) VisitPostMyCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyCardSpriteRequestObject struct {
+	SpriteId int64 `json:"sprite_id"`
+}
+
+type DeleteMyCardSpriteResponseObject interface {
+	VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyCardSprite200ResponseHeaders struct {
+	CacheControl string
+}
+
+type DeleteMyCardSprite200JSONResponse struct {
+	Body    DeleteCardSpriteResponse
+	Headers DeleteMyCardSprite200ResponseHeaders
+}
+
+func (response DeleteMyCardSprite200JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyCardSprite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteMyCardSprite400JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyCardSprite401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response DeleteMyCardSprite401JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteMyCardSprite403JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyCardSprite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteMyCardSprite404JSONResponse) VisitDeleteMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyCardSpriteRequestObject struct {
+	SpriteId int64 `json:"sprite_id"`
+	Body     *PatchMyCardSpriteJSONRequestBody
+}
+
+type PatchMyCardSpriteResponseObject interface {
+	VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error
+}
+
+type PatchMyCardSprite200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PatchMyCardSprite200JSONResponse struct {
+	Body    UpdateCardSpriteResponse
+	Headers PatchMyCardSprite200ResponseHeaders
+}
+
+func (response PatchMyCardSprite200JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyCardSprite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PatchMyCardSprite400JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyCardSprite401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PatchMyCardSprite401JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PatchMyCardSprite403JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyCardSprite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PatchMyCardSprite404JSONResponse) VisitPatchMyCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyChallengeEntriesRequestObject struct {
 	Body *PostMyChallengeEntriesJSONRequestBody
 }
@@ -32254,6 +33705,189 @@ func (response PatchMyDetails403JSONResponse) VisitPatchMyDetailsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCardsRequestObject struct {
+	GameId int64 `json:"game_id"`
+	Body   *PutMyGameCardsJSONRequestBody
+}
+
+type PutMyGameCardsResponseObject interface {
+	VisitPutMyGameCardsResponse(w http.ResponseWriter) error
+}
+
+type PutMyGameCards204Response struct {
+}
+
+func (response PutMyGameCards204Response) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutMyGameCards400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutMyGameCards400JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCards401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PutMyGameCards401JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCards403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutMyGameCards403JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyGameCards404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutMyGameCards404JSONResponse) VisitPutMyGameCardsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParseRequestObject struct {
+	GameId int64 `json:"game_id"`
+	Body   *PostMyGameCardsParseJSONRequestBody
+}
+
+type PostMyGameCardsParseResponseObject interface {
+	VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error
+}
+
+type PostMyGameCardsParse200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyGameCardsParse200JSONResponse struct {
+	Body    ParseGameCardsResponse
+	Headers PostMyGameCardsParse200ResponseHeaders
+}
+
+func (response PostMyGameCardsParse200JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyGameCardsParse400JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyGameCardsParse401JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostMyGameCardsParse403JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostMyGameCardsParse404JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyGameCardsParse503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response PostMyGameCardsParse503JSONResponse) VisitPostMyGameCardsParseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -37049,6 +38683,15 @@ type StrictServerInterface interface {
 	// PutAdminBlitzThreadText Set what a blitz edition's Discord thread messages say
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/thread-text)
 	PutAdminBlitzThreadText(ctx context.Context, request PutAdminBlitzThreadTextRequestObject) (PutAdminBlitzThreadTextResponseObject, error)
+	// GetAdminCardSprites Built-in and learned leader/wonder icon sprites (admins only)
+	// (GET /v1/admin/card-sprites)
+	GetAdminCardSprites(ctx context.Context, request GetAdminCardSpritesRequestObject) (GetAdminCardSpritesResponseObject, error)
+	// DeleteAdminCardSprite Delete a learned card sprite (admins only)
+	// (DELETE /v1/admin/card-sprites/{sprite_id})
+	DeleteAdminCardSprite(ctx context.Context, request DeleteAdminCardSpriteRequestObject) (DeleteAdminCardSpriteResponseObject, error)
+	// PatchAdminCardSprite Reassign a learned card sprite to another card (admins only)
+	// (PATCH /v1/admin/card-sprites/{sprite_id})
+	PatchAdminCardSprite(ctx context.Context, request PatchAdminCardSpriteRequestObject) (PatchAdminCardSpriteResponseObject, error)
 	// GetAdminChallengeEntries The challenge entries in a view, newest first (admins and organisers)
 	// (GET /v1/admin/challenges/entries)
 	GetAdminChallengeEntries(ctx context.Context, request GetAdminChallengeEntriesRequestObject) (GetAdminChallengeEntriesResponseObject, error)
@@ -37424,6 +39067,9 @@ type StrictServerInterface interface {
 	// GetBlitzEdition A blitz edition's format and the entrants still in
 	// (GET /v1/blitz/{tournament}/{edition})
 	GetBlitzEdition(ctx context.Context, request GetBlitzEditionRequestObject) (GetBlitzEditionResponseObject, error)
+	// GetCardStats Leader and wonder appearances and normalized scores across logged games
+	// (GET /v1/cards/stats)
+	GetCardStats(ctx context.Context, request GetCardStatsRequestObject) (GetCardStatsResponseObject, error)
 	// GetChallenges The challenges' highscores page
 	// (GET /v1/challenges)
 	GetChallenges(ctx context.Context, request GetChallengesRequestObject) (GetChallengesResponseObject, error)
@@ -37454,6 +39100,9 @@ type StrictServerInterface interface {
 	// AnswerDiscordInteraction Discord's Interactions Endpoint, for our slash commands
 	// (POST /v1/discord/interactions)
 	AnswerDiscordInteraction(ctx context.Context, request AnswerDiscordInteractionRequestObject) (AnswerDiscordInteractionResponseObject, error)
+	// GetGameCards Leaders and wonders logged for a played game
+	// (GET /v1/games/{game_id}/cards)
+	GetGameCards(ctx context.Context, request GetGameCardsRequestObject) (GetGameCardsResponseObject, error)
 	// DeleteMe Delete the signed-in player's account
 	// (DELETE /v1/me)
 	DeleteMe(ctx context.Context, request DeleteMeRequestObject) (DeleteMeResponseObject, error)
@@ -37475,6 +39124,18 @@ type StrictServerInterface interface {
 	// PostMyBlitzFlag Flag your opponent's report of a game as wrong
 	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag)
 	PostMyBlitzFlag(ctx context.Context, request PostMyBlitzFlagRequestObject) (PostMyBlitzFlagResponseObject, error)
+	// GetMyCardSprites List all learned leader and wonder sprites with thumbnails (admin only)
+	// (GET /v1/me/cards/sprites)
+	GetMyCardSprites(ctx context.Context, request GetMyCardSpritesRequestObject) (GetMyCardSpritesResponseObject, error)
+	// PostMyCardSprites Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only)
+	// (POST /v1/me/cards/sprites)
+	PostMyCardSprites(ctx context.Context, request PostMyCardSpritesRequestObject) (PostMyCardSpritesResponseObject, error)
+	// DeleteMyCardSprite Delete a learned card sprite (admin only)
+	// (DELETE /v1/me/cards/sprites/{sprite_id})
+	DeleteMyCardSprite(ctx context.Context, request DeleteMyCardSpriteRequestObject) (DeleteMyCardSpriteResponseObject, error)
+	// PatchMyCardSprite Reassign a learned sprite to another canonical card ID (admin only)
+	// (PATCH /v1/me/cards/sprites/{sprite_id})
+	PatchMyCardSprite(ctx context.Context, request PatchMyCardSpriteRequestObject) (PatchMyCardSpriteResponseObject, error)
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(ctx context.Context, request PostMyChallengeEntriesRequestObject) (PostMyChallengeEntriesResponseObject, error)
@@ -37484,6 +39145,12 @@ type StrictServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(ctx context.Context, request PatchMyDetailsRequestObject) (PatchMyDetailsResponseObject, error)
+	// PutMyGameCards Save shared leader and wonder logs for a played game
+	// (PUT /v1/me/games/{game_id}/cards)
+	PutMyGameCards(ctx context.Context, request PutMyGameCardsRequestObject) (PutMyGameCardsResponseObject, error)
+	// PostMyGameCardsParse Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+	// (POST /v1/me/games/{game_id}/cards/parse)
+	PostMyGameCardsParse(ctx context.Context, request PostMyGameCardsParseRequestObject) (PostMyGameCardsParseResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(ctx context.Context, request PostMyEmailLoginRequestObject) (PostMyEmailLoginResponseObject, error)
@@ -39105,6 +40772,89 @@ func (sh *strictHandler) PutAdminBlitzThreadText(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminBlitzThreadTextResponseObject); ok {
 		if err := validResponse.VisitPutAdminBlitzThreadTextResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminCardSprites operation middleware
+func (sh *strictHandler) GetAdminCardSprites(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminCardSpritesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminCardSprites(ctx, request.(GetAdminCardSpritesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminCardSprites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminCardSpritesResponseObject); ok {
+		if err := validResponse.VisitGetAdminCardSpritesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminCardSprite operation middleware
+func (sh *strictHandler) DeleteAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
+	var request DeleteAdminCardSpriteRequestObject
+
+	request.SpriteId = spriteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminCardSprite(ctx, request.(DeleteAdminCardSpriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminCardSprite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminCardSpriteResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminCardSpriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchAdminCardSprite operation middleware
+func (sh *strictHandler) PatchAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
+	var request PatchAdminCardSpriteRequestObject
+
+	request.SpriteId = spriteId
+
+	var body PatchAdminCardSpriteJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PatchAdminCardSprite(ctx, request.(PatchAdminCardSpriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchAdminCardSprite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchAdminCardSpriteResponseObject); ok {
+		if err := validResponse.VisitPatchAdminCardSpriteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -42663,6 +44413,32 @@ func (sh *strictHandler) GetBlitzEdition(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetCardStats operation middleware
+func (sh *strictHandler) GetCardStats(w http.ResponseWriter, r *http.Request, params GetCardStatsParams) {
+	var request GetCardStatsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCardStats(ctx, request.(GetCardStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCardStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCardStatsResponseObject); ok {
+		if err := validResponse.VisitGetCardStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetChallenges operation middleware
 func (sh *strictHandler) GetChallenges(w http.ResponseWriter, r *http.Request, params GetChallengesParams) {
 	var request GetChallengesRequestObject
@@ -42920,6 +44696,32 @@ func (sh *strictHandler) AnswerDiscordInteraction(w http.ResponseWriter, r *http
 	}
 }
 
+// GetGameCards operation middleware
+func (sh *strictHandler) GetGameCards(w http.ResponseWriter, r *http.Request, gameId int64) {
+	var request GetGameCardsRequestObject
+
+	request.GameId = gameId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetGameCards(ctx, request.(GetGameCardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGameCards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGameCardsResponseObject); ok {
+		if err := validResponse.VisitGetGameCardsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteMe operation middleware
 func (sh *strictHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 	var request DeleteMeRequestObject
@@ -43131,6 +44933,120 @@ func (sh *strictHandler) PostMyBlitzFlag(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetMyCardSprites operation middleware
+func (sh *strictHandler) GetMyCardSprites(w http.ResponseWriter, r *http.Request) {
+	var request GetMyCardSpritesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyCardSprites(ctx, request.(GetMyCardSpritesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyCardSprites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyCardSpritesResponseObject); ok {
+		if err := validResponse.VisitGetMyCardSpritesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyCardSprites operation middleware
+func (sh *strictHandler) PostMyCardSprites(w http.ResponseWriter, r *http.Request) {
+	var request PostMyCardSpritesRequestObject
+
+	var body PostMyCardSpritesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyCardSprites(ctx, request.(PostMyCardSpritesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyCardSprites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyCardSpritesResponseObject); ok {
+		if err := validResponse.VisitPostMyCardSpritesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyCardSprite operation middleware
+func (sh *strictHandler) DeleteMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
+	var request DeleteMyCardSpriteRequestObject
+
+	request.SpriteId = spriteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyCardSprite(ctx, request.(DeleteMyCardSpriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyCardSprite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyCardSpriteResponseObject); ok {
+		if err := validResponse.VisitDeleteMyCardSpriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchMyCardSprite operation middleware
+func (sh *strictHandler) PatchMyCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
+	var request PatchMyCardSpriteRequestObject
+
+	request.SpriteId = spriteId
+
+	var body PatchMyCardSpriteJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PatchMyCardSprite(ctx, request.(PatchMyCardSpriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchMyCardSprite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchMyCardSpriteResponseObject); ok {
+		if err := validResponse.VisitPatchMyCardSpriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostMyChallengeEntries operation middleware
 func (sh *strictHandler) PostMyChallengeEntries(w http.ResponseWriter, r *http.Request) {
 	var request PostMyChallengeEntriesRequestObject
@@ -43210,6 +45126,72 @@ func (sh *strictHandler) PatchMyDetails(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchMyDetailsResponseObject); ok {
 		if err := validResponse.VisitPatchMyDetailsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyGameCards operation middleware
+func (sh *strictHandler) PutMyGameCards(w http.ResponseWriter, r *http.Request, gameId int64) {
+	var request PutMyGameCardsRequestObject
+
+	request.GameId = gameId
+
+	var body PutMyGameCardsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyGameCards(ctx, request.(PutMyGameCardsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyGameCards")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyGameCardsResponseObject); ok {
+		if err := validResponse.VisitPutMyGameCardsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyGameCardsParse operation middleware
+func (sh *strictHandler) PostMyGameCardsParse(w http.ResponseWriter, r *http.Request, gameId int64) {
+	var request PostMyGameCardsParseRequestObject
+
+	request.GameId = gameId
+
+	var body PostMyGameCardsParseJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyGameCardsParse(ctx, request.(PostMyGameCardsParseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyGameCardsParse")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyGameCardsParseResponseObject); ok {
+		if err := validResponse.VisitPostMyGameCardsParseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

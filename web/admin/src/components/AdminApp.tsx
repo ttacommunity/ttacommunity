@@ -32,6 +32,7 @@ import MembersPanel from './MembersPanel';
 import AuditPanel from './AuditPanel';
 import MoviesPanel from './MoviesPanel';
 import ImagesPanel from './ImagesPanel';
+import CardSpritesPanel from './CardSpritesPanel';
 import './AdminApp.css';
 import AdminCard from './AdminCard';
 
@@ -123,6 +124,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       );
     case 'standings':
       return <StandingsCheckPanel />;
+    case 'card-sprites':
+      return <CardSpritesPanel />;
     case 'titles':
       return <TitlesPanel />;
     case 'badges':

@@ -1659,6 +1659,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/games/{game_id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leaders and wonders logged for a played game */
+        get: operations["getGameCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leader and wonder appearances and normalized scores across logged games */
+        get: operations["getCardStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/games/{game_id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save shared leader and wonder logs for a played game */
+        put: operations["putMyGameCards"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/games/{game_id}/cards/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only) */
+        post: operations["postMyGameCardsParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/cards/sprites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all learned leader and wonder sprites with thumbnails (admin only) */
+        get: operations["getMyCardSprites"];
+        put?: never;
+        /** Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only) */
+        post: operations["postMyCardSprites"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/cards/sprites/{sprite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a learned card sprite (admin only) */
+        delete: operations["deleteMyCardSprite"];
+        options?: never;
+        head?: never;
+        /** Reassign a learned sprite to another canonical card ID (admin only) */
+        patch: operations["patchMyCardSprite"];
+        trace?: never;
+    };
     "/v1/me/stats": {
         parameters: {
             query?: never;
@@ -3323,6 +3427,41 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/card-sprites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Built-in and learned leader/wonder icon sprites (admins only) */
+        get: operations["getAdminCardSprites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/card-sprites/{sprite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a learned card sprite (admins only) */
+        delete: operations["deleteAdminCardSprite"];
+        options?: never;
+        head?: never;
+        /** Reassign a learned card sprite to another card (admins only) */
+        patch: operations["patchAdminCardSprite"];
         trace?: never;
     };
     "/v1/admin/sync": {
@@ -7442,6 +7581,8 @@ export interface components {
             rating_delta: number | null;
             /** @description Whether the run rated the game */
             rated: boolean;
+            /** @description Whether leaders or wonders have been logged for this game */
+            cards_logged?: boolean;
             /** @description Seat order */
             seats: components["schemas"]["Seat"][];
         };
@@ -9805,6 +9946,127 @@ export interface components {
             entries: components["schemas"]["PulseStandingRow"][];
             pairs: components["schemas"]["PulsePairStandingRow"][];
         };
+        GameSeatCards: {
+            seat: number;
+            player: string;
+            placement: number;
+            culture: number;
+            leaders: string[];
+            wonders: string[];
+        };
+        GameCards: {
+            /** Format: int64 */
+            game_id: number;
+            name: string;
+            /** Format: date */
+            date: string;
+            player_count: number;
+            rated: boolean;
+            seats: components["schemas"]["GameSeatCards"][];
+        };
+        SeatCardsInput: {
+            seat: number;
+            leaders: string[];
+            wonders: string[];
+        };
+        SaveGameCardsRequest: {
+            seats: components["schemas"]["SeatCardsInput"][];
+        };
+        ParseGameCardsRequest: {
+            /** @enum {string} */
+            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            data: string;
+            api_key?: string;
+        };
+        DetectedIcon: {
+            seat: number;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            index: number;
+            card_id: string;
+            /** Format: float */
+            confidence: number;
+            /** @enum {string} */
+            source: "sprite" | "ai" | "unknown";
+            thumbnail: string;
+            signature: number[];
+        };
+        ParseGameCardsResponse: {
+            seats: components["schemas"]["SeatCardsInput"][];
+            detected_icons: components["schemas"]["DetectedIcon"][];
+            learned_leaders: number;
+            learned_wonders: number;
+            used_ai: boolean;
+        };
+        CardSpriteInput: {
+            card_id: string;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            signature: number[];
+            thumbnail?: string;
+        };
+        CardSpriteItem: {
+            /** Format: int64 */
+            sprite_id: number;
+            card_id: string;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            thumbnail: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CardSpritesListResponse: {
+            sprites: components["schemas"]["CardSpriteItem"][];
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        BakedCardSpriteItem: {
+            card_id: string;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            thumbnail: string;
+        };
+        AdminCardSpritesResponse: {
+            baked: components["schemas"]["BakedCardSpriteItem"][];
+            sprites: components["schemas"]["CardSpriteItem"][];
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        UpdateCardSpriteRequest: {
+            card_id: string;
+        };
+        UpdateCardSpriteResponse: {
+            sprite: components["schemas"]["CardSpriteItem"];
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        DeleteCardSpriteResponse: {
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        SaveCardSpritesRequest: {
+            sprites: components["schemas"]["CardSpriteInput"][];
+        };
+        SaveCardSpritesResponse: {
+            saved: number;
+            learned_leaders: number;
+            learned_wonders: number;
+        };
+        CardStat: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            age: "A" | "I" | "II" | "III";
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            appearances: number;
+            wins: number;
+            avg_score: number;
+        };
+        CardStats: {
+            logged_games: number;
+            cards: components["schemas"]["CardStat"][];
+        };
     };
     responses: {
         /** @description A service this needs is not set up here or cannot be reached */
@@ -11987,6 +12249,229 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getGameCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The game's seats and their logged leaders and wonders */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameCards"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCardStats: {
+        parameters: {
+            query?: {
+                player?: string;
+                players?: number;
+                seat?: number;
+                rated?: "all" | "rated" | "unrated";
+                kind?: "leader" | "wonder";
+                age?: "A" | "I" | "II" | "III";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aggregated leader and wonder statistics */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardStats"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    putMyGameCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGameCardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postMyGameCardsParse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParseGameCardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Extracted leaders and wonders per seat */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParseGameCardsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getMyCardSprites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Learned sprites and progress counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardSpritesListResponse"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postMyCardSprites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCardSpritesRequest"];
+            };
+        };
+        responses: {
+            /** @description Sprites saved and updated counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveCardSpritesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteMyCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated sprite counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchMyCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCardSpriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated sprite and counts */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -14437,6 +14922,87 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminCardSprites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Built-in and DB-learned card sprites */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCardSpritesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchAdminCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCardSpriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated sprite */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getAdminSync: {
@@ -17351,6 +17917,9 @@ export const pathsV1RunsRunLeaderboardCsvGetParametersQuerySortValues: ReadonlyA
 export const pathsV1RunsRunLeaderboardCsvGetParametersQueryOrderValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/leaderboard.csv"]["get"]["parameters"]["query"]["order"]> = ["asc", "desc"];
 export const pathsV1RunsRunLeaderboardCsvGetParametersQueryStats_viewValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/leaderboard.csv"]["get"]["parameters"]["query"]["stats_view"]> = ["season", "career"];
 export const pathsV1RunsRunAnalysisPercentilesGetParametersQueryBin_widthValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/analysis/percentiles"]["get"]["parameters"]["query"]["bin_width"]> = [25, 50, 100];
+export const pathsV1CardsStatsGetParametersQueryRatedValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["rated"]> = ["all", "rated", "unrated"];
+export const pathsV1CardsStatsGetParametersQueryKindValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["kind"]> = ["leader", "wonder"];
+export const pathsV1CardsStatsGetParametersQueryAgeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["age"]> = ["A", "I", "II", "III"];
 export const pathsV1AdminPulseReportsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/admin/pulse/reports"]["get"]["parameters"]["query"]["state"]> = ["open", "upheld", "dismissed"];
 export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/twitch/eventsub"]["post"]["parameters"]["header"]["Twitch-Eventsub-Message-Type"]> = ["notification", "webhook_callback_verification", "revocation"];
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
@@ -17436,3 +18005,11 @@ export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeep
 export const adminPulseSeasonPatchRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["rating_model"]> = ["glicko2"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseSeasonInfoRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["rating_model"]> = ["glicko2"];
+export const parseGameCardsRequestMime_typeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ParseGameCardsRequest"]["mime_type"]> = ["image/png", "image/jpeg", "image/webp"];
+export const detectedIconKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["kind"]> = ["leader", "wonder"];
+export const detectedIconSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["source"]> = ["sprite", "ai", "unknown"];
+export const cardSpriteInputKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteInput"]["kind"]> = ["leader", "wonder"];
+export const cardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteItem"]["kind"]> = ["leader", "wonder"];
+export const bakedCardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BakedCardSpriteItem"]["kind"]> = ["leader", "wonder"];
+export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["age"]> = ["A", "I", "II", "III"];
+export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];

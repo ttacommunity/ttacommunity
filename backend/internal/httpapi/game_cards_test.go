@@ -1,0 +1,203 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/cardvision"
+	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/ttacards"
+)
+
+func (f *fakeRatings) GameCards(_ context.Context, gameID int64) (store.GameCards, error) {
+	if gameID == 42 {
+		return store.GameCards{
+			GameID: 42, Name: "Test Match", Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+			PlayerCount: 2, Rated: true,
+			Seats: []store.GameSeatCards{
+				{Seat: 1, Player: "Ann", Placement: 1, Culture: 200, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}},
+				{Seat: 2, Player: "Bob", Placement: 2, Culture: 150, Leaders: nil, Wonders: nil},
+			},
+		}, nil
+	}
+	return store.GameCards{}, store.ErrGameNotFound
+}
+
+func (f *fakeRatings) CardStats(_ context.Context, _ store.CardStatsFilter) (store.CardStatsResult, error) {
+	return store.CardStatsResult{
+		LoggedGames: 1,
+		Cards: []store.CardStat{
+			{ID: "moses", Name: "Moses", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 1, Wins: 1, AvgScore: 1.0},
+		},
+	}, nil
+}
+
+func (f *fakeRatings) CardSprites(_ context.Context) ([]store.CardSprite, error) {
+	return nil, nil
+}
+
+func (f *fakeSignIns) SaveGameCards(_ context.Context, _, playerID int64, isAdmin bool, gameID int64, _ []store.SeatCardsInput) error {
+	if gameID == 999 {
+		return store.ErrGameNotFound
+	}
+	if !isAdmin && playerID != 11 {
+		return store.ErrNotParticipant
+	}
+	return nil
+}
+
+func (f *fakeSignIns) SaveCardSprites(_ context.Context, _ int64, items []store.CardSpriteInput) (int, error) {
+	return len(items), nil
+}
+
+func (f *fakeSignIns) UpdateCardSprite(_ context.Context, spriteID int64, cardID string) (store.CardSprite, error) {
+	if spriteID == 999 {
+		return store.CardSprite{}, store.ErrSpriteNotFound
+	}
+	return store.CardSprite{SpriteID: spriteID, CardID: cardID, Kind: ttacards.KindLeader}, nil
+}
+
+func (f *fakeSignIns) DeleteCardSprite(_ context.Context, spriteID int64) error {
+	if spriteID == 999 {
+		return store.ErrSpriteNotFound
+	}
+	return nil
+}
+
+func TestGetGameCardsAndCardStats(t *testing.T) {
+	f := &fakeRatings{}
+	rec, _ := serve(t, f, "/v1/games/42/cards")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/games/42/cards = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	var gc GameCards
+	if err := json.Unmarshal(rec.Body.Bytes(), &gc); err != nil {
+		t.Fatal(err)
+	}
+	if gc.GameId != 42 || len(gc.Seats) != 2 || len(gc.Seats[0].Leaders) != 1 {
+		t.Fatalf("unexpected GameCards: %+v", gc)
+	}
+
+	rec404, _ := serve(t, f, "/v1/games/999/cards")
+	if rec404.Code != http.StatusNotFound {
+		t.Fatalf("GET /v1/games/999/cards = %d, want 404", rec404.Code)
+	}
+
+	recStats, _ := serve(t, f, "/v1/cards/stats?players=2&kind=leader")
+	if recStats.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/stats = %d %s, want 200", recStats.Code, recStats.Body.String())
+	}
+	wantJSON(t, recStats.Body.Bytes(), "logged_games", `1`)
+	wantJSON(t, recStats.Body.Bytes(), "cards.0.id", `"moses"`)
+}
+
+func TestPutMyGameCardsPermissions(t *testing.T) {
+	f := &fakeRatings{}
+	si := newFakeSignIns()
+	annCookie := sessionFor(si, "ann-tok", store.Account{ID: 1, Member: &store.LinkedMember{PlayerID: 11, Player: "Ann"}})
+	rec := playerDoWith(t, f, si, http.MethodPut, "/v1/me/games/42/cards", siteOrigin, `{"seats":[{"seat":1,"leaders":["moses"],"wonders":[]}]}`, annCookie)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin PUT = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+
+	bobCookie := sessionFor(si, "bob-tok", store.Account{ID: 2, Member: &store.LinkedMember{PlayerID: 22, Player: "Bob"}})
+	rec403 := playerDoWith(t, f, si, http.MethodPut, "/v1/me/games/42/cards", siteOrigin, `{"seats":[{"seat":1,"leaders":["moses"],"wonders":[]}]}`, bobCookie)
+	if rec403.Code != http.StatusForbidden {
+		t.Fatalf("outsider PUT = %d %s, want 403", rec403.Code, rec403.Body.String())
+	}
+
+	adminCookie := sessionFor(si, "adm-tok", store.Account{ID: 3, AdminRole: store.RoleAdmin})
+	recAdmin := playerDoWith(t, f, si, http.MethodPut, "/v1/me/games/42/cards", siteOrigin, `{"seats":[{"seat":1,"leaders":["moses"],"wonders":[]}]}`, adminCookie)
+	if recAdmin.Code != http.StatusNoContent {
+		t.Fatalf("admin PUT = %d %s, want 204", recAdmin.Code, recAdmin.Body.String())
+	}
+}
+
+type fakeCardParser struct {
+	configured bool
+}
+
+func (p fakeCardParser) Configured() bool { return p.configured }
+func (p fakeCardParser) ParseScreenshotWithSprites(_ context.Context, apiKeyOverride, _ string, _ []byte, _ []cardvision.SeatPlayer, _ []store.CardSprite) (cardvision.ParseResult, error) {
+	if !p.configured && apiKeyOverride == "" {
+		return cardvision.ParseResult{}, cardvision.ErrNotConfigured
+	}
+	return cardvision.ParseResult{
+		Seats:         []store.SeatCardsInput{{Seat: 1, Leaders: []string{"moses"}, Wonders: []string{"pyramids"}}},
+		DetectedIcons: []cardvision.DetectedIcon{},
+		UsedAI:        true,
+	}, nil
+}
+
+func TestPostMyGameCardsParse(t *testing.T) {
+	f := &fakeRatings{}
+	si := newFakeSignIns()
+	annCookie := sessionFor(si, "ann-tok", store.Account{ID: 1, Member: &store.LinkedMember{PlayerID: 11, Player: "Ann"}})
+	adminCookie := sessionFor(si, "adm-tok", store.Account{ID: 3, AdminRole: store.RoleAdmin})
+	payload := `{"mime_type":"image/png","data":"` + base64.StdEncoding.EncodeToString([]byte("png")) + `"}`
+
+	doParse := func(parser CardParser, cookie *http.Cookie) *httptest.ResponseRecorder {
+		mux := NewMux(f, nil, si, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond), WithCardParser(parser))
+		req := httptest.NewRequest(http.MethodPost, "/v1/me/games/42/cards/parse", strings.NewReader(payload))
+		req.Header.Set("Origin", siteOrigin)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := doParse(fakeCardParser{configured: true}, annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin parse = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	if rec := doParse(fakeCardParser{configured: false}, adminCookie); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured parse = %d %s, want 503", rec.Code, rec.Body.String())
+	}
+	// BYOK api_key works even when server key is unset.
+	byokPayload := `{"mime_type":"image/png","data":"` + base64.StdEncoding.EncodeToString([]byte("png")) + `","api_key":"browser-key"}`
+	mux := NewMux(f, nil, si, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, stepClock(time.Millisecond), WithCardParser(fakeCardParser{configured: false}))
+	byokReq := httptest.NewRequest(http.MethodPost, "/v1/me/games/42/cards/parse", strings.NewReader(byokPayload))
+	byokReq.Header.Set("Origin", siteOrigin)
+	byokReq.Header.Set("Content-Type", "application/json")
+	byokReq.AddCookie(adminCookie)
+	byokRec := httptest.NewRecorder()
+	mux.ServeHTTP(byokRec, byokReq)
+	if byokRec.Code != http.StatusOK {
+		t.Fatalf("BYOK parse = %d %s, want 200", byokRec.Code, byokRec.Body.String())
+	}
+	rec := doParse(fakeCardParser{configured: true}, adminCookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin parse = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	wantJSON(t, rec.Body.Bytes(), "seats.0.leaders.0", `"moses"`)
+
+	// POST /v1/me/cards/sprites is admin-only.
+	spriteBody := `{"sprites":[{"card_id":"boudica","kind":"leader","signature":[0.1,0.2,0.3,0.4,0.1,0.2,0.3,0.4,0.1,0.2,0.3,0.4,0.1,0.2,0.3,0.4]}]}`
+	if rec := playerDoWith(t, f, si, http.MethodPost, "/v1/me/cards/sprites", siteOrigin, spriteBody, annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin POST sprites = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	if rec := playerDoWith(t, f, si, http.MethodPost, "/v1/me/cards/sprites", siteOrigin, spriteBody, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin POST sprites = %d %s, want 200", rec.Code, rec.Body.String())
+	} else {
+		wantJSON(t, rec.Body.Bytes(), "saved", `1`)
+	}
+	if rec := playerDoWith(t, f, si, http.MethodGet, "/v1/me/cards/sprites", siteOrigin, "", annCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin GET sprites = %d, want 403", rec.Code)
+	}
+	if rec := playerDoWith(t, f, si, http.MethodGet, "/v1/me/cards/sprites", siteOrigin, "", adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin GET sprites = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if rec := playerDoWith(t, f, si, http.MethodPatch, "/v1/me/cards/sprites/5", siteOrigin, `{"card_id":"homer"}`, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin PATCH sprite = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if rec := playerDoWith(t, f, si, http.MethodDelete, "/v1/me/cards/sprites/5", siteOrigin, "", adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin DELETE sprite = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+}

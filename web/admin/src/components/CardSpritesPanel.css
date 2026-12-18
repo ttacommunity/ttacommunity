@@ -1,0 +1,143 @@
+.csp-wrap {
+  display: grid;
+  gap: 1rem;
+}
+
+.csp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.csp-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+}
+
+.csp-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.csp-notice {
+  color: var(--text-accent-bright);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.csp-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.csp-group-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  color: var(--text-accent);
+}
+
+.csp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.65rem;
+}
+
+.csp-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-inset);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.csp-card.drop-over {
+  border-color: var(--edge-accent);
+  background: var(--accent-wash);
+}
+
+.csp-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+  color: var(--text-main);
+}
+
+.csp-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.csp-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.csp-thumb-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  display: grid;
+  place-items: center;
+}
+
+.csp-thumb-wrap.learned {
+  cursor: grab;
+  border-color: var(--edge-accent);
+}
+
+.csp-thumb-wrap.learned:active {
+  cursor: grabbing;
+}
+
+.csp-thumb-wrap.dragging {
+  opacity: 0.45;
+}
+
+.csp-thumb {
+  max-width: 40px;
+  max-height: 40px;
+  border-radius: 3px;
+  object-fit: contain;
+  display: block;
+}
+
+.csp-thumb-placeholder {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.csp-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-main);
+  font-size: 0.75rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.csp-del:hover {
+  border-color: var(--edge-accent);
+  color: var(--text-accent-bright);
+}

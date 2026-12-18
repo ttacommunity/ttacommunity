@@ -132,6 +132,10 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: twitch-dev
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-api-dev
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

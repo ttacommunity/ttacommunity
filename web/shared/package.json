@@ -48,7 +48,8 @@
     "./NewerOlder": "./src/NewerOlder.tsx",
     "./GameSeatFields": "./src/GameSeatFields.tsx",
     "./GameCodeField": "./src/GameCodeField.tsx",
-    "./BlitzStandingsTable": "./src/BlitzStandingsTable.tsx"
+    "./BlitzStandingsTable": "./src/BlitzStandingsTable.tsx",
+    "./tta-cards": "./src/tta-cards.ts"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",
