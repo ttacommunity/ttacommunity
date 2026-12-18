@@ -191,9 +191,10 @@ func (s *server) GetPlayerMatches(ctx context.Context, req GetPlayerMatchesReque
 		month := m.Date.Format("2006-01")
 		byScore := slices.Clone(m.Seats)
 		slices.SortStableFunc(byScore, func(a, b store.Seat) int { return compareDesc(a.Score, b.Score) })
+		logged := m.CardsLogged
 		pm := PlayerMatch{
 			MatchId: m.ID, Tournament: m.Tournament, Place: gamePlace(m.Place), Date: openapi_types.Date{Time: m.Date},
-			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Placement: 1, Rated: m.Rated, Seats: make([]Seat, 0, len(m.Seats)),
+			PlayerCount: m.PlayerCount, ReplayCode: m.ReplayCode, Placement: 1, Rated: m.Rated, CardsLogged: &logged, Seats: make([]Seat, 0, len(m.Seats)),
 		}
 		for i, seat := range byScore {
 			if seat.Name == name {

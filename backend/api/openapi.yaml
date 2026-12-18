@@ -12464,6 +12464,9 @@ components:
         rated:
           description: Whether the run rated the game
           type: boolean
+        cards_logged:
+          description: Whether leaders or wonders have been logged for this game
+          type: boolean
         seats:
           description: Seat order
           type: array
