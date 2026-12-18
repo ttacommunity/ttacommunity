@@ -3,12 +3,20 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/cardvision"
 	"ttacommunity/backend/internal/store"
 )
+
+// CardParser extracts leaders and wonders per seat from an end-screen screenshot.
+type CardParser interface {
+	Configured() bool
+	ParseScreenshot(ctx context.Context, mimeType string, imageBytes []byte, seats []cardvision.SeatPlayer) ([]store.SeatCardsInput, error)
+}
 
 func (s *server) GetGameCards(ctx context.Context, req GetGameCardsRequestObject) (GetGameCardsResponseObject, error) {
 	if req.GameId < 1 {
@@ -130,4 +138,53 @@ func (s *server) PutMyGameCards(ctx context.Context, req PutMyGameCardsRequestOb
 		return nil, err
 	}
 	return PutMyGameCards204Response{}, nil
+}
+
+func (s *server) PostMyGameCardsParse(ctx context.Context, req PostMyGameCardsParseRequestObject) (PostMyGameCardsParseResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if l.AdminRole != store.RoleAdmin {
+		return PostMyGameCardsParse403JSONResponse{forbidden("screenshot parsing is currently limited to admins")}, nil
+	}
+	if req.GameId < 1 {
+		return PostMyGameCardsParse400JSONResponse{badRequestBody("bad parameter: game_id")}, nil
+	}
+	if req.Body == nil || req.Body.Data == "" {
+		return PostMyGameCardsParse400JSONResponse{badRequestBody("missing screenshot data")}, nil
+	}
+	if s.cardParser == nil || !s.cardParser.Configured() {
+		return PostMyGameCardsParse503JSONResponse{unavailable503("screenshot parsing is not configured")}, nil
+	}
+	imageBytes, err := base64.StdEncoding.DecodeString(req.Body.Data)
+	if err != nil {
+		return PostMyGameCardsParse400JSONResponse{badRequestBody("bad base64 screenshot data")}, nil
+	}
+	gc, err := s.ratings.GameCards(ctx, req.GameId)
+	if errors.Is(err, store.ErrGameNotFound) {
+		return PostMyGameCardsParse404JSONResponse{notFound404("no such played game")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	seatPlayers := make([]cardvision.SeatPlayer, len(gc.Seats))
+	for i, seat := range gc.Seats {
+		seatPlayers[i] = cardvision.SeatPlayer{Seat: seat.Seat, Player: seat.Player}
+	}
+	parsed, err := s.cardParser.ParseScreenshot(ctx, string(req.Body.MimeType), imageBytes, seatPlayers)
+	if errors.Is(err, cardvision.ErrBadImage) {
+		return PostMyGameCardsParse400JSONResponse{badRequestBody(err.Error())}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SeatCardsInput, len(parsed))
+	for i, sc := range parsed {
+		out[i] = SeatCardsInput{Seat: sc.Seat, Leaders: sc.Leaders, Wonders: sc.Wonders}
+	}
+	return PostMyGameCardsParse200JSONResponse{
+		Body:    ParseGameCardsResponse{Seats: out},
+		Headers: PostMyGameCardsParse200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
 }

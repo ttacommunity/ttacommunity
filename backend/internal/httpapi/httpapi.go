@@ -48,10 +48,18 @@ type Requests interface {
 // with their secrets, without CORS; each is a 404 with discord, hub or twitch nil, as the visit count is with visits
 // nil. images is the image buckets set up here, by name. A panic answers 500. Every response carries an X-Request-Id, which a 500's body and log line repeat. Each
 // request is reported to requests, timed by now, and logged when slower than slowRequest.
-func NewMux(ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, requests Requests, now func() time.Time) http.Handler {
+// Option configures optional dependencies on NewMux.
+type Option func(*server)
+
+// WithCardParser enables screenshot-based leader and wonder extraction.
+func WithCardParser(p CardParser) Option {
+	return func(s *server) { s.cardParser = p }
+}
+
+func NewMux(ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, requests Requests, now func() time.Time, opts ...Option) http.Handler {
 	mux := routes()
 	handlers := bound{}
-	registerRoutes(handlers, ratings, admins, signIns, discord, hub, twitch, visits, images, log, now)
+	registerRoutes(handlers, ratings, admins, signIns, discord, hub, twitch, visits, images, log, now, opts...)
 	// limitBodies needs the server's own writer, so it sits outside observe's.
 	public := routeDiscord(routeSignIns(publicCORS(mux), signInGate(mux, signIns, now, log)), discordGate(mux, discord, log))
 	public = routeMovieHub(public, movieHubGate(mux, hub, log))
@@ -148,9 +156,12 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-func registerRoutes(router ServeMux, ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, now func() time.Time) {
+func registerRoutes(router ServeMux, ratings Ratings, admins Admins, signIns SignIns, discord DiscordApp, hub MovieHub, twitch TwitchHub, visits Visits, images map[ImageBucket]ImageStore, log *slog.Logger, now func() time.Time, opts ...Option) {
 	srv := &server{ratings: ratings, admins: admins, signIns: signIns, discord: discord, movieHub: hub, twitch: twitch, visits: visits, images: images, log: log, agreement: runcache.New[Format, analysis.Agreement](), now: now,
 		exchanges: newLimiter(exchangesPerVisitor, time.Minute), cgeExchanges: newLimiter(cgeExchangesPerMinute, time.Minute)}
+	for _, opt := range opts {
+		opt(srv)
+	}
 	strict := NewStrictHandlerWithOptions(srv, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError(log),
@@ -241,6 +252,8 @@ func limitBodies(next http.Handler) http.Handler {
 		limit := int64(maxBody)
 		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, adminImagesPrefix) {
 			limit = imagestore.MaxSize + 1
+		} else if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/cards/parse") {
+			limit = 7 << 20
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
@@ -305,16 +318,17 @@ func writeErrorBody(w http.ResponseWriter, code int, body Error) {
 }
 
 type server struct {
-	ratings   Ratings
-	admins    Admins
-	signIns   SignIns
-	discord   DiscordApp
-	movieHub  MovieHub
-	twitch    TwitchHub
-	visits    Visits
-	images    map[ImageBucket]ImageStore
-	log       *slog.Logger
-	agreement *runcache.Cache[Format, analysis.Agreement]
+	ratings    Ratings
+	admins     Admins
+	signIns    SignIns
+	discord    DiscordApp
+	movieHub   MovieHub
+	twitch     TwitchHub
+	visits     Visits
+	images     map[ImageBucket]ImageStore
+	cardParser CardParser
+	log        *slog.Logger
+	agreement  *runcache.Cache[Format, analysis.Agreement]
 	// now is the clock, for what depends on the time of the request (a time zone's offset today).
 	now func() time.Time
 	// exchanges limits each visitor's sign-in code exchanges, and cgeExchanges all of those with CGE (limit.go).
