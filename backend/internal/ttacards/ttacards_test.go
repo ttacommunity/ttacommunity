@@ -7,8 +7,8 @@ import (
 
 func TestCatalogHasUniqueIDsAndAllAges(t *testing.T) {
 	all := All()
-	if len(all) != 56 {
-		t.Fatalf("got %d cards, want 56 (32 leaders + 24 wonders)", len(all))
+	if len(all) != 80 {
+		t.Fatalf("got %d cards, want 80 (48 leaders + 32 wonders)", len(all))
 	}
 	seen := map[string]bool{}
 	for _, c := range all {
