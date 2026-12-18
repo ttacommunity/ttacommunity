@@ -65,6 +65,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
       import { viewerZone } from '@ttac/shared/time';
       import { runFacts } from '../lib/run-facts';
       import { startTooltips } from '@ttac/shared/tooltip';
+      import { keepInstallPrompt } from '../lib/install';
 
       // Without an answer the footer keeps its plain wording; without a visit count it leaves the visits out.
       const facts = document.querySelector('.run-facts');
@@ -83,6 +84,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
       }
 
       startTooltips();
+      keepInstallPrompt();
     </script>
   </body>
 </html>

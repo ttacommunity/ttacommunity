@@ -5,6 +5,7 @@ import CheckOption from './CheckOption';
 import PulseSoundOption from './PulseSoundOption';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import useDeviceNotices from './useDeviceNotices';
+import InstallSite from './InstallSite';
 
 interface Props {
   apiUrl: string;
@@ -63,7 +64,14 @@ export default function PulseNoticesSheet({ apiUrl, opener, onClose, sound, onSo
 function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted: boolean; onWanted: (on: boolean) => void }) {
   const d = useDeviceNotices(apiUrl);
   if (d.kind === null) return null;
-  if (d.kind === 'none') return <p>This browser cannot show notifications.</p>;
+  if (d.kind === 'none') {
+    return (
+      <>
+        <p>This browser cannot show notifications.</p>
+        <InstallSite />
+      </>
+    );
+  }
   const on = d.on && wanted;
   return (
     <>
@@ -72,7 +80,7 @@ function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted:
         help={
           d.kind === 'push'
             ? 'Even when the site is closed.'
-            : 'While the site is open in a tab. On an iPhone or iPad, add the site to your Home Screen (Share, then Add to Home Screen) to get them when it is closed.'
+            : 'While the site is open in a tab.'
         }
         checked={on}
         disabled={d.busy}
@@ -89,6 +97,7 @@ function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted:
           Test notification
         </button>
       )}
+      <InstallSite />
       <span role="status">{d.outcome !== null && <OutcomeNotice kind={d.outcome.kind} text={d.outcome.text} onClose={d.clearOutcome} />}</span>
     </>
   );
