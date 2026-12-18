@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParserRedactsSecretAndChecksConfig(t *testing.T) {
@@ -55,5 +56,63 @@ func TestParseScreenshotCallsGeminiAndNormalizes(t *testing.T) {
 	want := `[{"Seat":1,"Leaders":["moses","nelson_mandela"],"Wonders":["pyramids"]},{"Seat":2,"Leaders":[],"Wonders":[]}]`
 	if string(b) != want {
 		t.Fatalf("got %s, want %s", b, want)
+	}
+}
+
+func TestParseScreenshotSkipsThoughtPartsAndFences(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"candidates": [{
+				"content": {
+					"parts": [
+						{"thought": true, "text": "Let me inspect the portraits carefully..."},
+						{"text": "` + "```json\\n" + `{\"seats\":[{\"seat\":1,\"leaders\":[\"cleopatra\"],\"wonders\":[\"stonehenge\"]}]}` + "\\n```" + `"}
+					]
+				}
+			}]
+		}`))
+	}))
+	defer srv.Close()
+
+	p := New("test-key", "")
+	p.baseURL = srv.URL
+	got, err := p.ParseScreenshot(context.Background(), "", "image/png", []byte("pngbytes"), []SeatPlayer{
+		{Seat: 1, Player: "DANeo"},
+	})
+	if err != nil {
+		t.Fatalf("ParseScreenshot: %v", err)
+	}
+	b, _ := json.Marshal(got)
+	want := `[{"Seat":1,"Leaders":["cleopatra"],"Wonders":["stonehenge"]}]`
+	if string(b) != want {
+		t.Fatalf("got %s, want %s", b, want)
+	}
+}
+
+func TestParseScreenshotSurfacesUpstreamErrorsAndTimeouts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"API key not valid."}}`))
+	}))
+	defer srv.Close()
+
+	p := New("bad-key", "")
+	p.baseURL = srv.URL
+	_, err := p.ParseScreenshot(context.Background(), "", "image/png", []byte("pngbytes"), []SeatPlayer{
+		{Seat: 1, Player: "DANeo"},
+	})
+	var upErr *UpstreamError
+	if !errors.As(err, &upErr) || upErr.Status != http.StatusBadRequest || !strings.Contains(upErr.Message, "API key not valid") {
+		t.Fatalf("got err = %v, want 400 UpstreamError", err)
+	}
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err = p.ParseScreenshot(ctx, "", "image/png", []byte("pngbytes"), []SeatPlayer{
+		{Seat: 1, Player: "DANeo"},
+	})
+	if !errors.As(err, &upErr) || upErr.Status != http.StatusGatewayTimeout {
+		t.Fatalf("got err = %v, want 504 UpstreamError", err)
 	}
 }
