@@ -27,7 +27,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
-  const [geminiKey, setGeminiKey] = useState<string>(readStoredKey);
+  const [geminiKey] = useState<string>(readStoredKey);
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,7 +151,19 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
         {game && (
           <div className="gcs-paste-bar">
             <span className="gcs-muted">
-              {parsing ? 'Parsing screenshot…' : 'Admins: Ctrl+V an Online Game Results screenshot anywhere here to auto-fill.'}
+              {parsing ? (
+                'Parsing screenshot…'
+              ) : (
+                <>
+                  Admins: Ctrl+V an Online Game Results screenshot here to auto-fill.
+                  {!geminiKey && (
+                    <>
+                      {' '}
+                      <a href="/account/#sign-in">Set Gemini key in Account</a>
+                    </>
+                  )}
+                </>
+              )}
             </span>
             <label className="btn-antique btn-compact gcs-upload">
               Choose image
@@ -164,25 +176,6 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
                   const file = e.target.files?.[0];
                   if (file) void parseFile(file);
                   e.target.value = '';
-                }}
-              />
-            </label>
-            <label className="gcs-key-row">
-              <span className="gcs-muted">Gemini API key (stored only in this browser):</span>
-              <input
-                type="password"
-                className="input-antique gcs-key-input"
-                placeholder="Paste key from aistudio.google.com/apikey"
-                value={geminiKey}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setGeminiKey(v);
-                  try {
-                    if (v.trim()) window.localStorage.setItem(GEMINI_KEY_STORAGE, v.trim());
-                    else window.localStorage.removeItem(GEMINI_KEY_STORAGE);
-                  } catch {
-                    // ignore storage errors
-                  }
                 }}
               />
             </label>
