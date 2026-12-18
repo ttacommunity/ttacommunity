@@ -69,10 +69,11 @@ tools/
 
 # --- AI agent workspaces --------------------------------------------------------
 # Local state some coding agents write into the workspace (Google Antigravity /
-# Gemini, and similar). AGENTS.md is NOT here: it is the shared, tracked
-# instructions file.
+# Gemini, and similar). AGENTS.md and .agents/rules/ are NOT here: they are the
+# shared, tracked instructions.
 .agent/
-.agents/
+.agents/*
+!.agents/rules/
 .gemini/
 .antigravity/
 GEMINI.md
