@@ -38,6 +38,9 @@ export type GameSeatCards = components['schemas']['GameSeatCards'];
 export type SeatCardsInput = components['schemas']['SeatCardsInput'];
 export type SaveGameCardsRequest = components['schemas']['SaveGameCardsRequest'];
 export type ParseGameCardsResponse = components['schemas']['ParseGameCardsResponse'];
+export type DetectedIcon = components['schemas']['DetectedIcon'];
+export type CardSpriteInput = components['schemas']['CardSpriteInput'];
+export type SaveCardSpritesResponse = components['schemas']['SaveCardSpritesResponse'];
 export type CardStats = components['schemas']['CardStats'];
 export type CardStat = components['schemas']['CardStat'];
 export type CountryRatings = components['schemas']['CountryRatings'];
@@ -668,4 +671,24 @@ export async function parseGameCards(
     throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
   }
   return (await res.json()) as ParseGameCardsResponse;
+}
+
+/** Saves confirmed leader and wonder sprite signatures for deterministic local screenshot matching (admin only). */
+export async function saveCardSprites(
+  base: string,
+  sprites: readonly CardSpriteInput[],
+  fetchFn: typeof fetch = fetch,
+): Promise<SaveCardSpritesResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sprites }),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as SaveCardSpritesResponse;
 }
