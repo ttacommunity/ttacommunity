@@ -3429,6 +3429,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/card-sprites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Built-in and learned leader/wonder icon sprites (admins only) */
+        get: operations["getAdminCardSprites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/card-sprites/{sprite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a learned card sprite (admins only) */
+        delete: operations["deleteAdminCardSprite"];
+        options?: never;
+        head?: never;
+        /** Reassign a learned card sprite to another card (admins only) */
+        patch: operations["patchAdminCardSprite"];
+        trace?: never;
+    };
     "/v1/admin/sync": {
         parameters: {
             query?: never;
@@ -9985,6 +10020,18 @@ export interface components {
             learned_leaders: number;
             learned_wonders: number;
         };
+        BakedCardSpriteItem: {
+            card_id: string;
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            thumbnail: string;
+        };
+        AdminCardSpritesResponse: {
+            baked: components["schemas"]["BakedCardSpriteItem"][];
+            sprites: components["schemas"]["CardSpriteItem"][];
+            learned_leaders: number;
+            learned_wonders: number;
+        };
         UpdateCardSpriteRequest: {
             card_id: string;
         };
@@ -14877,6 +14924,87 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getAdminCardSprites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Built-in and DB-learned card sprites */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCardSpritesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchAdminCardSprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sprite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCardSpriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated sprite */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCardSpriteResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAdminSync: {
         parameters: {
             query?: never;
@@ -17882,5 +18010,6 @@ export const detectedIconKindValues: ReadonlyArray<FlattenedDeepRequired<compone
 export const detectedIconSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DetectedIcon"]["source"]> = ["sprite", "ai", "unknown"];
 export const cardSpriteInputKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteInput"]["kind"]> = ["leader", "wonder"];
 export const cardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardSpriteItem"]["kind"]> = ["leader", "wonder"];
+export const bakedCardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BakedCardSpriteItem"]["kind"]> = ["leader", "wonder"];
 export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["age"]> = ["A", "I", "II", "III"];
 export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];

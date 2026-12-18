@@ -95,8 +95,9 @@ func (p *Parser) Configured() bool {
 }
 
 // ParseScreenshotWithSprites matches leader and wonder icons locally against the embedded 80-card sprite library
-// (instant, zero AI tokens, no API key needed). Only falls back to Gemini Vision if pill detection fails and an API key is configured.
-func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []SeatPlayer, _ []store.CardSprite) (ParseResult, error) {
+// merged with any admin-learned sprites from the database (instant, zero AI tokens, no API key needed).
+// Only falls back to Gemini Vision if pill detection fails and an API key is configured.
+func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride, mimeType string, imageBytes []byte, seats []SeatPlayer, extra []store.CardSprite) (ParseResult, error) {
 	switch mimeType {
 	case "image/png", "image/jpeg", "image/webp":
 	default:
@@ -106,7 +107,7 @@ func (p *Parser) ParseScreenshotWithSprites(ctx context.Context, apiKeyOverride,
 		return ParseResult{}, fmt.Errorf("%w: image must be 1 byte to 5 MB", ErrBadImage)
 	}
 
-	if res, ok := MatchBakedScreenshot(imageBytes, seats); ok {
+	if res, ok := MatchBakedScreenshot(imageBytes, seats, extra); ok {
 		return res, nil
 	}
 

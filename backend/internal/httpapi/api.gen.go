@@ -460,6 +460,24 @@ func (e AdminTitle) Valid() bool {
 	}
 }
 
+// Defines values for BakedCardSpriteItemKind.
+const (
+	BakedCardSpriteItemKindLeader BakedCardSpriteItemKind = "leader"
+	BakedCardSpriteItemKindWonder BakedCardSpriteItemKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the BakedCardSpriteItemKind enum.
+func (e BakedCardSpriteItemKind) Valid() bool {
+	switch e {
+	case BakedCardSpriteItemKindLeader:
+		return true
+	case BakedCardSpriteItemKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BlitzBestOfAction.
 const (
 	Accept   BlitzBestOfAction = "accept"
@@ -2628,6 +2646,14 @@ type AdminBlitzThreadText struct {
 	NoDiscord string `json:"no_discord"`
 }
 
+// AdminCardSpritesResponse defines model for AdminCardSpritesResponse.
+type AdminCardSpritesResponse struct {
+	Baked          []BakedCardSpriteItem `json:"baked"`
+	LearnedLeaders int                   `json:"learned_leaders"`
+	LearnedWonders int                   `json:"learned_wonders"`
+	Sprites        []CardSpriteItem      `json:"sprites"`
+}
+
 // AdminChallengeEntries defines model for AdminChallengeEntries.
 type AdminChallengeEntries struct {
 	// Counts How many entries each view holds
@@ -3369,6 +3395,16 @@ type BadgeSetting struct {
 	// Players When given, exactly the players who hold it
 	Players *[]string `json:"players,omitempty"`
 }
+
+// BakedCardSpriteItem defines model for BakedCardSpriteItem.
+type BakedCardSpriteItem struct {
+	CardId    string                  `json:"card_id"`
+	Kind      BakedCardSpriteItemKind `json:"kind"`
+	Thumbnail string                  `json:"thumbnail"`
+}
+
+// BakedCardSpriteItemKind defines model for BakedCardSpriteItem.Kind.
+type BakedCardSpriteItemKind string
 
 // BlitzBestOf defines model for BlitzBestOf.
 type BlitzBestOf struct {
@@ -8918,6 +8954,9 @@ type PostAdminBlitzRoundPairingJSONRequestBody = BlitzPairing
 // PutAdminBlitzThreadTextJSONRequestBody defines body for PutAdminBlitzThreadText for application/json ContentType.
 type PutAdminBlitzThreadTextJSONRequestBody = BlitzThreadTextSet
 
+// PatchAdminCardSpriteJSONRequestBody defines body for PatchAdminCardSprite for application/json ContentType.
+type PatchAdminCardSpriteJSONRequestBody = UpdateCardSpriteRequest
+
 // PatchAdminChallengeEntryJSONRequestBody defines body for PatchAdminChallengeEntry for application/json ContentType.
 type PatchAdminChallengeEntryJSONRequestBody = AdminChallengeEntryChange
 
@@ -9274,6 +9313,15 @@ type ServerInterface interface {
 	// PutAdminBlitzThreadText Set what a blitz edition's Discord thread messages say
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/thread-text)
 	PutAdminBlitzThreadText(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// GetAdminCardSprites Built-in and learned leader/wonder icon sprites (admins only)
+	// (GET /v1/admin/card-sprites)
+	GetAdminCardSprites(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminCardSprite Delete a learned card sprite (admins only)
+	// (DELETE /v1/admin/card-sprites/{sprite_id})
+	DeleteAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
+	// PatchAdminCardSprite Reassign a learned card sprite to another card (admins only)
+	// (PATCH /v1/admin/card-sprites/{sprite_id})
+	PatchAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64)
 	// GetAdminChallengeEntries The challenge entries in a view, newest first (admins and organisers)
 	// (GET /v1/admin/challenges/entries)
 	GetAdminChallengeEntries(w http.ResponseWriter, r *http.Request, params GetAdminChallengeEntriesParams)
@@ -11654,6 +11702,72 @@ func (siw *ServerInterfaceWrapper) PutAdminBlitzThreadText(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminBlitzThreadText(w, r, tournament, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminCardSprites operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminCardSprites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminCardSprites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminCardSprite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminCardSprite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sprite_id" -------------
+	var spriteId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminCardSprite(w, r, spriteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchAdminCardSprite operation middleware
+func (siw *ServerInterfaceWrapper) PatchAdminCardSprite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sprite_id" -------------
+	var spriteId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sprite_id", r.PathValue("sprite_id"), &spriteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sprite_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchAdminCardSprite(w, r, spriteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18904,6 +19018,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/regions", wrapper.GetAdminRegions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/export", wrapper.GetAdminExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/data", wrapper.GetAdminData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/card-sprites", wrapper.GetAdminCardSprites)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.DeleteAdminCardSprite)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.PatchAdminCardSprite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/sync", wrapper.GetAdminSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
@@ -22708,6 +22825,246 @@ func (response PutAdminBlitzThreadText403JSONResponse) VisitPutAdminBlitzThreadT
 type PutAdminBlitzThreadText404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response PutAdminBlitzThreadText404JSONResponse) VisitPutAdminBlitzThreadTextResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardSpritesRequestObject struct {
+}
+
+type GetAdminCardSpritesResponseObject interface {
+	VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error
+}
+
+type GetAdminCardSprites200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminCardSprites200JSONResponse struct {
+	Body    AdminCardSpritesResponse
+	Headers GetAdminCardSprites200ResponseHeaders
+}
+
+func (response GetAdminCardSprites200JSONResponse) VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardSprites401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminCardSprites401JSONResponse) VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardSprites403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminCardSprites403JSONResponse) VisitGetAdminCardSpritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSpriteRequestObject struct {
+	SpriteId int64 `json:"sprite_id"`
+}
+
+type DeleteAdminCardSpriteResponseObject interface {
+	VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminCardSprite200ResponseHeaders struct {
+	CacheControl string
+}
+
+type DeleteAdminCardSprite200JSONResponse struct {
+	Body    DeleteCardSpriteResponse
+	Headers DeleteAdminCardSprite200ResponseHeaders
+}
+
+func (response DeleteAdminCardSprite200JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteAdminCardSprite400JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminCardSprite401JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminCardSprite403JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminCardSprite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminCardSprite404JSONResponse) VisitDeleteAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSpriteRequestObject struct {
+	SpriteId int64 `json:"sprite_id"`
+	Body     *PatchAdminCardSpriteJSONRequestBody
+}
+
+type PatchAdminCardSpriteResponseObject interface {
+	VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error
+}
+
+type PatchAdminCardSprite200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PatchAdminCardSprite200JSONResponse struct {
+	Body    UpdateCardSpriteResponse
+	Headers PatchAdminCardSprite200ResponseHeaders
+}
+
+func (response PatchAdminCardSprite200JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PatchAdminCardSprite400JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PatchAdminCardSprite401JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PatchAdminCardSprite403JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchAdminCardSprite404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PatchAdminCardSprite404JSONResponse) VisitPatchAdminCardSpriteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -38326,6 +38683,15 @@ type StrictServerInterface interface {
 	// PutAdminBlitzThreadText Set what a blitz edition's Discord thread messages say
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/thread-text)
 	PutAdminBlitzThreadText(ctx context.Context, request PutAdminBlitzThreadTextRequestObject) (PutAdminBlitzThreadTextResponseObject, error)
+	// GetAdminCardSprites Built-in and learned leader/wonder icon sprites (admins only)
+	// (GET /v1/admin/card-sprites)
+	GetAdminCardSprites(ctx context.Context, request GetAdminCardSpritesRequestObject) (GetAdminCardSpritesResponseObject, error)
+	// DeleteAdminCardSprite Delete a learned card sprite (admins only)
+	// (DELETE /v1/admin/card-sprites/{sprite_id})
+	DeleteAdminCardSprite(ctx context.Context, request DeleteAdminCardSpriteRequestObject) (DeleteAdminCardSpriteResponseObject, error)
+	// PatchAdminCardSprite Reassign a learned card sprite to another card (admins only)
+	// (PATCH /v1/admin/card-sprites/{sprite_id})
+	PatchAdminCardSprite(ctx context.Context, request PatchAdminCardSpriteRequestObject) (PatchAdminCardSpriteResponseObject, error)
 	// GetAdminChallengeEntries The challenge entries in a view, newest first (admins and organisers)
 	// (GET /v1/admin/challenges/entries)
 	GetAdminChallengeEntries(ctx context.Context, request GetAdminChallengeEntriesRequestObject) (GetAdminChallengeEntriesResponseObject, error)
@@ -40406,6 +40772,89 @@ func (sh *strictHandler) PutAdminBlitzThreadText(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminBlitzThreadTextResponseObject); ok {
 		if err := validResponse.VisitPutAdminBlitzThreadTextResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminCardSprites operation middleware
+func (sh *strictHandler) GetAdminCardSprites(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminCardSpritesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminCardSprites(ctx, request.(GetAdminCardSpritesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminCardSprites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminCardSpritesResponseObject); ok {
+		if err := validResponse.VisitGetAdminCardSpritesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminCardSprite operation middleware
+func (sh *strictHandler) DeleteAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
+	var request DeleteAdminCardSpriteRequestObject
+
+	request.SpriteId = spriteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminCardSprite(ctx, request.(DeleteAdminCardSpriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminCardSprite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminCardSpriteResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminCardSpriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchAdminCardSprite operation middleware
+func (sh *strictHandler) PatchAdminCardSprite(w http.ResponseWriter, r *http.Request, spriteId int64) {
+	var request PatchAdminCardSpriteRequestObject
+
+	request.SpriteId = spriteId
+
+	var body PatchAdminCardSpriteJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PatchAdminCardSprite(ctx, request.(PatchAdminCardSpriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchAdminCardSprite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchAdminCardSpriteResponseObject); ok {
+		if err := validResponse.VisitPatchAdminCardSpriteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
