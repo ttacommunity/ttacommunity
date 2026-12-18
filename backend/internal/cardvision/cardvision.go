@@ -20,7 +20,7 @@ import (
 const (
 	// MaxImageBytes caps uploaded screenshots at 5 MB.
 	MaxImageBytes = 5 << 20
-	defaultModel  = "gemini-2.5-flash"
+	defaultModel  = "gemini-3.8-flash"
 	defaultBase   = "https://generativelanguage.googleapis.com"
 )
 
@@ -202,7 +202,6 @@ func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[st
 		},
 		"generationConfig": map[string]any{
 			"responseMimeType": "application/json",
-			"thinkingConfig":   map[string]any{"thinkingBudget": 0},
 			"responseSchema": map[string]any{
 				"type": "OBJECT",
 				"properties": map[string]any{
