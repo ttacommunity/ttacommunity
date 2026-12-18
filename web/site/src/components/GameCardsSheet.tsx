@@ -23,7 +23,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
   const dialog = useRef<HTMLDialogElement>(null);
   const [game, setGame] = useState<GameCards | null>(null);
   const [drafts, setDrafts] = useState<SeatDraft[]>([]);
-  const [signedIn, setSignedIn] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -36,10 +36,10 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
     setError(null);
     fetchMe(apiUrl)
       .then((me) => {
-        if (!cancelled) setSignedIn(me !== null);
+        if (!cancelled) setIsAdmin(me?.admin_role === 'admin');
       })
       .catch(() => {
-        if (!cancelled) setSignedIn(false);
+        if (!cancelled) setIsAdmin(false);
       });
     gameCards(apiUrl, gameId)
       .then((g) => {
@@ -101,7 +101,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
   };
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    if (!signedIn) return;
+    if (!isAdmin) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
@@ -145,7 +145,7 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
           <button type="button" className="btn-antique" onClick={() => dialog.current?.close()}>
             Close
           </button>
-          {game !== null && (
+          {game !== null && isAdmin && (
             <button type="button" className="btn-antique btn-primary" disabled={saving} onClick={onSave}>
               {saving ? 'Saving…' : 'Save cards'}
             </button>
@@ -154,12 +154,12 @@ export default function GameCardsSheet({ apiUrl, gameId, opener, onClose }: Prop
       }
     >
       <div className="sheet-body gcs-body" onPaste={onPaste}>
-        {game && signedIn && (
+        {game && isAdmin && (
           <div className="gcs-paste-bar">
             <span className="gcs-muted">
               {parsing
                 ? 'Reading screenshot…'
-                : 'Ctrl+V an Online Game Results screenshot here to auto-fill leaders and wonders.'}
+                : 'Admin only: Ctrl+V an Online Game Results screenshot here to auto-fill leaders and wonders.'}
             </span>
             <label className="btn-antique btn-compact gcs-upload">
               Choose image
