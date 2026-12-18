@@ -119,7 +119,10 @@ func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType s
 
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("calling gemini: %w", err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, &UpstreamError{Status: http.StatusGatewayTimeout, Message: "request timed out waiting for Gemini; try again or crop the screenshot closer to the results panel"}
+		}
+		return nil, &UpstreamError{Status: http.StatusBadGateway, Message: "could not reach Gemini API"}
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -142,27 +145,59 @@ func (p *Parser) ParseScreenshot(ctx context.Context, apiKeyOverride, mimeType s
 
 	var parsed struct {
 		Candidates []struct {
-			Content struct {
+			FinishReason string `json:"finishReason"`
+			Content      struct {
 				Parts []struct {
-					Text string `json:"text"`
+					Text    string `json:"text"`
+					Thought bool   `json:"thought"`
 				} `json:"parts"`
 			} `json:"content"`
 		} `json:"candidates"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, fmt.Errorf("decoding gemini response: %w", err)
+		return nil, &UpstreamError{Status: http.StatusBadGateway, Message: "invalid JSON envelope from Gemini"}
 	}
-	if len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
-		return nil, errors.New("gemini returned no candidates")
+	if len(parsed.Candidates) == 0 {
+		return nil, &UpstreamError{Status: http.StatusBadGateway, Message: "Gemini returned no candidates"}
 	}
+	var payload string
+	for _, part := range parsed.Candidates[0].Content.Parts {
+		if part.Thought {
+			continue
+		}
+		if t := strings.TrimSpace(part.Text); t != "" {
+			payload = t
+			break
+		}
+	}
+	if payload == "" {
+		reason := parsed.Candidates[0].FinishReason
+		if reason == "" {
+			reason = "empty response"
+		}
+		return nil, &UpstreamError{Status: http.StatusBadGateway, Message: "Gemini returned no text (" + reason + ")"}
+	}
+	payload = stripCodeFence(payload)
 
 	var out struct {
 		Seats []store.SeatCardsInput `json:"seats"`
 	}
-	if err := json.Unmarshal([]byte(parsed.Candidates[0].Content.Parts[0].Text), &out); err != nil {
-		return nil, fmt.Errorf("decoding structured seat cards: %w", err)
+	if err := json.Unmarshal([]byte(payload), &out); err != nil {
+		return nil, &UpstreamError{Status: http.StatusBadGateway, Message: "Gemini returned non-JSON structured output"}
 	}
 	return normalizeSeats(out.Seats, seats), nil
+}
+
+func stripCodeFence(s string) string {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "```") {
+		return s
+	}
+	if nl := strings.IndexByte(s, '\n'); nl >= 0 {
+		s = s[nl+1:]
+	}
+	s = strings.TrimSuffix(strings.TrimSpace(s), "```")
+	return strings.TrimSpace(s)
 }
 
 func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[string]any {
@@ -201,6 +236,9 @@ func buildRequest(mimeType string, imageBytes []byte, seats []SeatPlayer) map[st
 			},
 		},
 		"generationConfig": map[string]any{
+			"thinkingConfig": map[string]any{
+				"thinkingLevel": "low",
+			},
 			"responseMimeType": "application/json",
 			"responseSchema": map[string]any{
 				"type": "OBJECT",
