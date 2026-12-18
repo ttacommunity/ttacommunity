@@ -22,6 +22,7 @@ import {
   type PlayerSeatStats,
 } from '@ttac/shared/ratings';
 import CareerBox from './CareerBox';
+import GameCardsSheet from './GameCardsSheet';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
 import WinLossDraw from './WinLossDraw';
@@ -356,6 +357,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />
         ) : (
           <Games
+            apiUrl={apiUrl}
             state={games}
             view={view}
             provisional={provisional}
@@ -516,6 +518,7 @@ function FormatCards({ player, view, decimals, linkTo }: { player: Player; view:
 type LinkTo = (next: PlayerView) => Link;
 
 function Games({
+  apiUrl,
   state,
   view,
   provisional,
@@ -525,6 +528,7 @@ function Games({
   ratingFilter,
   onRatingFilter,
 }: {
+  apiUrl: string;
   state: Load<PlayerMatches>;
   view: PlayerView;
   provisional: boolean;
@@ -534,6 +538,7 @@ function Games({
   ratingFilter: GameRatingFilter;
   onRatingFilter: (next: GameRatingFilter) => void;
 }) {
+  const [cardsForGame, setCardsForGame] = useState<{ gameId: number; opener: HTMLElement } | null>(null);
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
   const deltaNote =
@@ -573,14 +578,15 @@ function Games({
                 <ColumnNote note={deltaNote} />
               </th>
               <th>{tr('Replay')}</th>
+              <th>Cards</th>
               <th>{tr('Participants & Scores')}</th>
             </tr>
           </thead>
           <tbody>
-            <Waiting load={state} what="the games" form="row" colSpan={7} />
+            <Waiting load={state} what="the games" form="row" colSpan={8} />
             {data !== null && data.matches.length === 0 && (
               <tr>
-                <td colSpan={7} className="cell-empty">
+                <td colSpan={8} className="cell-empty">
                   {!ratingFilter.rated && !ratingFilter.unrated ? tr('Select Rated or Unrated above to see matches.') : tr('No recent match history found.')}
                 </td>
               </tr>
@@ -600,6 +606,16 @@ function Games({
                 </td>
                 <td>
                   <CopyCode code={m.replay_code} />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn-antique btn-compact"
+                    title="View or log leaders & wonders for this game"
+                    onClick={(e) => setCardsForGame({ gameId: m.match_id, opener: e.currentTarget })}
+                  >
+                    🃏
+                  </button>
                 </td>
                 <td>
                   <div className="seats">
@@ -627,6 +643,14 @@ function Games({
           pages={data.pages}
           link={(matchPage) => linkTo({ ...view, matchPage })}
           go={(matchPage) => go({ ...view, matchPage })}
+        />
+      )}
+      {cardsForGame && (
+        <GameCardsSheet
+          apiUrl={apiUrl}
+          gameId={cardsForGame.gameId}
+          opener={cardsForGame.opener}
+          onClose={() => setCardsForGame(null)}
         />
       )}
     </Panel>

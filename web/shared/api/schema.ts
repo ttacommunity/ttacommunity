@@ -304,30 +304,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/runs/{run}/players/{name}/results": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * One player's tournament results, one for each edition
-         * @description How the player did in every edition of a tournament they played in: a
-         *     season, a round of a ladder, or one of the editions CGE holds as one
-         *     season's stages. Those still running come first, then the latest
-         *     finished. Tiebreaks are left out. A tournament the site has no page
-         *     for is listed without a medal or a rank. Cached for five minutes.
-         */
-        get: operations["getPlayerResults"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/runs/{run}/players/{name}/versus/{other}": {
         parameters: {
             query?: never;
@@ -392,32 +368,6 @@ export interface paths {
          *     the played games it did not rate, both, or neither (no games). Cached for five minutes.
          */
         get: operations["getPlayerSeats"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/players/{name}/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A player's ratings, recent trend and Pulse standing in one small answer, for widgets
-         * @description The player in the current published run, in the site's default
-         *     model: their monthly Rating in each format with Live beside it and
-         *     its value at the end of each of the last 12 months, and
-         *     their standing in each mode of the current Pulse season. The player
-         *     is found as the player route finds them. Players whose CGE accounts
-         *     are deleted or banned return 404. Cached for five minutes, as the
-         *     player route.
-         */
-        get: operations["getPlayerSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -562,28 +512,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/runs/{run}/head-to-head": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The record between each two of the players named
-         * @description For 2 to 8 players, how often each two of them met in games the run
-         *     rated, in one format (0 is all), and who finished ahead. Every pair
-         *     is given, those who never met with 0 games. Cached for five minutes.
-         */
-        get: operations["getHeadToHead"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/runs/{run}/winchance": {
         parameters: {
             query?: never;
@@ -673,10 +601,8 @@ export interface paths {
          *     and medals across the four major circuits (World Championship,
          *     International, Intermezzo, Royal League), and the first ten rows of
          *     the Grand Slams and Ladders boards, as the original site's overview
-         *     shows them; and every tournament the site shows with its podiums or
-         *     season champions. Players whose CGE accounts are deleted or banned are
-         *     left out of the tables, and named "Deleted player" on a podium.
-         *     Cached for five minutes.
+         *     shows them. Players whose CGE accounts are deleted or banned are left
+         *     out. Cached for five minutes.
          */
         get: operations["getHallOfFame"];
         put?: never;
@@ -755,64 +681,6 @@ export interface paths {
          *     minutes.
          */
         get: operations["getCatalogueTournament"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/runs/{run}/catalogue/{tournament}/groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The groups of one stage of a tournament's season
-         * @description The stage's groups in name order, each with how far CGE says it has
-         *     got and its players, a group whose games have not started included.
-         *     A player whose CGE account is deleted or banned is named "Deleted
-         *     player". An unknown season or stage, and a hidden tournament, are not
-         *     found. Cached for five minutes.
-         */
-        get: operations["getCatalogueStageGroups"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/runs/{run}/catalogue/{tournament}/tables": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A season's tables, group by group
-         * @description The standings of a season's groups, each in place order, the podium's
-         *     players first where it was decided. A league gives every group: the
-         *     highest division first and tiebreaker groups last, a running group's
-         *     players who have not finished a game included, without a place. A
-         *     tournament that adds points up gives the groups of one stage, or one
-         *     table with no name for the whole season, whose stage is empty (a
-         *     season climbed from round to round has both); every group ranks by the
-         *     tournament's ruleset, players still level sharing a place. A pool in
-         *     two parts lists who is through, then who is playing, then who is out,
-         *     and once the second starts each part is a stage to ask for too.
-         *     A season played by named teams gives its teams' tables instead: a
-         *     league's all together, the highest division first, else a stage's.
-         *     A player whose CGE account is deleted or banned is named "Deleted
-         *     player". A season or stage without tables, and a hidden tournament,
-         *     are not found. Cached for five minutes.
-         */
-        get: operations["getCatalogueSeasonTables"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1190,8 +1058,8 @@ export interface paths {
         };
         /**
          * A blitz edition's format and the entrants still in
-         * @description Never cached: its results change as CGE and organisers record them,
-         *     and each change shows on the next request.
+         * @description Never cached: its results change as players report them and
+         *     organisers record them, and each change shows on the next request.
          */
         get: operations["getBlitzEdition"];
         put?: never;
@@ -1632,28 +1500,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/tournament-faq": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The tournaments FAQ, its own sections and the tournaments in the site's cards
-         * @description The sections admin writes (the rules every tournament shares), in
-         *     admin's order, then each tournament the site shows in its cards, in
-         *     the cards' order, with its format and regulations.
-         */
-        get: operations["getTournamentFaq"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/movies": {
         parameters: {
             query?: never;
@@ -1813,6 +1659,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/games/{game_id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leaders and wonders logged for a played game */
+        get: operations["getGameCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leader and wonder appearances and normalized scores across logged games */
+        get: operations["getCardStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/games/{game_id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save shared leader and wonder logs for a played game */
+        put: operations["putMyGameCards"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/stats": {
         parameters: {
             query?: never;
@@ -1921,28 +1818,6 @@ export interface paths {
         patch: operations["patchMyDetails"];
         trace?: never;
     };
-    "/v1/me/preferences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Change your own rating display preferences
-         * @description Saves the rating delta window and the number of decimal places shown on
-         *     ratings (deltas always stay at one decimal). A field left out stays as
-         *     it is; at least one is required. The Origin must be the site.
-         */
-        patch: operations["patchMyPreferences"];
-        trace?: never;
-    };
     "/v1/me/logins/email": {
         parameters: {
             query?: never;
@@ -2022,7 +1897,7 @@ export interface paths {
         };
         /**
          * List all TTA Pulse seasons
-         * @description Returns all Pulse seasons newest first for the season switcher, and the players of their finished matches.
+         * @description Returns all Pulse seasons newest first for the season switcher.
          */
         get: operations["getPulseSeasons"];
         put?: never;
@@ -2054,29 +1929,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/pulse/stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * TTA Pulse's figures, players per season and players by slot
-         * @description Counts the games Pulse started (running or finished): how many, how
-         *     many a day it has been open, the most games and players at once, each
-         *     season's players and games, and each slot of the last eight weeks that
-         *     started a game, by the slot's start in UTC. Counts only; no names.
-         */
-        get: operations["getPulseStats"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/pulse/matches": {
         parameters: {
             query?: never;
@@ -2088,33 +1940,11 @@ export interface paths {
          * Recent TTA Pulse matches
          * @description Returns recent Pulse matches with seated players, scores, computed 2v2
          *     team sums/outcomes and any moderator pact rulings. Optionally filtered
-         *     by season slug, mode, state, and one or more player names, and paginated.
+         *     by season slug and mode.
          */
         get: operations["getPulseMatches"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/feedback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The feedback the signed-in player sent, newest first, with how each stands and the team's note */
-        get: operations["getMyFeedback"];
-        put?: never;
-        /**
-         * Send feedback or report a problem with the site
-         * @description The Origin must be the site. For a signed-in player, linked or not: keeps the feedback for admins and
-         *     organisers and posts it to the webhooks taking the feedback event. A player has at most three open at once.
-         */
-        post: operations["postMyFeedback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2177,60 +2007,6 @@ export interface paths {
         patch: operations["patchAdminPulseSeason"];
         trace?: never;
     };
-    "/v1/admin/feedback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List players' feedback, open first
-         * @description For admins and organisers. The open feedback, newest first, then the backlogged, then the 200 last actioned or denied.
-         */
-        get: operations["getAdminFeedback"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/feedback/{feedback_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete feedback, for admins only */
-        delete: operations["deleteAdminFeedback"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/feedback/{feedback_id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed */
-        post: operations["postAdminFeedbackResolve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/admin/pulse/reports": {
         parameters: {
             query?: never;
@@ -2260,40 +2036,6 @@ export interface paths {
         /** Resolve a TTA Pulse pact violation report */
         post: operations["postAdminPulseReportResolve"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/pulse/blocks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List members currently barred from TTA Pulse after CGE launch refusals */
-        get: operations["getAdminPulseBlocks"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/pulse/blocks/{member_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove a member's TTA Pulse CGE refusal block */
-        delete: operations["deleteAdminPulseBlock"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2387,65 +2129,6 @@ export interface paths {
          *     nowhere else. One test a device every 30 seconds.
          */
         post: operations["postMyPushTest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/push/devices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The signed-in member's devices that get push notifications
-         * @description Each device registered for the member's push notifications, newest first: the browser's push service
-         *     and when it was added. With the endpoint of the device asking, that device is marked as this one.
-         */
-        get: operations["getMyPushDevices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/push/devices/{device}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove one of the signed-in member's devices */
-        delete: operations["deleteMyPushDevice"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/push/news": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Whether the signed-in member gets site news on their devices */
-        get: operations["getMyNewsPush"];
-        /**
-         * Turn site news on the signed-in member's devices on or off
-         * @description With it on, each news item is pushed once, when it is published, to every device of the member's.
-         */
-        put: operations["putMyNewsPush"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2681,36 +2364,29 @@ export interface paths {
         /**
          * Whether you are signed up for a tournament
          * @description For a signed-in player: entered (their member is an entrant),
-         *     waiting (on the waiting list, with their place), pending (their
-         *     sign-up waits for their account to be linked, under the TTA username
-         *     they gave) or none, and whether their account signs in with CGE, as
-         *     signing up needs. Only blitz editions take sign-ups so far. Never
-         *     cached.
+         *     pending (their sign-up waits for their account to be linked, under
+         *     the TTA username they gave) or none. Only blitz editions take
+         *     sign-ups so far. Never cached.
          */
         get: operations["getMySignUp"];
         /**
          * Sign up for a tournament
-         * @description The Origin must be the site. The account must sign in with CGE
-         *     (409 otherwise). While the tournament takes entries (open, before
-         *     its closing time and its player limit, and before a blitz edition's
-         *     round 1 is paired) a player linked to a member is entered; once an
-         *     edition with a limit stops taking entries, they join its waiting
-         *     list, until three days before round 1's deadline (until round 2 is
-         *     paired when round 1 has none). An unlinked player gives their TTA
-         *     username, and their sign-up waits for the account to be linked.
-         *     Signing up again is the same. A banned member is 403, a tournament
-         *     the site does not show 404, one whose sign-ups are closed 409.
+         * @description The Origin must be the site. While the tournament takes entries
+         *     (open, before its closing time, and before a blitz edition's round 1
+         *     is paired): a player linked to a member is entered; an unlinked one
+         *     gives their TTA username, and their sign-up waits for the account to
+         *     be linked, asking admins to link it to that name. Signing up again
+         *     is the same. A banned member is 403, a tournament the site does not
+         *     show 404, one not taking entries 409.
          */
         put: operations["putMySignUp"];
         post?: never;
         /**
          * Withdraw from a tournament
-         * @description The Origin must be the site. Takes the player off the waiting list
-         *     at any time; while sign-ups are not closed and round 1 is not
-         *     paired, takes their entry out, its place going to the first player
-         *     waiting, and their pending sign-up. An entrant once round 1 is
-         *     paired is 409: an organiser takes them out. Withdrawing again is the
-         *     same. Otherwise refused as signing up is.
+         * @description The Origin must be the site. While the tournament takes entries:
+         *     takes the player's entry out, and their pending sign-up.
+         *     Withdrawing again is the same. Refused
+         *     as signing up is.
          */
         delete: operations["deleteMySignUp"];
         options?: never;
@@ -2800,12 +2476,84 @@ export interface paths {
          * Your match in a blitz edition's latest round, and what you may do with it
          * @description For a signed-in player linked to a member entered in a shown edition:
          *     their match in the latest round once it is published, as it stands
-         *     now. Null for anyone else, and before the round is published.
-         *     Never cached.
+         *     now, with the opponent's flag if any, and who reported each game of
+         *     the edition. Null and empty for anyone else; the match is null
+         *     before the round is published. Never cached.
          */
         get: operations["getMyBlitzMatch"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report a game of your match, or correct your report
+         * @description Audited. The Origin must be the site. For a player of the match in
+         *     the latest round: it counts at once. The share code and each
+         *     player's turn are required.
+         *     Reporting again corrects it, until the opponent confirms or flags
+         *     it. Refused once an organiser has entered the game or ruled the
+         *     match, when the opponent reported it, and once the next round is
+         *     paired. A best-of-3 match takes its games in order, and no more once
+         *     they decide it; a one-game match takes game 1 only. Reporting game 1
+         *     lapses a proposal of best of 3 not yet accepted.
+         */
+        put: operations["putMyBlitzGame"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm your opponent's report of a game
+         * @description Audited. The Origin must be the site. Players can no longer change
+         *     the game; a mistake found later goes to the organisers.
+         */
+        post: operations["postMyBlitzConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flag your opponent's report of a game as wrong
+         * @description Audited. The Origin must be the site. Players can no longer change
+         *     the game; admin shows the flag and its reason until an organiser
+         *     resolves it.
+         */
+        post: operations["postMyBlitzFlag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2824,7 +2572,7 @@ export interface paths {
         /**
          * Propose best of 3, answer your opponent's proposal, or withdraw your own
          * @description Audited. The Origin must be the site. For a player of a match in a
-         *     knockout round offering best of 3, before game 1 is recorded: a
+         *     knockout round offering best of 3, before game 1 is reported: a
          *     proposal waits for the opponent, who accepts or declines it; the
          *     proposer may withdraw it. A proposal answered by one of the
          *     opponent's is agreed. Once agreed, the match is best of 3: a win is
@@ -2832,52 +2580,6 @@ export interface paths {
          *     takes a match level after three games.
          */
         post: operations["postMyBlitzBestOf"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Say you are ready for your match's next game, made on CGE
-         * @description The Origin must be the site. For a player of a match, while the
-         *     match needs another game. A player's ready lasts five minutes; once
-         *     both players are ready inside it, the game is made on CGE, at TTA
-         *     Pulse's settings, and started a minute later. Saying it again renews it; a game that could not be made can
-         *     be readied again.
-         */
-        post: operations["postMyBlitzReady"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/inbox": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * What waits for an admin or organiser, by kind
-         * @description Each kind with something open, and how many: worked out from what is
-         *     open now, so a kind drops out once everything in it is dealt with.
-         *     Never cached.
-         */
-        get: operations["getAdminInbox"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2900,32 +2602,6 @@ export interface paths {
          */
         get: operations["getAdminMe"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/card-order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The lists of cards the site shows, each in its order
-         * @description All tournaments first (group ""), with the top-level cards turned on, then each group's page, by the
-         *     group's name, with the shown tournaments and groups in it.
-         */
-        get: operations["getAdminCardOrder"];
-        /**
-         * Put one list's cards in the order given
-         * @description The cards are put in that order among the places they hold, so a card the list does not show keeps its
-         *     own. Admins and organisers may; it is audited. The Origin must be the admin site.
-         */
-        put: operations["putAdminCardOrder"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3752,14 +3428,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every game added, removed, replaced or ruled on in admin, newest first (admins and organisers) */
+        /** Every game added, removed or replaced in admin, newest first (admins and organisers) */
         get: operations["getAdminGameChanges"];
         put?: never;
         /**
-         * Add a game to a group, or remove, replace or rule on a game (admins and organisers)
-         * @description Add needs group and entry, remove needs game, replace needs game
-         *     and entry, and ruling needs game and points. A ruling sets the
-         *     tournament points and leaves the game and the ratings as played. A removed or replaced game is kept, never rated; the game
+         * Add a game to a group, or remove or replace a game (admins and organisers)
+         * @description Add needs group and entry, remove needs game, and replace needs game
+         *     and entry. A removed or replaced game is kept, never rated; the game
          *     replacing one takes its name, group and number. Every later CGE
          *     extract keeps the change. Audited. The Origin must be the admin site.
          */
@@ -3975,51 +3650,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/admin/rulesets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Every ruleset, by name, with what uses it */
-        get: operations["getAdminRulesets"];
-        put?: never;
-        /**
-         * Make a ruleset (admins only)
-         * @description Audited. The Origin must be the admin site.
-         */
-        post: operations["postAdminRuleset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/rulesets/{ruleset}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Change a ruleset, for every tournament that uses it, from the next run (admins only)
-         * @description Audited. The Origin must be the admin site.
-         */
-        put: operations["putAdminRuleset"];
-        post?: never;
-        /**
-         * Remove a ruleset nothing uses (admins only)
-         * @description Audited. The Origin must be the admin site.
-         */
-        delete: operations["deleteAdminRuleset"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/admin/badges": {
         parameters: {
             query?: never;
@@ -4105,71 +3735,6 @@ export interface paths {
          * @description Audited. The Origin must be the admin site.
          */
         delete: operations["deleteAdminNews"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/tournament-faq": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The tournaments FAQ's own sections, in their order (admins only) */
-        get: operations["getAdminTournamentFaq"];
-        put?: never;
-        /**
-         * Add a section at the bottom of the tournaments FAQ (admins only)
-         * @description Audited. The Origin must be the admin site.
-         */
-        post: operations["postAdminTournamentFaq"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/tournament-faq/{section}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Change a FAQ section's title and text (admins only)
-         * @description Audited. The Origin must be the admin site. A section's address never changes.
-         */
-        put: operations["putAdminTournamentFaqSection"];
-        post?: never;
-        /**
-         * Remove a FAQ section (admins only)
-         * @description Audited. The Origin must be the admin site.
-         */
-        delete: operations["deleteAdminTournamentFaqSection"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/tournament-faq-order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Put the FAQ's sections in the order given (admins only)
-         * @description Audited. The Origin must be the admin site.
-         */
-        put: operations["putAdminTournamentFaqOrder"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4538,8 +4103,8 @@ export interface paths {
         /**
          * Change a season's settings, notes or podium
          * @description Only what is given changes: whether it is rated, among the champions or in the community
-         *     leaderboard, its time-out penalty, its organiser, its note and its stages' notes and champions (an
-         *     empty one removes it), its podium set by hand (clear_podium removes it, so the recorded or derived one
+         *     leaderboard, its time-out penalty, its organiser, its note and its stages' notes (an empty
+         *     note removes one), its podium set by hand (clear_podium removes it, so the recorded or derived one
          *     shows), its stages' names, and its label or tournament, which take its notes, podiums and community
          *     quarter with it. Audited. The Origin must be the admin site.
          */
@@ -4560,60 +4125,12 @@ export interface paths {
          * @description Only blitz editions take sign-ups so far (400 for another). Opening
          *     needs the tournament shown on the site and no round paired (409),
          *     and a closing time, when given, that can be read and is in the
-         *     future (400). A player limit is 2 to 1000 (400) and never below the
-         *     players entered (409); room it gives goes to the waiting list, first
-         *     come first, until round 1 is paired. Opening closed sign-ups posts blitz_sign_ups to the
+         *     future (400). Opening closed sign-ups posts blitz_sign_ups to the
          *     endpoints taking it, each time; a new closing time for open ones
          *     posts nothing. Audited. The Origin must be the admin site.
          */
         put: operations["putAdminSignUps"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Take a member off a season's waiting list
-         * @description Audited. The Origin must be the admin site.
-         */
-        delete: operations["deleteAdminWaiting"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Swap a waiting member in for an entrant who has played nothing
-         * @description Once round 1 is paired, before round 2 is, and until three days
-         *     before round 1's deadline (409 otherwise): the member comes off the
-         *     waiting list and takes over the entrant's round 1 match and starting
-         *     rank, and the entrant is removed. 409 for an entrant who has played
-         *     (a result, or a published bye), or a member without a CGE sign-in
-         *     or banned; 404 for a member not on the waiting list or an unknown
-         *     entrant. Audited. The Origin must be the admin site.
-         */
-        post: operations["postAdminWaitingSwap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4652,36 +4169,11 @@ export interface paths {
         /**
          * Enter a sign-up waiting for its account to be linked
          * @description Enters a sign-up whose account is linked by now (by signing in with
-         *     CGE), whether or not sign-ups still take entries or its limit is
-         *     reached. 409 for an account not linked yet, a member without a CGE
-         *     sign-in, or a banned member. Audited.
+         *     CGE), whether or not sign-ups still take entries. 409 for an account
+         *     not linked yet or a banned member. Audited.
          *     The Origin must be the admin site.
          */
         post: operations["postAdminSignUpAccept"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/seeding": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Seed a list of players and deal them into groups (admins and organisers)
-         * @description Stores nothing: asking again draws its lots again. A name is the
-         *     player so named now, else the one who last went by it; one that is
-         *     nobody's here is seeded too, as a team's is. The players are dealt
-         *     only when they fill the groups. 404 for an unknown tournament. The
-         *     Origin must be the admin site.
-         */
-        post: operations["postAdminSeeding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4697,34 +4189,6 @@ export interface paths {
         };
         /** A season's stages and their groups, to add a game to (admins and organisers) */
         get: operations["getAdminSeasonGroups"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/tournaments/{tournament}/seasons/{season}/results.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A season's played games as a CSV file (admins and organisers)
-         * @description One row for each played game: tournament, season, stage, group, game
-         *     number (CGE's name for the game where the group's numbers are not
-         *     CGE's) and players in the game, then each player in finishing order
-         *     with their starting position (from 1) and score, which is their
-         *     culture, "resigned" or "timed out". What is not known is empty: a
-         *     game's number, a starting position, or the score of a player only
-         *     placed. Stages go by when they were played, a stage's groups by
-         *     division and number, a group's games by number. Players whose CGE
-         *     accounts are deleted or banned are "Deleted player".
-         */
-        get: operations["getAdminSeasonResultsCsv"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4813,7 +4277,7 @@ export interface paths {
         put?: never;
         /**
          * Start a rating run now (admins only)
-         * @description Starts the engine as one Job, which rates the community, superblitz and community_superblitz rankings one after another, each in a run of its own. None is published: publish each once it is complete. Audited. The Origin must be the admin site.
+         * @description Starts the engine as a Job for the requested ranking track (default community). The run is not published: publish it once it is complete. Audited. The Origin must be the admin site.
          */
         post: operations["postAdminRun"];
         delete?: never;
@@ -5133,7 +4597,8 @@ export interface paths {
          *     share code may be empty, for a game without one; one already on
          *     another game is refused, naming it. The match's ruling, if any, is
          *     cleared, and the match's result worked out again from its games. A
-         *     best-of-3 match takes its games in order, and no more
+         *     player's report it replaces is resolved: players can no longer
+         *     change it. A best-of-3 match takes its games in order, and no more
          *     once they decide it; a one-game match takes game 1 only.
          */
         put: operations["putAdminBlitzMatchGame"];
@@ -5158,8 +4623,8 @@ export interface paths {
          * Reset a match's result, as if never played
          * @description Audited. The Origin must be the admin site. Only in the latest
          *     round: the result, ruling and game go (with the game's seats, and
-         *     the "Round N" stage once it holds no game), and a game made on CGE
-         *     is made again once its players are ready. Resetting it again changes
+         *     the "Round N" stage once it holds no game), with a player's report,
+         *     so the players may report it again. Resetting it again changes
          *     nothing. A ratings run that included the game loses its
          *     rows for it; make a run again to bring its pages up to date.
          */
@@ -5253,10 +4718,33 @@ export interface paths {
          *     to one player, calls it a draw or a double loss, with its reason; a
          *     knockout match's ruling names who goes through. A game the match already has stays, overruled;
          *     recording the game again puts its result back. With no game, the ruling
-         *     is a forfeit: an unplayed round in the standings.
+         *     is a forfeit: an unplayed round in the standings. A player's report
+         *     it overrules is resolved: players can no longer change it.
          */
         put: operations["putAdminBlitzMatchRuling"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a game's flagged report by keeping its result
+         * @description Audited. The Origin must be the admin site. The game stays as the
+         *     player reported it, and players still cannot change it; resetting
+         *     the match opens it to them again.
+         */
+        post: operations["postAdminBlitzMatchKeep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5654,6 +5142,9 @@ export interface components {
         };
         /** @enum {string} */
         RankingTrack: "community" | "superblitz" | "community_superblitz" | "pulse";
+        StartRunRequest: {
+            ranking?: components["schemas"]["RankingTrack"];
+        };
         StartedRun: {
             /** @description The engine Job's name */
             job: string;
@@ -5729,7 +5220,7 @@ export interface components {
             icon: string;
             /** @description The short description, such as "Annual World Championship" */
             tagline: string;
-            /** @description The information box, its About on the Hall of Fame and the top of its page; markdown */
+            /** @description The information box; plain text */
             summary: string;
         };
         DataSummary: {
@@ -5847,38 +5338,6 @@ export interface components {
             /** @description Shown on hover; may be empty */
             description: string;
         };
-        /** @description A ruleset as admin writes it. Only one whose podium is final_stage or top_group ranks by matches or names tiebreakers, and only one whose podium is team_points names team_tiebreaks */
-        RulesetSetting: {
-            name: string;
-            description: string;
-            podium: components["schemas"]["PodiumSource"];
-            rank_by: components["schemas"]["RankBy"];
-            /** @description Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
-            tiebreak_2p?: string | null;
-            /** @description Tiebreakers for three or more players level, as tiebreak_2p */
-            tiebreak_3p_plus?: string | null;
-            /** @description Tiebreakers for teams level on points (weakerPlayer, lastBoard, headToHead, cultureShare) in order; empty for none, null unless the podium is team_points */
-            team_tiebreaks?: string | null;
-            level_places: components["schemas"]["LevelPlaces"];
-        };
-        /** @description How the engine works out a podium, with the tournaments and seasons that use it */
-        AdminRuleset: {
-            /** Format: int64 */
-            id: number;
-            name: string;
-            description: string;
-            podium: components["schemas"]["PodiumSource"];
-            rank_by: components["schemas"]["RankBy"];
-            /** @description Tiebreakers for two players level, by CGE's names or ours (wins, winsAmongLevel, fewerTimeouts, cultureAmongLevel) in order; empty for none, null (with tiebreak_3p_plus) for those of CGE's settings for the stage */
-            tiebreak_2p: string | null;
-            /** @description Tiebreakers for three or more players level, as tiebreak_2p */
-            tiebreak_3p_plus: string | null;
-            /** @description Tiebreakers for teams level on points (weakerPlayer, lastBoard, headToHead, cultureShare) in order; empty for none, null unless the podium is team_points */
-            team_tiebreaks: string | null;
-            level_places: components["schemas"]["LevelPlaces"];
-            /** @description The tournaments that use it, by name, and the seasons that use it instead of their tournament's, such as "Autumn Cup 2023" */
-            used_by: string[];
-        };
         AdminBadge: {
             /** Format: int64 */
             id: number;
@@ -5899,8 +5358,6 @@ export interface components {
             body: string;
             /** @description An https address or a path on the site starting with /, at most 500 characters */
             link?: string | null;
-            /** @description The words the link shows, 1 to 100 characters, only with a link; none shows the link itself */
-            link_text?: string | null;
             audience: components["schemas"]["NewsAudience"];
             /**
              * Format: date-time
@@ -5913,55 +5370,12 @@ export interface components {
              */
             banner_until?: string | null;
         };
-        /** @description One of the tournaments FAQ's own sections */
-        FaqSection: {
-            /** @description Its address on the page (lower-case words joined by -), which never changes */
-            slug: string;
-            title: string;
-            /** @description Markdown */
-            body: string;
-        };
-        /** @description A FAQ section's title and text */
-        FaqSectionText: {
-            title: string;
-            /** @description Markdown */
-            body: string;
-        };
-        /** @description The FAQ's sections in the order to show them */
-        FaqOrder: {
-            /** @description Every section's slug, once */
-            sections: string[];
-        };
-        /** @description A tournament the site shows in its cards */
-        FaqTournament: {
-            slug: string;
-            name: string;
-            /** @description The name of the group it sits in; empty for none */
-            group: string;
-            /** @description Its format and regulations as admin wrote them, in markdown; empty for none */
-            regulations: string;
-            /**
-             * Format: date
-             * @description Its last game in the site's current run; absent for none. The FAQ lists a tournament whose last game is over two years old as archived
-             */
-            last_game?: string;
-            /** @description Its newest edition's description on CGE, shown when admin wrote no regulations; absent for none */
-            cge_rules?: components["schemas"]["EditionRules"];
-        };
-        /** @description The tournaments FAQ */
-        TournamentFaq: {
-            sections: components["schemas"]["FaqSection"][];
-            /** @description In the order of the site's cards */
-            tournaments: components["schemas"]["FaqTournament"][];
-        };
         NewsItem: {
             /** Format: int64 */
             id: number;
             title: string;
             body: string;
             link: string | null;
-            /** @description The words the link shows; none shows the link itself */
-            link_text: string | null;
             audience: components["schemas"]["NewsAudience"];
             /** Format: date-time */
             published_at: string;
@@ -5982,7 +5396,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback" | "pulse_pact_report" | "blitz_game_failed";
+        NotificationEvent: "sign_up" | "blitz_report" | "blitz_flag" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -6323,8 +5737,6 @@ export interface components {
              * @description The date of its last game; null for none
              */
             last_game: string | null;
-            /** @description It keeps a champion for each stage, or each season of one stage, such as a ladder's round */
-            season_champions: boolean;
             /** @description What it calls a season, as admin set it; empty for the default, Season */
             season_name: string;
             /** @description What it calls a stage, as admin set it; empty for the default, Stage */
@@ -6333,11 +5745,8 @@ export interface components {
             points_3p: components["schemas"]["PlacePoints"];
             points_4p: components["schemas"]["PlacePoints"];
             kind: components["schemas"]["TournamentKind"];
-            /**
-             * Format: int64
-             * @description The ruleset its podiums are worked out by; null for none
-             */
-            ruleset_id?: number | null;
+            /** @description How its podium is chosen: top_divisions, final_stage, recorded, or none */
+            podium_source?: components["schemas"]["PodiumSource"] | null;
             /** @description A league's divisions whose final standings make its podium; empty for none */
             top_divisions: string[];
             /** @description A league's divisions, highest first, each with its title tier; empty for none */
@@ -6350,8 +5759,10 @@ export interface components {
             rated_player_counts: number[];
             stories: components["schemas"]["Story"][];
             card: components["schemas"]["TournamentCard"];
-            /** @description The format and regulations written in admin, in markdown; empty for none */
+            /** @description The format and regulations written in admin, empty for none */
             regulations: string;
+            /** @description Its format in brief, which its group's Hall of Fame page lists as its format and regulations; empty for none */
+            format_summary: string;
             /** @description The latest edition's description on CGE, shown when admin has written none; empty for none */
             cge_regulations: string;
             slug: string;
@@ -6368,29 +5779,11 @@ export interface components {
             blitz: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket: boolean;
-            points_tables: components["schemas"]["PointsTables"];
             /** @description A card on Every Tournament, for a tournament or group at the top level */
             card_shown: boolean;
-            /** @description For a group, one panel in the Hall of Fame for all its tournaments */
-            hall_panel: boolean;
             seasons: components["schemas"]["AdminSeason"][];
         };
         AdminSeason: {
-            /**
-             * Format: int64
-             * @description Its own ruleset, where its rules differ from the tournament's; null for the tournament's
-             */
-            ruleset_id: number | null;
-            /**
-             * Format: date
-             * @description The date it is placed by among the tournament's seasons, as admin set it; null for its first game's
-             */
-            sort_date: string | null;
-            /**
-             * Format: date
-             * @description Its first game's date, which places it while admin sets no sort date; null for none
-             */
-            first_game: string | null;
             /** @description Its games, across its stages (a season without stages keeps them in one, unnamed, that stages leaves out) */
             games: number;
             /** @description Its games that were played, counted as games is */
@@ -6412,11 +5805,6 @@ export interface components {
              * @description The points a player loses in its standings for each game they time out of, 0 or below
              */
             timeout_penalty: number;
-            /**
-             * Format: double
-             * @description The points a player who joins late is given in its standings for each stage before their first game, 0 or more
-             */
-            missed_round_points: number;
             /** @description The label it came in with, kept when it is renamed */
             original_name: string;
             /** @description Its games count towards ratings, from the next run */
@@ -6441,12 +5829,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             action: components["schemas"]["GameChangeAction"];
-            /** @description The game removed, replaced or ruled on, as it is now; null for add */
+            /** @description The game removed or replaced, as it is now; null for add */
             game: components["schemas"]["ChangedGame"] | null;
-            /** @description The game added, as it is now; null for remove and ruling */
+            /** @description The game added, as it is now; null for remove */
             added: components["schemas"]["ChangedGame"] | null;
-            /** @description A ruling's points, most first; empty for another change */
-            points: components["schemas"]["RulingPoints"][];
             reason: string;
             /** Format: date-time */
             at: string;
@@ -6454,21 +5840,7 @@ export interface components {
             by: string;
         };
         /** @enum {string} */
-        GameChangeAction: "add" | "remove" | "replace" | "ruling";
-        RulingPoints: {
-            player: string;
-            /**
-             * Format: double
-             * @description The tournament points the player gets for the game
-             */
-            points: number;
-        };
-        /** @description The organisers' ruling on a game. It sets the tournament points and leaves the scores and ratings as played */
-        GameRuling: {
-            reason: string;
-            /** @description Each seat's tournament points, in the order of the game's seats */
-            points: number[];
-        };
+        GameChangeAction: "add" | "remove" | "replace";
         ChangedGame: {
             /** Format: int64 */
             id: number;
@@ -6481,13 +5853,11 @@ export interface components {
         };
         GameChangeRequest: {
             action: components["schemas"]["GameChangeAction"];
-            /** @description Why. The site shows a ruling's; another change's stays in admin */
+            /** @description Why, shown in admin only */
             reason: string;
-            /** @description For a ruling, every player of the game with the points they get */
-            points?: components["schemas"]["RulingPoints"][];
             /**
              * Format: int64
-             * @description The game to remove, replace or rule on, by id
+             * @description The game to remove or replace, by id
              */
             game?: number;
             /**
@@ -6551,11 +5921,6 @@ export interface components {
              * @description Culture
              */
             score: number;
-            /**
-             * Format: double
-             * @description The tournament points the seat gets now, a ruling's included; null where its stage has none
-             */
-            points: number | null;
         };
         SeasonStage: {
             /** @description Empty for a season's only stage */
@@ -6572,8 +5937,6 @@ export interface components {
             next_number: number;
         };
         AdminStage: {
-            /** @description Its champion as admin or the organisers recorded it; empty for none */
-            champion: string;
             /** @description Its number (CGE's, else the last number in its label), 0 for none */
             number: number;
             games: number;
@@ -6585,11 +5948,6 @@ export interface components {
             label: string;
             note: string;
         };
-        /**
-         * @description The points tables each run works out for a tournament: none, one for each group, or one for a whole season. A change to groups or season shows from the next run; none hides them at once
-         * @enum {string}
-         */
-        PointsTables: "none" | "groups" | "season";
         /**
          * @description A league ranks divisions over a season, a cup plays stages to a final, a ladder has no podium; only a group is also a series (editions of one event) or a group (of groups)
          * @enum {string}
@@ -6634,39 +5992,15 @@ export interface components {
              * @description The points a player loses in its standings for each game they time out of, from the next run
              */
             timeout_penalty?: number;
-            /**
-             * Format: double
-             * @description The points a player who joins late is given in its standings for each stage before their first game, from the next run
-             */
-            missed_round_points?: number;
             /** @description Its own note; empty removes it */
             note?: string;
             /** @description Notes by stage label; an empty note removes one */
             stage_notes?: {
                 [key: string]: string;
             };
-            /**
-             * @description Champions by stage label, each a player's name; an empty name removes one, so the games decide it
-             *     again. From the next run, in a tournament that keeps a champion a stage
-             */
-            stage_champions?: {
-                [key: string]: string;
-            };
             podium?: components["schemas"]["PodiumSetting"];
             /** @description Removes its podium set by hand */
             clear_podium?: boolean;
-            /**
-             * Format: date
-             * @description The date it is placed by among the tournament's seasons, instead of its first game's
-             */
-            sort_date?: string;
-            /** @description Removes its sort date, so its first game places it again */
-            clear_sort_date?: boolean;
-            /**
-             * Format: int64
-             * @description Its own ruleset, from the next run; 0 for the tournament's
-             */
-            ruleset_id?: number;
             /** @description Move the season into another tournament (its slug) */
             move_to_tournament?: string;
             /**
@@ -6706,8 +6040,10 @@ export interface components {
         };
         TournamentSettings: {
             card?: components["schemas"]["TournamentCard"];
-            /** @description Markdown; empty shows CGE's description again */
+            /** @description Plain text; empty shows CGE's description again */
             regulations?: string;
+            /** @description Its format in brief, in plain text; empty for none */
+            format_summary?: string;
             stories?: components["schemas"]["Story"][];
             /** @description A group's members, exactly */
             members?: string[];
@@ -6717,11 +6053,8 @@ export interface components {
             name?: string;
             description?: string;
             kind?: components["schemas"]["TournamentKind"];
-            /**
-             * Format: int64
-             * @description The ruleset its podiums are worked out by, from the next run; 0 for none
-             */
-            ruleset_id?: number;
+            /** @description How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none */
+            podium_source?: components["schemas"]["PodiumSource"] | null;
             /** @description A league's divisions whose final standings make its podium on the site; empty for none */
             top_divisions?: string[];
             /** @description The player counts whose games count towards ratings, from the next run */
@@ -6734,11 +6067,8 @@ export interface components {
             blitz?: boolean;
             /** @description Each season shown on the site as a bracket, its stages as rounds of groups up to the final */
             bracket?: boolean;
-            points_tables?: components["schemas"]["PointsTables"];
             /** @description A card on Every Tournament, for a tournament or group at the top level */
             card_shown?: boolean;
-            /** @description For a group, one panel in the Hall of Fame for all its tournaments */
-            hall_panel?: boolean;
             points_2p?: components["schemas"]["PlacePoints"];
             points_3p?: components["schemas"]["PlacePoints"];
             points_4p?: components["schemas"]["PlacePoints"];
@@ -6760,19 +6090,6 @@ export interface components {
         };
         /** @description Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place */
         PlacePoints: number[];
-        AdminInbox: {
-            /** @description Each kind with something open, by kind; a kind with nothing open is left out */
-            items: components["schemas"]["AdminInboxItem"][];
-        };
-        AdminInboxItem: {
-            /**
-             * @description What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
-             * @enum {string}
-             */
-            kind: "feedback" | "pulse_pact_reports";
-            /** @description How many of the kind are open */
-            count: number;
-        };
         AdminMe: {
             name: string;
             role: components["schemas"]["Role"];
@@ -7174,8 +6491,6 @@ export interface components {
         };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
-            /** @description The match's game on CGE while it starts or is played; null otherwise */
-            live: components["schemas"]["BlitzLiveGame"] | null;
             /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
             slot: number | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
@@ -7198,18 +6513,6 @@ export interface components {
             result: components["schemas"]["BlitzResult"] | null;
             /** @description Whether the result is the organisers' ruling rather than the game's outcome */
             ruled: boolean;
-        };
-        /** @description A match's game on CGE between both players' ready and its result */
-        BlitzLiveGame: {
-            /** @description The game's number in its match, from 1 */
-            number: number;
-            /**
-             * @description starting while it counts down and is made; playing once CGE has started it
-             * @enum {string}
-             */
-            state: "starting" | "playing";
-            /** @description The Age the game is in, once CGE says */
-            age: string | null;
         };
         /** @description One game of a match, with its own result */
         BlitzPublicGame: {
@@ -7366,11 +6669,6 @@ export interface components {
          * @enum {string}
          */
         BlitzPairingOrder: "rating" | "lot" | "random";
-        /** @description Where a player's ready stands */
-        BlitzReady: {
-            /** @description Whether both players are ready, so the game starts in a minute; false while it waits for the opponent */
-            starting: boolean;
-        };
         /**
          * @description How an edition's Swiss rounds are paired: round 1's method and order,
          *     and the later rounds'. The starting ranks are fixed for everyone when
@@ -7434,11 +6732,18 @@ export interface components {
             /** Format: date-time */
             decided_at: string | null;
         };
-        /** @description One game of a match, with its own result */
+        /** @description One game of a match, with its own result and a player's report of it */
         AdminBlitzMatchGame: {
             number: number;
             result: components["schemas"]["BlitzGameResult"];
             game: components["schemas"]["BlitzPlayedGame"];
+            /**
+             * Format: int64
+             * @description The entrant who reported the game; null when no player did
+             */
+            reported_by: number | null;
+            report: components["schemas"]["BlitzReport"] | null;
+            flag_reason: string;
         };
         AdminBlitzRound: {
             /** @description 3 when the knockout round's matches may be best of 3, as their players agree; else 1 */
@@ -7489,6 +6794,8 @@ export interface components {
         };
         /** @description One edition of a blitz tournament as admin's list shows it */
         AdminBlitzEditionRow: {
+            /** @description How many players' reports are flagged and waiting for an organiser */
+            flagged: number;
             /** @description The winner of the knockout's final, by username; null until the final has a winner */
             champion: string | null;
             /** @description The latest published round's number, null before the first is published */
@@ -7716,13 +7023,34 @@ export interface components {
              */
             turn: number;
         };
+        BlitzFlag: {
+            /** @description What is wrong with the reported result */
+            reason: string;
+        };
+        /**
+         * @description Where a player's report stands: reported (the reporter may still
+         *     correct it), confirmed by the opponent, flagged by the opponent, or
+         *     resolved by an organiser
+         * @enum {string}
+         */
+        BlitzReport: "reported" | "confirmed" | "flagged" | "resolved";
         MyBlitz: {
             match: components["schemas"]["MyBlitzMatch"] | null;
+            /** @description For a player entered in the edition, each game a player reported, in round order; empty for anyone else */
+            reports: components["schemas"]["BlitzMatchReport"][];
+        };
+        /** @description Who reported a match's game, the match named by its round and side a */
+        BlitzMatchReport: {
+            round: number;
+            /** @description The game's number in its match */
+            game: number;
+            a: string;
+            reported_by: string;
+            /** @description Whether the opponent confirmed the report */
+            confirmed: boolean;
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
-            /** @description Where the match's games on CGE stand; null for a bye */
-            cge: components["schemas"]["MyBlitzCGE"] | null;
             /** @description The games the match is played as, 1 or 3 (agreed) */
             best_of: number;
             /** @description Whether the round lets its matches be best of 3 */
@@ -7733,7 +7061,7 @@ export interface components {
             best_of_actions: components["schemas"]["BlitzBestOfAction"][];
             /** @description The match's games so far, in order, each with what the player may do with it */
             games: components["schemas"]["MyBlitzGame"][];
-            /** @description The number of the match's next game; null when the match takes no more */
+            /** @description The number of the game the player may report next; null when the match takes no more */
             next_game: number | null;
             /** Format: int64 */
             id: number;
@@ -7747,49 +7075,16 @@ export interface components {
             /** @description Whether the result is the organisers' ruling */
             ruled: boolean;
         };
-        /** @description Where a signed-in player's match stands with its games on CGE */
-        MyBlitzCGE: {
-            /** @description The latest game on CGE; null before either player said they were ready for one */
-            game: components["schemas"]["MyBlitzCGEGame"] | null;
-        };
-        /** @description Where a match's latest game on CGE stands, from the signed-in player's side */
-        MyBlitzCGEGame: {
-            number: number;
-            /**
-             * @description ready: waiting for the players' readies; counting: both ready, it
-             *     starts at starts_at; prepared and running: made on CGE; finished;
-             *     failed: CGE could not make or start it, so both say they are ready again
-             * @enum {string}
-             */
-            state: "ready" | "counting" | "prepared" | "running" | "finished" | "failed";
-            /**
-             * Format: date-time
-             * @description Until when the player's ready lasts; null when they are not ready
-             */
-            my_ready_until: string | null;
-            /**
-             * Format: date-time
-             * @description Until when the opponent's ready lasts; null when they are not ready
-             */
-            their_ready_until: string | null;
-            /**
-             * Format: date-time
-             * @description When the game starts, once both are ready
-             */
-            starts_at: string | null;
-            /**
-             * @description Who goes first, once the game is made
-             * @enum {string|null}
-             */
-            first: "me" | "opponent" | null;
-            /** @description How far the game got (A, I, II, III, IV) */
-            age: string | null;
-        };
-        /** @description One game of a signed-in player's match */
+        /** @description One game of a signed-in player's match, and what they may do with it now */
         MyBlitzGame: {
             number: number;
             result: components["schemas"]["BlitzGameResult"];
             game: components["schemas"]["BlitzPlayedGame"];
+            report: components["schemas"]["BlitzReport"] | null;
+            reported_by: components["schemas"]["MatchSide"] | null;
+            flag_reason: string;
+            /** @description Correct their own report, or confirm or flag the opponent's; empty once players can no longer change it */
+            actions: ("report" | "confirm" | "flag")[];
         };
         BlitzRuling: {
             result: components["schemas"]["BlitzResult"];
@@ -7829,8 +7124,6 @@ export interface components {
             zone: string | null;
             /** @description A banned member, who cannot be entered */
             banned: boolean;
-            /** @description Whether the member signs in with CGE, without which nobody is entered; false for a player who is no member */
-            cge: boolean;
         };
         /** @description A zone a member may have besides an IANA one */
         Region: {
@@ -8051,20 +7344,10 @@ export interface components {
          */
         RanksFixedBy: "rating" | "lot";
         /**
-         * @description Where a ruleset's podium comes from: top_divisions (final standings), final_stage (the games of its final), top_group (the last stage's top group), all_stages (points over every stage), teams (the teams' final and third-place game, both partners at their team's place), team_points (the last stage's teams by their players' points, each player at their team's place), recorded (the organisers' placements), or none
+         * @description How a tournament's podium is chosen
          * @enum {string}
          */
-        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "teams" | "team_points" | "recorded" | "none";
-        /**
-         * @description What a final's or top group's players rank by; their points, or the matches they won, a match being every game two players played against each other there
-         * @enum {string}
-         */
-        RankBy: "points" | "matches";
-        /**
-         * @description Whether players still level after the tiebreakers share the place, or leave it open for a ruling
-         * @enum {string}
-         */
-        LevelPlaces: "shared" | "open";
+        PodiumSource: "top_divisions" | "final_stage" | "recorded" | "none";
         /**
          * @description A game's state. Removed and replaced games are kept in admin and never rated
          * @enum {string}
@@ -8114,96 +7397,6 @@ export interface components {
             games: components["schemas"]["FormatGames"][];
             ratings: components["schemas"]["PlayerRating"][];
         };
-        /** @description A player in the current published run, in the site's default model, and in the current Pulse season */
-        PlayerSummary: {
-            /** Format: int64 */
-            run_id: number;
-            /**
-             * Format: date-time
-             * @description When the run was published
-             */
-            published_at: string;
-            list: components["schemas"]["RatingList"];
-            /** @description The player's name as stored, whatever case was asked for */
-            name: string;
-            country: string | null;
-            title: components["schemas"]["Title"];
-            /** Format: date */
-            last_played: string | null;
-            /** @description The player's page on the site */
-            profile_url: string;
-            /** @description Every format the player is rated in, all formats together (0) first */
-            ratings: components["schemas"]["SummaryRating"][];
-            pulse: components["schemas"]["SummaryPulse"];
-        };
-        /** @description A player's monthly Rating in one format, with Live beside it */
-        SummaryRating: {
-            format: components["schemas"]["Format"];
-            rating: components["schemas"]["SummaryMonthly"];
-            live: components["schemas"]["SummaryFigures"];
-            /** @description The games the run rated for the player in this format */
-            games: number;
-            /**
-             * Format: double
-             * @description Percent, 0 to 100, over the games the run rated
-             */
-            win_rate: number;
-            /** @description The player's monthly Rating in this format at the end of each of the last 12 months they were rated in it, oldest first, the last the current one; none for a run with no monthly ratings */
-            history: components["schemas"]["SummaryMonth"][];
-        };
-        /** @description The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none */
-        SummaryMonthly: {
-            /** Format: double */
-            rating: number;
-            /** Format: double */
-            rd: number;
-            /** @description The player's rank among those the default leaderboard shows; null when they are not one */
-            rank: number | null;
-        } | null;
-        /** @description The Live rating, after every game the run rated, this month's so far included */
-        SummaryFigures: {
-            /** Format: double */
-            rating: number;
-            /** Format: double */
-            rd: number;
-            /** @description The player's rank among those the default leaderboard shows; null when they are not one */
-            rank: number | null;
-        };
-        SummaryMonth: {
-            /** @description The month, as YYYY-MM */
-            month: string;
-            /**
-             * Format: double
-             * @description The rating at the month's end
-             */
-            rating: number;
-        };
-        /** @description The current TTA Pulse season, the one the Pulse page opens on; null when there is none */
-        SummaryPulse: {
-            /** @description The season's slug */
-            season: string;
-            season_name: string;
-            /** @description Every leaderboard mode, overall first, as the Pulse page's tabs */
-            modes: components["schemas"]["SummaryPulseMode"][];
-        } | null;
-        SummaryPulseMode: {
-            mode: components["schemas"]["PulseLeaderboardMode"];
-            standing: components["schemas"]["SummaryPulseStanding"];
-        };
-        /** @description The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season */
-        SummaryPulseStanding: {
-            /**
-             * Format: double
-             * @description The rating the leaderboard ranks by and shows first, the conservative one
-             */
-            rating: number;
-            rank: number;
-            /** @description Whether the player is still playing their calibration games */
-            provisional: boolean;
-            wins: number;
-            losses: number;
-            draws: number;
-        } | null;
         /** @description The player's best title over their career, if any */
         Peak: {
             code: components["schemas"]["TitleCode"];
@@ -8313,23 +7506,6 @@ export interface components {
             /** Format: double */
             score: number;
         };
-        HeadToHead: {
-            /** Format: int64 */
-            run_id: number;
-            format: components["schemas"]["Format"];
-            /** @description The players' names, in the order asked */
-            players: string[];
-            pairs: components["schemas"]["HeadToHeadPair"][];
-        };
-        HeadToHeadPair: {
-            name: string;
-            other: string;
-            games: number;
-            /** @description Games in which name finished ahead of other */
-            wins: number;
-            losses: number;
-            draws: number;
-        };
         PlayerRivals: {
             /** Format: int64 */
             run_id: number;
@@ -8358,7 +7534,7 @@ export interface components {
             model: components["schemas"]["Model"];
             /** @description Oldest first */
             years: components["schemas"]["CareerYear"][];
-            /** @description The player's peak in `model` and the format, up to the run's monthly ratings; none without history there */
+            /** @description The player's peak in `model` and the format; none without history there */
             peak: components["schemas"]["CareerPeak"] | null;
         };
         CareerYear: {
@@ -8919,86 +8095,6 @@ export interface components {
             /** @description At most six, in the order the page features them */
             accolades: string[];
         } | null;
-        PlayerResults: {
-            /** Format: int64 */
-            run_id: number;
-            name: string;
-            results: components["schemas"]["PlayerResult"][];
-        };
-        /** @description How a player did in one edition of a tournament */
-        PlayerResult: {
-            slug: string;
-            tournament: string;
-            /** @enum {string} */
-            kind: "league" | "cup" | "ladder";
-            /** @description Whether the site has a page for the tournament; one without has no medal and no rank */
-            shown: boolean;
-            /** @description Whether its season is shown as a bracket (getSeasonBracket) */
-            bracket: boolean;
-            /** @description What the edition is called, such as "36", "2025" or a ladder's "Round 143" */
-            edition: string;
-            /** @description The label of the season it is in, by which the tournament's page finds it */
-            season: string;
-            /** @description What the tournament calls its seasons, empty for the default */
-            season_name: string;
-            /** @description What the tournament calls its stages, empty for the default */
-            stage_name: string;
-            /** @description The last stage the player played in, empty in an edition of one stage */
-            stage: string;
-            /** @description That stage's place among the edition's stages */
-            stage_number: number;
-            /** @description The last group the player played in */
-            group: string;
-            /** @description A league's division, empty where the run has no standings */
-            division: string;
-            /**
-             * @description How high the group is, counted from 1, the highest: its division
-             *     among those of its season, or its rung among those of a ladder's
-             *     round. Null when it has no order
-             */
-            level: number | null;
-            /** @description Whether the division's places are the tournament's podium */
-            top_division: boolean;
-            /** @description The player's place in their group's standings, null where the run has none */
-            place: number | null;
-            /** @description How many players the group's standings have */
-            field: number | null;
-            /** @enum {string|null} */
-            medal: "gold" | "silver" | "bronze" | null;
-            games: number;
-            /**
-             * @description How many games the player finished first, second, third and last
-             *     at the table. Losing a duel is last; a shared first is first
-             */
-            placings: number[];
-            /** @description The most players one of the games had */
-            table_size: number;
-            /** @description The other players of each game, added up */
-            opponents: number;
-            /**
-             * Format: double
-             * @description How many of the opponents finished below the player, one level with them counting a half
-             */
-            beaten: number;
-            /**
-             * Format: date
-             * @description The day of the edition's last game, null while it runs. A league's
-             *     top division is over once the season's podium is decided, though
-             *     other divisions still play
-             */
-            finished: string | null;
-            /**
-             * Format: date
-             * @description The day of the player's last game in it
-             */
-            last_played: string;
-            /**
-             * @description The player's rank by the last ratings on or before the day it
-             *     finished, among everyone rated by then: GlickoD over all formats,
-             *     by the conservative rating. Null without one
-             */
-            rank: number | null;
-        };
         TournamentRecord: {
             tournament: string;
             season: string;
@@ -9122,27 +8218,6 @@ export interface components {
             /** Format: date */
             last_game: string | null;
         };
-        /** @description One list of cards the site shows, in its order */
-        CardList: {
-            /** @description The group whose page shows it, by slug; "" for All tournaments */
-            group: string;
-            /** @description The group's name; "" for All tournaments */
-            name: string;
-            cards: components["schemas"]["OrderedCard"][];
-        };
-        /** @description One card of a list, a tournament or a group */
-        OrderedCard: {
-            slug: string;
-            name: string;
-            is_group: boolean;
-        };
-        /** @description A list's cards in the order to show them */
-        CardOrder: {
-            /** @description The group whose page shows them, by slug; "" for All tournaments */
-            group: string;
-            /** @description The slugs of cards directly in the group, each once */
-            cards: string[];
-        };
         /** @description A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates */
         CatalogueEntry: components["schemas"]["SeasonSpan"] & {
             slug: string;
@@ -9151,8 +8226,6 @@ export interface components {
             parent: string;
             /** @description Every Tournament shows its card when it is at the top level, in no group */
             card_shown: boolean;
-            /** @description Its card's place among the cards in its group, or at the top level; the lowest first */
-            place: number;
             /** @description Its seasons are shown as a bracket (getSeasonBracket) */
             bracket: boolean;
             card: components["schemas"]["TournamentCard"];
@@ -9168,8 +8241,6 @@ export interface components {
             parent: string;
             /** @description Every Tournament shows its card when it is at the top level */
             card_shown: boolean;
-            /** @description Its card's place among the cards in its parent group, or at the top level; the lowest first */
-            place: number;
             card: components["schemas"]["TournamentCard"];
             /** @description The players of the run's played games in the shown tournaments under it, each counted once */
             players: number;
@@ -9179,12 +8250,6 @@ export interface components {
             cge_tournament: number;
             name: string;
             status: string;
-            /** @description CGE's state for it, in CGE's own word, as the last sync read it; null when no sync has */
-            state: string | null;
-            /** @description The stage CGE says it is at, as the last sync read it; null when no sync has */
-            current_stage: number | null;
-            /** @description How many stages CGE says it has, as the last sync read it; null when no sync has */
-            stages_total: number | null;
             organiser: string;
             /**
              * Format: date
@@ -9229,138 +8294,11 @@ export interface components {
             finished: string;
             podium: components["schemas"]["PodiumPlace"][];
         };
-        /** @description How far CGE says a season, a stage or a group has got, as the last sync read it, with its games by CGE's state */
-        CGEProgress: {
-            /** @description CGE's state for it, in CGE's own word, such as running or finished */
-            state: string;
-            /** @description Games made and not started */
-            prepared: number;
-            running: number;
-            cancelled: number;
-            finished: number;
-        };
-        /** @description A group of a stage */
-        StageGroup: {
-            name: string;
-            /** @description How many players the group has */
-            player_count: number;
-            /** @description Null for a group no sync has read */
-            progress: components["schemas"]["CGEProgress"] | null;
-            /** @description The group's players in name order; empty for a group of more than 12, a pool, which gives only their number */
-            players: string[];
-        };
-        StageGroups: {
-            /** Format: int64 */
-            run_id: number;
-            slug: string;
-            season: string;
-            stage: string;
-            groups: components["schemas"]["StageGroup"][];
-        };
-        SeasonTables: {
-            /** Format: int64 */
-            run_id: number;
-            slug: string;
-            season: string;
-            /** @description The labels of the stages with tables, in the order played, a pool's two parts before it; empty for a league */
-            stages: string[];
-            /** @description The label of the stage these are of; "" for a league or a whole season */
-            stage: string;
-            /**
-             * @description What points counts
-             * @enum {string}
-             */
-            ranked_by: "points" | "matches";
-            /** @description How many players of a pool get through in all, those already through included; null for no pool */
-            places: number | null;
-            groups: components["schemas"]["GroupTable"][];
-            /** @description The team tables of a season played by named teams, which has no groups here; empty for any other */
-            teams: components["schemas"]["TeamTable"][];
-        };
-        /** @description The teams of a group, or of the groups they are spread over, in place order */
-        TeamTable: {
-            name: string;
-            /** @description The division of a league's table; "" where the season is played in stages */
-            division: string;
-            /** @description Whether its places are the season's podium */
-            top_division: boolean;
-            finished: boolean;
-            teams: components["schemas"]["TeamRow"][];
-        };
-        /** @description A team's line in a table */
-        TeamRow: {
-            name: string;
-            /** @description Its place, shared by teams still level */
-            place: number;
-            /**
-             * @description The team's medal on the season's podium, null for none
-             * @enum {string|null}
-             */
-            medal: "gold" | "silver" | "bronze" | null;
-            /**
-             * Format: double
-             * @description The points of its players who count
-             */
-            points: number;
-            /** @description Why the organisers put it in this place among teams level with it, null without a ruling */
-            ruling: string | null;
-            /** @description Its players who played, most points first */
-            players: components["schemas"]["TeamPlayer"][];
-        };
-        TeamPlayer: {
-            name: string;
-            /** Format: double */
-            points: number;
-            /** @description Whether the points count for the team; a stage can count only a team's best players */
-            counted: boolean;
-        };
-        /** @description The standings of one group of a season, or of the whole season, with no name */
-        GroupTable: {
-            name: string;
-            division: string;
-            /** @description Whether its places are the season's podium */
-            top_division: boolean;
-            /** @description Whether it only settles places level in another group */
-            tiebreaker: boolean;
-            finished: boolean;
-            players: components["schemas"]["TableRow"][];
-        };
-        /** @description A player's line in a group's table */
-        TableRow: {
-            name: string;
-            /** @description Null for a player of a running group who has not finished a game */
-            place: number | null;
-            /**
-             * @description The player's medal on the season's podium, null for none
-             * @enum {string|null}
-             */
-            medal: "gold" | "silver" | "bronze" | null;
-            /**
-             * @description In a pool whose second part has started, whether the player is already through, still playing for a place, or out; in a whole season's table that ends in a final, whether they are placed by the final or by points over the rounds; null elsewhere
-             * @enum {string|null}
-             */
-            standing: "through" | "contending" | "out" | "final" | "rounds" | null;
-            /**
-             * Format: double
-             * @description Points, or matches won where the tables rank by them
-             */
-            points: number;
-            games: number;
-            /**
-             * @description How many games the player finished first, second, third and last
-             *     at the table. Losing a duel is last; a shared first is first
-             */
-            placings: number[];
-            /** @description The most players one of the games had, 0 without a game */
-            table_size: number;
-        };
-        /** @description A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates */
-        CatalogueStage: components["schemas"]["SeasonSpan"] & {
+        /** @description A stage of a season; label "" is the season's only or main stage */
+        CatalogueStage: components["schemas"]["GameSpan"] & {
             label: string;
             /** @description A note shown beside the stage, or null */
             note: string | null;
-            /** @description CGE's state for it with its groups' games; null when no sync has read it */
-            progress: components["schemas"]["CGEProgress"] | null;
         };
         /** @description A place on a cup year's recorded podium */
         PodiumPlace: {
@@ -9375,16 +8313,8 @@ export interface components {
         };
         CatalogueSeason: components["schemas"]["SeasonSpan"] & {
             label: string;
-            /** @description CGE's state for it (its one CGE tournament's, else its only stage's) with its stages' games; null when no sync has read it */
-            progress: components["schemas"]["CGEProgress"] | null;
-            /** @description The stage CGE says its tournament is at, when the season is one CGE tournament of its own; else null */
-            current_stage: number | null;
-            /** @description How many stages CGE says its tournament has, when the season is one CGE tournament of its own; else null */
-            stages_total: number | null;
             /** @description A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds */
             bracket: boolean;
-            /** @description The season has tables, for getCatalogueSeasonTables */
-            tables: boolean;
             /** @description Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off */
             in_champions: boolean;
             /** @description A note shown beside the season, such as what a special season was, or null */
@@ -9419,7 +8349,7 @@ export interface components {
             bracket: boolean;
             /** @description Each CGE edition's description, usually its organiser's format and rules, newest first; plain text */
             rules: components["schemas"]["EditionRules"][];
-            /** @description The format and regulations written in admin, shown in full on its page and in the tournaments FAQ; markdown, absent for none */
+            /** @description The format and regulations written in admin, shown instead of the rules; plain text, absent for none */
             regulations?: string;
             /** @description Everyone who played a shown game of the tournament, by name, for a search box */
             players: string[];
@@ -9503,8 +8433,6 @@ export interface components {
             next: number;
         };
         CatalogueGame: {
-            /** @description The organisers' ruling on the game; null for none */
-            ruling: components["schemas"]["GameRuling"] | null;
             /** @description How many Movies videos show the game */
             videos: number;
             /** @description Counts towards ratings - played, and its tournament, season and player count rated */
@@ -9520,8 +8448,6 @@ export interface components {
             group: string;
             /** @description The game's number in its group, or null when its name gives none */
             game: number | null;
-            /** @description CGE's name for the game, to show in place of its group and number where the group's numbers are not CGE's (one group here holds several of CGE's); null elsewhere */
-            cge_name: string | null;
             /** @description A never-played game had no player; an unconfirmed one has a result in doubt. Neither is rated */
             state: components["schemas"]["GameState"];
             replay_code: string | null;
@@ -9580,6 +8506,8 @@ export interface components {
         SeriesMember: {
             slug: string;
             name: string;
+            /** @description Its format in brief, as admin writes it, which the series' page lists as its format and regulations; plain text, absent for none */
+            format?: string;
         };
         /** @description How a series of several tournaments presents itself on the Hall of Fame overview */
         Circuit: {
@@ -9649,7 +8577,7 @@ export interface components {
             group: string;
             /** @description The game's number in its group, or null when it has none */
             game: number | null;
-            /** @description "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out. Or CGE's name for the game, where the group's numbers are not CGE's */
+            /** @description "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out */
             name: string;
         };
         GameRecord: {
@@ -9669,8 +8597,6 @@ export interface components {
         HallOfFame: {
             /** Format: int64 */
             run_id: number;
-            /** @description Every tournament the site shows, the rated ones first: the four major circuits, then those in a group by group and name, then the others by name, then the ladders, then those played by teams; the tournaments not rated after them, by name */
-            tournaments: components["schemas"]["HallTournament"][];
             series: components["schemas"]["SeriesCount"][];
             /** @description Up to 25 players, most titles first */
             legends: components["schemas"]["Legend"][];
@@ -9680,84 +8606,6 @@ export interface components {
             ladders: components["schemas"]["TrophyRow"][];
             /** @description The Grand Slams and the Competitive Ladders, in that order */
             circuits: components["schemas"]["Circuit"][];
-        };
-        /** @description A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; a group shown as one panel holds the podiums and champions of its tournaments; one with no games yet has no dates */
-        HallTournament: components["schemas"]["SeasonSpan"] & {
-            /** @description Its slug in the catalogue */
-            slug: string;
-            name: string;
-            /** @description Whether it is in a ranking, so its games move ratings */
-            rated: boolean;
-            /** @description Whether it is played by teams of two, so a place names both players */
-            teams: boolean;
-            /** @description Whether it is a group shown as one panel, so each season is named with its tournament */
-            group: boolean;
-            card: components["schemas"]["TournamentCard"];
-            /** @description Its seasons; its editions when it is played by teams or run in editions; or its stages when its one season crowns a champion a stage */
-            seasons: number;
-            /** @description What one of those is called, such as "Season", "Edition" or "Round" */
-            season_name: string;
-            /** @description Its podiums, the first finished first */
-            podiums: components["schemas"]["HallPodium"][];
-            /** @description The five with most podiums in it (golds, then silvers, then bronzes, then name), without deleted players */
-            most_podiums: components["schemas"]["HallMedals"][];
-            /** @description Its season champions, the first decided first; empty unless it crowns a champion a season */
-            champions: components["schemas"]["HallChampion"][];
-            /** @description The five with most seasons won, a shared season split evenly, without deleted players; in a group that has season champions, the golds of its podiums count too */
-            most_wins: components["schemas"]["HallWins"][];
-        };
-        /** @description One season's or edition's podium */
-        HallPodium: {
-            /** @description The season's label, after its tournament's name in a group; an edition's number; or, played by teams, the edition's name */
-            season: string;
-            /** @description False for a season whose winner admin leaves out of the champions */
-            in_champions: boolean;
-            /** Format: date */
-            finished: string;
-            /** @description By place; players sharing a place each have their own entry */
-            places: components["schemas"]["HallPlace"][];
-            /** @description The tournament and season whose tables getCatalogueSeasonTables gives; null for a podium without */
-            tables: components["schemas"]["SeasonRef"] | null;
-        };
-        /** @description A tournament's season */
-        SeasonRef: {
-            tournament: string;
-            season: string;
-        };
-        HallPlace: {
-            place: number;
-            /** @description The player, or a team's two players by name */
-            players: string[];
-            /** @description The name a team played under in this edition, empty for a player or a team with no recorded name */
-            team: string;
-        };
-        /** @description A player's or team's podiums in one tournament */
-        HallMedals: {
-            /** @description The player, or a team's two players by name */
-            players: string[];
-            /** @description The name a team took its latest podium under, empty for a player or a team with no recorded name */
-            team: string;
-            /** @description The other names the team took a podium under, latest first */
-            earlier_teams: string[];
-            gold: number;
-            silver: number;
-            bronze: number;
-        };
-        /** @description The champion of one season, or those sharing it */
-        HallChampion: {
-            /** @description The season's label, with its stage's when a season crowns one a stage */
-            season: string;
-            /** Format: date */
-            decided: string;
-            players: string[];
-        };
-        HallWins: {
-            name: string;
-            /**
-             * Format: double
-             * @description Seasons won; a season shared by n counts 1/n
-             */
-            wins: number;
         };
         SeriesCount: {
             series: components["schemas"]["Series"];
@@ -9857,10 +8705,6 @@ export interface components {
             dismissed_banner?: number | null;
             /** @description Whether a CGE account can be connected here; false where CGE is not set up */
             cge_ready: boolean;
-            /** @description Decimal places shown on ratings (0 whole numbers, or 1); rating deltas stay at 1 decimal */
-            rating_decimals: components["schemas"]["RatingDecimals"];
-            /** @description Saved rating delta window for the leaderboard */
-            rating_delta: components["schemas"]["RatingDeltaPreference"];
             member: components["schemas"]["MyMember"] | null;
             admin_role: components["schemas"]["Role"] | null;
         };
@@ -9878,8 +8722,6 @@ export interface components {
             display_name: string;
             /** @description The address we may write to through this way in, the email login's or the one Microsoft or Google vouches for; empty when none */
             email: string;
-            /** @description Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in */
-            owns_expansion: boolean | null;
         };
         EmailSignInAsk: {
             email: string;
@@ -9923,14 +8765,12 @@ export interface components {
             years: number[];
             /** @description The player's rating at the end of each year they were rated in, in the site's default model and each format, oldest first, whichever year was asked for; none with no run published */
             rating_years: components["schemas"]["MyRatingYear"][];
-            /** @description The rated games played since the current run's monthly ratings closed, those its Live rating adds, in every format together (0), then 2, 3 and 4 players, whichever year was asked for; none for a run with no monthly ratings */
-            month_games: components["schemas"]["FormatGames"][];
             /** @description Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games */
             formats: components["schemas"]["MyFormatStats"][];
             /** @description The same, for the games the current run rated only; with no run published, no games */
             rated: components["schemas"]["MyFormatStats"][];
         };
-        /** @description A player's rating in one format at the end of a year they were rated in, as that year's archive shows it; in the current year, the month's rating, without the games played since */
+        /** @description A player's rating in one format at the end of a year they were rated in, as that year's archive shows it */
         MyRatingYear: {
             format: components["schemas"]["Format"];
             year: number;
@@ -9955,10 +8795,6 @@ export interface components {
              * @description The first rating period of the year with the highest rating
              */
             highest_on: string;
-            /** @description The player's rank at the year's end, as that year's archive shows it by default, or, in the current year, by the month's ratings; null when the run kept none */
-            rank: number | null;
-            /** @description How many places the player rose since the year before (negative, fell), counted only among the players on both years' boards; null when the player was not on the year before's */
-            rank_change: number | null;
         };
         /** @description A player's figures from their played games in one format */
         MyFormatStats: {
@@ -10073,8 +8909,6 @@ export interface components {
         /** @description Everything we keep about the signed-in player */
         MyData: {
             account: components["schemas"]["MyDataAccount"];
-            /** @description The feedback the account sent, newest first. It goes when the account is deleted */
-            feedback: components["schemas"]["MyDataFeedback"][];
             pulse: components["schemas"]["MyDataPulse"] | null;
             /** @description Every way into the account, by provider */
             logins: components["schemas"]["MyDataLogin"][];
@@ -10100,10 +8934,6 @@ export interface components {
             linked_at: string | null;
             /** @description Whether a sign-in may link the account by a matching Discord name or email; off once an admin unlinked it */
             auto_link: boolean;
-            /** @description Decimal places shown on ratings (0 whole numbers, or 1) */
-            rating_decimals: components["schemas"]["RatingDecimals"];
-            /** @description Saved rating delta window for the leaderboard */
-            rating_delta: components["schemas"]["RatingDeltaPreference"];
         };
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
@@ -10122,8 +8952,6 @@ export interface components {
              * @description When it was last used to sign in
              */
             signed_in_at: string;
-            /** @description Whether CGE says the player owns the New Leaders & Wonders expansion; null when it has not said, and for every other way in */
-            owns_expansion: boolean | null;
         };
         /** @description The member the account is linked to, with every field it holds */
         MyDataMember: {
@@ -10149,8 +8977,9 @@ export interface components {
             created_at: string;
         };
         /**
-         * @description A tournament's sign-ups: admin's switch, the closing time, the player
-         *     limit, and where they stand now
+         * @description A tournament's sign-ups: admin's switch, the closing time, and
+         *     whether they take entries now (open, before the closing time, and
+         *     before a blitz edition's round 1 is paired)
          */
         SignUps: {
             open: boolean;
@@ -10159,28 +8988,13 @@ export interface components {
              * @description When they stop taking entries; null for no closing time
              */
             closes_at: string | null;
-            /** @description The most players entered before sign-ups join the waiting list; null for no limit */
-            limit: number | null;
-            /**
-             * @description entering while they take entries (open, before the closing time
-             *     and the limit, and before a blitz edition's round 1 is paired);
-             *     waiting once an edition with a limit stops, while its waiting
-             *     list takes players (until three days before round 1's deadline,
-             *     or round 2 being paired when it has none); else closed
-             * @enum {string}
-             */
-            state: "entering" | "waiting" | "closed";
-            /** @description Whether state is entering */
             taking: boolean;
             /** @description How many sign-ups wait for their account to be linked; who they are is not shown */
             waiting: number;
-            /** @description How many are on the waiting list; who they are is shown to admin only */
-            waiting_list: number;
         };
-        /** @description Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none, and a player limit or none */
+        /** @description Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none */
         SignUpsSetting: {
             open: boolean;
-            limit?: number | null;
             closes?: components["schemas"]["BlitzDeadlineSet"] | null;
         };
         /** @description A sign-up; an unlinked player gives their TTA username, a linked one nothing */
@@ -10191,108 +9005,15 @@ export interface components {
         MySignUp: {
             /** @description Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up */
             linked: boolean;
-            /** @description Whether the player's account signs in with CGE, as signing up needs */
-            cge: boolean;
             /** @enum {string} */
-            status: "none" | "entered" | "waiting" | "pending";
-            /** @description The player's place on the waiting list, from 1; null unless waiting */
-            place: number | null;
+            status: "none" | "entered" | "pending";
             /** @description The TTA username a pending sign-up gave; null otherwise */
             name: string | null;
         };
-        /**
-         * @description What orders the seeds: the official ratings, players with none after
-         *     the rest by lot; a lot; or the order the names were pasted in
-         * @enum {string}
-         */
-        SeedingOrder: "ratings" | "random" | "pasted";
-        /**
-         * @description How seeds are dealt into groups: snake (one to each group in turn, then
-         *     back the other way); pots (as many players as groups in each, best
-         *     first, each group taking one of each by lot); together (the best in
-         *     group 1); or random (all by lot)
-         * @enum {string}
-         */
-        SeedingDeal: "snake" | "pots" | "together" | "random";
-        SeedingRequest: {
-            /** @description The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters */
-            names: string;
-            /** @description How many groups to deal them into; 0 for none, only seeding them */
-            groups: number;
-            /** @description The players a group holds, 2 to 64 */
-            group_size: number;
-            ordering: components["schemas"]["SeedingOrder"];
-            deal: components["schemas"]["SeedingDeal"];
-            /** @description The slug of the tournament to look for timeouts in; left out for none */
-            tournament?: string;
-        };
-        Seeding: {
-            /**
-             * Format: date
-             * @description The month of the official ratings the ranks come from, null when there are none
-             */
-            ratings_month: string | null;
-            /** @description The names left out, being of a player named already */
-            repeated: string[];
-            /** @description The players in seeding order */
-            players: components["schemas"]["SeededPlayer"][];
-            /** @description The same seeding as the text of a CSV file, with a byte-order mark (seed, player, rank and group) */
-            csv: string;
-        };
-        SeededPlayer: {
-            /** @description Their name now, or the one given when they are not a player here */
-            name: string;
-            given: string;
-            /** @description Whether they are a player here */
-            known: boolean;
-            /** @description Their rank in the official ratings, null for none */
-            rank: number | null;
-            /** @description Their group from 1, null when the players do not fill the groups */
-            group: number | null;
-            /** @description The games they timed out of in the last 12 months */
-            timed_out: number;
-            /** @description The games they played in the last 12 months */
-            games: number;
-            /** @description The games they timed out of in every season of the tournament asked for, 0 with none asked for */
-            tournament_timed_out: number;
-            /** @description The games they played in every season of the tournament asked for, 0 with none asked for */
-            tournament_games: number;
-            /** @description The seasons they timed out in, newest first, in the last 12 months and in every season of the tournament asked for */
-            timeouts: components["schemas"]["SeededTimeouts"][];
-        };
-        SeededTimeouts: {
-            /** @description The tournament's name */
-            tournament: string;
-            season: string;
-            /** @description The games they timed out of in it */
-            games: number;
-            /** @description Whether it is among the last two seasons played of the tournament asked for */
-            last: boolean;
-        };
         AdminSignUps: {
             sign_ups: components["schemas"]["SignUps"];
-            /** @description The waiting list, in the order they joined it */
-            waiting_list: components["schemas"]["AdminWaitingPlayer"][];
             /** @description The sign-ups waiting for their account to be linked, oldest first */
             pending: components["schemas"]["AdminPendingSignUp"][];
-        };
-        AdminWaitingPlayer: {
-            /** Format: int64 */
-            member: number;
-            /** @description The member's TTA username */
-            name: string;
-            /** Format: date-time */
-            joined_at: string;
-            /** @description Whether they still sign in with CGE, as entering needs */
-            cge: boolean;
-        };
-        /** @description The entrant a waiting member takes the place of */
-        WaitingSwap: {
-            /**
-             * Format: int64
-             * @description The entrant's id
-             */
-            out: number;
         };
         AdminPendingSignUp: {
             /** Format: int64 */
@@ -10317,28 +9038,6 @@ export interface components {
             name: string;
             /** Format: date-time */
             signed_up_at: string;
-        };
-        MyFeedbackList: {
-            /** @description Newest first */
-            items: components["schemas"]["MyDataFeedback"][];
-        };
-        /** @description Feedback the account sent */
-        MyDataFeedback: {
-            /** Format: int64 */
-            id: number;
-            /** @enum {string} */
-            kind: "feedback" | "problem";
-            message: string;
-            /** @description The site's page it was sent from; empty for none */
-            page: string;
-            /** @enum {string} */
-            state: "open" | "backlogged" | "actioned" | "denied";
-            /** @description The team's note to the player; empty for none */
-            note: string;
-            /** Format: date-time */
-            sent_at: string;
-            /** Format: date-time */
-            resolved_at: string | null;
         };
         /** @description A session, which ends and is removed 30 days after its last use */
         MyDataSession: {
@@ -10381,17 +9080,6 @@ export interface components {
             country?: string;
             /** @description An IANA time zone, a region (US East) or Unknown */
             zone?: string;
-        };
-        /** @description Decimal places shown on ratings (0 whole numbers, or 1) */
-        RatingDecimals: number;
-        /**
-         * @description Leaderboard rating delta window saved on an account
-         * @enum {string}
-         */
-        RatingDeltaPreference: "none" | "last_update" | "month" | "quarter" | "year";
-        MyPreferencesChange: {
-            rating_decimals?: components["schemas"]["RatingDecimals"];
-            rating_delta?: components["schemas"]["RatingDeltaPreference"];
         };
         /** @description A player's account, as admin sees it */
         AdminAccount: {
@@ -10441,7 +9129,7 @@ export interface components {
          * @description What a video is, the kind and player count of the game it shows, and extras
          * @enum {string}
          */
-        VideoTag: "commentary" | "review" | "guide" | "tier list" | "history" | "news" | "tournament game" | "casual game" | "pulse" | "2p" | "3p" | "4p" | "live" | "series";
+        VideoTag: "commentary" | "review" | "guide" | "tier list" | "history" | "news" | "tournament game" | "casual game" | "2p" | "3p" | "4p" | "live" | "series";
         /** @description The game a video shows */
         MovieGame: {
             /** Format: int64 */
@@ -10458,21 +9146,6 @@ export interface components {
             /** @description The game's name, as GamePlace's */
             name: string;
             /** @description In starting order, or seat order where it is not known */
-            players: string[];
-        };
-        /** @description The TTA Pulse match a video shows */
-        MoviePulseMatch: {
-            /** Format: int64 */
-            match_id: number;
-            /** @description The Pulse season's slug */
-            season: string;
-            season_name: string;
-            mode: components["schemas"]["PulseMatchMode"];
-            /** @description The game's name in TTA, as Pulse made it */
-            name: string;
-            /** Format: date-time */
-            finished_at: string;
-            /** @description In seat order; deleted or banned players masked */
             players: string[];
         };
         /** @description A tournament, season and stage that shown videos' games are from */
@@ -10492,8 +9165,6 @@ export interface components {
             /** @description In VideoTag's order */
             tags: components["schemas"]["VideoTag"][];
             game: components["schemas"]["MovieGame"] | null;
-            /** @description The TTA Pulse match the video shows, or null for none; a video shows a game or a Pulse match, never both */
-            pulse_match: components["schemas"]["MoviePulseMatch"] | null;
             video_id: string;
             channel_id: string;
             creator_name: string;
@@ -10520,11 +9191,6 @@ export interface components {
              * @description The game the video shows, or null for none or not yet in our data
              */
             match_id: number | null;
-            /**
-             * Format: int64
-             * @description The TTA Pulse match the video shows, found by its share code or players; never set by a request
-             */
-            readonly pulse_match_id?: number | null;
             /** @description The game's players as the video shows them, in starting order, kept while the game is not in our data */
             players?: string[];
             /** @description The game's share code, 8 to 10 letters in any case, kept for a game never in our data (casual or old) */
@@ -10909,7 +9575,6 @@ export interface components {
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
             slot_interval_minutes: number;
-            seal_lead_days: number;
         };
         PulseModeCounts: {
             "1v1": number;
@@ -10950,17 +9615,6 @@ export interface components {
             /** Format: date-time */
             ready_at?: string | null;
             auto_requeue?: boolean;
-            /** @description Number of recent slots where the member was ready and left unmatched while games launched. */
-            sitout_priority?: number;
-            /**
-             * Format: date-time
-             * @description When the member was last left unmatched in a launched slot, if sitout_priority > 0.
-             */
-            last_sitout_at?: string | null;
-            /** @description Why the member may not play the active Pulse season, or null when they may: cge_not_connected, expansion_unchecked (CGE has not said they own the expansion it needs), or CGE's own refusal code, such as expansion_missing. */
-            cge_block_reason?: string | null;
-            /** @description Whether the member has confirmed the one-account-per-player rule for the active season */
-            one_account_confirmed?: boolean;
             /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
             latest_match?: components["schemas"]["PulseMatch"];
             /** @description The member's seats in their hundred newest matches, newest first. */
@@ -10980,8 +9634,6 @@ export interface components {
             notify_discord?: boolean;
             /** @description Whether the ready check is also pushed to the member's registered devices */
             notify_push?: boolean;
-            /** @description Confirms that this is the member's first and only account in TTA Pulse (required once per season before queuing) */
-            confirm_one_account?: boolean;
         };
         MyPulsePreferences: {
             modes: components["schemas"]["PulsePreferenceMode"][];
@@ -11013,20 +9665,6 @@ export interface components {
             partner: string;
             accept: boolean;
         };
-        AdminPulseBlock: {
-            /** Format: int64 */
-            member_id: number;
-            player: string;
-            reason: string;
-            card_set: string;
-            /** Format: int64 */
-            match_id?: number | null;
-            /** Format: date-time */
-            blocked_at: string;
-        };
-        AdminPulseBlockList: {
-            blocks: components["schemas"]["AdminPulseBlock"][];
-        };
         AdminPulseTeam: {
             player_a: string;
             player_b: string;
@@ -11047,25 +9685,6 @@ export interface components {
         PushKey: {
             enabled: boolean;
             public_key: string;
-        };
-        MyPushDevices: {
-            devices: components["schemas"]["MyPushDevice"][];
-        };
-        MyPushDevice: {
-            /** Format: int64 */
-            id: number;
-            /**
-             * @description The browser's push service, which says roughly which browser it is
-             * @enum {string}
-             */
-            service: "google" | "mozilla" | "microsoft" | "apple";
-            /** Format: date-time */
-            added_at: string;
-            /** @description Whether this is the device asking */
-            here: boolean;
-        };
-        NewsPush: {
-            on: boolean;
         };
         PulseDiscordStatus: {
             /** @enum {string} */
@@ -11097,12 +9716,8 @@ export interface components {
             /** @description The seat's place in a finished free-for-all match, as the ratings count it: a ruled forfeit last, then seats that timed out, the rest by CGE's standing; equal seats share a place. Null in 2v2 and until the match finishes */
             place?: number | null;
             rating_delta?: number | null;
-            /** @description Change in conservative rating (r - 3*RD) from this match; null until the match finishes */
-            conservative_delta?: number | null;
             delta_provisional?: boolean;
         };
-        /** @enum {string} */
-        PulseMatchState: "prepared" | "running" | "finished" | "cancelled" | "failed";
         PulseMatch: {
             /** Format: int64 */
             match_id: number;
@@ -11110,9 +9725,8 @@ export interface components {
             mode: components["schemas"]["PulseMatchMode"];
             game_code?: string | null;
             game_name: string;
-            state: components["schemas"]["PulseMatchState"];
-            /** @description Why CGE could not launch the match (e.g. expansion_missing, player_not_linked, timeout); null when not failed or unknown. */
-            failure_code?: string | null;
+            /** @enum {string} */
+            state: "prepared" | "running" | "finished" | "cancelled" | "failed";
             /**
              * @description The Age CGE last reported the game in; empty before its first report.
              * @enum {string|null}
@@ -11134,14 +9748,9 @@ export interface components {
             /** Format: date-time */
             ruled_at?: string | null;
             players: components["schemas"]["PulseMatchPlayer"][];
-            /** @description How many videos on the Movies page show the match */
-            videos: number;
         };
         PulseMatchList: {
             matches: components["schemas"]["PulseMatch"][];
-            total: number;
-            page: number;
-            pages: number;
         };
         PulsePactReportRequest: {
             accused?: string | null;
@@ -11172,45 +9781,6 @@ export interface components {
         AdminPulseReportList: {
             reports: components["schemas"]["AdminPulseReport"][];
         };
-        FeedbackRequest: {
-            /**
-             * @description feedback, or problem: something wrong with the site
-             * @enum {string}
-             */
-            kind: "feedback" | "problem";
-            /** @description What the player wrote, 1 to 2,000 characters once trimmed */
-            message: string;
-            /** @description The site's page it was sent from, as a path starting with / */
-            page: string;
-        };
-        AdminFeedbackList: {
-            items: components["schemas"]["AdminFeedback"][];
-        };
-        AdminFeedback: {
-            /** Format: int64 */
-            id: number;
-            /** @description The sender's TTA username, empty while their account is not linked */
-            player: string;
-            /** @enum {string} */
-            kind: "feedback" | "problem";
-            message: string;
-            /** @description The site's page it was sent from, a path; empty for none */
-            page: string;
-            /** @enum {string} */
-            state: "open" | "backlogged" | "actioned" | "denied";
-            /** @description The team's note to the player */
-            note: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            resolved_at: string | null;
-        };
-        AdminFeedbackResolve: {
-            /** @enum {string} */
-            state: "backlogged" | "actioned" | "denied";
-            /** @description The team's note to the player, up to 1,000 characters */
-            note?: string;
-        };
         AdminPulseReportResolve: {
             /** @enum {string} */
             decision: "upheld" | "dismissed";
@@ -11235,7 +9805,6 @@ export interface components {
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
             slot_interval_minutes?: number;
-            seal_lead_days?: number;
         };
         AdminPulseSeasonPatch: {
             name?: string;
@@ -11248,7 +9817,6 @@ export interface components {
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
             slot_interval_minutes?: number;
-            seal_lead_days?: number;
         };
         PulseSeasonInfo: {
             slug: string;
@@ -11264,107 +9832,34 @@ export interface components {
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
             slot_interval_minutes: number;
-            seal_lead_days: number;
-        };
-        PulseStats: {
-            /** @description Games Pulse started, running or finished */
-            games: number;
-            /** @description Games over the days Pulse has been open (each season from its start to its end or now) */
-            games_per_day: number;
-            peak_games: components["schemas"]["PulsePeak"];
-            peak_players: components["schemas"]["PulsePeak"];
-            /** @description Each season that has started, newest first */
-            seasons: components["schemas"]["PulseSeasonCount"][];
-            /**
-             * Format: date-time
-             * @description Where slots start, eight weeks back or the first season's start if later
-             */
-            slots_from: string;
-            /** @description Each slot since slots_from that started a game, oldest first */
-            slots: components["schemas"]["PulseSlotCount"][];
-        };
-        PulsePeak: {
-            count: number;
-            /**
-             * Format: date-time
-             * @description When it first happened; null when no game has been played
-             */
-            at?: string | null;
-        };
-        PulseSeasonCount: {
-            slug: string;
-            name: string;
-            /** Format: date-time */
-            starts_at: string;
-            /** Format: date-time */
-            ends_at: string;
-            players: number;
-            games: number;
-        };
-        PulseSlotCount: {
-            /** Format: date-time */
-            starts_at: string;
-            games: number;
-            players: number;
         };
         PulseSeasonList: {
             seasons: components["schemas"]["PulseSeasonInfo"][];
-            /** @description Everyone who finished a Pulse match in any season, by name; left out of admin's list. */
-            players?: string[];
-        };
-        PulseBandDependency: {
-            player: string;
-            calibration_games: number;
-            calibration_target: number;
-            /** @description True when a per-opponent calibration cap applies in this dependency's mode. */
-            capped?: boolean;
         };
         PulseStandingRow: {
             rank: number;
             player: string;
-            /** @description A two-letter country code, null for none */
-            country?: string | null;
             rating: number;
             rd?: number | null;
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
-            mode_bonus: number;
-            /** @enum {string|null} */
-            mode_primary?: "1v1" | "3p" | "4p" | null;
-            mode_1v1_score?: number | null;
-            mode_3p_score?: number | null;
-            mode_4p_score?: number | null;
-            mode_1v1_uplift?: number | null;
-            mode_3p_uplift?: number | null;
-            mode_4p_uplift?: number | null;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
-            calibration_opponents: number;
             range_low?: number | null;
             range_high?: number | null;
             raw_range_low?: number | null;
             raw_range_high?: number | null;
-            /** @description Projected conservative score if the season sealed right now (absent once sealed or when no uncalibrated impact applies) */
-            range_sealed_now?: number | null;
-            /** @description Projected raw rating if the season sealed right now (absent once sealed or when no uncalibrated impact applies) */
-            raw_range_sealed_now?: number | null;
-            range_depends_on?: components["schemas"]["PulseBandDependency"][];
             games: number;
             wins: number;
             draws: number;
             losses: number;
-            placements?: number[];
         };
         PulsePairStandingRow: {
             rank: number;
             player_a: string;
-            /** @description A two-letter country code, null for none */
-            player_a_country?: string | null;
             player_b: string;
-            /** @description A two-letter country code, null for none */
-            player_b_country?: string | null;
             team_name?: string | null;
             rating: number;
             rd?: number | null;
@@ -11374,7 +9869,6 @@ export interface components {
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
-            calibration_opponents: number;
             games: number;
             wins: number;
             draws: number;
@@ -11386,11 +9880,51 @@ export interface components {
             mode: components["schemas"]["PulseLeaderboardMode"];
             calibrated_count: number;
             calibration_target: number;
-            calibration_max_per_opponent: number;
             conservative_factor: number;
             max_inactivity_tier: number;
             entries: components["schemas"]["PulseStandingRow"][];
             pairs: components["schemas"]["PulsePairStandingRow"][];
+        };
+        GameSeatCards: {
+            seat: number;
+            player: string;
+            placement: number;
+            culture: number;
+            leaders: string[];
+            wonders: string[];
+        };
+        GameCards: {
+            /** Format: int64 */
+            game_id: number;
+            name: string;
+            /** Format: date */
+            date: string;
+            player_count: number;
+            rated: boolean;
+            seats: components["schemas"]["GameSeatCards"][];
+        };
+        SeatCardsInput: {
+            seat: number;
+            leaders: string[];
+            wonders: string[];
+        };
+        SaveGameCardsRequest: {
+            seats: components["schemas"]["SeatCardsInput"][];
+        };
+        CardStat: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            age: "A" | "I" | "II" | "III";
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+            appearances: number;
+            wins: number;
+            avg_score: number;
+        };
+        CardStats: {
+            logged_games: number;
+            cards: components["schemas"]["CardStat"][];
         };
     };
     responses: {
@@ -11547,9 +10081,7 @@ export interface components {
         AccountId: number;
         MemberId: number;
         AdminGameChangeId: number;
-        AdminRulesetId: number;
         AdminBadgeId: number;
-        FaqSectionSlug: string;
         NewsId: number;
         AdminNotificationEndpointId: number;
         AdminRSSFeedId: number;
@@ -12006,38 +10538,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getPlayerResults: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A published run's id, from `/v1/runs/current` */
-                run: components["parameters"]["RunId"];
-                /**
-                 * @description The player's name, as the leaderboard gives it. A name they went by
-                 *     before also finds them (the one who used it most recently, when
-                 *     several did); the answer carries the name they have now.
-                 */
-                name: components["parameters"]["PlayerName"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The player's results */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlayerResults"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     getPlayerVersus: {
         parameters: {
             query?: {
@@ -12147,37 +10647,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    getPlayerSummary: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description The player's name, as the leaderboard gives it. A name they went by
-                 *     before also finds them (the one who used it most recently, when
-                 *     several did); the answer carries the name they have now.
-                 */
-                name: components["parameters"]["PlayerName"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The player's summary */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlayerSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-            503: components["responses"]["Unavailable"];
         };
     };
     getYears: {
@@ -12338,36 +10807,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getHeadToHead: {
-        parameters: {
-            query: {
-                format?: components["parameters"]["Format"];
-                /** @description Between 2 and 8 distinct player names */
-                player: string[];
-            };
-            header?: never;
-            path: {
-                /** @description A published run's id, from `/v1/runs/current` */
-                run: components["parameters"]["RunId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Each pair's record */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HeadToHead"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -12580,68 +11019,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogueTournament"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getCatalogueStageGroups: {
-        parameters: {
-            query: {
-                season: string;
-                /** @description The stage's label; left out or empty for the season's only or main stage */
-                stage?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A published run's id, from `/v1/runs/current` */
-                run: components["parameters"]["RunId"];
-                tournament: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The stage's groups */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageGroups"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getCatalogueSeasonTables: {
-        parameters: {
-            query: {
-                season: string;
-                /** @description The label of the stage to give, one of the season's stages; left out for its last */
-                stage?: string;
-            };
-            header?: never;
-            path: {
-                /** @description A published run's id, from `/v1/runs/current` */
-                run: components["parameters"]["RunId"];
-                tournament: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The season's tables */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SeasonTables"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -13531,27 +11908,6 @@ export interface operations {
             };
         };
     };
-    getTournamentFaq: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The FAQ */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TournamentFaq"];
-                };
-            };
-        };
-    };
     getMovies: {
         parameters: {
             query?: {
@@ -13575,8 +11931,6 @@ export interface operations {
                 players?: string[];
                 /** @description The game the video shows */
                 game?: number;
-                /** @description The TTA Pulse match the video shows; not together with game */
-                pulse_match?: number;
             };
             header?: never;
             path?: never;
@@ -13759,6 +12113,88 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getGameCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The game's seats and their logged leaders and wonders */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameCards"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCardStats: {
+        parameters: {
+            query?: {
+                player?: string;
+                players?: number;
+                seat?: number;
+                rated?: "all" | "rated" | "unrated";
+                kind?: "leader" | "wonder";
+                age?: "A" | "I" | "II" | "III";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aggregated leader and wonder statistics */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardStats"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    putMyGameCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGameCardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getMyStats: {
         parameters: {
             query?: {
@@ -13860,31 +12296,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MyDetailsChange"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotFromSite"];
-        };
-    };
-    patchMyPreferences: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MyPreferencesChange"];
             };
         };
         responses: {
@@ -14019,43 +12430,11 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getPulseStats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Pulse's figures */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PulseStats"];
-                };
-            };
-        };
-    };
     getPulseMatches: {
         parameters: {
             query?: {
                 season?: string;
                 mode?: components["schemas"]["PulseMatchMode"];
-                /** @description Only matches in this state; every state when left out. */
-                state?: components["schemas"]["PulseMatchState"];
-                /** @description When true, only matches a video on the Movies page shows. */
-                with_video?: boolean;
-                /** @description Open on the page holding this match (its match_id), when the filters keep it */
-                game?: number;
-                /** @description Filter to matches containing these player names (case-insensitive). */
-                player?: string[];
-                /** @description When true, require all listed players in the same match; when false (default), match any listed player. */
-                match_all?: boolean;
-                page?: number;
                 limit?: number;
             };
             header?: never;
@@ -14074,55 +12453,6 @@ export interface operations {
                     "application/json": components["schemas"]["PulseMatchList"];
                 };
             };
-            400: components["responses"]["BadRequest"];
-        };
-    };
-    getMyFeedback: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The player's feedback */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyFeedbackList"];
-                };
-            };
-            401: components["responses"]["SignedOut"];
-        };
-    };
-    postMyFeedback: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeedbackRequest"];
-            };
-        };
-        responses: {
-            /** @description Feedback kept */
-            204: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            409: components["responses"]["Conflict"];
         };
     };
     postMyPulsePactReport: {
@@ -14240,80 +12570,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getAdminFeedback: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Players' feedback */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminFeedbackList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteAdminFeedback: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                feedback_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Feedback deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    postAdminFeedbackResolve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                feedback_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminFeedbackResolve"];
-            };
-        };
-        responses: {
-            /** @description Feedback ruled on */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     getAdminPulseReports: {
         parameters: {
             query?: {
@@ -14366,52 +12622,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-        };
-    };
-    getAdminPulseBlocks: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Blocked members list */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminPulseBlockList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    deleteAdminPulseBlock: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Block removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     getAdminPulseTeams: {
@@ -14585,111 +12795,6 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-        };
-    };
-    getMyPushDevices: {
-        parameters: {
-            query?: {
-                endpoint?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The member's devices */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyPushDevices"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotLinked"];
-        };
-    };
-    deleteMyPushDevice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                device: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Device removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotLinked"];
-            /** @description The member has no device with that id */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    getMyNewsPush: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The member's choice */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewsPush"];
-                };
-            };
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotLinked"];
-        };
-    };
-    putMyNewsPush: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewsPush"];
-            };
-        };
-        responses: {
-            /** @description Choice saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotLinked"];
         };
     };
     getMyPulseDiscord: {
@@ -15226,6 +13331,106 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    putMyBlitzGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
+                game: components["parameters"]["BlitzGameNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzGameRecord"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyBlitzConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
+                game: components["parameters"]["BlitzGameNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyBlitzFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
+                game: components["parameters"]["BlitzGameNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzFlag"];
+            };
+        };
+        responses: {
+            /** @description Flagged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     postMyBlitzBestOf: {
         parameters: {
             query?: never;
@@ -15259,59 +13464,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    postMyBlitzReady: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The edition's label, as admin lists it (a season) */
-                edition: components["parameters"]["BlitzEditionLabel"];
-                match: components["parameters"]["BlitzMatchId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Ready */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlitzReady"];
-                };
-            };
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotYourMatch"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    getAdminInbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The kinds with something open */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminInbox"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
     getAdminMe: {
         parameters: {
             query?: never;
@@ -15333,55 +13485,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    getAdminCardOrder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The lists */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardList"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    putAdminCardOrder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CardOrder"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     getAdminTournaments: {
@@ -16986,110 +15089,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    getAdminRulesets: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The rulesets, by name */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminRuleset"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    postAdminRuleset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RulesetSetting"];
-            };
-        };
-        responses: {
-            /** @description Made */
-            201: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminRuleset"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    putAdminRuleset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                ruleset: components["parameters"]["AdminRulesetId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RulesetSetting"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    deleteAdminRuleset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                ruleset: components["parameters"]["AdminRulesetId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
     getAdminBadges: {
         parameters: {
             query?: never;
@@ -17294,131 +15293,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    getAdminTournamentFaq: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The sections */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FaqSection"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    postAdminTournamentFaq: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FaqSection"];
-            };
-        };
-        responses: {
-            /** @description Added */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    putAdminTournamentFaqSection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                section: components["parameters"]["FaqSectionSlug"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FaqSectionText"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    deleteAdminTournamentFaqSection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                section: components["parameters"]["FaqSectionSlug"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    putAdminTournamentFaqOrder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FaqOrder"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     getAdminNotificationEndpoints: {
@@ -18240,67 +16114,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    deleteAdminWaiting: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The season's label, as admin lists it */
-                season: components["parameters"]["AdminSeasonLabel"];
-                member: components["parameters"]["MemberId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Taken off */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    postAdminWaitingSwap: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The season's label, as admin lists it */
-                season: components["parameters"]["AdminSeasonLabel"];
-                member: components["parameters"]["MemberId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WaitingSwap"];
-            };
-        };
-        responses: {
-            /** @description Swapped in */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
     deleteAdminSignUp: {
         parameters: {
             query?: never;
@@ -18358,35 +16171,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    postAdminSeeding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SeedingRequest"];
-            };
-        };
-        responses: {
-            /** @description The seeding */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Seeding"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     getAdminSeasonGroups: {
         parameters: {
             query?: never;
@@ -18409,36 +16193,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeasonStage"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getAdminSeasonResultsCsv: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The season's label, as admin lists it */
-                season: components["parameters"]["AdminSeasonLabel"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file, UTF-8 with a byte-order mark */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    "Content-Disposition": string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -18580,7 +16334,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartRunRequest"];
+            };
+        };
         responses: {
             /** @description The engine Job was created */
             202: {
@@ -19228,6 +16986,37 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    postAdminBlitzMatchKeep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                round: components["parameters"]["BlitzRoundId"];
+                match: components["parameters"]["BlitzMatchId"];
+                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
+                game: components["parameters"]["BlitzGameNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kept */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     deleteAdminBlitzEntrant: {
         parameters: {
             query?: never;
@@ -19769,6 +17558,9 @@ export const pathsV1RunsRunLeaderboardCsvGetParametersQuerySortValues: ReadonlyA
 export const pathsV1RunsRunLeaderboardCsvGetParametersQueryOrderValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/leaderboard.csv"]["get"]["parameters"]["query"]["order"]> = ["asc", "desc"];
 export const pathsV1RunsRunLeaderboardCsvGetParametersQueryStats_viewValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/leaderboard.csv"]["get"]["parameters"]["query"]["stats_view"]> = ["season", "career"];
 export const pathsV1RunsRunAnalysisPercentilesGetParametersQueryBin_widthValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/runs/{run}/analysis/percentiles"]["get"]["parameters"]["query"]["bin_width"]> = [25, 50, 100];
+export const pathsV1CardsStatsGetParametersQueryRatedValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["rated"]> = ["all", "rated", "unrated"];
+export const pathsV1CardsStatsGetParametersQueryKindValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["kind"]> = ["leader", "wonder"];
+export const pathsV1CardsStatsGetParametersQueryAgeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["age"]> = ["A", "I", "II", "III"];
 export const pathsV1AdminPulseReportsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/admin/pulse/reports"]["get"]["parameters"]["query"]["state"]> = ["open", "upheld", "dismissed"];
 export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/twitch/eventsub"]["post"]["parameters"]["header"]["Twitch-Eventsub-Message-Type"]> = ["notification", "webhook_callback_verification", "revocation"];
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
@@ -19777,7 +17569,7 @@ export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -19786,15 +17578,12 @@ export const feedOptionMatchValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const feedItemTextValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedItemText"]> = ["full", "short", "none"];
 export const adminTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminTitle"]> = ["SGM", "WCS", "WCB", "GM", "M", "P", "G", "S", "B", "W", ""];
 export const adminSeasonSuggested_fromValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminSeason"]["suggested_from"]> = ["recorded", "final_stage", ""];
-export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace", "ruling"];
-export const pointsTablesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PointsTables"]> = ["none", "groups", "season"];
+export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace"];
 export const tournamentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentKind"]> = ["league", "cup", "ladder", "series", "group"];
-export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["feedback", "pulse_pact_reports"];
 export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChallengeScope"]["set"]> = ["original", "expansion", "mix", "all"];
 export const challengeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Challenge"]["set"]> = ["original", "expansion", "mix"];
 export const adminChallengeViewValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeView"]> = ["all", "unchecked", "checked", "unverified", "flagged", "bugged", "hidden"];
 export const adminChallengeEntrySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeEntry"]["source"]> = ["sheet", "web", "site"];
-export const blitzLiveGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzLiveGame"]["state"]> = ["starting", "playing"];
 export const blitzGameResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameResult"]> = ["a", "b", "draw"];
 export const blitzBestOfActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzBestOfAction"]> = ["propose", "accept", "decline", "withdraw"];
 export const blitzResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzResult"]> = ["a", "b", "draw", "double_loss"];
@@ -19802,8 +17591,8 @@ export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
-export const myBlitzCGEGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["state"]> = ["ready", "counting", "prepared", "running", "finished", "failed"];
-export const myBlitzCGEGameFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["first"]> = ["me", "opponent"];
+export const blitzReportValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzReport"]> = ["reported", "confirmed", "flagged", "resolved"];
+export const myBlitzGameActionsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzGame"]["actions"]> = ["report", "confirm", "flag"];
 export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Model"]> = ["glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"];
 export const formatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Format"]> = [0, 2, 3, 4];
 export const deltaWindowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DeltaWindow"]> = ["last_update", "month", "quarter", "year"];
@@ -19812,9 +17601,7 @@ export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schema
 export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntrantStatus"]> = ["active", "dropped"];
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
-export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "teams", "team_points", "recorded", "none"];
-export const rankByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankBy"]> = ["points", "matches"];
-export const levelPlacesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LevelPlaces"]> = ["shared", "open"];
+export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "recorded", "none"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
 export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved", "cge"];
@@ -19822,26 +17609,14 @@ export const calibrationRowModeValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const percentileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PercentileStatus"]> = ["active", "all", "inactive"];
 export const ratingBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingBasis"]> = ["c_rating", "rating"];
 export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WinChanceRatingSource"]> = ["format", "all_formats", "default"];
-export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["kind"]> = ["league", "cup", "ladder"];
-export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
-export const seasonTablesRanked_byValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeasonTables"]["ranked_by"]> = ["points", "matches"];
-export const teamRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TeamRow"]["medal"]> = ["gold", "silver", "bronze"];
-export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
-export const tableRowStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["standing"]> = ["through", "contending", "out", "final", "rounds"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
-export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
-export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
-export const seedingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingOrder"]> = ["ratings", "random", "pasted"];
-export const seedingDealValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingDeal"]> = ["snake", "pots", "together", "random"];
-export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];
-export const myDataFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
-export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
+export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "pending"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
-export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "pulse", "2p", "3p", "4p", "live", "series"];
+export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];
 export const videoTaggingByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTagging"]["by"]> = ["tagger", "admin"];
 export const nostradamusQuestionKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NostradamusQuestion"]["kind"]> = ["pick", "set", "number"];
 export const myNostradamusStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyNostradamus"]["status"]> = ["none", "requested", "accepted", "refused"];
@@ -19854,18 +17629,13 @@ export const adminNostradamusStatusStatusValues: ReadonlyArray<FlattenedDeepRequ
 export const pulsePreferenceModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulsePreferenceMode"]> = ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"];
 export const pulseSlotPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSlotPhase"]> = ["open", "ready_check", "launching"];
 export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonSummary"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const myPushDeviceServiceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyPushDevice"]["service"]> = ["google", "mozilla", "microsoft", "apple"];
 export const pulseDiscordStatusStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseDiscordStatus"]["state"]> = ["member", "not-member", "no-login", "off", "unavailable"];
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
-export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchState"]> = ["prepared", "running", "finished", "cancelled", "failed"];
+export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
 export const pulseMatchAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["age"]> = ["A", "I", "II", "III", "IV"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
-export const feedbackRequestKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedbackRequest"]["kind"]> = ["feedback", "problem"];
-export const adminFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedback"]["kind"]> = ["feedback", "problem"];
-export const adminFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
-export const adminFeedbackResolveStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedbackResolve"]["state"]> = ["backlogged", "actioned", "denied"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
 export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed", "asyncFaster", "asyncMedium", "asyncStandard", "asyncLong", "unlimited"];
 export const adminPulseSeasonCreateCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
@@ -19873,4 +17643,5 @@ export const adminPulseSeasonCreateRulesValues: ReadonlyArray<FlattenedDeepRequi
 export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const pulseStandingRowMode_primaryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseStandingRow"]["mode_primary"]> = ["1v1", "3p", "4p"];
+export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["age"]> = ["A", "I", "II", "III"];
+export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];

@@ -1,0 +1,12 @@
+---
+/** Leaders & Wonders statistics page across shared game logs. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import CardsStatsPage from '../../../components/CardsStatsPage';
+---
+<SiteLayout
+  title="Leaders & Wonders | Through the Ages"
+  description="Appearances, win rates, and normalized finishing scores for Through the Ages leaders and wonders."
+>
+  <CardsStatsPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

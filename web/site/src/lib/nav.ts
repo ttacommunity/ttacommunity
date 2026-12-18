@@ -30,6 +30,7 @@ export const sections: readonly NavSection[] = [
     pages: [
       { label: 'Leaderboard', href: '/ratings/', description: 'Every rated player, by format' },
       { label: 'Compare players', href: '/ratings/compare/', description: 'Results, head to head, ratings and win chance, side by side' },
+      { label: 'Leaders & Wonders', href: '/ratings/cards/', description: 'Appearances and normalized scores by leader and wonder' },
       { label: 'Model analysis', href: '/ratings/analysis/', description: 'How well the ratings predict results' },
       { label: 'Methodology', href: '/ratings/methodology/', description: 'How the ratings are worked out' },
       { label: 'FAQ & guide', href: '/ratings/faq/', description: 'The questions players ask' },
