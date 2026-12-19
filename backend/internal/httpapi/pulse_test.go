@@ -144,6 +144,27 @@ func (f *fakeSignIns) DeletePushSubscription(_ context.Context, _ []byte, _ stri
 
 func (f *fakeSignIns) PushPublicKey() string { return "" }
 
+func (f *fakeSignIns) MyPushDevices(_ context.Context, _ []byte, _ time.Time) ([]store.MyPushDevice, error) {
+	f.pulsePushCalls++
+	return f.pushDevices, f.pulseErr
+}
+
+func (f *fakeSignIns) RemoveMyPushDevice(_ context.Context, _ []byte, _ int64, _ time.Time) error {
+	f.pulsePushCalls++
+	return f.pulseErr
+}
+
+func (f *fakeSignIns) MyNewsPush(_ context.Context, _ []byte, _ time.Time) (bool, error) {
+	f.pulsePushCalls++
+	return f.newsPush, f.pulseErr
+}
+
+func (f *fakeSignIns) SetMyNewsPush(_ context.Context, _ []byte, on bool, _ time.Time) error {
+	f.pulsePushCalls++
+	f.newsPush = on
+	return f.pulseErr
+}
+
 func (f *fakeSignIns) SendPulseTestDiscordDM(_ context.Context, _ []byte, _ time.Time) error {
 	return f.pulseErr
 }

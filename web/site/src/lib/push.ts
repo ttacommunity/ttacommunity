@@ -3,6 +3,7 @@ import type { components } from '@ttac/shared/api';
 import { failureMessage } from './account';
 
 export type PushKey = components['schemas']['PushKey'];
+export type MyPushDevice = components['schemas']['MyPushDevice'];
 
 /** fetchPushKey asks whether push is set up here, and the key a browser subscribes with; none when the API cannot say. */
 export async function fetchPushKey(apiUrl: string): Promise<PushKey> {
@@ -114,4 +115,61 @@ export type DeviceNotice = 'push' | 'tab' | 'none';
 export function deviceNotice(can: { push: boolean; served: boolean; notifications: boolean }): DeviceNotice {
   if (can.push && can.served) return 'push';
   return can.notifications ? 'tab' : 'none';
+}
+
+/** thisDeviceEndpoint is this browser's push address, or '' when it has none. */
+export async function thisDeviceEndpoint(): Promise<string> {
+  if (!supportsWebPush()) return '';
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    return sub ? sub.endpoint : '';
+  } catch {
+    return '';
+  }
+}
+
+/** fetchMyDevices lists the signed-in member's devices, this browser's marked; null when they cannot have any. */
+export async function fetchMyDevices(apiUrl: string): Promise<MyPushDevice[] | null> {
+  const endpoint = await thisDeviceEndpoint();
+  const query = endpoint === '' ? '' : `?${new URLSearchParams({ endpoint })}`;
+  const res = await fetch(`${apiUrl}/v1/me/push/devices${query}`, { credentials: 'include', cache: 'no-store' });
+  if (!res.ok) return null;
+  return ((await res.json()) as components['schemas']['MyPushDevices']).devices;
+}
+
+/** removeMyDevice removes one of the signed-in member's devices. */
+export async function removeMyDevice(apiUrl: string, id: number): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/me/push/devices/${id}`, { method: 'DELETE', credentials: 'include' });
+  if (!res.ok && res.status !== 204) throw new Error(await failureMessage(res));
+}
+
+/** fetchNewsPush says whether the signed-in member gets news on their devices; null when they cannot have any. */
+export async function fetchNewsPush(apiUrl: string): Promise<boolean | null> {
+  const res = await fetch(`${apiUrl}/v1/me/push/news`, { credentials: 'include', cache: 'no-store' });
+  if (!res.ok) return null;
+  return ((await res.json()) as components['schemas']['NewsPush']).on;
+}
+
+/** saveNewsPush turns news on the signed-in member's devices on or off. */
+export async function saveNewsPush(apiUrl: string, on: boolean): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/me/push/news`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+  });
+  if (!res.ok && res.status !== 204) throw new Error(await failureMessage(res));
+}
+
+const SERVICE_NAMES: Record<MyPushDevice['service'], string> = {
+  google: 'Chrome or Android',
+  mozilla: 'Firefox',
+  microsoft: 'Edge',
+  apple: 'Safari, iPhone or iPad',
+};
+
+/** deviceName is how a device's list names it: by the browsers its push service serves. */
+export function deviceName(service: MyPushDevice['service']): string {
+  return SERVICE_NAMES[service];
 }
