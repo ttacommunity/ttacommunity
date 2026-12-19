@@ -3077,6 +3077,102 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/me/push/devices:
+    get:
+      operationId: getMyPushDevices
+      tags: [players]
+      summary: The signed-in member's devices that get push notifications
+      description: |
+        Each device registered for the member's push notifications, newest first: the browser's push service
+        and when it was added. With the endpoint of the device asking, that device is marked as this one.
+      parameters:
+        - name: endpoint
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        "200":
+          description: The member's devices
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPushDevices"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+  /v1/me/push/devices/{device}:
+    delete:
+      operationId: deleteMyPushDevice
+      tags: [players]
+      summary: Remove one of the signed-in member's devices
+      parameters:
+        - name: device
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Device removed
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+        "404":
+          description: The member has no device with that id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/me/push/news:
+    get:
+      operationId: getMyNewsPush
+      tags: [players]
+      summary: Whether the signed-in member gets site news on their devices
+      responses:
+        "200":
+          description: The member's choice
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsPush"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
+    put:
+      operationId: putMyNewsPush
+      tags: [players]
+      summary: Turn site news on the signed-in member's devices on or off
+      description: |
+        With it on, each news item is pushed once, when it is published, to every device of the member's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsPush"
+      responses:
+        "204":
+          description: Choice saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotLinked"
   /v1/me/pulse/discord:
     get:
       operationId: getMyPulseDiscord
@@ -16642,6 +16738,40 @@ components:
           type: boolean
         public_key:
           type: string
+    MyPushDevices:
+      type: object
+      additionalProperties: false
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyPushDevice"
+    MyPushDevice:
+      type: object
+      additionalProperties: false
+      required: [id, service, added_at, here]
+      properties:
+        id:
+          type: integer
+          format: int64
+        service:
+          type: string
+          enum: [google, mozilla, microsoft, apple]
+          description: The browser's push service, which says roughly which browser it is
+        added_at:
+          type: string
+          format: date-time
+        here:
+          type: boolean
+          description: Whether this is the device asking
+    NewsPush:
+      type: object
+      additionalProperties: false
+      required: [on]
+      properties:
+        "on":
+          type: boolean
     PulseDiscordStatus:
       type: object
       additionalProperties: false

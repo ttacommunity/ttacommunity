@@ -150,6 +150,9 @@ var keptColumns = map[string]string{
 	"push_subscriptions.p256dh":               "omitted: the device's key for encrypting an alert to it",
 	"push_subscriptions.auth":                 "omitted: the device's secret for encrypting an alert to it",
 	"push_subscriptions.created_at":           "shown: when the device was registered",
+
+	"news_push_members.member_id": "omitted: the member who wants news on their devices, theirs",
+	"news_push_members.chosen_at": "omitted: when they chose it; the choice itself is the News switch on the Notifications tab",
 }
 
 func TestEveryColumnAboutAPlayerIsShownOrLeftOut(t *testing.T) {

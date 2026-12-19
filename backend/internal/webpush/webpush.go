@@ -32,25 +32,34 @@ var ErrGone = errors.New("push subscription expired or unsubscribed")
 // ErrBadEndpoint reports a subscription whose endpoint is not a plain https address of a known push service.
 var ErrBadEndpoint = errors.New("webpush: endpoint must be https at a browser's push service")
 
-// pushHosts are the browsers' push services: Chrome and those built on it, Firefox, Edge (any host under
+// pushHosts are the browsers' push services by name: Chrome and those built on it, Firefox, Edge (any host under
 // notify.windows.com) and Safari (any host under push.apple.com, as WebKit asks servers to allow).
-var pushHosts = []string{"fcm.googleapis.com", "updates.push.services.mozilla.com", ".notify.windows.com", ".push.apple.com"}
+var pushHosts = []struct{ host, service string }{
+	{"fcm.googleapis.com", "google"},
+	{"updates.push.services.mozilla.com", "mozilla"},
+	{".notify.windows.com", "microsoft"},
+	{".push.apple.com", "apple"},
+}
 
-// KnownService reports whether endpoint is an https address, on the default port and with no user, at one of
-// the browsers' push services. A sender posts nowhere else.
-func KnownService(endpoint string) bool {
+// Service names the browser push service endpoint is at (google, mozilla, microsoft or apple), and "" when it is
+// not an https address, on the default port and with no user, at one of them.
+func Service(endpoint string) string {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
-		return false
+		return ""
 	}
 	host := strings.ToLower(u.Hostname())
 	for _, known := range pushHosts {
-		if host == known || (strings.HasPrefix(known, ".") && strings.HasSuffix(host, known)) {
-			return true
+		if host == known.host || (strings.HasPrefix(known.host, ".") && strings.HasSuffix(host, known.host)) {
+			return known.service
 		}
 	}
-	return false
+	return ""
 }
+
+// KnownService reports whether endpoint is at one of the browsers' push services, as Service tells. A sender posts
+// nowhere else.
+func KnownService(endpoint string) bool { return Service(endpoint) != "" }
 
 // Subscription holds a browser's PushSubscription endpoint and ECDH/auth secrets (base64url encoded).
 type Subscription struct {

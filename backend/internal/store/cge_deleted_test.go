@@ -194,10 +194,11 @@ func TestAnonymiseCGEPlayersForgetsThemInPulse(t *testing.T) {
 	pool, b := catalogue(t)
 	id, _ := deletedPlayer(t, pool, b, true)
 	ann := rowsOf(t, pool, fmt.Sprintf("SELECT member_id FROM members WHERE tta_name = '%s'", b.n("ann")))[0]
-	exec(t, pool, "her push subscription and queue entry", fmt.Sprintf(`
+	exec(t, pool, "her push subscription, queue entry and choice of news", fmt.Sprintf(`
 		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, $1, '2040-01-01', '2040-04-01') RETURNING season_id),
 		     sl AS (INSERT INTO pulse_slots (season_id, starts_at) SELECT season_id, '2040-01-02'::timestamptz + make_interval(secs => nextval(pg_get_serial_sequence('pulse_slots', 'slot_id'))) FROM s RETURNING slot_id),
-		     q AS (INSERT INTO pulse_queue_entries (slot_id, member_id, modes) SELECT slot_id, %[1]s, ARRAY['1v1'] FROM sl)
+		     q AS (INSERT INTO pulse_queue_entries (slot_id, member_id, modes) SELECT slot_id, %[1]s, ARRAY['1v1'] FROM sl),
+		     n AS (INSERT INTO news_push_members (member_id, chosen_at) VALUES (%[1]s, '2040-01-01'))
 		INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES (%[1]s, $2, 'key', 'auth')`, ann),
 		"s"+b.id("1"), "https://push.example/"+b.n("ann"))
 
@@ -205,8 +206,9 @@ func TestAnonymiseCGEPlayersForgetsThemInPulse(t *testing.T) {
 
 	left := rowsOf(t, pool, fmt.Sprintf(`
 		SELECT 'push' FROM push_subscriptions WHERE member_id = %[1]s
-		UNION ALL SELECT 'queue' FROM pulse_queue_entries WHERE member_id = %[1]s ORDER BY 1`, ann))
+		UNION ALL SELECT 'queue' FROM pulse_queue_entries WHERE member_id = %[1]s
+		UNION ALL SELECT 'news' FROM news_push_members WHERE member_id = %[1]s ORDER BY 1`, ann))
 	if len(left) != 0 {
-		t.Errorf("what Pulse holds of her = %v, want no subscription and no queue entry", left)
+		t.Errorf("what Pulse holds of her = %v, want no subscription, queue entry or choice of news", left)
 	}
 }

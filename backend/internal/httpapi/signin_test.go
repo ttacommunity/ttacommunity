@@ -65,6 +65,9 @@ type fakeSignIns struct {
 	pulseErr         error
 	// pulsePushCalls counts the push subscription saves and removals that reached the store.
 	pulsePushCalls int
+	// pushDevices is what MyPushDevices answers; newsPush the member's choice of news on their devices.
+	pushDevices []store.MyPushDevice
+	newsPush    bool
 	// pulseOff makes Pulse unable to make games.
 	pulseOff bool
 }
