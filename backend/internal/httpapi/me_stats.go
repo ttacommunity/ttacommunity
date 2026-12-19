@@ -11,12 +11,16 @@ import (
 	"ttacommunity/backend/internal/store"
 )
 
-// MyStatsReads are me_stats.go's reads: a player's seats in played games, marked rated in a run (the current run
-// comes from RunReads).
+// MyStatsReads are me_stats.go's reads: a player's seats in played games, marked rated in a run, and their rating
+// by year (the current run comes from RunReads).
 type MyStatsReads interface {
 	PlayedSeats(ctx context.Context, run, player int64) ([]store.PlayedSeat, error)
+	RatingYears(ctx context.Context, run, player int64, model string) ([]store.RatingYear, error)
 	PlaceMyFigures(ctx context.Context, figures ...[]store.GameFigures) error
 }
+
+// statsModel is the model the Stats tab's ratings are in: the site's default.
+const statsModel = "glicko2_daneo"
 
 func (s *server) GetMyStats(ctx context.Context, req GetMyStatsRequestObject) (GetMyStatsResponseObject, error) {
 	l, err := accountFrom(ctx)
@@ -27,12 +31,19 @@ func (s *server) GetMyStats(ctx context.Context, req GetMyStatsRequestObject) (G
 		return GetMyStats404JSONResponse{notFound404("not linked to a player with games")}, nil
 	}
 	run, err := s.ratings.CurrentRun(ctx)
-	if err != nil && !errors.Is(err, store.ErrNoPublishedRun) {
+	published := !errors.Is(err, store.ErrNoPublishedRun)
+	if err != nil && published {
 		return nil, err
 	}
 	seats, err := s.ratings.PlayedSeats(ctx, run.ID, l.Member.PlayerID)
 	if err != nil {
 		return nil, err
+	}
+	var ratingYears []store.RatingYear
+	if published {
+		if ratingYears, err = s.ratings.RatingYears(ctx, run.ID, l.Member.PlayerID, statsModel); err != nil {
+			return nil, err
+		}
 	}
 	years := append([]int{}, store.PlayedYears(seats)...)
 	if y := req.Params.Year; y != nil {
@@ -46,8 +57,18 @@ func (s *server) GetMyStats(ctx context.Context, req GetMyStatsRequestObject) (G
 	if err := s.ratings.PlaceMyFigures(ctx, every, ratedOnly); err != nil {
 		return nil, err
 	}
-	out := MyStats{Player: l.Member.Player, Years: years, Formats: formatStats(every), Rated: formatStats(ratedOnly)}
+	out := MyStats{Player: l.Member.Player, Years: years, RatingYears: ratingYearsOf(ratingYears), Formats: formatStats(every), Rated: formatStats(ratedOnly)}
 	return GetMyStats200JSONResponse{Body: out, Headers: GetMyStats200ResponseHeaders{CacheControl: cacheNone}}, nil
+}
+
+// ratingYearsOf returns the store's rating years as the API's.
+func ratingYearsOf(years []store.RatingYear) []MyRatingYear {
+	out := make([]MyRatingYear, len(years))
+	for i, y := range years {
+		out[i] = MyRatingYear{Format: Format(y.Format), Year: y.Year, Rating: y.Rating, Rd: y.RD, Change: y.Change(), First: y.First(),
+			Highest: y.Highest, HighestOn: openapi_types.Date{Time: y.HighestOn}}
+	}
+	return out
 }
 
 // formatStats returns the store's figures as the API's.

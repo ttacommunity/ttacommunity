@@ -1,6 +1,6 @@
 /** The account page's stats: the signed-in player's own figures from their games, as figure boxes. */
 import type { components } from '@ttac/shared/api';
-import { count, score } from '@ttac/shared/numbers';
+import { count, score, signed } from '@ttac/shared/numbers';
 import type { Format, PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
 import { AccountApiError, failureMessage } from './account';
 import { tournamentGameHref } from './catalogue-view';
@@ -8,6 +8,7 @@ import { unrankedReason } from './player-view';
 
 export type MyStats = components['schemas']['MyStats'];
 export type MyFormatStats = components['schemas']['MyFormatStats'];
+export type MyRatingYear = components['schemas']['MyRatingYear'];
 
 /** A figure box: what it counts, the figure, the note under it, a link for the note (the game it names), and whether it is a win. */
 export type StatCard = { label: string; value: string; note: string; href?: string; win?: boolean };
@@ -33,18 +34,75 @@ export function figuresFor(stats: MyStats, ratedOnly: boolean, format: Format): 
   return (ratedOnly ? stats.rated : stats.formats).find((f) => f.format === format);
 }
 
-/** A titled group of figure boxes. */
-export type StatSection = { title: string; cards: StatCard[] };
+/** A titled group of figure boxes, and a line under them saying what they leave out. */
+export type StatSection = { title: string; cards: StatCard[]; note?: string };
+
+/** The ratings by year a Rating section shows: one year's (none when the player was not rated in it), or, under all time, every year's. */
+export type RatingByYear = { year: MyRatingYear | undefined } | { years: readonly MyRatingYear[] };
+
+/** ratingByYear returns what the Rating section shows by year: the format's rating in the year chosen, or every year's under all time (year null). */
+export function ratingByYear(stats: MyStats, format: Format, year: number | null): RatingByYear {
+  if (year === null) return { years: stats.rating_years };
+  return { year: stats.rating_years.find((y) => y.format === format && y.year === year) };
+}
+
+/** Years singled out under all time: the biggest rise and fall, and a first year that is the only one. */
+export type BestAndWorst = { best?: MyRatingYear; worst?: MyRatingYear; onlyFirst?: MyRatingYear };
+
+/**
+ * bestAndWorstYears returns a format's year with the biggest rise and the one with the biggest fall, leaving out the
+ * first year, whose change is mostly the climb from the starting rating, and the earlier of equal changes; a first
+ * year that is the format's only year is onlyFirst.
+ */
+export function bestAndWorstYears(years: readonly MyRatingYear[], format: Format): BestAndWorst {
+  const mine = years.filter((y) => y.format === format);
+  if (mine.length === 1 && mine[0]?.first) return { onlyFirst: mine[0] };
+  const out: BestAndWorst = {};
+  for (const y of mine.filter((m) => !m.first)) {
+    if (y.change > 0 && (out.best === undefined || y.change > out.best.change)) out.best = y;
+    if (y.change < 0 && (out.worst === undefined || y.change < out.worst.change)) out.worst = y;
+  }
+  return out;
+}
+
+/** yearCards returns one year's rating, with its change, and its highest. */
+function yearCards(y: MyRatingYear): StatCard[] {
+  const change = y.first ? `${signed(y.change, 1)} from 1500` : `${signed(y.change, 1)} over the year`;
+  return [
+    { label: 'Rating', value: y.rating.toFixed(1), note: `±${y.rd.toFixed(1)} · ${change}` },
+    { label: 'Highest', value: y.highest.toFixed(1), note: month(y.highest_on) },
+  ];
+}
+
+/** extremeCards returns the boxes for the best and worst years. */
+function extremeCards(b: BestAndWorst): StatCard[] {
+  return [
+    ...(b.best === undefined ? [] : [{ label: 'Best year', value: signed(b.best.change, 1), note: `in ${b.best.year}` }]),
+    ...(b.worst === undefined ? [] : [{ label: 'Worst year', value: signed(b.worst.change, 1), note: `in ${b.worst.year}` }]),
+  ];
+}
+
+/** loneFirstCard returns the box for a first year that is the player's only one. */
+function loneFirstCard(y: MyRatingYear): StatCard {
+  return { label: 'First year', value: signed(y.change, 1), note: `from 1500 in ${y.year}` };
+}
 
 const PLACES = ['2nd', '3rd', '4th'] as const;
 
 /**
- * statSections returns one format's figures in sections, none with no games: Rating (the current rating and rank in
- * the format, when there is one, and the highest with its rank then and month, once known), Results (games, wins,
+ * statSections returns one format's figures in sections, none with no games: Rating (under a year, that year's rating,
+ * change and highest; under all time, the current rating and rank in the format, when there is one, the highest with
+ * its rank then and month, once known, and a first year that is the only one), Best and worst years (under all
+ * time), Results (games, wins,
  * ties, and each lower place the format has; every format together shows no lower places), Culture, Margins (those
  * games everyone finished gave), Streaks, and Other (resignations and time-outs, the player's and opponents').
  */
-export function statSections(f: MyFormatStats, rating?: PlayerRating, peak: PlayerCareer['peak'] = null): StatSection[] {
+export function statSections(
+  f: MyFormatStats,
+  rating?: PlayerRating,
+  peak: PlayerCareer['peak'] = null,
+  byYear: RatingByYear = { years: [] },
+): StatSection[] {
   if (f.games === 0) return [];
   const share = (n: number) => {
     const percent = Math.round((n / f.games) * 100);
@@ -90,8 +148,16 @@ export function statSections(f: MyFormatStats, rating?: PlayerRating, peak: Play
           { label: 'Rank', value: rating.rank === null ? 'Unranked' : `#${rating.rank}`, note: unrankedReason(rating) ?? '' },
         ];
   if (rating !== undefined && peak !== null) rated.push({ label: 'Highest', value: peak.rating.toFixed(1), note: `Rank ${peak.rank} · ${month(peak.date)}` });
+  const extremes = 'years' in byYear ? bestAndWorstYears(byYear.years, f.format) : {};
+  const ratingCards = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year)) : rated;
+  const lone = extremes.onlyFirst === undefined ? [] : [loneFirstCard(extremes.onlyFirst)];
   return [
-    { title: 'Rating', cards: rated },
+    { title: 'Rating', cards: [...ratingCards, ...lone] },
+    {
+      title: 'Best and worst years',
+      cards: extremeCards(extremes),
+      note: 'Best and worst years leave out your first year, which starts from 1500.',
+    },
     { title: 'Results', cards: results },
     { title: 'Culture', cards: culture },
     { title: 'Margins', cards: margins },

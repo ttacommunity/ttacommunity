@@ -4,7 +4,7 @@ import { currentRun, player, playerCareer, type Format, type Player, type Player
 import Inset from '@ttac/shared/Inset';
 import Segmented from '@ttac/shared/Segmented';
 import { errorText, type Load } from '@ttac/shared/load';
-import { fetchMyStats, figuresFor, statSections, type MyStats } from '../lib/my-stats';
+import { fetchMyStats, figuresFor, ratingByYear, statSections, type MyStats } from '../lib/my-stats';
 import { formatName } from '../lib/leaderboard-display';
 import { DEFAULT_VIEW } from '../lib/leaderboard-view';
 import { pageModel, ratingIn } from '../lib/player-view';
@@ -80,7 +80,8 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
   if (load.data === null) return <Inset form="line">You have no games in the ratings yet.</Inset>;
   const shown = figuresFor(load.data, ratedOnly, format);
   const rating = rated === null || year !== null ? undefined : ratingIn(rated, model, format);
-  const sections = shown === undefined ? [] : statSections(shown, rating, year === null ? (peaks[format] ?? null) : null);
+  const sections =
+    shown === undefined ? [] : statSections(shown, rating, year === null ? (peaks[format] ?? null) : null, ratingByYear(load.data, format, year));
   return (
     <section id="account-stats">
       <ViewBar>
@@ -119,6 +120,7 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
               />
             ))}
           </MetricGrid>
+          {s.note !== undefined && <p className="account-muted account-note">{s.note}</p>}
         </section>
       ))}
     </section>

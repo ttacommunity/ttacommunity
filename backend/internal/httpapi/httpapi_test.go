@@ -60,6 +60,9 @@ type fakeRatings struct {
 	playedSeats []store.PlayedSeat
 	seatsOf     []int64
 	seatsRun    int64
+	// ratingYears is what RatingYears answers; ratingYearsAsked what it was asked for, as "run player model".
+	ratingYears      []store.RatingYear
+	ratingYearsAsked []string
 }
 
 func (f *fakeRatings) History(_ context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error) {

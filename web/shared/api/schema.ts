@@ -8146,10 +8146,38 @@ export interface components {
             player: string;
             /** @description The years the player has played games in, newest first, whichever year was asked for */
             years: number[];
+            /** @description The player's rating at the end of each year they were rated in, in the site's default model and each format, oldest first, whichever year was asked for; none with no run published */
+            rating_years: components["schemas"]["MyRatingYear"][];
             /** @description Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games */
             formats: components["schemas"]["MyFormatStats"][];
             /** @description The same, for the games the current run rated only; with no run published, no games */
             rated: components["schemas"]["MyFormatStats"][];
+        };
+        /** @description A player's rating in one format at the end of a year they were rated in, as that year's archive shows it */
+        MyRatingYear: {
+            format: components["schemas"]["Format"];
+            year: number;
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /**
+             * Format: double
+             * @description How far the rating moved over the year, from the end of the latest earlier year rated in, or from the starting rating of 1500 in a first year
+             */
+            change: number;
+            /** @description Whether this is the player's first year in the format, its change measured from the starting rating */
+            first: boolean;
+            /**
+             * Format: double
+             * @description The highest rating reached that year
+             */
+            highest: number;
+            /**
+             * Format: date
+             * @description The first rating period of the year with the highest rating
+             */
+            highest_on: string;
         };
         /** @description A player's figures from their played games in one format */
         MyFormatStats: {
