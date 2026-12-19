@@ -2272,7 +2272,18 @@ paths:
         their tournaments, and runs of wins, for every format together and
         each player count. Some are on no public page, so only the player
         reads them. Never cached. 404 when the account is not linked to a
-        player with games.
+        player with games. With a year, every figure is worked out from
+        that year's games only (by the UTC day each was played), so runs
+        of wins stop at the year's edges; without one, from every game.
+      parameters:
+        - name: year
+          in: query
+          required: false
+          description: One year of games instead of all of them; 400 for a year the player has no games in
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
       responses:
         "200":
           description: The figures, every format together first
@@ -2283,6 +2294,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MyStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/SignedOut"
         "404":
@@ -13519,11 +13532,16 @@ components:
     MyStats:
       description: A signed-in player's figures from their played games
       type: object
-      required: [player, formats, rated]
+      required: [player, years, formats, rated]
       properties:
         player:
           description: The name on the ratings pages
           type: string
+        years:
+          description: The years the player has played games in, newest first, whichever year was asked for
+          type: array
+          items:
+            type: integer
         formats:
           description: Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games
           type: array

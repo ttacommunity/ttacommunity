@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"ttacommunity/backend/internal/store"
 )
@@ -88,6 +90,52 @@ func TestFiguresAreRefusedWithoutAPlayerWithGames(t *testing.T) {
 			}
 			if len(f.seatsOf) != 0 {
 				t.Errorf("PlayedSeats asked for %v, want never asked", f.seatsOf)
+			}
+		})
+	}
+}
+
+func TestAYearsFiguresComeFromThatYearsGamesOnly(t *testing.T) {
+	f := &fakeRatings{run: store.PublishedRun{ID: 5}, playedSeats: []store.PlayedSeat{
+		{GameID: 41, Date: time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC), Players: 2, Place: 1, Outcome: "finished", Rated: true},
+		{GameID: 42, Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), Players: 2, Place: 2, Outcome: "finished"},
+		{GameID: 43, Date: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Players: 3, Place: 1, Outcome: "finished", Rated: true},
+	}}
+	signIns := newFakeSignIns()
+	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
+	for _, tt := range []struct {
+		name, query  string
+		games, rated int
+		first, last  string
+	}{
+		{"all time", "", 3, 2, "2025-06-01", "2026-01-01"},
+		{"one year, its rated games too", "?year=2025", 2, 1, "2025-06-01", "2025-12-31"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats"+tt.query, "", "", cookie)
+			if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != cacheNone {
+				t.Fatalf("GET /v1/me/stats%s = %d %q %s", tt.query, rec.Code, rec.Header().Get("Cache-Control"), rec.Body)
+			}
+			wantJSON(t, rec.Body.Bytes(), "years", `[2026, 2025]`)
+			wantJSON(t, rec.Body.Bytes(), "formats.0", fmt.Sprintf(`{"games": %d, "first_played": %q, "last_played": %q}`, tt.games, tt.first, tt.last))
+			wantJSON(t, rec.Body.Bytes(), "rated.0", fmt.Sprintf(`{"games": %d}`, tt.rated))
+		})
+	}
+}
+
+func TestAYearWithoutTheirGamesIsRefused(t *testing.T) {
+	f := &fakeRatings{run: store.PublishedRun{ID: 5}, playedSeats: []store.PlayedSeat{{GameID: 41, Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), Players: 2, Place: 1}}}
+	signIns := newFakeSignIns()
+	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
+	for _, tt := range []struct{ name, year string }{
+		{"a year with no games", "2024"},
+		{"not a year", "last"},
+		{"not a whole number", "2025.5"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats?year="+tt.year, "", "", cookie)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("GET /v1/me/stats?year=%s = %d %s, want 400", tt.year, rec.Code, rec.Body)
 			}
 		})
 	}

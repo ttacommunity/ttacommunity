@@ -19,9 +19,10 @@ function gameHref(g: NonNullable<NamedGame>): string | undefined {
   return g.place === null ? undefined : tournamentGameHref({ ...g.place, match_id: g.match_id });
 }
 
-/** fetchMyStats returns the signed-in player's figures, or null when the account has no player with games. */
-export async function fetchMyStats(base: string, fetchFn: typeof fetch = fetch): Promise<MyStats | null> {
-  const res = await fetchFn(base.replace(/\/+$/, '') + '/v1/me/stats', { credentials: 'include' });
+/** fetchMyStats returns the signed-in player's figures from every game, or from one year's, or null when the account has no player with games. */
+export async function fetchMyStats(base: string, fetchFn: typeof fetch = fetch, year: number | null = null): Promise<MyStats | null> {
+  const query = year === null ? '' : `?year=${year}`;
+  const res = await fetchFn(base.replace(/\/+$/, '') + '/v1/me/stats' + query, { credentials: 'include' });
   if (res.status === 404) return null;
   if (!res.ok) throw new AccountApiError(res.status, await failureMessage(res));
   return (await res.json()) as MyStats;

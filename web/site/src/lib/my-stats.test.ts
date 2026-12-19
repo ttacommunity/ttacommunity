@@ -161,6 +161,7 @@ describe('statSections', () => {
 describe('figuresFor', () => {
   const stats: MyStats = {
     player: 'Ann',
+    years: [2026],
     formats: [0, 2, 3, 4].map((format) => ({ ...played, format, games: 10 + format }) as MyFormatStats),
     rated: [0, 2, 3, 4].map((format) => ({ ...played, format, games: format }) as MyFormatStats),
   };
@@ -199,7 +200,7 @@ describe('statSections with the current rating', () => {
 });
 
 describe('fetchMyStats', () => {
-  const stats = { player: 'Ann', formats: [none], rated: [none] };
+  const stats = { player: 'Ann', years: [2026], formats: [none], rated: [none] };
   const answer = (status: number, body: unknown) => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
@@ -213,6 +214,15 @@ describe('fetchMyStats', () => {
     const { calls, fetchFn } = answer(200, stats);
     expect(await fetchMyStats('https://api.example/', fetchFn)).toEqual(stats);
     expect(calls[0]).toEqual({ url: 'https://api.example/v1/me/stats', init: { credentials: 'include' } });
+  });
+
+  it.each([
+    ['all time', null, 'https://api.example/v1/me/stats'],
+    ['one year', 2025, 'https://api.example/v1/me/stats?year=2025'],
+  ])('asks for %s', async (_, year, url) => {
+    const { calls, fetchFn } = answer(200, stats);
+    await fetchMyStats('https://api.example', fetchFn, year);
+    expect(calls[0]?.url).toBe(url);
   });
 
   it('returns null for an account with no games', async () => {
