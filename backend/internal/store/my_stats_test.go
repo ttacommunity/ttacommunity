@@ -1,6 +1,7 @@
 package store
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -321,5 +322,24 @@ func TestPlayedYearsAreEachYearWithGamesNewestFirst(t *testing.T) {
 	}
 	if got := PlayedYears(nil); len(got) != 0 {
 		t.Errorf("PlayedYears(none) = %v, want none", got)
+	}
+}
+
+func TestAYearsChangeIsFromTheRatingItBeganOn(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		year  RatingYear
+		want  float64
+		first bool
+	}{
+		{"from the rating it began on", RatingYear{Rating: 1744.4, Began: ptr(1723.5)}, 20.9, false},
+		{"a fall", RatingYear{Rating: 1669.8, Began: ptr(1702.2)}, -32.4, false},
+		{"a first year, from the starting rating", RatingYear{Rating: 1728.9}, 228.9, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.year.Change(); math.Abs(got-tt.want) > 1e-9 || tt.year.First() != tt.first {
+				t.Errorf("Change, First = %v, %v; want %v, %v", got, tt.year.First(), tt.want, tt.first)
+			}
+		})
 	}
 }

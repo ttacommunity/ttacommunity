@@ -13532,7 +13532,7 @@ components:
     MyStats:
       description: A signed-in player's figures from their played games
       type: object
-      required: [player, years, formats, rated]
+      required: [player, years, rating_years, formats, rated]
       properties:
         player:
           description: The name on the ratings pages
@@ -13542,6 +13542,11 @@ components:
           type: array
           items:
             type: integer
+        rating_years:
+          description: The player's rating at the end of each year they were rated in, in the site's default model and each format, oldest first, whichever year was asked for; none with no run published
+          type: array
+          items:
+            $ref: "#/components/schemas/MyRatingYear"
         formats:
           description: Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games
           type: array
@@ -13552,6 +13557,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MyFormatStats"
+    MyRatingYear:
+      description: A player's rating in one format at the end of a year they were rated in, as that year's archive shows it
+      type: object
+      required: [format, year, rating, rd, change, first, highest, highest_on]
+      properties:
+        format:
+          $ref: "#/components/schemas/Format"
+        year:
+          type: integer
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        change:
+          description: How far the rating moved over the year, from the end of the latest earlier year rated in, or from the starting rating of 1500 in a first year
+          type: number
+          format: double
+        first:
+          description: Whether this is the player's first year in the format, its change measured from the starting rating
+          type: boolean
+        highest:
+          description: The highest rating reached that year
+          type: number
+          format: double
+        highest_on:
+          description: The first rating period of the year with the highest rating
+          type: string
+          format: date
     MyFormatStats:
       description: A player's figures from their played games in one format
       type: object

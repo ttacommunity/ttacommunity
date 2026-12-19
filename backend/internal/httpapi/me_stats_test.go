@@ -28,6 +28,11 @@ func (f *fakeRatings) PlayedSeats(_ context.Context, run, player int64) ([]store
 	return f.playedSeats, nil
 }
 
+func (f *fakeRatings) RatingYears(_ context.Context, run, player int64, model string) ([]store.RatingYear, error) {
+	f.ratingYearsAsked = append(f.ratingYearsAsked, fmt.Sprintf("%d %d %s", run, player, model))
+	return f.ratingYears, nil
+}
+
 func TestASignedInPlayerReadsTheirOwnFiguresInEveryFormat(t *testing.T) {
 	f := &fakeRatings{run: store.PublishedRun{ID: 5}, playedSeats: []store.PlayedSeat{
 		{GameID: 41, Date: newsAt, Tournament: "Survivors Cup 1", Players: 2, Place: 1, Outcome: "finished", Culture: 150, OtherBest: 120, AllFinished: true, CultureCounts: true, Rated: true},
@@ -138,5 +143,45 @@ func TestAYearWithoutTheirGamesIsRefused(t *testing.T) {
 				t.Errorf("GET /v1/me/stats?year=%s = %d %s, want 400", tt.year, rec.Code, rec.Body)
 			}
 		})
+	}
+}
+
+func TestTheFiguresCarryEveryYearsRatingInTheDefaultModel(t *testing.T) {
+	f := &fakeRatings{run: store.PublishedRun{ID: 5},
+		playedSeats: []store.PlayedSeat{{GameID: 41, Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), Players: 2, Place: 1}},
+		ratingYears: []store.RatingYear{
+			{Format: 0, Year: 2024, Rating: 1728.5, RD: 60, Highest: 1730, HighestOn: time.Date(2024, 11, 30, 0, 0, 0, 0, time.UTC)},
+			{Format: 0, Year: 2025, Rating: 1700.25, RD: 50, Highest: 1735, HighestOn: time.Date(2025, 2, 28, 0, 0, 0, 0, time.UTC), Began: new(1728.5)},
+		}}
+	signIns := newFakeSignIns()
+	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
+	for _, query := range []string{"", "?year=2025"} {
+		t.Run("asked with "+query, func(t *testing.T) {
+			f.ratingYearsAsked = nil
+			rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats"+query, "", "", cookie)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET /v1/me/stats%s = %d %s", query, rec.Code, rec.Body)
+			}
+			if want := []string{"5 11 glicko2_daneo"}; !slices.Equal(f.ratingYearsAsked, want) {
+				t.Errorf("RatingYears asked for %v, want %v: the current run, the linked player, the default model", f.ratingYearsAsked, want)
+			}
+			wantJSON(t, rec.Body.Bytes(), "rating_years", `[
+				{"format": 0, "year": 2024, "rating": 1728.5, "rd": 60, "change": 228.5, "first": true, "highest": 1730, "highest_on": "2024-11-30"},
+				{"format": 0, "year": 2025, "rating": 1700.25, "change": -28.25, "first": false, "highest_on": "2025-02-28"}]`)
+		})
+	}
+}
+
+func TestWithNoRunPublishedThereAreNoRatingYears(t *testing.T) {
+	f := &fakeRatings{runErr: store.ErrNoPublishedRun, playedSeats: []store.PlayedSeat{{Date: newsAt, Players: 2, Place: 1}}}
+	signIns := newFakeSignIns()
+	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
+	rec := playerDoWith(t, f, signIns, http.MethodGet, "/v1/me/stats", "", "", cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me/stats = %d %s, want 200", rec.Code, rec.Body)
+	}
+	wantJSON(t, rec.Body.Bytes(), "rating_years", `[]`)
+	if len(f.ratingYearsAsked) != 0 {
+		t.Errorf("RatingYears asked for %v, want never asked without a run", f.ratingYearsAsked)
 	}
 }

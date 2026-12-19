@@ -5166,6 +5166,27 @@ type MyNostradamusEntry struct {
 // MyNostradamusEntryStatus defines model for MyNostradamusEntry.Status.
 type MyNostradamusEntryStatus string
 
+// MyRatingYear A player's rating in one format at the end of a year they were rated in, as that year's archive shows it
+type MyRatingYear struct {
+	// Change How far the rating moved over the year, from the end of the latest earlier year rated in, or from the starting rating of 1500 in a first year
+	Change float64 `json:"change"`
+
+	// First Whether this is the player's first year in the format, its change measured from the starting rating
+	First bool `json:"first"`
+
+	// Format Players per game. 0 is every format together
+	Format Format `json:"format"`
+
+	// Highest The highest rating reached that year
+	Highest float64 `json:"highest"`
+
+	// HighestOn The first rating period of the year with the highest rating
+	HighestOn openapi_types.Date `json:"highest_on"`
+	Rating    float64            `json:"rating"`
+	Rd        float64            `json:"rd"`
+	Year      int                `json:"year"`
+}
+
 // MySignUp Where a player's sign-up for a tournament stands
 type MySignUp struct {
 	// Linked Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
@@ -5189,6 +5210,9 @@ type MyStats struct {
 
 	// Rated The same, for the games the current run rated only; with no run published, no games
 	Rated []MyFormatStats `json:"rated"`
+
+	// RatingYears The player's rating at the end of each year they were rated in, in the site's default model and each format, oldest first, whichever year was asked for; none with no run published
+	RatingYears []MyRatingYear `json:"rating_years"`
 
 	// Years The years the player has played games in, newest first, whichever year was asked for
 	Years []int `json:"years"`
