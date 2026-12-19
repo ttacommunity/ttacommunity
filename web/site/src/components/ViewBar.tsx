@@ -49,3 +49,28 @@ export function FormatPick({ value, link, onChange, what }: FormatProps) {
     />
   );
 }
+
+interface YearProps {
+  /** The years to offer, newest first. */
+  years: readonly number[];
+  /** The year chosen, or null for all time. */
+  value: number | null;
+  onChange: (year: number | null) => void;
+}
+
+/** YearPick is a ViewBar's "Year:" drop-down of All time and each year given. */
+export function YearPick({ years, value, onChange }: YearProps) {
+  return (
+    <label>
+      <span className="view-bar-label">Year:</span>
+      <select className="input-antique" value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
+        <option value="">All time</option>
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

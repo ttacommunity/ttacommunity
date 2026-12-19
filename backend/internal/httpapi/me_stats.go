@@ -18,7 +18,7 @@ type MyStatsReads interface {
 	PlaceMyFigures(ctx context.Context, figures ...[]store.GameFigures) error
 }
 
-func (s *server) GetMyStats(ctx context.Context, _ GetMyStatsRequestObject) (GetMyStatsResponseObject, error) {
+func (s *server) GetMyStats(ctx context.Context, req GetMyStatsRequestObject) (GetMyStatsResponseObject, error) {
 	l, err := accountFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -34,12 +34,19 @@ func (s *server) GetMyStats(ctx context.Context, _ GetMyStatsRequestObject) (Get
 	if err != nil {
 		return nil, err
 	}
+	years := append([]int{}, store.PlayedYears(seats)...)
+	if y := req.Params.Year; y != nil {
+		if !slices.Contains(years, *y) {
+			return GetMyStats400JSONResponse{badRequest400("year: one with your games")}, nil
+		}
+		seats = store.SeatsInYear(seats, *y)
+	}
 	rated := slices.DeleteFunc(slices.Clone(seats), func(p store.PlayedSeat) bool { return !p.Rated })
 	every, ratedOnly := store.MyGameFigures(seats), store.MyGameFigures(rated)
 	if err := s.ratings.PlaceMyFigures(ctx, every, ratedOnly); err != nil {
 		return nil, err
 	}
-	out := MyStats{Player: l.Member.Player, Formats: formatStats(every), Rated: formatStats(ratedOnly)}
+	out := MyStats{Player: l.Member.Player, Years: years, Formats: formatStats(every), Rated: formatStats(ratedOnly)}
 	return GetMyStats200JSONResponse{Body: out, Headers: GetMyStats200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 

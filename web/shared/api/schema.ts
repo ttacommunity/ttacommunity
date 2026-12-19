@@ -1611,7 +1611,9 @@ export interface paths {
          *     their tournaments, and runs of wins, for every format together and
          *     each player count. Some are on no public page, so only the player
          *     reads them. Never cached. 404 when the account is not linked to a
-         *     player with games.
+         *     player with games. With a year, every figure is worked out from
+         *     that year's games only (by the UTC day each was played), so runs
+         *     of wins stop at the year's edges; without one, from every game.
          */
         get: operations["getMyStats"];
         put?: never;
@@ -8142,6 +8144,8 @@ export interface components {
         MyStats: {
             /** @description The name on the ratings pages */
             player: string;
+            /** @description The years the player has played games in, newest first, whichever year was asked for */
+            years: number[];
             /** @description Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games */
             formats: components["schemas"]["MyFormatStats"][];
             /** @description The same, for the games the current run rated only; with no run published, no games */
@@ -11097,7 +11101,10 @@ export interface operations {
     };
     getMyStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description One year of games instead of all of them; 400 for a year the player has no games in */
+                year?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11114,6 +11121,7 @@ export interface operations {
                     "application/json": components["schemas"]["MyStats"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             404: components["responses"]["NotFound"];
         };
