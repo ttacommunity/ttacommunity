@@ -2083,6 +2083,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/push/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in member's devices that get push notifications
+         * @description Each device registered for the member's push notifications, newest first: the browser's push service
+         *     and when it was added. With the endpoint of the device asking, that device is marked as this one.
+         */
+        get: operations["getMyPushDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/push/devices/{device}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove one of the signed-in member's devices */
+        delete: operations["deleteMyPushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/push/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the signed-in member gets site news on their devices */
+        get: operations["getMyNewsPush"];
+        /**
+         * Turn site news on the signed-in member's devices on or off
+         * @description With it on, each news item is pushed once, when it is published, to every device of the member's.
+         */
+        put: operations["putMyNewsPush"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/pulse/discord": {
         parameters: {
             query?: never;
@@ -9599,6 +9658,25 @@ export interface components {
             enabled: boolean;
             public_key: string;
         };
+        MyPushDevices: {
+            devices: components["schemas"]["MyPushDevice"][];
+        };
+        MyPushDevice: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description The browser's push service, which says roughly which browser it is
+             * @enum {string}
+             */
+            service: "google" | "mozilla" | "microsoft" | "apple";
+            /** Format: date-time */
+            added_at: string;
+            /** @description Whether this is the device asking */
+            here: boolean;
+        };
+        NewsPush: {
+            on: boolean;
+        };
         PulseDiscordStatus: {
             /** @enum {string} */
             state: "member" | "not-member" | "no-login" | "off" | "unavailable";
@@ -12588,6 +12666,111 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getMyPushDevices: {
+        parameters: {
+            query?: {
+                endpoint?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member's devices */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPushDevices"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    deleteMyPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+            /** @description The member has no device with that id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMyNewsPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member's choice */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPush"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
+        };
+    };
+    putMyNewsPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsPush"];
+            };
+        };
+        responses: {
+            /** @description Choice saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotLinked"];
         };
     };
     getMyPulseDiscord: {
@@ -17419,6 +17602,7 @@ export const adminNostradamusStatusStatusValues: ReadonlyArray<FlattenedDeepRequ
 export const pulsePreferenceModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulsePreferenceMode"]> = ["1v1", "3p", "4p", "2v2_fixed", "2v2_random"];
 export const pulseSlotPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSlotPhase"]> = ["open", "ready_check", "launching"];
 export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonSummary"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const myPushDeviceServiceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyPushDevice"]["service"]> = ["google", "mozilla", "microsoft", "apple"];
 export const pulseDiscordStatusStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseDiscordStatus"]["state"]> = ["member", "not-member", "no-login", "off", "unavailable"];
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];

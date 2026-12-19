@@ -1,0 +1,21 @@
+.my-push-devices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.my-push-devices h3 {
+  margin: 0.4rem 0 0;
+}
+
+.my-push-devices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.my-push-devices-added {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}

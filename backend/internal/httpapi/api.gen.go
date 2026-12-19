@@ -1084,6 +1084,30 @@ func (e MyNostradamusEntryStatus) Valid() bool {
 	}
 }
 
+// Defines values for MyPushDeviceService.
+const (
+	MyPushDeviceServiceApple     MyPushDeviceService = "apple"
+	MyPushDeviceServiceGoogle    MyPushDeviceService = "google"
+	MyPushDeviceServiceMicrosoft MyPushDeviceService = "microsoft"
+	MyPushDeviceServiceMozilla   MyPushDeviceService = "mozilla"
+)
+
+// Valid indicates whether the value is a known member of the MyPushDeviceService enum.
+func (e MyPushDeviceService) Valid() bool {
+	switch e {
+	case MyPushDeviceServiceApple:
+		return true
+	case MyPushDeviceServiceGoogle:
+		return true
+	case MyPushDeviceServiceMicrosoft:
+		return true
+	case MyPushDeviceServiceMozilla:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MySignUpStatus.
 const (
 	MySignUpStatusEntered MySignUpStatus = "entered"
@@ -5754,6 +5778,26 @@ type MyPulseTeamList struct {
 	Teams []MyPulseTeam `json:"teams"`
 }
 
+// MyPushDevice defines model for MyPushDevice.
+type MyPushDevice struct {
+	AddedAt time.Time `json:"added_at"`
+
+	// Here Whether this is the device asking
+	Here bool  `json:"here"`
+	Id   int64 `json:"id"`
+
+	// Service The browser's push service, which says roughly which browser it is
+	Service MyPushDeviceService `json:"service"`
+}
+
+// MyPushDeviceService The browser's push service, which says roughly which browser it is
+type MyPushDeviceService string
+
+// MyPushDevices defines model for MyPushDevices.
+type MyPushDevices struct {
+	Devices []MyPushDevice `json:"devices"`
+}
+
 // MySignUp Where a player's sign-up for a tournament stands
 type MySignUp struct {
 	// Linked Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
@@ -5867,6 +5911,11 @@ type NewsItem struct {
 	Link        *string      `json:"link"`
 	PublishedAt time.Time    `json:"published_at"`
 	Title       string       `json:"title"`
+}
+
+// NewsPush defines model for NewsPush.
+type NewsPush struct {
+	On bool `json:"on"`
 }
 
 // NewsSetting defines model for NewsSetting.
@@ -8214,6 +8263,11 @@ type DeleteMyPushParams struct {
 	Endpoint string `form:"endpoint" json:"endpoint"`
 }
 
+// GetMyPushDevicesParams defines parameters for GetMyPushDevices.
+type GetMyPushDevicesParams struct {
+	Endpoint *string `form:"endpoint,omitempty" json:"endpoint,omitempty"`
+}
+
 // GetMoviesParams defines parameters for GetMovies.
 type GetMoviesParams struct {
 	Page *int       `form:"page,omitempty" json:"page,omitempty"`
@@ -8738,6 +8792,9 @@ type PostMyPulseTeamRespondNameJSONRequestBody = PulseTeamRespondNameRequest
 
 // PutMyPushJSONRequestBody defines body for PutMyPush for application/json ContentType.
 type PutMyPushJSONRequestBody = PushSubscriptionRequest
+
+// PutMyNewsPushJSONRequestBody defines body for PutMyNewsPush for application/json ContentType.
+type PutMyNewsPushJSONRequestBody = NewsPush
 
 // PostMyPushTestJSONRequestBody defines body for PostMyPushTest for application/json ContentType.
 type PostMyPushTestJSONRequestBody = PushTestRequest
@@ -9398,6 +9455,18 @@ type ServerInterface interface {
 	// PutMyPush Register this device for the site's push notifications
 	// (PUT /v1/me/push)
 	PutMyPush(w http.ResponseWriter, r *http.Request)
+	// GetMyPushDevices The signed-in member's devices that get push notifications
+	// (GET /v1/me/push/devices)
+	GetMyPushDevices(w http.ResponseWriter, r *http.Request, params GetMyPushDevicesParams)
+	// DeleteMyPushDevice Remove one of the signed-in member's devices
+	// (DELETE /v1/me/push/devices/{device})
+	DeleteMyPushDevice(w http.ResponseWriter, r *http.Request, device int64)
+	// GetMyNewsPush Whether the signed-in member gets site news on their devices
+	// (GET /v1/me/push/news)
+	GetMyNewsPush(w http.ResponseWriter, r *http.Request)
+	// PutMyNewsPush Turn site news on the signed-in member's devices on or off
+	// (PUT /v1/me/push/news)
+	PutMyNewsPush(w http.ResponseWriter, r *http.Request)
 	// PostMyPushTest Push a test notification to this device
 	// (POST /v1/me/push/test)
 	PostMyPushTest(w http.ResponseWriter, r *http.Request)
@@ -15500,6 +15569,93 @@ func (siw *ServerInterfaceWrapper) PutMyPush(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyPushDevices operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPushDevices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyPushDevicesParams
+
+	// ------------- Optional query parameter "endpoint" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "endpoint"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "endpoint", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPushDevices(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyPushDevice operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyPushDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var device int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &device, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyPushDevice(w, r, device)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyNewsPush operation middleware
+func (siw *ServerInterfaceWrapper) GetMyNewsPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyNewsPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyNewsPush operation middleware
+func (siw *ServerInterfaceWrapper) PutMyNewsPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyNewsPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyPushTest operation middleware
 func (siw *ServerInterfaceWrapper) PostMyPushTest(w http.ResponseWriter, r *http.Request) {
 
@@ -18162,6 +18318,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/push", wrapper.DeleteMyPush)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/push", wrapper.PutMyPush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/push/test", wrapper.PostMyPushTest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/push/devices", wrapper.GetMyPushDevices)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/push/devices/{device}", wrapper.DeleteMyPushDevice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/push/news", wrapper.GetMyNewsPush)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/push/news", wrapper.PutMyNewsPush)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/discord", wrapper.GetMyPulseDiscord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/test-discord", wrapper.PostMyPulseTestDiscord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/pulse/teams", wrapper.GetMyPulseTeams)
@@ -33995,6 +34155,257 @@ func (response PutMyPush403JSONResponse) VisitPutMyPushResponse(w http.ResponseW
 	return err
 }
 
+type GetMyPushDevicesRequestObject struct {
+	Params GetMyPushDevicesParams
+}
+
+type GetMyPushDevicesResponseObject interface {
+	VisitGetMyPushDevicesResponse(w http.ResponseWriter) error
+}
+
+type GetMyPushDevices200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyPushDevices200JSONResponse struct {
+	Body    MyPushDevices
+	Headers GetMyPushDevices200ResponseHeaders
+}
+
+func (response GetMyPushDevices200JSONResponse) VisitGetMyPushDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPushDevices400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetMyPushDevices400JSONResponse) VisitGetMyPushDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPushDevices401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyPushDevices401JSONResponse) VisitGetMyPushDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPushDevices403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response GetMyPushDevices403JSONResponse) VisitGetMyPushDevicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPushDeviceRequestObject struct {
+	Device int64 `json:"device"`
+}
+
+type DeleteMyPushDeviceResponseObject interface {
+	VisitDeleteMyPushDeviceResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyPushDevice204Response struct {
+}
+
+func (response DeleteMyPushDevice204Response) VisitDeleteMyPushDeviceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyPushDevice401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response DeleteMyPushDevice401JSONResponse) VisitDeleteMyPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPushDevice403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response DeleteMyPushDevice403JSONResponse) VisitDeleteMyPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyPushDevice404JSONResponse Error
+
+func (response DeleteMyPushDevice404JSONResponse) VisitDeleteMyPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyNewsPushRequestObject struct {
+}
+
+type GetMyNewsPushResponseObject interface {
+	VisitGetMyNewsPushResponse(w http.ResponseWriter) error
+}
+
+type GetMyNewsPush200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyNewsPush200JSONResponse struct {
+	Body    NewsPush
+	Headers GetMyNewsPush200ResponseHeaders
+}
+
+func (response GetMyNewsPush200JSONResponse) VisitGetMyNewsPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyNewsPush401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyNewsPush401JSONResponse) VisitGetMyNewsPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyNewsPush403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response GetMyNewsPush403JSONResponse) VisitGetMyNewsPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyNewsPushRequestObject struct {
+	Body *PutMyNewsPushJSONRequestBody
+}
+
+type PutMyNewsPushResponseObject interface {
+	VisitPutMyNewsPushResponse(w http.ResponseWriter) error
+}
+
+type PutMyNewsPush204Response struct {
+}
+
+func (response PutMyNewsPush204Response) VisitPutMyNewsPushResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutMyNewsPush400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutMyNewsPush400JSONResponse) VisitPutMyNewsPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyNewsPush401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PutMyNewsPush401JSONResponse) VisitPutMyNewsPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyNewsPush403JSONResponse struct{ NotLinkedJSONResponse }
+
+func (response PutMyNewsPush403JSONResponse) VisitPutMyNewsPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyPushTestRequestObject struct {
 	Body *PostMyPushTestJSONRequestBody
 }
@@ -37559,6 +37970,18 @@ type StrictServerInterface interface {
 	// PutMyPush Register this device for the site's push notifications
 	// (PUT /v1/me/push)
 	PutMyPush(ctx context.Context, request PutMyPushRequestObject) (PutMyPushResponseObject, error)
+	// GetMyPushDevices The signed-in member's devices that get push notifications
+	// (GET /v1/me/push/devices)
+	GetMyPushDevices(ctx context.Context, request GetMyPushDevicesRequestObject) (GetMyPushDevicesResponseObject, error)
+	// DeleteMyPushDevice Remove one of the signed-in member's devices
+	// (DELETE /v1/me/push/devices/{device})
+	DeleteMyPushDevice(ctx context.Context, request DeleteMyPushDeviceRequestObject) (DeleteMyPushDeviceResponseObject, error)
+	// GetMyNewsPush Whether the signed-in member gets site news on their devices
+	// (GET /v1/me/push/news)
+	GetMyNewsPush(ctx context.Context, request GetMyNewsPushRequestObject) (GetMyNewsPushResponseObject, error)
+	// PutMyNewsPush Turn site news on the signed-in member's devices on or off
+	// (PUT /v1/me/push/news)
+	PutMyNewsPush(ctx context.Context, request PutMyNewsPushRequestObject) (PutMyNewsPushResponseObject, error)
 	// PostMyPushTest Push a test notification to this device
 	// (POST /v1/me/push/test)
 	PostMyPushTest(ctx context.Context, request PostMyPushTestRequestObject) (PostMyPushTestResponseObject, error)
@@ -43883,6 +44306,113 @@ func (sh *strictHandler) PutMyPush(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMyPushResponseObject); ok {
 		if err := validResponse.VisitPutMyPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyPushDevices operation middleware
+func (sh *strictHandler) GetMyPushDevices(w http.ResponseWriter, r *http.Request, params GetMyPushDevicesParams) {
+	var request GetMyPushDevicesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPushDevices(ctx, request.(GetMyPushDevicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPushDevices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPushDevicesResponseObject); ok {
+		if err := validResponse.VisitGetMyPushDevicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyPushDevice operation middleware
+func (sh *strictHandler) DeleteMyPushDevice(w http.ResponseWriter, r *http.Request, device int64) {
+	var request DeleteMyPushDeviceRequestObject
+
+	request.Device = device
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyPushDevice(ctx, request.(DeleteMyPushDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyPushDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyPushDeviceResponseObject); ok {
+		if err := validResponse.VisitDeleteMyPushDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyNewsPush operation middleware
+func (sh *strictHandler) GetMyNewsPush(w http.ResponseWriter, r *http.Request) {
+	var request GetMyNewsPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyNewsPush(ctx, request.(GetMyNewsPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyNewsPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyNewsPushResponseObject); ok {
+		if err := validResponse.VisitGetMyNewsPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyNewsPush operation middleware
+func (sh *strictHandler) PutMyNewsPush(w http.ResponseWriter, r *http.Request) {
+	var request PutMyNewsPushRequestObject
+
+	var body PutMyNewsPushJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMyNewsPush(ctx, request.(PutMyNewsPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyNewsPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyNewsPushResponseObject); ok {
+		if err := validResponse.VisitPutMyNewsPushResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
