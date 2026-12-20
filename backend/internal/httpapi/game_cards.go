@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -85,6 +86,21 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 	if req.Params.Age != nil {
 		f.Age = string(*req.Params.Age)
 	}
+	if req.Params.Format != nil {
+		f.Format = string(*req.Params.Format)
+	}
+	if req.Params.Series != nil {
+		if len(*req.Params.Series) > 100 {
+			return GetCardStats400JSONResponse{badRequestBody("bad parameter: series")}, nil
+		}
+		f.Series = *req.Params.Series
+	}
+	if req.Params.Year != nil {
+		if *req.Params.Year < 2015 || *req.Params.Year > 2099 {
+			return GetCardStats400JSONResponse{badRequestBody("bad parameter: year")}, nil
+		}
+		f.Year = *req.Params.Year
+	}
 	res, err := s.ratings.CardStats(ctx, f)
 	if err != nil {
 		return nil, err
@@ -101,8 +117,21 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 			AvgScore:    float32(c.AvgScore),
 		}
 	}
+	availSeries := make([]CardStatsSeriesOption, len(res.AvailableSeries))
+	for i, o := range res.AvailableSeries {
+		availSeries[i] = CardStatsSeriesOption{Slug: o.Slug, Name: o.Name, Games: o.Games}
+	}
+	availYears := res.AvailableYears
+	if availYears == nil {
+		availYears = []int{}
+	}
 	return GetCardStats200JSONResponse{
-		Body:    CardStats{LoggedGames: res.LoggedGames, Cards: cards},
+		Body: CardStats{
+			LoggedGames:     res.LoggedGames,
+			Cards:           cards,
+			AvailableSeries: &availSeries,
+			AvailableYears:  &availYears,
+		},
 		Headers: GetCardStats200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }
@@ -498,5 +527,127 @@ func (s *server) DeleteAdminCardSprite(ctx context.Context, req DeleteAdminCardS
 			LearnedWonders: learnedW,
 		},
 		Headers: DeleteAdminCardSprite200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) PostAdminGameCardsImport(ctx context.Context, req PostAdminGameCardsImportRequestObject) (PostAdminGameCardsImportResponseObject, error) {
+	me, ok, err := adminOnly(ctx)
+	if err != nil {
+		return nil, err
+	} else if !ok {
+		return PostAdminGameCardsImport403JSONResponse{forbidden("importing game cards is limited to admins")}, nil
+	}
+	if req.Body == nil {
+		return PostAdminGameCardsImport400JSONResponse{badRequestBody("missing request body")}, nil
+	}
+	dryRun := req.Body.DryRun != nil && *req.Body.DryRun
+	overwrite := req.Body.Overwrite != nil && *req.Body.Overwrite
+	items := make([]store.ImportGameCardsInput, len(req.Body.Games))
+	for i, g := range req.Body.Games {
+		ps := make([]store.ImportPlacementInput, len(g.Placements))
+		for j, p := range g.Placements {
+			var pname, oname string
+			if p.PlayerName != nil {
+				pname = *p.PlayerName
+			}
+			if p.OcrName != nil {
+				oname = *p.OcrName
+			}
+			ps[j] = store.ImportPlacementInput{
+				Placement:  p.Placement,
+				Seat:       p.Seat,
+				PlayerName: pname,
+				OcrName:    oname,
+				Leaders:    p.Leaders,
+				Wonders:    p.Wonders,
+			}
+		}
+		items[i] = store.ImportGameCardsInput{
+			ShareCode:  g.ShareCode,
+			SeatCount:  g.SeatCount,
+			Placements: ps,
+		}
+	}
+
+	var res store.GameCardsImportResult
+	if dryRun {
+		res, err = s.admins.ImportGameCards(ctx, items, true, overwrite)
+	} else {
+		err = s.admins.Change(ctx, func(tx Admins) error {
+			var txErr error
+			res, txErr = tx.ImportGameCards(ctx, items, false, overwrite)
+			if txErr != nil {
+				return txErr
+			}
+			return tx.Audit(ctx, me.DiscordID, "game_cards.import", fmt.Sprintf("%d games", res.ImportedGames), map[string]any{
+				"total_games":           res.TotalGames,
+				"matched_games":         res.MatchedGames,
+				"imported_games":        res.ImportedGames,
+				"skipped_existing":      res.SkippedExisting,
+				"unmatched_games":       res.UnmatchedGames,
+				"mismatched_seat_count": res.MismatchedSeatCount,
+				"seats_imported":        res.SeatsImported,
+				"overwrite":             overwrite,
+			})
+		})
+	}
+	if errors.Is(err, store.ErrBadGameCards) {
+		return PostAdminGameCardsImport400JSONResponse{badRequestBody(err.Error())}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	mappings := make([]AdminImportGamePreview, len(res.Mappings))
+	for i, m := range res.Mappings {
+		seats := make([]AdminImportSeatPreview, len(m.Seats))
+		for j, sp := range m.Seats {
+			seats[j] = AdminImportSeatPreview{
+				Placement:    sp.Placement,
+				Seat:         sp.Seat,
+				Player:       sp.Player,
+				OcrName:      sp.OcrName,
+				Method:       AdminImportSeatPreviewMethod(sp.Method),
+				LeadersCount: sp.LeadersCount,
+				WondersCount: sp.WondersCount,
+			}
+		}
+		mappings[i] = AdminImportGamePreview{
+			ShareCode:     m.ShareCode,
+			GameId:        m.GameID,
+			GameName:      m.GameName,
+			Date:          openapi_types.Date{Time: m.Date},
+			Rated:         m.Rated,
+			AlreadyLogged: m.AlreadyLogged,
+			Action:        AdminImportGamePreviewAction(m.Action),
+			Seats:         seats,
+		}
+	}
+	unmatched := res.UnmatchedCodes
+	if unmatched == nil {
+		unmatched = []string{}
+	}
+	mismatched := res.MismatchedCodes
+	if mismatched == nil {
+		mismatched = []string{}
+	}
+	return PostAdminGameCardsImport200JSONResponse{
+		Body: AdminGameCardsImportResponse{
+			DryRun:              res.DryRun,
+			TotalGames:          res.TotalGames,
+			MatchedGames:        res.MatchedGames,
+			ImportedGames:       res.ImportedGames,
+			SkippedExisting:     res.SkippedExisting,
+			UnmatchedGames:      res.UnmatchedGames,
+			MismatchedSeatCount: res.MismatchedSeatCount,
+			SeatsImported:       res.SeatsImported,
+			BySeat:              res.BySeat,
+			ByName:              res.ByName,
+			ByRank:              res.ByRank,
+			UnmatchedCodes:      unmatched,
+			MismatchedCodes:     mismatched,
+			Mappings:            mappings,
+		},
+		Headers: PostAdminGameCardsImport200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }

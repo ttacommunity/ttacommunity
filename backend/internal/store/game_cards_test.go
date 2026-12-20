@@ -256,3 +256,194 @@ func TestCardSpritesSaveReadAndRoleGrants(t *testing.T) {
 		t.Fatalf("ratings_player inserting card_sprites: %v", err)
 	}
 }
+
+func TestImportGameCardsAndFilters(t *testing.T) {
+	ctx := context.Background()
+	pool := shared(t)
+	r := NewRatingsReader(pool)
+	a := NewAdminStore(pool)
+	p := NewPlayerStore(pool)
+
+	ensurePlayers(t, pool, "igc_p1", "igc_p2", "igc_p3", "igc_p4")
+	var p1ID, p2ID, p3ID, p4ID int64
+	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = 'igc_p1'").Scan(&p1ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = 'igc_p2'").Scan(&p2ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = 'igc_p3'").Scan(&p3ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT player_id FROM players WHERE name = 'igc_p4'").Scan(&p4ID); err != nil {
+		t.Fatal(err)
+	}
+	// Add a CGE alias for p2 so Tier 2 alias matching is exercised.
+	exec(t, pool, "adding alias", `INSERT INTO player_accounts (cge_user, player_id, name) VALUES (9901001, $1, 'igc_p2_alias') ON CONFLICT (cge_user) DO UPDATE SET player_id = EXCLUDED.player_id, name = EXCLUDED.name`, p2ID)
+
+	// Build two series: a regular league and a team tournament.
+	var batchID, ffaSeriesID, teamSeriesID, ffaTournID, teamTournID, ffaStageID, teamStageID, ffaGroupID, teamGroupID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO import_batches (source) VALUES ('load') RETURNING batch_id`).Scan(&batchID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO series (slug, name, kind) VALUES ('igc_league', 'IGC Test League', 'league') RETURNING series_id`).Scan(&ffaSeriesID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO series (slug, name, kind) VALUES ('igc_team', 'IGC Team Cup', 'cup') RETURNING series_id`).Scan(&teamSeriesID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO tournaments (series_id, label) VALUES ($1, '2026') RETURNING tournament_id`, ffaSeriesID).Scan(&ffaTournID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO tournaments (series_id, label) VALUES ($1, '2025') RETURNING tournament_id`, teamSeriesID).Scan(&teamTournID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO stages (tournament_id, label) VALUES ($1, '') RETURNING stage_id`, ffaTournID).Scan(&ffaStageID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO stages (tournament_id, label) VALUES ($1, '') RETURNING stage_id`, teamTournID).Scan(&teamStageID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (stage_id, name) VALUES ($1, '') RETURNING group_id`, ffaStageID).Scan(&ffaGroupID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (stage_id, name) VALUES ($1, '') RETURNING group_id`, teamStageID).Scan(&teamGroupID); err != nil {
+		t.Fatal(err)
+	}
+
+	var g2ID, g4ffaID, g4teamID, gExistingID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO games (batch_id, source_file, source_line, name, share_code, date, state, glicko_eligible, group_id) VALUES ($1, 'test', 1, 'igc 2p', 'IGCCODE2P', '2026-06-01', 'played', true, $2) RETURNING game_id`, batchID, ffaGroupID).Scan(&g2ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO games (batch_id, source_file, source_line, name, share_code, date, state, glicko_eligible, group_id) VALUES ($1, 'test', 2, 'igc 4p ffa', 'IGCCODE4F', '2026-07-01', 'played', true, $2) RETURNING game_id`, batchID, ffaGroupID).Scan(&g4ffaID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO games (batch_id, source_file, source_line, name, share_code, date, state, glicko_eligible, group_id) VALUES ($1, 'test', 3, 'igc 4p team', 'IGCCODE4T', '2025-08-01', 'played', false, $2) RETURNING game_id`, batchID, teamGroupID).Scan(&g4teamID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO games (batch_id, source_file, source_line, name, share_code, date, state, glicko_eligible, group_id) VALUES ($1, 'test', 4, 'igc existing', 'IGCCODEX', '2026-09-01', 'played', true, $2) RETURNING game_id`, batchID, ffaGroupID).Scan(&gExistingID); err != nil {
+		t.Fatal(err)
+	}
+
+	exec(t, pool, "g2 seats", `INSERT INTO seats (game_id, seat, player_id, culture, place, outcome) VALUES ($1, 1, $2, 200, 1, 'finished'), ($1, 2, $3, 180, 2, 'finished')`, g2ID, p1ID, p2ID)
+	exec(t, pool, "g4ffa seats", `INSERT INTO seats (game_id, seat, player_id, culture, place, outcome) VALUES ($1, 1, $2, 250, 1, 'finished'), ($1, 2, $3, 220, 2, 'finished'), ($1, 3, $4, 190, 3, 'finished'), ($1, 4, $5, 160, 4, 'finished')`, g4ffaID, p1ID, p2ID, p3ID, p4ID)
+	exec(t, pool, "g4team seats", `INSERT INTO seats (game_id, seat, player_id, culture, place, outcome) VALUES ($1, 1, $2, 250, 1, 'finished'), ($1, 2, $3, 220, 2, 'finished'), ($1, 3, $4, 190, 3, 'finished'), ($1, 4, $5, 160, 4, 'finished')`, g4teamID, p1ID, p2ID, p3ID, p4ID)
+	exec(t, pool, "gExisting seats", `INSERT INTO seats (game_id, seat, player_id, culture, place, outcome) VALUES ($1, 1, $2, 200, 1, 'finished'), ($1, 2, $3, 180, 2, 'finished')`, gExistingID, p1ID, p2ID)
+
+	// Pre-log gExisting with homer on seat 1.
+	if err := p.SaveGameCards(ctx, 0, 0, true, gExistingID, []SeatCardsInput{{Seat: 1, Leaders: []string{"homer"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	seat1 := 1
+	input := []ImportGameCardsInput{
+		{
+			// Tier 1 explicit seat + Tier 2 alias name match (with nil seat).
+			ShareCode: "igccode2p", SeatCount: 2,
+			Placements: []ImportPlacementInput{
+				{Placement: 1, Seat: &seat1, PlayerName: "igc_p1", Leaders: []string{"moses"}, Wonders: []string{"pyramids"}},
+				{Placement: 2, Seat: nil, OcrName: "igc_p2_alias", Leaders: []string{"boudica"}, Wonders: []string{"colossus"}},
+			},
+		},
+		{
+			// Tier 2 exact name + Tier 3 rank fallback (no seat, no name).
+			ShareCode: "IGCCODE4F", SeatCount: 4,
+			Placements: []ImportPlacementInput{
+				{Placement: 1, PlayerName: "igc_p1", Leaders: []string{"cleopatra"}},
+				{Placement: 2, Leaders: []string{"aristotle"}},
+				{Placement: 3, Leaders: []string{"confucius"}},
+				{Placement: 4, Leaders: []string{"sun_tzu"}},
+			},
+		},
+		{
+			// Team game (unrated, 2025).
+			ShareCode: "IGCCODE4T", SeatCount: 4,
+			Placements: []ImportPlacementInput{
+				{Placement: 1, Seat: &seat1, PlayerName: "igc_p1", Leaders: []string{"hammurabi"}},
+			},
+		},
+		{
+			// Already logged game.
+			ShareCode: "IGCCODEX", SeatCount: 2,
+			Placements: []ImportPlacementInput{
+				{Placement: 1, Seat: &seat1, PlayerName: "igc_p1", Leaders: []string{"julius_caesar"}},
+			},
+		},
+		{ShareCode: "NO_SUCH_GAME", SeatCount: 2, Placements: nil},
+	}
+
+	// 1. Dry-run writes nothing and skips existing.
+	dryRes, err := a.ImportGameCards(ctx, input, true, false)
+	if err != nil {
+		t.Fatalf("dry-run ImportGameCards: %v", err)
+	}
+	if !dryRes.DryRun || dryRes.MatchedGames != 4 || dryRes.ImportedGames != 3 || dryRes.SkippedExisting != 1 || dryRes.UnmatchedGames != 1 {
+		t.Fatalf("unexpected dryRes: %+v", dryRes)
+	}
+	if dryRes.BySeat != 2 || dryRes.ByName != 2 || dryRes.ByRank != 3 {
+		t.Fatalf("unexpected resolution counts: seat=%d name=%d rank=%d", dryRes.BySeat, dryRes.ByName, dryRes.ByRank)
+	}
+	if gc, err := r.GameCards(ctx, g2ID); err != nil || len(gc.Seats[0].Leaders) != 0 {
+		t.Fatalf("dry-run modified DB: %+v, err=%v", gc, err)
+	}
+
+	// 2. Commit with overwrite=false.
+	res, err := a.ImportGameCards(ctx, input, false, false)
+	if err != nil {
+		t.Fatalf("commit ImportGameCards: %v", err)
+	}
+	if res.ImportedGames != 3 || res.SkippedExisting != 1 {
+		t.Fatalf("commit counts = %+v", res)
+	}
+	if gc, err := r.GameCards(ctx, g2ID); err != nil || len(gc.Seats[1].Leaders) != 1 || gc.Seats[1].Leaders[0] != "boudica" {
+		t.Fatalf("g2 seat 2 alias match failed: %+v, err=%v", gc, err)
+	}
+	if gc, err := r.GameCards(ctx, gExistingID); err != nil || gc.Seats[0].Leaders[0] != "homer" {
+		t.Fatalf("overwrite=false modified existing game: %+v, err=%v", gc, err)
+	}
+
+	// 3. Overwrite=true updates existing game; seat_count mismatch is reported.
+	owRes, err := a.ImportGameCards(ctx, []ImportGameCardsInput{
+		input[3],
+		{ShareCode: "IGCCODE2P", SeatCount: 4, Placements: nil},
+	}, false, true)
+	if err != nil {
+		t.Fatalf("overwrite ImportGameCards: %v", err)
+	}
+	if owRes.ImportedGames != 1 || owRes.MismatchedSeatCount != 1 {
+		t.Fatalf("overwrite/mismatch counts = %+v", owRes)
+	}
+	if gc, err := r.GameCards(ctx, gExistingID); err != nil || gc.Seats[0].Leaders[0] != "julius_caesar" {
+		t.Fatalf("overwrite=true did not update existing game: %+v, err=%v", gc, err)
+	}
+
+	// 4. Verify CardStats filters: series, year, 2v2, 4p_ffa, and available options.
+	teamStats, err := r.CardStats(ctx, CardStatsFilter{Player: "igc_p1", Format: "2v2"})
+	if err != nil {
+		t.Fatalf("CardStats 2v2: %v", err)
+	}
+	if teamStats.LoggedGames != 1 {
+		t.Fatalf("2v2 LoggedGames = %d, want 1", teamStats.LoggedGames)
+	}
+	ffaStats, err := r.CardStats(ctx, CardStatsFilter{Player: "igc_p1", Format: "4p_ffa"})
+	if err != nil {
+		t.Fatalf("CardStats 4p_ffa: %v", err)
+	}
+	if ffaStats.LoggedGames != 1 {
+		t.Fatalf("4p_ffa LoggedGames = %d, want 1", ffaStats.LoggedGames)
+	}
+	yrStats, err := r.CardStats(ctx, CardStatsFilter{Player: "igc_p1", Year: 2025})
+	if err != nil {
+		t.Fatalf("CardStats 2025: %v", err)
+	}
+	if yrStats.LoggedGames != 1 {
+		t.Fatalf("year=2025 LoggedGames = %d, want 1", yrStats.LoggedGames)
+	}
+	serStats, err := r.CardStats(ctx, CardStatsFilter{Player: "igc_p1", Series: "igc_team"})
+	if err != nil {
+		t.Fatalf("CardStats series: %v", err)
+	}
+	if serStats.LoggedGames != 1 || len(serStats.AvailableSeries) != 2 || len(serStats.AvailableYears) != 2 {
+		t.Fatalf("series stats = games:%d availSeries:%+v availYears:%+v", serStats.LoggedGames, serStats.AvailableSeries, serStats.AvailableYears)
+	}
+}

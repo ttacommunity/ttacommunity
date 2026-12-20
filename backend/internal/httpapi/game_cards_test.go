@@ -30,12 +30,22 @@ func (f *fakeRatings) GameCards(_ context.Context, gameID int64) (store.GameCard
 	return store.GameCards{}, store.ErrGameNotFound
 }
 
-func (f *fakeRatings) CardStats(_ context.Context, _ store.CardStatsFilter) (store.CardStatsResult, error) {
+func (f *fakeRatings) CardStats(_ context.Context, filter store.CardStatsFilter) (store.CardStatsResult, error) {
+	if filter.Format == "2v2" && filter.Series == "team_cup" && filter.Year == 2026 {
+		return store.CardStatsResult{
+			LoggedGames:     2,
+			Cards:           []store.CardStat{{ID: "homer", Name: "Homer", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 2, Wins: 1, AvgScore: 0.75}},
+			AvailableSeries: []store.CardStatsSeriesOption{{Slug: "team_cup", Name: "Team Cup", Games: 2}},
+			AvailableYears:  []int{2026},
+		}, nil
+	}
 	return store.CardStatsResult{
 		LoggedGames: 1,
 		Cards: []store.CardStat{
 			{ID: "moses", Name: "Moses", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 1, Wins: 1, AvgScore: 1.0},
 		},
+		AvailableSeries: []store.CardStatsSeriesOption{},
+		AvailableYears:  []int{},
 	}, nil
 }
 
@@ -199,5 +209,65 @@ func TestPostMyGameCardsParse(t *testing.T) {
 	}
 	if rec := playerDoWith(t, f, si, http.MethodDelete, "/v1/me/cards/sprites/5", siteOrigin, "", adminCookie); rec.Code != http.StatusOK {
 		t.Fatalf("admin DELETE sprite = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetCardStatsForwardsFormatSeriesYear(t *testing.T) {
+	f := &fakeRatings{}
+	rec, _ := serve(t, f, "/v1/cards/stats?format=2v2&series=team_cup&year=2026")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/stats filtered = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	wantJSON(t, rec.Body.Bytes(), "logged_games", `2`)
+	wantJSON(t, rec.Body.Bytes(), "cards.0.id", `"homer"`)
+	wantJSON(t, rec.Body.Bytes(), "available_series.0.slug", `"team_cup"`)
+	wantJSON(t, rec.Body.Bytes(), "available_years.0", `2026`)
+
+	badYear, _ := serve(t, f, "/v1/cards/stats?year=1999")
+	if badYear.Code != http.StatusBadRequest {
+		t.Fatalf("GET /v1/cards/stats year=1999 = %d, want 400", badYear.Code)
+	}
+}
+
+func TestPostAdminGameCardsImport(t *testing.T) {
+	admins := &fakeAdmins{}
+	body := `{"dry_run":true,"overwrite":false,"games":[{"share_code":"ABCDE","seat_count":2,"placements":[{"placement":1,"seat":1,"leaders":["moses"],"wonders":["pyramids"]}]}]}`
+
+	// Organiser is refused.
+	recOrg := adminDoAs(t, admins, "222222222222222222", http.MethodPost, "/v1/admin/game-cards/import", adminOrigin, body)
+	if recOrg.Code != http.StatusForbidden {
+		t.Fatalf("organiser import = %d %s, want 403", recOrg.Code, recOrg.Body.String())
+	}
+
+	// Admin dry-run returns 200 and does not write audit.
+	recDry := adminDoAs(t, admins, "111111111111111111", http.MethodPost, "/v1/admin/game-cards/import", adminOrigin, body)
+	if recDry.Code != http.StatusOK {
+		t.Fatalf("admin dry-run import = %d %s, want 200", recDry.Code, recDry.Body.String())
+	}
+	wantJSON(t, recDry.Body.Bytes(), "dry_run", `true`)
+	wantJSON(t, recDry.Body.Bytes(), "imported_games", `1`)
+	if len(admins.notes) != 0 {
+		t.Fatalf("dry-run wrote audit/notes: %v", admins.notes)
+	}
+
+	// Bad payload maps ErrBadGameCards to 400.
+	badBody := `{"games":[{"share_code":"BAD","seat_count":2,"placements":[]}]}`
+	recBad := adminDoAs(t, admins, "111111111111111111", http.MethodPost, "/v1/admin/game-cards/import", adminOrigin, badBody)
+	if recBad.Code != http.StatusBadRequest {
+		t.Fatalf("bad import = %d %s, want 400", recBad.Code, recBad.Body.String())
+	}
+
+	// Admin commit imports and writes audit entry.
+	commitBody := `{"dry_run":false,"overwrite":true,"games":[{"share_code":"ABCDE","seat_count":2,"placements":[{"placement":1,"seat":1,"leaders":["moses"],"wonders":["pyramids"]}]}]}`
+	recCommit := adminDoAs(t, admins, "111111111111111111", http.MethodPost, "/v1/admin/game-cards/import", adminOrigin, commitBody)
+	if recCommit.Code != http.StatusOK {
+		t.Fatalf("admin commit import = %d %s, want 200", recCommit.Code, recCommit.Body.String())
+	}
+	wantJSON(t, recCommit.Body.Bytes(), "dry_run", `false`)
+	if len(admins.notes) != 1 || admins.notes[0] != "import 1 overwrite=true" {
+		t.Fatalf("unexpected notes after commit: %v", admins.notes)
+	}
+	if len(admins.audits) != 1 || !strings.Contains(admins.audits[0], "game_cards.import") {
+		t.Fatalf("unexpected audits after commit: %+v", admins.audits)
 	}
 }

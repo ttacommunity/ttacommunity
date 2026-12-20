@@ -141,3 +141,118 @@
   border-color: var(--edge-accent);
   color: var(--text-accent-bright);
 }
+
+.csp-import {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-inset);
+}
+
+.csp-import-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.csp-import-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  max-width: 68ch;
+}
+
+.csp-import-actions {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.csp-upload {
+  cursor: pointer;
+}
+
+.csp-import-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  color: var(--text-main);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.csp-import-file {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.csp-import-result {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.csp-import-warn {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-accent);
+  overflow-wrap: anywhere;
+}
+
+.csp-import-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.csp-import-table-wrap {
+  overflow-x: auto;
+}
+
+.csp-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.csp-import-table th,
+.csp-import-table td {
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.csp-import-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.csp-seat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.csp-seat-pill {
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  white-space: nowrap;
+}
+
+.csp-seat-pill.method-name {
+  border-color: var(--edge-accent-soft);
+}
+
+.csp-seat-pill.method-rank {
+  border-color: var(--edge-accent);
+  background: var(--accent-wash);
+}

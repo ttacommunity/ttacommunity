@@ -9,15 +9,33 @@ import { formatScore, formatWinRate, sortCardStats, type CardSortKey } from '../
 import { AGES, type CardAge, type CardKind } from '../lib/tta-cards';
 import './CardsStatsPage.css';
 
-function initialPlayerParam(): string {
+type FormatFilter = '' | '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
+
+function initialParam(name: string): string {
   if (typeof window === 'undefined') return '';
-  return new URLSearchParams(window.location.search).get('player')?.trim() ?? '';
+  return new URLSearchParams(window.location.search).get(name)?.trim() ?? '';
+}
+
+function initialFormatParam(): FormatFilter {
+  const v = initialParam('format');
+  if (v === '2p' || v === '3p' || v === '4p' || v === '4p_ffa' || v === '2v2') return v;
+  return '';
+}
+
+function setUrlParam(name: string, value: string) {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (value) url.searchParams.set(name, value);
+  else url.searchParams.delete(name);
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
 
 export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
-  const [playerInput, setPlayerInput] = useState(initialPlayerParam);
-  const [player, setPlayer] = useState(initialPlayerParam);
-  const [players, setPlayers] = useState<'' | '2' | '3' | '4'>('');
+  const [playerInput, setPlayerInput] = useState(() => initialParam('player'));
+  const [player, setPlayer] = useState(() => initialParam('player'));
+  const [format, setFormat] = useState<FormatFilter>(initialFormatParam);
+  const [series, setSeries] = useState(() => initialParam('series'));
+  const [year, setYear] = useState(() => initialParam('year'));
   const [seat, setSeat] = useState<'' | '1' | '2' | '3' | '4'>('');
   const [rated, setRated] = useState<'all' | 'rated' | 'unrated'>('all');
   const [kind, setKind] = useState<'' | CardKind>('');
@@ -34,7 +52,9 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     setError(null);
     cardStats(apiUrl, {
       player: player || undefined,
-      players: players ? (Number(players) as 2 | 3 | 4) : undefined,
+      format: format || undefined,
+      series: series || undefined,
+      year: year ? Number(year) : undefined,
       seat: seat ? (Number(seat) as 1 | 2 | 3 | 4) : undefined,
       rated,
       kind: kind || undefined,
@@ -53,7 +73,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, player, players, seat, rated, kind, age]);
+  }, [apiUrl, player, format, series, year, seat, rated, kind, age]);
 
   const sorted = useMemo<CardStat[]>(() => {
     if (!data) return [];
@@ -74,12 +94,22 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     const trimmed = next.trim();
     setPlayerInput(trimmed);
     setPlayer(trimmed);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (trimmed) url.searchParams.set('player', trimmed);
-      else url.searchParams.delete('player');
-      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-    }
+    setUrlParam('player', trimmed);
+  };
+
+  const applyFormat = (next: FormatFilter) => {
+    setFormat(next);
+    setUrlParam('format', next);
+  };
+
+  const applySeries = (next: string) => {
+    setSeries(next);
+    setUrlParam('series', next);
+  };
+
+  const applyYear = (next: string) => {
+    setYear(next);
+    setUrlParam('year', next);
   };
 
   return (
@@ -138,12 +168,38 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
           </label>
 
           <label className="csp-field">
-            <span>Player Count</span>
-            <select className="input-antique" value={players} onChange={(e) => setPlayers(e.target.value as typeof players)}>
+            <span>Format</span>
+            <select className="input-antique" value={format} onChange={(e) => applyFormat(e.target.value as FormatFilter)}>
               <option value="">All formats</option>
-              <option value="2">2-Player</option>
-              <option value="3">3-Player</option>
-              <option value="4">4-Player</option>
+              <option value="2p">2-Player</option>
+              <option value="3p">3-Player</option>
+              <option value="4p">4-Player (All)</option>
+              <option value="4p_ffa">4-Player FFA</option>
+              <option value="2v2">2v2 / Team</option>
+            </select>
+          </label>
+
+          <label className="csp-field">
+            <span>Competition</span>
+            <select className="input-antique" value={series} onChange={(e) => applySeries(e.target.value)}>
+              <option value="">All competitions</option>
+              {(data?.available_series ?? []).map((s) => (
+                <option key={s.slug} value={s.slug}>
+                  {s.name} ({s.games})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="csp-field">
+            <span>Year</span>
+            <select className="input-antique" value={year} onChange={(e) => applyYear(e.target.value)}>
+              <option value="">All years</option>
+              {(data?.available_years ?? []).map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
             </select>
           </label>
 

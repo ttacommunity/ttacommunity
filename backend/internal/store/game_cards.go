@@ -53,11 +53,21 @@ type SeatCardsInput struct {
 // CardStatsFilter narrows which logged seats contribute to CardStats.
 type CardStatsFilter struct {
 	Player  string
-	Players int    // 0 = all, else 2, 3, or 4
+	Players int    // 0 = all, else 2, 3, or 4 (legacy; Format takes precedence if set)
+	Format  string // "", "2p", "3p", "4p", "4p_ffa", "2v2"
+	Series  string // "", series slug or parent group slug
+	Year    int    // 0 = all
 	Seat    int    // 0 = all, else 1..4
 	Rated   string // "", "all", "rated", "unrated"
 	Kind    string // "", "leader", "wonder"
 	Age     string // "", "A", "I", "II", "III"
+}
+
+// CardStatsSeriesOption is one competition/series with logged games for the stats dropdown.
+type CardStatsSeriesOption struct {
+	Slug  string
+	Name  string
+	Games int
 }
 
 // CardStat is one leader or wonder's aggregated appearances and normalized score.
@@ -71,10 +81,12 @@ type CardStat struct {
 	AvgScore    float64
 }
 
-// CardStatsResult holds the matching card statistics and the number of distinct logged games counted.
+// CardStatsResult holds the matching card statistics, logged game count, and available filter options.
 type CardStatsResult struct {
-	LoggedGames int
-	Cards       []CardStat
+	LoggedGames     int
+	Cards           []CardStat
+	AvailableSeries []CardStatsSeriesOption
+	AvailableYears  []int
 }
 
 // GameCards reads a played game's seats and any logged leaders and wonders.
@@ -207,6 +219,15 @@ func (s *PlayerStore) SaveGameCards(ctx context.Context, accountID, playerID int
 // CardStats aggregates appearances, wins, and tie-averaged normalized score (N - place) / (N - 1)
 // across all logged game seats matching f.
 func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardStatsResult, error) {
+	const teamExpr = `(EXISTS (SELECT 1 FROM pulse_matches pm WHERE pm.mode = '2v2' AND upper(pm.cge_game_code) = upper(g.share_code)) OR lower(coalesce(se.name, '')) LIKE '%team%' OR lower(coalesce(pse.name, '')) LIKE '%team%' OR lower(coalesce(se.name, '')) LIKE '%2v2%' OR lower(coalesce(se.name, '')) LIKE '%2on2%')`
+	const seriesJoins = `
+		LEFT JOIN groups gr ON gr.group_id = g.group_id
+		LEFT JOIN stages st ON st.stage_id = gr.stage_id
+		LEFT JOIN tournaments t ON t.tournament_id = st.tournament_id
+		LEFT JOIN series se ON se.series_id = t.series_id
+		LEFT JOIN series pse ON pse.series_id = se.parent_id`
+	const playerCountExpr = `(SELECT count(*) FROM seats pc WHERE pc.game_id = g.game_id)`
+
 	where := []string{"g.state = 'played'"}
 	args := []any{}
 	arg := func(v any) string {
@@ -216,8 +237,28 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 	if p := strings.TrimSpace(f.Player); p != "" {
 		where = append(where, "lower(p.name) = lower("+arg(p)+")")
 	}
-	if f.Players >= 2 && f.Players <= 4 {
-		where = append(where, "(SELECT count(*) FROM seats pc WHERE pc.game_id = g.game_id) = "+arg(f.Players))
+	switch f.Format {
+	case "2p":
+		where = append(where, playerCountExpr+" = 2")
+	case "3p":
+		where = append(where, playerCountExpr+" = 3")
+	case "4p":
+		where = append(where, playerCountExpr+" = 4")
+	case "4p_ffa":
+		where = append(where, playerCountExpr+" = 4 AND NOT "+teamExpr)
+	case "2v2":
+		where = append(where, teamExpr)
+	default:
+		if f.Players >= 2 && f.Players <= 4 {
+			where = append(where, playerCountExpr+" = "+arg(f.Players))
+		}
+	}
+	if s := strings.TrimSpace(f.Series); s != "" {
+		ph := arg(s)
+		where = append(where, "(se.slug = "+ph+" OR pse.slug = "+ph+")")
+	}
+	if f.Year > 0 {
+		where = append(where, "EXTRACT(YEAR FROM g.date)::int = "+arg(f.Year))
 	}
 	if f.Seat >= 1 && f.Seat <= 4 {
 		where = append(where, "gsc.seat = "+arg(f.Seat))
@@ -233,14 +274,14 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 		WITH filtered AS (
 			SELECT g.game_id,
 			       ms.place,
-			       (SELECT count(*) FROM seats t WHERE t.game_id = g.game_id AND t.place = ms.place) AS tied,
-			       (SELECT count(*) FROM seats pc WHERE pc.game_id = g.game_id) AS player_count,
+			       (SELECT count(*) FROM seats t2 WHERE t2.game_id = g.game_id AND t2.place = ms.place) AS tied,
+			       ` + playerCountExpr + ` AS player_count,
 			       gsc.leaders,
 			       gsc.wonders
 			FROM game_seat_cards gsc
 			JOIN games g ON g.game_id = gsc.game_id
 			JOIN seats ms ON ms.game_id = gsc.game_id AND ms.seat = gsc.seat
-			JOIN players p ON p.player_id = ms.player_id
+			JOIN players p ON p.player_id = ms.player_id` + seriesJoins + `
 			WHERE ` + strings.Join(where, " AND ") + `
 		),
 		scored AS (
@@ -292,6 +333,45 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 		return CardStatsResult{}, fmt.Errorf("iterating card stats: %w", err)
 	}
 
+	optWhere := []string{"g.state = 'played'"}
+	optArgs := []any{}
+	if p := strings.TrimSpace(f.Player); p != "" {
+		optArgs = append(optArgs, p)
+		optWhere = append(optWhere, "lower(p.name) = lower($1)")
+	}
+	optJoin := `
+		FROM game_seat_cards gsc
+		JOIN games g ON g.game_id = gsc.game_id
+		JOIN seats ms ON ms.game_id = gsc.game_id AND ms.seat = gsc.seat
+		JOIN players p ON p.player_id = ms.player_id` + seriesJoins + `
+		WHERE ` + strings.Join(optWhere, " AND ")
+
+	seriesRows, err := r.pool.Query(ctx, `
+		SELECT se.slug, se.name, count(DISTINCT g.game_id)::int AS games `+optJoin+` AND se.slug IS NOT NULL
+		GROUP BY se.slug, se.name
+		ORDER BY games DESC, se.name ASC`, optArgs...)
+	if err != nil {
+		return CardStatsResult{}, fmt.Errorf("loading card stats series options: %w", err)
+	}
+	availSeries, err := pgx.CollectRows(seriesRows, func(row pgx.CollectableRow) (CardStatsSeriesOption, error) {
+		var o CardStatsSeriesOption
+		return o, row.Scan(&o.Slug, &o.Name, &o.Games)
+	})
+	if err != nil {
+		return CardStatsResult{}, fmt.Errorf("scanning card stats series options: %w", err)
+	}
+
+	yearRows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT EXTRACT(YEAR FROM g.date)::int AS y `+optJoin+`
+		ORDER BY y DESC`, optArgs...)
+	if err != nil {
+		return CardStatsResult{}, fmt.Errorf("loading card stats year options: %w", err)
+	}
+	availYears, err := pgx.CollectRows(yearRows, pgx.RowTo[int])
+	if err != nil {
+		return CardStatsResult{}, fmt.Errorf("scanning card stats year options: %w", err)
+	}
+
 	out := make([]CardStat, 0)
 	for _, c := range ttacards.All() {
 		if f.Kind != "" && string(c.Kind) != f.Kind {
@@ -323,5 +403,10 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	return CardStatsResult{LoggedGames: loggedGames, Cards: out}, nil
+	return CardStatsResult{
+		LoggedGames:     loggedGames,
+		Cards:           out,
+		AvailableSeries: availSeries,
+		AvailableYears:  availYears,
+	}, nil
 }
