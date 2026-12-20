@@ -1,5 +1,5 @@
 /** Admin panel showing built-in and learned leader/wonder icon sprite mappings with drag-and-drop reassignment. */
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { components } from '@ttac/shared/api';
 import { AGES, TTA_CARDS, type CardAge, type CardKind, type TtaCard } from '@ttac/shared/tta-cards';
 import * as req from '../lib/admin-requests';
@@ -10,6 +10,47 @@ type Schemas = components['schemas'];
 type BakedSprite = Schemas['BakedCardSpriteItem'];
 type LearnedSprite = Schemas['CardSpriteItem'];
 type SpritesResponse = Schemas['AdminCardSpritesResponse'];
+type ImportGameInput = Schemas['AdminImportGameCards'];
+type ImportResponse = Schemas['AdminGameCardsImportResponse'];
+
+function parseImportJson(raw: string): ImportGameInput[] {
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== 'object' || parsed === null || !Array.isArray((parsed as { games?: unknown }).games)) {
+    throw new Error('Expected a JSON object with a "games" array (ttacommunity_cards.json).');
+  }
+  const games = (parsed as { games: unknown[] }).games;
+  return games.map((item, idx) => {
+    if (typeof item !== 'object' || item === null) {
+      throw new Error(`Game entry #${idx + 1} is not an object.`);
+    }
+    const g = item as Record<string, unknown>;
+    const shareCode = typeof g.share_code === 'string' ? g.share_code.trim() : '';
+    const seatCount = typeof g.seat_count === 'number' ? g.seat_count : NaN;
+    if (!shareCode || !Number.isInteger(seatCount) || seatCount < 2 || seatCount > 4) {
+      throw new Error(`Game entry #${idx + 1} has invalid share_code or seat_count.`);
+    }
+    if (!Array.isArray(g.placements)) {
+      throw new Error(`Game ${shareCode} is missing a "placements" array.`);
+    }
+    const placements = g.placements.map((pItem, pIdx) => {
+      if (typeof pItem !== 'object' || pItem === null) {
+        throw new Error(`Game ${shareCode} placement #${pIdx + 1} is not an object.`);
+      }
+      const p = pItem as Record<string, unknown>;
+      const placement = typeof p.placement === 'number' ? p.placement : NaN;
+      if (!Number.isInteger(placement) || placement < 1 || placement > 4) {
+        throw new Error(`Game ${shareCode} placement #${pIdx + 1} has invalid placement number.`);
+      }
+      const seat = typeof p.seat === 'number' && Number.isInteger(p.seat) ? p.seat : null;
+      const playerName = typeof p.player_name === 'string' ? p.player_name : null;
+      const ocrName = typeof p.ocr_name === 'string' ? p.ocr_name : null;
+      const leaders = Array.isArray(p.leaders) ? p.leaders.filter((x): x is string => typeof x === 'string') : [];
+      const wonders = Array.isArray(p.wonders) ? p.wonders.filter((x): x is string => typeof x === 'string') : [];
+      return { placement, seat, player_name: playerName, ocr_name: ocrName, leaders, wonders };
+    });
+    return { share_code: shareCode, seat_count: seatCount, placements };
+  });
+}
 
 export default function CardSpritesPanel() {
   const [baked, setBaked] = useState<BakedSprite[]>([]);
@@ -24,6 +65,14 @@ export default function CardSpritesPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [importFileName, setImportFileName] = useState<string | null>(null);
+  const [importGames, setImportGames] = useState<ImportGameInput[] | null>(null);
+  const [importOverwrite, setImportOverwrite] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<ImportResponse | null>(null);
+  const [showMappings, setShowMappings] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -147,8 +196,213 @@ export default function CardSpritesPanel() {
     void moveSprite(id, card.id);
   };
 
+  const runImport = async (games: ImportGameInput[], dryRun: boolean, overwrite: boolean) => {
+    setImportBusy(true);
+    setImportError(null);
+    const res = await req.send<ImportResponse>(
+      req.importGameCards({ games, dry_run: dryRun, overwrite }),
+    );
+    setImportBusy(false);
+    if (!res.ok) {
+      setImportError(res.message);
+      return;
+    }
+    setImportResult(res.data);
+  };
+
+  const onImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    setImportResult(null);
+    setShowMappings(false);
+    try {
+      const text = await file.text();
+      const games = parseImportJson(text);
+      setImportFileName(file.name);
+      setImportGames(games);
+      await runImport(games, true, importOverwrite);
+    } catch (err) {
+      setImportFileName(file.name);
+      setImportGames(null);
+      setImportError(err instanceof Error ? err.message : 'Could not parse JSON file.');
+    }
+  };
+
+  const onOverwriteToggle = (next: boolean) => {
+    setImportOverwrite(next);
+    if (importGames !== null) {
+      void runImport(importGames, true, next);
+    }
+  };
+
+  const onCommitImport = () => {
+    if (importGames === null || importBusy) return;
+    void runImport(importGames, false, importOverwrite);
+  };
+
+  const clearImport = () => {
+    setImportFileName(null);
+    setImportGames(null);
+    setImportResult(null);
+    setImportError(null);
+    setShowMappings(false);
+  };
+
   return (
     <div className="csp-wrap">
+      <section className="csp-import" aria-label="Import game cards">
+        <div className="csp-import-head">
+          <div>
+            <h3 className="csp-group-title">Import game cards (JSON)</h3>
+            <p className="muted csp-import-desc">
+              Upload <code>ttacommunity_cards.json</code> from <code>tta-replay-capture/export.py</code>. Selecting a
+              file runs a dry-run preview first, matching games by replay code and seats by exact seat, player name /
+              alias, then finishing rank.
+            </p>
+          </div>
+          <div className="csp-import-actions">
+            <label className="btn-antique btn-compact csp-upload">
+              Choose JSON file
+              <input
+                type="file"
+                accept="application/json,.json"
+                hidden
+                disabled={importBusy}
+                onChange={(e) => void onImportFile(e)}
+              />
+            </label>
+            {importFileName !== null && (
+              <button type="button" className="btn-antique btn-compact" disabled={importBusy} onClick={clearImport}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        <label className="csp-import-check">
+          <input
+            type="checkbox"
+            checked={importOverwrite}
+            disabled={importBusy}
+            onChange={(e) => onOverwriteToggle(e.target.checked)}
+          />
+          <span>Overwrite games that already have cards logged</span>
+        </label>
+
+        {importFileName !== null && (
+          <p className="muted csp-import-file">
+            File: <strong>{importFileName}</strong>
+            {importBusy ? ' — checking against database…' : ''}
+          </p>
+        )}
+        {importError && <LoadNotice message={importError} />}
+
+        {importResult !== null && (
+          <div className="csp-import-result">
+            <div className="csp-summary">
+              <span className="tag">{importResult.total_games} games in file</span>
+              <span className="tag">{importResult.matched_games} matched</span>
+              <span className="tag">
+                {importResult.dry_run
+                  ? `${importResult.imported_games} to import / update`
+                  : `${importResult.imported_games} imported / updated`}
+              </span>
+              <span className="tag">{importResult.skipped_existing} skipped (already logged)</span>
+              <span className="tag">{importResult.seats_imported} seats with cards</span>
+              {importResult.unmatched_games > 0 && (
+                <span className="tag">{importResult.unmatched_games} unmatched</span>
+              )}
+              {importResult.mismatched_seat_count > 0 && (
+                <span className="tag">{importResult.mismatched_seat_count} seat mismatch</span>
+              )}
+            </div>
+            <p className="muted csp-import-file">
+              Seat resolution — explicit seat: <strong>{importResult.by_seat}</strong> · name/alias:{' '}
+              <strong>{importResult.by_name}</strong> · rank fallback: <strong>{importResult.by_rank}</strong>
+            </p>
+
+            {importResult.unmatched_codes.length > 0 && (
+              <p className="csp-import-warn">
+                Unmatched replay codes (not in played games yet):{' '}
+                <code>{importResult.unmatched_codes.join(', ')}</code>
+              </p>
+            )}
+            {importResult.mismatched_codes.length > 0 && (
+              <p className="csp-import-warn">
+                Seat-count mismatches: <code>{importResult.mismatched_codes.join(', ')}</code>
+              </p>
+            )}
+
+            <div className="csp-import-buttons">
+              {importResult.dry_run ? (
+                <button
+                  type="button"
+                  className="btn-antique btn-primary"
+                  disabled={importBusy || importResult.imported_games === 0}
+                  onClick={onCommitImport}
+                >
+                  {importBusy ? 'Importing…' : `Import ${importResult.imported_games} games`}
+                </button>
+              ) : (
+                <span className="csp-notice" role="status">
+                  Imported {importResult.imported_games} games ({importResult.seats_imported} seats).
+                </span>
+              )}
+              {importResult.mappings.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-antique btn-compact"
+                  onClick={() => setShowMappings((v) => !v)}
+                >
+                  {showMappings
+                    ? 'Hide mapping preview'
+                    : `Show mapping preview (${importResult.mappings.length}${
+                        importResult.matched_games > importResult.mappings.length ? ' shown' : ''
+                      })`}
+                </button>
+              )}
+            </div>
+
+            {showMappings && importResult.mappings.length > 0 && (
+              <div className="csp-import-table-wrap">
+                <table className="csp-import-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Game</th>
+                      <th>Action</th>
+                      <th>Seats</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importResult.mappings.map((m) => (
+                      <tr key={m.share_code}>
+                        <td>
+                          <code>{m.share_code}</code>
+                        </td>
+                        <td>
+                          {m.game_name} <span className="muted">({m.date}{m.rated ? '' : ', unrated'})</span>
+                        </td>
+                        <td>{m.action}</td>
+                        <td className="csp-seat-list">
+                          {m.seats.map((s) => (
+                            <span key={s.placement} className={`csp-seat-pill method-${s.method}`}>
+                              #{s.placement} → Seat {s.seat} ({s.player}) [{s.method}]
+                            </span>
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       <p className="muted">
         Built-in reference templates ({baked.length}) are compiled into the API for all 80 cards. Corrections saved from
         the game-card modal add learned templates ({sprites.length}) that merge into matching automatically — drag a

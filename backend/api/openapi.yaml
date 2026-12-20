@@ -2434,6 +2434,24 @@ paths:
           schema:
             type: string
             enum: [A, I, II, III]
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+        - name: series
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2015
+            maximum: 2099
       responses:
         "200":
           description: Aggregated leader and wonder statistics
@@ -5204,6 +5222,39 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/admin/game-cards/import:
+    post:
+      operationId: postAdminGameCardsImport
+      tags: [admin]
+      summary: Bulk import leader and wonder logs matched by replay share code (admins only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminGameCardsImportRequest"
+      responses:
+        "200":
+          description: Dry-run preview or committed import summary
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGameCardsImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: Request body too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/admin/sync:
     get:
       operationId: getAdminSync
@@ -17294,6 +17345,17 @@ components:
           type: integer
         avg_score:
           type: number
+    CardStatsSeriesOption:
+      type: object
+      additionalProperties: false
+      required: [slug, name, games]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        games:
+          type: integer
     CardStats:
       type: object
       additionalProperties: false
@@ -17305,3 +17367,166 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CardStat"
+        available_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsSeriesOption"
+        available_years:
+          type: array
+          items:
+            type: integer
+    AdminImportPlacement:
+      type: object
+      additionalProperties: false
+      required: [placement, leaders, wonders]
+      properties:
+        placement:
+          type: integer
+          minimum: 1
+          maximum: 4
+        seat:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 4
+        player_name:
+          type: string
+          nullable: true
+        ocr_name:
+          type: string
+          nullable: true
+        leaders:
+          type: array
+          items:
+            type: string
+        wonders:
+          type: array
+          items:
+            type: string
+    AdminImportGameCards:
+      type: object
+      additionalProperties: false
+      required: [share_code, seat_count, placements]
+      properties:
+        share_code:
+          type: string
+        seat_count:
+          type: integer
+          minimum: 2
+          maximum: 4
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportPlacement"
+    AdminGameCardsImportRequest:
+      type: object
+      additionalProperties: false
+      required: [games]
+      properties:
+        dry_run:
+          type: boolean
+        overwrite:
+          type: boolean
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportGameCards"
+    AdminImportSeatPreview:
+      type: object
+      additionalProperties: false
+      required: [placement, seat, player, ocr_name, method, leaders_count, wonders_count]
+      properties:
+        placement:
+          type: integer
+        seat:
+          type: integer
+        player:
+          type: string
+        ocr_name:
+          type: string
+        method:
+          type: string
+          enum: [seat, name, rank]
+        leaders_count:
+          type: integer
+        wonders_count:
+          type: integer
+    AdminImportGamePreview:
+      type: object
+      additionalProperties: false
+      required: [share_code, game_id, game_name, date, rated, already_logged, action, seats]
+      properties:
+        share_code:
+          type: string
+        game_id:
+          type: integer
+          format: int64
+        game_name:
+          type: string
+        date:
+          type: string
+          format: date
+        rated:
+          type: boolean
+        already_logged:
+          type: boolean
+        action:
+          type: string
+          enum: [import, update, skip_existing]
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportSeatPreview"
+    AdminGameCardsImportResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - dry_run
+        - total_games
+        - matched_games
+        - imported_games
+        - skipped_existing
+        - unmatched_games
+        - mismatched_seat_count
+        - seats_imported
+        - by_seat
+        - by_name
+        - by_rank
+        - unmatched_codes
+        - mismatched_codes
+        - mappings
+      properties:
+        dry_run:
+          type: boolean
+        total_games:
+          type: integer
+        matched_games:
+          type: integer
+        imported_games:
+          type: integer
+        skipped_existing:
+          type: integer
+        unmatched_games:
+          type: integer
+        mismatched_seat_count:
+          type: integer
+        seats_imported:
+          type: integer
+        by_seat:
+          type: integer
+        by_name:
+          type: integer
+        by_rank:
+          type: integer
+        unmatched_codes:
+          type: array
+          items:
+            type: string
+        mismatched_codes:
+          type: array
+          items:
+            type: string
+        mappings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportGamePreview"
