@@ -10108,6 +10108,23 @@ export interface components {
             appearances: number;
             wins: number;
             avg_score: number;
+            win_rate_delta?: number | null;
+            avg_score_delta?: number | null;
+            glicko_delta?: number | null;
+            glicko_appearances?: number;
+        };
+        CardStatsTierOption: {
+            id: string;
+            label: string;
+            min_rating?: number | null;
+            max_rating?: number | null;
+        };
+        CardStatsBaseline: {
+            logged_seats: number;
+            win_rate: number;
+            avg_score: number;
+            glicko_delta?: number | null;
+            glicko_seats: number;
         };
         CardStatsSeriesOption: {
             slug: string;
@@ -10119,6 +10136,8 @@ export interface components {
             cards: components["schemas"]["CardStat"][];
             available_series?: components["schemas"]["CardStatsSeriesOption"][];
             available_years?: number[];
+            baseline?: components["schemas"]["CardStatsBaseline"];
+            available_tiers?: components["schemas"]["CardStatsTierOption"][];
         };
         AdminImportPlacement: {
             placement: number;
@@ -12401,6 +12420,8 @@ export interface operations {
                 format?: "2p" | "3p" | "4p" | "4p_ffa" | "2v2";
                 series?: string;
                 year?: number;
+                tier?: "top_15" | "top_45" | "top_100" | "top_250" | "top_500" | "top_1000" | "below_1000";
+                matchup?: "favorite" | "even" | "underdog";
             };
             header?: never;
             path?: never;
@@ -18075,6 +18096,8 @@ export const pathsV1CardsStatsGetParametersQueryRatedValues: ReadonlyArray<Flatt
 export const pathsV1CardsStatsGetParametersQueryKindValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["kind"]> = ["leader", "wonder"];
 export const pathsV1CardsStatsGetParametersQueryAgeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["age"]> = ["A", "I", "II", "III"];
 export const pathsV1CardsStatsGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["format"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
+export const pathsV1CardsStatsGetParametersQueryTierValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["tier"]> = ["top_15", "top_45", "top_100", "top_250", "top_500", "top_1000", "below_1000"];
+export const pathsV1CardsStatsGetParametersQueryMatchupValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["matchup"]> = ["favorite", "even", "underdog"];
 export const pathsV1AdminPulseReportsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/admin/pulse/reports"]["get"]["parameters"]["query"]["state"]> = ["open", "upheld", "dismissed"];
 export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/twitch/eventsub"]["post"]["parameters"]["header"]["Twitch-Eventsub-Message-Type"]> = ["notification", "webhook_callback_verification", "revocation"];
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];

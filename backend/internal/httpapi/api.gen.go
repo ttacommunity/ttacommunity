@@ -2221,6 +2221,60 @@ func (e GetCardStatsParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for GetCardStatsParamsTier.
+const (
+	Below1000 GetCardStatsParamsTier = "below_1000"
+	Top100    GetCardStatsParamsTier = "top_100"
+	Top1000   GetCardStatsParamsTier = "top_1000"
+	Top15     GetCardStatsParamsTier = "top_15"
+	Top250    GetCardStatsParamsTier = "top_250"
+	Top45     GetCardStatsParamsTier = "top_45"
+	Top500    GetCardStatsParamsTier = "top_500"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsTier enum.
+func (e GetCardStatsParamsTier) Valid() bool {
+	switch e {
+	case Below1000:
+		return true
+	case Top100:
+		return true
+	case Top1000:
+		return true
+	case Top15:
+		return true
+	case Top250:
+		return true
+	case Top45:
+		return true
+	case Top500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsMatchup.
+const (
+	Even     GetCardStatsParamsMatchup = "even"
+	Favorite GetCardStatsParamsMatchup = "favorite"
+	Underdog GetCardStatsParamsMatchup = "underdog"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsMatchup enum.
+func (e GetCardStatsParamsMatchup) Valid() bool {
+	switch e {
+	case Even:
+		return true
+	case Favorite:
+		return true
+	case Underdog:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetRatingPercentilesParamsBinWidth.
 const (
 	N100 GetRatingPercentilesParamsBinWidth = 100
@@ -4184,13 +4238,17 @@ type CardSpritesListResponse struct {
 
 // CardStat defines model for CardStat.
 type CardStat struct {
-	Age         CardStatAge  `json:"age"`
-	Appearances int          `json:"appearances"`
-	AvgScore    float32      `json:"avg_score"`
-	Id          string       `json:"id"`
-	Kind        CardStatKind `json:"kind"`
-	Name        string       `json:"name"`
-	Wins        int          `json:"wins"`
+	Age               CardStatAge  `json:"age"`
+	Appearances       int          `json:"appearances"`
+	AvgScore          float32      `json:"avg_score"`
+	AvgScoreDelta     *float32     `json:"avg_score_delta,omitempty"`
+	GlickoAppearances *int         `json:"glicko_appearances,omitempty"`
+	GlickoDelta       *float32     `json:"glicko_delta,omitempty"`
+	Id                string       `json:"id"`
+	Kind              CardStatKind `json:"kind"`
+	Name              string       `json:"name"`
+	WinRateDelta      *float32     `json:"win_rate_delta,omitempty"`
+	Wins              int          `json:"wins"`
 }
 
 // CardStatAge defines model for CardStat.Age.
@@ -4202,9 +4260,20 @@ type CardStatKind string
 // CardStats defines model for CardStats.
 type CardStats struct {
 	AvailableSeries *[]CardStatsSeriesOption `json:"available_series,omitempty"`
+	AvailableTiers  *[]CardStatsTierOption   `json:"available_tiers,omitempty"`
 	AvailableYears  *[]int                   `json:"available_years,omitempty"`
+	Baseline        *CardStatsBaseline       `json:"baseline,omitempty"`
 	Cards           []CardStat               `json:"cards"`
 	LoggedGames     int                      `json:"logged_games"`
+}
+
+// CardStatsBaseline defines model for CardStatsBaseline.
+type CardStatsBaseline struct {
+	AvgScore    float32  `json:"avg_score"`
+	GlickoDelta *float32 `json:"glicko_delta,omitempty"`
+	GlickoSeats int      `json:"glicko_seats"`
+	LoggedSeats int      `json:"logged_seats"`
+	WinRate     float32  `json:"win_rate"`
 }
 
 // CardStatsSeriesOption defines model for CardStatsSeriesOption.
@@ -4212,6 +4281,14 @@ type CardStatsSeriesOption struct {
 	Games int    `json:"games"`
 	Name  string `json:"name"`
 	Slug  string `json:"slug"`
+}
+
+// CardStatsTierOption defines model for CardStatsTierOption.
+type CardStatsTierOption struct {
+	Id        string   `json:"id"`
+	Label     string   `json:"label"`
+	MaxRating *float32 `json:"max_rating,omitempty"`
+	MinRating *float32 `json:"min_rating,omitempty"`
 }
 
 // CareerPeak defines model for CareerPeak.
@@ -8701,15 +8778,17 @@ type FinishMicrosoftSignInParams struct {
 
 // GetCardStatsParams defines parameters for GetCardStats.
 type GetCardStatsParams struct {
-	Player  *string                   `form:"player,omitempty" json:"player,omitempty"`
-	Players *int                      `form:"players,omitempty" json:"players,omitempty"`
-	Seat    *int                      `form:"seat,omitempty" json:"seat,omitempty"`
-	Rated   *GetCardStatsParamsRated  `form:"rated,omitempty" json:"rated,omitempty"`
-	Kind    *GetCardStatsParamsKind   `form:"kind,omitempty" json:"kind,omitempty"`
-	Age     *GetCardStatsParamsAge    `form:"age,omitempty" json:"age,omitempty"`
-	Format  *GetCardStatsParamsFormat `form:"format,omitempty" json:"format,omitempty"`
-	Series  *string                   `form:"series,omitempty" json:"series,omitempty"`
-	Year    *int                      `form:"year,omitempty" json:"year,omitempty"`
+	Player  *string                    `form:"player,omitempty" json:"player,omitempty"`
+	Players *int                       `form:"players,omitempty" json:"players,omitempty"`
+	Seat    *int                       `form:"seat,omitempty" json:"seat,omitempty"`
+	Rated   *GetCardStatsParamsRated   `form:"rated,omitempty" json:"rated,omitempty"`
+	Kind    *GetCardStatsParamsKind    `form:"kind,omitempty" json:"kind,omitempty"`
+	Age     *GetCardStatsParamsAge     `form:"age,omitempty" json:"age,omitempty"`
+	Format  *GetCardStatsParamsFormat  `form:"format,omitempty" json:"format,omitempty"`
+	Series  *string                    `form:"series,omitempty" json:"series,omitempty"`
+	Year    *int                       `form:"year,omitempty" json:"year,omitempty"`
+	Tier    *GetCardStatsParamsTier    `form:"tier,omitempty" json:"tier,omitempty"`
+	Matchup *GetCardStatsParamsMatchup `form:"matchup,omitempty" json:"matchup,omitempty"`
 }
 
 // GetCardStatsParamsRated defines parameters for GetCardStats.
@@ -8723,6 +8802,12 @@ type GetCardStatsParamsAge string
 
 // GetCardStatsParamsFormat defines parameters for GetCardStats.
 type GetCardStatsParamsFormat string
+
+// GetCardStatsParamsTier defines parameters for GetCardStats.
+type GetCardStatsParamsTier string
+
+// GetCardStatsParamsMatchup defines parameters for GetCardStats.
+type GetCardStatsParamsMatchup string
 
 // GetChallengesParams defines parameters for GetChallenges.
 type GetChallengesParams struct {
@@ -15285,6 +15370,32 @@ func (siw *ServerInterfaceWrapper) GetCardStats(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tier", r.URL.Query(), &params.Tier, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tier", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "matchup" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "matchup", r.URL.Query(), &params.Matchup, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "matchup"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "matchup", Err: err})
 		}
 		return
 	}

@@ -32,11 +32,22 @@ func (f *fakeRatings) GameCards(_ context.Context, gameID int64) (store.GameCard
 
 func (f *fakeRatings) CardStats(_ context.Context, filter store.CardStatsFilter) (store.CardStatsResult, error) {
 	if filter.Format == "2v2" && filter.Series == "team_cup" && filter.Year == 2026 {
+		wd, sd, gd := 0.125, 0.08, 0.15
+		minR := 1900.0
 		return store.CardStatsResult{
 			LoggedGames:     2,
-			Cards:           []store.CardStat{{ID: "homer", Name: "Homer", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 2, Wins: 1, AvgScore: 0.75}},
+			Baseline:        store.CardStatsBaseline{LoggedSeats: 2, WinRate: 0.5, AvgScore: 0.67, GlickoDelta: &gd, GlickoSeats: 2},
+			Cards:           []store.CardStat{{ID: "homer", Name: "Homer", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 2, Wins: 1, AvgScore: 0.75, WinRateDelta: &wd, AvgScoreDelta: &sd, GlickoDelta: &gd, GlickoAppearances: 2}},
 			AvailableSeries: []store.CardStatsSeriesOption{{Slug: "team_cup", Name: "Team Cup", Games: 2}},
 			AvailableYears:  []int{2026},
+			AvailableTiers:  []store.CardStatsTierOption{{ID: "top_15", Label: "Top 15 (1900+)", MinRating: &minR}},
+		}, nil
+	}
+	if filter.Tier == "top_15" && filter.Matchup == "underdog" {
+		return store.CardStatsResult{
+			LoggedGames: 3,
+			Baseline:    store.CardStatsBaseline{LoggedSeats: 3, WinRate: 0.33, AvgScore: 0.5},
+			Cards:       []store.CardStat{{ID: "moses", Name: "Moses", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 3, Wins: 1, AvgScore: 0.5}},
 		}, nil
 	}
 	return store.CardStatsResult{
@@ -227,6 +238,13 @@ func TestGetCardStatsForwardsFormatSeriesYear(t *testing.T) {
 	if badYear.Code != http.StatusBadRequest {
 		t.Fatalf("GET /v1/cards/stats year=1999 = %d, want 400", badYear.Code)
 	}
+
+	recTier, _ := serve(t, f, "/v1/cards/stats?tier=top_15&matchup=underdog")
+	if recTier.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/stats tier/matchup = %d %s, want 200", recTier.Code, recTier.Body.String())
+	}
+	wantJSON(t, recTier.Body.Bytes(), "logged_games", `3`)
+	wantJSON(t, recTier.Body.Bytes(), "baseline.logged_seats", `3`)
 }
 
 func TestPostAdminGameCardsImport(t *testing.T) {

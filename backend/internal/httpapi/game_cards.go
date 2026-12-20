@@ -101,20 +101,38 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 		}
 		f.Year = *req.Params.Year
 	}
+	if req.Params.Tier != nil {
+		f.Tier = string(*req.Params.Tier)
+	}
+	if req.Params.Matchup != nil {
+		f.Matchup = string(*req.Params.Matchup)
+	}
 	res, err := s.ratings.CardStats(ctx, f)
 	if err != nil {
 		return nil, err
 	}
+	optFloat32 := func(v *float64) *float32 {
+		if v == nil {
+			return nil
+		}
+		f32 := float32(*v)
+		return &f32
+	}
 	cards := make([]CardStat, len(res.Cards))
 	for i, c := range res.Cards {
+		gApps := c.GlickoAppearances
 		cards[i] = CardStat{
-			Id:          c.ID,
-			Name:        c.Name,
-			Age:         CardStatAge(c.Age),
-			Kind:        CardStatKind(c.Kind),
-			Appearances: c.Appearances,
-			Wins:        c.Wins,
-			AvgScore:    float32(c.AvgScore),
+			Id:                c.ID,
+			Name:              c.Name,
+			Age:               CardStatAge(c.Age),
+			Kind:              CardStatKind(c.Kind),
+			Appearances:       c.Appearances,
+			Wins:              c.Wins,
+			AvgScore:          float32(c.AvgScore),
+			WinRateDelta:      optFloat32(c.WinRateDelta),
+			AvgScoreDelta:     optFloat32(c.AvgScoreDelta),
+			GlickoDelta:       optFloat32(c.GlickoDelta),
+			GlickoAppearances: &gApps,
 		}
 	}
 	availSeries := make([]CardStatsSeriesOption, len(res.AvailableSeries))
@@ -125,12 +143,30 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 	if availYears == nil {
 		availYears = []int{}
 	}
+	availTiers := make([]CardStatsTierOption, len(res.AvailableTiers))
+	for i, o := range res.AvailableTiers {
+		availTiers[i] = CardStatsTierOption{
+			Id:        o.ID,
+			Label:     o.Label,
+			MinRating: optFloat32(o.MinRating),
+			MaxRating: optFloat32(o.MaxRating),
+		}
+	}
+	baseline := CardStatsBaseline{
+		LoggedSeats: res.Baseline.LoggedSeats,
+		WinRate:     float32(res.Baseline.WinRate),
+		AvgScore:    float32(res.Baseline.AvgScore),
+		GlickoDelta: optFloat32(res.Baseline.GlickoDelta),
+		GlickoSeats: res.Baseline.GlickoSeats,
+	}
 	return GetCardStats200JSONResponse{
 		Body: CardStats{
 			LoggedGames:     res.LoggedGames,
+			Baseline:        &baseline,
 			Cards:           cards,
 			AvailableSeries: &availSeries,
 			AvailableYears:  &availYears,
+			AvailableTiers:  &availTiers,
 		},
 		Headers: GetCardStats200ResponseHeaders{CacheControl: cacheNone},
 	}, nil

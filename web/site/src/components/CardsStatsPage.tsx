@@ -1,15 +1,35 @@
-/** Leaders & Wonders statistics page: appearances, win rates, and normalized scores across logged games. */
+/** Leaders & Wonders statistics page: appearances, format-adjusted deltas, and Glicko-D expected score deltas. */
 import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import SortHeader from '@ttac/shared/SortHeader';
+import { ColumnNote } from '@ttac/shared/Tip';
 import { cardStats, type CardStat, type CardStats } from '@ttac/shared/ratings';
 import Panel from './Panel';
 import ScrollTable from './ScrollTable';
-import { formatScore, formatWinRate, sortCardStats, type CardSortKey } from '../lib/card-stats';
+import {
+  deltaTone,
+  formatPctDelta,
+  formatScore,
+  formatScoreDelta,
+  formatWinRate,
+  sortCardStats,
+  type CardSortKey,
+} from '../lib/card-stats';
 import { AGES, type CardAge, type CardKind } from '../lib/tta-cards';
 import './CardsStatsPage.css';
 
 type FormatFilter = '' | '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
+type TierFilter = '' | 'top_15' | 'top_45' | 'top_100' | 'top_250' | 'top_500' | 'top_1000' | 'below_1000';
+type MatchupFilter = '' | 'favorite' | 'even' | 'underdog';
+
+const MIN_APPEARANCES = [1, 3, 5, 10, 20];
+
+const WIN_DELTA_NOTE =
+  "Format-adjusted Win % delta (prevents Simpson's Paradox): each appearance is compared against the baseline win rate for that exact player count (2P vs 2P, 3P vs 3P, 4P vs 4P), then averaged.";
+const SCORE_DELTA_NOTE =
+  "Format-adjusted normalized score delta (prevents Simpson's Paradox): each appearance is compared against the baseline normalized score for that exact player count, then averaged.";
+const GLICKO_DELTA_NOTE =
+  'Objective card strength above opponent rating: average of (actual normalized score − expected score) using continuous Glicko-D ratings from before each game.';
 
 function initialParam(name: string): string {
   if (typeof window === 'undefined') return '';
@@ -20,6 +40,33 @@ function initialFormatParam(): FormatFilter {
   const v = initialParam('format');
   if (v === '2p' || v === '3p' || v === '4p' || v === '4p_ffa' || v === '2v2') return v;
   return '';
+}
+
+function initialTierParam(): TierFilter {
+  const v = initialParam('tier');
+  if (
+    v === 'top_15' ||
+    v === 'top_45' ||
+    v === 'top_100' ||
+    v === 'top_250' ||
+    v === 'top_500' ||
+    v === 'top_1000' ||
+    v === 'below_1000'
+  ) {
+    return v;
+  }
+  return '';
+}
+
+function initialMatchupParam(): MatchupFilter {
+  const v = initialParam('matchup');
+  if (v === 'favorite' || v === 'even' || v === 'underdog') return v;
+  return '';
+}
+
+function initialMinAppParam(): number {
+  const raw = Number(initialParam('min'));
+  return MIN_APPEARANCES.includes(raw) ? raw : 1;
 }
 
 function setUrlParam(name: string, value: string) {
@@ -36,6 +83,9 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
   const [format, setFormat] = useState<FormatFilter>(initialFormatParam);
   const [series, setSeries] = useState(() => initialParam('series'));
   const [year, setYear] = useState(() => initialParam('year'));
+  const [tier, setTier] = useState<TierFilter>(initialTierParam);
+  const [matchup, setMatchup] = useState<MatchupFilter>(initialMatchupParam);
+  const [minApp, setMinApp] = useState<number>(initialMinAppParam);
   const [seat, setSeat] = useState<'' | '1' | '2' | '3' | '4'>('');
   const [rated, setRated] = useState<'all' | 'rated' | 'unrated'>('all');
   const [kind, setKind] = useState<'' | CardKind>('');
@@ -55,6 +105,8 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
       format: format || undefined,
       series: series || undefined,
       year: year ? Number(year) : undefined,
+      tier: tier || undefined,
+      matchup: matchup || undefined,
       seat: seat ? (Number(seat) as 1 | 2 | 3 | 4) : undefined,
       rated,
       kind: kind || undefined,
@@ -73,12 +125,13 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, player, format, series, year, seat, rated, kind, age]);
+  }, [apiUrl, player, format, series, year, tier, matchup, seat, rated, kind, age]);
 
   const sorted = useMemo<CardStat[]>(() => {
     if (!data) return [];
-    return sortCardStats(data.cards, sortKey, sortDesc);
-  }, [data, sortKey, sortDesc]);
+    const filtered = minApp > 1 ? data.cards.filter((c) => c.appearances >= minApp) : data.cards;
+    return sortCardStats(filtered, sortKey, sortDesc);
+  }, [data, minApp, sortKey, sortDesc]);
 
   const onSort = (col: string) => {
     const k = col as CardSortKey;
@@ -86,7 +139,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
       setSortDesc((d) => !d);
     } else {
       setSortKey(k);
-      setSortDesc(k === 'appearances' || k === 'wins' || k === 'avg_score');
+      setSortDesc(k !== 'name' && k !== 'age');
     }
   };
 
@@ -112,6 +165,23 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     setUrlParam('year', next);
   };
 
+  const applyTier = (next: TierFilter) => {
+    setTier(next);
+    setUrlParam('tier', next);
+  };
+
+  const applyMatchup = (next: MatchupFilter) => {
+    setMatchup(next);
+    setUrlParam('matchup', next);
+  };
+
+  const applyMinApp = (next: number) => {
+    setMinApp(next);
+    setUrlParam('min', next > 1 ? String(next) : '');
+  };
+
+  const baseline = data?.baseline;
+
   return (
     <div className="csp-wrap">
       <PageHeader
@@ -119,8 +189,8 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
         icon="🃏"
         subtitle={
           player
-            ? `Personal statistics for ${player} (counting only ${player}'s own seats). Score per game is (N − place) / (N − 1), with ties averaged.`
-            : 'Appearances and normalized finishing scores across all shared game logs. Score per game is (N − place) / (N − 1), with ties averaged (2P: 1 / 0; 3P: 1 / 0.5 / 0; 4P: 1 / 0.667 / 0.333 / 0).'
+            ? `Personal statistics for ${player} (counting only ${player}'s own seats). Deltas adjust by player count to avoid Simpson's Paradox, and Glicko Δ compares actual results against continuous Glicko-D expectations.`
+            : "Appearances, format-adjusted deltas, and continuous Glicko-D expected score deltas across all shared game logs. Score per game is (N − place) / (N − 1), with ties averaged."
         }
       />
 
@@ -156,11 +226,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                 Apply
               </button>
               {player && (
-                <button
-                  type="button"
-                  className="btn-antique btn-compact"
-                  onClick={() => applyPlayer('')}
-                >
+                <button type="button" className="btn-antique btn-compact" onClick={() => applyPlayer('')}>
                   Clear
                 </button>
               )}
@@ -176,6 +242,28 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
               <option value="4p">4-Player (All)</option>
               <option value="4p_ffa">4-Player FFA</option>
               <option value="2v2">2v2 / Team</option>
+            </select>
+          </label>
+
+          <label className="csp-field">
+            <span>Skill Tier</span>
+            <select className="input-antique" value={tier} onChange={(e) => applyTier(e.target.value as TierFilter)}>
+              <option value="">All skill tiers</option>
+              {(data?.available_tiers ?? []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="csp-field">
+            <span>Matchup</span>
+            <select className="input-antique" value={matchup} onChange={(e) => applyMatchup(e.target.value as MatchupFilter)}>
+              <option value="">All matchups</option>
+              <option value="favorite">Favorite (55%+ exp.)</option>
+              <option value="even">Even (45–55% exp.)</option>
+              <option value="underdog">Underdog (&lt;45% exp.)</option>
             </select>
           </label>
 
@@ -243,10 +331,47 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
               ))}
             </select>
           </label>
+
+          <label className="csp-field">
+            <span>Min Appearances</span>
+            <select className="input-antique" value={minApp} onChange={(e) => applyMinApp(Number(e.target.value))}>
+              {MIN_APPEARANCES.map((n) => (
+                <option key={n} value={n}>
+                  {n === 1 ? 'All (1+)' : `${n}+ appearances`}
+                </option>
+              ))}
+            </select>
+          </label>
         </form>
       </Panel>
 
-      <Panel id="cards-table" title="Card Statistics">
+      <Panel
+        id="cards-table"
+        title="Card Statistics"
+        aside={
+          <a href="/ratings/faq/#leaders-wonders" className="csp-faq-link">
+            Methodology &amp; FAQ →
+          </a>
+        }
+      >
+        {baseline && baseline.logged_seats > 0 && (
+          <div className="csp-baseline">
+            <span>
+              Baseline ({baseline.logged_seats} {baseline.logged_seats === 1 ? 'seat' : 'seats'}):{' '}
+              <strong>{(baseline.win_rate * 100).toFixed(1)}%</strong> Win ·{' '}
+              <strong>{baseline.avg_score.toFixed(3)}</strong> Avg Score
+            </span>
+            {baseline.glicko_seats > 0 && baseline.glicko_delta !== null && baseline.glicko_delta !== undefined && (
+              <span>
+                Glicko-D Δ:{' '}
+                <strong className={`csp-delta ${deltaTone(baseline.glicko_delta)}`}>
+                  {formatScoreDelta(baseline.glicko_delta)}
+                </strong>{' '}
+                ({baseline.glicko_seats} rated)
+              </span>
+            )}
+          </div>
+        )}
         {error && <p className="csp-error" role="alert">{error}</p>}
         <ScrollTable label="Leader and wonder statistics">
           <table className="leaderboard-table data-table">
@@ -260,48 +385,77 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
                   Age
                 </SortHeader>
                 <SortHeader col="appearances" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
-                  Appearances
+                  App.
                 </SortHeader>
                 <SortHeader col="wins" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
                   Wins
                 </SortHeader>
-                <th>Win %</th>
+                <SortHeader col="win_rate" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
+                  Win %
+                </SortHeader>
+                <SortHeader col="win_rate_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
+                  Win % Δ <ColumnNote note={WIN_DELTA_NOTE} />
+                </SortHeader>
                 <SortHeader col="avg_score" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
                   Avg Score
+                </SortHeader>
+                <SortHeader col="avg_score_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
+                  Score Δ <ColumnNote note={SCORE_DELTA_NOTE} />
+                </SortHeader>
+                <SortHeader col="glicko_delta" sort={{ col: sortKey, desc: sortDesc }} onSort={onSort}>
+                  Glicko Δ <ColumnNote note={GLICKO_DELTA_NOTE} />
                 </SortHeader>
               </tr>
             </thead>
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={7} className="cell-empty">
+                  <td colSpan={10} className="cell-empty">
                     Loading card statistics…
                   </td>
                 </tr>
               )}
               {!loading && sorted.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="cell-empty">
+                  <td colSpan={10} className="cell-empty">
                     No matching cards.
                   </td>
                 </tr>
               )}
               {!loading &&
-                sorted.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <strong>{c.name}</strong>
-                    </td>
-                    <td>{c.kind === 'leader' ? 'Leader' : 'Wonder'}</td>
-                    <td>Age {c.age}</td>
-                    <td>{c.appearances}</td>
-                    <td>{c.wins}</td>
-                    <td>{formatWinRate(c)}</td>
-                    <td>
-                      <strong>{formatScore(c)}</strong>
-                    </td>
-                  </tr>
-                ))}
+                sorted.map((c) => {
+                  const gApps = c.glicko_appearances ?? 0;
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <strong>{c.name}</strong>
+                      </td>
+                      <td>{c.kind === 'leader' ? 'Leader' : 'Wonder'}</td>
+                      <td>Age {c.age}</td>
+                      <td>{c.appearances}</td>
+                      <td>{c.wins}</td>
+                      <td>{formatWinRate(c)}</td>
+                      <td>
+                        <span className={`csp-delta ${deltaTone(c.win_rate_delta)}`}>
+                          {formatPctDelta(c.win_rate_delta)}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{formatScore(c)}</strong>
+                      </td>
+                      <td>
+                        <span className={`csp-delta ${deltaTone(c.avg_score_delta)}`}>
+                          {formatScoreDelta(c.avg_score_delta)}
+                        </span>
+                      </td>
+                      <td title={gApps > 0 ? `Based on ${gApps} rated ${gApps === 1 ? 'appearance' : 'appearances'}` : 'No prior Glicko-D ratings'}>
+                        <strong className={`csp-delta ${deltaTone(c.glicko_delta)}`}>
+                          {formatScoreDelta(c.glicko_delta)}
+                        </strong>
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
         </ScrollTable>

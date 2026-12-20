@@ -45,11 +45,62 @@ export function formatWinRate(stat: Pick<CardStat, 'appearances' | 'wins'>): str
   return `${((stat.wins / stat.appearances) * 100).toFixed(1)}%`;
 }
 
-export type CardSortKey = 'appearances' | 'wins' | 'avg_score' | 'name' | 'age';
+/** formatPctDelta formats a percentage-point delta in [-1, 1] with a leading sign. */
+export function formatPctDelta(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  const pct = v * 100;
+  if (Math.abs(pct) < 0.05) return '0.0%';
+  return `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+}
+
+/** formatScoreDelta formats a normalized score delta in [-1, 1] with a leading sign. */
+export function formatScoreDelta(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  if (Math.abs(v) < 0.0005) return '0.000';
+  return `${v > 0 ? '+' : ''}${v.toFixed(3)}`;
+}
+
+/** deltaTone returns the CSS tone class for a signed delta value. */
+export function deltaTone(v: number | null | undefined): '' | 'up' | 'down' {
+  if (v === null || v === undefined || Number.isNaN(v) || Math.abs(v) < 0.0005) return '';
+  return v > 0 ? 'up' : 'down';
+}
+
+export type CardSortKey =
+  | 'appearances'
+  | 'wins'
+  | 'win_rate'
+  | 'win_rate_delta'
+  | 'avg_score'
+  | 'avg_score_delta'
+  | 'glicko_delta'
+  | 'name'
+  | 'age';
 
 const AGE_RANK: Record<CardAge, number> = { A: 0, I: 1, II: 2, III: 3 };
 
-/** sortCardStats sorts cards by key and direction, pushing 0-appearance cards below logged ones for numeric sorts. */
+function numericValue(c: CardStat, key: CardSortKey): number | null {
+  switch (key) {
+    case 'appearances':
+      return c.appearances > 0 ? c.appearances : null;
+    case 'wins':
+      return c.appearances > 0 ? c.wins : null;
+    case 'win_rate':
+      return c.appearances > 0 ? c.wins / c.appearances : null;
+    case 'win_rate_delta':
+      return c.win_rate_delta ?? null;
+    case 'avg_score':
+      return c.appearances > 0 ? c.avg_score : null;
+    case 'avg_score_delta':
+      return c.avg_score_delta ?? null;
+    case 'glicko_delta':
+      return c.glicko_delta ?? null;
+    default:
+      return null;
+  }
+}
+
+/** sortCardStats sorts cards by key and direction, pushing missing or 0-appearance cards to the bottom. */
 export function sortCardStats(cards: readonly CardStat[], key: CardSortKey, desc: boolean): CardStat[] {
   const copy = [...cards];
   copy.sort((a, b) => {
@@ -59,8 +110,10 @@ export function sortCardStats(cards: readonly CardStat[], key: CardSortKey, desc
     } else if (key === 'age') {
       cmp = AGE_RANK[a.age] - AGE_RANK[b.age] || a.name.localeCompare(b.name);
     } else {
-      if ((a.appearances > 0) !== (b.appearances > 0)) return a.appearances > 0 ? -1 : 1;
-      cmp = a[key] - b[key];
+      const av = numericValue(a, key);
+      const bv = numericValue(b, key);
+      if ((av !== null) !== (bv !== null)) return av !== null ? -1 : 1;
+      if (av !== null && bv !== null) cmp = av - bv;
       if (cmp === 0) cmp = b.appearances - a.appearances || a.name.localeCompare(b.name);
     }
     return desc ? -cmp : cmp;
