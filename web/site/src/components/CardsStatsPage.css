@@ -28,6 +28,47 @@
   flex: 1;
 }
 
+.csp-baseline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-inset);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.csp-baseline strong {
+  color: var(--text-accent-bright);
+  font-family: var(--font-stats);
+}
+
+.csp-faq-link {
+  font-size: 0.85rem;
+  color: var(--text-accent);
+  text-decoration: none;
+}
+
+.csp-faq-link:hover {
+  text-decoration: underline;
+}
+
+.csp-delta {
+  font-family: var(--font-stats);
+  color: var(--text-muted);
+}
+
+.csp-delta.up {
+  color: var(--win);
+}
+
+.csp-delta.down {
+  color: var(--loss);
+}
+
 .csp-error {
   color: var(--text-danger, var(--text-accent));
   margin: 0 0 0.75rem;

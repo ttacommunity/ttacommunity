@@ -1,0 +1,69 @@
+---
+tab: leaders-wonders
+label: '🃏 Leaders & Wonders'
+order: 16
+---
+
+import Panel from '../../components/Panel';
+
+<Panel icon="⚖️" title="Measuring Objective Card Strength" stripe="bronze" holds="text">
+  <p>
+    The <a href="/ratings/cards/">Leaders &amp; Wonders</a> page aims to answer one core question: <strong>how strong is a leader or wonder across real games, overall and by player count?</strong>
+  </p>
+  <p>
+    Raw win percentages alone can mislead because they mix together player skill, game size, and sample size. Our statistics add two layers of adjustment — <strong>format-adjusted deltas</strong> and <strong>continuous Glicko-D expected score deltas</strong> — while keeping every extra filter (Skill Tier, Matchup, Competition, Year, Starting Seat, Rated/Unrated) available as a context enricher.
+  </p>
+</Panel>
+
+<Panel icon="📊" title="Win % vs. Normalized Score" stripe="bronze" holds="text">
+  <p>
+    In a <strong>2-player</strong> game, finishing 1st scores <code>1</code> and 2nd scores <code>0</code>, so Win % and Avg Score are identical (aside from rare ties).
+  </p>
+  <p>
+    In <strong>3-player and 4-player</strong> games, they measure different things. Each game's normalized score is:
+  </p>
+  <p>
+    $$\mathrm{Score} = \frac{N - \mathrm{place}}{N - 1}$$
+  </p>
+  <p>
+    That gives <code>1 / 0.5 / 0</code> in 3P and <code>1 / 0.667 / 0.333 / 0</code> in 4P (ties share the average of the tied places). Finishing 1st, 2nd, 2nd in 3P yields the exact same <strong>33.3% Win %</strong> as finishing 1st, 3rd, 3rd — but twice the Avg Score (<strong>0.667</strong> vs. <strong>0.333</strong>).
+  </p>
+  <ul class="faq-list">
+    <li><strong>Win % Δ</strong> asks: <em>"Does this card win 1st place more often than baseline?"</em></li>
+    <li><strong>Score Δ</strong> asks: <em>"Does this card consistently finish high and avoid last place?"</em></li>
+  </ul>
+</Panel>
+
+<Panel icon="🔄" title="Format-Adjusted Deltas (Preventing Simpson's Paradox)" stripe="bronze" holds="text">
+  <p>
+    When viewing <strong>All formats</strong> (2P, 3P, and 4P combined), comparing every card against a single flat average creates <strong>Simpson's Paradox</strong>: because Win % naturally drops from ~50% in 2P to ~25% in 4P, a 2P-heavy card (like Bach) looks artificially inflated while a 4P-heavy card (like Colosseum) looks artificially weak — even if the 4P card outperforms the baseline in every format individually.
+  </p>
+  <p>
+    To prevent this, both <strong>Win % Δ</strong> and <strong>Score Δ</strong> use a <strong>format-adjusted baseline</strong>: each appearance of a card is compared against the baseline for that <em>exact player count</em> (2P games vs. 2P average, 3P vs. 3P, 4P vs. 4P), and the differences are then averaged. When you filter down to a single format, it simplifies to the exact difference from the baseline shown above the table.
+  </p>
+</Panel>
+
+<Panel icon="🎯" title="Glicko-D Expected Performance (Glicko Δ)" stripe="bronze" holds="text">
+  <p>
+    <strong>Glicko Δ</strong> is our primary measure of objective card strength:
+  </p>
+  <p>
+    $$\mathrm{Glicko\ \Delta} = \mathrm{Actual\ Normalized\ Score} - \mathrm{Expected\ Score}$$
+  </p>
+  <p>
+    For every game where all players have a prior rating in the current published <strong>continuous Glicko-D</strong> run (before that game's month), we compute each seat's expected score against that table's opponents — the exact 2P win probability in 2P, or the average of pairwise expected scores against every opponent in 3P/4P.
+  </p>
+  <ul class="faq-list">
+    <li><strong>Removes player-skill bias globally:</strong> If strong players happen to pick a particular card more often, raw win rates reward the players rather than the card. Because Glicko Δ judges every seat against <em>that player's own</em> expected score, strong favorites get less credit for routine wins and underdogs get more credit for upsets.</li>
+    <li><strong>Skill Tiers:</strong> The escalating tiers (<code>Top 15</code>, <code>Top 45</code>, <code>Top 100</code>, <code>Top 250</code>, <code>Top 500</code>, <code>Top 1000</code>, <code>Below Top 1000</code>) filter games by the table's average pre-game Glicko-D rating, using the exact live rank cutoffs from the current leaderboard.</li>
+    <li><strong>Matchup:</strong> Lets you isolate spots where a seat was the <strong>Favorite</strong> (55%+ expected), <strong>Even</strong> (45–55%), or <strong>Underdog</strong> (&lt;45%).</li>
+  </ul>
+</Panel>
+
+<Panel icon="⚠️" title="Caveats to Keep in Mind" stripe="bronze" holds="text">
+  <ul class="faq-list">
+    <li><strong>Small sample sizes:</strong> A card with 1–3 appearances can swing wildly. Use the <strong>Min Appearances</strong> filter (<code>3+</code>, <code>5+</code>, <code>10+</code>, <code>20+</code>) to keep low-count flukes from dominating sorted views.</li>
+    <li><strong>Drafting context &amp; desperation picks:</strong> Some cards (like Gandhi) are often drafted when a player is already behind on the board. Numbers show how games with that card ended, not necessarily what a card would do when drafted from an even position.</li>
+    <li><strong>Unrated history gaps:</strong> Games played before a participant had a prior Glicko-D rating still count in <code>App.</code>, <code>Win %</code>, <code>Win % Δ</code>, <code>Avg Score</code>, and <code>Score Δ</code>, but are excluded from <code>Glicko Δ</code> (hover any <code>Glicko Δ</code> cell to see how many rated appearances it covers).</li>
+  </ul>
+</Panel>

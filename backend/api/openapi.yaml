@@ -2452,6 +2452,18 @@ paths:
             type: integer
             minimum: 2015
             maximum: 2099
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [top_15, top_45, top_100, top_250, top_500, top_1000, below_1000]
+        - name: matchup
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [favorite, even, underdog]
       responses:
         "200":
           description: Aggregated leader and wonder statistics
@@ -17345,6 +17357,48 @@ components:
           type: integer
         avg_score:
           type: number
+        win_rate_delta:
+          type: number
+          nullable: true
+        avg_score_delta:
+          type: number
+          nullable: true
+        glicko_delta:
+          type: number
+          nullable: true
+        glicko_appearances:
+          type: integer
+    CardStatsTierOption:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        min_rating:
+          type: number
+          nullable: true
+        max_rating:
+          type: number
+          nullable: true
+    CardStatsBaseline:
+      type: object
+      additionalProperties: false
+      required: [logged_seats, win_rate, avg_score, glicko_seats]
+      properties:
+        logged_seats:
+          type: integer
+        win_rate:
+          type: number
+        avg_score:
+          type: number
+        glicko_delta:
+          type: number
+          nullable: true
+        glicko_seats:
+          type: integer
     CardStatsSeriesOption:
       type: object
       additionalProperties: false
@@ -17375,6 +17429,12 @@ components:
           type: array
           items:
             type: integer
+        baseline:
+          $ref: "#/components/schemas/CardStatsBaseline"
+        available_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsTierOption"
     AdminImportPlacement:
       type: object
       additionalProperties: false
