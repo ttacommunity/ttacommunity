@@ -614,6 +614,9 @@ export async function gameCards(base: string, gameId: number, fetchFn: typeof fe
 export type CardStatsQuery = {
   player?: string;
   players?: 2 | 3 | 4;
+  format?: '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
+  series?: string;
+  year?: number;
   seat?: 1 | 2 | 3 | 4;
   rated?: 'all' | 'rated' | 'unrated';
   kind?: 'leader' | 'wonder';
@@ -625,6 +628,9 @@ export async function cardStats(base: string, q: CardStatsQuery = {}, fetchFn: t
   const params = new URLSearchParams();
   if (q.player) params.set('player', q.player);
   if (q.players) params.set('players', String(q.players));
+  if (q.format) params.set('format', q.format);
+  if (q.series) params.set('series', q.series);
+  if (q.year) params.set('year', String(q.year));
   if (q.seat) params.set('seat', String(q.seat));
   if (q.rated && q.rated !== 'all') params.set('rated', q.rated);
   if (q.kind) params.set('kind', q.kind);

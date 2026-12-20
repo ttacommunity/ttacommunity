@@ -73,6 +73,48 @@ func (e AdminChallengeView) Valid() bool {
 	}
 }
 
+// Defines values for AdminImportGamePreviewAction.
+const (
+	Import       AdminImportGamePreviewAction = "import"
+	SkipExisting AdminImportGamePreviewAction = "skip_existing"
+	Update       AdminImportGamePreviewAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the AdminImportGamePreviewAction enum.
+func (e AdminImportGamePreviewAction) Valid() bool {
+	switch e {
+	case Import:
+		return true
+	case SkipExisting:
+		return true
+	case Update:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminImportSeatPreviewMethod.
+const (
+	AdminImportSeatPreviewMethodName AdminImportSeatPreviewMethod = "name"
+	AdminImportSeatPreviewMethodRank AdminImportSeatPreviewMethod = "rank"
+	AdminImportSeatPreviewMethodSeat AdminImportSeatPreviewMethod = "seat"
+)
+
+// Valid indicates whether the value is a known member of the AdminImportSeatPreviewMethod enum.
+func (e AdminImportSeatPreviewMethod) Valid() bool {
+	switch e {
+	case AdminImportSeatPreviewMethodName:
+		return true
+	case AdminImportSeatPreviewMethodRank:
+		return true
+	case AdminImportSeatPreviewMethodSeat:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminNostradamusEntrantBotRule.
 const (
 	AdminNostradamusEntrantBotRuleEmpty       AdminNostradamusEntrantBotRule = ""
@@ -2197,6 +2239,33 @@ func (e GetCardStatsParamsAge) Valid() bool {
 	}
 }
 
+// Defines values for GetCardStatsParamsFormat.
+const (
+	GetCardStatsParamsFormatN2p    GetCardStatsParamsFormat = "2p"
+	GetCardStatsParamsFormatN2v2   GetCardStatsParamsFormat = "2v2"
+	GetCardStatsParamsFormatN3p    GetCardStatsParamsFormat = "3p"
+	GetCardStatsParamsFormatN4p    GetCardStatsParamsFormat = "4p"
+	GetCardStatsParamsFormatN4pFfa GetCardStatsParamsFormat = "4p_ffa"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsFormat enum.
+func (e GetCardStatsParamsFormat) Valid() bool {
+	switch e {
+	case GetCardStatsParamsFormatN2p:
+		return true
+	case GetCardStatsParamsFormatN2v2:
+		return true
+	case GetCardStatsParamsFormatN3p:
+		return true
+	case GetCardStatsParamsFormatN4p:
+		return true
+	case GetCardStatsParamsFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetRatingPercentilesParamsBinWidth.
 const (
 	N100 GetRatingPercentilesParamsBinWidth = 100
@@ -2735,6 +2804,77 @@ type AdminChallengeViewCount struct {
 	// bugged; hidden. Every view but all and hidden leaves hidden entries out.
 	View AdminChallengeView `json:"view"`
 }
+
+// AdminGameCardsImportRequest defines model for AdminGameCardsImportRequest.
+type AdminGameCardsImportRequest struct {
+	DryRun    *bool                  `json:"dry_run,omitempty"`
+	Games     []AdminImportGameCards `json:"games"`
+	Overwrite *bool                  `json:"overwrite,omitempty"`
+}
+
+// AdminGameCardsImportResponse defines model for AdminGameCardsImportResponse.
+type AdminGameCardsImportResponse struct {
+	ByName              int                      `json:"by_name"`
+	ByRank              int                      `json:"by_rank"`
+	BySeat              int                      `json:"by_seat"`
+	DryRun              bool                     `json:"dry_run"`
+	ImportedGames       int                      `json:"imported_games"`
+	Mappings            []AdminImportGamePreview `json:"mappings"`
+	MatchedGames        int                      `json:"matched_games"`
+	MismatchedCodes     []string                 `json:"mismatched_codes"`
+	MismatchedSeatCount int                      `json:"mismatched_seat_count"`
+	SeatsImported       int                      `json:"seats_imported"`
+	SkippedExisting     int                      `json:"skipped_existing"`
+	TotalGames          int                      `json:"total_games"`
+	UnmatchedCodes      []string                 `json:"unmatched_codes"`
+	UnmatchedGames      int                      `json:"unmatched_games"`
+}
+
+// AdminImportGameCards defines model for AdminImportGameCards.
+type AdminImportGameCards struct {
+	Placements []AdminImportPlacement `json:"placements"`
+	SeatCount  int                    `json:"seat_count"`
+	ShareCode  string                 `json:"share_code"`
+}
+
+// AdminImportGamePreview defines model for AdminImportGamePreview.
+type AdminImportGamePreview struct {
+	Action        AdminImportGamePreviewAction `json:"action"`
+	AlreadyLogged bool                         `json:"already_logged"`
+	Date          openapi_types.Date           `json:"date"`
+	GameId        int64                        `json:"game_id"`
+	GameName      string                       `json:"game_name"`
+	Rated         bool                         `json:"rated"`
+	Seats         []AdminImportSeatPreview     `json:"seats"`
+	ShareCode     string                       `json:"share_code"`
+}
+
+// AdminImportGamePreviewAction defines model for AdminImportGamePreview.Action.
+type AdminImportGamePreviewAction string
+
+// AdminImportPlacement defines model for AdminImportPlacement.
+type AdminImportPlacement struct {
+	Leaders    []string `json:"leaders"`
+	OcrName    *string  `json:"ocr_name,omitempty"`
+	Placement  int      `json:"placement"`
+	PlayerName *string  `json:"player_name,omitempty"`
+	Seat       *int     `json:"seat,omitempty"`
+	Wonders    []string `json:"wonders"`
+}
+
+// AdminImportSeatPreview defines model for AdminImportSeatPreview.
+type AdminImportSeatPreview struct {
+	LeadersCount int                          `json:"leaders_count"`
+	Method       AdminImportSeatPreviewMethod `json:"method"`
+	OcrName      string                       `json:"ocr_name"`
+	Placement    int                          `json:"placement"`
+	Player       string                       `json:"player"`
+	Seat         int                          `json:"seat"`
+	WondersCount int                          `json:"wonders_count"`
+}
+
+// AdminImportSeatPreviewMethod defines model for AdminImportSeatPreview.Method.
+type AdminImportSeatPreviewMethod string
 
 // AdminMe defines model for AdminMe.
 type AdminMe struct {
@@ -4114,8 +4254,17 @@ type CardStatKind string
 
 // CardStats defines model for CardStats.
 type CardStats struct {
-	Cards       []CardStat `json:"cards"`
-	LoggedGames int        `json:"logged_games"`
+	AvailableSeries *[]CardStatsSeriesOption `json:"available_series,omitempty"`
+	AvailableYears  *[]int                   `json:"available_years,omitempty"`
+	Cards           []CardStat               `json:"cards"`
+	LoggedGames     int                      `json:"logged_games"`
+}
+
+// CardStatsSeriesOption defines model for CardStatsSeriesOption.
+type CardStatsSeriesOption struct {
+	Games int    `json:"games"`
+	Name  string `json:"name"`
+	Slug  string `json:"slug"`
 }
 
 // CareerPeak defines model for CareerPeak.
@@ -8577,12 +8726,15 @@ type FinishMicrosoftSignInParams struct {
 
 // GetCardStatsParams defines parameters for GetCardStats.
 type GetCardStatsParams struct {
-	Player  *string                  `form:"player,omitempty" json:"player,omitempty"`
-	Players *int                     `form:"players,omitempty" json:"players,omitempty"`
-	Seat    *int                     `form:"seat,omitempty" json:"seat,omitempty"`
-	Rated   *GetCardStatsParamsRated `form:"rated,omitempty" json:"rated,omitempty"`
-	Kind    *GetCardStatsParamsKind  `form:"kind,omitempty" json:"kind,omitempty"`
-	Age     *GetCardStatsParamsAge   `form:"age,omitempty" json:"age,omitempty"`
+	Player  *string                   `form:"player,omitempty" json:"player,omitempty"`
+	Players *int                      `form:"players,omitempty" json:"players,omitempty"`
+	Seat    *int                      `form:"seat,omitempty" json:"seat,omitempty"`
+	Rated   *GetCardStatsParamsRated  `form:"rated,omitempty" json:"rated,omitempty"`
+	Kind    *GetCardStatsParamsKind   `form:"kind,omitempty" json:"kind,omitempty"`
+	Age     *GetCardStatsParamsAge    `form:"age,omitempty" json:"age,omitempty"`
+	Format  *GetCardStatsParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+	Series  *string                   `form:"series,omitempty" json:"series,omitempty"`
+	Year    *int                      `form:"year,omitempty" json:"year,omitempty"`
 }
 
 // GetCardStatsParamsRated defines parameters for GetCardStats.
@@ -8593,6 +8745,9 @@ type GetCardStatsParamsKind string
 
 // GetCardStatsParamsAge defines parameters for GetCardStats.
 type GetCardStatsParamsAge string
+
+// GetCardStatsParamsFormat defines parameters for GetCardStats.
+type GetCardStatsParamsFormat string
 
 // GetChallengesParams defines parameters for GetChallenges.
 type GetChallengesParams struct {
@@ -8971,6 +9126,9 @@ type PatchAdminCommunityEditionJSONRequestBody = CommunityEditionPatch
 
 // PutAdminDiscordCommandJSONRequestBody defines body for PutAdminDiscordCommand for application/json ContentType.
 type PutAdminDiscordCommandJSONRequestBody = DiscordCommandSetting
+
+// PostAdminGameCardsImportJSONRequestBody defines body for PostAdminGameCardsImport for application/json ContentType.
+type PostAdminGameCardsImportJSONRequestBody = AdminGameCardsImportRequest
 
 // PostAdminGameChangeJSONRequestBody defines body for PostAdminGameChange for application/json ContentType.
 type PostAdminGameChangeJSONRequestBody = GameChangeRequest
@@ -9355,6 +9513,9 @@ type ServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(w http.ResponseWriter, r *http.Request)
+	// PostAdminGameCardsImport Bulk import leader and wonder logs matched by replay share code (admins only)
+	// (POST /v1/admin/game-cards/import)
+	PostAdminGameCardsImport(w http.ResponseWriter, r *http.Request)
 	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(w http.ResponseWriter, r *http.Request)
@@ -11977,6 +12138,20 @@ func (siw *ServerInterfaceWrapper) GetAdminExport(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminExport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminGameCardsImport operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminGameCardsImport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminGameCardsImport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15090,6 +15265,45 @@ func (siw *ServerInterfaceWrapper) GetCardStats(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "age"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "age", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "series" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "series", r.URL.Query(), &params.Series, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "series"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "series", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
 		}
 		return
 	}
@@ -19021,6 +19235,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/card-sprites", wrapper.GetAdminCardSprites)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.DeleteAdminCardSprite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.PatchAdminCardSprite)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/game-cards/import", wrapper.PostAdminGameCardsImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/sync", wrapper.GetAdminSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
@@ -23815,6 +24030,95 @@ func (response GetAdminExport403JSONResponse) VisitGetAdminExportResponse(w http
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminGameCardsImportRequestObject struct {
+	Body *PostAdminGameCardsImportJSONRequestBody
+}
+
+type PostAdminGameCardsImportResponseObject interface {
+	VisitPostAdminGameCardsImportResponse(w http.ResponseWriter) error
+}
+
+type PostAdminGameCardsImport200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostAdminGameCardsImport200JSONResponse struct {
+	Body    AdminGameCardsImportResponse
+	Headers PostAdminGameCardsImport200ResponseHeaders
+}
+
+func (response PostAdminGameCardsImport200JSONResponse) VisitPostAdminGameCardsImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminGameCardsImport400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminGameCardsImport400JSONResponse) VisitPostAdminGameCardsImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminGameCardsImport401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminGameCardsImport401JSONResponse) VisitPostAdminGameCardsImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminGameCardsImport403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminGameCardsImport403JSONResponse) VisitPostAdminGameCardsImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminGameCardsImport413JSONResponse Error
+
+func (response PostAdminGameCardsImport413JSONResponse) VisitPostAdminGameCardsImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -38725,6 +39029,9 @@ type StrictServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(ctx context.Context, request GetAdminExportRequestObject) (GetAdminExportResponseObject, error)
+	// PostAdminGameCardsImport Bulk import leader and wonder logs matched by replay share code (admins only)
+	// (POST /v1/admin/game-cards/import)
+	PostAdminGameCardsImport(ctx context.Context, request PostAdminGameCardsImportRequestObject) (PostAdminGameCardsImportResponseObject, error)
 	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(ctx context.Context, request GetAdminGameChangesRequestObject) (GetAdminGameChangesResponseObject, error)
@@ -41162,6 +41469,37 @@ func (sh *strictHandler) GetAdminExport(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminExportResponseObject); ok {
 		if err := validResponse.VisitGetAdminExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminGameCardsImport operation middleware
+func (sh *strictHandler) PostAdminGameCardsImport(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminGameCardsImportRequestObject
+
+	var body PostAdminGameCardsImportJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminGameCardsImport(ctx, request.(PostAdminGameCardsImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminGameCardsImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminGameCardsImportResponseObject); ok {
+		if err := validResponse.VisitPostAdminGameCardsImportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

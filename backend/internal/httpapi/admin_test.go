@@ -493,6 +493,26 @@ func (*fakeAdmins) ExportZip(_ context.Context, w io.Writer) error {
 	return err
 }
 
+func (f *fakeAdmins) ImportGameCards(_ context.Context, games []store.ImportGameCardsInput, dryRun, overwrite bool) (store.GameCardsImportResult, error) {
+	if len(games) == 1 && games[0].ShareCode == "BAD" {
+		return store.GameCardsImportResult{}, store.ErrBadGameCards
+	}
+	if !dryRun {
+		f.notes = append(f.notes, fmt.Sprintf("import %d overwrite=%v", len(games), overwrite))
+	}
+	return store.GameCardsImportResult{
+		DryRun:          dryRun,
+		TotalGames:      len(games),
+		MatchedGames:    len(games),
+		ImportedGames:   len(games),
+		SeatsImported:   len(games) * 2,
+		BySeat:          len(games) * 2,
+		UnmatchedCodes:  []string{},
+		MismatchedCodes: []string{},
+		Mappings:        []store.ImportGamePreview{},
+	}, nil
+}
+
 func (*fakeAdmins) DataSummary(context.Context) (store.DataSummary, error) {
 	latest := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	return store.DataSummary{Games: 144691, NeverPlayed: 36, Unplaced: 0, Players: 5210, LatestGame: &latest, DatabaseBytes: 2_019_000_000, RunsDiskBytes: 1_765_000_000}, nil

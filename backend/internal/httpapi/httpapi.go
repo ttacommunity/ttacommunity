@@ -263,6 +263,8 @@ func limitBodies(next http.Handler) http.Handler {
 			limit = imagestore.MaxSize + 1
 		} else if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/cards/parse") {
 			limit = 7 << 20
+		} else if r.Method == http.MethodPost && r.URL.Path == "/v1/admin/game-cards/import" {
+			limit = 16 << 20
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
