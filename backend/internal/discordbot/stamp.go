@@ -49,9 +49,12 @@ type Clock struct{ Hour, Minute int }
 
 func (c Clock) String() string { return fmt.Sprintf("%02d:%02d", c.Hour, c.Minute) }
 
-var clockPattern = regexp.MustCompile(`^(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm)?$`)
+var clockPattern = regexp.MustCompile(`^(\d{1,2})(?:[:.]?(\d{2}))?\s*(?:([ap])m?)?$`)
 
-// ReadClock reads 19:30, 1930, 19.30, 7:30pm or 7pm. A bare hour needs am or pm, so 7 is not read as 07:00.
+// hourPattern is a bare hour, as typed on the way to a time: 23, 7, 23:.
+var hourPattern = regexp.MustCompile(`^(\d{1,2}):?$`)
+
+// ReadClock reads 19:30, 1930, 19.30, 7:30pm, 7pm or 7p. A bare hour needs am or pm, so 7 is not read as 07:00.
 func ReadClock(typed string) (Clock, error) {
 	m := clockPattern.FindStringSubmatch(strings.ToLower(strings.TrimSpace(typed)))
 	if m == nil || (m[2] == "" && m[3] == "") {
@@ -67,7 +70,7 @@ func ReadClock(typed string) (Clock, error) {
 			return Clock{}, fmt.Errorf("not a time: %q", typed)
 		}
 		h %= 12
-		if m[3] == "pm" {
+		if m[3] == "p" {
 			h += 12
 		}
 	}
@@ -283,8 +286,8 @@ func Relative(at, now time.Time) string {
 	return fmt.Sprintf("%d %s ago", n, unit)
 }
 
-// ClockChoices shows how the time typed was read, or that it can't be read, keeping what was typed; none before
-// anything is typed.
+// ClockChoices shows how the time typed was read; for a bare hour its half-hours, in the morning and evening for
+// 1 to 11; or that it can't be read, keeping what was typed. None before anything is typed.
 func ClockChoices(typed string) []Choice {
 	t := strings.TrimSpace(typed)
 	if t == "" {
@@ -292,6 +295,22 @@ func ClockChoices(typed string) []Choice {
 	}
 	if c, err := ReadClock(t); err == nil {
 		return []Choice{{Name: c.String(), Value: c.String()}}
+	}
+	if m := hourPattern.FindStringSubmatch(t); m != nil {
+		if h, _ := strconv.Atoi(m[1]); h < 24 {
+			hours := []int{h}
+			if h >= 1 && h <= 11 {
+				hours = append(hours, h+12)
+			}
+			var choices []Choice
+			for _, hour := range hours {
+				for _, minute := range []int{0, 30} {
+					c := Clock{hour, minute}.String()
+					choices = append(choices, Choice{Name: c, Value: c})
+				}
+			}
+			return choices
+		}
 	}
 	t = string([]rune(t)[:min(len([]rune(t)), 40)])
 	return []Choice{{Name: "Can't read " + t + ": type 19:30, 1930, 7:30pm or 7pm", Value: t}}
@@ -365,12 +384,12 @@ func offsetAt(z Zone, now time.Time) string {
 	return offsetName(seconds)
 }
 
-// StampCode is the timestamp for at alone in a code block, so a phone's Copy Text copies just the code.
-func StampCode(at time.Time) string { return fmt.Sprintf("```\n<t:%d:F>\n```", at.Unix()) }
+// StampCode is the timestamp for at alone: Discord shows it on the reader's clock, and Copy Text copies the code.
+func StampCode(at time.Time) string { return fmt.Sprintf("<t:%d:F>", at.Unix()) }
 
-// StampPreview shows at on z's clocks, how far it is from now, and the zone it was set in.
+// StampPreview shows the code for at as typed, how far it is from now, and the zone it was set in.
 func StampPreview(at time.Time, z Zone, now time.Time) string {
-	return at.In(z.Loc).Format("Monday 2 January 2006 15:04") + "\n" + Relative(at, now) + " · set as " + EscapeMarkdown(z.Name)
+	return fmt.Sprintf("`<t:%d:F>`\n", at.Unix()) + Relative(at, now) + " · set as " + EscapeMarkdown(z.Name)
 }
 
 // StampShared is at for everyone, each reader seeing it on their own clock, with how far off it is and the zone set.

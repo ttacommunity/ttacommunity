@@ -302,7 +302,7 @@ func TestClockChoicesShowHowATimeWasRead(t *testing.T) {
 	}{
 		{"7:30pm", []discordbot.Choice{{Name: "19:30", Value: "19:30"}}, ""},
 		{"", nil, ""},
-		{"19", []discordbot.Choice{{Value: "19"}}, "can't read"},
+		{"24", []discordbot.Choice{{Value: "24"}}, "can't read"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.typed, func(t *testing.T) {
@@ -383,8 +383,8 @@ func TestStampTextIsWhatDiscordShowsOnEachClock(t *testing.T) {
 	tests := []struct {
 		name, got, want string
 	}{
-		{"the code alone, to copy", discordbot.StampCode(at), "```\n<t:1798360200:F>\n```"},
-		{"how it will look", discordbot.StampPreview(at, z, now), "Sunday 27 December 2026 19:30\nin 7 days · set as America/New\\_York"},
+		{"the bare code, which Copy Text copies as it is", discordbot.StampCode(at), "<t:1798360200:F>"},
+		{"the code shown, how far off and the zone", discordbot.StampPreview(at, z, now), "`<t:1798360200:F>`\nin 7 days · set as America/New\\_York"},
 		{"posted for everyone", discordbot.StampShared(at, z), "<t:1798360200:F> (<t:1798360200:R>)\n-# set as America/New\\_York"},
 	}
 	for _, tt := range tests {
@@ -407,6 +407,36 @@ func TestATimeProblemSaysWhatToDo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if !strings.Contains(tt.got, tt.want) || !strings.Contains(tt.got, "offset") {
 				t.Errorf("%q, want it to say %q and offer an offset", tt.got, tt.want)
+			}
+		})
+	}
+}
+
+func TestClockChoicesOfferAnHoursHalfHours(t *testing.T) {
+	tests := []struct {
+		typed string
+		want  []string
+	}{
+		{"23", []string{"23:00", "23:30"}},
+		{"23:", []string{"23:00", "23:30"}},
+		{"0", []string{"00:00", "00:30"}},
+		{"12", []string{"12:00", "12:30"}},
+		{"7", []string{"07:00", "07:30", "19:00", "19:30"}},
+		{"07", []string{"07:00", "07:30", "19:00", "19:30"}},
+		{"7p", []string{"19:00"}},
+		{"7a", []string{"07:00"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.typed, func(t *testing.T) {
+			var got []string
+			for _, c := range discordbot.ClockChoices(tt.typed) {
+				if c.Name != c.Value {
+					t.Errorf("ClockChoices(%q) has %q showing %q, want each to show what it fills in", tt.typed, c.Value, c.Name)
+				}
+				got = append(got, c.Value)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("ClockChoices(%q) = %q, want %q", tt.typed, got, tt.want)
 			}
 		})
 	}
