@@ -384,7 +384,8 @@ func TestStampTextIsWhatDiscordShowsOnEachClock(t *testing.T) {
 		name, got, want string
 	}{
 		{"the bare code, which Copy Text copies as it is", discordbot.StampCode(at), "<t:1798360200:F>"},
-		{"the code shown, how far off and the zone", discordbot.StampPreview(at, z, now), "`<t:1798360200:F>`\nin 7 days · set as America/New\\_York"},
+		{"the code shown, how far off, the zone, and how to use it", discordbot.StampPreview(at, z, now), "`<t:1798360200:F>`\nin 7 days · set as America/New\\_York\n" +
+			"Copy Text on this message copies just the code. Paste it anywhere, and each reader sees the time on their own clock."},
 		{"posted for everyone", discordbot.StampShared(at, z), "<t:1798360200:F> (<t:1798360200:R>)\n-# set as America/New\\_York"},
 	}
 	for _, tt := range tests {
