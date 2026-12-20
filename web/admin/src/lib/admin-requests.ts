@@ -427,3 +427,5 @@ export const updateCardSprite = (spriteId: number, cardId: string) =>
   to(`/api/card-sprites/${spriteId}`, 'PATCH', { card_id: cardId });
 export const deleteCardSprite = (spriteId: number) =>
   to(`/api/card-sprites/${spriteId}`, 'DELETE');
+export const importGameCards = (body: Schemas['AdminGameCardsImportRequest']) =>
+  to('/api/game-cards/import', 'POST', body);
