@@ -45,7 +45,7 @@ func TestTimeGivesTheCodeAloneToTheAsker(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := timeAsked(t, tt.saved, tt.options)
 			wantMessage(t, r, true, "")
-			if got, want := *r.Data.Content, fmt.Sprintf("```\n<t:%d:F>\n```", tt.want.Unix()); got != want {
+			if got, want := *r.Data.Content, fmt.Sprintf("<t:%d:F>", tt.want.Unix()); got != want {
 				t.Errorf("content = %q, want %q", got, want)
 			}
 			if r.Data.Embeds == nil || len(*r.Data.Embeds) != 1 || !strings.Contains((*r.Data.Embeds)[0].Description, "set as "+tt.wantSetAs) {

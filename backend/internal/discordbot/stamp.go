@@ -365,12 +365,12 @@ func offsetAt(z Zone, now time.Time) string {
 	return offsetName(seconds)
 }
 
-// StampCode is the timestamp for at alone in a code block, so a phone's Copy Text copies just the code.
-func StampCode(at time.Time) string { return fmt.Sprintf("```\n<t:%d:F>\n```", at.Unix()) }
+// StampCode is the timestamp for at alone: Discord shows it on the reader's clock, and Copy Text copies the code.
+func StampCode(at time.Time) string { return fmt.Sprintf("<t:%d:F>", at.Unix()) }
 
-// StampPreview shows at on z's clocks, how far it is from now, and the zone it was set in.
+// StampPreview shows the code for at as typed, how far it is from now, and the zone it was set in.
 func StampPreview(at time.Time, z Zone, now time.Time) string {
-	return at.In(z.Loc).Format("Monday 2 January 2006 15:04") + "\n" + Relative(at, now) + " · set as " + EscapeMarkdown(z.Name)
+	return fmt.Sprintf("`<t:%d:F>`\n", at.Unix()) + Relative(at, now) + " · set as " + EscapeMarkdown(z.Name)
 }
 
 // StampShared is at for everyone, each reader seeing it on their own clock, with how far off it is and the zone set.
