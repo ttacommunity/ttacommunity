@@ -25,11 +25,12 @@ type CGEAPITournament struct {
 	Stages []CGEAPIStage
 }
 
-// CGEAPIStage is a stage with its settings (nil for none read) and its games by group.
+// CGEAPIStage is a stage with its settings (nil for none read), its games by group and its groups' standings.
 type CGEAPIStage struct {
 	cge.StageRef
-	Settings *cge.StageSettings
-	Groups   []cge.GameGroup
+	Settings  *cge.StageSettings
+	Groups    []cge.GameGroup
+	Standings []cge.Group
 }
 
 // Why a load leaves a game of CGE's unwritten.
@@ -281,7 +282,9 @@ type CGEAPIApplied struct {
 	Held                              map[string]int
 	IDsLearned, PlayersAdded          int
 	// SettingsWritten counts our stages whose settings changed.
-	SettingsWritten                            int
+	SettingsWritten int
+	// StandingsWritten counts the standings rows written; StandingsLeftOut those whose player no id we hold names.
+	StandingsWritten, StandingsLeftOut         int
 	GroupsAdded, SeriesAdded, TournamentsAdded int
 }
 
@@ -372,6 +375,9 @@ func applyCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITo
 	if err := l.stageSettings(ctx, tournaments, plan.RunHere); err != nil {
 		return CGEAPIApplied{}, fmt.Errorf("writing the stages' settings: %w", err)
 	}
+	if err := l.standings(ctx, tournaments, plan.RunHere); err != nil {
+		return CGEAPIApplied{}, fmt.Errorf("writing the stages' standings: %w", err)
+	}
 	if l.got.Added+l.got.Updated > 0 && !l.lastGame.IsZero() {
 		if _, err := tx.Exec(ctx, "INSERT INTO data_loads (batch_id, last_game) VALUES ($1, $2)", l.got.BatchID, l.lastGame); err != nil {
 			return CGEAPIApplied{}, fmt.Errorf("recording the data load: %w", err)
@@ -440,6 +446,54 @@ func (l *apiLoad) stageSettings(ctx context.Context, tournaments []CGEAPITournam
 	}
 	l.got.SettingsWritten, err = writeStageSettings(ctx, l.tx, writes)
 	return err
+}
+
+// standings replaces, on our stage for each stage of tournaments read with its standings, but those run here, the
+// rows of CGE's standings: each group's players in CGE's order, by the CGE id we hold for each. A row whose
+// CGE id we hold none for is left out.
+func (l *apiLoad) standings(ctx context.Context, tournaments []CGEAPITournament, runHere []int) error {
+	for _, t := range tournaments {
+		if slices.Contains(runHere, t.ID) {
+			continue
+		}
+		for _, st := range t.Stages {
+			if st.Standings == nil {
+				continue
+			}
+			ours, err := cgeStage(ctx, l.tx, t.ID, st.Number)
+			if err != nil {
+				return err
+			}
+			if ours == 0 {
+				continue
+			}
+			var groups, ids []string
+			var positions, games, timedOut []int
+			var points []float64
+			for _, g := range st.Standings {
+				for _, s := range g.Standings {
+					groups, ids, positions = append(groups, g.Name), append(ids, s.Player.ID), append(positions, s.Position)
+					points, games, timedOut = append(points, s.Points), append(games, s.GamesPlayed), append(timedOut, s.GamesTimedOut)
+				}
+			}
+			if _, err := l.tx.Exec(ctx, "DELETE FROM stage_standings WHERE stage_id = $1", ours); err != nil {
+				return err
+			}
+			tag, err := l.tx.Exec(ctx, `
+				INSERT INTO stage_standings (stage_id, group_name, position, player_id, points, games, timed_out, batch_id)
+				SELECT $1, u.g, u.position, c.player_id, u.points, u.games, u.timed_out, $2
+				FROM unnest($3::text[], $4::int[], $5::text[], $6::float8[], $7::int[], $8::int[])
+				     AS u(g, position, id, points, games, timed_out)
+				JOIN cge_ids c ON c.cge_id = u.id
+				ON CONFLICT DO NOTHING`, ours, l.got.BatchID, groups, positions, ids, points, games, timedOut)
+			if err != nil {
+				return err
+			}
+			l.got.StandingsWritten += int(tag.RowsAffected())
+			l.got.StandingsLeftOut += len(ids) - int(tag.RowsAffected())
+		}
+	}
+	return nil
 }
 
 // extractSettings is CGE's settings of a tournament's stage as the extract load holds them.
