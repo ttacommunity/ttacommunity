@@ -8053,6 +8053,11 @@ export interface components {
             flags?: number;
             allowed_mentions?: components["schemas"]["DiscordAllowedMentions"];
             choices?: components["schemas"]["DiscordChoice"][];
+            embeds?: components["schemas"]["DiscordEmbed"][];
+        };
+        /** @description A box below a message's text */
+        DiscordEmbed: {
+            description: string;
         };
         DiscordAllowedMentions: {
             /** @description Always empty, so a reply mentions no one */

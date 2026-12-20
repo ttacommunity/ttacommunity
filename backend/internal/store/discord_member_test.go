@@ -58,3 +58,48 @@ func TestDiscordMemberSaysWhatADiscordAccountIsToUs(t *testing.T) {
 		})
 	}
 }
+
+func TestDiscordMemberGivesTheZoneSetOnTheSite(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		setup    func(t *testing.T, a *AdminStore, p *PlayerStore, b built)
+		wantZone string
+	}{
+		{"never signed in", nil, ""},
+		{"signed in, no zone set", func(t *testing.T, _ *AdminStore, p *PlayerStore, b built) {
+			signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+		}, ""},
+		{"signed in, zone set before linking", func(t *testing.T, _ *AdminStore, p *PlayerStore, b built) {
+			l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			setZone(t, p, l, "Australia/Sydney")
+		}, "Australia/Sydney"},
+		{"linked, the member's zone", func(t *testing.T, a *AdminStore, p *PlayerStore, b built) {
+			l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
+			approved(t, a, p, l, b.n("bob"))
+			setZone(t, p, l, "Europe/Berlin")
+		}, "Europe/Berlin"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, a, p, b := playersFixture(t)
+			if tt.setup != nil {
+				tt.setup(t, a, p, b)
+			}
+			got, err := p.DiscordMember(context.Background(), b.id("100000000000000001"))
+			if err != nil {
+				t.Fatalf("DiscordMember: %v", err)
+			}
+			if got.Zone != tt.wantZone {
+				t.Errorf("DiscordMember(%s).Zone = %q, want %q", b.id("100000000000000001"), got.Zone, tt.wantZone)
+			}
+		})
+	}
+}
+
+func setZone(t *testing.T, p *PlayerStore, l Account, zone string) {
+	t.Helper()
+	if err := p.SetOwnDetails(context.Background(), l.ID, nil, &zone); err != nil {
+		t.Fatalf("SetOwnDetails: %v", err)
+	}
+}

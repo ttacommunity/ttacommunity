@@ -4068,6 +4068,11 @@ type DiscordCommandSetting struct {
 	Results *int `json:"results,omitempty"`
 }
 
+// DiscordEmbed A box below a message's text
+type DiscordEmbed struct {
+	Description string `json:"description"`
+}
+
 // DiscordGuildMember Who used the command in a server
 type DiscordGuildMember struct {
 	// User Who used the command in a direct message, or within member in a server
@@ -4112,6 +4117,7 @@ type DiscordReplyData struct {
 	AllowedMentions *DiscordAllowedMentions `json:"allowed_mentions,omitempty"`
 	Choices         *[]DiscordChoice        `json:"choices,omitempty"`
 	Content         *string                 `json:"content,omitempty"`
+	Embeds          *[]DiscordEmbed         `json:"embeds,omitempty"`
 
 	// Flags 64 shows the message to the asker alone
 	Flags *int `json:"flags,omitempty"`

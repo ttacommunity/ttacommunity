@@ -13377,6 +13377,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DiscordChoice"
+        embeds:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordEmbed"
+    DiscordEmbed:
+      description: A box below a message's text
+      type: object
+      required: [description]
+      properties:
+        description:
+          type: string
     DiscordAllowedMentions:
       type: object
       required: [parse]

@@ -94,6 +94,8 @@ func (s *server) AnswerDiscordInteraction(ctx context.Context, req AnswerDiscord
 		return AnswerDiscordInteraction400JSONResponse{badRequestBody("no interaction")}, nil
 	case i.Type == discordPing:
 		reply = DiscordReply{Type: discordPong}
+	case i.Type == discordAutocomplete && commandName(*i) == "time":
+		reply = s.suggestTime(ctx, *i)
 	case i.Type == discordAutocomplete:
 		reply = s.suggestPlayers(ctx, *i)
 	case i.Type == discordCommand && !settings.On:
@@ -120,6 +122,8 @@ func (s *server) AnswerDiscordInteraction(ctx context.Context, req AnswerDiscord
 		reply = s.winChanceReply(ctx, *i)
 	case i.Type == discordCommand && commandName(*i) == "upsets":
 		reply = s.upsetsReply(ctx, *i, rows(settings))
+	case i.Type == discordCommand && commandName(*i) == "time":
+		reply = s.timeReply(ctx, *i)
 	default:
 		return AnswerDiscordInteraction400JSONResponse{badRequestBody("unknown interaction")}, nil
 	}
@@ -535,16 +539,22 @@ func option(i DiscordInteraction, name string) any {
 
 // focusedOption is what has been typed so far in the option Discord asks suggestions for, or "".
 func focusedOption(i DiscordInteraction) string {
+	_, typed := focused(i)
+	return typed
+}
+
+// focused is the name of the option Discord asks suggestions for and what has been typed in it, or "" for none.
+func focused(i DiscordInteraction) (string, string) {
 	if i.Data == nil || i.Data.Options == nil {
-		return ""
+		return "", ""
 	}
 	for _, o := range *i.Data.Options {
 		if o.Focused != nil && *o.Focused {
 			v, _ := o.Value.(string)
-			return v
+			return o.Name, v
 		}
 	}
-	return ""
+	return "", ""
 }
 
 func stringOption(i DiscordInteraction, name string) string {
