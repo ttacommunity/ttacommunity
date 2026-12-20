@@ -454,5 +454,44 @@
         "required": false
       }
     ]
+  },
+  {
+    "name": "time",
+    "description": "A time that shows on each reader's own clock",
+    "contexts": [
+      0
+    ],
+    "options": [
+      {
+        "type": 3,
+        "name": "time",
+        "description": "Like 19:30, 1930, 7:30pm or 7pm",
+        "required": true,
+        "autocomplete": true,
+        "max_length": 20
+      },
+      {
+        "type": 3,
+        "name": "date",
+        "description": "A day this week, or a date like 2027-01-09; empty is the next time that clock comes",
+        "required": false,
+        "autocomplete": true,
+        "max_length": 20
+      },
+      {
+        "type": 3,
+        "name": "zone",
+        "description": "Your zone, or an offset like +10 or -5",
+        "required": false,
+        "autocomplete": true,
+        "max_length": 60
+      },
+      {
+        "type": 5,
+        "name": "share",
+        "description": "Post it for everyone in the channel, not just you",
+        "required": false
+      }
+    ]
   }
 ]
