@@ -122,6 +122,9 @@ spec:
               value: engine
             - name: MOVIES_CRONJOB
               value: movies
+            # The job the api starts for a pushed video whose text gives no replay code.
+            - name: MOVIE_FRAMES_CRONJOB
+              value: movie-frames
             - name: ACCESS_AUD
               value: 385c7c2eee5489fc256c2aadfc1299c1a79ce78b9b712523026ffb92bf757f82
             - name: ADMIN_ORIGIN
@@ -264,6 +267,13 @@ spec:
                 secretKeyRef:
                   name: movies
                   key: youtube-api-key
+                  optional: true
+            # Claude tags a pushed video from its text. Without the key, videos are not tagged.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: movies
+                  key: anthropic-api-key
                   optional: true
             # Twitch: the app's id and secret, and the secret EventSub signs pushes with. All three come from the
             # Secret, so without it Twitch is off; with only some of them the api refuses to start.

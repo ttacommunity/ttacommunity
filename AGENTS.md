@@ -20,6 +20,7 @@ backend:
 | `backend/` | Go: `cmd/api` (JSON API), `cmd/load` (the data load job), `cmd/discord-commands` (the bot's slash commands), `internal/`, `migrations/` |
 | `backend/api/openapi.yaml` | The API contract. The TS types are generated from it |
 | `engine/` | Python (uv): the rating engine. Runs as a job, not a server |
+| `frames/` | The tools one job takes a Movies video's frames with (yt-dlp and ffmpeg, pinned by uv) and the script that runs them |
 | `web/` | Astro + React + TypeScript (pnpm): `site` (public), `admin`, `shared` |
 | `infra/access-oidc/` | The Worker that signs admins in with Discord |
 | `deploy/` | Kubernetes manifests for the home cluster |

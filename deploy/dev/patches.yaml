@@ -53,6 +53,8 @@ spec:
               value: engine-dev
             - name: MOVIES_CRONJOB
               value: movies-dev
+            - name: MOVIE_FRAMES_CRONJOB
+              value: movie-frames-dev
             - name: ADMIN_ORIGIN
               value: https://dev.admin.ttacommunity.org
             - name: SITE_ORIGIN
@@ -95,6 +97,10 @@ spec:
                 secretKeyRef:
                   name: movies-dev
             - name: YOUTUBE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: movies-dev
+            - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: movies-dev
@@ -170,8 +176,58 @@ spec:
                   valueFrom:
                     secretKeyRef:
                       name: movies-dev
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
                 - name: API_ORIGIN
                   value: https://api-dev.ttacommunity.org
+---
+# Half an hour after production's, as the Movies job is.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: movie-frames
+  namespace: ttacommunity
+spec:
+  schedule: "47 5 * * *"
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: movies-dev
+        spec:
+          initContainers:
+            - name: list
+              env:
+                - name: RATINGS_ADMIN_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-dev-admin
+                - name: YOUTUBE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
+          containers:
+            - name: read
+              env:
+                - name: RATINGS_ADMIN_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ratings-dev-admin
+                - name: YOUTUBE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: movies-dev
 ---
 # Five minutes after production's.
 apiVersion: batch/v1

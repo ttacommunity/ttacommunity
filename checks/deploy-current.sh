@@ -20,6 +20,7 @@ sources() {
   case $1 in
     api | load) printf '%s\n' backend ':(exclude,glob)backend/**/*_test.go' ;;
     engine) printf '%s\n' engine scripts/engine-image.sh ;;
+    frames) printf '%s\n' frames scripts/frames-image.sh ;;
     *) return 1 ;;
   esac
 }
@@ -28,7 +29,7 @@ sources() {
 tools() {
   case $1 in
     api | load) echo "go ko crane" ;;
-    engine) echo "uv crane" ;;
+    engine | frames) echo "uv crane" ;;
   esac
 }
 

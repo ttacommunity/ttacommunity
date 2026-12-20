@@ -1,4 +1,4 @@
-# Build the api, load and engine images and push them to GHCR as sha-<commit>: on main,
+# Build the api, load, engine and frames images and push them to GHCR as sha-<commit>: on main,
 # and on a pull request labelled "images" (its head commit, to pin in that PR).
 # Pinning a digest in deploy/ is a reviewed commit; CI never commits one.
 
@@ -7,7 +7,7 @@ name: images
 on:
   push:
     branches: [main]
-    paths: [backend/**, engine/**, scripts/engine-image.sh, mise.toml, .github/workflows/images.yml]
+    paths: [backend/**, engine/**, frames/**, scripts/engine-image.sh, scripts/frames-image.sh, mise.toml, .github/workflows/images.yml]
   pull_request:
     types: [labeled, synchronize]
   workflow_dispatch:
@@ -94,3 +94,34 @@ jobs:
           digest=$(scripts/engine-image.sh "$ref")
           crane config "$ref" | jq -e '.architecture == "amd64" and .config.User == "65532:65532"'
           echo "engine image $ref@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The Movies frames job's tools: yt-dlp and ffmpeg, with no code of ours but frames/grab.sh.
+  frames:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: docker.io/library/buildpack-deps:trixie@sha256:880a5e3d451b50a7b1acd06093a980771a40c2fac2bce29a2145e0f4825266f4
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'images')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.COMMIT }}
+      - name: tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          scripts/install-mise.sh /usr/local/bin
+          mise trust && mise install uv crane jq
+      - env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          export PATH="$HOME/.local/share/mise/shims:$PATH"
+          echo "$TOKEN" | crane auth login ghcr.io -u "$ACTOR" --password-stdin
+          ref="$REGISTRY/frames:sha-${COMMIT::8}"
+          digest=$(scripts/frames-image.sh "$ref")
+          crane config "$ref" | jq -e '.architecture == "amd64" and .config.User == "65532:65532"'
+          echo "frames image $ref@$digest" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -4,6 +4,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -73,4 +75,53 @@ func tagMovies(t *testing.T, pool *pgxpool.Pool) (s4, s5, im int64) {
 		}
 	}
 	return s4, s5, im
+}
+
+func TestOnlyAShownVideoWithoutTagsIsUntagged(t *testing.T) {
+	_, a, _, now, ids := pushSetup(t)
+	ctx := context.Background()
+	hide, show := false, true
+	tests := []struct {
+		name     string
+		tta      bool
+		override *bool
+		tagged   bool
+		want     bool
+	}{
+		{name: "shown, no tags", tta: true, want: true},
+		{name: "shown by an admin, no tags", override: &show, want: true},
+		{name: "not about the game", want: false},
+		{name: "hidden by an admin", tta: true, override: &hide, want: false},
+		{name: "shown, tagged with no tag at all", tta: true, tagged: true, want: false},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id := fmt.Sprintf("%s%d", ids.video[:10], i)
+			v := PushedVideo{VideoID: id, ChannelID: ids.channel, Title: tt.name, PublishedAt: now, ThumbnailURL: "x", TTA: tt.tta, Reason: "invented"}
+			if err := a.SaveMovieVideo(ctx, v, now); err != nil {
+				t.Fatalf("SaveMovieVideo: %v", err)
+			}
+			if tt.override != nil {
+				if err := a.SetMovieVideoOverride(ctx, id, tt.override); err != nil {
+					t.Fatalf("SetMovieVideoOverride: %v", err)
+				}
+			}
+			if tt.tagged {
+				if err := a.SetVideoTagging(ctx, id, VideoTagging{By: "tagger"}, now); err != nil {
+					t.Fatalf("SetVideoTagging: %v", err)
+				}
+			}
+			got, err := a.MovieVideoUntagged(ctx, id)
+			if err != nil {
+				t.Fatalf("MovieVideoUntagged: %v", err)
+			}
+			listed, err := a.UntaggedMovieVideos(ctx, 100000)
+			if err != nil {
+				t.Fatalf("UntaggedMovieVideos: %v", err)
+			}
+			if got != tt.want || slices.Contains(listed, id) != tt.want {
+				t.Errorf("untagged = %v, listed = %v, want both %v", got, slices.Contains(listed, id), tt.want)
+			}
+		})
+	}
 }

@@ -308,7 +308,7 @@ area_checks() {
 
   step "shell"
   if need shellcheck "the shell scripts"; then
-    run shellcheck scripts/*.sh checks/*.sh .githooks/*
+    run shellcheck scripts/*.sh checks/*.sh frames/*.sh .githooks/*
   fi
 
   if [ -z "${CI:-}" ]; then

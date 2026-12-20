@@ -1,5 +1,5 @@
-// The Movies wiring: the Data API key and hub secret from config, and a pushed video's verdict from its channel,
-// the tournaments' names and what the Data API says of it.
+// The Movies wiring: the Data API key, hub secret and Claude key from config, a pushed video's verdict from its
+// channel, the tournaments' names and what the Data API says of it, and its tags from Claude.
 package main
 
 import (
@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"time"
 
+	"ttacommunity/backend/internal/enginejob"
 	"ttacommunity/backend/internal/httpapi"
 	"ttacommunity/backend/internal/movies"
+	"ttacommunity/backend/internal/movietag"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -21,6 +23,40 @@ func openYouTube(getenv func(string) string) *movies.YouTube {
 		return nil
 	}
 	return movies.NewYouTube(nil, movies.DataAPI, key)
+}
+
+// tagTimeout is how long tagging one pushed video may take: the Data API's answer, Claude's and the save.
+const tagTimeout = 3 * time.Minute
+
+// openTagger returns what tags a pushed video from its text, or nil without ANTHROPIC_API_KEY, the admin login
+// or the Data API, which the description is read from.
+func openTagger(getenv func(string) string, admin *store.AdminStore, youtube *movies.YouTube) *movietag.Tagger {
+	key := getenv("ANTHROPIC_API_KEY")
+	if key == "" || admin == nil || youtube == nil {
+		return nil
+	}
+	return &movietag.Tagger{Store: admin, YouTube: youtube, Claude: movies.NewClaude(nil, movies.ClaudeAPI, key)}
+}
+
+// framesContainer is the frames job's container that takes the video to read: the one that lists what to take.
+const framesContainer = "list"
+
+// openFrames returns what starts the frames job for one video, beside any going, or nil without
+// MOVIE_FRAMES_CRONJOB; inCluster makes the starter for a CronJob.
+func openFrames(getenv func(string) string, inCluster func(string) (*enginejob.Starter, error)) (func(ctx context.Context, videoID string) error, error) {
+	cj := getenv("MOVIE_FRAMES_CRONJOB")
+	if cj == "" {
+		return nil, nil
+	}
+	starter, err := inCluster(cj)
+	if err != nil {
+		return nil, err
+	}
+	starter.Overlap, starter.Container = true, framesContainer
+	return func(ctx context.Context, videoID string) error {
+		_, err := starter.StartWith(ctx, "-video", videoID)
+		return err
+	}, nil
 }
 
 // startMovieJob starts a Movies Job through starter, for channelID alone when it is set (store.ErrNoChannel when
@@ -41,7 +77,7 @@ func startMovieJob(ctx context.Context, channels interface {
 
 // openMovieHub returns the hub's callback's dependencies, or nil (the callback a 404) without MOVIES_HUB_SECRET.
 // A secret shorter than movies.MinHubSecret, or one without a Data API client, refuses to start.
-func openMovieHub(getenv func(string) string, players *store.PlayerStore, ratings *store.RatingsReader, youtube *movies.YouTube, log *slog.Logger) (httpapi.MovieHub, error) {
+func openMovieHub(getenv func(string) string, players *store.PlayerStore, ratings *store.RatingsReader, youtube *movies.YouTube, tagger *movietag.Tagger, frames func(context.Context, string) error, log *slog.Logger) (httpapi.MovieHub, error) {
 	secret := getenv("MOVIES_HUB_SECRET")
 	if secret == "" {
 		return nil, nil
@@ -52,11 +88,16 @@ func openMovieHub(getenv func(string) string, players *store.PlayerStore, rating
 	if youtube == nil {
 		return nil, errors.New("MOVIES_HUB_SECRET is set without YOUTUBE_API_KEY, which pushed videos are classified with")
 	}
-	return &movieHubDeps{PlayerStore: players, classifying: ratings, videos: youtube, log: log, secret: []byte(secret)}, nil
+	d := &movieHubDeps{PlayerStore: players, classifying: ratings, videos: youtube, now: time.Now, log: log, secret: []byte(secret)}
+	if tagger != nil {
+		d.tag, d.frames = tagger.Pushed, frames
+	}
+	return d, nil
 }
 
 // movieHubDeps stores what the hub pushes through the player login, deciding verdicts from the read login and
-// the Data API.
+// the Data API; tag, nil when tagging is off, tags a stored video from its text, and frames, nil when the frames
+// job is not set up, starts the job that reads a video's players from its frames.
 type movieHubDeps struct {
 	*store.PlayerStore
 	classifying interface {
@@ -65,8 +106,33 @@ type movieHubDeps struct {
 	videos interface {
 		Videos(ctx context.Context, ids []string) (map[string]movies.VideoDetails, error)
 	}
+	tag    func(ctx context.Context, videoID string, now time.Time) (tagged, needsFrames bool, err error)
+	frames func(ctx context.Context, videoID string) error
+	now    func() time.Time
 	log    *slog.Logger
 	secret []byte
+}
+
+// TagPushed tags videoID from its text in the background, so the hub is answered at once, and starts the frames
+// job for a video whose text gave no replay code. What fails here is left to the daily jobs.
+func (d *movieHubDeps) TagPushed(videoID string) {
+	if d.tag == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), tagTimeout)
+		defer cancel()
+		_, needsFrames, err := d.tag(ctx, videoID, d.now().UTC().Truncate(time.Second))
+		if err != nil {
+			d.log.Warn("a pushed video was not tagged", "err", err)
+			return
+		}
+		if needsFrames && d.frames != nil {
+			if err := d.frames(ctx, videoID); err != nil {
+				d.log.Warn("the frames job was not started for a pushed video", "err", err)
+			}
+		}
+	}()
 }
 
 // Secret is the hub secret pushes are signed with.

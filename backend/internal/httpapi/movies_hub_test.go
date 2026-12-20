@@ -33,10 +33,13 @@ type fakeHub struct {
 	stored    []string
 	removed   []string
 	noted     []string
+	tagged    []string
 	storeErr  error
 }
 
 func (f *fakeHub) Secret() []byte { return hubSecret }
+
+func (f *fakeHub) TagPushed(videoID string) { f.tagged = append(f.tagged, videoID) }
 
 func (f *fakeHub) ConfirmMovieHub(_ context.Context, channelID, mode string, leaseSeconds int, _ time.Time) (bool, error) {
 	f.confirmed = append(f.confirmed, fmt.Sprintf("%s|%s|%d", channelID, mode, leaseSeconds))
@@ -154,6 +157,28 @@ func TestTheHubCallbackStoresAPushedUpload(t *testing.T) {
 	}
 	if want := []string{"vid00000001|Through the Ages final"}; !slices.Equal(hub.stored, want) {
 		t.Errorf("stored = %q, want %q", hub.stored, want)
+	}
+}
+
+func TestTheHubCallbackHasOnlyAStoredUploadTagged(t *testing.T) {
+	tests := []struct {
+		name, channel string
+		storeErr      error
+		want          []string
+	}{
+		{name: "a linked channel's upload", channel: hubLinked, want: []string{"vid00000001"}},
+		{name: "an unlinked channel's upload", channel: hubUnlinked},
+		{name: "an upload that was not stored", channel: hubLinked, storeErr: errors.New("the store is down")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hub := &fakeHub{storeErr: tt.storeErr}
+			body := hubUpload(tt.channel, "vid00000001", "Through the Ages final")
+			hubPost(hub, body, hubSign(hubSecret, body))
+			if !slices.Equal(hub.tagged, tt.want) {
+				t.Errorf("asked to tag %q, want %q", hub.tagged, tt.want)
+			}
+		})
 	}
 }
 
