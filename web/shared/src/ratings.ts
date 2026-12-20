@@ -617,6 +617,8 @@ export type CardStatsQuery = {
   format?: '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
   series?: string;
   year?: number;
+  tier?: 'top_15' | 'top_45' | 'top_100' | 'top_250' | 'top_500' | 'top_1000' | 'below_1000';
+  matchup?: 'favorite' | 'even' | 'underdog';
   seat?: 1 | 2 | 3 | 4;
   rated?: 'all' | 'rated' | 'unrated';
   kind?: 'leader' | 'wonder';
@@ -631,6 +633,8 @@ export async function cardStats(base: string, q: CardStatsQuery = {}, fetchFn: t
   if (q.format) params.set('format', q.format);
   if (q.series) params.set('series', q.series);
   if (q.year) params.set('year', String(q.year));
+  if (q.tier) params.set('tier', q.tier);
+  if (q.matchup) params.set('matchup', q.matchup);
   if (q.seat) params.set('seat', String(q.seat));
   if (q.rated && q.rated !== 'all') params.set('rated', q.rated);
   if (q.kind) params.set('kind', q.kind);

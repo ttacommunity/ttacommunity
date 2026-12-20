@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { CardStat } from '@ttac/shared/ratings';
-import { draftFromSeats, formatScore, formatWinRate, payloadFromDrafts, sortCardStats, toggleWonder } from './card-stats';
+import {
+  deltaTone,
+  draftFromSeats,
+  formatPctDelta,
+  formatScore,
+  formatScoreDelta,
+  formatWinRate,
+  payloadFromDrafts,
+  sortCardStats,
+  toggleWonder,
+} from './card-stats';
 import { TTA_CARDS } from './tta-cards';
 
 describe('TTA_CARDS', () => {
@@ -34,10 +44,26 @@ describe('card stats formatting and sorting', () => {
   it('keeps unlogged cards below logged ones on numeric sorts', () => {
     const rows: CardStat[] = [
       { id: 'homer', name: 'Homer', age: 'A', kind: 'leader', appearances: 0, wins: 0, avg_score: 0 },
-      { id: 'moses', name: 'Moses', age: 'A', kind: 'leader', appearances: 2, wins: 1, avg_score: 0.75 },
-      { id: 'aristotle', name: 'Aristotle', age: 'A', kind: 'leader', appearances: 1, wins: 1, avg_score: 1.0 },
+      { id: 'moses', name: 'Moses', age: 'A', kind: 'leader', appearances: 2, wins: 1, avg_score: 0.75, glicko_delta: -0.05 },
+      { id: 'aristotle', name: 'Aristotle', age: 'A', kind: 'leader', appearances: 1, wins: 1, avg_score: 1.0, glicko_delta: 0.25 },
     ];
     expect(sortCardStats(rows, 'avg_score', true).map((r) => r.id)).toEqual(['aristotle', 'moses', 'homer']);
     expect(sortCardStats(rows, 'avg_score', false).map((r) => r.id)).toEqual(['moses', 'aristotle', 'homer']);
+    expect(sortCardStats(rows, 'glicko_delta', true).map((r) => r.id)).toEqual(['aristotle', 'moses', 'homer']);
+  });
+
+  it('formats signed deltas and tone classes', () => {
+    expect(formatPctDelta(null)).toBe('—');
+    expect(formatPctDelta(0.1234)).toBe('+12.3%');
+    expect(formatPctDelta(-0.042)).toBe('-4.2%');
+    expect(formatPctDelta(0.0001)).toBe('0.0%');
+    expect(formatScoreDelta(null)).toBe('—');
+    expect(formatScoreDelta(0.085)).toBe('+0.085');
+    expect(formatScoreDelta(-0.042)).toBe('-0.042');
+    expect(formatScoreDelta(0.0001)).toBe('0.000');
+    expect(deltaTone(0.05)).toBe('up');
+    expect(deltaTone(-0.05)).toBe('down');
+    expect(deltaTone(0)).toBe('');
+    expect(deltaTone(null)).toBe('');
   });
 });
