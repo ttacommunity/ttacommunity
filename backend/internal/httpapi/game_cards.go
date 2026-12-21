@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -107,6 +108,9 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 	if req.Params.Matchup != nil {
 		f.Matchup = string(*req.Params.Matchup)
 	}
+	if req.Params.Time != nil {
+		f.Time = string(*req.Params.Time)
+	}
 	res, err := s.ratings.CardStats(ctx, f)
 	if err != nil {
 		return nil, err
@@ -169,6 +173,206 @@ func (s *server) GetCardStats(ctx context.Context, req GetCardStatsRequestObject
 			AvailableTiers:  &availTiers,
 		},
 		Headers: GetCardStats200ResponseHeaders{CacheControl: cacheNone},
+	}, nil
+}
+
+func (s *server) GetCardDetail(ctx context.Context, req GetCardDetailRequestObject) (GetCardDetailResponseObject, error) {
+	if _, ok := ttacards.Lookup(req.CardId); !ok {
+		return GetCardDetail404JSONResponse{notFound404("unknown card")}, nil
+	}
+	var withIDs []string
+	if req.Params.With != nil && strings.TrimSpace(*req.Params.With) != "" {
+		seen := map[string]bool{req.CardId: true}
+		for _, part := range strings.Split(*req.Params.With, ",") {
+			id := strings.TrimSpace(part)
+			if id == "" || seen[id] {
+				continue
+			}
+			if _, ok := ttacards.Lookup(id); !ok {
+				return GetCardDetail400JSONResponse{badRequestBody("unknown card in with: " + id)}, nil
+			}
+			seen[id] = true
+			withIDs = append(withIDs, id)
+			if len(withIDs) > 12 {
+				return GetCardDetail400JSONResponse{badRequestBody("too many cards in with (max 12)")}, nil
+			}
+		}
+	}
+	var f store.CardStatsFilter
+	if req.Params.Player != nil {
+		if len(*req.Params.Player) > 200 {
+			return GetCardDetail400JSONResponse{badRequestBody("bad parameter: player")}, nil
+		}
+		f.Player = *req.Params.Player
+	}
+	if req.Params.Seat != nil {
+		f.Seat = *req.Params.Seat
+	}
+	if req.Params.Rated != nil {
+		f.Rated = string(*req.Params.Rated)
+	}
+	if req.Params.Format != nil {
+		f.Format = string(*req.Params.Format)
+	}
+	if req.Params.Series != nil {
+		if len(*req.Params.Series) > 100 {
+			return GetCardDetail400JSONResponse{badRequestBody("bad parameter: series")}, nil
+		}
+		f.Series = *req.Params.Series
+	}
+	if req.Params.Year != nil {
+		if *req.Params.Year < 2015 || *req.Params.Year > 2099 {
+			return GetCardDetail400JSONResponse{badRequestBody("bad parameter: year")}, nil
+		}
+		f.Year = *req.Params.Year
+	}
+	if req.Params.Tier != nil {
+		f.Tier = string(*req.Params.Tier)
+	}
+	if req.Params.Matchup != nil {
+		f.Matchup = string(*req.Params.Matchup)
+	}
+	if req.Params.Time != nil {
+		f.Time = string(*req.Params.Time)
+	}
+	page := 1
+	if req.Params.Page != nil {
+		if *req.Params.Page < 1 {
+			return GetCardDetail400JSONResponse{badRequestBody("bad parameter: page")}, nil
+		}
+		page = *req.Params.Page
+	}
+	res, err := s.ratings.CardDetail(ctx, req.CardId, withIDs, f, page)
+	if errors.Is(err, store.ErrBadGameCards) {
+		return GetCardDetail400JSONResponse{badRequestBody(err.Error())}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var names []string
+	for _, item := range res.Games.Items {
+		names = append(names, item.Holder.Player)
+		for _, seat := range item.Seats {
+			names = append(names, seat.Player)
+		}
+	}
+	hidden, err := s.ratings.HiddenNames(ctx, names)
+	if err != nil {
+		return nil, err
+	}
+	mask := func(n string) string {
+		if hidden[n] {
+			return store.DeletedPlayer
+		}
+		return n
+	}
+	optFloat32 := func(v *float64) *float32 {
+		if v == nil {
+			return nil
+		}
+		f32 := float32(*v)
+		return &f32
+	}
+
+	withRefs := make([]CardRef, len(res.WithCards))
+	for i, c := range res.WithCards {
+		withRefs[i] = CardRef{Id: c.ID, Name: c.Name, Age: CardRefAge(c.Age), Kind: CardRefKind(c.Kind)}
+	}
+	byFmt := make([]CardFormatStat, len(res.ByFormat))
+	for i, bf := range res.ByFormat {
+		gApps := bf.GlickoAppearances
+		byFmt[i] = CardFormatStat{
+			Format:            CardFormatStatFormat(bf.Format),
+			Appearances:       bf.Appearances,
+			Wins:              bf.Wins,
+			AvgScore:          float32(bf.AvgScore),
+			WinRateDelta:      optFloat32(bf.WinRateDelta),
+			AvgScoreDelta:     optFloat32(bf.AvgScoreDelta),
+			GlickoDelta:       optFloat32(bf.GlickoDelta),
+			GlickoAppearances: &gApps,
+		}
+	}
+	items := make([]CardGameRow, len(res.Games.Items))
+	for i, g := range res.Games.Items {
+		seats := make([]CardGameSeat, len(g.Seats))
+		for j, st := range g.Seats {
+			seats[j] = CardGameSeat{Seat: st.Seat, Player: mask(st.Player), Place: st.Place, Culture: float32(st.Culture)}
+		}
+		items[i] = CardGameRow{
+			GameId:      g.GameID,
+			Date:        openapi_types.Date{Time: g.Date},
+			Tournament:  g.Tournament,
+			PlayerCount: g.PlayerCount,
+			Rated:       g.Rated,
+			Superblitz:  g.SuperBlitz,
+			ReplayCode:  g.ReplayCode,
+			Holder: CardGameHolder{
+				Seat:        g.Holder.Seat,
+				Player:      mask(g.Holder.Player),
+				Place:       g.Holder.Place,
+				Culture:     float32(g.Holder.Culture),
+				NormScore:   float32(g.Holder.NormScore),
+				GlickoDelta: optFloat32(g.Holder.GlickoDelta),
+			},
+			Seats: seats,
+		}
+	}
+	availSeries := make([]CardStatsSeriesOption, len(res.AvailableSeries))
+	for i, o := range res.AvailableSeries {
+		availSeries[i] = CardStatsSeriesOption{Slug: o.Slug, Name: o.Name, Games: o.Games}
+	}
+	availYears := res.AvailableYears
+	if availYears == nil {
+		availYears = []int{}
+	}
+	availTiers := make([]CardStatsTierOption, len(res.AvailableTiers))
+	for i, o := range res.AvailableTiers {
+		availTiers[i] = CardStatsTierOption{
+			Id:        o.ID,
+			Label:     o.Label,
+			MinRating: optFloat32(o.MinRating),
+			MaxRating: optFloat32(o.MaxRating),
+		}
+	}
+	gApps := res.Stats.GlickoAppearances
+	return GetCardDetail200JSONResponse{
+		Body: CardDetail{
+			Card:        CardRef{Id: res.Card.ID, Name: res.Card.Name, Age: CardRefAge(res.Card.Age), Kind: CardRefKind(res.Card.Kind)},
+			WithCards:   withRefs,
+			LoggedGames: res.LoggedGames,
+			Baseline: CardStatsBaseline{
+				LoggedSeats: res.Baseline.LoggedSeats,
+				WinRate:     float32(res.Baseline.WinRate),
+				AvgScore:    float32(res.Baseline.AvgScore),
+				GlickoDelta: optFloat32(res.Baseline.GlickoDelta),
+				GlickoSeats: res.Baseline.GlickoSeats,
+			},
+			Stats: CardStat{
+				Id:                res.Stats.ID,
+				Name:              res.Stats.Name,
+				Age:               CardStatAge(res.Stats.Age),
+				Kind:              CardStatKind(res.Stats.Kind),
+				Appearances:       res.Stats.Appearances,
+				Wins:              res.Stats.Wins,
+				AvgScore:          float32(res.Stats.AvgScore),
+				WinRateDelta:      optFloat32(res.Stats.WinRateDelta),
+				AvgScoreDelta:     optFloat32(res.Stats.AvgScoreDelta),
+				GlickoDelta:       optFloat32(res.Stats.GlickoDelta),
+				GlickoAppearances: &gApps,
+			},
+			ByFormat: byFmt,
+			Games: CardGamesPage{
+				Page:  res.Games.Page,
+				Pages: res.Games.Pages,
+				Total: res.Games.Total,
+				Items: items,
+			},
+			AvailableSeries: &availSeries,
+			AvailableYears:  &availYears,
+			AvailableTiers:  &availTiers,
+		},
+		Headers: GetCardDetail200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }
 

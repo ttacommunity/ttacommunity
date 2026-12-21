@@ -73,3 +73,29 @@
   color: var(--text-danger, var(--text-accent));
   margin: 0 0 0.75rem;
 }
+
+.csp-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.csp-card-link:hover strong {
+  color: var(--text-accent-bright);
+  text-decoration: underline;
+}
+
+.csp-card-thumb {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.csp-card-thumb.leader {
+  object-position: top center;
+}

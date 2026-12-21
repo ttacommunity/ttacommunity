@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CardStat } from '@ttac/shared/ratings';
 import {
+  buildCardDetailHref,
+  buildCardsOverviewHref,
   deltaTone,
   draftFromSeats,
   formatPctDelta,
@@ -65,5 +67,21 @@ describe('card stats formatting and sorting', () => {
     expect(deltaTone(-0.05)).toBe('down');
     expect(deltaTone(0)).toBe('');
     expect(deltaTone(null)).toBe('');
+  });
+
+  it('inherits active filters when linking between overview and card detail pages', () => {
+    const href = buildCardDetailHref('hammurabi', {
+      player: 'DANeo',
+      format: '4p',
+      time: 'superblitz',
+      rated: 'rated',
+      tier: 'top_45',
+      year: '2026',
+    }, ['pyramids', 'silk_road']);
+    expect(href).toBe(
+      '/ratings/cards/hammurabi/?player=DANeo&format=4p&year=2026&tier=top_45&rated=rated&time=superblitz&with=pyramids%2Csilk_road',
+    );
+    expect(buildCardDetailHref('moses', { rated: 'all', time: 'all' })).toBe('/ratings/cards/moses/');
+    expect(buildCardsOverviewHref({ player: 'DANeo', time: 'rest' })).toBe('/ratings/cards/?player=DANeo&time=rest');
   });
 });

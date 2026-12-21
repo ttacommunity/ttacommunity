@@ -1,0 +1,22 @@
+---
+/** Individual Leader or Wonder detail page, generated for every card in TTA_CARDS. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../../layouts/SiteLayout.astro';
+import CardDetailPage from '../../../../components/CardDetailPage';
+import { TTA_CARDS, type TtaCard } from '../../../../lib/tta-cards';
+
+export function getStaticPaths() {
+  return TTA_CARDS.map((card) => ({
+    params: { card: card.id },
+    props: { card },
+  }));
+}
+
+const { card } = Astro.props as { card: TtaCard };
+---
+<SiteLayout
+  title={`${card.name} — Leaders & Wonders | Through the Ages`}
+  description={`${card.name} (Age ${card.age} ${card.kind === 'leader' ? 'Leader' : 'Wonder'}): stats, format breakdown, combo filtering, and logged games.`}
+>
+  <CardDetailPage client:only="react" apiUrl={PUBLIC_API_URL} card={card} />
+</SiteLayout>

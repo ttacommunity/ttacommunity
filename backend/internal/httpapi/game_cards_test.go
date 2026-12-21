@@ -50,6 +50,13 @@ func (f *fakeRatings) CardStats(_ context.Context, filter store.CardStatsFilter)
 			Cards:       []store.CardStat{{ID: "moses", Name: "Moses", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 3, Wins: 1, AvgScore: 0.5}},
 		}, nil
 	}
+	if filter.Time == "superblitz" {
+		return store.CardStatsResult{
+			LoggedGames: 4,
+			Baseline:    store.CardStatsBaseline{LoggedSeats: 4, WinRate: 0.5, AvgScore: 0.5},
+			Cards:       []store.CardStat{{ID: "homer", Name: "Homer", Age: ttacards.AgeA, Kind: ttacards.KindLeader, Appearances: 4, Wins: 2, AvgScore: 0.5}},
+		}, nil
+	}
 	return store.CardStatsResult{
 		LoggedGames: 1,
 		Cards: []store.CardStat{
@@ -57,6 +64,44 @@ func (f *fakeRatings) CardStats(_ context.Context, filter store.CardStatsFilter)
 		},
 		AvailableSeries: []store.CardStatsSeriesOption{},
 		AvailableYears:  []int{},
+	}, nil
+}
+
+func (f *fakeRatings) CardDetail(_ context.Context, cardID string, withIDs []string, filter store.CardStatsFilter, page int) (store.CardDetailResult, error) {
+	card, ok := ttacards.Lookup(cardID)
+	if !ok {
+		return store.CardDetailResult{}, store.ErrBadGameCards
+	}
+	var withCards []ttacards.Card
+	for _, id := range withIDs {
+		if wc, ok := ttacards.Lookup(id); ok {
+			withCards = append(withCards, wc)
+		}
+	}
+	gd := 0.12
+	code := "ABCDE"
+	return store.CardDetailResult{
+		Card:        card,
+		WithCards:   withCards,
+		LoggedGames: 1,
+		Baseline:    store.CardStatsBaseline{LoggedSeats: 2, WinRate: 0.5, AvgScore: 0.5, GlickoDelta: &gd, GlickoSeats: 2},
+		Stats:       store.CardStat{ID: card.ID, Name: card.Name, Age: card.Age, Kind: card.Kind, Appearances: 1, Wins: 1, AvgScore: 1.0, GlickoDelta: &gd, GlickoAppearances: 1},
+		ByFormat:    []store.CardFormatStat{{Format: "2p", Appearances: 1, Wins: 1, AvgScore: 1.0}, {Format: "3p"}, {Format: "4p"}},
+		Games: store.CardGamesPage{
+			Page:  page,
+			Pages: 1,
+			Total: 1,
+			Items: []store.CardGameRow{{
+				GameID: 10, Date: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+				Tournament: "Test Cup", PlayerCount: 2, Rated: true, SuperBlitz: filter.Time == "superblitz",
+				ReplayCode: &code,
+				Holder:     store.CardGameHolder{Seat: 1, Player: "Ann", Place: 1, Culture: 200, NormScore: 1.0, GlickoDelta: &gd},
+				Seats: []store.CardGameSeat{
+					{Seat: 1, Player: "Ann", Place: 1, Culture: 200},
+					{Seat: 2, Player: "Bob", Place: 2, Culture: 150},
+				},
+			}},
+		},
 	}, nil
 }
 
@@ -283,6 +328,37 @@ func TestGetCardStatsForwardsFormatSeriesYear(t *testing.T) {
 	}
 	wantJSON(t, recTier.Body.Bytes(), "logged_games", `3`)
 	wantJSON(t, recTier.Body.Bytes(), "baseline.logged_seats", `3`)
+
+	recTime, _ := serve(t, f, "/v1/cards/stats?time=superblitz")
+	if recTime.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/stats time=superblitz = %d %s, want 200", recTime.Code, recTime.Body.String())
+	}
+	wantJSON(t, recTime.Body.Bytes(), "logged_games", `4`)
+}
+
+func TestGetCardDetailAndPlayerMatchesCardFilter(t *testing.T) {
+	f := &fakeRatings{hidden: map[string]bool{"Bob": true}}
+	rec, _ := serve(t, f, "/v1/cards/hammurabi?with=pyramids&time=superblitz")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/cards/hammurabi = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	wantJSON(t, rec.Body.Bytes(), "card.id", `"hammurabi"`)
+	wantJSON(t, rec.Body.Bytes(), "with_cards.0.id", `"pyramids"`)
+	wantJSON(t, rec.Body.Bytes(), "games.items.0.superblitz", `true`)
+	wantJSON(t, rec.Body.Bytes(), "games.items.0.seats.1.player", `"Deleted player"`)
+
+	rec404, _ := serve(t, f, "/v1/cards/not_a_card")
+	if rec404.Code != http.StatusNotFound {
+		t.Fatalf("GET /v1/cards/not_a_card = %d, want 404", rec404.Code)
+	}
+	recBadWith, _ := serve(t, f, "/v1/cards/hammurabi?with=bogus")
+	if recBadWith.Code != http.StatusBadRequest {
+		t.Fatalf("GET /v1/cards/hammurabi?with=bogus = %d, want 400", recBadWith.Code)
+	}
+	recBadPlayerCard, _ := serve(t, f, "/v1/runs/1/players/Ann/matches?card=bogus")
+	if recBadPlayerCard.Code != http.StatusBadRequest {
+		t.Fatalf("GET player matches bad card = %d, want 400", recBadPlayerCard.Code)
+	}
 }
 
 func TestPostAdminGameCardsImport(t *testing.T) {

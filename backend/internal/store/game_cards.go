@@ -61,6 +61,7 @@ type CardStatsFilter struct {
 	Year    int    // 0 = all
 	Tier    string // "", "top_15", "top_45", "top_100", "top_250", "top_500", "top_1000", "below_1000"
 	Matchup string // "", "favorite", "even", "underdog"
+	Time    string // "", "all", "superblitz", "rest"
 	Seat    int    // 0 = all, else 1..4
 	Rated   string // "", "all", "rated", "unrated"
 	Kind    string // "", "leader", "wonder"
@@ -111,6 +112,71 @@ type CardStatsResult struct {
 	LoggedGames     int
 	Baseline        CardStatsBaseline
 	Cards           []CardStat
+	AvailableSeries []CardStatsSeriesOption
+	AvailableYears  []int
+	AvailableTiers  []CardStatsTierOption
+}
+
+// CardFormatStat holds a card or combo's aggregated stats for one player count format ("2p", "3p", "4p").
+type CardFormatStat struct {
+	Format            string
+	Appearances       int
+	Wins              int
+	AvgScore          float64
+	WinRateDelta      *float64
+	AvgScoreDelta     *float64
+	GlickoDelta       *float64
+	GlickoAppearances int
+}
+
+// CardGameSeat is one seat in a game where a card or combo appeared.
+type CardGameSeat struct {
+	Seat    int
+	Player  string
+	Place   int
+	Culture float64
+}
+
+// CardGameHolder is the seat that held the card or combo in a game row.
+type CardGameHolder struct {
+	Seat        int
+	Player      string
+	Place       int
+	Culture     float64
+	NormScore   float64
+	GlickoDelta *float64
+}
+
+// CardGameRow is one logged game appearance of a card or combination, newest first.
+type CardGameRow struct {
+	GameID      int64
+	Date        time.Time
+	Tournament  string
+	PlayerCount int
+	Rated       bool
+	SuperBlitz  bool
+	ReplayCode  *string
+	Holder      CardGameHolder
+	Seats       []CardGameSeat
+}
+
+// CardGamesPage is one page of CardGameRow results.
+type CardGamesPage struct {
+	Page  int
+	Pages int
+	Total int
+	Items []CardGameRow
+}
+
+// CardDetailResult holds the detail stats, 2P/3P/4P breakdown, paginated games, and filter options for a card or combo.
+type CardDetailResult struct {
+	Card            ttacards.Card
+	WithCards       []ttacards.Card
+	LoggedGames     int
+	Baseline        CardStatsBaseline
+	Stats           CardStat
+	ByFormat        []CardFormatStat
+	Games           CardGamesPage
 	AvailableSeries []CardStatsSeriesOption
 	AvailableYears  []int
 	AvailableTiers  []CardStatsTierOption
@@ -244,15 +310,20 @@ func (s *PlayerStore) SaveGameCards(ctx context.Context, accountID, playerID int
 }
 
 type cardStatsSeatRow struct {
-	gameID   int64
-	date     time.Time
-	seat     int
-	playerID int64
-	player   string
-	place    int
-	hasCards bool
-	leaders  []string
-	wonders  []string
+	gameID     int64
+	gameName   string
+	date       time.Time
+	replayCode *string
+	rated      bool
+	superBlitz bool
+	seat       int
+	playerID   int64
+	player     string
+	place      int
+	culture    float64
+	hasCards   bool
+	leaders    []string
+	wonders    []string
 }
 
 type histRatingKey struct {
@@ -334,8 +405,28 @@ func matchupMatches(matchup string, expected float64, hasExpected bool) bool {
 	}
 }
 
-// computeCardStats aggregates Option B format-adjusted deltas and continuous Glicko-D expected score deltas.
-func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[histRatingKey]Rated, tiers []CardStatsTierOption) (int, CardStatsBaseline, []CardStat) {
+type cardTargetSeat struct {
+	gameID      int64
+	gameName    string
+	date        time.Time
+	replayCode  *string
+	rated       bool
+	superBlitz  bool
+	playerCount int
+	seat        int
+	player      string
+	place       int
+	culture     float64
+	isWin       float64
+	normScore   float64
+	hasGlicko   bool
+	glickoDelta float64
+	leaders     []string
+	wonders     []string
+	allSeats    []cardStatsSeatRow
+}
+
+func prepareCardTargets(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[histRatingKey]Rated, tiers []CardStatsTierOption) (int, CardStatsBaseline, map[int]float64, map[int]float64, []cardTargetSeat) {
 	byGame := map[int64][]cardStatsSeatRow{}
 	var gameOrder []int64
 	for _, s := range seats {
@@ -345,19 +436,8 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 		byGame[s.gameID] = append(byGame[s.gameID], s)
 	}
 
-	type targetSeat struct {
-		gameID      int64
-		playerCount int
-		isWin       float64
-		normScore   float64
-		hasGlicko   bool
-		glickoDelta float64
-		leaders     []string
-		wonders     []string
-	}
-
 	playerFilter := strings.ToLower(strings.TrimSpace(f.Player))
-	var targets []targetSeat
+	var targets []cardTargetSeat
 	seenGames := map[int64]bool{}
 
 	for _, gid := range gameOrder {
@@ -423,15 +503,25 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 				continue
 			}
 			seenGames[gid] = true
-			targets = append(targets, targetSeat{
+			targets = append(targets, cardTargetSeat{
 				gameID:      gid,
+				gameName:    s.gameName,
+				date:        s.date,
+				replayCode:  s.replayCode,
+				rated:       s.rated,
+				superBlitz:  s.superBlitz,
 				playerCount: n,
+				seat:        s.seat,
+				player:      s.player,
+				place:       s.place,
+				culture:     s.culture,
 				isWin:       isWin,
 				normScore:   normScore,
 				hasGlicko:   hasTableRating,
 				glickoDelta: normScore - expScore,
 				leaders:     s.leaders,
 				wonders:     s.wonders,
+				allSeats:    gs,
 			})
 		}
 	}
@@ -468,6 +558,12 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 		baseWin[n] = fmtWinSum[n] / float64(cnt)
 		baseScore[n] = fmtScoreSum[n] / float64(cnt)
 	}
+	return len(seenGames), baseline, baseWin, baseScore, targets
+}
+
+// computeCardStats aggregates Option B format-adjusted deltas and continuous Glicko-D expected score deltas.
+func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[histRatingKey]Rated, tiers []CardStatsTierOption) (int, CardStatsBaseline, []CardStat) {
+	loggedGames, baseline, baseWin, baseScore, targets := prepareCardTargets(f, seats, ratings, tiers)
 
 	type agg struct {
 		appearances   int
@@ -479,7 +575,7 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 		glickoSum     float64
 	}
 	aggByID := map[string]*agg{}
-	addCard := func(id string, ts targetSeat) {
+	addCard := func(id string, ts cardTargetSeat) {
 		a := aggByID[id]
 		if a == nil {
 			a = &agg{}
@@ -543,12 +639,176 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	return len(seenGames), baseline, out
+	return loggedGames, baseline, out
+}
+
+func seatHasCard(ts cardTargetSeat, id string) bool {
+	return slices.Contains(ts.leaders, id) || slices.Contains(ts.wonders, id)
+}
+
+// computeCardDetail computes stats, 2P/3P/4P breakdown, and paginated newest-first games for one card or combo.
+func computeCardDetail(card ttacards.Card, withCards []ttacards.Card, f CardStatsFilter, seats []cardStatsSeatRow, ratings map[histRatingKey]Rated, tiers []CardStatsTierOption, page int) CardDetailResult {
+	loggedGames, baseline, baseWin, baseScore, targets := prepareCardTargets(f, seats, ratings, tiers)
+
+	var matched []cardTargetSeat
+	for _, ts := range targets {
+		if !seatHasCard(ts, card.ID) {
+			continue
+		}
+		ok := true
+		for _, wc := range withCards {
+			if !seatHasCard(ts, wc.ID) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			matched = append(matched, ts)
+		}
+	}
+
+	type agg struct {
+		appearances   int
+		wins          int
+		scoreSum      float64
+		winDeltaSum   float64
+		scoreDeltaSum float64
+		glickoApps    int
+		glickoSum     float64
+	}
+	var total agg
+	byFmt := map[int]*agg{2: {}, 3: {}, 4: {}}
+	for _, ts := range matched {
+		add := func(a *agg) {
+			a.appearances++
+			if ts.isWin > 0 {
+				a.wins++
+			}
+			a.scoreSum += ts.normScore
+			a.winDeltaSum += ts.isWin - baseWin[ts.playerCount]
+			a.scoreDeltaSum += ts.normScore - baseScore[ts.playerCount]
+			if ts.hasGlicko {
+				a.glickoApps++
+				a.glickoSum += ts.glickoDelta
+			}
+		}
+		add(&total)
+		if fa := byFmt[ts.playerCount]; fa != nil {
+			add(fa)
+		}
+	}
+
+	stat := CardStat{ID: card.ID, Name: card.Name, Age: card.Age, Kind: card.Kind}
+	if total.appearances > 0 {
+		stat.Appearances = total.appearances
+		stat.Wins = total.wins
+		stat.AvgScore = total.scoreSum / float64(total.appearances)
+		wd := total.winDeltaSum / float64(total.appearances)
+		sd := total.scoreDeltaSum / float64(total.appearances)
+		stat.WinRateDelta = &wd
+		stat.AvgScoreDelta = &sd
+		if total.glickoApps > 0 {
+			gd := total.glickoSum / float64(total.glickoApps)
+			stat.GlickoDelta = &gd
+			stat.GlickoAppearances = total.glickoApps
+		}
+	}
+
+	formats := make([]CardFormatStat, 0, 3)
+	for _, pc := range []int{2, 3, 4} {
+		fa := byFmt[pc]
+		fs := CardFormatStat{Format: fmt.Sprintf("%dp", pc)}
+		if fa.appearances > 0 {
+			fs.Appearances = fa.appearances
+			fs.Wins = fa.wins
+			fs.AvgScore = fa.scoreSum / float64(fa.appearances)
+			wd := fa.winDeltaSum / float64(fa.appearances)
+			sd := fa.scoreDeltaSum / float64(fa.appearances)
+			fs.WinRateDelta = &wd
+			fs.AvgScoreDelta = &sd
+			if fa.glickoApps > 0 {
+				gd := fa.glickoSum / float64(fa.glickoApps)
+				fs.GlickoDelta = &gd
+				fs.GlickoAppearances = fa.glickoApps
+			}
+		}
+		formats = append(formats, fs)
+	}
+
+	slices.SortFunc(matched, func(a, b cardTargetSeat) int {
+		if !a.date.Equal(b.date) {
+			if a.date.After(b.date) {
+				return -1
+			}
+			return 1
+		}
+		if a.gameID != b.gameID {
+			if a.gameID > b.gameID {
+				return -1
+			}
+			return 1
+		}
+		return a.seat - b.seat
+	})
+
+	curPage, totalPages := pageOfSize(len(matched), page, gamesPerPage)
+	start := (curPage - 1) * gamesPerPage
+	end := min(len(matched), start+gamesPerPage)
+	items := make([]CardGameRow, 0, max(0, end-start))
+	for _, ts := range matched[start:end] {
+		var gd *float64
+		if ts.hasGlicko {
+			v := ts.glickoDelta
+			gd = &v
+		}
+		rowSeats := make([]CardGameSeat, len(ts.allSeats))
+		for i, rs := range ts.allSeats {
+			rowSeats[i] = CardGameSeat{Seat: rs.seat, Player: rs.player, Place: rs.place, Culture: rs.culture}
+		}
+		items = append(items, CardGameRow{
+			GameID:      ts.gameID,
+			Date:        ts.date,
+			Tournament:  ts.gameName,
+			PlayerCount: ts.playerCount,
+			Rated:       ts.rated,
+			SuperBlitz:  ts.superBlitz,
+			ReplayCode:  ts.replayCode,
+			Holder: CardGameHolder{
+				Seat:        ts.seat,
+				Player:      ts.player,
+				Place:       ts.place,
+				Culture:     ts.culture,
+				NormScore:   ts.normScore,
+				GlickoDelta: gd,
+			},
+			Seats: rowSeats,
+		})
+	}
+
+	wcOut := slices.Clone(withCards)
+	if wcOut == nil {
+		wcOut = []ttacards.Card{}
+	}
+	return CardDetailResult{
+		Card:        card,
+		WithCards:   wcOut,
+		LoggedGames: loggedGames,
+		Baseline:    baseline,
+		Stats:       stat,
+		ByFormat:    formats,
+		Games: CardGamesPage{
+			Page:  curPage,
+			Pages: totalPages,
+			Total: len(matched),
+			Items: items,
+		},
+	}
 }
 
 const (
-	cardTeamExpr    = `(EXISTS (SELECT 1 FROM pulse_matches pm WHERE pm.mode = '2v2' AND upper(pm.cge_game_code) = upper(g.share_code)) OR lower(coalesce(se.name, '')) LIKE '%team%' OR lower(coalesce(pse.name, '')) LIKE '%team%' OR lower(coalesce(se.name, '')) LIKE '%2v2%' OR lower(coalesce(se.name, '')) LIKE '%2on2%')`
-	cardSeriesJoins = `
+	cardTeamExpr       = `(EXISTS (SELECT 1 FROM pulse_matches pm WHERE pm.mode = '2v2' AND upper(pm.cge_game_code) = upper(g.share_code)) OR lower(coalesce(se.name, '')) LIKE '%team%' OR lower(coalesce(pse.name, '')) LIKE '%team%' OR lower(coalesce(se.name, '')) LIKE '%2v2%' OR lower(coalesce(se.name, '')) LIKE '%2on2%')`
+	cardSuperBlitzExpr = `(EXISTS (SELECT 1 FROM ranking_series rs JOIN rankings rk USING (ranking_id) WHERE rs.series_id = t.series_id AND rk.slug = 'superblitz') OR EXISTS (SELECT 1 FROM pulse_matches pm JOIN pulse_seasons ps USING (season_id) WHERE upper(pm.cge_game_code) = upper(g.share_code) AND ps.speed = 'superBlitz'))`
+	cardSeriesJoins    = `
 		LEFT JOIN groups gr ON gr.group_id = g.group_id
 		LEFT JOIN stages st ON st.stage_id = gr.stage_id
 		LEFT JOIN tournaments t ON t.tournament_id = st.tournament_id
@@ -557,18 +817,55 @@ const (
 	cardPlayerCountExpr = `(SELECT count(*) FROM seats pc WHERE pc.game_id = g.game_id)`
 )
 
-// mainRunTiers returns the current published main run id and its Glicko-D escalating skill tiers.
-func (r *RatingsReader) mainRunTiers(ctx context.Context) (int64, []CardStatsTierOption, error) {
-	var mainRunID int64
-	err := r.pool.QueryRow(ctx, `
-		SELECT coalesce(c.run_id, 0)
-		FROM rankings k
-		LEFT JOIN current_run c USING (ranking_id)
-		WHERE k.slug = 'community'`).Scan(&mainRunID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil, fmt.Errorf("reading current main run for card stats: %w", err)
+// rankingSlugCandidates picks the ranking run fallback order matching the active time setting.
+func rankingSlugCandidates(timeFilter string) []string {
+	switch timeFilter {
+	case "superblitz":
+		return []string{"superblitz", "community_superblitz", "community"}
+	case "rest":
+		return []string{"community"}
+	default:
+		return []string{"community_superblitz", "community"}
 	}
-	if mainRunID == 0 {
+}
+
+// mainRunTiers returns the published default run id and Glicko-D escalating skill tiers.
+func (r *RatingsReader) mainRunTiers(ctx context.Context) (int64, []CardStatsTierOption, error) {
+	return r.rankingRunTiers(ctx, "")
+}
+
+// rankingRunTiers returns the published run id and Glicko-D escalating skill tiers for timeFilter.
+func (r *RatingsReader) rankingRunTiers(ctx context.Context, timeFilter string) (int64, []CardStatsTierOption, error) {
+	candidates := rankingSlugCandidates(timeFilter)
+	rows, err := r.pool.Query(ctx, `
+		SELECT k.slug, c.run_id
+		FROM rankings k
+		JOIN current_run c USING (ranking_id)
+		WHERE k.slug = ANY($1)`, candidates)
+	if err != nil {
+		return 0, nil, fmt.Errorf("reading current run for card stats: %w", err)
+	}
+	found := map[string]int64{}
+	for rows.Next() {
+		var slug string
+		var id int64
+		if err := rows.Scan(&slug, &id); err != nil {
+			rows.Close()
+			return 0, nil, fmt.Errorf("scanning current run for card stats: %w", err)
+		}
+		found[slug] = id
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, fmt.Errorf("iterating current runs for card stats: %w", err)
+	}
+	var runID int64
+	for _, slug := range candidates {
+		if id := found[slug]; id > 0 {
+			runID = id
+			break
+		}
+	}
+	if runID == 0 {
 		return 0, nil, nil
 	}
 	var c15, c45, c100, c250, c500, c1000 *float64
@@ -583,7 +880,7 @@ func (r *RatingsReader) mainRunTiers(ctx context.Context) (int64, []CardStatsTie
 		       count(*)::int
 		FROM player_ratings
 		WHERE run_id = $1 AND model_type = 'glicko2_daneo' AND player_count = 0 AND rank IS NOT NULL`,
-		mainRunID).Scan(&c15, &c45, &c100, &c250, &c500, &c1000, &totalRanked)
+		runID).Scan(&c15, &c45, &c100, &c250, &c500, &c1000, &totalRanked)
 	if err != nil {
 		return 0, nil, fmt.Errorf("reading Glicko-D tier cutoffs: %w", err)
 	}
@@ -606,15 +903,21 @@ func (r *RatingsReader) mainRunTiers(ctx context.Context) (int64, []CardStatsTie
 	if totalRanked >= 1000 && c1000 != nil {
 		cutoffs[1000] = *c1000
 	}
-	return mainRunID, buildTierOptions(cutoffs), nil
+	return runID, buildTierOptions(cutoffs), nil
 }
 
-// CardStats aggregates appearances, normalized score, Option B format-adjusted deltas,
-// and continuous Glicko-D expected score deltas across all logged game seats matching f.
-func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardStatsResult, error) {
-	mainRunID, availTiers, err := r.mainRunTiers(ctx)
+type loadedCardStatsData struct {
+	seats           []cardStatsSeatRow
+	histRatings     map[histRatingKey]Rated
+	availableTiers  []CardStatsTierOption
+	availableSeries []CardStatsSeriesOption
+	availableYears  []int
+}
+
+func (r *RatingsReader) loadCardStatsData(ctx context.Context, f CardStatsFilter) (loadedCardStatsData, error) {
+	runID, availTiers, err := r.rankingRunTiers(ctx, f.Time)
 	if err != nil {
-		return CardStatsResult{}, err
+		return loadedCardStatsData{}, err
 	}
 
 	where := []string{"g.state = 'played'", "EXISTS (SELECT 1 FROM game_seat_cards gsc0 WHERE gsc0.game_id = g.game_id)"}
@@ -642,6 +945,12 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 			where = append(where, cardPlayerCountExpr+" = "+arg(f.Players))
 		}
 	}
+	switch f.Time {
+	case "superblitz":
+		where = append(where, cardSuperBlitzExpr)
+	case "rest":
+		where = append(where, "NOT "+cardSuperBlitzExpr)
+	}
 	if s := strings.TrimSpace(f.Series); s != "" {
 		ph := arg(s)
 		where = append(where, "(se.slug = "+ph+" OR pse.slug = "+ph+")")
@@ -658,11 +967,13 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 
 	seatRows, err := r.pool.Query(ctx, `
 		WITH matched_games AS (
-			SELECT g.game_id, g.date
+			SELECT g.game_id, g.name, g.date, g.share_code, g.glicko_eligible,
+			       `+cardSuperBlitzExpr+` AS is_sb
 			FROM games g`+cardSeriesJoins+`
 			WHERE `+strings.Join(where, " AND ")+`
 		)
-		SELECT mg.game_id, mg.date, ms.seat, ms.player_id, p.name, ms.place,
+		SELECT mg.game_id, mg.name, mg.date, mg.share_code, mg.glicko_eligible, mg.is_sb,
+		       ms.seat, ms.player_id, p.name, ms.place, ms.culture,
 		       gsc.seat IS NOT NULL,
 		       coalesce(gsc.leaders, '{}'),
 		       coalesce(gsc.wonders, '{}')
@@ -672,18 +983,19 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 		LEFT JOIN game_seat_cards gsc ON gsc.game_id = mg.game_id AND gsc.seat = ms.seat
 		ORDER BY mg.game_id, ms.seat`, args...)
 	if err != nil {
-		return CardStatsResult{}, fmt.Errorf("loading seats for card stats: %w", err)
+		return loadedCardStatsData{}, fmt.Errorf("loading seats for card stats: %w", err)
 	}
 	seats, err := pgx.CollectRows(seatRows, func(row pgx.CollectableRow) (cardStatsSeatRow, error) {
 		var s cardStatsSeatRow
-		return s, row.Scan(&s.gameID, &s.date, &s.seat, &s.playerID, &s.player, &s.place, &s.hasCards, &s.leaders, &s.wonders)
+		return s, row.Scan(&s.gameID, &s.gameName, &s.date, &s.replayCode, &s.rated, &s.superBlitz,
+			&s.seat, &s.playerID, &s.player, &s.place, &s.culture, &s.hasCards, &s.leaders, &s.wonders)
 	})
 	if err != nil {
-		return CardStatsResult{}, fmt.Errorf("scanning seats for card stats: %w", err)
+		return loadedCardStatsData{}, fmt.Errorf("scanning seats for card stats: %w", err)
 	}
 
 	histRatings := map[histRatingKey]Rated{}
-	if mainRunID > 0 && len(seats) > 0 {
+	if runID > 0 && len(seats) > 0 {
 		counts := map[int64]int{}
 		for _, s := range seats {
 			counts[s.gameID]++
@@ -720,25 +1032,23 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 				  AND player_count IN (u.player_count, 0)
 				ORDER BY (player_count = u.player_count) DESC, period_date DESC
 				LIMIT 1
-			) h ON true`, mainRunID, qPlayerIDs, qCounts, qMonths)
+			) h ON true`, runID, qPlayerIDs, qCounts, qMonths)
 		if err != nil {
-			return CardStatsResult{}, fmt.Errorf("loading historical Glicko-D ratings for card stats: %w", err)
+			return loadedCardStatsData{}, fmt.Errorf("loading historical Glicko-D ratings for card stats: %w", err)
 		}
 		for rRows.Next() {
 			var k histRatingKey
 			var rt Rated
 			if err := rRows.Scan(&k.playerID, &k.playerCount, &k.monthStart, &rt.Rating, &rt.RD); err != nil {
 				rRows.Close()
-				return CardStatsResult{}, fmt.Errorf("scanning historical Glicko-D rating: %w", err)
+				return loadedCardStatsData{}, fmt.Errorf("scanning historical Glicko-D rating: %w", err)
 			}
 			histRatings[k] = rt
 		}
 		if err := rRows.Err(); err != nil {
-			return CardStatsResult{}, fmt.Errorf("iterating historical Glicko-D ratings: %w", err)
+			return loadedCardStatsData{}, fmt.Errorf("iterating historical Glicko-D ratings: %w", err)
 		}
 	}
-
-	loggedGames, baseline, cards := computeCardStats(f, seats, histRatings, availTiers)
 
 	optWhere := []string{"g.state = 'played'"}
 	optArgs := []any{}
@@ -758,33 +1068,80 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 		GROUP BY se.slug, se.name
 		ORDER BY games DESC, se.name ASC`, optArgs...)
 	if err != nil {
-		return CardStatsResult{}, fmt.Errorf("loading card stats series options: %w", err)
+		return loadedCardStatsData{}, fmt.Errorf("loading card stats series options: %w", err)
 	}
 	availSeries, err := pgx.CollectRows(seriesRows, func(row pgx.CollectableRow) (CardStatsSeriesOption, error) {
 		var o CardStatsSeriesOption
 		return o, row.Scan(&o.Slug, &o.Name, &o.Games)
 	})
 	if err != nil {
-		return CardStatsResult{}, fmt.Errorf("scanning card stats series options: %w", err)
+		return loadedCardStatsData{}, fmt.Errorf("scanning card stats series options: %w", err)
 	}
 
 	yearRows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT EXTRACT(YEAR FROM g.date)::int AS y `+optJoin+`
 		ORDER BY y DESC`, optArgs...)
 	if err != nil {
-		return CardStatsResult{}, fmt.Errorf("loading card stats year options: %w", err)
+		return loadedCardStatsData{}, fmt.Errorf("loading card stats year options: %w", err)
 	}
 	availYears, err := pgx.CollectRows(yearRows, pgx.RowTo[int])
 	if err != nil {
-		return CardStatsResult{}, fmt.Errorf("scanning card stats year options: %w", err)
+		return loadedCardStatsData{}, fmt.Errorf("scanning card stats year options: %w", err)
 	}
 
+	return loadedCardStatsData{
+		seats:           seats,
+		histRatings:     histRatings,
+		availableTiers:  availTiers,
+		availableSeries: availSeries,
+		availableYears:  availYears,
+	}, nil
+}
+
+// CardStats aggregates appearances, normalized score, Option B format-adjusted deltas,
+// and continuous Glicko-D expected score deltas across all logged game seats matching f.
+func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardStatsResult, error) {
+	data, err := r.loadCardStatsData(ctx, f)
+	if err != nil {
+		return CardStatsResult{}, err
+	}
+	loggedGames, baseline, cards := computeCardStats(f, data.seats, data.histRatings, data.availableTiers)
 	return CardStatsResult{
 		LoggedGames:     loggedGames,
 		Baseline:        baseline,
 		Cards:           cards,
-		AvailableSeries: availSeries,
-		AvailableYears:  availYears,
-		AvailableTiers:  availTiers,
+		AvailableSeries: data.availableSeries,
+		AvailableYears:  data.availableYears,
+		AvailableTiers:  data.availableTiers,
 	}, nil
+}
+
+// CardDetail returns aggregated stats, 2P/3P/4P breakdown, and paginated games for a single card or combo.
+func (r *RatingsReader) CardDetail(ctx context.Context, cardID string, withIDs []string, f CardStatsFilter, page int) (CardDetailResult, error) {
+	card, ok := ttacards.Lookup(cardID)
+	if !ok {
+		return CardDetailResult{}, fmt.Errorf("%w: unknown card %q", ErrBadGameCards, cardID)
+	}
+	withCards := make([]ttacards.Card, 0, len(withIDs))
+	seen := map[string]bool{card.ID: true}
+	for _, id := range withIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		wc, ok := ttacards.Lookup(id)
+		if !ok {
+			return CardDetailResult{}, fmt.Errorf("%w: unknown card %q", ErrBadGameCards, id)
+		}
+		seen[wc.ID] = true
+		withCards = append(withCards, wc)
+	}
+	data, err := r.loadCardStatsData(ctx, f)
+	if err != nil {
+		return CardDetailResult{}, err
+	}
+	res := computeCardDetail(card, withCards, f, data.seats, data.histRatings, data.availableTiers, page)
+	res.AvailableSeries = data.availableSeries
+	res.AvailableYears = data.availableYears
+	res.AvailableTiers = data.availableTiers
+	return res, nil
 }

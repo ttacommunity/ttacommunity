@@ -73,6 +73,7 @@ type fakeRatings struct {
 	pulsePlayers     []string
 	pulseLeaderboard store.PulseLeaderboard
 	pulseErr         error
+	hidden           map[string]bool
 }
 
 func (f *fakeRatings) History(_ context.Context, run int64, model string, format int, window string) (time.Time, []store.HistoryRow, error) {
@@ -128,7 +129,7 @@ func (f *fakeRatings) MonthEnds(context.Context, int64, int64, string, int, time
 	return nil, nil
 }
 
-func (f *fakeRatings) PlayerMatches(context.Context, int64, string, int, int, bool, bool) (string, store.MatchPage, error) {
+func (f *fakeRatings) PlayerMatches(context.Context, int64, string, int, int, bool, bool, string) (string, store.MatchPage, error) {
 	return "", store.MatchPage{}, nil
 }
 
@@ -153,7 +154,7 @@ func (f *fakeRatings) HistoricalRatingsOf(_ context.Context, _ int64, _ string, 
 }
 
 func (f *fakeRatings) HiddenNames(context.Context, []string) (map[string]bool, error) {
-	return nil, nil
+	return f.hidden, nil
 }
 
 func (f *fakeRatings) PlayerCareer(context.Context, int64, string, int, string) (string, []store.CareerYear, *store.CareerPeak, error) {
