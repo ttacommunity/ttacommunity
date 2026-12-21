@@ -15,7 +15,7 @@ export function apiOriginFor(host: string, adminHost: string | undefined, apiOri
   return apiOrigin.startsWith('https://') ? apiOrigin : null;
 }
 
-const FIRST = /^[A-Za-z0-9_-]+$/;
+const FIRST = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/;
 
 /** plainSegment reports whether one encoded path segment decodes to a name: no slash, backslash, control character or dot segment. */
 function plainSegment(encoded: string): boolean {
