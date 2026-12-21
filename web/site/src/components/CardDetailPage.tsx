@@ -97,6 +97,25 @@ function initialWithParam(mainId: string): string[] {
   return out;
 }
 
+function initialComboCardsParam(): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw: string) => {
+    for (const part of raw.split(',')) {
+      const id = part.trim();
+      if (!id || seen.has(id) || !cardById(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+  };
+  push(initialParam('cards'));
+  if (out.length === 0) {
+    push(initialParam('card'));
+    push(initialParam('with'));
+  }
+  return out;
+}
+
 function initialPageParam(): number {
   const raw = Number(initialParam('page'));
   return Number.isInteger(raw) && raw >= 1 ? raw : 1;
@@ -110,8 +129,11 @@ function setUrlParam(name: string, value: string) {
   window.history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
 
-export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card: TtaCard }) {
-  const [withIds, setWithIds] = useState<string[]>(() => initialWithParam(card.id));
+export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card?: TtaCard }) {
+  const isComboMode = card === undefined;
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    card ? [card.id, ...initialWithParam(card.id)] : initialComboCardsParam(),
+  );
   const [addCardValue, setAddCardValue] = useState('');
   const [playerInput, setPlayerInput] = useState(() => initialParam('player'));
   const [player, setPlayer] = useState(() => initialParam('player'));
@@ -125,19 +147,27 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
   const [rated, setRated] = useState<'all' | 'rated' | 'unrated'>(initialRatedParam);
   const [page, setPage] = useState<number>(initialPageParam);
   const [data, setData] = useState<CardDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(card) || initialComboCardsParam().length > 0);
   const [error, setError] = useState<string | null>(null);
 
+  const primaryId = selectedIds[0] ?? '';
+  const withIds = useMemo(() => selectedIds.slice(1), [selectedIds]);
   const activeFilters: CardFilterParams = useMemo(
     () => ({ player, format, series, year, tier, matchup, seat, rated, time }),
     [player, format, series, year, tier, matchup, seat, rated, time],
   );
 
   useEffect(() => {
+    if (!primaryId) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
-    cardDetail(apiUrl, card.id, {
+    cardDetail(apiUrl, primaryId, {
       with: withIds,
       player: player || undefined,
       format: format || undefined,
@@ -163,27 +193,38 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, card.id, withIds, player, format, time, series, year, tier, matchup, seat, rated, page]);
+  }, [apiUrl, primaryId, withIds, player, format, time, series, year, tier, matchup, seat, rated, page]);
 
   const resetPage = () => {
     setPage(1);
     setUrlParam('page', '');
   };
 
-  const applyWithIds = (next: string[]) => {
-    setWithIds(next);
-    setUrlParam('with', next.join(','));
+  const applySelectedIds = (next: string[]) => {
+    setSelectedIds(next);
+    if (isComboMode) {
+      setUrlParam('cards', next.join(','));
+      setUrlParam('card', '');
+      setUrlParam('with', '');
+    } else {
+      setUrlParam('with', next.slice(1).join(','));
+    }
     resetPage();
   };
 
   const addComboCard = (id: string) => {
-    if (!id || id === card.id || withIds.includes(id)) return;
-    applyWithIds([...withIds, id]);
+    if (!id || selectedIds.includes(id)) return;
+    applySelectedIds([...selectedIds, id]);
     setAddCardValue('');
   };
 
   const removeComboCard = (id: string) => {
-    applyWithIds(withIds.filter((x) => x !== id));
+    if (!isComboMode && card && id === card.id) return;
+    applySelectedIds(selectedIds.filter((x) => x !== id));
+  };
+
+  const clearCombo = () => {
+    applySelectedIds(card ? [card.id] : []);
   };
 
   const applyPlayer = (next: string) => {
@@ -249,83 +290,106 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
 
   const stats = data?.stats;
   const gApps = stats?.glicko_appearances ?? 0;
-  const excludedIds = useMemo(() => new Set([card.id, ...withIds]), [card.id, withIds]);
+  const excludedIds = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedCards = useMemo(
+    () => selectedIds.map((id) => cardById(id)).filter((c): c is TtaCard => c !== undefined),
+    [selectedIds],
+  );
+  const showLineup = isComboMode ? selectedCards.length > 0 : selectedCards.length > 1;
+  const canClear = isComboMode ? selectedCards.length > 0 : selectedCards.length > 1;
+  const headingTitle =
+    selectedCards.length === 0
+      ? 'Card Combos'
+      : selectedCards.map((c) => c.name).join(' + ');
 
   return (
     <div className="cdp-wrap">
       <div>
         <a href={buildCardsOverviewHref(activeFilters)} className="cdp-back">
-          ← All Leaders &amp; Wonders
+          ← All Card Statistics
         </a>
       </div>
 
-      <section className={`cdp-hero ${withIds.length > 0 ? 'has-lineup' : ''}`} aria-label={card.name}>
-        {withIds.length === 0 ? (
-          <div className="cdp-art-frame">
-            <img src={card.image} alt={card.name} className={`cdp-art ${card.kind}`} />
-          </div>
-        ) : (
+      <section className={`cdp-hero ${showLineup || isComboMode ? 'has-lineup' : ''}`} aria-label={headingTitle}>
+        {showLineup ? (
           <div className="cdp-lineup" aria-label="Selected card combination">
-            <article className="cdp-lineup-card is-main">
-              <div className="cdp-lineup-art-wrap">
-                <img src={card.image} alt={card.name} className={`cdp-lineup-art ${card.kind}`} />
-              </div>
-              <div className="cdp-lineup-body">
-                <strong className="cdp-lineup-name">{card.name}</strong>
-                <span className="cdp-lineup-meta">
-                  Age {card.age} · {card.kind === 'leader' ? 'Leader' : 'Wonder'}
-                </span>
-              </div>
-            </article>
-            {withIds.map((id) => {
-              const wc = cardById(id);
-              if (!wc) return null;
+            {selectedCards.map((sc, idx) => {
+              const isMain = !isComboMode && card?.id === sc.id;
               return (
-                <div key={id} className="cdp-lineup-entry">
-                  <span className="cdp-lineup-plus" aria-hidden="true">+</span>
-                  <article className="cdp-lineup-card">
-                    <button
-                      type="button"
-                      className="cdp-lineup-remove"
-                      aria-label={`Remove ${wc.name}`}
-                      onClick={() => removeComboCard(id)}
-                    >
-                      ×
-                    </button>
-                    <a href={buildCardDetailHref(id, activeFilters)} className="cdp-lineup-link">
-                      <div className="cdp-lineup-art-wrap">
-                        <img src={wc.image} alt={wc.name} className={`cdp-lineup-art ${wc.kind}`} />
-                      </div>
-                      <div className="cdp-lineup-body">
-                        <strong className="cdp-lineup-name">{wc.name}</strong>
-                        <span className="cdp-lineup-meta">
-                          Age {wc.age} · {wc.kind === 'leader' ? 'Leader' : 'Wonder'}
-                        </span>
-                      </div>
-                    </a>
+                <div key={sc.id} className="cdp-lineup-entry">
+                  {idx > 0 && <span className="cdp-lineup-plus" aria-hidden="true">+</span>}
+                  <article className={`cdp-lineup-card ${isMain ? 'is-main' : ''}`}>
+                    {!isMain && (
+                      <button
+                        type="button"
+                        className="cdp-lineup-remove"
+                        aria-label={`Remove ${sc.name}`}
+                        onClick={() => removeComboCard(sc.id)}
+                      >
+                        ×
+                      </button>
+                    )}
+                    {isMain ? (
+                      <>
+                        <div className="cdp-lineup-art-wrap">
+                          <img src={sc.image} alt={sc.name} className={`cdp-lineup-art ${sc.kind}`} />
+                        </div>
+                        <div className="cdp-lineup-body">
+                          <strong className="cdp-lineup-name">{sc.name}</strong>
+                          <span className="cdp-lineup-meta">
+                            Age {sc.age} · {sc.kind === 'leader' ? 'Leader' : 'Wonder'}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <a href={buildCardDetailHref(sc.id, activeFilters)} className="cdp-lineup-link">
+                        <div className="cdp-lineup-art-wrap">
+                          <img src={sc.image} alt={sc.name} className={`cdp-lineup-art ${sc.kind}`} />
+                        </div>
+                        <div className="cdp-lineup-body">
+                          <strong className="cdp-lineup-name">{sc.name}</strong>
+                          <span className="cdp-lineup-meta">
+                            Age {sc.age} · {sc.kind === 'leader' ? 'Leader' : 'Wonder'}
+                          </span>
+                        </div>
+                      </a>
+                    )}
                   </article>
                 </div>
               );
             })}
           </div>
-        )}
+        ) : card ? (
+          <div className="cdp-art-frame">
+            <img src={card.image} alt={card.name} className={`cdp-art ${card.kind}`} />
+          </div>
+        ) : null}
         <div className="cdp-hero-meta">
           <div className="cdp-badges">
-            <span className="tag">Age {card.age}</span>
-            <span className="tag">{card.kind === 'leader' ? 'Leader' : 'Wonder'}</span>
-            {withIds.length > 0 && (
-              <span className="tag">Combo ({withIds.length + 1} cards)</span>
+            {card ? (
+              <>
+                <span className="tag">Age {card.age}</span>
+                <span className="tag">{card.kind === 'leader' ? 'Leader' : 'Wonder'}</span>
+              </>
+            ) : (
+              <span className="tag">Combo Builder</span>
+            )}
+            {selectedCards.length > 1 && (
+              <span className="tag">Combo ({selectedCards.length} cards)</span>
             )}
           </div>
-          <h1 className="cdp-title">
-            {card.name}
-            {withIds.length > 0 && ` + ${withIds.map((id) => cardById(id)?.name ?? id).join(' + ')}`}
-          </h1>
-          <p className="cdp-desc">{card.description}</p>
+          <h1 className="cdp-title">{headingTitle}</h1>
+          <p className="cdp-desc">
+            {card
+              ? card.description
+              : 'Select one or more leaders and wonders to inspect combined appearances, format-adjusted deltas, Glicko-D strength, and every logged game where the same player held them all.'}
+          </p>
 
           <div className="cdp-combo-bar">
             <div className="cdp-combo-row">
-              <span className="cdp-combo-label">Played together with (same player):</span>
+              <span className="cdp-combo-label">
+                {card ? 'Played together with (same player):' : 'Cards held by the same player:'}
+              </span>
               <select
                 className="input-antique"
                 aria-label="Add another leader or wonder to filter combination"
@@ -352,8 +416,8 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
                   </optgroup>
                 ))}
               </select>
-              {withIds.length > 0 && (
-                <button type="button" className="btn-antique btn-compact" onClick={() => applyWithIds([])}>
+              {canClear && (
+                <button type="button" className="btn-antique btn-compact" onClick={clearCombo}>
                   Clear combo
                 </button>
               )}
@@ -592,7 +656,7 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
           )
         }
       >
-        <ScrollTable label={`Games with ${card.name}`}>
+        <ScrollTable label={`Games with ${headingTitle}`}>
           <table className="leaderboard-table data-table">
             <thead>
               <tr>
@@ -612,7 +676,14 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
                   <td colSpan={8} className="cell-empty">Loading games…</td>
                 </tr>
               )}
-              {!loading && (data?.games.items.length ?? 0) === 0 && (
+              {!loading && !primaryId && (
+                <tr>
+                  <td colSpan={8} className="cell-empty">
+                    Add a leader or wonder above to explore card combinations and matching games.
+                  </td>
+                </tr>
+              )}
+              {!loading && primaryId && (data?.games.items.length ?? 0) === 0 && (
                 <tr>
                   <td colSpan={8} className="cell-empty">
                     {withIds.length > 0
