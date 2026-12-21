@@ -546,66 +546,75 @@ func computeCardStats(f CardStatsFilter, seats []cardStatsSeatRow, ratings map[h
 	return len(seenGames), baseline, out
 }
 
-// CardStats aggregates appearances, normalized score, Option B format-adjusted deltas,
-// and continuous Glicko-D expected score deltas across all logged game seats matching f.
-func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardStatsResult, error) {
-	const teamExpr = `(EXISTS (SELECT 1 FROM pulse_matches pm WHERE pm.mode = '2v2' AND upper(pm.cge_game_code) = upper(g.share_code)) OR lower(coalesce(se.name, '')) LIKE '%team%' OR lower(coalesce(pse.name, '')) LIKE '%team%' OR lower(coalesce(se.name, '')) LIKE '%2v2%' OR lower(coalesce(se.name, '')) LIKE '%2on2%')`
-	const seriesJoins = `
+const (
+	cardTeamExpr    = `(EXISTS (SELECT 1 FROM pulse_matches pm WHERE pm.mode = '2v2' AND upper(pm.cge_game_code) = upper(g.share_code)) OR lower(coalesce(se.name, '')) LIKE '%team%' OR lower(coalesce(pse.name, '')) LIKE '%team%' OR lower(coalesce(se.name, '')) LIKE '%2v2%' OR lower(coalesce(se.name, '')) LIKE '%2on2%')`
+	cardSeriesJoins = `
 		LEFT JOIN groups gr ON gr.group_id = g.group_id
 		LEFT JOIN stages st ON st.stage_id = gr.stage_id
 		LEFT JOIN tournaments t ON t.tournament_id = st.tournament_id
 		LEFT JOIN series se ON se.series_id = t.series_id
 		LEFT JOIN series pse ON pse.series_id = se.parent_id`
-	const playerCountExpr = `(SELECT count(*) FROM seats pc WHERE pc.game_id = g.game_id)`
+	cardPlayerCountExpr = `(SELECT count(*) FROM seats pc WHERE pc.game_id = g.game_id)`
+)
 
+// mainRunTiers returns the current published main run id and its Glicko-D escalating skill tiers.
+func (r *RatingsReader) mainRunTiers(ctx context.Context) (int64, []CardStatsTierOption, error) {
 	var mainRunID int64
 	err := r.pool.QueryRow(ctx, `
 		SELECT coalesce(c.run_id, 0)
 		FROM rankings k
 		LEFT JOIN current_run c USING (ranking_id)
-		WHERE k.slug = 'main'`).Scan(&mainRunID)
+		WHERE k.slug = 'community'`).Scan(&mainRunID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return CardStatsResult{}, fmt.Errorf("reading current main run for card stats: %w", err)
+		return 0, nil, fmt.Errorf("reading current main run for card stats: %w", err)
 	}
+	if mainRunID == 0 {
+		return 0, nil, nil
+	}
+	var c15, c45, c100, c250, c500, c1000 *float64
+	var totalRanked int
+	err = r.pool.QueryRow(ctx, `
+		SELECT min(rating) FILTER (WHERE rank <= 15),
+		       min(rating) FILTER (WHERE rank <= 45),
+		       min(rating) FILTER (WHERE rank <= 100),
+		       min(rating) FILTER (WHERE rank <= 250),
+		       min(rating) FILTER (WHERE rank <= 500),
+		       min(rating) FILTER (WHERE rank <= 1000),
+		       count(*)::int
+		FROM player_ratings
+		WHERE run_id = $1 AND model_type = 'glicko2_daneo' AND player_count = 0 AND rank IS NOT NULL`,
+		mainRunID).Scan(&c15, &c45, &c100, &c250, &c500, &c1000, &totalRanked)
+	if err != nil {
+		return 0, nil, fmt.Errorf("reading Glicko-D tier cutoffs: %w", err)
+	}
+	cutoffs := map[int]float64{}
+	if totalRanked >= 15 && c15 != nil {
+		cutoffs[15] = *c15
+	}
+	if totalRanked >= 45 && c45 != nil {
+		cutoffs[45] = *c45
+	}
+	if totalRanked >= 100 && c100 != nil {
+		cutoffs[100] = *c100
+	}
+	if totalRanked >= 250 && c250 != nil {
+		cutoffs[250] = *c250
+	}
+	if totalRanked >= 500 && c500 != nil {
+		cutoffs[500] = *c500
+	}
+	if totalRanked >= 1000 && c1000 != nil {
+		cutoffs[1000] = *c1000
+	}
+	return mainRunID, buildTierOptions(cutoffs), nil
+}
 
-	var availTiers []CardStatsTierOption
-	if mainRunID > 0 {
-		var c15, c45, c100, c250, c500, c1000 *float64
-		var totalRanked int
-		err := r.pool.QueryRow(ctx, `
-			SELECT min(rating) FILTER (WHERE rank <= 15),
-			       min(rating) FILTER (WHERE rank <= 45),
-			       min(rating) FILTER (WHERE rank <= 100),
-			       min(rating) FILTER (WHERE rank <= 250),
-			       min(rating) FILTER (WHERE rank <= 500),
-			       min(rating) FILTER (WHERE rank <= 1000),
-			       count(*)::int
-			FROM player_ratings
-			WHERE run_id = $1 AND model_type = 'glicko2_daneo' AND player_count = 0 AND rank IS NOT NULL`,
-			mainRunID).Scan(&c15, &c45, &c100, &c250, &c500, &c1000, &totalRanked)
-		if err != nil {
-			return CardStatsResult{}, fmt.Errorf("reading Glicko-D tier cutoffs: %w", err)
-		}
-		cutoffs := map[int]float64{}
-		if totalRanked >= 15 && c15 != nil {
-			cutoffs[15] = *c15
-		}
-		if totalRanked >= 45 && c45 != nil {
-			cutoffs[45] = *c45
-		}
-		if totalRanked >= 100 && c100 != nil {
-			cutoffs[100] = *c100
-		}
-		if totalRanked >= 250 && c250 != nil {
-			cutoffs[250] = *c250
-		}
-		if totalRanked >= 500 && c500 != nil {
-			cutoffs[500] = *c500
-		}
-		if totalRanked >= 1000 && c1000 != nil {
-			cutoffs[1000] = *c1000
-		}
-		availTiers = buildTierOptions(cutoffs)
+// CardStats aggregates appearances, normalized score, Option B format-adjusted deltas,
+// and continuous Glicko-D expected score deltas across all logged game seats matching f.
+func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardStatsResult, error) {
+	mainRunID, availTiers, err := r.mainRunTiers(ctx)
+	if err != nil {
+		return CardStatsResult{}, err
 	}
 
 	where := []string{"g.state = 'played'", "EXISTS (SELECT 1 FROM game_seat_cards gsc0 WHERE gsc0.game_id = g.game_id)"}
@@ -619,18 +628,18 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 	}
 	switch f.Format {
 	case "2p":
-		where = append(where, playerCountExpr+" = 2")
+		where = append(where, cardPlayerCountExpr+" = 2")
 	case "3p":
-		where = append(where, playerCountExpr+" = 3")
+		where = append(where, cardPlayerCountExpr+" = 3")
 	case "4p":
-		where = append(where, playerCountExpr+" = 4")
+		where = append(where, cardPlayerCountExpr+" = 4")
 	case "4p_ffa":
-		where = append(where, playerCountExpr+" = 4 AND NOT "+teamExpr)
+		where = append(where, cardPlayerCountExpr+" = 4 AND NOT "+cardTeamExpr)
 	case "2v2":
-		where = append(where, teamExpr)
+		where = append(where, cardTeamExpr)
 	default:
 		if f.Players >= 2 && f.Players <= 4 {
-			where = append(where, playerCountExpr+" = "+arg(f.Players))
+			where = append(where, cardPlayerCountExpr+" = "+arg(f.Players))
 		}
 	}
 	if s := strings.TrimSpace(f.Series); s != "" {
@@ -650,7 +659,7 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 	seatRows, err := r.pool.Query(ctx, `
 		WITH matched_games AS (
 			SELECT g.game_id, g.date
-			FROM games g`+seriesJoins+`
+			FROM games g`+cardSeriesJoins+`
 			WHERE `+strings.Join(where, " AND ")+`
 		)
 		SELECT mg.game_id, mg.date, ms.seat, ms.player_id, p.name, ms.place,
@@ -741,7 +750,7 @@ func (r *RatingsReader) CardStats(ctx context.Context, f CardStatsFilter) (CardS
 		FROM game_seat_cards gsc
 		JOIN games g ON g.game_id = gsc.game_id
 		JOIN seats ms ON ms.game_id = gsc.game_id AND ms.seat = gsc.seat
-		JOIN players p ON p.player_id = ms.player_id` + seriesJoins + `
+		JOIN players p ON p.player_id = ms.player_id` + cardSeriesJoins + `
 		WHERE ` + strings.Join(optWhere, " AND ")
 
 	seriesRows, err := r.pool.Query(ctx, `

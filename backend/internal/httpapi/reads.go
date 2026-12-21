@@ -92,6 +92,8 @@ type PlayerReads interface {
 	GameCards(ctx context.Context, gameID int64) (store.GameCards, error)
 	CardStats(ctx context.Context, f store.CardStatsFilter) (store.CardStatsResult, error)
 	CardSprites(ctx context.Context) ([]store.CardSprite, error)
+	AdminReplayCodesPreview(ctx context.Context, f store.ReplayCodesFilter) (store.ReplayCodesPreview, error)
+	AdminReplayCodesList(ctx context.Context, f store.ReplayCodesFilter) ([]string, error)
 }
 
 // YearReads are year.go's reads, and csv.go's for one year.
