@@ -100,6 +100,49 @@ function numericValue(c: CardStat, key: CardSortKey): number | null {
   }
 }
 
+/** cardFilterParams lists the query params inherited between the Leaders & Wonders overview and card detail pages. */
+export type CardFilterParams = {
+  player?: string;
+  format?: string;
+  series?: string;
+  year?: string;
+  tier?: string;
+  matchup?: string;
+  seat?: string;
+  rated?: string;
+  time?: string;
+};
+
+function appendCardFilters(params: URLSearchParams, f: CardFilterParams) {
+  if (f.player) params.set('player', f.player);
+  if (f.format) params.set('format', f.format);
+  if (f.series) params.set('series', f.series);
+  if (f.year) params.set('year', f.year);
+  if (f.tier) params.set('tier', f.tier);
+  if (f.matchup) params.set('matchup', f.matchup);
+  if (f.seat) params.set('seat', f.seat);
+  if (f.rated && f.rated !== 'all') params.set('rated', f.rated);
+  if (f.time && f.time !== 'all') params.set('time', f.time);
+}
+
+/** buildCardDetailHref builds the link to a card's detail page, inheriting active filters and optional combo cards. */
+export function buildCardDetailHref(cardId: string, filters: CardFilterParams, withIds?: readonly string[]): string {
+  const params = new URLSearchParams();
+  appendCardFilters(params, filters);
+  if (withIds && withIds.length > 0) params.set('with', withIds.join(','));
+  const qs = params.toString();
+  const base = `/ratings/cards/${encodeURIComponent(cardId)}/`;
+  return qs ? `${base}?${qs}` : base;
+}
+
+/** buildCardsOverviewHref builds the link back to the Leaders & Wonders overview, preserving active filters. */
+export function buildCardsOverviewHref(filters: CardFilterParams): string {
+  const params = new URLSearchParams();
+  appendCardFilters(params, filters);
+  const qs = params.toString();
+  return qs ? `/ratings/cards/?${qs}` : '/ratings/cards/';
+}
+
 /** sortCardStats sorts cards by key and direction, pushing missing or 0-appearance cards to the bottom. */
 export function sortCardStats(cards: readonly CardStat[], key: CardSortKey, desc: boolean): CardStat[] {
   const copy = [...cards];

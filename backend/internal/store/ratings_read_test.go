@@ -173,7 +173,7 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			"Years":                func() error { _, err := r.Years(ctx, run); return err },
 			"Player":               func() error { _, err := r.Player(ctx, run, b.n("Ann")); return err },
 			"PlayerHistory":        func() error { _, _, err := r.PlayerHistory(ctx, run, b.n("Ann"), 0); return err },
-			"PlayerMatches":        func() error { _, _, err := r.PlayerMatches(ctx, run, b.n("Ann"), 0, 1, true, false); return err },
+			"PlayerMatches":        func() error { _, _, err := r.PlayerMatches(ctx, run, b.n("Ann"), 0, 1, true, false, ""); return err },
 			"RatingsOf": func() error {
 				_, err := r.RatingsOf(ctx, run, "glicko2_daneo", 0, []string{b.n("Ann")})
 				return err

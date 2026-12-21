@@ -446,4 +446,41 @@ func TestImportGameCardsAndFilters(t *testing.T) {
 	if serStats.LoggedGames != 1 || len(serStats.AvailableSeries) != 2 || len(serStats.AvailableYears) != 2 {
 		t.Fatalf("series stats = games:%d availSeries:%+v availYears:%+v", serStats.LoggedGames, serStats.AvailableSeries, serStats.AvailableYears)
 	}
+
+	// 5. Verify Time filter (superblitz vs rest) and CardDetail combo filter.
+	exec(t, pool, "mark igc_team as superblitz", `INSERT INTO ranking_series (ranking_id, series_id) SELECT r.ranking_id, $1 FROM rankings r WHERE r.slug = 'superblitz' ON CONFLICT DO NOTHING`, teamSeriesID)
+	sbStats, err := r.CardStats(ctx, CardStatsFilter{Player: "igc_p1", Time: "superblitz"})
+	if err != nil {
+		t.Fatalf("CardStats superblitz: %v", err)
+	}
+	if sbStats.LoggedGames != 1 {
+		t.Fatalf("superblitz LoggedGames = %d, want 1", sbStats.LoggedGames)
+	}
+	restStats, err := r.CardStats(ctx, CardStatsFilter{Player: "igc_p1", Time: "rest"})
+	if err != nil {
+		t.Fatalf("CardStats rest: %v", err)
+	}
+	if restStats.LoggedGames != 3 {
+		t.Fatalf("rest LoggedGames = %d, want 3", restStats.LoggedGames)
+	}
+	detail, err := r.CardDetail(ctx, "moses", []string{"pyramids"}, CardStatsFilter{Player: "igc_p1"}, 1)
+	if err != nil {
+		t.Fatalf("CardDetail moses+pyramids: %v", err)
+	}
+	if detail.Stats.Appearances != 1 || detail.Games.Total != 1 || detail.Games.Items[0].Holder.Player != "igc_p1" {
+		t.Fatalf("unexpected CardDetail: %+v", detail)
+	}
+
+	// 6. Verify PlayerMatches card filter returns only games where that player held the card.
+	var runID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO rating_runs (ranking_id, status, published_at, engine_version, input_fingerprint) SELECT ranking_id, 'complete', now(), 'test', repeat('0', 64) FROM rankings WHERE slug = 'community' RETURNING run_id`).Scan(&runID); err != nil {
+		t.Fatal(err)
+	}
+	_, mp, err := r.PlayerMatches(ctx, runID, "igc_p1", 0, 1, false, true, "hammurabi")
+	if err != nil {
+		t.Fatalf("PlayerMatches card filter: %v", err)
+	}
+	if mp.Total != 1 || mp.Matches[0].ID != g4teamID {
+		t.Fatalf("PlayerMatches(hammurabi) = total:%d matches:%+v, want game %d", mp.Total, mp.Matches, g4teamID)
+	}
 }

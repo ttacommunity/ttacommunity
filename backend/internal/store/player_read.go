@@ -309,10 +309,11 @@ func (r *RatingsReader) PlayerHistory(ctx context.Context, run int64, asked stri
 
 // PlayerMatches returns the stored name and one page of the games for a
 // player in a format (0 is all), newest first; rated and unrated choose which
-// games count. A page past the last gives the last. Seats keep their stored
-// names, for rating estimates: the caller masks the HiddenNames before
-// answering.
-func (r *RatingsReader) PlayerMatches(ctx context.Context, run int64, asked string, format, page int, rated, unrated bool) (string, MatchPage, error) {
+// games count. If cardID is non-empty, only games where this player held that
+// leader or wonder are returned. A page past the last gives the last. Seats
+// keep their stored names, for rating estimates: the caller masks the
+// HiddenNames before answering.
+func (r *RatingsReader) PlayerMatches(ctx context.Context, run int64, asked string, format, page int, rated, unrated bool, cardID string) (string, MatchPage, error) {
 	who, err := r.resolve(ctx, run, asked)
 	if err != nil {
 		return "", MatchPage{}, err
@@ -330,18 +331,31 @@ func (r *RatingsReader) PlayerMatches(ctx context.Context, run int64, asked stri
 	case !rated && unrated:
 		games = `WITH mine AS (SELECT game_id FROM seats WHERE player_id = $2) ` + notRatedGames
 	}
-	mine := `(` + games + `) all_games (match_id, date, player_count, rated) WHERE $3 = 0 OR player_count = $3`
+	mine := `(` + games + `) all_games (match_id, date, player_count, rated) WHERE ($3 = 0 OR player_count = $3)`
+	countArgs := []any{run, who.ID, format}
+	pageArgs := []any{run, who.ID, format, gamesPerPage}
+	if cardID != "" {
+		mine += ` AND EXISTS (SELECT 1 FROM seats ms JOIN game_seat_cards gsc ON gsc.game_id = ms.game_id AND gsc.seat = ms.seat WHERE ms.game_id = all_games.match_id AND ms.player_id = $2 AND ($4 = ANY(gsc.leaders) OR $4 = ANY(gsc.wonders)))`
+		countArgs = append(countArgs, cardID)
+		// Rewrite placeholder for paged query where $4 is LIMIT and $5 is OFFSET.
+	}
 	var mp MatchPage
-	err = r.pool.QueryRow(ctx, `SELECT count(*) FROM `+mine, run, who.ID, format).Scan(&mp.Total)
+	err = r.pool.QueryRow(ctx, `SELECT count(*) FROM `+mine, countArgs...).Scan(&mp.Total)
 	if err != nil {
 		return "", MatchPage{}, fmt.Errorf("counting a player's games in run %d: %w", run, err)
 	}
 	mp.Page, mp.Pages = pageOf(mp.Total, page)
 
+	pageMine := `(` + games + `) all_games (match_id, date, player_count, rated) WHERE ($3 = 0 OR player_count = $3)`
+	pageArgs = append(pageArgs, (mp.Page-1)*gamesPerPage)
+	if cardID != "" {
+		pageMine += ` AND EXISTS (SELECT 1 FROM seats ms JOIN game_seat_cards gsc ON gsc.game_id = ms.game_id AND gsc.seat = ms.seat WHERE ms.game_id = all_games.match_id AND ms.player_id = $2 AND ($6 = ANY(gsc.leaders) OR $6 = ANY(gsc.wonders)))`
+		pageArgs = append(pageArgs, cardID)
+	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT match_id, date, player_count, rated FROM `+mine+`
+		SELECT match_id, date, player_count, rated FROM `+pageMine+`
 		ORDER BY date DESC, match_id DESC
-		LIMIT $4 OFFSET $5`, run, who.ID, format, gamesPerPage, (mp.Page-1)*gamesPerPage)
+		LIMIT $4 OFFSET $5`, pageArgs...)
 	if err != nil {
 		return "", MatchPage{}, fmt.Errorf("paging a player's games in run %d: %w", run, err)
 	}

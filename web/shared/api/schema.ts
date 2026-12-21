@@ -1693,6 +1693,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detailed statistics, format breakdown, and games for a single card or combination */
+        get: operations["getCardDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/games/{game_id}/cards": {
         parameters: {
             query?: never;
@@ -10144,6 +10161,70 @@ export interface components {
             baseline?: components["schemas"]["CardStatsBaseline"];
             available_tiers?: components["schemas"]["CardStatsTierOption"][];
         };
+        CardRef: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            age: "A" | "I" | "II" | "III";
+            /** @enum {string} */
+            kind: "leader" | "wonder";
+        };
+        CardFormatStat: {
+            /** @enum {string} */
+            format: "2p" | "3p" | "4p";
+            appearances: number;
+            wins: number;
+            avg_score: number;
+            win_rate_delta?: number | null;
+            avg_score_delta?: number | null;
+            glicko_delta?: number | null;
+            glicko_appearances?: number;
+        };
+        CardGameSeat: {
+            seat: number;
+            player: string;
+            place: number;
+            culture: number;
+        };
+        CardGameHolder: {
+            seat: number;
+            player: string;
+            place: number;
+            culture: number;
+            norm_score: number;
+            glicko_delta?: number | null;
+        };
+        CardGameRow: {
+            /** Format: int64 */
+            game_id: number;
+            /** Format: date */
+            date: string;
+            tournament: string;
+            player_count: number;
+            rated: boolean;
+            superblitz: boolean;
+            replay_code?: string | null;
+            holder: components["schemas"]["CardGameHolder"];
+            seats: components["schemas"]["CardGameSeat"][];
+        };
+        CardGamesPage: {
+            page: number;
+            pages: number;
+            total: number;
+            items: components["schemas"]["CardGameRow"][];
+        };
+        CardDetail: {
+            card: components["schemas"]["CardRef"];
+            with_cards: components["schemas"]["CardRef"][];
+            logged_games: number;
+            baseline: components["schemas"]["CardStatsBaseline"];
+            stats: components["schemas"]["CardStat"];
+            by_format: components["schemas"]["CardFormatStat"][];
+            games: components["schemas"]["CardGamesPage"];
+            available_series?: components["schemas"]["CardStatsSeriesOption"][];
+            available_years?: number[];
+            available_tiers?: components["schemas"]["CardStatsTierOption"][];
+        };
         AdminImportPlacement: {
             placement: number;
             seat?: number | null;
@@ -10706,6 +10787,8 @@ export interface operations {
                 unrated?: components["parameters"]["Unrated"];
                 /** @description The games the run rated (true by default; set false with unrated=true for unrated only) */
                 rated?: components["parameters"]["Rated"];
+                /** @description Filter to games where this player held the given canonical leader or wonder id. */
+                card?: string;
                 page?: number;
             };
             header?: never;
@@ -12456,6 +12539,7 @@ export interface operations {
                 year?: number;
                 tier?: "top_15" | "top_45" | "top_100" | "top_250" | "top_500" | "top_1000" | "below_1000";
                 matchup?: "favorite" | "even" | "underdog";
+                time?: "all" | "superblitz" | "rest";
             };
             header?: never;
             path?: never;
@@ -12474,6 +12558,44 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+        };
+    };
+    getCardDetail: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated additional canonical card ids played by the same seat. */
+                with?: string;
+                player?: string;
+                seat?: number;
+                rated?: "all" | "rated" | "unrated";
+                format?: "2p" | "3p" | "4p" | "4p_ffa" | "2v2";
+                series?: string;
+                year?: number;
+                tier?: "top_15" | "top_45" | "top_100" | "top_250" | "top_500" | "top_1000" | "below_1000";
+                matchup?: "favorite" | "even" | "underdog";
+                time?: "all" | "superblitz" | "rest";
+                page?: number;
+            };
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Card or combination statistics, format breakdown, and games */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     putMyGameCards: {
@@ -18201,6 +18323,12 @@ export const pathsV1CardsStatsGetParametersQueryAgeValues: ReadonlyArray<Flatten
 export const pathsV1CardsStatsGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["format"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
 export const pathsV1CardsStatsGetParametersQueryTierValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["tier"]> = ["top_15", "top_45", "top_100", "top_250", "top_500", "top_1000", "below_1000"];
 export const pathsV1CardsStatsGetParametersQueryMatchupValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["matchup"]> = ["favorite", "even", "underdog"];
+export const pathsV1CardsStatsGetParametersQueryTimeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/stats"]["get"]["parameters"]["query"]["time"]> = ["all", "superblitz", "rest"];
+export const pathsV1CardsCard_idGetParametersQueryRatedValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/{card_id}"]["get"]["parameters"]["query"]["rated"]> = ["all", "rated", "unrated"];
+export const pathsV1CardsCard_idGetParametersQueryFormatValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/{card_id}"]["get"]["parameters"]["query"]["format"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
+export const pathsV1CardsCard_idGetParametersQueryTierValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/{card_id}"]["get"]["parameters"]["query"]["tier"]> = ["top_15", "top_45", "top_100", "top_250", "top_500", "top_1000", "below_1000"];
+export const pathsV1CardsCard_idGetParametersQueryMatchupValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/{card_id}"]["get"]["parameters"]["query"]["matchup"]> = ["favorite", "even", "underdog"];
+export const pathsV1CardsCard_idGetParametersQueryTimeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/cards/{card_id}"]["get"]["parameters"]["query"]["time"]> = ["all", "superblitz", "rest"];
 export const pathsV1AdminPulseReportsGetParametersQueryStateValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/admin/pulse/reports"]["get"]["parameters"]["query"]["state"]> = ["open", "upheld", "dismissed"];
 export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/twitch/eventsub"]["post"]["parameters"]["header"]["Twitch-Eventsub-Message-Type"]> = ["notification", "webhook_callback_verification", "revocation"];
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
@@ -18294,6 +18422,9 @@ export const cardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const bakedCardSpriteItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BakedCardSpriteItem"]["kind"]> = ["leader", "wonder"];
 export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["age"]> = ["A", "I", "II", "III"];
 export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];
+export const cardRefAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardRef"]["age"]> = ["A", "I", "II", "III"];
+export const cardRefKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardRef"]["kind"]> = ["leader", "wonder"];
+export const cardFormatStatFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardFormatStat"]["format"]> = ["2p", "3p", "4p"];
 export const adminImportSeatPreviewMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportSeatPreview"]["method"]> = ["seat", "name", "rank"];
 export const adminImportGamePreviewActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportGamePreview"]["action"]> = ["import", "update", "skip_existing"];
 export const componentsParametersReplayCodesCardsLoggedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesCardsLogged"]> = ["unlogged", "all", "logged"];

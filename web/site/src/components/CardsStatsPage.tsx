@@ -7,18 +7,21 @@ import { cardStats, type CardStat, type CardStats } from '@ttac/shared/ratings';
 import Panel from './Panel';
 import ScrollTable from './ScrollTable';
 import {
+  buildCardDetailHref,
   deltaTone,
   formatPctDelta,
   formatScore,
   formatScoreDelta,
   formatWinRate,
   sortCardStats,
+  type CardFilterParams,
   type CardSortKey,
 } from '../lib/card-stats';
-import { AGES, type CardAge, type CardKind } from '../lib/tta-cards';
+import { AGES, cardById, type CardAge, type CardKind } from '../lib/tta-cards';
 import './CardsStatsPage.css';
 
 type FormatFilter = '' | '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
+type TimeFilter = 'all' | 'superblitz' | 'rest';
 type TierFilter = '' | 'top_15' | 'top_45' | 'top_100' | 'top_250' | 'top_500' | 'top_1000' | 'below_1000';
 type MatchupFilter = '' | 'favorite' | 'even' | 'underdog';
 
@@ -64,6 +67,24 @@ function initialMatchupParam(): MatchupFilter {
   return '';
 }
 
+function initialTimeParam(): TimeFilter {
+  const v = initialParam('time');
+  if (v === 'superblitz' || v === 'rest') return v;
+  return 'all';
+}
+
+function initialSeatParam(): '' | '1' | '2' | '3' | '4' {
+  const v = initialParam('seat');
+  if (v === '1' || v === '2' || v === '3' || v === '4') return v;
+  return '';
+}
+
+function initialRatedParam(): 'all' | 'rated' | 'unrated' {
+  const v = initialParam('rated');
+  if (v === 'rated' || v === 'unrated') return v;
+  return 'all';
+}
+
 function initialMinAppParam(): number {
   const raw = Number(initialParam('min'));
   return MIN_APPEARANCES.includes(raw) ? raw : 1;
@@ -85,9 +106,10 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
   const [year, setYear] = useState(() => initialParam('year'));
   const [tier, setTier] = useState<TierFilter>(initialTierParam);
   const [matchup, setMatchup] = useState<MatchupFilter>(initialMatchupParam);
+  const [time, setTime] = useState<TimeFilter>(initialTimeParam);
   const [minApp, setMinApp] = useState<number>(initialMinAppParam);
-  const [seat, setSeat] = useState<'' | '1' | '2' | '3' | '4'>('');
-  const [rated, setRated] = useState<'all' | 'rated' | 'unrated'>('all');
+  const [seat, setSeat] = useState<'' | '1' | '2' | '3' | '4'>(initialSeatParam);
+  const [rated, setRated] = useState<'all' | 'rated' | 'unrated'>(initialRatedParam);
   const [kind, setKind] = useState<'' | CardKind>('');
   const [age, setAge] = useState<'' | CardAge>('');
   const [sortKey, setSortKey] = useState<CardSortKey>('appearances');
@@ -107,6 +129,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
       year: year ? Number(year) : undefined,
       tier: tier || undefined,
       matchup: matchup || undefined,
+      time,
       seat: seat ? (Number(seat) as 1 | 2 | 3 | 4) : undefined,
       rated,
       kind: kind || undefined,
@@ -125,7 +148,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, player, format, series, year, tier, matchup, seat, rated, kind, age]);
+  }, [apiUrl, player, format, series, year, tier, matchup, time, seat, rated, kind, age]);
 
   const sorted = useMemo<CardStat[]>(() => {
     if (!data) return [];
@@ -174,6 +197,23 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
     setMatchup(next);
     setUrlParam('matchup', next);
   };
+
+  const applyTime = (next: TimeFilter) => {
+    setTime(next);
+    setUrlParam('time', next === 'all' ? '' : next);
+  };
+
+  const applySeat = (next: '' | '1' | '2' | '3' | '4') => {
+    setSeat(next);
+    setUrlParam('seat', next);
+  };
+
+  const applyRated = (next: 'all' | 'rated' | 'unrated') => {
+    setRated(next);
+    setUrlParam('rated', next === 'all' ? '' : next);
+  };
+
+  const activeFilters: CardFilterParams = { player, format, series, year, tier, matchup, seat, rated, time };
 
   const applyMinApp = (next: number) => {
     setMinApp(next);
@@ -293,7 +333,7 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
 
           <label className="csp-field">
             <span>Starting Seat</span>
-            <select className="input-antique" value={seat} onChange={(e) => setSeat(e.target.value as typeof seat)}>
+            <select className="input-antique" value={seat} onChange={(e) => applySeat(e.target.value as typeof seat)}>
               <option value="">All seats</option>
               <option value="1">Seat 1</option>
               <option value="2">Seat 2</option>
@@ -303,8 +343,17 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
           </label>
 
           <label className="csp-field">
+            <span>Time Setting</span>
+            <select className="input-antique" value={time} onChange={(e) => applyTime(e.target.value as TimeFilter)}>
+              <option value="all">All time settings</option>
+              <option value="superblitz">Super Blitz</option>
+              <option value="rest">Non-Blitz (Rest)</option>
+            </select>
+          </label>
+
+          <label className="csp-field">
             <span>Game Type</span>
-            <select className="input-antique" value={rated} onChange={(e) => setRated(e.target.value as typeof rated)}>
+            <select className="input-antique" value={rated} onChange={(e) => applyRated(e.target.value as typeof rated)}>
               <option value="all">Rated &amp; Unrated</option>
               <option value="rated">Rated only</option>
               <option value="unrated">Unrated only</option>
@@ -425,10 +474,16 @@ export default function CardsStatsPage({ apiUrl }: { apiUrl: string }) {
               {!loading &&
                 sorted.map((c) => {
                   const gApps = c.glicko_appearances ?? 0;
+                  const img = cardById(c.id)?.image;
                   return (
                     <tr key={c.id}>
                       <td>
-                        <strong>{c.name}</strong>
+                        <a href={buildCardDetailHref(c.id, activeFilters)} className="csp-card-link">
+                          {img && (
+                            <img src={img} alt="" className={`csp-card-thumb ${c.kind}`} loading="lazy" />
+                          )}
+                          <strong>{c.name}</strong>
+                        </a>
                       </td>
                       <td>{c.kind === 'leader' ? 'Leader' : 'Wonder'}</td>
                       <td>Age {c.age}</td>

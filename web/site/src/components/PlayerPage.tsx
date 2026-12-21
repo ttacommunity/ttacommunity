@@ -20,6 +20,7 @@ import {
 } from '@ttac/shared/ratings';
 import CareerBox from './CareerBox';
 import GameCardsSheet from './GameCardsSheet';
+import { AGES, cardsFor } from '../lib/tta-cards';
 import { sharedMe } from '../lib/account';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
@@ -108,7 +109,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
 
   const runId = run.kind === 'ready' && view.name !== '' ? run.data : null;
   const model = pageModel(view.engine, view.reset);
-  const { name, format, matchPage } = view;
+  const { name, format, matchPage, card } = view;
   const profile = useLoad<Player>(`${runId}|${name}`, runId === null ? null : () => fetchPlayer(apiUrl, runId, name));
   const history = useLoad<PlayerHistory>(
     `${runId}|${name}|${format}`,
@@ -116,13 +117,13 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   );
   const [gamesFilter, setGamesFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const games = useLoad<PlayerMatches>(
-    `${runId}|${name}|${format}|${model}|${matchPage}|${gamesFilter.rated}|${gamesFilter.unrated}`,
+    `${runId}|${name}|${format}|${model}|${matchPage}|${gamesFilter.rated}|${gamesFilter.unrated}|${card ?? ''}`,
     runId === null
       ? null
       : () =>
           !gamesFilter.rated && !gamesFilter.unrated
             ? Promise.resolve({ run_id: runId, name, format, model, page: 1, pages: 1, total: 0, matches: [] })
-            : playerMatches(apiUrl, runId, name, format, model, matchPage, gamesFilter.unrated, gamesFilter.rated),
+            : playerMatches(apiUrl, runId, name, format, model, matchPage, gamesFilter.unrated, gamesFilter.rated, undefined, card),
   );
   const [rivalsFilter, setRivalsFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const rivals = useLoad<PlayerRivals>(
@@ -422,6 +423,31 @@ function Games({
           >
             <span aria-hidden="true">🃏</span> Leaders &amp; Wonders
           </a>
+          <select
+            className="input-antique"
+            aria-label="Filter games by leader or wonder"
+            value={view.card ?? ''}
+            onChange={(e) => {
+              const next = e.target.value;
+              go({ ...view, card: next || undefined, matchPage: 1 });
+            }}
+          >
+            <option value="">All cards</option>
+            {AGES.map((a) => (
+              <optgroup key={`L-${a}`} label={`Age ${a} Leaders`}>
+                {cardsFor('leader', a).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </optgroup>
+            ))}
+            {AGES.map((a) => (
+              <optgroup key={`W-${a}`} label={`Age ${a} Wonders`}>
+                {cardsFor('wonder', a).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
           <RatedFilter value={ratingFilter} onChange={onRatingFilter} />
         </>
       }

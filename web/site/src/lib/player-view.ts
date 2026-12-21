@@ -17,6 +17,7 @@ export interface PlayerView {
   reset: ResetMode;
   format: Format;
   matchPage: number;
+  card?: string;
 }
 
 /** playerHref returns the address of a player's page. */
@@ -47,6 +48,7 @@ export function hasPlayerPage(name: string): boolean {
 export function parsePlayerView(params: URLSearchParams, remembered: Remembered): PlayerView {
   const { ranking, engine, reset, format } = parseView(params, remembered);
   const page = params.get('match_page') ?? '';
+  const card = params.get('card')?.trim() ?? '';
   return {
     name: params.get('name') ?? '',
     ranking,
@@ -54,6 +56,7 @@ export function parsePlayerView(params: URLSearchParams, remembered: Remembered)
     reset,
     format,
     matchPage: /^\d+$/.test(page) && Number(page) >= 1 ? Number(page) : 1,
+    ...(card ? { card } : {}),
   };
 }
 
@@ -62,6 +65,7 @@ export function playerParams(view: PlayerView): URLSearchParams {
   const p = new URLSearchParams({ name: view.name, model: view.engine, format: String(view.format), reset_mode: view.reset });
   if (view.ranking && view.ranking !== 'community') p.set('ranking', view.ranking);
   if (view.matchPage > 1) p.set('match_page', String(view.matchPage));
+  if (view.card) p.set('card', view.card);
   return p;
 }
 

@@ -50,7 +50,7 @@ func (f *fakePlayers) PlayerHistory(_ context.Context, run int64, name string, f
 	return "Ann", f.hist, f.err
 }
 
-func (f *fakePlayers) PlayerMatches(_ context.Context, run int64, name string, format, page int, rated, unrated bool) (string, store.MatchPage, error) {
+func (f *fakePlayers) PlayerMatches(_ context.Context, run int64, name string, format, page int, rated, unrated bool, _ string) (string, store.MatchPage, error) {
 	f.calls++
 	f.gotRun, f.asked, f.format, f.pageNo, f.askedRated, f.unrated = run, name, format, page, rated, unrated
 	return "Ann", f.page, f.err
