@@ -30,7 +30,6 @@ export const sections: readonly NavSection[] = [
     pages: [
       { label: 'Leaderboard', href: '/ratings/', description: 'Every rated player, by format' },
       { label: 'Win Chance', href: '/ratings/winchance/', description: 'Predicted finishing odds for a 2- to 4-player table' },
-      { label: 'Leaders & Wonders', href: '/ratings/cards/', description: 'Appearances and normalized scores by leader and wonder' },
       { label: 'Model analysis', href: '/ratings/analysis/', description: 'How well the ratings predict results' },
       { label: 'Methodology', href: '/ratings/methodology/', description: 'How the ratings are worked out' },
       { label: 'FAQ & guide', href: '/ratings/faq/', description: 'The questions players ask' },
@@ -44,6 +43,13 @@ export const sections: readonly NavSection[] = [
       { label: 'Hall of Fame', href: '/ratings/hall_of_fame/', description: 'Champions and podiums, series by series' },
       { label: 'Community leaderboard', href: '/ratings/community/', description: 'Standings under the Best-8 system' },
       { label: 'Blitz', href: '/blitz/', description: 'Weekly pairings, results and standings' },
+    ],
+  },
+  {
+    label: 'Leaders & Wonders',
+    pages: [
+      { label: 'Card Statistics', href: '/ratings/cards/', description: 'Appearances, format-adjusted deltas, and Glicko-D strength by card' },
+      { label: 'Card Combos', href: '/ratings/cards/combos/', description: 'Combine multiple leaders and wonders to inspect shared stats and games' },
     ],
   },
   {
