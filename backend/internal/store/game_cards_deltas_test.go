@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ttacommunity/backend/internal/ratingdelta"
+	"ttacommunity/backend/internal/ttacards"
 )
 
 func TestComputeCardStatsSimpsonParadoxAndGlicko(t *testing.T) {
@@ -142,4 +143,73 @@ func TestComputeCardStatsSimpsonParadoxAndGlicko(t *testing.T) {
 	if dogGames != 0 {
 		t.Fatalf("underdog games = %d, want 0", dogGames)
 	}
+}
+
+func TestComputeCardDetailComboAndOrdering(t *testing.T) {
+	d1 := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
+	d3 := time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC)
+
+	rows := []cardStatsSeatRow{
+		// g1 (2P, oldest): Ann holds hammurabi + pyramids (wins).
+		{gameID: 1, gameName: "Game 1", date: d1, rated: true, seat: 1, playerID: 1, player: "Ann", place: 1, culture: 210, hasCards: true, leaders: []string{"hammurabi"}, wonders: []string{"pyramids"}},
+		{gameID: 1, gameName: "Game 1", date: d1, rated: true, seat: 2, playerID: 2, player: "Bob", place: 2, culture: 160, hasCards: true, leaders: []string{"homer"}},
+		// g2 (2P, middle): Ann holds hammurabi, Bob holds pyramids -> MUST NOT match combo!
+		{gameID: 2, gameName: "Game 2", date: d2, rated: true, seat: 1, playerID: 1, player: "Ann", place: 2, culture: 150, hasCards: true, leaders: []string{"hammurabi"}},
+		{gameID: 2, gameName: "Game 2", date: d2, rated: true, seat: 2, playerID: 2, player: "Bob", place: 1, culture: 200, hasCards: true, wonders: []string{"pyramids"}},
+		// g3 (3P, newest, SuperBlitz): Bob holds hammurabi + pyramids (2nd place = 0.5).
+		{gameID: 3, gameName: "Game 3", date: d3, rated: true, superBlitz: true, seat: 1, playerID: 1, player: "Ann", place: 1, culture: 230, hasCards: true, leaders: []string{"moses"}},
+		{gameID: 3, gameName: "Game 3", date: d3, rated: true, superBlitz: true, seat: 2, playerID: 2, player: "Bob", place: 2, culture: 190, hasCards: true, leaders: []string{"hammurabi"}, wonders: []string{"pyramids"}},
+		{gameID: 3, gameName: "Game 3", date: d3, rated: true, superBlitz: true, seat: 3, playerID: 3, player: "Cam", place: 3, culture: 140, hasCards: true, leaders: []string{"cleopatra"}},
+	}
+
+	ham := cardByIDForTest("hammurabi")
+	pyr := cardByIDForTest("pyramids")
+	res := computeCardDetail(ham, []ttacards.Card{pyr}, CardStatsFilter{}, rows, nil, nil, 1)
+	if res.Stats.Appearances != 2 || res.Stats.Wins != 1 {
+		t.Fatalf("combo stats = %+v, want appearances=2 wins=1", res.Stats)
+	}
+	if math.Abs(res.Stats.AvgScore-0.75) > 1e-6 {
+		t.Fatalf("combo avg_score = %.4f, want 0.75", res.Stats.AvgScore)
+	}
+	if res.Games.Total != 2 || len(res.Games.Items) != 2 {
+		t.Fatalf("combo games total=%d len=%d, want 2", res.Games.Total, len(res.Games.Items))
+	}
+	// Newest first: g3 (Bob, SuperBlitz) before g1 (Ann).
+	if res.Games.Items[0].GameID != 3 || !res.Games.Items[0].SuperBlitz || res.Games.Items[0].Holder.Player != "Bob" {
+		t.Fatalf("first game = %+v, want g3 Bob SuperBlitz", res.Games.Items[0])
+	}
+	if res.Games.Items[1].GameID != 1 || res.Games.Items[1].Holder.Player != "Ann" {
+		t.Fatalf("second game = %+v, want g1 Ann", res.Games.Items[1])
+	}
+	// Verify by_format breakdown has 2p=1, 3p=1, 4p=0.
+	if len(res.ByFormat) != 3 || res.ByFormat[0].Appearances != 1 || res.ByFormat[1].Appearances != 1 || res.ByFormat[2].Appearances != 0 {
+		t.Fatalf("by_format = %+v, want [1, 1, 0]", res.ByFormat)
+	}
+}
+
+func TestRankingSlugCandidates(t *testing.T) {
+	cases := []struct {
+		timeFilter string
+		wantFirst  string
+	}{
+		{"", "community_superblitz"},
+		{"all", "community_superblitz"},
+		{"rest", "community"},
+		{"superblitz", "superblitz"},
+	}
+	for _, tc := range cases {
+		got := rankingSlugCandidates(tc.timeFilter)
+		if len(got) == 0 || got[0] != tc.wantFirst {
+			t.Errorf("rankingSlugCandidates(%q) = %v, want first=%q", tc.timeFilter, got, tc.wantFirst)
+		}
+	}
+}
+
+func cardByIDForTest(id string) ttacards.Card {
+	c, ok := ttacards.Lookup(id)
+	if !ok {
+		panic("missing card: " + id)
+	}
+	return c
 }

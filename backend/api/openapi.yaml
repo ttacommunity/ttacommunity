@@ -345,6 +345,12 @@ paths:
         - $ref: "#/components/parameters/Model"
         - $ref: "#/components/parameters/Unrated"
         - $ref: "#/components/parameters/Rated"
+        - name: card
+          in: query
+          required: false
+          description: Filter to games where this player held the given canonical leader or wonder id.
+          schema:
+            type: string
         - name: page
           in: query
           required: false
@@ -2464,6 +2470,12 @@ paths:
           schema:
             type: string
             enum: [favorite, even, underdog]
+        - name: time
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, superblitz, rest]
       responses:
         "200":
           description: Aggregated leader and wonder statistics
@@ -2476,6 +2488,98 @@ paths:
                 $ref: "#/components/schemas/CardStats"
         "400":
           $ref: "#/components/responses/BadRequest"
+  /v1/cards/{card_id}:
+    get:
+      operationId: getCardDetail
+      tags: [players]
+      summary: Detailed statistics, format breakdown, and games for a single card or combination
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: with
+          in: query
+          required: false
+          description: Comma-separated additional canonical card ids played by the same seat.
+          schema:
+            type: string
+        - name: player
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: seat
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+        - name: rated
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, rated, unrated]
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+        - name: series
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2015
+            maximum: 2099
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [top_15, top_45, top_100, top_250, top_500, top_1000, below_1000]
+        - name: matchup
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [favorite, even, underdog]
+        - name: time
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, superblitz, rest]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: Card or combination statistics, format breakdown, and games
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/games/{game_id}/cards:
     put:
       operationId: putMyGameCards
@@ -17582,6 +17686,155 @@ components:
             type: integer
         baseline:
           $ref: "#/components/schemas/CardStatsBaseline"
+        available_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsTierOption"
+    CardRef:
+      type: object
+      additionalProperties: false
+      required: [id, name, age, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        age:
+          type: string
+          enum: [A, I, II, III]
+        kind:
+          type: string
+          enum: [leader, wonder]
+    CardFormatStat:
+      type: object
+      additionalProperties: false
+      required: [format, appearances, wins, avg_score]
+      properties:
+        format:
+          type: string
+          enum: [2p, 3p, 4p]
+        appearances:
+          type: integer
+        wins:
+          type: integer
+        avg_score:
+          type: number
+        win_rate_delta:
+          type: number
+          nullable: true
+        avg_score_delta:
+          type: number
+          nullable: true
+        glicko_delta:
+          type: number
+          nullable: true
+        glicko_appearances:
+          type: integer
+    CardGameSeat:
+      type: object
+      additionalProperties: false
+      required: [seat, player, place, culture]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        place:
+          type: integer
+        culture:
+          type: number
+    CardGameHolder:
+      type: object
+      additionalProperties: false
+      required: [seat, player, place, culture, norm_score]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        place:
+          type: integer
+        culture:
+          type: number
+        norm_score:
+          type: number
+        glicko_delta:
+          type: number
+          nullable: true
+    CardGameRow:
+      type: object
+      additionalProperties: false
+      required: [game_id, date, tournament, player_count, rated, superblitz, holder, seats]
+      properties:
+        game_id:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+        tournament:
+          type: string
+        player_count:
+          type: integer
+        rated:
+          type: boolean
+        superblitz:
+          type: boolean
+        replay_code:
+          type: string
+          nullable: true
+        holder:
+          $ref: "#/components/schemas/CardGameHolder"
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardGameSeat"
+    CardGamesPage:
+      type: object
+      additionalProperties: false
+      required: [page, pages, total, items]
+      properties:
+        page:
+          type: integer
+        pages:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardGameRow"
+    CardDetail:
+      type: object
+      additionalProperties: false
+      required: [card, with_cards, logged_games, baseline, stats, by_format, games]
+      properties:
+        card:
+          $ref: "#/components/schemas/CardRef"
+        with_cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardRef"
+        logged_games:
+          type: integer
+        baseline:
+          $ref: "#/components/schemas/CardStatsBaseline"
+        stats:
+          $ref: "#/components/schemas/CardStat"
+        by_format:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardFormatStat"
+        games:
+          $ref: "#/components/schemas/CardGamesPage"
+        available_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsSeriesOption"
+        available_years:
+          type: array
+          items:
+            type: integer
         available_tiers:
           type: array
           items:
