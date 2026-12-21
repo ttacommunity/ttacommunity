@@ -41,6 +41,7 @@ describe('adminApiPath', () => {
   it("maps the admin site's /api paths onto the API's admin routes, with the query", () => {
     expect(adminApiPath(new URL('https://a.example/api/me'))).toBe('/v1/admin/me');
     expect(adminApiPath(new URL('https://a.example/api/tournaments/worlds?x=1'))).toBe('/v1/admin/tournaments/worlds?x=1');
+    expect(adminApiPath(new URL('https://a.example/api/replay-codes.txt?tier=top_15'))).toBe('/v1/admin/replay-codes.txt?tier=top_15');
   });
 
   it.each([
@@ -51,7 +52,7 @@ describe('adminApiPath', () => {
     expect(adminApiPath(new URL(`https://a.example${path}`))).toBe(want);
   });
 
-  it.each(['/api', '/api/', '/me', '/api/%2e%2e/runs', '/api/a%2Fb', '/api/a%5Cb', '/api//me', '/api/a%00b', '/api/a%zzb', '/api/me/'])(
+  it.each(['/api', '/api/', '/me', '/api/%2e%2e/runs', '/api/a%2Fb', '/api/a%5Cb', '/api//me', '/api/a%00b', '/api/a%zzb', '/api/me/', '/api/.hidden', '/api/a.', '/api/a..b'])(
     'refuses %s, not a plain admin path',
     (path) => {
       expect(adminApiPath(new URL(`https://a.example${path}`))).toBeNull();
