@@ -76,6 +76,117 @@
   max-width: 68ch;
 }
 
+.cdp-hero.has-lineup {
+  grid-template-columns: 1fr;
+}
+
+.cdp-lineup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.cdp-lineup-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cdp-lineup-plus {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-accent);
+  line-height: 1;
+}
+
+.cdp-lineup-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 155px;
+  border: 1px solid var(--border-accent);
+  border-radius: 8px;
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+
+.cdp-lineup-card.is-main {
+  border-width: 2px;
+}
+
+.cdp-lineup-link {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cdp-lineup-link:hover .cdp-lineup-name {
+  color: var(--text-accent-bright);
+  text-decoration: underline;
+}
+
+.cdp-lineup-art-wrap {
+  width: 100%;
+  height: 155px;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+
+.cdp-lineup-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cdp-lineup-art.leader {
+  object-position: top center;
+}
+
+.cdp-lineup-body {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.6rem;
+}
+
+.cdp-lineup-name {
+  font-size: 0.88rem;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.cdp-lineup-meta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.cdp-lineup-remove {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--border-accent);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  cursor: pointer;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.cdp-lineup-remove:hover {
+  color: var(--loss);
+}
+
 .cdp-combo-bar {
   display: grid;
   gap: 0.65rem;
@@ -93,47 +204,6 @@
 .cdp-combo-label {
   font-size: 0.85rem;
   color: var(--text-muted);
-}
-
-.cdp-combo-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  align-items: center;
-}
-
-.cdp-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.2rem 0.45rem 0.2rem 0.25rem;
-  border: 1px solid var(--border-accent);
-  border-radius: 999px;
-  background: var(--surface-inset);
-  color: var(--text-primary);
-  font-size: 0.85rem;
-}
-
-.cdp-chip-art {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: top center;
-}
-
-.cdp-chip-remove {
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0 0.2rem;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.cdp-chip-remove:hover {
-  color: var(--loss);
 }
 
 .cdp-kpis {
