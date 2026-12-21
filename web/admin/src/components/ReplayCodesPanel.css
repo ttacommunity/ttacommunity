@@ -26,6 +26,17 @@
   gap: 0.75rem;
 }
 
+.rc-filters > * {
+  min-width: 0;
+}
+
+.rc-filters select,
+.rc-filters input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .rc-field {
   display: grid;
   gap: 0.25rem;

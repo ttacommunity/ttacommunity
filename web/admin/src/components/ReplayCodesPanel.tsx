@@ -11,7 +11,9 @@ import {
   replayCodesQuery,
   type ReplayCodesFilter,
 } from '../lib/replay-codes';
+import { playerChoices } from '../lib/person-form';
 import { LoadNotice } from './Notice';
+import PeoplePick from './PeoplePick';
 import SaveBar from './SaveBar';
 import { useSave } from './useSave';
 import './ReplayCodesPanel.css';
@@ -210,16 +212,13 @@ export default function ReplayCodesPanel() {
           </select>
         </label>
 
-        <label className="rc-field">
-          <span>Player</span>
-          <input
-            type="text"
-            className="input-antique"
-            value={playerInput}
-            placeholder="Exact username"
-            onChange={(e) => setPlayerInput(e.target.value)}
-          />
-        </label>
+        <PeoplePick
+          label="Player"
+          value={playerInput}
+          onChange={setPlayerInput}
+          choices={playerChoices}
+          placeholder="Search a TTA username"
+        />
 
         <label className="rc-field">
           <span>Order</span>
