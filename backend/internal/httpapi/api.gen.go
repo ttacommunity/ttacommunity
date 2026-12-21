@@ -2155,6 +2155,126 @@ func (e WinChanceRatingSource) Valid() bool {
 	}
 }
 
+// Defines values for ReplayCodesCardsLogged.
+const (
+	ReplayCodesCardsLoggedAll      ReplayCodesCardsLogged = "all"
+	ReplayCodesCardsLoggedLogged   ReplayCodesCardsLogged = "logged"
+	ReplayCodesCardsLoggedUnlogged ReplayCodesCardsLogged = "unlogged"
+)
+
+// Valid indicates whether the value is a known member of the ReplayCodesCardsLogged enum.
+func (e ReplayCodesCardsLogged) Valid() bool {
+	switch e {
+	case ReplayCodesCardsLoggedAll:
+		return true
+	case ReplayCodesCardsLoggedLogged:
+		return true
+	case ReplayCodesCardsLoggedUnlogged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReplayCodesFormat.
+const (
+	ReplayCodesFormatN2p    ReplayCodesFormat = "2p"
+	ReplayCodesFormatN2v2   ReplayCodesFormat = "2v2"
+	ReplayCodesFormatN3p    ReplayCodesFormat = "3p"
+	ReplayCodesFormatN4p    ReplayCodesFormat = "4p"
+	ReplayCodesFormatN4pFfa ReplayCodesFormat = "4p_ffa"
+)
+
+// Valid indicates whether the value is a known member of the ReplayCodesFormat enum.
+func (e ReplayCodesFormat) Valid() bool {
+	switch e {
+	case ReplayCodesFormatN2p:
+		return true
+	case ReplayCodesFormatN2v2:
+		return true
+	case ReplayCodesFormatN3p:
+		return true
+	case ReplayCodesFormatN4p:
+		return true
+	case ReplayCodesFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReplayCodesOrder.
+const (
+	ReplayCodesOrderNewest ReplayCodesOrder = "newest"
+	ReplayCodesOrderOldest ReplayCodesOrder = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the ReplayCodesOrder enum.
+func (e ReplayCodesOrder) Valid() bool {
+	switch e {
+	case ReplayCodesOrderNewest:
+		return true
+	case ReplayCodesOrderOldest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReplayCodesRated.
+const (
+	ReplayCodesRatedAll     ReplayCodesRated = "all"
+	ReplayCodesRatedRated   ReplayCodesRated = "rated"
+	ReplayCodesRatedUnrated ReplayCodesRated = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the ReplayCodesRated enum.
+func (e ReplayCodesRated) Valid() bool {
+	switch e {
+	case ReplayCodesRatedAll:
+		return true
+	case ReplayCodesRatedRated:
+		return true
+	case ReplayCodesRatedUnrated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReplayCodesTier.
+const (
+	ReplayCodesTierBelow1000 ReplayCodesTier = "below_1000"
+	ReplayCodesTierTop100    ReplayCodesTier = "top_100"
+	ReplayCodesTierTop1000   ReplayCodesTier = "top_1000"
+	ReplayCodesTierTop15     ReplayCodesTier = "top_15"
+	ReplayCodesTierTop250    ReplayCodesTier = "top_250"
+	ReplayCodesTierTop45     ReplayCodesTier = "top_45"
+	ReplayCodesTierTop500    ReplayCodesTier = "top_500"
+)
+
+// Valid indicates whether the value is a known member of the ReplayCodesTier enum.
+func (e ReplayCodesTier) Valid() bool {
+	switch e {
+	case ReplayCodesTierBelow1000:
+		return true
+	case ReplayCodesTierTop100:
+		return true
+	case ReplayCodesTierTop1000:
+		return true
+	case ReplayCodesTierTop15:
+		return true
+	case ReplayCodesTierTop250:
+		return true
+	case ReplayCodesTierTop45:
+		return true
+	case ReplayCodesTierTop500:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetAdminPulseReportsParamsState.
 const (
 	GetAdminPulseReportsParamsStateDismissed GetAdminPulseReportsParamsState = "dismissed"
@@ -2170,6 +2290,246 @@ func (e GetAdminPulseReportsParamsState) Valid() bool {
 	case GetAdminPulseReportsParamsStateOpen:
 		return true
 	case GetAdminPulseReportsParamsStateUpheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesParamsCardsLogged.
+const (
+	GetAdminReplayCodesParamsCardsLoggedAll      GetAdminReplayCodesParamsCardsLogged = "all"
+	GetAdminReplayCodesParamsCardsLoggedLogged   GetAdminReplayCodesParamsCardsLogged = "logged"
+	GetAdminReplayCodesParamsCardsLoggedUnlogged GetAdminReplayCodesParamsCardsLogged = "unlogged"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesParamsCardsLogged enum.
+func (e GetAdminReplayCodesParamsCardsLogged) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesParamsCardsLoggedAll:
+		return true
+	case GetAdminReplayCodesParamsCardsLoggedLogged:
+		return true
+	case GetAdminReplayCodesParamsCardsLoggedUnlogged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesParamsFormat.
+const (
+	GetAdminReplayCodesParamsFormatN2p    GetAdminReplayCodesParamsFormat = "2p"
+	GetAdminReplayCodesParamsFormatN2v2   GetAdminReplayCodesParamsFormat = "2v2"
+	GetAdminReplayCodesParamsFormatN3p    GetAdminReplayCodesParamsFormat = "3p"
+	GetAdminReplayCodesParamsFormatN4p    GetAdminReplayCodesParamsFormat = "4p"
+	GetAdminReplayCodesParamsFormatN4pFfa GetAdminReplayCodesParamsFormat = "4p_ffa"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesParamsFormat enum.
+func (e GetAdminReplayCodesParamsFormat) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesParamsFormatN2p:
+		return true
+	case GetAdminReplayCodesParamsFormatN2v2:
+		return true
+	case GetAdminReplayCodesParamsFormatN3p:
+		return true
+	case GetAdminReplayCodesParamsFormatN4p:
+		return true
+	case GetAdminReplayCodesParamsFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesParamsRated.
+const (
+	GetAdminReplayCodesParamsRatedAll     GetAdminReplayCodesParamsRated = "all"
+	GetAdminReplayCodesParamsRatedRated   GetAdminReplayCodesParamsRated = "rated"
+	GetAdminReplayCodesParamsRatedUnrated GetAdminReplayCodesParamsRated = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesParamsRated enum.
+func (e GetAdminReplayCodesParamsRated) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesParamsRatedAll:
+		return true
+	case GetAdminReplayCodesParamsRatedRated:
+		return true
+	case GetAdminReplayCodesParamsRatedUnrated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesParamsTier.
+const (
+	GetAdminReplayCodesParamsTierBelow1000 GetAdminReplayCodesParamsTier = "below_1000"
+	GetAdminReplayCodesParamsTierTop100    GetAdminReplayCodesParamsTier = "top_100"
+	GetAdminReplayCodesParamsTierTop1000   GetAdminReplayCodesParamsTier = "top_1000"
+	GetAdminReplayCodesParamsTierTop15     GetAdminReplayCodesParamsTier = "top_15"
+	GetAdminReplayCodesParamsTierTop250    GetAdminReplayCodesParamsTier = "top_250"
+	GetAdminReplayCodesParamsTierTop45     GetAdminReplayCodesParamsTier = "top_45"
+	GetAdminReplayCodesParamsTierTop500    GetAdminReplayCodesParamsTier = "top_500"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesParamsTier enum.
+func (e GetAdminReplayCodesParamsTier) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesParamsTierBelow1000:
+		return true
+	case GetAdminReplayCodesParamsTierTop100:
+		return true
+	case GetAdminReplayCodesParamsTierTop1000:
+		return true
+	case GetAdminReplayCodesParamsTierTop15:
+		return true
+	case GetAdminReplayCodesParamsTierTop250:
+		return true
+	case GetAdminReplayCodesParamsTierTop45:
+		return true
+	case GetAdminReplayCodesParamsTierTop500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesParamsOrder.
+const (
+	GetAdminReplayCodesParamsOrderNewest GetAdminReplayCodesParamsOrder = "newest"
+	GetAdminReplayCodesParamsOrderOldest GetAdminReplayCodesParamsOrder = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesParamsOrder enum.
+func (e GetAdminReplayCodesParamsOrder) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesParamsOrderNewest:
+		return true
+	case GetAdminReplayCodesParamsOrderOldest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesTextParamsCardsLogged.
+const (
+	GetAdminReplayCodesTextParamsCardsLoggedAll      GetAdminReplayCodesTextParamsCardsLogged = "all"
+	GetAdminReplayCodesTextParamsCardsLoggedLogged   GetAdminReplayCodesTextParamsCardsLogged = "logged"
+	GetAdminReplayCodesTextParamsCardsLoggedUnlogged GetAdminReplayCodesTextParamsCardsLogged = "unlogged"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesTextParamsCardsLogged enum.
+func (e GetAdminReplayCodesTextParamsCardsLogged) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesTextParamsCardsLoggedAll:
+		return true
+	case GetAdminReplayCodesTextParamsCardsLoggedLogged:
+		return true
+	case GetAdminReplayCodesTextParamsCardsLoggedUnlogged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesTextParamsFormat.
+const (
+	GetAdminReplayCodesTextParamsFormatN2p    GetAdminReplayCodesTextParamsFormat = "2p"
+	GetAdminReplayCodesTextParamsFormatN2v2   GetAdminReplayCodesTextParamsFormat = "2v2"
+	GetAdminReplayCodesTextParamsFormatN3p    GetAdminReplayCodesTextParamsFormat = "3p"
+	GetAdminReplayCodesTextParamsFormatN4p    GetAdminReplayCodesTextParamsFormat = "4p"
+	GetAdminReplayCodesTextParamsFormatN4pFfa GetAdminReplayCodesTextParamsFormat = "4p_ffa"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesTextParamsFormat enum.
+func (e GetAdminReplayCodesTextParamsFormat) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesTextParamsFormatN2p:
+		return true
+	case GetAdminReplayCodesTextParamsFormatN2v2:
+		return true
+	case GetAdminReplayCodesTextParamsFormatN3p:
+		return true
+	case GetAdminReplayCodesTextParamsFormatN4p:
+		return true
+	case GetAdminReplayCodesTextParamsFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesTextParamsRated.
+const (
+	GetAdminReplayCodesTextParamsRatedAll     GetAdminReplayCodesTextParamsRated = "all"
+	GetAdminReplayCodesTextParamsRatedRated   GetAdminReplayCodesTextParamsRated = "rated"
+	GetAdminReplayCodesTextParamsRatedUnrated GetAdminReplayCodesTextParamsRated = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesTextParamsRated enum.
+func (e GetAdminReplayCodesTextParamsRated) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesTextParamsRatedAll:
+		return true
+	case GetAdminReplayCodesTextParamsRatedRated:
+		return true
+	case GetAdminReplayCodesTextParamsRatedUnrated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesTextParamsTier.
+const (
+	GetAdminReplayCodesTextParamsTierBelow1000 GetAdminReplayCodesTextParamsTier = "below_1000"
+	GetAdminReplayCodesTextParamsTierTop100    GetAdminReplayCodesTextParamsTier = "top_100"
+	GetAdminReplayCodesTextParamsTierTop1000   GetAdminReplayCodesTextParamsTier = "top_1000"
+	GetAdminReplayCodesTextParamsTierTop15     GetAdminReplayCodesTextParamsTier = "top_15"
+	GetAdminReplayCodesTextParamsTierTop250    GetAdminReplayCodesTextParamsTier = "top_250"
+	GetAdminReplayCodesTextParamsTierTop45     GetAdminReplayCodesTextParamsTier = "top_45"
+	GetAdminReplayCodesTextParamsTierTop500    GetAdminReplayCodesTextParamsTier = "top_500"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesTextParamsTier enum.
+func (e GetAdminReplayCodesTextParamsTier) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesTextParamsTierBelow1000:
+		return true
+	case GetAdminReplayCodesTextParamsTierTop100:
+		return true
+	case GetAdminReplayCodesTextParamsTierTop1000:
+		return true
+	case GetAdminReplayCodesTextParamsTierTop15:
+		return true
+	case GetAdminReplayCodesTextParamsTierTop250:
+		return true
+	case GetAdminReplayCodesTextParamsTierTop45:
+		return true
+	case GetAdminReplayCodesTextParamsTierTop500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAdminReplayCodesTextParamsOrder.
+const (
+	GetAdminReplayCodesTextParamsOrderNewest GetAdminReplayCodesTextParamsOrder = "newest"
+	GetAdminReplayCodesTextParamsOrderOldest GetAdminReplayCodesTextParamsOrder = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the GetAdminReplayCodesTextParamsOrder enum.
+func (e GetAdminReplayCodesTextParamsOrder) Valid() bool {
+	switch e {
+	case GetAdminReplayCodesTextParamsOrderNewest:
+		return true
+	case GetAdminReplayCodesTextParamsOrderOldest:
 		return true
 	default:
 		return false
@@ -2268,31 +2628,31 @@ func (e GetCardStatsParamsFormat) Valid() bool {
 
 // Defines values for GetCardStatsParamsTier.
 const (
-	Below1000 GetCardStatsParamsTier = "below_1000"
-	Top100    GetCardStatsParamsTier = "top_100"
-	Top1000   GetCardStatsParamsTier = "top_1000"
-	Top15     GetCardStatsParamsTier = "top_15"
-	Top250    GetCardStatsParamsTier = "top_250"
-	Top45     GetCardStatsParamsTier = "top_45"
-	Top500    GetCardStatsParamsTier = "top_500"
+	GetCardStatsParamsTierBelow1000 GetCardStatsParamsTier = "below_1000"
+	GetCardStatsParamsTierTop100    GetCardStatsParamsTier = "top_100"
+	GetCardStatsParamsTierTop1000   GetCardStatsParamsTier = "top_1000"
+	GetCardStatsParamsTierTop15     GetCardStatsParamsTier = "top_15"
+	GetCardStatsParamsTierTop250    GetCardStatsParamsTier = "top_250"
+	GetCardStatsParamsTierTop45     GetCardStatsParamsTier = "top_45"
+	GetCardStatsParamsTierTop500    GetCardStatsParamsTier = "top_500"
 )
 
 // Valid indicates whether the value is a known member of the GetCardStatsParamsTier enum.
 func (e GetCardStatsParamsTier) Valid() bool {
 	switch e {
-	case Below1000:
+	case GetCardStatsParamsTierBelow1000:
 		return true
-	case Top100:
+	case GetCardStatsParamsTierTop100:
 		return true
-	case Top1000:
+	case GetCardStatsParamsTierTop1000:
 		return true
-	case Top15:
+	case GetCardStatsParamsTierTop15:
 		return true
-	case Top250:
+	case GetCardStatsParamsTierTop250:
 		return true
-	case Top45:
+	case GetCardStatsParamsTierTop45:
 		return true
-	case Top500:
+	case GetCardStatsParamsTierTop500:
 		return true
 	default:
 		return false
@@ -3260,6 +3620,27 @@ type AdminPulseTeamResetRequest struct {
 	LockRenames *bool  `json:"lock_renames,omitempty"`
 	PlayerA     string `json:"player_a"`
 	PlayerB     string `json:"player_b"`
+}
+
+// AdminReplayCodeSample defines model for AdminReplayCodeSample.
+type AdminReplayCodeSample struct {
+	CardsLogged bool               `json:"cards_logged"`
+	Date        openapi_types.Date `json:"date"`
+	GameName    string             `json:"game_name"`
+	PlayerCount int                `json:"player_count"`
+	Rated       bool               `json:"rated"`
+	SeriesName  *string            `json:"series_name"`
+	ShareCode   string             `json:"share_code"`
+}
+
+// AdminReplayCodesResponse defines model for AdminReplayCodesResponse.
+type AdminReplayCodesResponse struct {
+	AvailableSeries []CardStatsSeriesOption `json:"available_series"`
+	AvailableTiers  []CardStatsTierOption   `json:"available_tiers"`
+	AvailableYears  []int                   `json:"available_years"`
+	ReturnedCount   int                     `json:"returned_count"`
+	Sample          []AdminReplayCodeSample `json:"sample"`
+	TotalMatching   int                     `json:"total_matching"`
 }
 
 // AdminRole defines model for AdminRole.
@@ -8625,6 +9006,39 @@ type PlayerName = string
 // Rated defines model for Rated.
 type Rated = bool
 
+// ReplayCodesCardsLogged defines model for ReplayCodesCardsLogged.
+type ReplayCodesCardsLogged string
+
+// ReplayCodesFormat defines model for ReplayCodesFormat.
+type ReplayCodesFormat string
+
+// ReplayCodesFrom defines model for ReplayCodesFrom.
+type ReplayCodesFrom = openapi_types.Date
+
+// ReplayCodesLimit defines model for ReplayCodesLimit.
+type ReplayCodesLimit = int
+
+// ReplayCodesOrder defines model for ReplayCodesOrder.
+type ReplayCodesOrder string
+
+// ReplayCodesPlayer defines model for ReplayCodesPlayer.
+type ReplayCodesPlayer = string
+
+// ReplayCodesRated defines model for ReplayCodesRated.
+type ReplayCodesRated string
+
+// ReplayCodesSeries defines model for ReplayCodesSeries.
+type ReplayCodesSeries = string
+
+// ReplayCodesTier defines model for ReplayCodesTier.
+type ReplayCodesTier string
+
+// ReplayCodesTo defines model for ReplayCodesTo.
+type ReplayCodesTo = openapi_types.Date
+
+// ReplayCodesYear defines model for ReplayCodesYear.
+type ReplayCodesYear = int
+
 // RunId defines model for RunId.
 type RunId = int64
 
@@ -8731,6 +9145,66 @@ type GetAdminPulseReportsParams struct {
 
 // GetAdminPulseReportsParamsState defines parameters for GetAdminPulseReports.
 type GetAdminPulseReportsParamsState string
+
+// GetAdminReplayCodesParams defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParams struct {
+	CardsLogged *GetAdminReplayCodesParamsCardsLogged `form:"cards_logged,omitempty" json:"cards_logged,omitempty"`
+	Format      *GetAdminReplayCodesParamsFormat      `form:"format,omitempty" json:"format,omitempty"`
+	Series      *ReplayCodesSeries                    `form:"series,omitempty" json:"series,omitempty"`
+	Year        *ReplayCodesYear                      `form:"year,omitempty" json:"year,omitempty"`
+	From        *ReplayCodesFrom                      `form:"from,omitempty" json:"from,omitempty"`
+	To          *ReplayCodesTo                        `form:"to,omitempty" json:"to,omitempty"`
+	Rated       *GetAdminReplayCodesParamsRated       `form:"rated,omitempty" json:"rated,omitempty"`
+	Tier        *GetAdminReplayCodesParamsTier        `form:"tier,omitempty" json:"tier,omitempty"`
+	Player      *ReplayCodesPlayer                    `form:"player,omitempty" json:"player,omitempty"`
+	Order       *GetAdminReplayCodesParamsOrder       `form:"order,omitempty" json:"order,omitempty"`
+	Limit       *ReplayCodesLimit                     `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetAdminReplayCodesParamsCardsLogged defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParamsCardsLogged string
+
+// GetAdminReplayCodesParamsFormat defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParamsFormat string
+
+// GetAdminReplayCodesParamsRated defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParamsRated string
+
+// GetAdminReplayCodesParamsTier defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParamsTier string
+
+// GetAdminReplayCodesParamsOrder defines parameters for GetAdminReplayCodes.
+type GetAdminReplayCodesParamsOrder string
+
+// GetAdminReplayCodesTextParams defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParams struct {
+	CardsLogged *GetAdminReplayCodesTextParamsCardsLogged `form:"cards_logged,omitempty" json:"cards_logged,omitempty"`
+	Format      *GetAdminReplayCodesTextParamsFormat      `form:"format,omitempty" json:"format,omitempty"`
+	Series      *ReplayCodesSeries                        `form:"series,omitempty" json:"series,omitempty"`
+	Year        *ReplayCodesYear                          `form:"year,omitempty" json:"year,omitempty"`
+	From        *ReplayCodesFrom                          `form:"from,omitempty" json:"from,omitempty"`
+	To          *ReplayCodesTo                            `form:"to,omitempty" json:"to,omitempty"`
+	Rated       *GetAdminReplayCodesTextParamsRated       `form:"rated,omitempty" json:"rated,omitempty"`
+	Tier        *GetAdminReplayCodesTextParamsTier        `form:"tier,omitempty" json:"tier,omitempty"`
+	Player      *ReplayCodesPlayer                        `form:"player,omitempty" json:"player,omitempty"`
+	Order       *GetAdminReplayCodesTextParamsOrder       `form:"order,omitempty" json:"order,omitempty"`
+	Limit       *ReplayCodesLimit                         `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetAdminReplayCodesTextParamsCardsLogged defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParamsCardsLogged string
+
+// GetAdminReplayCodesTextParamsFormat defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParamsFormat string
+
+// GetAdminReplayCodesTextParamsRated defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParamsRated string
+
+// GetAdminReplayCodesTextParamsTier defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParamsTier string
+
+// GetAdminReplayCodesTextParamsOrder defines parameters for GetAdminReplayCodesText.
+type GetAdminReplayCodesTextParamsOrder string
 
 // GetAdminRunChangesParams defines parameters for GetAdminRunChanges.
 type GetAdminRunChangesParams struct {
@@ -9787,6 +10261,12 @@ type ServerInterface interface {
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(w http.ResponseWriter, r *http.Request)
+	// GetAdminReplayCodes Preview played games matching replay code export filters (admins only)
+	// (GET /v1/admin/replay-codes)
+	GetAdminReplayCodes(w http.ResponseWriter, r *http.Request, params GetAdminReplayCodesParams)
+	// GetAdminReplayCodesText Download filtered replay codes as a plain text file for tta-replay-capture (admins only)
+	// (GET /v1/admin/replay-codes.txt)
+	GetAdminReplayCodesText(w http.ResponseWriter, r *http.Request, params GetAdminReplayCodesTextParams)
 	// GetAdminRssFeeds The RSS and Atom feeds whose new items are posted to Discord (admins only)
 	// (GET /v1/admin/rss-feeds)
 	GetAdminRssFeeds(w http.ResponseWriter, r *http.Request)
@@ -13816,6 +14296,332 @@ func (siw *ServerInterfaceWrapper) GetAdminRegions(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminRegions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminReplayCodes operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminReplayCodes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminReplayCodesParams
+
+	// ------------- Optional query parameter "cards_logged" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cards_logged", r.URL.Query(), &params.CardsLogged, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cards_logged"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cards_logged", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "series" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "series", r.URL.Query(), &params.Series, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "series"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "series", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "rated" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rated", r.URL.Query(), &params.Rated, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rated"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rated", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tier", r.URL.Query(), &params.Tier, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tier", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminReplayCodes(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminReplayCodesText operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminReplayCodesText(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminReplayCodesTextParams
+
+	// ------------- Optional query parameter "cards_logged" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cards_logged", r.URL.Query(), &params.CardsLogged, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cards_logged"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cards_logged", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "series" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "series", r.URL.Query(), &params.Series, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "series"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "series", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "rated" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rated", r.URL.Query(), &params.Rated, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rated"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rated", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tier", r.URL.Query(), &params.Tier, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tier", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminReplayCodesText(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19347,6 +20153,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.DeleteAdminCardSprite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/card-sprites/{sprite_id}", wrapper.PatchAdminCardSprite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/game-cards/import", wrapper.PostAdminGameCardsImport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/replay-codes", wrapper.GetAdminReplayCodes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/replay-codes.txt", wrapper.GetAdminReplayCodesText)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/sync", wrapper.GetAdminSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
@@ -29061,6 +29869,155 @@ func (response GetAdminRegions401JSONResponse) VisitGetAdminRegionsResponse(w ht
 type GetAdminRegions403JSONResponse struct{ ForbiddenJSONResponse }
 
 func (response GetAdminRegions403JSONResponse) VisitGetAdminRegionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodesRequestObject struct {
+	Params GetAdminReplayCodesParams
+}
+
+type GetAdminReplayCodesResponseObject interface {
+	VisitGetAdminReplayCodesResponse(w http.ResponseWriter) error
+}
+
+type GetAdminReplayCodes200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminReplayCodes200JSONResponse struct {
+	Body    AdminReplayCodesResponse
+	Headers GetAdminReplayCodes200ResponseHeaders
+}
+
+func (response GetAdminReplayCodes200JSONResponse) VisitGetAdminReplayCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodes400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetAdminReplayCodes400JSONResponse) VisitGetAdminReplayCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodes401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminReplayCodes401JSONResponse) VisitGetAdminReplayCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodes403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminReplayCodes403JSONResponse) VisitGetAdminReplayCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodesTextRequestObject struct {
+	Params GetAdminReplayCodesTextParams
+}
+
+type GetAdminReplayCodesTextResponseObject interface {
+	VisitGetAdminReplayCodesTextResponse(w http.ResponseWriter) error
+}
+
+type GetAdminReplayCodesText200ResponseHeaders struct {
+	CacheControl       string
+	ContentDisposition string
+}
+
+type GetAdminReplayCodesText200TextResponse struct {
+	Body    string
+	Headers GetAdminReplayCodesText200ResponseHeaders
+}
+
+func (response GetAdminReplayCodesText200TextResponse) VisitGetAdminReplayCodesTextResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.Header().Set("Content-Disposition", fmt.Sprint(response.Headers.ContentDisposition))
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
+	return err
+}
+
+type GetAdminReplayCodesText400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetAdminReplayCodesText400JSONResponse) VisitGetAdminReplayCodesTextResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodesText401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminReplayCodesText401JSONResponse) VisitGetAdminReplayCodesTextResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminReplayCodesText403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminReplayCodesText403JSONResponse) VisitGetAdminReplayCodesTextResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -39329,6 +40286,12 @@ type StrictServerInterface interface {
 	// GetAdminRegions The zones a member may have besides an IANA one (admins and organisers)
 	// (GET /v1/admin/regions)
 	GetAdminRegions(ctx context.Context, request GetAdminRegionsRequestObject) (GetAdminRegionsResponseObject, error)
+	// GetAdminReplayCodes Preview played games matching replay code export filters (admins only)
+	// (GET /v1/admin/replay-codes)
+	GetAdminReplayCodes(ctx context.Context, request GetAdminReplayCodesRequestObject) (GetAdminReplayCodesResponseObject, error)
+	// GetAdminReplayCodesText Download filtered replay codes as a plain text file for tta-replay-capture (admins only)
+	// (GET /v1/admin/replay-codes.txt)
+	GetAdminReplayCodesText(ctx context.Context, request GetAdminReplayCodesTextRequestObject) (GetAdminReplayCodesTextResponseObject, error)
 	// GetAdminRssFeeds The RSS and Atom feeds whose new items are posted to Discord (admins only)
 	// (GET /v1/admin/rss-feeds)
 	GetAdminRssFeeds(ctx context.Context, request GetAdminRssFeedsRequestObject) (GetAdminRssFeedsResponseObject, error)
@@ -43422,6 +44385,58 @@ func (sh *strictHandler) GetAdminRegions(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminRegionsResponseObject); ok {
 		if err := validResponse.VisitGetAdminRegionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminReplayCodes operation middleware
+func (sh *strictHandler) GetAdminReplayCodes(w http.ResponseWriter, r *http.Request, params GetAdminReplayCodesParams) {
+	var request GetAdminReplayCodesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminReplayCodes(ctx, request.(GetAdminReplayCodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminReplayCodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminReplayCodesResponseObject); ok {
+		if err := validResponse.VisitGetAdminReplayCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminReplayCodesText operation middleware
+func (sh *strictHandler) GetAdminReplayCodesText(w http.ResponseWriter, r *http.Request, params GetAdminReplayCodesTextParams) {
+	var request GetAdminReplayCodesTextRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminReplayCodesText(ctx, request.(GetAdminReplayCodesTextRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminReplayCodesText")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminReplayCodesTextResponseObject); ok {
+		if err := validResponse.VisitGetAdminReplayCodesTextResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

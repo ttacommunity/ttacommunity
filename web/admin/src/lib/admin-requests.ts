@@ -429,3 +429,8 @@ export const deleteCardSprite = (spriteId: number) =>
   to(`/api/card-sprites/${spriteId}`, 'DELETE');
 export const importGameCards = (body: Schemas['AdminGameCardsImportRequest']) =>
   to('/api/game-cards/import', 'POST', body);
+
+/** replayCodes previews games matching the replay code export filters. */
+export const replayCodes = (query: string) => get(`/api/replay-codes${query}`);
+/** replayCodesTextPath is where filtered replay codes download as replay_codes.txt. */
+export const replayCodesTextPath = (query: string) => `/api/replay-codes.txt${query}`;

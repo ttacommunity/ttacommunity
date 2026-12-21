@@ -189,3 +189,13 @@ describe('uploadImage', () => {
     expect(req.uploadImage('assets', file, typed)).toEqual({ path, init: { method: 'POST', file } });
   });
 });
+
+describe('replayCodes paths', () => {
+  it('builds preview and download paths with the query string', () => {
+    expect(req.replayCodes('?cards_logged=unlogged&limit=500')).toEqual({
+      path: '/api/replay-codes?cards_logged=unlogged&limit=500',
+      init: { method: 'GET' },
+    });
+    expect(req.replayCodesTextPath('?format=2p')).toBe('/api/replay-codes.txt?format=2p');
+  });
+});
