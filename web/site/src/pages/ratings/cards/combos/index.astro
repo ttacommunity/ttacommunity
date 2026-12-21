@@ -1,0 +1,12 @@
+---
+/** Freeform Card Combos builder page under Leaders & Wonders. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../../layouts/SiteLayout.astro';
+import CardDetailPage from '../../../../components/CardDetailPage';
+---
+<SiteLayout
+  title="Card Combos — Leaders & Wonders | Through the Ages"
+  description="Combine multiple leaders and wonders to inspect shared appearances, format-adjusted deltas, Glicko-D strength, and logged games."
+>
+  <CardDetailPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>
