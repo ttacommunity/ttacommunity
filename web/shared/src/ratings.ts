@@ -47,6 +47,13 @@ export type UpdateCardSpriteResponse = components['schemas']['UpdateCardSpriteRe
 export type DeleteCardSpriteResponse = components['schemas']['DeleteCardSpriteResponse'];
 export type CardStats = components['schemas']['CardStats'];
 export type CardStat = components['schemas']['CardStat'];
+export type CardRef = components['schemas']['CardRef'];
+export type CardFormatStat = components['schemas']['CardFormatStat'];
+export type CardGameSeat = components['schemas']['CardGameSeat'];
+export type CardGameHolder = components['schemas']['CardGameHolder'];
+export type CardGameRow = components['schemas']['CardGameRow'];
+export type CardGamesPage = components['schemas']['CardGamesPage'];
+export type CardDetail = components['schemas']['CardDetail'];
 export type CountryRatings = components['schemas']['CountryRatings'];
 export type SeatAnalysis = components['schemas']['SeatAnalysis'];
 export type RatingPercentiles = components['schemas']['RatingPercentiles'];
@@ -252,7 +259,7 @@ export async function playerHistory(
   return get<PlayerHistory>(fetchFn, base, playerPath(run, name, `/history?format=${format}`));
 }
 
-/** Returns one page of a player's games in a format, with each rated game's estimated rating change in model; rated and unrated choose which games count. */
+/** Returns one page of a player's games in a format, with each rated game's estimated rating change in model; rated, unrated and optional card choose which games count. */
 export async function playerMatches(
   base: string,
   run: number,
@@ -263,10 +270,12 @@ export async function playerMatches(
   unrated: boolean = false,
   rated: boolean = true,
   fetchFn: typeof fetch = fetch,
+  card?: string,
 ): Promise<PlayerMatches> {
   const query = new URLSearchParams({ format: String(format), model, page: String(page) });
   if (unrated) query.set('unrated', 'true');
   if (!rated) query.set('rated', 'false');
+  if (card) query.set('card', card);
   return get<PlayerMatches>(fetchFn, base, playerPath(run, name, `/matches?${query}`));
 }
 
@@ -619,6 +628,7 @@ export type CardStatsQuery = {
   year?: number;
   tier?: 'top_15' | 'top_45' | 'top_100' | 'top_250' | 'top_500' | 'top_1000' | 'below_1000';
   matchup?: 'favorite' | 'even' | 'underdog';
+  time?: 'all' | 'superblitz' | 'rest';
   seat?: 1 | 2 | 3 | 4;
   rated?: 'all' | 'rated' | 'unrated';
   kind?: 'leader' | 'wonder';
@@ -635,12 +645,42 @@ export async function cardStats(base: string, q: CardStatsQuery = {}, fetchFn: t
   if (q.year) params.set('year', String(q.year));
   if (q.tier) params.set('tier', q.tier);
   if (q.matchup) params.set('matchup', q.matchup);
+  if (q.time && q.time !== 'all') params.set('time', q.time);
   if (q.seat) params.set('seat', String(q.seat));
   if (q.rated && q.rated !== 'all') params.set('rated', q.rated);
   if (q.kind) params.set('kind', q.kind);
   if (q.age) params.set('age', q.age);
   const qs = params.toString();
   return get<CardStats>(fetchFn, base, qs ? `/v1/cards/stats?${qs}` : '/v1/cards/stats');
+}
+
+export type CardDetailQuery = Omit<CardStatsQuery, 'players' | 'kind' | 'age'> & {
+  with?: string[];
+  page?: number;
+};
+
+/** Returns detailed stats, 2P/3P/4P breakdown, and paginated games for a single card or combination. */
+export async function cardDetail(
+  base: string,
+  cardId: string,
+  q: CardDetailQuery = {},
+  fetchFn: typeof fetch = fetch,
+): Promise<CardDetail> {
+  const params = new URLSearchParams();
+  if (q.with && q.with.length > 0) params.set('with', q.with.join(','));
+  if (q.player) params.set('player', q.player);
+  if (q.format) params.set('format', q.format);
+  if (q.series) params.set('series', q.series);
+  if (q.year) params.set('year', String(q.year));
+  if (q.tier) params.set('tier', q.tier);
+  if (q.matchup) params.set('matchup', q.matchup);
+  if (q.time && q.time !== 'all') params.set('time', q.time);
+  if (q.seat) params.set('seat', String(q.seat));
+  if (q.rated && q.rated !== 'all') params.set('rated', q.rated);
+  if (q.page && q.page > 1) params.set('page', String(q.page));
+  const qs = params.toString();
+  const path = `/v1/cards/${encodeURIComponent(cardId)}`;
+  return get<CardDetail>(fetchFn, base, qs ? `${path}?${qs}` : path);
 }
 
 /** Saves shared leader and wonder logs for one or more seats of a played game. */

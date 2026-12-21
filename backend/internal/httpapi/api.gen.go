@@ -679,6 +679,69 @@ func (e CalibrationRowMode) Valid() bool {
 	}
 }
 
+// Defines values for CardFormatStatFormat.
+const (
+	CardFormatStatFormatN2p CardFormatStatFormat = "2p"
+	CardFormatStatFormatN3p CardFormatStatFormat = "3p"
+	CardFormatStatFormatN4p CardFormatStatFormat = "4p"
+)
+
+// Valid indicates whether the value is a known member of the CardFormatStatFormat enum.
+func (e CardFormatStatFormat) Valid() bool {
+	switch e {
+	case CardFormatStatFormatN2p:
+		return true
+	case CardFormatStatFormatN3p:
+		return true
+	case CardFormatStatFormatN4p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardRefAge.
+const (
+	CardRefAgeA   CardRefAge = "A"
+	CardRefAgeI   CardRefAge = "I"
+	CardRefAgeII  CardRefAge = "II"
+	CardRefAgeIII CardRefAge = "III"
+)
+
+// Valid indicates whether the value is a known member of the CardRefAge enum.
+func (e CardRefAge) Valid() bool {
+	switch e {
+	case CardRefAgeA:
+		return true
+	case CardRefAgeI:
+		return true
+	case CardRefAgeII:
+		return true
+	case CardRefAgeIII:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CardRefKind.
+const (
+	CardRefKindLeader CardRefKind = "leader"
+	CardRefKindWonder CardRefKind = "wonder"
+)
+
+// Valid indicates whether the value is a known member of the CardRefKind enum.
+func (e CardRefKind) Valid() bool {
+	switch e {
+	case CardRefKindLeader:
+		return true
+	case CardRefKindWonder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CardSpriteInputKind.
 const (
 	CardSpriteInputKindLeader CardSpriteInputKind = "leader"
@@ -1731,22 +1794,22 @@ func (e PulseSlotPhase) Valid() bool {
 
 // Defines values for RankingTrack.
 const (
-	Community           RankingTrack = "community"
-	CommunitySuperblitz RankingTrack = "community_superblitz"
-	Pulse               RankingTrack = "pulse"
-	Superblitz          RankingTrack = "superblitz"
+	RankingTrackCommunity           RankingTrack = "community"
+	RankingTrackCommunitySuperblitz RankingTrack = "community_superblitz"
+	RankingTrackPulse               RankingTrack = "pulse"
+	RankingTrackSuperblitz          RankingTrack = "superblitz"
 )
 
 // Valid indicates whether the value is a known member of the RankingTrack enum.
 func (e RankingTrack) Valid() bool {
 	switch e {
-	case Community:
+	case RankingTrackCommunity:
 		return true
-	case CommunitySuperblitz:
+	case RankingTrackCommunitySuperblitz:
 		return true
-	case Pulse:
+	case RankingTrackPulse:
 		return true
-	case Superblitz:
+	case RankingTrackSuperblitz:
 		return true
 	default:
 		return false
@@ -2661,19 +2724,163 @@ func (e GetCardStatsParamsTier) Valid() bool {
 
 // Defines values for GetCardStatsParamsMatchup.
 const (
-	Even     GetCardStatsParamsMatchup = "even"
-	Favorite GetCardStatsParamsMatchup = "favorite"
-	Underdog GetCardStatsParamsMatchup = "underdog"
+	GetCardStatsParamsMatchupEven     GetCardStatsParamsMatchup = "even"
+	GetCardStatsParamsMatchupFavorite GetCardStatsParamsMatchup = "favorite"
+	GetCardStatsParamsMatchupUnderdog GetCardStatsParamsMatchup = "underdog"
 )
 
 // Valid indicates whether the value is a known member of the GetCardStatsParamsMatchup enum.
 func (e GetCardStatsParamsMatchup) Valid() bool {
 	switch e {
-	case Even:
+	case GetCardStatsParamsMatchupEven:
 		return true
-	case Favorite:
+	case GetCardStatsParamsMatchupFavorite:
 		return true
-	case Underdog:
+	case GetCardStatsParamsMatchupUnderdog:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardStatsParamsTime.
+const (
+	GetCardStatsParamsTimeAll        GetCardStatsParamsTime = "all"
+	GetCardStatsParamsTimeRest       GetCardStatsParamsTime = "rest"
+	GetCardStatsParamsTimeSuperblitz GetCardStatsParamsTime = "superblitz"
+)
+
+// Valid indicates whether the value is a known member of the GetCardStatsParamsTime enum.
+func (e GetCardStatsParamsTime) Valid() bool {
+	switch e {
+	case GetCardStatsParamsTimeAll:
+		return true
+	case GetCardStatsParamsTimeRest:
+		return true
+	case GetCardStatsParamsTimeSuperblitz:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardDetailParamsRated.
+const (
+	GetCardDetailParamsRatedAll     GetCardDetailParamsRated = "all"
+	GetCardDetailParamsRatedRated   GetCardDetailParamsRated = "rated"
+	GetCardDetailParamsRatedUnrated GetCardDetailParamsRated = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the GetCardDetailParamsRated enum.
+func (e GetCardDetailParamsRated) Valid() bool {
+	switch e {
+	case GetCardDetailParamsRatedAll:
+		return true
+	case GetCardDetailParamsRatedRated:
+		return true
+	case GetCardDetailParamsRatedUnrated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardDetailParamsFormat.
+const (
+	GetCardDetailParamsFormatN2p    GetCardDetailParamsFormat = "2p"
+	GetCardDetailParamsFormatN2v2   GetCardDetailParamsFormat = "2v2"
+	GetCardDetailParamsFormatN3p    GetCardDetailParamsFormat = "3p"
+	GetCardDetailParamsFormatN4p    GetCardDetailParamsFormat = "4p"
+	GetCardDetailParamsFormatN4pFfa GetCardDetailParamsFormat = "4p_ffa"
+)
+
+// Valid indicates whether the value is a known member of the GetCardDetailParamsFormat enum.
+func (e GetCardDetailParamsFormat) Valid() bool {
+	switch e {
+	case GetCardDetailParamsFormatN2p:
+		return true
+	case GetCardDetailParamsFormatN2v2:
+		return true
+	case GetCardDetailParamsFormatN3p:
+		return true
+	case GetCardDetailParamsFormatN4p:
+		return true
+	case GetCardDetailParamsFormatN4pFfa:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardDetailParamsTier.
+const (
+	GetCardDetailParamsTierBelow1000 GetCardDetailParamsTier = "below_1000"
+	GetCardDetailParamsTierTop100    GetCardDetailParamsTier = "top_100"
+	GetCardDetailParamsTierTop1000   GetCardDetailParamsTier = "top_1000"
+	GetCardDetailParamsTierTop15     GetCardDetailParamsTier = "top_15"
+	GetCardDetailParamsTierTop250    GetCardDetailParamsTier = "top_250"
+	GetCardDetailParamsTierTop45     GetCardDetailParamsTier = "top_45"
+	GetCardDetailParamsTierTop500    GetCardDetailParamsTier = "top_500"
+)
+
+// Valid indicates whether the value is a known member of the GetCardDetailParamsTier enum.
+func (e GetCardDetailParamsTier) Valid() bool {
+	switch e {
+	case GetCardDetailParamsTierBelow1000:
+		return true
+	case GetCardDetailParamsTierTop100:
+		return true
+	case GetCardDetailParamsTierTop1000:
+		return true
+	case GetCardDetailParamsTierTop15:
+		return true
+	case GetCardDetailParamsTierTop250:
+		return true
+	case GetCardDetailParamsTierTop45:
+		return true
+	case GetCardDetailParamsTierTop500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardDetailParamsMatchup.
+const (
+	GetCardDetailParamsMatchupEven     GetCardDetailParamsMatchup = "even"
+	GetCardDetailParamsMatchupFavorite GetCardDetailParamsMatchup = "favorite"
+	GetCardDetailParamsMatchupUnderdog GetCardDetailParamsMatchup = "underdog"
+)
+
+// Valid indicates whether the value is a known member of the GetCardDetailParamsMatchup enum.
+func (e GetCardDetailParamsMatchup) Valid() bool {
+	switch e {
+	case GetCardDetailParamsMatchupEven:
+		return true
+	case GetCardDetailParamsMatchupFavorite:
+		return true
+	case GetCardDetailParamsMatchupUnderdog:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCardDetailParamsTime.
+const (
+	GetCardDetailParamsTimeAll        GetCardDetailParamsTime = "all"
+	GetCardDetailParamsTimeRest       GetCardDetailParamsTime = "rest"
+	GetCardDetailParamsTimeSuperblitz GetCardDetailParamsTime = "superblitz"
+)
+
+// Valid indicates whether the value is a known member of the GetCardDetailParamsTime enum.
+func (e GetCardDetailParamsTime) Valid() bool {
+	switch e {
+	case GetCardDetailParamsTimeAll:
+		return true
+	case GetCardDetailParamsTimeRest:
+		return true
+	case GetCardDetailParamsTimeSuperblitz:
 		return true
 	default:
 		return false
@@ -4639,6 +4846,88 @@ type CandidateSeat struct {
 	// Start The starting position from 1, or null when not known
 	Start *int `json:"start"`
 }
+
+// CardDetail defines model for CardDetail.
+type CardDetail struct {
+	AvailableSeries *[]CardStatsSeriesOption `json:"available_series,omitempty"`
+	AvailableTiers  *[]CardStatsTierOption   `json:"available_tiers,omitempty"`
+	AvailableYears  *[]int                   `json:"available_years,omitempty"`
+	Baseline        CardStatsBaseline        `json:"baseline"`
+	ByFormat        []CardFormatStat         `json:"by_format"`
+	Card            CardRef                  `json:"card"`
+	Games           CardGamesPage            `json:"games"`
+	LoggedGames     int                      `json:"logged_games"`
+	Stats           CardStat                 `json:"stats"`
+	WithCards       []CardRef                `json:"with_cards"`
+}
+
+// CardFormatStat defines model for CardFormatStat.
+type CardFormatStat struct {
+	Appearances       int                  `json:"appearances"`
+	AvgScore          float32              `json:"avg_score"`
+	AvgScoreDelta     *float32             `json:"avg_score_delta,omitempty"`
+	Format            CardFormatStatFormat `json:"format"`
+	GlickoAppearances *int                 `json:"glicko_appearances,omitempty"`
+	GlickoDelta       *float32             `json:"glicko_delta,omitempty"`
+	WinRateDelta      *float32             `json:"win_rate_delta,omitempty"`
+	Wins              int                  `json:"wins"`
+}
+
+// CardFormatStatFormat defines model for CardFormatStat.Format.
+type CardFormatStatFormat string
+
+// CardGameHolder defines model for CardGameHolder.
+type CardGameHolder struct {
+	Culture     float32  `json:"culture"`
+	GlickoDelta *float32 `json:"glicko_delta,omitempty"`
+	NormScore   float32  `json:"norm_score"`
+	Place       int      `json:"place"`
+	Player      string   `json:"player"`
+	Seat        int      `json:"seat"`
+}
+
+// CardGameRow defines model for CardGameRow.
+type CardGameRow struct {
+	Date        openapi_types.Date `json:"date"`
+	GameId      int64              `json:"game_id"`
+	Holder      CardGameHolder     `json:"holder"`
+	PlayerCount int                `json:"player_count"`
+	Rated       bool               `json:"rated"`
+	ReplayCode  *string            `json:"replay_code,omitempty"`
+	Seats       []CardGameSeat     `json:"seats"`
+	Superblitz  bool               `json:"superblitz"`
+	Tournament  string             `json:"tournament"`
+}
+
+// CardGameSeat defines model for CardGameSeat.
+type CardGameSeat struct {
+	Culture float32 `json:"culture"`
+	Place   int     `json:"place"`
+	Player  string  `json:"player"`
+	Seat    int     `json:"seat"`
+}
+
+// CardGamesPage defines model for CardGamesPage.
+type CardGamesPage struct {
+	Items []CardGameRow `json:"items"`
+	Page  int           `json:"page"`
+	Pages int           `json:"pages"`
+	Total int           `json:"total"`
+}
+
+// CardRef defines model for CardRef.
+type CardRef struct {
+	Age  CardRefAge  `json:"age"`
+	Id   string      `json:"id"`
+	Kind CardRefKind `json:"kind"`
+	Name string      `json:"name"`
+}
+
+// CardRefAge defines model for CardRef.Age.
+type CardRefAge string
+
+// CardRefKind defines model for CardRef.Kind.
+type CardRefKind string
 
 // CardSpriteInput defines model for CardSpriteInput.
 type CardSpriteInput struct {
@@ -9288,6 +9577,7 @@ type GetCardStatsParams struct {
 	Year    *int                       `form:"year,omitempty" json:"year,omitempty"`
 	Tier    *GetCardStatsParamsTier    `form:"tier,omitempty" json:"tier,omitempty"`
 	Matchup *GetCardStatsParamsMatchup `form:"matchup,omitempty" json:"matchup,omitempty"`
+	Time    *GetCardStatsParamsTime    `form:"time,omitempty" json:"time,omitempty"`
 }
 
 // GetCardStatsParamsRated defines parameters for GetCardStats.
@@ -9307,6 +9597,40 @@ type GetCardStatsParamsTier string
 
 // GetCardStatsParamsMatchup defines parameters for GetCardStats.
 type GetCardStatsParamsMatchup string
+
+// GetCardStatsParamsTime defines parameters for GetCardStats.
+type GetCardStatsParamsTime string
+
+// GetCardDetailParams defines parameters for GetCardDetail.
+type GetCardDetailParams struct {
+	// With Comma-separated additional canonical card ids played by the same seat.
+	With    *string                     `form:"with,omitempty" json:"with,omitempty"`
+	Player  *string                     `form:"player,omitempty" json:"player,omitempty"`
+	Seat    *int                        `form:"seat,omitempty" json:"seat,omitempty"`
+	Rated   *GetCardDetailParamsRated   `form:"rated,omitempty" json:"rated,omitempty"`
+	Format  *GetCardDetailParamsFormat  `form:"format,omitempty" json:"format,omitempty"`
+	Series  *string                     `form:"series,omitempty" json:"series,omitempty"`
+	Year    *int                        `form:"year,omitempty" json:"year,omitempty"`
+	Tier    *GetCardDetailParamsTier    `form:"tier,omitempty" json:"tier,omitempty"`
+	Matchup *GetCardDetailParamsMatchup `form:"matchup,omitempty" json:"matchup,omitempty"`
+	Time    *GetCardDetailParamsTime    `form:"time,omitempty" json:"time,omitempty"`
+	Page    *int                        `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// GetCardDetailParamsRated defines parameters for GetCardDetail.
+type GetCardDetailParamsRated string
+
+// GetCardDetailParamsFormat defines parameters for GetCardDetail.
+type GetCardDetailParamsFormat string
+
+// GetCardDetailParamsTier defines parameters for GetCardDetail.
+type GetCardDetailParamsTier string
+
+// GetCardDetailParamsMatchup defines parameters for GetCardDetail.
+type GetCardDetailParamsMatchup string
+
+// GetCardDetailParamsTime defines parameters for GetCardDetail.
+type GetCardDetailParamsTime string
 
 // GetChallengesParams defines parameters for GetChallenges.
 type GetChallengesParams struct {
@@ -9543,7 +9867,10 @@ type GetPlayerMatchesParams struct {
 
 	// Rated The games the run rated (true by default; set false with unrated=true for unrated only)
 	Rated *Rated `form:"rated,omitempty" json:"rated,omitempty"`
-	Page  *int   `form:"page,omitempty" json:"page,omitempty"`
+
+	// Card Filter to games where this player held the given canonical leader or wonder id.
+	Card *string `form:"card,omitempty" json:"card,omitempty"`
+	Page *int    `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // GetPlayerMatrixParams defines parameters for GetPlayerMatrix.
@@ -10426,6 +10753,9 @@ type ServerInterface interface {
 	// GetCardStats Leader and wonder appearances and normalized scores across logged games
 	// (GET /v1/cards/stats)
 	GetCardStats(w http.ResponseWriter, r *http.Request, params GetCardStatsParams)
+	// GetCardDetail Detailed statistics, format breakdown, and games for a single card or combination
+	// (GET /v1/cards/{card_id})
+	GetCardDetail(w http.ResponseWriter, r *http.Request, cardId string, params GetCardDetailParams)
 	// GetChallenges The challenges' highscores page
 	// (GET /v1/challenges)
 	GetChallenges(w http.ResponseWriter, r *http.Request, params GetChallengesParams)
@@ -16225,8 +16555,193 @@ func (siw *ServerInterfaceWrapper) GetCardStats(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// ------------- Optional query parameter "time" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "time", r.URL.Query(), &params.Time, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "time"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "time", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCardStats(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCardDetail operation middleware
+func (siw *ServerInterfaceWrapper) GetCardDetail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "card_id" -------------
+	var cardId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "card_id", r.PathValue("card_id"), &cardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "card_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCardDetailParams
+
+	// ------------- Optional query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "seat" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "seat", r.URL.Query(), &params.Seat, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "seat"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "rated" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "rated", r.URL.Query(), &params.Rated, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "rated"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rated", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "series" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "series", r.URL.Query(), &params.Series, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "series"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "series", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tier", r.URL.Query(), &params.Tier, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tier", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "matchup" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "matchup", r.URL.Query(), &params.Matchup, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "matchup"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "matchup", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "time" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "time", r.URL.Query(), &params.Time, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "time"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "time", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCardDetail(w, r, cardId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19226,6 +19741,19 @@ func (siw *ServerInterfaceWrapper) GetPlayerMatches(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// ------------- Optional query parameter "card" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "card", r.URL.Query(), &params.Card, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "card"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "card", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "page" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -20052,6 +20580,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/news/{news}/dismiss", wrapper.PostMyNewsDismiss)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/games/{game_id}/cards", wrapper.GetGameCards)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/cards/stats", wrapper.GetCardStats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/cards/{card_id}", wrapper.GetCardDetail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/games/{game_id}/cards", wrapper.PutMyGameCards)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/games/{game_id}/cards/parse", wrapper.PostMyGameCardsParse)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cards/sprites", wrapper.GetMyCardSprites)
@@ -33606,6 +34135,67 @@ func (response GetCardStats400JSONResponse) VisitGetCardStatsResponse(w http.Res
 	return err
 }
 
+type GetCardDetailRequestObject struct {
+	CardId string `json:"card_id"`
+	Params GetCardDetailParams
+}
+
+type GetCardDetailResponseObject interface {
+	VisitGetCardDetailResponse(w http.ResponseWriter) error
+}
+
+type GetCardDetail200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCardDetail200JSONResponse struct {
+	Body    CardDetail
+	Headers GetCardDetail200ResponseHeaders
+}
+
+func (response GetCardDetail200JSONResponse) VisitGetCardDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCardDetail400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCardDetail400JSONResponse) VisitGetCardDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCardDetail404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCardDetail404JSONResponse) VisitGetCardDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetChallengesRequestObject struct {
 	Params GetChallengesParams
 }
@@ -40451,6 +41041,9 @@ type StrictServerInterface interface {
 	// GetCardStats Leader and wonder appearances and normalized scores across logged games
 	// (GET /v1/cards/stats)
 	GetCardStats(ctx context.Context, request GetCardStatsRequestObject) (GetCardStatsResponseObject, error)
+	// GetCardDetail Detailed statistics, format breakdown, and games for a single card or combination
+	// (GET /v1/cards/{card_id})
+	GetCardDetail(ctx context.Context, request GetCardDetailRequestObject) (GetCardDetailResponseObject, error)
 	// GetChallenges The challenges' highscores page
 	// (GET /v1/challenges)
 	GetChallenges(ctx context.Context, request GetChallengesRequestObject) (GetChallengesResponseObject, error)
@@ -45896,6 +46489,33 @@ func (sh *strictHandler) GetCardStats(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCardStatsResponseObject); ok {
 		if err := validResponse.VisitGetCardStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCardDetail operation middleware
+func (sh *strictHandler) GetCardDetail(w http.ResponseWriter, r *http.Request, cardId string, params GetCardDetailParams) {
+	var request GetCardDetailRequestObject
+
+	request.CardId = cardId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCardDetail(ctx, request.(GetCardDetailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCardDetail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCardDetailResponseObject); ok {
+		if err := validResponse.VisitGetCardDetailResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
