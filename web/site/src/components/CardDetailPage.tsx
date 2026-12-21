@@ -259,10 +259,56 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
         </a>
       </div>
 
-      <section className="cdp-hero" aria-label={card.name}>
-        <div className="cdp-art-frame">
-          <img src={card.image} alt={card.name} className={`cdp-art ${card.kind}`} />
-        </div>
+      <section className={`cdp-hero ${withIds.length > 0 ? 'has-lineup' : ''}`} aria-label={card.name}>
+        {withIds.length === 0 ? (
+          <div className="cdp-art-frame">
+            <img src={card.image} alt={card.name} className={`cdp-art ${card.kind}`} />
+          </div>
+        ) : (
+          <div className="cdp-lineup" aria-label="Selected card combination">
+            <article className="cdp-lineup-card is-main">
+              <div className="cdp-lineup-art-wrap">
+                <img src={card.image} alt={card.name} className={`cdp-lineup-art ${card.kind}`} />
+              </div>
+              <div className="cdp-lineup-body">
+                <strong className="cdp-lineup-name">{card.name}</strong>
+                <span className="cdp-lineup-meta">
+                  Age {card.age} · {card.kind === 'leader' ? 'Leader' : 'Wonder'}
+                </span>
+              </div>
+            </article>
+            {withIds.map((id) => {
+              const wc = cardById(id);
+              if (!wc) return null;
+              return (
+                <div key={id} className="cdp-lineup-entry">
+                  <span className="cdp-lineup-plus" aria-hidden="true">+</span>
+                  <article className="cdp-lineup-card">
+                    <button
+                      type="button"
+                      className="cdp-lineup-remove"
+                      aria-label={`Remove ${wc.name}`}
+                      onClick={() => removeComboCard(id)}
+                    >
+                      ×
+                    </button>
+                    <a href={buildCardDetailHref(id, activeFilters)} className="cdp-lineup-link">
+                      <div className="cdp-lineup-art-wrap">
+                        <img src={wc.image} alt={wc.name} className={`cdp-lineup-art ${wc.kind}`} />
+                      </div>
+                      <div className="cdp-lineup-body">
+                        <strong className="cdp-lineup-name">{wc.name}</strong>
+                        <span className="cdp-lineup-meta">
+                          Age {wc.age} · {wc.kind === 'leader' ? 'Leader' : 'Wonder'}
+                        </span>
+                      </div>
+                    </a>
+                  </article>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="cdp-hero-meta">
           <div className="cdp-badges">
             <span className="tag">Age {card.age}</span>
@@ -312,30 +358,6 @@ export default function CardDetailPage({ apiUrl, card }: { apiUrl: string; card:
                 </button>
               )}
             </div>
-            {withIds.length > 0 && (
-              <div className="cdp-combo-chips">
-                {withIds.map((id) => {
-                  const wc = cardById(id);
-                  if (!wc) return null;
-                  return (
-                    <span key={id} className="cdp-chip">
-                      <img src={wc.image} alt="" className="cdp-chip-art" />
-                      <a href={buildCardDetailHref(id, activeFilters)} className="cdp-seat-link">
-                        {wc.name}
-                      </a>
-                      <button
-                        type="button"
-                        className="cdp-chip-remove"
-                        aria-label={`Remove ${wc.name}`}
-                        onClick={() => removeComboCard(id)}
-                      >
-                        ×
-                      </button>
-                    </span>
-                  );
-                })}
-              </div>
-            )}
           </div>
         </div>
       </section>
