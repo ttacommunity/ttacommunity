@@ -64,6 +64,44 @@ func (f *fakeRatings) CardSprites(_ context.Context) ([]store.CardSprite, error)
 	return nil, nil
 }
 
+func (f *fakeRatings) AdminReplayCodesPreview(_ context.Context, filter store.ReplayCodesFilter) (store.ReplayCodesPreview, error) {
+	series := "Test League"
+	return store.ReplayCodesPreview{
+		TotalMatching: 42,
+		ReturnedCount: func() int {
+			if filter.Limit > 0 && filter.Limit < 42 {
+				return filter.Limit
+			}
+			return 42
+		}(),
+		Sample: []store.ReplayCodeSample{
+			{
+				ShareCode:   "HEKANUJIMA",
+				Date:        time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+				GameName:    "Round 1",
+				PlayerCount: 2,
+				Rated:       true,
+				CardsLogged: filter.CardsLogged == "logged",
+				SeriesName:  &series,
+			},
+		},
+		AvailableSeries: []store.CardStatsSeriesOption{{Slug: "test_league", Name: "Test League", Games: 42}},
+		AvailableYears:  []int{2026, 2025},
+		AvailableTiers:  []store.CardStatsTierOption{},
+	}, nil
+}
+
+func (f *fakeRatings) AdminReplayCodesList(_ context.Context, filter store.ReplayCodesFilter) ([]string, error) {
+	codes := []string{"HEKANUJIMA", "BIKUDOZUMA", "MOGIDOZUMA"}
+	if filter.Order == "oldest" {
+		codes = []string{"MOGIDOZUMA", "BIKUDOZUMA", "HEKANUJIMA"}
+	}
+	if filter.Limit > 0 && filter.Limit < len(codes) {
+		codes = codes[:filter.Limit]
+	}
+	return codes, nil
+}
+
 func (f *fakeSignIns) SaveGameCards(_ context.Context, _, playerID int64, isAdmin bool, gameID int64, _ []store.SeatCardsInput) error {
 	if gameID == 999 {
 		return store.ErrGameNotFound

@@ -3482,6 +3482,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/replay-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview played games matching replay code export filters (admins only) */
+        get: operations["getAdminReplayCodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/replay-codes.txt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download filtered replay codes as a plain text file for tta-replay-capture (admins only) */
+        get: operations["getAdminReplayCodesText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/sync": {
         parameters: {
             query?: never;
@@ -10196,6 +10230,24 @@ export interface components {
             mismatched_codes: string[];
             mappings: components["schemas"]["AdminImportGamePreview"][];
         };
+        AdminReplayCodeSample: {
+            share_code: string;
+            /** Format: date */
+            date: string;
+            game_name: string;
+            player_count: number;
+            rated: boolean;
+            cards_logged: boolean;
+            series_name: string | null;
+        };
+        AdminReplayCodesResponse: {
+            total_matching: number;
+            returned_count: number;
+            sample: components["schemas"]["AdminReplayCodeSample"][];
+            available_series: components["schemas"]["CardStatsSeriesOption"][];
+            available_years: number[];
+            available_tiers: components["schemas"]["CardStatsTierOption"][];
+        };
     };
     responses: {
         /** @description A service this needs is not set up here or cannot be reached */
@@ -10344,6 +10396,17 @@ export interface components {
         BlitzEditionLabel: string;
         BlitzEntrantId: number;
         BlitzRoundId: number;
+        ReplayCodesCardsLogged: "unlogged" | "all" | "logged";
+        ReplayCodesFormat: "2p" | "3p" | "4p" | "4p_ffa" | "2v2";
+        ReplayCodesSeries: string;
+        ReplayCodesYear: number;
+        ReplayCodesFrom: string;
+        ReplayCodesTo: string;
+        ReplayCodesRated: "all" | "rated" | "unrated";
+        ReplayCodesTier: "top_15" | "top_45" | "top_100" | "top_250" | "top_500" | "top_1000" | "below_1000";
+        ReplayCodesPlayer: string;
+        ReplayCodesOrder: "newest" | "oldest";
+        ReplayCodesLimit: number;
         BlitzMatchId: number;
         /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
         BlitzGameNumber: number;
@@ -15180,6 +15243,79 @@ export interface operations {
             };
         };
     };
+    getAdminReplayCodes: {
+        parameters: {
+            query?: {
+                cards_logged?: components["parameters"]["ReplayCodesCardsLogged"];
+                format?: components["parameters"]["ReplayCodesFormat"];
+                series?: components["parameters"]["ReplayCodesSeries"];
+                year?: components["parameters"]["ReplayCodesYear"];
+                from?: components["parameters"]["ReplayCodesFrom"];
+                to?: components["parameters"]["ReplayCodesTo"];
+                rated?: components["parameters"]["ReplayCodesRated"];
+                tier?: components["parameters"]["ReplayCodesTier"];
+                player?: components["parameters"]["ReplayCodesPlayer"];
+                order?: components["parameters"]["ReplayCodesOrder"];
+                limit?: components["parameters"]["ReplayCodesLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching replay code count, sample rows, and filter options */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReplayCodesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminReplayCodesText: {
+        parameters: {
+            query?: {
+                cards_logged?: components["parameters"]["ReplayCodesCardsLogged"];
+                format?: components["parameters"]["ReplayCodesFormat"];
+                series?: components["parameters"]["ReplayCodesSeries"];
+                year?: components["parameters"]["ReplayCodesYear"];
+                from?: components["parameters"]["ReplayCodesFrom"];
+                to?: components["parameters"]["ReplayCodesTo"];
+                rated?: components["parameters"]["ReplayCodesRated"];
+                tier?: components["parameters"]["ReplayCodesTier"];
+                player?: components["parameters"]["ReplayCodesPlayer"];
+                order?: components["parameters"]["ReplayCodesOrder"];
+                limit?: components["parameters"]["ReplayCodesLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One replay code per line with */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    "Content-Disposition": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getAdminSync: {
         parameters: {
             query?: never;
@@ -18190,3 +18326,8 @@ export const cardStatAgeValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const cardStatKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CardStat"]["kind"]> = ["leader", "wonder"];
 export const adminImportSeatPreviewMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportSeatPreview"]["method"]> = ["seat", "name", "rank"];
 export const adminImportGamePreviewActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminImportGamePreview"]["action"]> = ["import", "update", "skip_existing"];
+export const componentsParametersReplayCodesCardsLoggedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesCardsLogged"]> = ["unlogged", "all", "logged"];
+export const componentsParametersReplayCodesFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesFormat"]> = ["2p", "3p", "4p", "4p_ffa", "2v2"];
+export const componentsParametersReplayCodesRatedValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesRated"]> = ["all", "rated", "unrated"];
+export const componentsParametersReplayCodesTierValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesTier"]> = ["top_15", "top_45", "top_100", "top_250", "top_500", "top_1000", "below_1000"];
+export const componentsParametersReplayCodesOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["parameters"]["ReplayCodesOrder"]> = ["newest", "oldest"];

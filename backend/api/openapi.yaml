@@ -5267,6 +5267,76 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/admin/replay-codes:
+    get:
+      operationId: getAdminReplayCodes
+      tags: [admin]
+      summary: Preview played games matching replay code export filters (admins only)
+      parameters:
+        - $ref: "#/components/parameters/ReplayCodesCardsLogged"
+        - $ref: "#/components/parameters/ReplayCodesFormat"
+        - $ref: "#/components/parameters/ReplayCodesSeries"
+        - $ref: "#/components/parameters/ReplayCodesYear"
+        - $ref: "#/components/parameters/ReplayCodesFrom"
+        - $ref: "#/components/parameters/ReplayCodesTo"
+        - $ref: "#/components/parameters/ReplayCodesRated"
+        - $ref: "#/components/parameters/ReplayCodesTier"
+        - $ref: "#/components/parameters/ReplayCodesPlayer"
+        - $ref: "#/components/parameters/ReplayCodesOrder"
+        - $ref: "#/components/parameters/ReplayCodesLimit"
+      responses:
+        "200":
+          description: Matching replay code count, sample rows, and filter options
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReplayCodesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/replay-codes.txt:
+    get:
+      operationId: getAdminReplayCodesText
+      tags: [admin]
+      summary: Download filtered replay codes as a plain text file for tta-replay-capture (admins only)
+      parameters:
+        - $ref: "#/components/parameters/ReplayCodesCardsLogged"
+        - $ref: "#/components/parameters/ReplayCodesFormat"
+        - $ref: "#/components/parameters/ReplayCodesSeries"
+        - $ref: "#/components/parameters/ReplayCodesYear"
+        - $ref: "#/components/parameters/ReplayCodesFrom"
+        - $ref: "#/components/parameters/ReplayCodesTo"
+        - $ref: "#/components/parameters/ReplayCodesRated"
+        - $ref: "#/components/parameters/ReplayCodesTier"
+        - $ref: "#/components/parameters/ReplayCodesPlayer"
+        - $ref: "#/components/parameters/ReplayCodesOrder"
+        - $ref: "#/components/parameters/ReplayCodesLimit"
+      responses:
+        "200":
+          description: One replay code per line with # header comments
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/sync:
     get:
       operationId: getAdminSync
@@ -8151,6 +8221,87 @@ components:
         type: integer
         format: int64
         minimum: 1
+    ReplayCodesCardsLogged:
+      name: cards_logged
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [unlogged, all, logged]
+        default: unlogged
+    ReplayCodesFormat:
+      name: format
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+    ReplayCodesSeries:
+      name: series
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 100
+    ReplayCodesYear:
+      name: year
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 2015
+        maximum: 2099
+    ReplayCodesFrom:
+      name: from
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+    ReplayCodesTo:
+      name: to
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+    ReplayCodesRated:
+      name: rated
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [all, rated, unrated]
+    ReplayCodesTier:
+      name: tier
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [top_15, top_45, top_100, top_250, top_500, top_1000, below_1000]
+    ReplayCodesPlayer:
+      name: player
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    ReplayCodesOrder:
+      name: order
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [newest, oldest]
+        default: newest
+    ReplayCodesLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50000
     BlitzMatchId:
       name: match
       in: path
@@ -17590,3 +17741,55 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminImportGamePreview"
+    AdminReplayCodeSample:
+      type: object
+      additionalProperties: false
+      required: [share_code, date, game_name, player_count, rated, cards_logged, series_name]
+      properties:
+        share_code:
+          type: string
+        date:
+          type: string
+          format: date
+        game_name:
+          type: string
+        player_count:
+          type: integer
+        rated:
+          type: boolean
+        cards_logged:
+          type: boolean
+        series_name:
+          type: string
+          nullable: true
+    AdminReplayCodesResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - total_matching
+        - returned_count
+        - sample
+        - available_series
+        - available_years
+        - available_tiers
+      properties:
+        total_matching:
+          type: integer
+        returned_count:
+          type: integer
+        sample:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminReplayCodeSample"
+        available_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsSeriesOption"
+        available_years:
+          type: array
+          items:
+            type: integer
+        available_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsTierOption"

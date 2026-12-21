@@ -36,6 +36,8 @@ describe('admin tabs', () => {
     ['#images', 'admin', 'images'],
     ['#games', 'organiser', 'data'],
     ['#standings', 'admin', 'data'],
+    ['#replay-codes', 'admin', 'data'],
+    ['#replay-codes', 'organiser', 'data'],
   ] as const)('opens %s for an %s on %s', (hash, role, want) => {
     expect(tabFrom(hash, role)).toBe(want);
   });
@@ -43,7 +45,7 @@ describe('admin tabs', () => {
   it.each([
     ['community', 'admin', ['community']],
     ['community', 'organiser', ['community']],
-    ['data', 'admin', ['data', 'runs', 'games', 'standings', 'card-sprites']],
+    ['data', 'admin', ['data', 'runs', 'games', 'standings', 'card-sprites', 'replay-codes']],
     ['data', 'organiser', ['data', 'games', 'standings']],
     ['titles', 'admin', ['titles', 'badges']],
     ['tournaments', 'organiser', ['tournaments']],
@@ -61,7 +63,7 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['admin', [['data', 'Summary'], ['runs', 'Runs'], ['games', 'Games'], ['standings', 'Standings check'], ['card-sprites', 'Card sprites']]],
+    ['admin', [['data', 'Summary'], ['runs', 'Runs'], ['games', 'Games'], ['standings', 'Standings check'], ['card-sprites', 'Card sprites'], ['replay-codes', 'Replay codes']]],
     ['organiser', [['data', 'Summary'], ['games', 'Games'], ['standings', 'Standings check']]],
   ] as const)("names the data tab's sub tabs %s sees, each with its address", (role, want) => {
     expect(dataTabs(role).map((t) => [t.hash, t.label])).toEqual(want);
@@ -73,6 +75,8 @@ describe('admin tabs', () => {
     ['#standings', 'organiser', 'standings'],
     ['#runs', 'organiser', 'data'],
     ['#data', 'admin', 'data'],
+    ['#replay-codes', 'admin', 'replay-codes'],
+    ['#replay-codes', 'organiser', 'data'],
     ['', 'admin', 'data'],
   ] as const)('opens %s for an %s on the data sub tab %s', (hash, role, want) => {
     expect(dataTabFrom(hash, role)).toBe(want);
