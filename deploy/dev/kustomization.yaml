@@ -53,13 +53,13 @@ patches:
 images:
   - name: ghcr.io/ttacommunity/ttacommunity/api
     newTag: sha-9630d87a
-    digest: sha256:1ed7de8d1418917e8df15fc48298303ae1de8e21ea5301528e9efb81eb54ed07
+    digest: sha256:cbcb0efe0a52226eb9d753984f68fdd618a3866bd9148fca392c903e7d757950
   - name: ghcr.io/ttacommunity/ttacommunity/sync
     newTag: sha-9630d87a
-    digest: sha256:569ba95d357b3e7b082256204f6a3b1790171e463d283886a4a13b9afe269b98
+    digest: sha256:ccbc597d002e1fc08d416f30b6d1d5aa904e69183bc5ac8e6bd3ae38aef10992
   - name: ghcr.io/ttacommunity/ttacommunity/load
     newTag: sha-9630d87a
-    digest: sha256:f7b44be2b97908286101686acdc4fec79499f66eff503702d799c7cef4a93104
+    digest: sha256:1ec3165a718c7cdf8844724ae782c3c2e9ab11edff53c6df14c6f6de9a19c9b3
   - name: ghcr.io/ttacommunity/ttacommunity/engine
     newTag: sha-3a36d23c
     digest: sha256:c75a879052c29ddc5839defd3488c9fea3a22232954daff726c3e667efee70c4
