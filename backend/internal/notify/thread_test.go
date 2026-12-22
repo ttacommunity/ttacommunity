@@ -16,7 +16,7 @@ const thread = "100000000000000021"
 func TestAnEndpointWithAThreadPostsIntoItWithoutOpeningOne(t *testing.T) {
 	for _, forum := range []bool{true, false} {
 		e := store.NotificationEndpoint{Forum: forum, ThreadID: thread}
-		m := notify.Payload(store.Notification{Kind: "link_request", Name: "Eve", SignIns: []string{"discord"}}, e, admin)
+		m := notify.Payload(store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"}, e, admin)
 		if m.ThreadID != thread || m.ThreadName != "" || len(m.Embeds) != 1 || m.Embeds[0].Description == "" {
 			t.Errorf("forum %t: thread %q, name %q, embeds %+v; want into the thread, its embed whole", forum, m.ThreadID, m.ThreadName, m.Embeds)
 		}
@@ -31,7 +31,7 @@ func TestSendAndPostNameTheThread(t *testing.T) {
 	}))
 	t.Cleanup(s.Close)
 	d := notify.NewDiscord(s.Client())
-	m := notify.Payload(store.Notification{Kind: "link_request", Name: "Eve"}, store.NotificationEndpoint{Forum: true, ThreadID: thread}, admin)
+	m := notify.Payload(store.Notification{Kind: "sign_up", Name: "Eve", LinkedHow: "match"}, store.NotificationEndpoint{Forum: true, ThreadID: thread}, admin)
 	if err := d.Send(context.Background(), s.URL, m); err != nil {
 		t.Fatalf("Send: %v", err)
 	}

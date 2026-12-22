@@ -1700,16 +1700,15 @@ export interface paths {
          * The signed-in player
          * @description Fetched with credentials from the site, whose origin alone may read
          *     it. Where they signed in and their names there, the member they are
-         *     linked to, their latest request to be linked, and whether they are an
-         *     admin or organiser. Never cached.
+         *     linked to, and whether they are an admin or organiser. Never cached.
          */
         get: operations["getMe"];
         put?: never;
         post?: never;
         /**
          * Delete the signed-in player's account
-         * @description Deletes their account, every way they sign in, every session and
-         *     every request to be linked, clears the Discord name, country and time
+         * @description Deletes their account, every way they sign in and every session,
+         *     clears the Discord name, country and time
          *     zone of the member they are linked to (so a new sign-in is not linked
          *     by that name), and signs this browser out. The member, their games
          *     and ratings stay. Audited by ids alone. The Origin must be the site.
@@ -1731,37 +1730,14 @@ export interface paths {
          * Everything we keep about the signed-in player
          * @description Fetched with credentials from the site, whose origin alone may read
          *     it. Their account, every way in with its id there, the member they
-         *     are linked to with every field it holds, their requests to be linked,
-         *     their sign-ups waiting for a link, their sessions and their emailed
+         *     are linked to with every field it holds, their sign-ups waiting for
+         *     a link, their sessions and their emailed
          *     sign-in links. Sessions that have
          *     ended and links past the time they are kept are removed first, so
          *     the answer is exactly what is kept. Never cached.
          */
         get: operations["getMyData"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/link-request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Ask to be linked to a TTA username
-         * @description For a player not linked to a member yet. An admin or organiser
-         *     answers; asking again while waiting replaces the name. Refused at
-         *     once (409, saying what to do) when the member the name names is
-         *     linked to another account. The Origin must be the site.
-         */
-        put: operations["putMyLinkRequest"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1785,8 +1761,7 @@ export interface paths {
         /**
          * Change your own country and time zone
          * @description A linked player's are their member's. Before that they are kept with
-         *     the sign-in, shown to whoever answers the request to be linked, and
-         *     moved to the member by the link. A field left out stays as it is; an
+         *     the sign-in and moved to the member by the link. A field left out stays as it is; an
          *     empty country clears it. The Origin must be the site.
          */
         patch: operations["patchMyDetails"];
@@ -2359,8 +2334,8 @@ export interface paths {
         /**
          * Withdraw from a tournament
          * @description The Origin must be the site. While the tournament takes entries:
-         *     takes the player's entry out, and their pending sign-up; a request
-         *     to be linked it made stays. Withdrawing again is the same. Refused
+         *     takes the player's entry out, and their pending sign-up.
+         *     Withdrawing again is the same. Refused
          *     as signing up is.
          */
         delete: operations["deleteMySignUp"];
@@ -4124,7 +4099,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a sign-up waiting for its account to be linked
-         * @description Its request to be linked stays. Audited. The Origin must be the admin site.
+         * @description Audited. The Origin must be the admin site.
          */
         delete: operations["deleteAdminSignUp"];
         options?: never;
@@ -4143,10 +4118,9 @@ export interface paths {
         put?: never;
         /**
          * Enter a sign-up waiting for its account to be linked
-         * @description Links an unlinked account by approving its request to be linked, as
-         *     the Accounts tab does, then enters it, whether or not sign-ups still
-         *     take entries. 409 for an unlinked account with no request waiting,
-         *     a banned member, or a member another account is linked to. Audited.
+         * @description Enters a sign-up whose account is linked by now (by signing in with
+         *     CGE), whether or not sign-ups still take entries. 409 for an account
+         *     not linked yet or a banned member. Audited.
          *     The Origin must be the admin site.
          */
         post: operations["postAdminSignUpAccept"];
@@ -5015,11 +4989,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Players' accounts, those waiting for a link first (admins and organisers)
-         * @description Each account with every way it signs in, the member it is linked to
-         *     and how, and a request waiting for an answer with the member its name
-         *     names now and that member's recorded Discord name and email, to
-         *     compare.
+         * Players' accounts (admins and organisers)
+         * @description Each account with every way it signs in, and the member it is linked
+         *     to and how.
          */
         get: operations["getAdminAccounts"];
         put?: never;
@@ -5067,50 +5039,6 @@ export interface paths {
          *     again.
          */
         delete: operations["deleteAdminAccountMember"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/link-requests/{link_request}/approval": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Approve a request to be linked (admins and organisers)
-         * @description Audited. The Origin must be the admin site. The account is linked to
-         *     the member the name names, by username in any case or by the CGE
-         *     account or ratings player of that name; a name no member has becomes
-         *     a member. Refused for a member linked to another account. A banned
-         *     member may be linked: the ban keeps them out of events.
-         */
-        put: operations["putAdminLinkApproval"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/link-requests/{link_request}/refusal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Refuse a request to be linked, with a reason the player sees (admins and organisers)
-         * @description Audited. The Origin must be the admin site. The player may ask again.
-         */
-        put: operations["putAdminLinkRefusal"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5418,7 +5346,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "link_request" | "blitz_report" | "blitz_flag" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
+        NotificationEvent: "sign_up" | "blitz_report" | "blitz_flag" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -7383,11 +7311,6 @@ export interface components {
          */
         MatchSide: "a" | "b";
         /**
-         * @description Where a request to be linked to a member stands
-         * @enum {string}
-         */
-        RequestStatus: "pending" | "approved" | "refused";
-        /**
          * @description How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
          * @enum {string}
          */
@@ -8708,8 +8631,7 @@ export interface components {
         };
         /**
          * @description The signed-in player: where this session signed in and their names there, every way into their account, the
-         *     member they are linked to (null until linked), their latest request to be linked (null if none), and their
-         *     role in admin (null if none)
+         *     member they are linked to (null until linked), and their role in admin (null if none)
          */
         Me: {
             provider: components["schemas"]["LoginProvider"];
@@ -8734,7 +8656,6 @@ export interface components {
             /** @description Whether a CGE account can be connected here; false where CGE is not set up */
             cge_ready: boolean;
             member: components["schemas"]["MyMember"] | null;
-            request: components["schemas"]["MyLinkRequest"] | null;
             admin_role: components["schemas"]["Role"] | null;
         };
         /**
@@ -8914,15 +8835,6 @@ export interface components {
             /** @description Where the game sits in the catalogue, for a link to it; null for a game in no tournament */
             place: components["schemas"]["GamePlace"] | null;
         };
-        /** @description A request to be linked to a TTA username, and its answer */
-        MyLinkRequest: {
-            name: string;
-            status: components["schemas"]["RequestStatus"];
-            /** @description Why it was refused, empty when no reason was given */
-            reason: string;
-            /** Format: date-time */
-            requested_at: string;
-        };
         /** @description What TTA Pulse holds of the player; null on MyData until the account's member has a player */
         MyDataPulse: {
             /** @description The modes saved as preferred */
@@ -8951,8 +8863,6 @@ export interface components {
             /** @description Every way into the account, by provider */
             logins: components["schemas"]["MyDataLogin"][];
             member: components["schemas"]["MyDataMember"] | null;
-            /** @description Every request to be linked, latest first */
-            requests: components["schemas"]["MyDataRequest"][];
             /** @description Every sign-up waiting for the account to be linked, oldest first */
             sign_ups: components["schemas"]["MyDataSignUp"][];
             /** @description Every session, oldest first */
@@ -8968,7 +8878,7 @@ export interface components {
             country: string | null;
             /** @description The time zone given before a link; null when none (a link moves it to the member) */
             zone: string | null;
-            /** @description How the account was linked to its member, by a matching Discord name or email or by an approved request; null when not linked */
+            /** @description How the account was linked to its member, by a matching Discord name or email, by its CGE login, or by an admin (approved); null when not linked */
             linked_how: components["schemas"]["LinkedHow"] | null;
             /** Format: date-time */
             linked_at: string | null;
@@ -9015,17 +8925,6 @@ export interface components {
             banned_at: string | null;
             /** Format: date-time */
             created_at: string;
-        };
-        /** @description A request to be linked, and its answer */
-        MyDataRequest: {
-            name: string;
-            status: components["schemas"]["RequestStatus"];
-            /** @description Why it was refused, empty when no reason was given */
-            reason: string;
-            /** Format: date-time */
-            requested_at: string;
-            /** Format: date-time */
-            decided_at: string | null;
         };
         /**
          * @description A tournament's sign-ups: admin's switch, the closing time, and
@@ -9078,11 +8977,6 @@ export interface components {
             name: string;
             /** Format: date-time */
             signed_up_at: string;
-            /**
-             * Format: int64
-             * @description Its request to be linked waiting for an answer; null for none
-             */
-            request: number | null;
             /** @description The member the account is linked to by now (linked after sign-ups closed); null while it is not */
             linked: string | null;
         };
@@ -9131,10 +9025,6 @@ export interface components {
              */
             kept_until: string;
         };
-        LinkRequestAsk: {
-            /** @description The TTA username, as in the app */
-            name: string;
-        };
         MyDetailsChange: {
             /** @description Two-letter ISO code; empty clears it */
             country?: string;
@@ -9151,7 +9041,7 @@ export interface components {
             member_id: number | null;
             /** @description The linked member's TTA username, empty when not linked */
             member: string;
-            /** @description By a recorded Discord name or email, or by an approved request; null when not linked */
+            /** @description By a recorded Discord name or email, by its CGE login, or by an admin (approved); null when not linked */
             linked_how: components["schemas"]["LinkedHow"] | null;
             /**
              * Format: date-time
@@ -9160,8 +9050,6 @@ export interface components {
             signed_in_at: string;
             /** @description Off once an admin unlinked it, so it is not linked by a recorded Discord name or email again */
             auto_link: boolean;
-            request: components["schemas"]["AdminLinkRequest"] | null;
-            refused: components["schemas"]["AdminLinkRefused"] | null;
         };
         /** @description A way into an account */
         AdminAccountLogin: {
@@ -9173,47 +9061,6 @@ export interface components {
             email: string;
             /** Format: date-time */
             signed_in_at: string;
-        };
-        /** @description An account's last request to be linked, when it was refused and neither a new request nor a link has followed */
-        AdminLinkRefused: {
-            /** @description The TTA username asked for */
-            name: string;
-            /** @description The reason the player was shown; may be empty */
-            reason: string;
-        };
-        /**
-         * @description A request waiting for an answer, with the country and zone the player gave, and the member its name names
-         *     now (empty when approving adds one) with what is recorded for them, to compare
-         */
-        AdminLinkRequest: {
-            /** Format: int64 */
-            id: number;
-            name: string;
-            /** @description The country the player gave, empty for none */
-            country: string;
-            /** @description The time zone the player gave, empty for none */
-            zone: string;
-            member: string;
-            /** @description That member's recorded Discord name, to compare with the account's */
-            member_discord: string;
-            /** @description That member's recorded email, to compare with the account's */
-            member_email: string;
-            /** @description That member's recorded country, empty for none */
-            member_country: string;
-            /** @description That member's recorded time zone, empty when approving adds the member */
-            member_zone: string;
-            /** Format: date-time */
-            requested_at: string;
-        };
-        LinkApproved: {
-            /** @description The member linked */
-            member: string;
-            /** @description Whether the member was added for this request */
-            created: boolean;
-        };
-        LinkRefusal: {
-            /** @description Shown to the player; may be empty */
-            reason: string;
         };
         /**
          * @description Newest or oldest first, by title, or by creator and then newest first
@@ -10148,7 +9995,6 @@ export interface components {
         BlitzGameNumber: number;
         SignUpId: number;
         AccountId: number;
-        LinkRequestId: number;
         MemberId: number;
         AdminGameChangeId: number;
         AdminBadgeId: number;
@@ -12272,32 +12118,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["SignedOut"];
-        };
-    };
-    putMyLinkRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkRequestAsk"];
-            };
-        };
-        responses: {
-            /** @description Waiting for an answer */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotFromSite"];
-            409: components["responses"]["Conflict"];
         };
     };
     patchMyDetails: {
@@ -17558,61 +17378,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    putAdminLinkApproval: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                link_request: components["parameters"]["LinkRequestId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Linked */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LinkApproved"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    putAdminLinkRefusal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                link_request: components["parameters"]["LinkRequestId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkRefusal"];
-            };
-        };
-        responses: {
-            /** @description Refused */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -17635,7 +17400,7 @@ export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "link_request", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -17670,7 +17435,6 @@ export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>
 export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "recorded", "none"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
-export const requestStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RequestStatus"]> = ["pending", "approved", "refused"];
 export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved", "cge"];
 export const calibrationRowModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CalibrationRow"]["mode"]> = ["standard", "walk_forward"];
 export const percentileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PercentileStatus"]> = ["active", "all", "inactive"];

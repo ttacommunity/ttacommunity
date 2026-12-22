@@ -23,10 +23,6 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if l.Member != nil {
 		me.Member = &MyMember{Name: l.Member.Name, Player: l.Member.Player, Banned: l.Banned, BanReason: l.BanReason}
 	}
-	if l.Request != nil {
-		me.Request = &MyLinkRequest{Name: l.Request.Name, Status: RequestStatus(l.Request.Status), Reason: l.Request.Reason,
-			RequestedAt: l.Request.RequestedAt}
-	}
 	if l.AdminRole != "" {
 		role := Role(l.AdminRole)
 		me.AdminRole = &role
@@ -46,7 +42,7 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	a := k.Account
 	d := MyData{
 		Account: MyDataAccount{CreatedAt: a.CreatedAt, Country: nullableText(a.Country), Zone: nullableText(a.Zone), LinkedAt: a.LinkedAt, AutoLink: a.AutoLink},
-		Logins:  make([]MyDataLogin, len(k.Logins)), Requests: make([]MyDataRequest, len(k.Requests)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
+		Logins:  make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
 		Sessions: make([]MyDataSession, len(k.Sessions)), EmailLinks: make([]MyDataEmailLink, len(k.EmailLinks)),
 	}
 	if a.LinkedHow != "" {
@@ -64,9 +60,6 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	if p := k.Pulse; p != nil {
 		d.Pulse = &MyDataPulse{Modes: orNone(p.Modes), FallbackModes: orNone(p.FallbackModes), Partners: orNone(p.Partners), StayQueued: p.StayQueued,
 			DiscordAlerts: p.DiscordAlerts, PushAlerts: p.PushAlerts, PushDevices: orNone(p.PushDevices), QueuedFor: orNone(p.QueuedFor), Teams: orNone(p.Teams)}
-	}
-	for i, r := range k.Requests {
-		d.Requests[i] = MyDataRequest{Name: r.Name, Status: RequestStatus(r.Status), Reason: r.Reason, RequestedAt: r.RequestedAt, DecidedAt: r.DecidedAt}
 	}
 	for i, u := range k.SignUps {
 		d.SignUps[i] = MyDataSignUp{Tournament: u.Tournament, Name: u.Name, SignedUpAt: u.SignedUpAt}
@@ -91,28 +84,6 @@ func (s *server) DeleteMe(ctx context.Context, _ DeleteMeRequestObject) (DeleteM
 		return nil, err
 	}
 	return signedOut{}, nil
-}
-
-func (s *server) PutMyLinkRequest(ctx context.Context, req PutMyLinkRequestRequestObject) (PutMyLinkRequestResponseObject, error) {
-	l, err := accountFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if req.Body == nil {
-		return PutMyLinkRequest400JSONResponse{badRequest400("the TTA username to be linked to: name")}, nil
-	}
-	err = s.signIns.RequestLink(ctx, l.ID, req.Body.Name, s.now())
-	switch {
-	case errors.Is(err, store.ErrBadLinkName):
-		return PutMyLinkRequest400JSONResponse{badRequest400(err.Error())}, nil
-	case errors.Is(err, store.ErrAlreadyLinked):
-		return PutMyLinkRequest409JSONResponse{conflict409("you are linked to a member already")}, nil
-	case errors.Is(err, store.ErrNameLinked):
-		return PutMyLinkRequest409JSONResponse{conflict409(nameLinkedMessage(s.signIns.SupportAddress()))}, nil
-	case err != nil:
-		return nil, err
-	}
-	return PutMyLinkRequest204Response{}, nil
 }
 
 func (s *server) PatchMyDetails(ctx context.Context, req PatchMyDetailsRequestObject) (PatchMyDetailsResponseObject, error) {

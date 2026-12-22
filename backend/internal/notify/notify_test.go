@@ -49,10 +49,8 @@ func TestText(t *testing.T) {
 			"**New player**: someone signed in with email for the first time and is not linked to a TTA username yet. <" + admin + "/#members>"},
 		{"a new player an admin linked before this was sent", store.Notification{Kind: "sign_up", Name: "Dee", SignIns: []string{"google"}, LinkedHow: "approved"},
 			"**New player**: someone signed in with Google for the first time and was linked by an admin to **Dee**. <" + admin + "/#members>"},
-		{"a link request", store.Notification{Kind: "link_request", Name: "Eve", SignIns: []string{"discord"}},
-			"**Link request**: a player who signs in with Discord asks to be linked to **Eve**. Answer it in admin: <" + admin + "/#members>"},
-		{"a link request from an account with several sign-ins", store.Notification{Kind: "link_request", Name: "Eve", SignIns: []string{"discord", "email", "google"}},
-			"**Link request**: a player who signs in with Discord, email and Google asks to be linked to **Eve**. Answer it in admin: <" + admin + "/#members>"},
+		{"a new player with several sign-ins", store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord", "email", "google"}, LinkedHow: "match"},
+			"**New player**: someone signed in with Discord, email and Google for the first time and was linked automatically to **Eve**. <" + admin + "/#members>"},
 		{"a report", blitz("blitz_report", "a"),
 			"**Blitz result reported**: US Open 2026, round 2: Ann beat Bob, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a game of a best of 3", gameTwo,
@@ -65,8 +63,8 @@ func TestText(t *testing.T) {
 			"**Blitz report flagged**: US Open 2026, round 2: Bob says Ann's report (Ann beat Bob) is wrong: I won on culture. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a flag of the second player's report", byBob,
 			"**Blitz report flagged**: US Open 2026, round 2: Ann says Bob's report (Ann and Bob drew) is wrong: I won on culture. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"names written as typed, not as markdown or mentions", store.Notification{Kind: "link_request", Name: "@everyone <@100000000000000001> **x**", SignIns: []string{"email"}},
-			`**Link request**: a player who signs in with email asks to be linked to **@everyone \<@100000000000000001\> \*\*x\*\***. Answer it in admin: <` + admin + "/#members>"},
+		{"names written as typed, not as markdown or mentions", store.Notification{Kind: "sign_up", Name: "@everyone <@100000000000000001> **x**", SignIns: []string{"email"}, LinkedHow: "match"},
+			`**New player**: someone signed in with email for the first time and was linked automatically to **@everyone \<@100000000000000001\> \*\*x\*\***. <` + admin + "/#members>"},
 		{"a feed failing, its reason gone by when it is sent", store.Notification{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news"},
 			"**RSS feed failing**: Example news has failed its last 3 reads. <" + admin + "/#notifications>"},
 		{"an RSS feed failing", store.Notification{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example *news*", FeedError: "the feed answered 404"},
@@ -86,7 +84,7 @@ func TestText(t *testing.T) {
 }
 
 func TestPayloadPutsTheEndpointsPrefixAsTheMessagesText(t *testing.T) {
-	n := store.Notification{Kind: "link_request", Name: "Eve", SignIns: []string{"discord"}}
+	n := store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"}
 	for _, tt := range []struct{ prefix, want string }{{"", ""}, {"[dev]", `\[dev\]`}} {
 		e := store.NotificationEndpoint{Prefix: tt.prefix}
 		if got := notify.Payload(n, e, admin).Content; got != tt.want {
@@ -182,7 +180,7 @@ func urlOf(i *notify.EmbedImage) string {
 func TestOtherNotificationsAreEmbedsHeadedByWhatTheyAre(t *testing.T) {
 	e := store.NotificationEndpoint{Look: store.EmbedLook{Colour: "#123abc"}}
 	for _, n := range []store.Notification{
-		{Kind: "link_request", Name: "Eve", SignIns: []string{"discord"}},
+		{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"},
 		{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news", FeedError: "the feed answered 403"},
 	} {
 		p := notify.Payload(n, e, admin)
@@ -225,7 +223,7 @@ func TestAnEndpointsNameAvatarForumAndRoleShapeEveryMessage(t *testing.T) {
 		p                notify.WebhookMessage
 	}{
 		{"a feed item", "A *bold* claim", notify.Payload(rssItem("A *bold* claim", ""), e, admin)},
-		{"a link request", "Link request", notify.Payload(store.Notification{Kind: "link_request", Name: "Eve", SignIns: []string{"discord"}}, e, admin)},
+		{"a new player", "New player", notify.Payload(store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"}, e, admin)},
 		{"a test", "Test from ttacommunity admin", notify.TestPayload(e)},
 	}
 	for _, tt := range tests {
@@ -282,10 +280,10 @@ func TestAForumPostPutsItsTextOnTheCard(t *testing.T) {
 			}
 		})
 	}
-	n := store.Notification{Kind: "link_request", Name: "Eve", SignIns: []string{"discord"}}
+	n := store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord"}, LinkedHow: "match"}
 	p := notify.Payload(n, forum, admin)
-	if !strings.HasPrefix(p.Content, `\[dev\] a player who signs in`) || p.Embeds[0].Description != "" || p.Embeds[0].Title != "Link request" {
-		t.Errorf("a forum's link request = %q with embed %+v, want its body on the card and its heading in the embed", p.Content, p.Embeds[0])
+	if !strings.HasPrefix(p.Content, `\[dev\] someone signed in`) || p.Embeds[0].Description != "" || p.Embeds[0].Title != "New player" {
+		t.Errorf("a forum's new player = %q with embed %+v, want its body on the card and its heading in the embed", p.Content, p.Embeds[0])
 	}
 }
 

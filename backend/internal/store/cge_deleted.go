@@ -110,7 +110,6 @@ func anonymiseCGEPlayer(ctx context.Context, tx pgx.Tx, id string, now time.Time
 	}
 	if label != "" {
 		for _, q := range []string{
-			"UPDATE link_requests SET tta_name = $1 WHERE lower(tta_name) = ANY($2)",
 			"UPDATE tournament_sign_ups SET tta_name = $1 WHERE lower(tta_name) = ANY($2)",
 			"UPDATE challenge_entries SET name = $1 WHERE lower(name) = ANY($2) OR member_id = ANY($3)",
 			"UPDATE challenge_week_places SET name = $1 WHERE lower(name) = ANY($2) OR member_id = ANY($3)",

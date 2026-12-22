@@ -1,4 +1,4 @@
-/** The Members tab: the community's people, listed and searched, added and edited by admins and organisers; banned, unbanned and removed by admins. Players' sign-ins sit with them: requests to be linked first, each member's linked sign-in, then those linked to no one. */
+/** The Members tab: the community's people, listed and searched, added and edited by admins and organisers; banned, unbanned and removed by admins. Players' sign-ins sit with them: each member's linked sign-in, then those linked to no one. */
 import { Fragment, useEffect, useState, type MouseEvent } from 'react';
 import { offsetLabel } from '@ttac/shared/blitz';
 import { useDialog } from '@ttac/shared/Dialog';
@@ -15,7 +15,7 @@ import type { Region } from '../lib/zones';
 import CountryPick from './CountryPick';
 import Notice, { Loading, NoticeRow } from './Notice';
 import PersonForm from './PersonForm';
-import { UnlinkedSignIns, WaitingRequests } from './SignIns';
+import { UnlinkedSignIns } from './SignIns';
 import ZonePick from './ZonePick';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
@@ -139,10 +139,9 @@ export default function MembersPanel({ role, accounts, reloadAccounts }: Props) 
         Everyone who takes part in anything we run, by their TTA username as in the app. A name the ratings or a CGE
         account know is linked to them, and the link fills itself in as games are loaded. A banned member cannot be
         entered in an edition; their games and ratings stay. Organisers reach players by Discord username or email.
-        Players sign in on the site with Discord and ask to be linked to their username: one whose Discord username is
-        the Discord name recorded for exactly one member is linked at once; the rest wait at the top of this page.
+        Players sign in on the site and are linked to their username by connecting their CGE account, or at once when
+        their Discord username is the Discord name recorded for exactly one member.
       </p>
-      <WaitingRequests accounts={accounts} waiting={signIns.waiting} outcome={outcome} say={setOutcome} after={after} />
       <div className="admin-subsection">
         <h3>Add a member</h3>
         <PersonForm searchBase={req.everyone} taken={{ entered: [], membersTaken: true }} regions={regions} countries={countries} submitLabel="Add" onSubmit={add} refresh={members} />

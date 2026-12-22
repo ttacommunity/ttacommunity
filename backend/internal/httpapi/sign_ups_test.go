@@ -216,15 +216,15 @@ func TestTheEditionSaysWhetherItTakesSignUps(t *testing.T) {
 func TestAdminReadsASeasonsSignUps(t *testing.T) {
 	at := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
 	f := &fakeAdmins{signUps: store.SignUps{Open: true, Taking: true, Waiting: 2},
-		pending: []store.PendingSignUp{{ID: 3, Account: 41, Name: "Newcomer", SignedUpAt: at, Request: 12}, {ID: 4, Account: 42, Name: "Later", SignedUpAt: at, Linked: "Later"}}}
+		pending: []store.PendingSignUp{{ID: 3, Account: 41, Name: "Newcomer", SignedUpAt: at}, {ID: 4, Account: 42, Name: "Later", SignedUpAt: at, Linked: "Later"}}}
 	rec := adminDo(t, f, http.MethodGet, signUpsPath, "", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
 	}
 	wantJSON(t, rec.Body.Bytes(), "sign_ups", `{"open": true, "closes_at": null, "taking": true, "waiting": 2}`)
 	wantJSON(t, rec.Body.Bytes(), "pending", `[
-		{"id": 3, "account": 41, "name": "Newcomer", "signed_up_at": "2026-10-20T09:00:00Z", "request": 12, "linked": null},
-		{"id": 4, "account": 42, "name": "Later", "signed_up_at": "2026-10-20T09:00:00Z", "request": null, "linked": "Later"}]`)
+		{"id": 3, "account": 41, "name": "Newcomer", "signed_up_at": "2026-10-20T09:00:00Z", "linked": null},
+		{"id": 4, "account": 42, "name": "Later", "signed_up_at": "2026-10-20T09:00:00Z", "linked": "Later"}]`)
 	if rec := adminDo(t, f, http.MethodGet, "/v1/admin/tournaments/us_open/seasons/1999/sign-ups", "", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("GET an unknown season = %d, want 404", rec.Code)
 	}
@@ -270,9 +270,8 @@ func TestAdminSignUpChangesAreRefusedAsTheyShouldBe(t *testing.T) {
 		{"opening once round 1 is paired", http.MethodPut, signUpsPath, store.ErrSignUpsStarted, http.StatusConflict},
 		{"an unknown season", http.MethodPut, signUpsPath, store.ErrNoBlitzEdition, http.StatusNotFound},
 		{"accepting an unknown sign-up", http.MethodPost, signUpsPath + "/3/accept", store.ErrNoSignUp, http.StatusNotFound},
-		{"accepting with no request waiting", http.MethodPost, signUpsPath + "/3/accept", store.ErrNoRequest, http.StatusConflict},
+		{"accepting an account not linked yet", http.MethodPost, signUpsPath + "/3/accept", store.ErrSignUpUnlinked, http.StatusConflict},
 		{"accepting a banned member", http.MethodPost, signUpsPath + "/3/accept", store.ErrMemberBanned, http.StatusConflict},
-		{"accepting a member another account holds", http.MethodPost, signUpsPath + "/3/accept", store.ErrMemberHasAccount, http.StatusConflict},
 		{"removing an unknown sign-up", http.MethodDelete, signUpsPath + "/3", store.ErrNoSignUp, http.StatusNotFound},
 	}
 	for _, tt := range tests {

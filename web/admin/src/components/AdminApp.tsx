@@ -5,7 +5,6 @@ import type { Load } from '@ttac/shared/load';
 import { type AdminAccount, type AdminBlitzEditionRow, type AdminMe, type AdminTournamentRow, loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
 import { flaggedReports, panelsFor, tabCounts, tabFrom, type Panel, type TabKey } from '../lib/admin-tabs';
-import { signInGroups } from '../lib/sign-ins';
 import { listed } from '../lib/tournament-groups';
 import { settingsHref } from '../lib/tournament-page';
 import AdminPage from './AdminPage';
@@ -156,7 +155,6 @@ export default function AdminApp() {
     const r = await req.send<AdminAccount[]>(req.accounts);
     setAccounts(loadOf(r));
   };
-  const waiting = accounts.kind === 'ready' ? signInGroups(accounts.data).waiting.length : 0;
   const [blitz, setBlitz] = useState<Load<AdminBlitzEditionRow[]>>({ kind: 'loading' });
   const flagged = blitz.kind === 'ready' ? flaggedReports(blitz.data) : 0;
   useEffect(() => {
@@ -172,7 +170,7 @@ export default function AdminApp() {
   }, []);
 
   return (
-    <AdminPage me={me} current={me.kind === 'ready' ? tab : null} counts={tabCounts(waiting, flagged)} loading={me.kind === 'loading'} error={me.kind === 'error' ? me.message : null}>
+    <AdminPage me={me} current={me.kind === 'ready' ? tab : null} counts={tabCounts(flagged)} loading={me.kind === 'loading'} error={me.kind === 'error' ? me.message : null}>
       {me.kind === 'ready' && tab === 'data' && (
         <DataTabs role={me.data.role} render={(p) => panel(p, me.data, { accounts, reload: reloadAccounts }, blitz)} />
       )}

@@ -1187,7 +1187,6 @@ const (
 	NotificationEventBlitzSignUps  NotificationEvent = "blitz_sign_ups"
 	NotificationEventBlitzThreads  NotificationEvent = "blitz_threads"
 	NotificationEventFeedFailing   NotificationEvent = "feed_failing"
-	NotificationEventLinkRequest   NotificationEvent = "link_request"
 	NotificationEventRatingsList   NotificationEvent = "ratings_list"
 	NotificationEventRatingsRun    NotificationEvent = "ratings_run"
 	NotificationEventRatingsTop10  NotificationEvent = "ratings_top10"
@@ -1212,8 +1211,6 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventBlitzThreads:
 		return true
 	case NotificationEventFeedFailing:
-		return true
-	case NotificationEventLinkRequest:
 		return true
 	case NotificationEventRatingsList:
 		return true
@@ -1606,27 +1603,6 @@ func (e RatingBasis) Valid() bool {
 	case RatingBasisCRating:
 		return true
 	case RatingBasisRating:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for RequestStatus.
-const (
-	RequestStatusApproved RequestStatus = "approved"
-	RequestStatusPending  RequestStatus = "pending"
-	RequestStatusRefused  RequestStatus = "refused"
-)
-
-// Valid indicates whether the value is a known member of the RequestStatus enum.
-func (e RequestStatus) Valid() bool {
-	switch e {
-	case RequestStatusApproved:
-		return true
-	case RequestStatusPending:
-		return true
-	case RequestStatusRefused:
 		return true
 	default:
 		return false
@@ -2186,17 +2162,15 @@ type AdminAccount struct {
 	AutoLink bool  `json:"auto_link"`
 	Id       int64 `json:"id"`
 
-	// LinkedHow By a recorded Discord name or email, or by an approved request; null when not linked
+	// LinkedHow By a recorded Discord name or email, by its CGE login, or by an admin (approved); null when not linked
 	LinkedHow *LinkedHow `json:"linked_how"`
 
 	// Logins Every way into the account, by provider
 	Logins []AdminAccountLogin `json:"logins"`
 
 	// Member The linked member's TTA username, empty when not linked
-	Member   string            `json:"member"`
-	MemberId *int64            `json:"member_id"`
-	Refused  *AdminLinkRefused `json:"refused"`
-	Request  *AdminLinkRequest `json:"request"`
+	Member   string `json:"member"`
+	MemberId *int64 `json:"member_id"`
 
 	// SignedInAt The latest sign-in by any way in
 	SignedInAt time.Time `json:"signed_in_at"`
@@ -2553,41 +2527,6 @@ type AdminChallengeViewCount struct {
 	View AdminChallengeView `json:"view"`
 }
 
-// AdminLinkRefused An account's last request to be linked, when it was refused and neither a new request nor a link has followed
-type AdminLinkRefused struct {
-	// Name The TTA username asked for
-	Name string `json:"name"`
-
-	// Reason The reason the player was shown; may be empty
-	Reason string `json:"reason"`
-}
-
-// AdminLinkRequest A request waiting for an answer, with the country and zone the player gave, and the member its name names
-// now (empty when approving adds one) with what is recorded for them, to compare
-type AdminLinkRequest struct {
-	// Country The country the player gave, empty for none
-	Country string `json:"country"`
-	Id      int64  `json:"id"`
-	Member  string `json:"member"`
-
-	// MemberCountry That member's recorded country, empty for none
-	MemberCountry string `json:"member_country"`
-
-	// MemberDiscord That member's recorded Discord name, to compare with the account's
-	MemberDiscord string `json:"member_discord"`
-
-	// MemberEmail That member's recorded email, to compare with the account's
-	MemberEmail string `json:"member_email"`
-
-	// MemberZone That member's recorded time zone, empty when approving adds the member
-	MemberZone  string    `json:"member_zone"`
-	Name        string    `json:"name"`
-	RequestedAt time.Time `json:"requested_at"`
-
-	// Zone The time zone the player gave, empty for none
-	Zone string `json:"zone"`
-}
-
 // AdminMe defines model for AdminMe.
 type AdminMe struct {
 	Name string `json:"name"`
@@ -2803,10 +2742,7 @@ type AdminPendingSignUp struct {
 	Linked *string `json:"linked"`
 
 	// Name The TTA username it gave
-	Name string `json:"name"`
-
-	// Request Its request to be linked waiting for an answer; null for none
-	Request    *int64    `json:"request"`
+	Name       string    `json:"name"`
 	SignedUpAt time.Time `json:"signed_up_at"`
 }
 
@@ -5188,27 +5124,6 @@ type Legend struct {
 	WorldTitles         int    `json:"world_titles"`
 }
 
-// LinkApproved defines model for LinkApproved.
-type LinkApproved struct {
-	// Created Whether the member was added for this request
-	Created bool `json:"created"`
-
-	// Member The member linked
-	Member string `json:"member"`
-}
-
-// LinkRefusal defines model for LinkRefusal.
-type LinkRefusal struct {
-	// Reason Shown to the player; may be empty
-	Reason string `json:"reason"`
-}
-
-// LinkRequestAsk defines model for LinkRequestAsk.
-type LinkRequestAsk struct {
-	// Name The TTA username, as in the app
-	Name string `json:"name"`
-}
-
 // LinkedHow How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
 type LinkedHow string
 
@@ -5243,8 +5158,7 @@ type MatrixCell struct {
 }
 
 // Me The signed-in player: where this session signed in and their names there, every way into their account, the
-// member they are linked to (null until linked), their latest request to be linked (null if none), and their
-// role in admin (null if none)
+// member they are linked to (null until linked), and their role in admin (null if none)
 type Me struct {
 	AdminRole *Role `json:"admin_role"`
 
@@ -5265,8 +5179,7 @@ type Me struct {
 	Member *MyMember `json:"member"`
 
 	// Provider Where a player signs in
-	Provider LoginProvider  `json:"provider"`
-	Request  *MyLinkRequest `json:"request"`
+	Provider LoginProvider `json:"provider"`
 
 	// UnseenMovies Number of visible Movies uploaded since the player last visited Movies
 	UnseenMovies *int `json:"unseen_movies,omitempty"`
@@ -5516,9 +5429,6 @@ type MyData struct {
 	Member *MyDataMember `json:"member"`
 	Pulse  *MyDataPulse  `json:"pulse"`
 
-	// Requests Every request to be linked, latest first
-	Requests []MyDataRequest `json:"requests"`
-
 	// Sessions Every session, oldest first
 	Sessions []MyDataSession `json:"sessions"`
 
@@ -5536,7 +5446,7 @@ type MyDataAccount struct {
 	CreatedAt time.Time  `json:"created_at"`
 	LinkedAt  *time.Time `json:"linked_at"`
 
-	// LinkedHow How the account was linked to its member, by a matching Discord name or email or by an approved request; null when not linked
+	// LinkedHow How the account was linked to its member, by a matching Discord name or email, by its CGE login, or by an admin (approved); null when not linked
 	LinkedHow *LinkedHow `json:"linked_how"`
 
 	// Zone The time zone given before a link; null when none (a link moves it to the member)
@@ -5640,19 +5550,6 @@ type MyDataPulse struct {
 	Teams []string `json:"teams"`
 }
 
-// MyDataRequest A request to be linked, and its answer
-type MyDataRequest struct {
-	DecidedAt *time.Time `json:"decided_at"`
-	Name      string     `json:"name"`
-
-	// Reason Why it was refused, empty when no reason was given
-	Reason      string    `json:"reason"`
-	RequestedAt time.Time `json:"requested_at"`
-
-	// Status Where a request to be linked to a member stands
-	Status RequestStatus `json:"status"`
-}
-
 // MyDataSession A session, which ends and is removed 30 days after its last use
 type MyDataSession struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -5753,18 +5650,6 @@ type MyFormatStats struct {
 
 	// Won Games won outright, first place shared with no one
 	Won int `json:"won"`
-}
-
-// MyLinkRequest A request to be linked to a TTA username, and its answer
-type MyLinkRequest struct {
-	Name string `json:"name"`
-
-	// Reason Why it was refused, empty when no reason was given
-	Reason      string    `json:"reason"`
-	RequestedAt time.Time `json:"requested_at"`
-
-	// Status Where a request to be linked to a member stands
-	Status RequestStatus `json:"status"`
 }
 
 // MyLogin A way into the signed-in player's account
@@ -7092,9 +6977,6 @@ type Region struct {
 	Zone string `json:"zone"`
 }
 
-// RequestStatus Where a request to be linked to a member stands
-type RequestStatus string
-
 // Rival defines model for Rival.
 type Rival struct {
 	Draws  int    `json:"draws"`
@@ -8153,9 +8035,6 @@ type DiscordID = string
 // ImageBucketName A bucket images are kept in
 type ImageBucketName = ImageBucket
 
-// LinkRequestId defines model for LinkRequestId.
-type LinkRequestId = int64
-
 // MemberId defines model for MemberId.
 type MemberId = int64
 
@@ -8743,9 +8622,6 @@ type PostAdminGameChangeJSONRequestBody = GameChangeRequest
 // PutAdminGameChangeJSONRequestBody defines body for PutAdminGameChange for application/json ContentType.
 type PutAdminGameChangeJSONRequestBody = GameChangeRequest
 
-// PutAdminLinkRefusalJSONRequestBody defines body for PutAdminLinkRefusal for application/json ContentType.
-type PutAdminLinkRefusalJSONRequestBody = LinkRefusal
-
 // PostAdminMemberJSONRequestBody defines body for PostAdminMember for application/json ContentType.
 type PostAdminMemberJSONRequestBody = NewMember
 
@@ -8896,9 +8772,6 @@ type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
 // PatchMyDetailsJSONRequestBody defines body for PatchMyDetails for application/json ContentType.
 type PatchMyDetailsJSONRequestBody = MyDetailsChange
 
-// PutMyLinkRequestJSONRequestBody defines body for PutMyLinkRequest for application/json ContentType.
-type PutMyLinkRequestJSONRequestBody = LinkRequestAsk
-
 // PostMyEmailLoginJSONRequestBody defines body for PostMyEmailLogin for application/json ContentType.
 type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
 
@@ -8943,7 +8816,7 @@ type ServerInterface interface {
 	// GetRobotsTxt Rules for search crawlers, which keep them off the player routes
 	// (GET /robots.txt)
 	GetRobotsTxt(w http.ResponseWriter, r *http.Request)
-	// GetAdminAccounts Players' accounts, those waiting for a link first (admins and organisers)
+	// GetAdminAccounts Players' accounts (admins and organisers)
 	// (GET /v1/admin/accounts)
 	GetAdminAccounts(w http.ResponseWriter, r *http.Request)
 	// DeleteAdminAccount Remove an account with its ways in, sessions and requests (admins only)
@@ -9129,12 +9002,6 @@ type ServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(w http.ResponseWriter, r *http.Request, bucket ImageBucketName, key string)
-	// PutAdminLinkApproval Approve a request to be linked (admins and organisers)
-	// (PUT /v1/admin/link-requests/{link_request}/approval)
-	PutAdminLinkApproval(w http.ResponseWriter, r *http.Request, linkRequest LinkRequestId)
-	// PutAdminLinkRefusal Refuse a request to be linked, with a reason the player sees (admins and organisers)
-	// (PUT /v1/admin/link-requests/{link_request}/refusal)
-	PutAdminLinkRefusal(w http.ResponseWriter, r *http.Request, linkRequest LinkRequestId)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(w http.ResponseWriter, r *http.Request)
@@ -9513,9 +9380,6 @@ type ServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(w http.ResponseWriter, r *http.Request)
-	// PutMyLinkRequest Ask to be linked to a TTA username
-	// (PUT /v1/me/link-request)
-	PutMyLinkRequest(w http.ResponseWriter, r *http.Request)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(w http.ResponseWriter, r *http.Request)
@@ -11855,58 +11719,6 @@ func (siw *ServerInterfaceWrapper) DeleteAdminImage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAdminImage(w, r, bucket, key)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PutAdminLinkApproval operation middleware
-func (siw *ServerInterfaceWrapper) PutAdminLinkApproval(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "link_request" -------------
-	var linkRequest LinkRequestId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "link_request", r.PathValue("link_request"), &linkRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link_request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutAdminLinkApproval(w, r, linkRequest)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PutAdminLinkRefusal operation middleware
-func (siw *ServerInterfaceWrapper) PutAdminLinkRefusal(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "link_request" -------------
-	var linkRequest LinkRequestId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "link_request", r.PathValue("link_request"), &linkRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link_request", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutAdminLinkRefusal(w, r, linkRequest)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15283,20 +15095,6 @@ func (siw *ServerInterfaceWrapper) PatchMyDetails(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
-// PutMyLinkRequest operation middleware
-func (siw *ServerInterfaceWrapper) PutMyLinkRequest(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutMyLinkRequest(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // PostMyEmailLogin operation middleware
 func (siw *ServerInterfaceWrapper) PostMyEmailLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -18421,7 +18219,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/data", wrapper.GetMyData)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/link-request", wrapper.PutMyLinkRequest)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/details", wrapper.PatchMyDetails)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/logins/email", wrapper.PostMyEmailLogin)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/logins/{provider}", wrapper.DeleteMyLogin)
@@ -18613,8 +18410,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/accounts", wrapper.GetAdminAccounts)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/accounts/{account}", wrapper.DeleteAdminAccount)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/accounts/{account}/member", wrapper.DeleteAdminAccountMember)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/link-requests/{link_request}/approval", wrapper.PutAdminLinkApproval)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/link-requests/{link_request}/refusal", wrapper.PutAdminLinkRefusal)
 
 	return m
 }
@@ -23798,173 +23593,6 @@ func (response DeleteAdminImage503JSONResponse) VisitDeleteAdminImageResponse(w 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkApprovalRequestObject struct {
-	LinkRequest LinkRequestId `json:"link_request"`
-}
-
-type PutAdminLinkApprovalResponseObject interface {
-	VisitPutAdminLinkApprovalResponse(w http.ResponseWriter) error
-}
-
-type PutAdminLinkApproval200ResponseHeaders struct {
-	CacheControl string
-}
-
-type PutAdminLinkApproval200JSONResponse struct {
-	Body    LinkApproved
-	Headers PutAdminLinkApproval200ResponseHeaders
-}
-
-func (response PutAdminLinkApproval200JSONResponse) VisitPutAdminLinkApprovalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkApproval401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response PutAdminLinkApproval401JSONResponse) VisitPutAdminLinkApprovalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkApproval403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response PutAdminLinkApproval403JSONResponse) VisitPutAdminLinkApprovalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkApproval404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PutAdminLinkApproval404JSONResponse) VisitPutAdminLinkApprovalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkApproval409JSONResponse struct{ ConflictJSONResponse }
-
-func (response PutAdminLinkApproval409JSONResponse) VisitPutAdminLinkApprovalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkRefusalRequestObject struct {
-	LinkRequest LinkRequestId `json:"link_request"`
-	Body        *PutAdminLinkRefusalJSONRequestBody
-}
-
-type PutAdminLinkRefusalResponseObject interface {
-	VisitPutAdminLinkRefusalResponse(w http.ResponseWriter) error
-}
-
-type PutAdminLinkRefusal204Response struct {
-}
-
-func (response PutAdminLinkRefusal204Response) VisitPutAdminLinkRefusalResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PutAdminLinkRefusal400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PutAdminLinkRefusal400JSONResponse) VisitPutAdminLinkRefusalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkRefusal401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response PutAdminLinkRefusal401JSONResponse) VisitPutAdminLinkRefusalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkRefusal403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response PutAdminLinkRefusal403JSONResponse) VisitPutAdminLinkRefusalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutAdminLinkRefusal404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PutAdminLinkRefusal404JSONResponse) VisitPutAdminLinkRefusalResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32706,81 +32334,6 @@ func (response PatchMyDetails403JSONResponse) VisitPatchMyDetailsResponse(w http
 	return err
 }
 
-type PutMyLinkRequestRequestObject struct {
-	Body *PutMyLinkRequestJSONRequestBody
-}
-
-type PutMyLinkRequestResponseObject interface {
-	VisitPutMyLinkRequestResponse(w http.ResponseWriter) error
-}
-
-type PutMyLinkRequest204Response struct {
-}
-
-func (response PutMyLinkRequest204Response) VisitPutMyLinkRequestResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PutMyLinkRequest400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PutMyLinkRequest400JSONResponse) VisitPutMyLinkRequestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutMyLinkRequest401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response PutMyLinkRequest401JSONResponse) VisitPutMyLinkRequestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutMyLinkRequest403JSONResponse struct{ NotFromSiteJSONResponse }
-
-func (response PutMyLinkRequest403JSONResponse) VisitPutMyLinkRequestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutMyLinkRequest409JSONResponse struct{ ConflictJSONResponse }
-
-func (response PutMyLinkRequest409JSONResponse) VisitPutMyLinkRequestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type PostMyEmailLoginRequestObject struct {
 	Body *PostMyEmailLoginJSONRequestBody
 }
@@ -37459,7 +37012,7 @@ type StrictServerInterface interface {
 	// GetRobotsTxt Rules for search crawlers, which keep them off the player routes
 	// (GET /robots.txt)
 	GetRobotsTxt(ctx context.Context, request GetRobotsTxtRequestObject) (GetRobotsTxtResponseObject, error)
-	// GetAdminAccounts Players' accounts, those waiting for a link first (admins and organisers)
+	// GetAdminAccounts Players' accounts (admins and organisers)
 	// (GET /v1/admin/accounts)
 	GetAdminAccounts(ctx context.Context, request GetAdminAccountsRequestObject) (GetAdminAccountsResponseObject, error)
 	// DeleteAdminAccount Remove an account with its ways in, sessions and requests (admins only)
@@ -37645,12 +37198,6 @@ type StrictServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(ctx context.Context, request DeleteAdminImageRequestObject) (DeleteAdminImageResponseObject, error)
-	// PutAdminLinkApproval Approve a request to be linked (admins and organisers)
-	// (PUT /v1/admin/link-requests/{link_request}/approval)
-	PutAdminLinkApproval(ctx context.Context, request PutAdminLinkApprovalRequestObject) (PutAdminLinkApprovalResponseObject, error)
-	// PutAdminLinkRefusal Refuse a request to be linked, with a reason the player sees (admins and organisers)
-	// (PUT /v1/admin/link-requests/{link_request}/refusal)
-	PutAdminLinkRefusal(ctx context.Context, request PutAdminLinkRefusalRequestObject) (PutAdminLinkRefusalResponseObject, error)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(ctx context.Context, request GetAdminMeRequestObject) (GetAdminMeResponseObject, error)
@@ -38029,9 +37576,6 @@ type StrictServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(ctx context.Context, request PatchMyDetailsRequestObject) (PatchMyDetailsResponseObject, error)
-	// PutMyLinkRequest Ask to be linked to a TTA username
-	// (PUT /v1/me/link-request)
-	PutMyLinkRequest(ctx context.Context, request PutMyLinkRequestRequestObject) (PutMyLinkRequestResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(ctx context.Context, request PostMyEmailLoginRequestObject) (PostMyEmailLoginResponseObject, error)
@@ -40182,65 +39726,6 @@ func (sh *strictHandler) DeleteAdminImage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAdminImageResponseObject); ok {
 		if err := validResponse.VisitDeleteAdminImageResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PutAdminLinkApproval operation middleware
-func (sh *strictHandler) PutAdminLinkApproval(w http.ResponseWriter, r *http.Request, linkRequest LinkRequestId) {
-	var request PutAdminLinkApprovalRequestObject
-
-	request.LinkRequest = linkRequest
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PutAdminLinkApproval(ctx, request.(PutAdminLinkApprovalRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutAdminLinkApproval")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PutAdminLinkApprovalResponseObject); ok {
-		if err := validResponse.VisitPutAdminLinkApprovalResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PutAdminLinkRefusal operation middleware
-func (sh *strictHandler) PutAdminLinkRefusal(w http.ResponseWriter, r *http.Request, linkRequest LinkRequestId) {
-	var request PutAdminLinkRefusalRequestObject
-
-	request.LinkRequest = linkRequest
-
-	var body PutAdminLinkRefusalJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PutAdminLinkRefusal(ctx, request.(PutAdminLinkRefusalRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutAdminLinkRefusal")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PutAdminLinkRefusalResponseObject); ok {
-		if err := validResponse.VisitPutAdminLinkRefusalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -43817,37 +43302,6 @@ func (sh *strictHandler) PatchMyDetails(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchMyDetailsResponseObject); ok {
 		if err := validResponse.VisitPatchMyDetailsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PutMyLinkRequest operation middleware
-func (sh *strictHandler) PutMyLinkRequest(w http.ResponseWriter, r *http.Request) {
-	var request PutMyLinkRequestRequestObject
-
-	var body PutMyLinkRequestJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PutMyLinkRequest(ctx, request.(PutMyLinkRequestRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutMyLinkRequest")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PutMyLinkRequestResponseObject); ok {
-		if err := validResponse.VisitPutMyLinkRequestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

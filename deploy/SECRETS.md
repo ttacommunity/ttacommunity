@@ -16,7 +16,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `ratings-dev-engine` | `database-url` | `engine-dev`, `sync-dev`, `api-dev`'s `migrate` init container | The dev engine's connection URL, as `ratings_dev`, owner of `ratings_dev` only; the dev api's init container applies the migrations with it |
 | `ratings-dev-api` | `password`, `database-url` | `api-dev`, `scripts/seed-dev-db.sh` | The dev api's read-only `ratings_dev_api` login |
 | `ratings-dev-admin` | `password`, `database-url` | `api-dev`, `movies-dev`, `feeds-dev` | The dev api's admin login `ratings_dev_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
-| `ratings-player` | `password`, `database-url` | `api` | The api's player login `ratings_player_api`, a member of `ratings_player` (sign-ins, sessions, requests to be linked, a member's own country and zone) |
+| `ratings-player` | `password`, `database-url` | `api` | The api's player login `ratings_player_api`, a member of `ratings_player` (sign-ins, sessions, a member's own country and zone) |
 | `ratings-dev-player` | `password`, `database-url` | `api-dev` | The dev api's player login `ratings_dev_player_api`, a member of `ratings_player` |
 | `discord-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Discord application, whose id is `DISCORD_CLIENT_ID` in `api.yaml` (not the Access sign-in Worker's app) |
 | `discord-bot` | `token` | `api` | The bot token of the Discord app "TTA Community Hub" (`DISCORD_APP_ID` in `api.yaml`), with which the api registers the bot's slash commands as it starts and the bot makes blitz games' private threads (admin's bot channels). Optional: without it the api registers nothing, and a bot channel's threads fail |

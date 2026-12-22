@@ -3,12 +3,11 @@ import {
   accountHref,
   accountTab,
   signInReturn,
-  draftChanges,
+  draftChanged,
   accountState,
   backLabel,
   backPath,
   banNotice,
-  askToBeLinked,
   cgeAccount,
   changeMyDetails,
   addWayInHref,
@@ -41,7 +40,7 @@ import {
 
 const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '' };
 const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test' };
-const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, request: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true };
+const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true };
 const byEmail: Me = { ...base, provider: 'email', username: 'player@example.test', logins: [email] };
 const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test' };
 const unnamed = { ...microsoft, username: 'Microsoft account', email: '' };
@@ -51,7 +50,6 @@ const byGoogle: Me = { ...base, provider: 'google', username: 'Player One', logi
 const cge = { provider: 'cge' as const, username: 'Player_One', display_name: '', email: '' };
 const byCGE: Me = { ...base, provider: 'cge', username: 'Player_One', logins: [cge] };
 const ann = { name: 'ann', player: 'Ann', banned: false, ban_reason: '' };
-const asked = (status: 'pending' | 'approved' | 'refused', reason = '') => ({ name: 'ann', status, reason, requested_at: '2026-10-18T12:00:00Z' });
 
 describe('accountTab', () => {
   it.each([
@@ -74,10 +72,7 @@ describe('accountTab', () => {
 describe('accountState', () => {
   it.each([
     ['nobody signed in', null, { kind: 'signed-out' }],
-    ['a sign-in with no request', base, { kind: 'unlinked' }],
-    ['a request waiting', { ...base, request: asked('pending') }, { kind: 'waiting', name: 'ann' }],
-    ['a refusal with its reason', { ...base, request: asked('refused', 'Message us') }, { kind: 'refused', name: 'ann', reason: 'Message us' }],
-    ['an approval later undone', { ...base, request: asked('approved') }, { kind: 'unlinked' }],
+    ['a sign-in not linked', base, { kind: 'unlinked' }],
     ['a member who has played', { ...base, member: ann }, { kind: 'linked', member: ann, playerHref: '/ratings/player/?name=Ann' }],
     ['a member who has not played', { ...base, member: { ...ann, player: '' } }, { kind: 'linked', member: { ...ann, player: '' }, playerHref: null }],
   ])('%s', (_name, me, want) => {
@@ -365,7 +360,6 @@ describe('fetchCountries', () => {
 
 describe('the changes a player makes', () => {
   it.each([
-    ['asking to be linked', (f: typeof fetch) => askToBeLinked('https://api.example', ' ann ', f), 'PUT', '/v1/me/link-request', { name: 'ann' }],
     ['changing their details', (f: typeof fetch) => changeMyDetails('https://api.example', { country: 'DE', zone: 'Europe/Berlin' }, f), 'PATCH', '/v1/me/details', { country: 'DE', zone: 'Europe/Berlin' }],
     ['signing out', (f: typeof fetch) => signOut('https://api.example', f), 'POST', '/v1/auth/sign-out', undefined],
     ['deleting their account', (f: typeof fetch) => deleteAccount('https://api.example', f), 'DELETE', '/v1/me', undefined],
@@ -381,9 +375,9 @@ describe('the changes a player makes', () => {
   });
 
   it("returns the api's refusal", async () => {
-    expect(await askToBeLinked('https://api.example', 'ann', recorded(409, { error: 'you are linked to a member already' }).fetchFn)).toEqual({
+    expect(await changeMyDetails('https://api.example', { country: 'XX', zone: 'UTC' }, recorded(400, { error: 'not a country' }).fetchFn)).toEqual({
       ok: false,
-      message: 'you are linked to a member already',
+      message: 'not a country',
     });
   });
 
@@ -412,7 +406,7 @@ describe('banNotice', () => {
 describe('deleteQuestion', () => {
   it.each([
     ['a linked member, naming whose details are cleared', accountState({ ...base, member: ann }), 'ann'],
-    ['a sign-in not linked', accountState({ ...base, request: asked('pending') }), null],
+    ['a sign-in not linked', accountState(base), null],
   ])('asks before an action that cannot be undone: %s', (_name, state, names) => {
     const q = deleteQuestion(state);
     expect(q.final).toBe(true);
@@ -421,18 +415,12 @@ describe('deleteQuestion', () => {
 });
 
 describe('suggestedCountry', () => {
-  const players = [
-    { name: 'Sample_One', country: 'NZ' },
-    { name: 'Sample_Two', country: null },
-  ];
   it.each([
-    ["the picked player's country, in any case", 'sample_one', 'Europe/Berlin', 'UTC', 'NZ'],
-    ['the chosen zone\'s country, for a player with none', 'Sample_Two', 'Europe/Berlin', 'UTC', 'DE'],
-    ['the chosen zone\'s country, for a name not listed', 'Someone_New', 'Australia/Sydney', 'UTC', 'AU'],
-    ["the browser's zone when the chosen one has no country", 'Someone_New', 'Unknown', 'Asia/Calcutta', 'IN'],
-    ['nothing when neither zone has one', '', 'US East', 'UTC', null],
-  ])('%s', (_name, typed, zone, browserZone, want) => {
-    expect(suggestedCountry(players, typed, zone, browserZone)).toBe(want);
+    ["the chosen zone's country", 'Europe/Berlin', 'UTC', 'DE'],
+    ["the browser's zone when the chosen one has no country", 'Unknown', 'Asia/Calcutta', 'IN'],
+    ['nothing when neither zone has one', 'US East', 'UTC', null],
+  ])('%s', (_name, zone, browserZone, want) => {
+    expect(suggestedCountry(zone, browserZone)).toBe(want);
   });
 });
 
@@ -502,17 +490,14 @@ describe('backLabel', () => {
   });
 });
 
-describe('draftChanges', () => {
-  const saved = { name: 'ann', country: 'NZ', zone: 'Pacific/Auckland' };
+describe('draftChanged', () => {
+  const saved = { country: 'NZ', zone: 'Pacific/Auckland' };
   it.each([
-    ['nothing changed', saved, { name: false, details: false }],
-    ['the name, ignoring spaces around it', { ...saved, name: ' annie ' }, { name: true, details: false }],
-    ['spaces alone', { ...saved, name: ' ann ' }, { name: false, details: false }],
-    ['the name cleared, which sends nothing', { ...saved, name: '  ' }, { name: false, details: false }],
-    ['the country', { ...saved, country: '' }, { name: false, details: true }],
-    ['the zone and the name', { ...saved, name: 'annie', zone: 'UTC' }, { name: true, details: true }],
+    ['nothing changed', saved, false],
+    ['the country', { ...saved, country: '' }, true],
+    ['the zone', { ...saved, zone: 'UTC' }, true],
   ])('%s', (_name, draft, want) => {
-    expect(draftChanges(saved, draft)).toEqual(want);
+    expect(draftChanged(saved, draft)).toBe(want);
   });
 });
 
@@ -520,20 +505,11 @@ describe('saveOutcome', () => {
   const ok = { ok: true } as const;
   const no = { ok: false, message: 'Not signed in.' } as const;
   it.each([
-    ['the request alone', ok, null, { kind: 'done', text: 'Sent your request to be linked.' }],
-    ['the details alone', null, ok, { kind: 'done', text: 'Saved your country and time zone.' }],
-    ['both', ok, ok, { kind: 'done', text: 'Sent your request to be linked, and saved your country and time zone.' }],
-    ['the request refused', no, null, { kind: 'refused', text: 'Not signed in.' }],
-    ['the details refused', null, no, { kind: 'refused', text: 'Not signed in.' }],
-    [
-      'the request sent, the details refused',
-      ok,
-      no,
-      { kind: 'refused', text: 'Sent your request to be linked, but your country and time zone were not saved: Not signed in.' },
-    ],
-    ['nothing sent', null, null, { kind: 'refused', text: 'Nothing to save.' }],
-  ] as const)('%s', (_name, asked, details, want) => {
-    expect(saveOutcome(asked, details)).toEqual(want);
+    ['the details saved', ok, { kind: 'done', text: 'Saved your country and time zone.' }],
+    ['the details refused', no, { kind: 'refused', text: 'Not signed in.' }],
+    ['nothing sent', null, { kind: 'refused', text: 'Nothing to save.' }],
+  ] as const)('%s', (_name, details, want) => {
+    expect(saveOutcome(details)).toEqual(want);
   });
 });
 

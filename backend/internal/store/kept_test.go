@@ -50,13 +50,6 @@ var keptColumns = map[string]string{
 	"members.ban_reason":         "shown: the ban's reason",
 	"members.banned_at":          "shown: when the ban began",
 	"members.created_at":         "shown: when the record was made",
-	"link_requests.request_id":   "omitted: our own number for the request",
-	"link_requests.account_id":   "omitted: the account that asked, theirs",
-	"link_requests.tta_name":     "shown: the name asked for",
-	"link_requests.status":       "shown: the answer",
-	"link_requests.reason":       "shown: the reason for a refusal",
-	"link_requests.requested_at": "shown: when it was asked",
-	"link_requests.decided_at":   "shown: when it was answered",
 	"player_sessions.token_hash": "omitted: a scrambled copy of the session's secret, which only proves a session",
 	"player_sessions.login_id":   "shown: as the way in the session signed in by",
 	"player_sessions.created_at": "shown: when the session started",
@@ -70,7 +63,6 @@ var keptColumns = map[string]string{
 	"notification_outbox.notification_id":     "omitted: our own number for the notification",
 	"notification_outbox.kind":                "omitted: a notification to admins, deleted once posted",
 	"notification_outbox.account_id":          "omitted: the new account it tells admins of, theirs",
-	"notification_outbox.request_id":          "omitted: the request it tells admins of, shown above",
 	"notification_outbox.match_id":            "omitted: the blitz match it tells organisers of",
 	"notification_outbox.game_number":         "omitted: which game of that match",
 	"notification_outbox.feed_id":             "omitted: the feed it tells admins is failing or reading again",
@@ -207,12 +199,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 			t.Fatalf("AddMember(ann): %v", err)
 		}
 		l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), "Player One"), b.n("discord"))
-		if err := p.RequestLink(ctx, l.ID, b.n("bob"), signInAt.Add(time.Hour)); err != nil {
-			t.Fatalf("RequestLink: %v", err)
-		}
-		if _, err := a.ApproveLink(ctx, pendingRequest(t, a, l), signInAt.Add(2*time.Hour)); err != nil {
-			t.Fatalf("ApproveLink: %v", err)
-		}
+		approved(t, a, p, l, b.n("bob"))
 		if err := p.AddLogin(ctx, tokenHash(b.n("discord")), googleID(b.n("100000000000000000002"), "Bob B", b.n("bob@gmail.example")), signInAt.Add(3*time.Hour)); err != nil {
 			t.Fatalf("AddLogin(google): %v", err)
 		}
@@ -221,7 +208,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 		}
 
 		k := keptBy(t, p, b.n("discord"))
-		linked := signInAt.Add(2 * time.Hour)
+		linked := signInAt
 		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
@@ -241,10 +228,6 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 		if k.Member != nil && (k.Member.BannedAt == nil || k.Member.CreatedAt.IsZero()) {
 			t.Errorf("member's banned_at = %v and created_at = %v, want both kept", k.Member.BannedAt, k.Member.CreatedAt)
 		}
-		want := []KeptRequest{{Name: b.n("bob"), Status: "approved", RequestedAt: signInAt.Add(time.Hour), DecidedAt: &linked}}
-		if diff := cmp.Diff(want, k.Requests); diff != "" {
-			t.Errorf("requests (-want +got):\n%s", diff)
-		}
 		if diff := cmp.Diff([]KeptSession{{Provider: "discord", CreatedAt: signInAt, Ends: signInAt.Add(SessionLife), ThisBrowser: true}}, k.Sessions); diff != "" {
 			t.Errorf("sessions (-want +got):\n%s", diff)
 		}
@@ -258,18 +241,12 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 		if err := p.SetOwnDetails(ctx, l.ID, &nz, &auckland); err != nil {
 			t.Fatalf("SetOwnDetails: %v", err)
 		}
-		if err := p.RequestLink(ctx, l.ID, b.n("carol"), signInAt.Add(time.Hour)); err != nil {
-			t.Fatalf("RequestLink: %v", err)
-		}
 		k := keptBy(t, p, b.n("discord"))
 		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		if k.Member != nil {
 			t.Errorf("member = %+v, want none before a link", k.Member)
-		}
-		if diff := cmp.Diff([]KeptRequest{{Name: b.n("carol"), Status: "pending", RequestedAt: signInAt.Add(time.Hour)}}, k.Requests); diff != "" {
-			t.Errorf("requests (-want +got):\n%s", diff)
 		}
 	})
 

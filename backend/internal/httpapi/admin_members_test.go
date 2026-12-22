@@ -198,8 +198,6 @@ func TestAuditsKeepWhichFieldsAChangeSetNotTheirValues(t *testing.T) {
 			"blitz.entrants.add", `{"entrants": 2, "set": ["discord_name", "email", "member", "name"]}`},
 		{"changing an entrant", http.MethodPatch, "/v1/admin/blitz/us_open/2026/entrants/7", `{"discord_name": "ann_d", "email": "ann@example.test"}`,
 			"blitz.entrant.set", `{"set": ["discord_name", "email"]}`},
-		{"approving a link", http.MethodPut, "/v1/admin/link-requests/20/approval", "",
-			"link.approve", `{"member": 1020, "created": true}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

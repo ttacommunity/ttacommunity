@@ -170,23 +170,6 @@ func TestSignInLinksTheOneMemberWhoseDiscordNameMatches(t *testing.T) {
 		}
 	})
 
-	t.Run("a request no longer waits once its sign in is linked by name", func(t *testing.T) {
-		_, a, p, b := playersFixture(t)
-		ctx := context.Background()
-		l := signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("token"))
-		if err := p.RequestLink(ctx, l.ID, b.n("Newcomer"), signInAt); err != nil {
-			t.Fatalf("RequestLink: %v", err)
-		}
-		if _, err := a.AddMember(ctx, Member{Name: b.n("ann"), DiscordName: b.n("player_one"), Zone: "UTC"}); err != nil {
-			t.Fatalf("AddMember: %v", err)
-		}
-		signedIn(t, p, discordID(b.id("100000000000000001"), b.n("player_one"), ""), b.n("again"))
-		rows := accountsOf(t, a, l.ID)
-		if len(rows) != 1 || rows[0].Member != b.n("ann") || rows[0].Request != nil {
-			t.Errorf("logins = %+v, want player_one linked to ann with nothing waiting", rows)
-		}
-	})
-
 	t.Run("adding discord links by discord name", func(t *testing.T) {
 		_, a, p, b := playersFixture(t)
 		ctx := context.Background()
@@ -447,7 +430,7 @@ func TestEveryPlayerFunctionRefusesAnEndedSession(t *testing.T) {
 					t.Errorf("DeleteAccount = %v, want ErrNoSession", err)
 				}
 				var logins, audits int
-				if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM logins WHERE account_id = $1), (SELECT count(*) FROM admin_audit WHERE target = $2)", l.ID, fmt.Sprint(l.ID)).Scan(&logins, &audits); err != nil {
+				if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM logins WHERE account_id = $1), (SELECT count(*) FROM admin_audit WHERE target = $2 AND starts_with(action, 'account.'))", l.ID, fmt.Sprint(l.ID)).Scan(&logins, &audits); err != nil {
 					t.Fatal(err)
 				}
 				if logins != 1 || audits != 0 {
@@ -537,7 +520,7 @@ func TestDeletingAnAccountRemovesTheSignInAndClearsItsMembersDetails(t *testing.
 			t.Errorf("signing in again linked %+v, want no member", again.Member)
 		}
 		var who, action, target, detail string
-		if err := pool.QueryRow(ctx, "SELECT discord_id, action, target, detail::text FROM admin_audit WHERE target = $1", fmt.Sprint(l.ID)).Scan(&who, &action, &target, &detail); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT discord_id, action, target, detail::text FROM admin_audit WHERE target = $1 AND starts_with(action, 'account.')", fmt.Sprint(l.ID)).Scan(&who, &action, &target, &detail); err != nil {
 			t.Fatalf("reading the audit: %v", err)
 		}
 		if who != "" || action != "account.delete-own" || target != fmt.Sprint(l.ID) || detail != fmt.Sprintf(`{"member": %d}`, ann) {
@@ -545,7 +528,7 @@ func TestDeletingAnAccountRemovesTheSignInAndClearsItsMembersDetails(t *testing.
 		}
 	})
 
-	t.Run("deleting an unlinked account removes its requests and details", func(t *testing.T) {
+	t.Run("deleting an unlinked account removes its ways in and details", func(t *testing.T) {
 		pool, _, p, b := playersFixture(t)
 		ctx := context.Background()
 		l := signedIn(t, p, discordID(b.id("100000000000000002"), b.n("player_two"), ""), b.n("token"))
@@ -554,26 +537,18 @@ func TestDeletingAnAccountRemovesTheSignInAndClearsItsMembersDetails(t *testing.
 		if err := p.SetOwnDetails(ctx, l.ID, &nz, &auckland); err != nil {
 			t.Fatalf("SetOwnDetails: %v", err)
 		}
-		for _, r := range []struct {
-			login int64
-			name  string
-		}{{l.ID, "Invented Player"}, {other.ID, "Other Player"}} {
-			if err := p.RequestLink(ctx, r.login, r.name, signInAt); err != nil {
-				t.Fatalf("RequestLink(%s): %v", r.name, err)
-			}
-		}
 		if err := p.DeleteAccount(ctx, tokenHash(b.n("token")), signInAt); err != nil {
 			t.Fatalf("DeleteAccount: %v", err)
 		}
-		var logins, requests int
-		if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM logins WHERE account_id IN ($1, $2)), (SELECT count(*) FROM link_requests WHERE account_id IN ($1, $2))", l.ID, other.ID).Scan(&logins, &requests); err != nil {
+		var logins int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM logins WHERE account_id IN ($1, $2)", l.ID, other.ID).Scan(&logins); err != nil {
 			t.Fatal(err)
 		}
-		if logins != 1 || requests != 1 {
-			t.Errorf("logins and requests left = %d %d, want the other player's 1 and 1", logins, requests)
+		if logins != 1 {
+			t.Errorf("logins left = %d, want the other player's 1", logins)
 		}
 		var target, detail string
-		if err := pool.QueryRow(ctx, "SELECT target, detail::text FROM admin_audit WHERE target = $1", fmt.Sprint(l.ID)).Scan(&target, &detail); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT target, detail::text FROM admin_audit WHERE target = $1 AND starts_with(action, 'account.')", fmt.Sprint(l.ID)).Scan(&target, &detail); err != nil {
 			t.Fatalf("reading the audit: %v", err)
 		}
 		if target != fmt.Sprint(l.ID) || detail != "{}" {

@@ -27,22 +27,20 @@ describe('openBlocker', () => {
 });
 
 describe('pendingNote', () => {
-  const pending = (extra: Partial<PendingSignUp> = {}): PendingSignUp => ({ id: 3, account: 41, name: 'Newcomer', signed_up_at: '2026-10-20T09:00:00Z', request: 12, linked: null, ...extra });
+  const pending = (extra: Partial<PendingSignUp> = {}): PendingSignUp => ({ id: 3, account: 41, name: 'Newcomer', signed_up_at: '2026-10-20T09:00:00Z', linked: null, ...extra });
   it.each([
-    ['a link request waiting', pending(), 'Signed up 20 Oct 2026, 20:00 (Australia/Sydney). Accept approves its request to be linked to Newcomer, and enters them.'],
-    ['linked since', pending({ request: null, linked: 'Newcomer' }), 'Signed up 20 Oct 2026, 20:00 (Australia/Sydney). Linked to Newcomer after sign-ups closed: Accept enters them.'],
-    ['no request waiting', pending({ request: null }), 'Signed up 20 Oct 2026, 20:00 (Australia/Sydney). Its request to be linked was answered: link account 41 under Members first.'],
+    ['linked since', pending({ linked: 'Newcomer' }), 'Signed up 20 Oct 2026, 20:00 (Australia/Sydney). Linked to Newcomer after sign-ups closed: Accept enters them.'],
+    ['not linked yet', pending(), 'Signed up 20 Oct 2026, 20:00 (Australia/Sydney). Waiting for the player to link their account by connecting their CGE account.'],
   ])('%s', (_name, p, want) => {
     expect(pendingNote(p, ZONE)).toBe(want);
   });
 });
 
 describe('canAccept', () => {
-  const pending = (request: number | null, linked: string | null): PendingSignUp => ({ id: 3, account: 41, name: 'Newcomer', signed_up_at: '2026-10-20T09:00:00Z', request, linked });
+  const pending = (linked: string | null): PendingSignUp => ({ id: 3, account: 41, name: 'Newcomer', signed_up_at: '2026-10-20T09:00:00Z', linked });
   it.each([
-    ['a link request waiting', pending(12, null), true],
-    ['linked since', pending(null, 'Newcomer'), true],
-    ['neither', pending(null, null), false],
+    ['linked since', pending('Newcomer'), true],
+    ['not linked yet', pending(null), false],
   ])('%s', (_name, p, want) => {
     expect(canAccept(p)).toBe(want);
   });
