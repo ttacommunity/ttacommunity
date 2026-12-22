@@ -81,7 +81,7 @@ func TestFetchCGEReadsTheStagesThatCouldHaveChanged(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			src := &fakeCGE{list: []cge.TournamentRef{{ID: 42}}, stages: map[int][]cge.StageRef{42: stages}}
-			got, err := fetchTournaments(context.Background(), src, tt.since, tt.played, nil, nil)
+			got, err := fetchTournaments(context.Background(), src, tt.since, tt.played, nil, nil, nil)
 			if err != nil {
 				t.Fatalf("fetchTournaments: %v", err)
 			}
@@ -123,7 +123,7 @@ func TestFetchCGEReadsEachTournamentFromWhenItWasLastLoaded(t *testing.T) {
 				list:   []cge.TournamentRef{{ID: loadedBefore}, {ID: neverLoaded}},
 				stages: map[int][]cge.StageRef{loadedBefore: stages, neverLoaded: stages},
 			}
-			got, err := fetchTournaments(context.Background(), src, time.Time{}, tt.asked, tt.loaded, nil)
+			got, err := fetchTournaments(context.Background(), src, time.Time{}, tt.asked, tt.loaded, nil, nil)
 			if err != nil {
 				t.Fatalf("fetchTournaments: %v", err)
 			}
@@ -145,7 +145,7 @@ func TestFetchCGEAsksOnceForEachPart(t *testing.T) {
 		list:   []cge.TournamentRef{{ID: 42}, {ID: 7}},
 		stages: map[int][]cge.StageRef{42: {{Number: 1, State: "running"}}, 7: {{Number: 1, State: "running"}, {Number: 2, State: "planned"}}},
 	}
-	got, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil, nil)
+	got, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("fetchTournaments: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestFetchCGEStopsAtTheFirstFailure(t *testing.T) {
 	for _, part := range []string{"list", "detail", "stages", "stage", "games"} {
 		t.Run(part, func(t *testing.T) {
 			src := &fakeCGE{list: []cge.TournamentRef{{ID: 42}}, stages: map[int][]cge.StageRef{42: {{Number: 1}}}, fail: part}
-			if _, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil, nil); err == nil {
+			if _, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil, nil, nil); err == nil {
 				t.Errorf("fetchTournaments with CGE failing on the %s = no error", part)
 			}
 			if last := src.asked[len(src.asked)-1]; last != part {
@@ -328,6 +328,31 @@ func TestParseSince(t *testing.T) {
 	}
 }
 
+func TestFetchCGEWritesWhatItFoundAndEachTournamentAsItIsRead(t *testing.T) {
+	src := &fakeCGE{
+		list: []cge.TournamentRef{{ID: 42, Name: "Snail Cup"}, {ID: 7, Name: "Slow Ladder"}},
+		stages: map[int][]cge.StageRef{
+			42: {{Number: 1, State: "finished", FinishedAt: at(1)}, {Number: 2, State: "running"}},
+			7:  {{Number: 1, State: "running"}},
+		},
+		games: map[[2]int][]cge.GameGroup{{42, 2}: {{Name: "Group A", Games: []cge.Game{{Name: "Game 1"}, {Name: "Game 2"}}}}},
+	}
+	var out bytes.Buffer
+
+	if _, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, map[int]time.Time{42: *at(5)}, nil, &out); err != nil {
+		t.Fatalf("fetchTournaments: %v", err)
+	}
+
+	want := "found 2 tournaments to read, 1 of them not loaded before: every stage of those is read\n" +
+		"listing their stages\n" +
+		"reading 2 stages and their games; 1 stages are left out, finished before their tournament was last loaded\n" +
+		"  read Snail Cup: 1 stages, 2 games\n" +
+		"  read Slow Ladder: 1 stages, 0 games\n"
+	if out.String() != want {
+		t.Errorf("the fetch wrote:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
 func TestFetchCGESaysHowManyStagesItHasReadOfThoseItWill(t *testing.T) {
 	src := &fakeCGE{
 		list: []cge.TournamentRef{{ID: 42}, {ID: 7}},
@@ -338,7 +363,7 @@ func TestFetchCGESaysHowManyStagesItHasReadOfThoseItWill(t *testing.T) {
 	}
 	var seen [][2]int
 
-	if _, err := fetchTournaments(context.Background(), src, time.Time{}, *at(5), nil, func(done, total int) { seen = append(seen, [2]int{done, total}) }); err != nil {
+	if _, err := fetchTournaments(context.Background(), src, time.Time{}, *at(5), nil, func(done, total int) { seen = append(seen, [2]int{done, total}) }, nil); err != nil {
 		t.Fatalf("fetchTournaments: %v", err)
 	}
 	if want := [][2]int{{1, 3}, {2, 3}, {3, 3}}; !slices.Equal(seen, want) {
