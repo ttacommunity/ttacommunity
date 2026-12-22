@@ -159,6 +159,23 @@ func (m guildMember) member() (GuildMember, error) {
 // membersPage is the most members Discord lists in one call.
 const membersPage = 1000
 
+// InviteServer returns the id and name of the server the invite code is for, as anyone may ask Discord.
+func (b *Bot) InviteServer(ctx context.Context, code string) (string, string, error) {
+	var inv struct {
+		Guild struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"guild"`
+	}
+	if err := b.call(ctx, http.MethodGet, "/invites/"+url.PathEscape(code), nil, &inv); err != nil {
+		return "", "", err
+	}
+	if inv.Guild.ID == "" {
+		return "", "", errors.New("calling Discord: the invite names no server")
+	}
+	return inv.Guild.ID, inv.Guild.Name, nil
+}
+
 // Member returns user as a member of guild, and whether they are in it at all.
 func (b *Bot) Member(ctx context.Context, guild, user string) (GuildMember, bool, error) {
 	var m guildMember

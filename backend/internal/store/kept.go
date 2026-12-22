@@ -31,6 +31,7 @@ type KeptData struct {
 type KeptPulse struct {
 	Modes, FallbackModes, Partners []string
 	StayQueued, DiscordAlerts      bool
+	PushAlerts                     bool
 	PushDevices, QueuedFor         []time.Time
 	Teams                          []string
 }
@@ -258,7 +259,7 @@ func keptEmailLinks(ctx context.Context, tx pgx.Tx, account int64) ([]KeptEmailL
 func keptPulse(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time) (*KeptPulse, error) {
 	var k KeptPulse
 	err := tx.QueryRow(ctx, "SELECT * FROM own_pulse_data($1, $2)", tokenHash, now).
-		Scan(&k.Modes, &k.FallbackModes, &k.Partners, &k.StayQueued, &k.DiscordAlerts, &k.PushDevices, &k.QueuedFor, &k.Teams)
+		Scan(&k.Modes, &k.FallbackModes, &k.Partners, &k.StayQueued, &k.DiscordAlerts, &k.PushAlerts, &k.PushDevices, &k.QueuedFor, &k.Teams)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

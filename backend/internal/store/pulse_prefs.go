@@ -25,7 +25,13 @@ var (
 	ErrPulseCannotSelfApprove = errors.New("your partner must accept the proposed team name")
 )
 
-// PulsePreferences holds a player's saved default Preferred and Fallback modes, ordered fixed 2v2 partners, auto-requeue, and Discord DM toggle.
+// PulseChoices are a member's Pulse switches: stay queued when no match forms, and whether ready checks reach them on
+// Discord and on their push devices.
+type PulseChoices struct {
+	AutoRequeue, NotifyDiscord, NotifyPush bool
+}
+
+// PulsePreferences holds a player's saved default Preferred and Fallback modes, ordered fixed 2v2 partners, and switches.
 type PulsePreferences struct {
 	Modes         []string
 	FallbackModes []string
@@ -34,6 +40,7 @@ type PulsePreferences struct {
 	UpdatedAt     *time.Time
 	AutoRequeue   bool
 	NotifyDiscord bool
+	NotifyPush    bool
 }
 
 // MyPulsePreferences reads the signed-in player's saved default Pulse game preferences.
@@ -43,9 +50,9 @@ func (s *PlayerStore) MyPulsePreferences(ctx context.Context, sessionHash []byte
 		out     PulsePreferences
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT refusal, modes, fallback_modes, partner_name, partner_names, updated_at, auto_requeue, notify_discord
+		SELECT refusal, modes, fallback_modes, partner_name, partner_names, updated_at, auto_requeue, notify_discord, notify_push
 		FROM pulse_my_preferences($1, $2)`, sessionHash, at.UTC(),
-	).Scan(&refusal, &out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerNames, &out.UpdatedAt, &out.AutoRequeue, &out.NotifyDiscord)
+	).Scan(&refusal, &out.Modes, &out.FallbackModes, &out.PartnerName, &out.PartnerNames, &out.UpdatedAt, &out.AutoRequeue, &out.NotifyDiscord, &out.NotifyPush)
 	if err != nil {
 		return PulsePreferences{}, fmt.Errorf("pulse_my_preferences: %w", err)
 	}
@@ -55,12 +62,12 @@ func (s *PlayerStore) MyPulsePreferences(ctx context.Context, sessionHash []byte
 	return out, nil
 }
 
-// SavePulsePreferences persists the signed-in player's default Preferred and Fallback Pulse modes, ordered fixed partners, auto-requeue, and Discord DM toggle.
-func (s *PlayerStore) SavePulsePreferences(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue, notifyDiscord bool, at time.Time) error {
+// SavePulsePreferences persists the signed-in player's default Preferred and Fallback Pulse modes, ordered fixed partners, and choices.
+func (s *PlayerStore) SavePulsePreferences(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, choices PulseChoices, at time.Time) error {
 	cleaned := cleanPartnerNames(partnerNames)
 	var res string
-	err := s.pool.QueryRow(ctx, `SELECT pulse_save_preferences_tiered($1, $2, $3, $4, $5, $6, $7)`,
-		sessionHash, at.UTC(), modes, fallbackModes, cleaned, autoRequeue, notifyDiscord,
+	err := s.pool.QueryRow(ctx, `SELECT pulse_save_preferences_tiered($1, $2, $3, $4, $5, $6, $7, $8)`,
+		sessionHash, at.UTC(), modes, fallbackModes, cleaned, choices.AutoRequeue, choices.NotifyDiscord, choices.NotifyPush,
 	).Scan(&res)
 	if err != nil {
 		return fmt.Errorf("pulse_save_preferences_tiered: %w", err)
@@ -143,37 +150,6 @@ func (s *PlayerStore) RespondPulseTeamName(ctx context.Context, sessionHash []by
 		sessionHash, at.UTC(), strings.TrimSpace(partnerName), accept,
 	).Scan(&res); err != nil {
 		return fmt.Errorf("pulse_respond_team_name: %w", err)
-	}
-	return pulseRefusalError(res)
-}
-
-// SavePulsePushSubscription stores or updates a browser Web Push subscription for the signed-in player.
-func (s *PlayerStore) SavePulsePushSubscription(ctx context.Context, sessionHash []byte, endpoint, p256dh, auth string, at time.Time) error {
-	var res string
-	err := s.pool.QueryRow(ctx, `SELECT pulse_save_push_subscription($1, $2, $3, $4, $5)`,
-		sessionHash, at.UTC(), strings.TrimSpace(endpoint), strings.TrimSpace(p256dh), strings.TrimSpace(auth),
-	).Scan(&res)
-	if err != nil {
-		return fmt.Errorf("pulse_save_push_subscription: %w", err)
-	}
-	if res == "bad-endpoint" || res == "bad-keys" {
-		return ErrPulseBadPush
-	}
-	return pulseRefusalError(res)
-}
-
-// DeletePulsePushSubscription removes the signed-in player's Web Push subscription at endpoint, or returns
-// ErrPulseBadPush when none is named.
-func (s *PlayerStore) DeletePulsePushSubscription(ctx context.Context, sessionHash []byte, endpoint string, at time.Time) error {
-	var res string
-	err := s.pool.QueryRow(ctx, `SELECT pulse_delete_push_subscription($1, $2, $3)`,
-		sessionHash, at.UTC(), strings.TrimSpace(endpoint),
-	).Scan(&res)
-	if err != nil {
-		return fmt.Errorf("pulse_delete_push_subscription: %w", err)
-	}
-	if res == "bad-endpoint" {
-		return ErrPulseBadPush
 	}
 	return pulseRefusalError(res)
 }

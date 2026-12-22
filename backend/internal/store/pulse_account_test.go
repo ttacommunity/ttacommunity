@@ -69,7 +69,7 @@ func TestDeletingAnAccountForgetsTheMemberInPulse(t *testing.T) {
 	ben, _ := pulseMember(t, a, p, b, "benny")
 	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
 	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
-	exec(t, pool, "ann's push subscription", "INSERT INTO pulse_push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')", ann, "https://push.example/"+b.n("ann"))
+	exec(t, pool, "ann's push subscription", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')", ann, "https://push.example/"+b.n("ann"))
 	exec(t, pool, "ann's preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_discord) VALUES ($1, ARRAY['1v1'], true)", ann)
 	exec(t, pool, "ann's queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, ann)
 	exec(t, pool, "ben's preferences, with ann his only partner",
@@ -82,7 +82,7 @@ func TestDeletingAnAccountForgetsTheMemberInPulse(t *testing.T) {
 		t.Fatalf("DeleteAccount: %v", err)
 	}
 
-	for _, table := range []string{"pulse_push_subscriptions", "pulse_preferences", "pulse_queue_entries"} {
+	for _, table := range []string{"push_subscriptions", "pulse_preferences", "pulse_queue_entries"} {
 		if left := rowsOf(t, pool, fmt.Sprintf("SELECT 1 FROM %s WHERE member_id = %d", table, ann)); len(left) != 0 {
 			t.Errorf("%s rows left for the deleted account's member = %d, want 0", table, len(left))
 		}
@@ -152,7 +152,7 @@ func TestKeptDataListsWhatPulseHoldsOfTheMember(t *testing.T) {
 
 	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
 	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
-	exec(t, pool, "a push subscription", "INSERT INTO pulse_push_subscriptions (member_id, endpoint, p256dh, auth, created_at) VALUES ($1, $2, 'key', 'auth', '2031-02-01T10:00:00Z')", ann, "https://push.example/"+b.n("ann"))
+	exec(t, pool, "a push subscription", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth, created_at) VALUES ($1, $2, 'key', 'auth', '2031-02-01T10:00:00Z')", ann, "https://push.example/"+b.n("ann"))
 	exec(t, pool, "preferences", `INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_member_ids, auto_requeue, notify_discord)
 		VALUES ($1, ARRAY['2v2_fixed'], ARRAY['1v1'], ARRAY[$2::bigint], true, true)`, ann, ben)
 	exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, ann)
@@ -177,11 +177,11 @@ func TestAMemberKeepsTheirFiveNewestPushSubscriptions(t *testing.T) {
 	ann, session := pulseMember(t, a, p, b, "ann")
 	for i := range 7 {
 		endpoint := fmt.Sprintf("https://push.example/%s/%d", b.n("ann"), i)
-		if err := p.SavePulsePushSubscription(ctx, session, endpoint, "key", "auth", signInAt.Add(time.Duration(i)*time.Minute)); err != nil {
+		if err := p.SavePushSubscription(ctx, session, endpoint, "key", "auth", signInAt.Add(time.Duration(i)*time.Minute)); err != nil {
 			t.Fatalf("saving subscription %d: %v", i, err)
 		}
 	}
-	got := rowsOf(t, pool, fmt.Sprintf("SELECT right(endpoint, 1) FROM pulse_push_subscriptions WHERE member_id = %d ORDER BY 1", ann))
+	got := rowsOf(t, pool, fmt.Sprintf("SELECT right(endpoint, 1) FROM push_subscriptions WHERE member_id = %d ORDER BY 1", ann))
 	if want := []string{"2", "3", "4", "5", "6"}; !slices.Equal(got, want) {
 		t.Errorf("subscriptions kept = %v, want the five newest %v", got, want)
 	}
@@ -192,7 +192,7 @@ func TestPushSubscriptionRefusals(t *testing.T) {
 	ctx := context.Background()
 	ann, session := pulseMember(t, a, p, b, "ann")
 	endpoint := "https://push.example/" + b.n("ann")
-	if err := p.SavePulsePushSubscription(ctx, session, endpoint, "key", "auth", signInAt); err != nil {
+	if err := p.SavePushSubscription(ctx, session, endpoint, "key", "auth", signInAt); err != nil {
 		t.Fatalf("saving a subscription: %v", err)
 	}
 	long := strings.Repeat("k", 300)
@@ -200,16 +200,16 @@ func TestPushSubscriptionRefusals(t *testing.T) {
 		name string
 		do   func() error
 	}{
-		{"removing with no endpoint named", func() error { return p.DeletePulsePushSubscription(ctx, session, "", signInAt) }},
-		{"a key far longer than a key is", func() error { return p.SavePulsePushSubscription(ctx, session, endpoint+"/2", long, "auth", signInAt) }},
-		{"an auth secret far longer than one is", func() error { return p.SavePulsePushSubscription(ctx, session, endpoint+"/3", "key", long, signInAt) }},
+		{"removing with no endpoint named", func() error { return p.DeletePushSubscription(ctx, session, "", signInAt) }},
+		{"a key far longer than a key is", func() error { return p.SavePushSubscription(ctx, session, endpoint+"/2", long, "auth", signInAt) }},
+		{"an auth secret far longer than one is", func() error { return p.SavePushSubscription(ctx, session, endpoint+"/3", "key", long, signInAt) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := tt.do(); !errors.Is(err, ErrPulseBadPush) {
 				t.Errorf("err = %v, want ErrPulseBadPush", err)
 			}
-			if got := rowsOf(t, pool, fmt.Sprintf("SELECT endpoint FROM pulse_push_subscriptions WHERE member_id = %d", ann)); !slices.Equal(got, []string{endpoint}) {
+			if got := rowsOf(t, pool, fmt.Sprintf("SELECT endpoint FROM push_subscriptions WHERE member_id = %d", ann)); !slices.Equal(got, []string{endpoint}) {
 				t.Errorf("subscriptions = %v, want the one saved, untouched", got)
 			}
 		})
@@ -316,5 +316,157 @@ func TestAPulseMemberHearsOfTheirSeatsNewestFirst(t *testing.T) {
 	}
 	if got, err := p.MyPulseSeats(ctx, none, signInAt); err != nil || len(got) != 0 {
 		t.Errorf("for a member with no match: %+v, %v; want none", got, err)
+	}
+}
+
+func TestReadyCheckPushesGoOnlyToMembersWhoAskedForThem(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, _ := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"), ann)
+	for _, m := range []struct {
+		member int64
+		push   bool
+	}{{ann, true}, {ben, false}} {
+		exec(t, pool, "preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], $2)", m.member, m.push)
+		exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, m.member)
+		exec(t, pool, "a device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
+			m.member, "https://fcm.googleapis.com/fcm/send/"+b.n(fmt.Sprint(m.member)))
+	}
+	var startsAt time.Time
+	if err := pool.QueryRow(ctx, "SELECT starts_at FROM pulse_slots WHERE slot_id = $1", slot).Scan(&startsAt); err != nil {
+		t.Fatalf("the slot's start: %v", err)
+	}
+
+	alerts, err := a.ClaimPulseReadyAlerts(ctx, startsAt.Add(-time.Minute))
+	if err != nil {
+		t.Fatalf("ClaimPulseReadyAlerts: %v", err)
+	}
+	devices := map[int64]int{}
+	for _, al := range alerts {
+		if al.MemberID == ann || al.MemberID == ben {
+			devices[al.MemberID] = len(al.PushTargets)
+		}
+	}
+	if devices[ann] != 1 || devices[ben] != 0 {
+		t.Errorf("devices pushed to = ann %d, ben %d; want ann's one and none of ben's, who did not ask", devices[ann], devices[ben])
+	}
+}
+
+func TestTwoClaimsAtOnceAlertAMemberOnce(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, _ := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
+	for _, m := range []int64{ann, ben} {
+		exec(t, pool, "preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", m)
+		exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, m)
+	}
+	var startsAt time.Time
+	if err := pool.QueryRow(ctx, "SELECT starts_at FROM pulse_slots WHERE slot_id = $1", slot).Scan(&startsAt); err != nil {
+		t.Fatalf("the slot's start: %v", err)
+	}
+
+	results := make(chan []PulseReadyAlert, 2)
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			alerts, err := a.ClaimPulseReadyAlerts(ctx, startsAt.Add(-time.Minute))
+			results <- alerts
+			errs <- err
+		}()
+	}
+	claimed := map[int64]int{}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatalf("ClaimPulseReadyAlerts: %v", err)
+		}
+		for _, al := range <-results {
+			claimed[al.MemberID]++
+		}
+	}
+	if claimed[ann] != 1 || claimed[ben] != 1 {
+		t.Errorf("alerts from two claims at once = ann %d, ben %d; want one each", claimed[ann], claimed[ben])
+	}
+}
+
+func TestAMemberQueuedForAnotherSlotGetsNoReadyAlert(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, _ := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	cy, _ := pulseMember(t, a, p, b, "cy")
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
+	other := pulseOpenSlot(t, pool, "s"+b.id("2"))
+	for _, m := range []int64{ann, ben, cy} {
+		exec(t, pool, "preferences", "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", m)
+		exec(t, pool, "a device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
+			m, "https://fcm.googleapis.com/fcm/send/"+b.n(fmt.Sprint(m)))
+	}
+	for _, m := range []int64{ann, ben} {
+		exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", slot, m)
+	}
+	exec(t, pool, "a queue entry", "INSERT INTO pulse_queue_entries (slot_id, member_id, modes) VALUES ($1, $2, ARRAY['1v1'])", other, cy)
+	var startsAt time.Time
+	if err := pool.QueryRow(ctx, "SELECT starts_at FROM pulse_slots WHERE slot_id = $1", slot).Scan(&startsAt); err != nil {
+		t.Fatalf("the slot's start: %v", err)
+	}
+
+	alerts, err := a.ClaimPulseReadyAlerts(ctx, startsAt.Add(-time.Minute))
+	if err != nil {
+		t.Fatalf("ClaimPulseReadyAlerts: %v", err)
+	}
+	alerted := map[int64]bool{}
+	for _, al := range alerts {
+		alerted[al.MemberID] = true
+	}
+	if !alerted[ann] || alerted[cy] {
+		t.Errorf("alerted ann = %v, cy = %v; want ann, queued for the slot, and not cy, queued alone for another", alerted[ann], alerted[cy])
+	}
+}
+
+func TestAPulseMemberSavesWhetherReadyChecksGoToTheirDevices(t *testing.T) {
+	_, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	_, session := pulseMember(t, a, p, b, "ann")
+	for _, want := range []bool{true, false} {
+		if err := p.SavePulsePreferences(ctx, session, []string{"1v1"}, nil, nil, PulseChoices{NotifyPush: want}, signInAt); err != nil {
+			t.Fatalf("SavePulsePreferences: %v", err)
+		}
+		got, err := p.MyPulsePreferences(ctx, session, signInAt)
+		if err != nil || got.NotifyPush != want {
+			t.Errorf("after saving NotifyPush %v: read %v, %v", want, got.NotifyPush, err)
+		}
+	}
+}
+
+func TestAMemberReachesOnlyTheirOwnDeviceForATestPush(t *testing.T) {
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	ann, session := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	annsDevice, bensDevice := "https://fcm.googleapis.com/fcm/send/"+b.n("ann"), "https://fcm.googleapis.com/fcm/send/"+b.n("ben")
+	exec(t, pool, "ann's device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'ann-key', 'ann-auth')", ann, annsDevice)
+	exec(t, pool, "ben's device", "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'ben-key', 'ben-auth')", ben, bensDevice)
+
+	tests := []struct {
+		name     string
+		endpoint string
+		want     PushDevice
+		found    bool
+	}{
+		{"her own device", annsDevice, PushDevice{Endpoint: annsDevice, P256DH: "ann-key", Auth: "ann-auth"}, true},
+		{"another member's device", bensDevice, PushDevice{}, false},
+		{"a device nobody registered", "https://fcm.googleapis.com/fcm/send/none", PushDevice{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found, err := p.MyPushDevice(ctx, session, tt.endpoint, signInAt)
+			if err != nil || found != tt.found || got != tt.want {
+				t.Errorf("MyPushDevice = %+v, %v, %v; want %+v, %v", got, found, err, tt.want, tt.found)
+			}
+		})
 	}
 }

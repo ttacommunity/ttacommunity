@@ -38,14 +38,103 @@ func (l *pulseTestDMLimiter) Allow(key string, now time.Time) bool {
 	return true
 }
 
+// officialDiscordInvite is the site's invite to the official TTA Discord (web/site/src/lib/links.ts), whose server
+// the bot that sends ready checks is in; the server's id and name come from Discord's answer for it.
+const officialDiscordInvite = "hNGVsJg"
+
+// discordServer is what discordStatus asks Discord: which server an invite is for, and whether someone is in a server.
+type discordServer interface {
+	IsMember(ctx context.Context, guild, user string) (bool, error)
+	InviteServer(ctx context.Context, code string) (string, string, error)
+}
+
+// keptServer is a discordServer that keeps Discord's answers a while: the invite's server an hour, and whether someone
+// is in it ten minutes, so a settings page does not wait on Discord each time it opens.
+type keptServer struct {
+	discord  discordServer
+	now      func() time.Time
+	mu       sync.Mutex
+	id, name string
+	nameAt   time.Time
+	members  map[string]keptAnswer
+}
+
+type keptAnswer struct {
+	in bool
+	at time.Time
+}
+
+func newKeptServer(discord discordServer, now func() time.Time) *keptServer {
+	return &keptServer{discord: discord, now: now, members: map[string]keptAnswer{}}
+}
+
+// InviteServer returns the server code is for, asking Discord when the answer kept is an hour old; a failure is not kept.
+func (k *keptServer) InviteServer(ctx context.Context, code string) (string, string, error) {
+	k.mu.Lock()
+	if k.id != "" && k.now().Sub(k.nameAt) < time.Hour {
+		defer k.mu.Unlock()
+		return k.id, k.name, nil
+	}
+	k.mu.Unlock()
+	id, name, err := k.discord.InviteServer(ctx, code)
+	if err != nil {
+		return "", "", err
+	}
+	k.mu.Lock()
+	k.id, k.name, k.nameAt = id, name, k.now()
+	k.mu.Unlock()
+	return id, name, nil
+}
+
+// IsMember says whether user is in the server, asking Discord when the answer kept is ten minutes old; a failure is not kept.
+func (k *keptServer) IsMember(ctx context.Context, guild, user string) (bool, error) {
+	k.mu.Lock()
+	if a, ok := k.members[user]; ok && k.now().Sub(a.at) < 10*time.Minute {
+		k.mu.Unlock()
+		return a.in, nil
+	}
+	k.mu.Unlock()
+	in, err := k.discord.IsMember(ctx, guild, user)
+	if err != nil {
+		return false, err
+	}
+	k.mu.Lock()
+	k.members[user] = keptAnswer{in: in, at: k.now()}
+	k.mu.Unlock()
+	return in, nil
+}
+
+// discordStatus says where the Discord account discordID ("" for none) stands with the official server, asking bot
+// (nil when the site has none, which is off); a Discord that does not answer is unavailable, never a guess.
+func discordStatus(ctx context.Context, bot discordServer, discordID string) store.DiscordStatus {
+	if bot == nil {
+		return store.DiscordStatus{State: "off"}
+	}
+	server, name, err := bot.InviteServer(ctx, officialDiscordInvite)
+	if err != nil {
+		return store.DiscordStatus{State: "unavailable"}
+	}
+	if discordID == "" {
+		return store.DiscordStatus{State: "no-login", Server: name}
+	}
+	in, err := bot.IsMember(ctx, server, discordID)
+	switch {
+	case err != nil:
+		return store.DiscordStatus{State: "unavailable"}
+	case in:
+		return store.DiscordStatus{State: "member", Server: name}
+	}
+	return store.DiscordStatus{State: "not-member", Server: name}
+}
+
 type pulseDMBot interface {
 	SendDM(ctx context.Context, userID, content string) error
 }
 
-// openPulseWebPush builds Pulse's push sender from getenv's VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, both or
+// openWebPush builds the site's push sender from getenv's VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, both or
 // neither: neither leaves push off (nil). A push service is told to write to VAPID_SUBJECT, else to support,
 // the address players write to. One key alone, keys that are no pair, or nobody to write to is an error.
-func openPulseWebPush(getenv func(string) string, support string) (*webpush.Sender, error) {
+func openWebPush(getenv func(string) string, support string) (*webpush.Sender, error) {
 	pub, priv := strings.TrimSpace(getenv("VAPID_PUBLIC_KEY")), strings.TrimSpace(getenv("VAPID_PRIVATE_KEY"))
 	if pub == "" && priv == "" {
 		return nil, nil
@@ -171,10 +260,12 @@ func sendPulseReadyAlerts(ctx context.Context, admins *store.AdminStore, dm puls
 			}
 		}
 		if push != nil && len(al.PushTargets) > 0 {
-			payload, _ := json.Marshal(map[string]string{
-				"title": "⚡ TTA Pulse Ready-Check Open",
-				"body":  fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
-				"url":   "/pulse/",
+			payload, _ := json.Marshal(map[string]any{
+				"title":  "⚡ TTA Pulse Ready-Check Open",
+				"body":   fmt.Sprintf("Confirm you're ready for the %s slot!", slotUTC),
+				"tag":    "pulse-ready-check",
+				"url":    "/pulse/",
+				"urgent": true,
 			})
 			for _, tgt := range al.PushTargets {
 				err := push.Send(ctx, webpush.Subscription{

@@ -154,6 +154,7 @@ function pulseGroup(p: NonNullable<MyData['pulse']>, when: (instant: string) => 
     ...held('partners', '2v2 partners', p.partners.join(', '), 'You are also taken off the partner lists of others'),
     ...held('stay_queued', 'Stay in the queue when unmatched', p.stay_queued ? 'Yes' : ''),
     ...held('discord_alerts', 'Ready check by Discord message', p.discord_alerts ? 'Yes' : ''),
+    ...held('push_alerts', 'Ready check pushed to your devices', p.push_alerts ? 'Yes' : ''),
     ...held('push_devices', 'Devices registered for push alerts', p.push_devices.map(when).join('; '), 'When each was registered; we hold its push address and keys'),
     ...held('queued_for', 'Queued for', p.queued_for.map(when).join('; ')),
   ];

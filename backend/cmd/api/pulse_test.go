@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"testing"
+	"time"
+
+	"ttacommunity/backend/internal/store"
 )
 
 // settings is a getenv over the settings given.
@@ -38,9 +43,9 @@ func TestPulseWebPushIsOffOrFullySetUp(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			sender, err := openPulseWebPush(tt.getenv, tt.support)
+			sender, err := openWebPush(tt.getenv, tt.support)
 			if (err != nil) != tt.wantE || (sender != nil) != tt.wantOn {
-				t.Errorf("openPulseWebPush = sender %v, err %v; want on %v, an error %v", sender != nil, err, tt.wantOn, tt.wantE)
+				t.Errorf("openWebPush = sender %v, err %v; want on %v, an error %v", sender != nil, err, tt.wantOn, tt.wantE)
 			}
 		})
 	}
@@ -71,5 +76,88 @@ func TestPulseGamesAreOffOrFullySetUp(t *testing.T) {
 				t.Errorf("openPulseCGE = client %v, err %v; want one %v, an error %v", games != nil, err, tt.wantOn, tt.wantE)
 			}
 		})
+	}
+}
+
+// fakeServer is the official server as a test bot sees it: who is in it, its name, and whether Discord answers.
+type fakeServer struct {
+	members map[string]bool
+	down    bool
+}
+
+func (f fakeServer) IsMember(_ context.Context, guild, user string) (bool, error) {
+	if f.down {
+		return false, errors.New("discord is down")
+	}
+	return guild == "400000000000000009" && f.members[user], nil
+}
+
+// InviteServer answers the site's invite with an invented server, and refuses any other.
+func (f fakeServer) InviteServer(_ context.Context, code string) (string, string, error) {
+	if f.down || code != officialDiscordInvite {
+		return "", "", errors.New("no such invite")
+	}
+	return "400000000000000009", "Invented Server", nil
+}
+
+func TestTheDiscordStatusSaysWhatAReadyCheckMessageNeeds(t *testing.T) {
+	in := fakeServer{members: map[string]bool{"100000000000000001": true}}
+	tests := []struct {
+		name    string
+		bot     discordServer
+		discord string
+		want    store.DiscordStatus
+	}{
+		{"a member of the official server", in, "100000000000000001", store.DiscordStatus{State: "member", Server: "Invented Server"}},
+		{"signed in with Discord but not in the server", in, "100000000000000002", store.DiscordStatus{State: "not-member", Server: "Invented Server"}},
+		{"no Discord sign-in", in, "", store.DiscordStatus{State: "no-login", Server: "Invented Server"}},
+		{"a site with no bot", nil, "100000000000000001", store.DiscordStatus{State: "off"}},
+		{"Discord not answering", fakeServer{down: true}, "100000000000000001", store.DiscordStatus{State: "unavailable"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := discordStatus(context.Background(), tt.bot, tt.discord); got != tt.want {
+				t.Errorf("discordStatus = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// countingServer is fakeServer counting the calls Discord gets.
+type countingServer struct {
+	fakeServer
+	names, members int
+}
+
+func (c *countingServer) IsMember(ctx context.Context, guild, user string) (bool, error) {
+	c.members++
+	return c.fakeServer.IsMember(ctx, guild, user)
+}
+
+func (c *countingServer) InviteServer(ctx context.Context, code string) (string, string, error) {
+	c.names++
+	return c.fakeServer.InviteServer(ctx, code)
+}
+
+func TestTheDiscordStatusAsksDiscordOnlyNowAndThen(t *testing.T) {
+	discord := &countingServer{fakeServer: fakeServer{members: map[string]bool{"100000000000000001": true}}}
+	at := time.Date(2031, 1, 1, 12, 0, 0, 0, time.UTC)
+	kept := newKeptServer(discord, func() time.Time { return at })
+	ctx := context.Background()
+	for range 3 {
+		discordStatus(ctx, kept, "100000000000000001")
+	}
+	if discord.names != 1 || discord.members != 1 {
+		t.Errorf("three looks within a minute asked Discord for the name %d and membership %d times, want once each", discord.names, discord.members)
+	}
+	at = at.Add(11 * time.Minute)
+	discordStatus(ctx, kept, "100000000000000001")
+	if discord.names != 1 || discord.members != 2 {
+		t.Errorf("after 11 minutes: name asked %d times (want 1, kept an hour), membership %d (want 2, kept 10 minutes)", discord.names, discord.members)
+	}
+	at = at.Add(time.Hour)
+	discordStatus(ctx, kept, "100000000000000001")
+	if discord.names != 2 {
+		t.Errorf("after an hour more the name was asked %d times, want 2", discord.names)
 	}
 }

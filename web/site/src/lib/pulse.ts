@@ -13,6 +13,7 @@ export type PulseMatchPlayer = components['schemas']['PulseMatchPlayer'];
 export type PulseSeasonInfo = components['schemas']['PulseSeasonInfo'];
 export type PulseLeaderboard = components['schemas']['PulseLeaderboard'];
 export type MyPulsePreferences = components['schemas']['MyPulsePreferences'];
+export type PulseDiscordStatus = components['schemas']['PulseDiscordStatus'];
 export type MyPulseTeam = components['schemas']['MyPulseTeam'];
 export type MyPulseTeamList = components['schemas']['MyPulseTeamList'];
 
@@ -161,17 +162,42 @@ export function slotClock(instant: string, zone: string): string {
   return Number.isNaN(Date.parse(instant)) ? '' : clockOrUtc(zone, instant).clock;
 }
 
+/**
+ * shouldRefreshLobby says whether the lobby asks for its state now: always while it is shown, and while it is hidden only
+ * for a queued player not yet ready, so their ready check's pop-up sees who else has queued.
+ */
+export function shouldRefreshLobby(c: { hidden: boolean; queued: boolean; ready: boolean }): boolean {
+  return !c.hidden || (c.queued && !c.ready);
+}
+
+/**
+ * shouldPopUpReadyCheck says whether the lobby shows the ready check as a pop-up: once a slot, while it is open, to a
+ * queued player not yet ready who asked for ready checks on their devices, on a device with notifications on, when
+ * someone could be matched with them. slot is the slot's start, shown the slot last shown.
+ */
+export function shouldPopUpReadyCheck(c: {
+  potential: boolean;
+  wanted: boolean;
+  tabOn: boolean;
+  phase: string | undefined;
+  queued: boolean;
+  ready: boolean;
+  slot: string | null;
+  shown: string | null;
+}): boolean {
+  return c.potential && c.wanted && c.tabOn && c.phase === 'ready_check' && c.queued && !c.ready && c.slot !== null && c.slot !== c.shown;
+}
+
 /** modeLabel returns the human-readable label for a PulsePreferenceMode. */
 export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;
 }
 
-/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partners and sound setting. */
+/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partners and staying queued. */
 export function summarizePulseOptions(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
-  soundEnabled: boolean,
   autoRequeue = false,
 ): string {
   const parts: string[] = [];
@@ -182,7 +208,6 @@ export function summarizePulseOptions(
     parts.push(`${list.length === 1 ? 'Partner' : 'Partners'}: ${list.join(' → ')}`);
   }
   if (autoRequeue) parts.push('Auto-requeue: On');
-  parts.push(`Sound: ${soundEnabled ? 'On' : 'Off'}`);
   return parts.join(' · ');
 }
 
@@ -269,8 +294,7 @@ export async function saveMyPulsePreferences(
   modes: readonly PulsePreferenceMode[],
   fallbackModes: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
-  autoRequeue = false,
-  notifyDiscord = false,
+  choices: { autoRequeue: boolean; notifyDiscord: boolean; notifyPush: boolean },
 ): Promise<MyPulsePreferences> {
   const hasFixed = modes.includes('2v2_fixed') || fallbackModes.includes('2v2_fixed');
   const list = hasFixed ? normalizePartners(partners) : [];
@@ -283,8 +307,9 @@ export async function saveMyPulsePreferences(
       fallback_modes: fallbackModes,
       partner: list[0] ?? null,
       partners: list,
-      auto_requeue: autoRequeue,
-      notify_discord: notifyDiscord,
+      auto_requeue: choices.autoRequeue,
+      notify_discord: choices.notifyDiscord,
+      notify_push: choices.notifyPush,
     }),
   });
   if (!res.ok) throw new Error(await readError(res));
@@ -323,94 +348,34 @@ export async function respondPulseTeamName(apiUrl: string, partner: string, acce
   return data.teams ?? [];
 }
 
-export type PulsePushKey = components['schemas']['PulsePushKey'];
-
-export async function fetchPulsePushKey(apiUrl: string): Promise<PulsePushKey> {
-  const res = await fetch(`${apiUrl}/v1/pulse/push-key`, { cache: 'no-store' });
-  if (!res.ok) return { enabled: false, public_key: '' };
-  return (await res.json()) as PulsePushKey;
+/** fetchMyPulseDiscord asks where the signed-in member stands with the official TTA Discord; unavailable when the API cannot say. */
+export async function fetchMyPulseDiscord(apiUrl: string): Promise<PulseDiscordStatus> {
+  const res = await fetch(`${apiUrl}/v1/me/pulse/discord`, { credentials: 'include', cache: 'no-store' });
+  if (!res.ok) return { state: 'unavailable' };
+  return (await res.json()) as PulseDiscordStatus;
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = window.atob(base64);
-  const buf = new ArrayBuffer(raw.length);
-  const out = new Uint8Array(buf);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
+/** DiscordChoice is what the Discord option shows: whether it can be turned on, a note, and where to go to make it so. */
+export interface DiscordChoice {
+  canTick: boolean;
+  note: string;
+  link: 'discord' | 'sign-in' | null;
 }
 
-function bytesToBase64URL(buf: ArrayBuffer | null): string {
-  if (buf === null) return '';
-  const bytes = new Uint8Array(buf);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return window.btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** supportsWebPush reports whether this browser supports Service Worker + PushManager Web Push subscriptions. */
-export function supportsWebPush(): boolean {
-  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window;
-}
-
-/** hasActivePulsePushSubscription returns true when this browser already holds a PushManager subscription on /sw.js. */
-export async function hasActivePulsePushSubscription(): Promise<boolean> {
-  if (!supportsWebPush()) return false;
-  try {
-    const reg = await navigator.serviceWorker.getRegistration('/');
-    if (!reg) return false;
-    const sub = await reg.pushManager.getSubscription();
-    return sub !== null;
-  } catch {
-    return false;
+/** discordChoice says what the Discord option shows for a member's status: only a member of the server can turn it on. */
+export function discordChoice(status: PulseDiscordStatus): DiscordChoice {
+  const server = status.server ?? 'the TTA Discord';
+  switch (status.state) {
+    case 'member':
+      return { canTick: true, note: `You are a member of ${server}.`, link: null };
+    case 'not-member':
+      return { canTick: false, note: `Join ${server} on Discord to get ready checks there.`, link: 'discord' };
+    case 'no-login':
+      return { canTick: false, note: 'Add Discord under Ways in to get ready checks there.', link: 'sign-in' };
+    case 'off':
+      return { canTick: false, note: 'Ready checks are not sent on Discord from this site.', link: null };
   }
-}
-
-/** subscribePulsePush registers /sw.js, creates a PushSubscription with vapidPublicKey, and stores it on the API. */
-export async function subscribePulsePush(apiUrl: string, vapidPublicKey: string): Promise<void> {
-  if (!supportsWebPush()) throw new Error('Web Push is not supported in this browser.');
-  const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-  await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (sub === null) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-    });
-  }
-  const p256dh = bytesToBase64URL(sub.getKey('p256dh'));
-  const auth = bytesToBase64URL(sub.getKey('auth'));
-  const res = await fetch(`${apiUrl}/v1/me/pulse/push`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint: sub.endpoint, p256dh, auth }),
-  });
-  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
-}
-
-/** unsubscribePulsePush unsubscribes this browser from PushManager and deletes its endpoint on the API; a browser with no subscription has none there. */
-export async function unsubscribePulsePush(apiUrl: string): Promise<void> {
-  let endpoint = '';
-  if (supportsWebPush()) {
-    try {
-      const reg = await navigator.serviceWorker.getRegistration('/');
-      const sub = reg ? await reg.pushManager.getSubscription() : null;
-      if (sub) {
-        endpoint = sub.endpoint;
-        await sub.unsubscribe();
-      }
-    } catch {
-      // Still clean up server-side subscription.
-    }
-  }
-  if (endpoint === '') return;
-  const res = await fetch(`${apiUrl}/v1/me/pulse/push?${new URLSearchParams({ endpoint })}`, {
-    method: 'DELETE',
-    credentials: 'include',
-  });
-  if (!res.ok && res.status !== 204) throw new Error(await readError(res));
+  return { canTick: false, note: 'Discord is not answering just now, so we cannot check. Try again later.', link: null };
 }
 
 /** sendMyPulseTestDiscord triggers a rate-limited test ready-check DM to the player's linked Discord account. */

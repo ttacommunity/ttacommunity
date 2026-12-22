@@ -37,3 +37,56 @@ describe('a click on a notification', () => {
     expect(await clicked(url, open)).toEqual({ opened, focused });
   });
 });
+
+/** pushed runs the worker, delivers a push carrying payload (none when undefined), and returns the notification it shows. */
+async function pushed(payload: unknown): Promise<{ title: string; options: Record<string, unknown> }> {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  let shown: { title: string; options: Record<string, unknown> } | null = null;
+  const self = {
+    location: { origin: 'https://site.example' },
+    addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+    registration: {
+      showNotification: async (title: string, options: Record<string, unknown>) => {
+        shown = { title, options };
+      },
+    },
+  };
+  new Function('self', source)(self);
+  let done: Promise<unknown> = Promise.resolve();
+  handlers.push?.({
+    data: payload === undefined ? null : { json: () => payload },
+    waitUntil: (work: Promise<unknown>) => (done = work),
+  });
+  await done;
+  if (shown === null) throw new Error('no notification shown');
+  return shown;
+}
+
+describe('a push', () => {
+  it.each([
+    {
+      name: 'is shown with the title, text, tag and page it carries',
+      payload: { title: 'Ready check', body: 'Confirm now', tag: 'pulse-ready-check', url: '/pulse/', urgent: true },
+      want: { title: 'Ready check', body: 'Confirm now', tag: 'pulse-ready-check', url: '/pulse/', urgent: true },
+    },
+    {
+      name: 'of another kind keeps its own tag, so it does not replace a ready check',
+      payload: { title: 'News', body: 'Ratings are out', tag: 'news', url: '/news/' },
+      want: { title: 'News', body: 'Ratings are out', tag: 'news', url: '/news/', urgent: false },
+    },
+    {
+      name: 'that carries nothing names the site and opens its front page',
+      payload: undefined,
+      want: { title: 'Through the Ages Community', body: '', tag: 'ttac', url: '/', urgent: false },
+    },
+  ])('$name', async ({ payload, want }) => {
+    const { title, options } = await pushed(payload);
+    expect({
+      title,
+      body: options.body,
+      tag: options.tag,
+      url: (options.data as { url: string }).url,
+      urgent: options.requireInteraction,
+    }).toEqual(want);
+  });
+});

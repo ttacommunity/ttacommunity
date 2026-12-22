@@ -196,7 +196,7 @@ func TestPulseEndToEndQueueReadyLaunchAndPoll(t *testing.T) {
 	}
 
 	// Player A saves, reads and clears default Pulse preferences (Preferred + Fallback + auto_requeue + notify_discord).
-	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, []string{"PulseBeta"}, true, true, atOpen); err != nil {
+	if err := players.SavePulsePreferences(ctx, tokA, []string{"2v2_fixed", "1v1"}, []string{"4p"}, []string{"PulseBeta"}, PulseChoices{AutoRequeue: true, NotifyDiscord: true}, atOpen); err != nil {
 		t.Fatalf("SavePulsePreferences: %v", err)
 	}
 	prefs, err := players.MyPulsePreferences(ctx, tokA, atOpen)
