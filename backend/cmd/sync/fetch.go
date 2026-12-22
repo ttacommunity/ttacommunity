@@ -28,9 +28,10 @@ type cgeSource interface {
 }
 
 // cgeFetched is what one sync read of CGE's API: the tournaments changed since Since, each with the stages that
-// had not finished before Played, how many stages it left out, and what it cost.
+// had not finished before it was last loaded (or before Asked, a time asked for), how many stages it left out,
+// and what it cost.
 type cgeFetched struct {
-	Since, Played time.Time
+	Since, Asked  time.Time
 	Tournaments   []cgeTournament
 	StagesLeftOut int
 	Requests      int
@@ -50,10 +51,11 @@ type cgeStage struct {
 }
 
 // fetchTournaments reads from src the tournaments changed since since (every one for the zero time), each with
-// the stages not finished before played. It lists every tournament's stages first, so it knows how many it will
-// read, and calls read (when not nil) with how many it has read of them as it goes.
-func fetchTournaments(ctx context.Context, src cgeSource, since, played time.Time, read func(done, total int)) (cgeFetched, error) {
-	got := cgeFetched{Since: since, Played: played}
+// the stages not finished before it was last loaded (loaded, by its id; every stage of one not in it), or before
+// asked when that is a time. It lists every tournament's stages first, so it knows how many it will read, and
+// calls read (when not nil) with how many it has read of them as it goes.
+func fetchTournaments(ctx context.Context, src cgeSource, since, asked time.Time, loaded map[int]time.Time, read func(done, total int)) (cgeFetched, error) {
+	got := cgeFetched{Since: since, Asked: asked}
 	list, err := src.Tournaments(ctx, since)
 	if err != nil {
 		return cgeFetched{}, err
@@ -69,8 +71,12 @@ func fetchTournaments(ctx context.Context, src cgeSource, since, played time.Tim
 		if err != nil {
 			return cgeFetched{}, err
 		}
+		from := asked
+		if from.IsZero() {
+			from = loaded[ref.ID]
+		}
 		for _, s := range stages {
-			if s.FinishedAt != nil && s.FinishedAt.Before(played) {
+			if s.FinishedAt != nil && s.FinishedAt.Before(from) {
 				got.StagesLeftOut++
 				continue
 			}
@@ -184,8 +190,11 @@ func writeCGESummary(w io.Writer, f cgeFetched, tally cgeTally, gaps store.CGEAP
 	fmt.Fprintf(w, "  tournaments  %d: %d new to us, %d run on this site (a load leaves those out)\n",
 		len(tally.Tournaments), len(gaps.NewTournaments), len(gaps.RunHere))
 	leftOut := "every stage of each"
-	if !f.Played.IsZero() {
-		leftOut = fmt.Sprintf("%d left out that finished before %s", f.StagesLeftOut, f.Played.UTC().Format(time.RFC3339))
+	switch {
+	case !f.Asked.IsZero():
+		leftOut = fmt.Sprintf("%d left out that finished before %s", f.StagesLeftOut, f.Asked.UTC().Format(time.RFC3339))
+	case f.StagesLeftOut > 0:
+		leftOut = fmt.Sprintf("%d left out that finished before their tournament was last loaded", f.StagesLeftOut)
 	}
 	fmt.Fprintf(w, "  stages       %d read, %s\n", tally.Stages, leftOut)
 	var states []string
@@ -282,13 +291,18 @@ func wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// loadTournaments fetches the tournaments changed since a time from src, with their stages not finished before
-// played, compares them with pool's database, loads them (rolled back without apply) and writes the summary to w.
+// loadTournaments fetches the tournaments changed since a time from src, each with its stages not finished before
+// it was last loaded (or before asked, when that is a time), compares them with pool's database, loads them
+// (rolled back without apply) and writes the summary to w. With apply it records each as loaded by this sync.
 // It returns what the load wrote, or without apply would write, and CGE's ids of the deleted accounts it read.
-func loadTournaments(ctx context.Context, w *progress, src cgeSource, pool *pgxpool.Pool, since, played time.Time, names, apply bool, now func() time.Time) (store.CGEAPIApplied, []string, error) {
+func loadTournaments(ctx context.Context, w *progress, src cgeSource, pool *pgxpool.Pool, since, asked time.Time, names, apply bool, now func() time.Time) (store.CGEAPIApplied, []string, error) {
 	start := now()
+	loaded, err := store.CGETournamentSyncs(ctx, pool)
+	if err != nil {
+		return store.CGEAPIApplied{}, nil, err
+	}
 	w.start(ctx, stepFetch)
-	fetched, err := fetchTournaments(ctx, src, since, played, func(done, total int) { w.at(ctx, done, total) })
+	fetched, err := fetchTournaments(ctx, src, since, asked, loaded, func(done, total int) { w.at(ctx, done, total) })
 	if err != nil {
 		return store.CGEAPIApplied{}, nil, fmt.Errorf("after %d requests: %w", src.Requests(), err)
 	}
@@ -312,6 +326,11 @@ func loadTournaments(ctx context.Context, w *progress, src cgeSource, pool *pgxp
 	got, err := load(ctx, pool, in, plan, now())
 	if err != nil {
 		return store.CGEAPIApplied{}, nil, err
+	}
+	if apply {
+		if err := store.NoteCGETournamentSyncs(ctx, pool, tally.Tournaments, start); err != nil {
+			return store.CGEAPIApplied{}, nil, err
+		}
 	}
 	writeCGELoad(w, plan, got, apply, names)
 	return got, tally.DeletedIDs, nil

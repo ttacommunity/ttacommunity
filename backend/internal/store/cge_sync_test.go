@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 )
@@ -116,5 +117,33 @@ func TestRunStepReadsHowFarARankingsRunningRunIs(t *testing.T) {
 	done, total, ok, err := RunStep(ctx, pool, "community")
 	if err != nil || !ok || done != 9 || total != 31 {
 		t.Errorf("RunStep = %d of %d, ok %v, %v; want 9 of 31", done, total, ok, err)
+	}
+}
+
+func TestCGETournamentSyncsAreWhenEachTournamentWasLastLoaded(t *testing.T) {
+	pool := alone(t) // reads the whole table
+	ctx := context.Background()
+	at := func(day int) time.Time { return time.Date(2031, 3, day, 0, 0, 0, 0, time.UTC) }
+	steps := []struct {
+		name   string
+		loaded []int
+		on     int
+		want   map[int]time.Time
+	}{
+		{"before any load", nil, 1, map[int]time.Time{}},
+		{"two tournaments loaded on day 1", []int{42, 7}, 1, map[int]time.Time{42: at(1), 7: at(1)}},
+		{"one of them and a new one loaded on day 3", []int{7, 99}, 3, map[int]time.Time{42: at(1), 7: at(3), 99: at(3)}},
+	}
+	for _, step := range steps {
+		if err := NoteCGETournamentSyncs(ctx, pool, step.loaded, at(step.on)); err != nil {
+			t.Fatalf("%s: NoteCGETournamentSyncs: %v", step.name, err)
+		}
+		got, err := CGETournamentSyncs(ctx, pool)
+		if err != nil {
+			t.Fatalf("%s: CGETournamentSyncs: %v", step.name, err)
+		}
+		if !maps.EqualFunc(got, step.want, time.Time.Equal) {
+			t.Errorf("%s: last loads = %v, want %v", step.name, got, step.want)
+		}
 	}
 }

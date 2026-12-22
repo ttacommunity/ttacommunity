@@ -547,10 +547,11 @@ the folder `ENGINE_DIR` names. Admin's Data card starts the same sync with
 CronJob.
 Each sync that writes is recorded, and the next asks only for the
 tournaments changed since it started; `-all` lists every tournament again
-(the daily sync, for the edits CGE does not report as a change), still
-reading only the stages not finished before the last sync. `-since` stands
-in for the last sync's time. One sync runs at a time, and it refuses a
-database whose schema is behind the code.
+(the daily sync, for the edits CGE does not report as a change). Of each
+tournament it reads only the stages not finished before the sync that last
+loaded it, and every stage of a tournament it loads for the first time, such
+as one shared with us since. `-since` stands in for both times. One sync runs
+at a time, and it refuses a database whose schema is behind the code.
 
 Fetching:
 It leaves out the seasons run on this site. A game of CGE's is one of
