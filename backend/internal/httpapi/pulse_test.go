@@ -155,12 +155,12 @@ func (f *fakeAdmins) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, er
 func (f *fakeAdmins) CreatePulseSeason(_ context.Context, in store.PulseSeasonInput) (store.PulseSeasonRow, error) {
 	return store.PulseSeasonRow{
 		Slug: in.Slug, Name: in.Name, StartsAt: in.StartsAt, EndsAt: in.EndsAt,
-		Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", RatingModel: "glicko2",
+		Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random",
 	}, nil
 }
 
 func (f *fakeAdmins) UpdatePulseSeason(_ context.Context, slug string, p store.PulseSeasonPatch) (store.PulseSeasonRow, error) {
-	row := store.PulseSeasonRow{Slug: slug, Name: "Updated", Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", RatingModel: "glicko2"}
+	row := store.PulseSeasonRow{Slug: slug, Name: "Updated", Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random"}
 	if p.Name != nil {
 		row.Name = *p.Name
 	}
@@ -466,13 +466,12 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
 	r := &fakeRatings{
 		pulseSeasons: []store.PulseSeasonRow{
-			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random", RatingModel: "glicko2"},
+			{Slug: "s1-2026", Name: "Season 1", StartsAt: now, EndsAt: now.Add(90 * 24 * time.Hour), Speed: "superBlitz", CardSet: "mix", Rules: "digital", Seating2v2: "random"},
 		},
 		pulseLeaderboard: store.PulseLeaderboard{
-			SeasonSlug:  "s1-2026",
-			SeasonName:  "Season 1",
-			Mode:        "2v2",
-			RatingModel: "glicko2",
+			SeasonSlug: "s1-2026",
+			SeasonName: "Season 1",
+			Mode:       "2v2",
 		},
 	}
 	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })

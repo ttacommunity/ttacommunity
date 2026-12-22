@@ -33,7 +33,6 @@ type PulseSeasonRow struct {
 	Rules                string
 	CustomReserveSeconds *int
 	Seating2v2           string
-	RatingModel          string
 	SlotIntervalMinutes  int
 }
 
@@ -42,7 +41,6 @@ type PulseLeaderboard struct {
 	SeasonSlug         string
 	SeasonName         string
 	Mode               string
-	RatingModel        string
 	CalibratedCount    int
 	CalibrationTarget  int
 	ConservativeFactor float64
@@ -56,7 +54,7 @@ type PulseLeaderboard struct {
 func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT slug, name, starts_at, ends_at, speed, card_set, rules,
-		       custom_reserve_seconds, seating_2v2, rating_model, slot_interval_minutes
+		       custom_reserve_seconds, seating_2v2, slot_interval_minutes
 		FROM pulse_seasons
 		ORDER BY starts_at DESC`)
 	if err != nil {
@@ -70,7 +68,7 @@ func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, err
 		if err := rows.Scan(
 			&s.Slug, &s.Name, &s.StartsAt, &s.EndsAt,
 			&s.Speed, &s.CardSet, &s.Rules,
-			&s.CustomReserveSeconds, &s.Seating2v2, &s.RatingModel, &s.SlotIntervalMinutes,
+			&s.CustomReserveSeconds, &s.Seating2v2, &s.SlotIntervalMinutes,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse season: %w", err)
 		}
@@ -128,27 +126,26 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
 	slug := strings.TrimSpace(seasonSlug)
 	var (
-		seasonID    int64
-		foundSlug   string
-		foundName   string
-		ratingModel string
-		startsAt    time.Time
-		endsAt      time.Time
+		seasonID  int64
+		foundSlug string
+		foundName string
+		startsAt  time.Time
+		endsAt    time.Time
 	)
 	var err error
 	if slug == "" {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, rating_model, starts_at, ends_at
+			SELECT season_id, slug, name, starts_at, ends_at
 			FROM pulse_seasons
 			ORDER BY starts_at DESC
 			LIMIT 1`,
-		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &startsAt, &endsAt)
+		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt)
 	} else {
 		err = r.pool.QueryRow(ctx, `
-			SELECT season_id, slug, name, rating_model, starts_at, ends_at
+			SELECT season_id, slug, name, starts_at, ends_at
 			FROM pulse_seasons
 			WHERE slug = $1`, slug,
-		).Scan(&seasonID, &foundSlug, &foundName, &ratingModel, &startsAt, &endsAt)
+		).Scan(&seasonID, &foundSlug, &foundName, &startsAt, &endsAt)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseLeaderboard{}, ErrPulseSeasonNotFound
@@ -162,7 +159,7 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		return PulseLeaderboard{}, err
 	}
 	effectiveAsOf, sealAt := pulseSealTimes(asOf, startsAt, endsAt)
-	standings := pulse.NewRatingEngine(ratingModel).RateModeAtSeal(pulse.MatchMode(mode), matches, effectiveAsOf, sealAt)
+	standings := pulse.NewRatingEngine().RateModeAtSeal(pulse.MatchMode(mode), matches, effectiveAsOf, sealAt)
 	if !standings.Settled {
 		slog.Warn("pulse: the standings' calibration did not settle", "season", foundSlug, "mode", mode, "matches", len(matches))
 	}
@@ -198,7 +195,6 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		SeasonSlug:         foundSlug,
 		SeasonName:         foundName,
 		Mode:               mode,
-		RatingModel:        standings.Model,
 		CalibratedCount:    standings.CalibratedCount,
 		CalibrationTarget:  standings.CalibrationTarget,
 		ConservativeFactor: standings.ConservativeFactor,
@@ -220,7 +216,6 @@ type PulseSeasonInput struct {
 	Rules                string
 	CustomReserveSeconds *int
 	Seating2v2           string
-	RatingModel          string
 	SlotIntervalMinutes  int
 }
 
@@ -232,7 +227,6 @@ type PulseSeasonPatch struct {
 	CustomReserveSeconds *int
 	ClearCustomReserve   bool
 	Seating2v2           *string
-	RatingModel          *string
 	SlotIntervalMinutes  *int
 }
 
@@ -240,7 +234,7 @@ type PulseSeasonPatch struct {
 func (a *AdminStore) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error) {
 	rows, err := a.pool.Query(ctx, `
 		SELECT slug, name, starts_at, ends_at, speed, card_set, rules,
-		       custom_reserve_seconds, seating_2v2, rating_model, slot_interval_minutes
+		       custom_reserve_seconds, seating_2v2, slot_interval_minutes
 		FROM pulse_seasons
 		ORDER BY starts_at DESC`)
 	if err != nil {
@@ -254,7 +248,7 @@ func (a *AdminStore) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, error)
 		if err := rows.Scan(
 			&s.Slug, &s.Name, &s.StartsAt, &s.EndsAt,
 			&s.Speed, &s.CardSet, &s.Rules,
-			&s.CustomReserveSeconds, &s.Seating2v2, &s.RatingModel, &s.SlotIntervalMinutes,
+			&s.CustomReserveSeconds, &s.Seating2v2, &s.SlotIntervalMinutes,
 		); err != nil {
 			return nil, fmt.Errorf("scan admin pulse season: %w", err)
 		}
@@ -282,23 +276,20 @@ func (a *AdminStore) CreatePulseSeason(ctx context.Context, in PulseSeasonInput)
 	if in.Seating2v2 == "" {
 		in.Seating2v2 = "random"
 	}
-	if in.RatingModel == "" {
-		in.RatingModel = "glicko2"
-	}
 	if in.SlotIntervalMinutes == 0 {
 		in.SlotIntervalMinutes = 30
 	}
 	var out PulseSeasonRow
 	err := a.pool.QueryRow(ctx, `
-		INSERT INTO pulse_seasons (slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, rating_model, slot_interval_minutes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, rating_model, slot_interval_minutes`,
+		INSERT INTO pulse_seasons (slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes`,
 		slug, name, in.StartsAt.UTC(), in.EndsAt.UTC(),
-		in.Speed, in.CardSet, in.Rules, in.CustomReserveSeconds, in.Seating2v2, in.RatingModel, in.SlotIntervalMinutes,
+		in.Speed, in.CardSet, in.Rules, in.CustomReserveSeconds, in.Seating2v2, in.SlotIntervalMinutes,
 	).Scan(
 		&out.Slug, &out.Name, &out.StartsAt, &out.EndsAt,
 		&out.Speed, &out.CardSet, &out.Rules,
-		&out.CustomReserveSeconds, &out.Seating2v2, &out.RatingModel, &out.SlotIntervalMinutes,
+		&out.CustomReserveSeconds, &out.Seating2v2, &out.SlotIntervalMinutes,
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -322,16 +313,15 @@ func (a *AdminStore) UpdatePulseSeason(ctx context.Context, slug string, p Pulse
 		    ends_at = coalesce($4, ends_at),
 		    custom_reserve_seconds = CASE WHEN $5 THEN NULL ELSE coalesce($6, custom_reserve_seconds) END,
 		    seating_2v2 = coalesce($7, seating_2v2),
-		    rating_model = coalesce($8, rating_model),
-		    slot_interval_minutes = coalesce($9, slot_interval_minutes)
+		    slot_interval_minutes = coalesce($8, slot_interval_minutes)
 		WHERE slug = $1
-		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, rating_model, slot_interval_minutes`,
+		RETURNING slug, name, starts_at, ends_at, speed, card_set, rules, custom_reserve_seconds, seating_2v2, slot_interval_minutes`,
 		strings.TrimSpace(slug), p.Name, p.StartsAt, p.EndsAt,
-		p.ClearCustomReserve, p.CustomReserveSeconds, p.Seating2v2, p.RatingModel, p.SlotIntervalMinutes,
+		p.ClearCustomReserve, p.CustomReserveSeconds, p.Seating2v2, p.SlotIntervalMinutes,
 	).Scan(
 		&out.Slug, &out.Name, &out.StartsAt, &out.EndsAt,
 		&out.Speed, &out.CardSet, &out.Rules,
-		&out.CustomReserveSeconds, &out.Seating2v2, &out.RatingModel, &out.SlotIntervalMinutes,
+		&out.CustomReserveSeconds, &out.Seating2v2, &out.SlotIntervalMinutes,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PulseSeasonRow{}, ErrPulseSeasonNotFound

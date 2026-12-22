@@ -55,7 +55,7 @@ func TestTheCalibrationSolverRunsUntilThePriorsSettle(t *testing.T) {
 }
 
 func TestStandingsSayWhetherTheSolverSettled(t *testing.T) {
-	if got := NewRatingEngine("glicko2").RateMode(Match1v1, duelSeason(3, 30, 200), time.Date(2031, 1, 10, 0, 0, 0, 0, time.UTC), false); !got.Settled {
+	if got := NewRatingEngine().RateMode(Match1v1, duelSeason(3, 30, 200), time.Date(2031, 1, 10, 0, 0, 0, 0, time.UTC), false); !got.Settled {
 		t.Error("Settled = false for an ordinary season, want true")
 	}
 }

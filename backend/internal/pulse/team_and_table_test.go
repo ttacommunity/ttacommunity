@@ -24,7 +24,7 @@ func seat(id int64, place int, out bool) FinishedPlayer {
 func rated(t *testing.T, mode MatchMode, game FinishedMatch) map[int64]float64 {
 	t.Helper()
 	game.MatchID, game.Mode, game.FinishedAt = 1, mode, tableAt
-	out := NewRatingEngine("glicko2").RateMode(mode, []FinishedMatch{game}, tableAt, false)
+	out := NewRatingEngine().RateMode(mode, []FinishedMatch{game}, tableAt, false)
 	got := map[int64]float64{}
 	for _, r := range out.Individual {
 		got[r.PlayerID] = r.Rating

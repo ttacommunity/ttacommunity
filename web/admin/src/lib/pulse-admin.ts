@@ -52,7 +52,6 @@ export interface SeasonDraft {
   rules: NonNullable<AdminPulseSeasonCreate['rules']>;
   customReserve: string;
   seating2v2: NonNullable<AdminPulseSeasonCreate['seating_2v2']>;
-  ratingModel: NonNullable<AdminPulseSeasonCreate['rating_model']>;
   slotIntervalMinutes: number;
 }
 
@@ -71,7 +70,6 @@ export function defaultSeasonDraft(now: Date = new Date()): SeasonDraft {
     rules: 'digital',
     customReserve: '',
     seating2v2: 'random',
-    ratingModel: 'glicko2',
     slotIntervalMinutes: 30,
   };
 }

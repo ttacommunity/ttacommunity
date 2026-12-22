@@ -881,7 +881,7 @@ func (a *AdminStore) calibratedSeasonRatings(ctx context.Context, seasonID int64
 	if err != nil || len(matches) == 0 {
 		return nil, err
 	}
-	standings := pulse.NewRatingEngine("glicko2").RateModeAtSeal(mode, matches, asOf, sealAt)
+	standings := pulse.NewRatingEngine().RateModeAtSeal(mode, matches, asOf, sealAt)
 	out := make(map[int64]float64, len(standings.Individual))
 	for _, row := range standings.Individual {
 		if !row.Provisional {

@@ -2594,9 +2594,8 @@ paths:
       tags: [pulse]
       summary: Seasonal TTA Pulse leaderboard for one mode
       description: |
-        Computes seasonal standings for the requested mode (1v1, 3p, 4p or 2v2)
-        using the season's configured rating model. For 2v2, returns both
-        individual and fixed-pair rankings.
+        Computes seasonal standings for the requested mode (1v1, 3p, 4p or 2v2).
+        For 2v2, returns both individual and fixed-pair rankings.
       parameters:
         - name: season
           in: query
@@ -16488,9 +16487,6 @@ components:
         seating_2v2:
           type: string
           enum: [random, abab, abba]
-        rating_model:
-          type: string
-          enum: [glicko2]
         slot_interval_minutes:
           type: integer
           minimum: 5
@@ -16519,9 +16515,6 @@ components:
         seating_2v2:
           type: string
           enum: [random, abab, abba]
-        rating_model:
-          type: string
-          enum: [glicko2]
         slot_interval_minutes:
           type: integer
           minimum: 5
@@ -16529,7 +16522,7 @@ components:
     PulseSeasonInfo:
       type: object
       additionalProperties: false
-      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, rating_model, slot_interval_minutes]
+      required: [slug, name, starts_at, ends_at, speed, card_set, rules, seating_2v2, slot_interval_minutes]
       properties:
         slug:
           type: string
@@ -16553,9 +16546,6 @@ components:
         seating_2v2:
           type: string
           enum: [random, abab, abba]
-        rating_model:
-          type: string
-          enum: [glicko2]
         slot_interval_minutes:
           type: integer
           minimum: 5
@@ -16661,7 +16651,7 @@ components:
     PulseLeaderboard:
       type: object
       additionalProperties: false
-      required: [season_slug, season_name, mode, rating_model, calibrated_count, calibration_target, conservative_factor, max_inactivity_tier, entries, pairs]
+      required: [season_slug, season_name, mode, calibrated_count, calibration_target, conservative_factor, max_inactivity_tier, entries, pairs]
       properties:
         season_slug:
           type: string
@@ -16669,8 +16659,6 @@ components:
           type: string
         mode:
           $ref: "#/components/schemas/PulseLeaderboardMode"
-        rating_model:
-          type: string
         calibrated_count:
           type: integer
         calibration_target:

@@ -154,7 +154,6 @@ type PairStandingRow struct {
 
 // SeasonStandings holds individual rankings, fixed-pair rankings, and per-match rating deltas.
 type SeasonStandings struct {
-	Model              string
 	Individual         []StandingRow
 	Pairs              []PairStandingRow
 	MatchDeltas        map[MatchPlayerKey]MatchDelta
@@ -166,19 +165,9 @@ type SeasonStandings struct {
 	Settled bool
 }
 
-// RatingEngine computes seasonal standings from a chronologically ordered slice of finished matches.
-type RatingEngine interface {
-	Name() string
-	Rate(matches []FinishedMatch) SeasonStandings
-	RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings
-	RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
-	RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings
-	RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings
-}
-
-// NewRatingEngine returns Pulse's Glicko-2 RatingEngine.
-func NewRatingEngine(_ string) RatingEngine {
-	return &glicko2Engine{}
+// NewRatingEngine returns Pulse's rating engine, Glicko-2: it works out a season's standings from its finished matches, oldest first.
+func NewRatingEngine() *RatingEngine {
+	return &RatingEngine{}
 }
 
 type ratingState struct {
@@ -216,23 +205,22 @@ func canonicalPair(a, b FinishedPlayer) (pairKey, string, string) {
 
 // --- RB48 Team Glicko-2 Engine ---
 
-type glicko2Engine struct{}
+// RatingEngine is Pulse's Glicko-2 rating engine.
+type RatingEngine struct{}
 
-func (g *glicko2Engine) Name() string { return "glicko2" }
-
-func (g *glicko2Engine) Rate(matches []FinishedMatch) SeasonStandings {
+func (g *RatingEngine) Rate(matches []FinishedMatch) SeasonStandings {
 	return g.RateAt(matches, time.Time{})
 }
 
-func (g *glicko2Engine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings {
+func (g *RatingEngine) RateAt(matches []FinishedMatch, asOf time.Time) SeasonStandings {
 	return g.RateSeason(matches, asOf, false)
 }
 
-func (g *glicko2Engine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
+func (g *RatingEngine) RateSeason(matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
 	return g.RateMode(Match1v1, matches, asOf, seasonEnded)
 }
 
-func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
+func (g *RatingEngine) RateMode(mode MatchMode, matches []FinishedMatch, asOf time.Time, seasonEnded bool) SeasonStandings {
 	if seasonEnded {
 		return g.RateModeAtSeal(mode, matches, asOf, asOf)
 	}
@@ -243,7 +231,7 @@ func (g *glicko2Engine) RateMode(mode MatchMode, matches []FinishedMatch, asOf t
 // and !asOf.Before(sealAt), all pre-seal calibration priors are finalized strictly on matches
 // finished before sealAt, and matches finished at or after sealAt are rated forward-only so no
 // pre-seal rating or match delta ever shifts again.
-func (g *glicko2Engine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings {
+func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
 	sealed := !sealAt.IsZero() && !asOf.IsZero() && !asOf.Before(sealAt)
@@ -260,7 +248,7 @@ func (g *glicko2Engine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, 
 		indivPriors, pairPriors, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, true)
 		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, nil, false, true, maxTier, calTarget)
 		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget)
-		standings := buildStandings("glicko2", pass, nil, nil, asOf, maxTier, calTarget)
+		standings := buildStandings(pass, nil, nil, asOf, maxTier, calTarget)
 		standings.Settled = settled
 		return standings
 	}
@@ -298,7 +286,7 @@ func (g *glicko2Engine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, 
 		lowPass, highPass = &lp, &hp
 	}
 
-	standings := buildStandings("glicko2", pass2, lowPass, highPass, asOf, maxTier, calTarget)
+	standings := buildStandings(pass2, lowPass, highPass, asOf, maxTier, calTarget)
 	standings.Settled = settled
 	return standings
 }
@@ -724,7 +712,6 @@ func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(
 }
 
 func buildStandings(
-	model string,
 	pass passResult,
 	lowPass *passResult,
 	highPass *passResult,
@@ -881,7 +868,6 @@ func buildStandings(
 	}
 
 	return SeasonStandings{
-		Model:              model,
 		Individual:         indRows,
 		Pairs:              pairRows,
 		MatchDeltas:        pass.deltas,

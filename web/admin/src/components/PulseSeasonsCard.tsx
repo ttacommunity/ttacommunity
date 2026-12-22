@@ -61,7 +61,6 @@ export default function PulseSeasonsCard() {
       rules: draft.rules,
       custom_reserve_seconds: reserve,
       seating_2v2: draft.seating2v2,
-      rating_model: draft.ratingModel,
       slot_interval_minutes: draft.slotIntervalMinutes,
     };
     const res = await req.send<PulseSeasonInfo>(req.createPulseSeason(body));
@@ -279,7 +278,7 @@ export default function PulseSeasonsCard() {
                 <th>Window</th>
                 <th>Timeslots</th>
                 <th>Settings</th>
-                <th>2v2 / Model</th>
+                <th>2v2</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -321,7 +320,7 @@ export default function PulseSeasonsCard() {
                       {s.custom_reserve_seconds != null && ` · ${s.custom_reserve_seconds}s`}
                     </td>
                     <td>
-                      {s.seating_2v2} / {s.rating_model}
+                      {s.seating_2v2}
                     </td>
                     <td>
                       {st === 'active' && (

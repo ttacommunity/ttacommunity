@@ -36,19 +36,14 @@ func TestRatingEngine1v1AndPactRulingOverride(t *testing.T) {
 		},
 	}
 
-	for _, model := range []string{"glicko2", "elo"} {
-		t.Run(model, func(t *testing.T) {
-			eng := NewRatingEngine(model)
-			out := eng.Rate(matches)
-			if len(out.Individual) != 2 {
-				t.Fatalf("len(Individual) = %d, want 2", len(out.Individual))
-			}
-			for _, row := range out.Individual {
-				if row.Games != 2 || row.Wins != 1 || row.Losses != 1 {
-					t.Errorf("%s row = %+v, want 2 games (1W-1L)", row.Name, row)
-				}
-			}
-		})
+	out := NewRatingEngine().Rate(matches)
+	if len(out.Individual) != 2 {
+		t.Fatalf("len(Individual) = %d, want 2", len(out.Individual))
+	}
+	for _, row := range out.Individual {
+		if row.Games != 2 || row.Wins != 1 || row.Losses != 1 {
+			t.Errorf("%s row = %+v, want 2 games (1W-1L)", row.Name, row)
+		}
 	}
 }
 
@@ -81,7 +76,7 @@ func TestRatingEngine2v2IndividualAndFixedPairs(t *testing.T) {
 		},
 	}
 
-	out := NewRatingEngine("glicko2").Rate(matches)
+	out := NewRatingEngine().Rate(matches)
 	if len(out.Individual) != 4 {
 		t.Fatalf("len(Individual) = %d, want 4", len(out.Individual))
 	}
@@ -112,7 +107,7 @@ func TestRatingEngine3pPairwiseRanking(t *testing.T) {
 			},
 		},
 	}
-	out := NewRatingEngine("glicko2").Rate(matches)
+	out := NewRatingEngine().Rate(matches)
 	if len(out.Individual) != 3 {
 		t.Fatalf("len(Individual) = %d, want 3", len(out.Individual))
 	}
@@ -154,7 +149,7 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 		},
 	})
 
-	eng := NewRatingEngine("glicko2")
+	eng := NewRatingEngine()
 	now := t0.Add(7 * time.Hour)
 	out := eng.RateAt(matches, now)
 	if out.CalibratedCount != 2 {
@@ -222,7 +217,7 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 }
 
 func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
-	eng := NewRatingEngine("glicko2")
+	eng := NewRatingEngine()
 	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	st1, st2 := 1, 2
 
@@ -289,7 +284,7 @@ func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 }
 
 func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
-	eng := NewRatingEngine("glicko2")
+	eng := NewRatingEngine()
 	t0 := time.Date(2026, 12, 11, 14, 0, 0, 0, time.UTC)
 	st1, st2 := 1, 2
 
@@ -438,7 +433,7 @@ func TestTrueSealFreezesPreSealRatingsAndDeltas(t *testing.T) {
 		mk1v1(4, base.Add(4*time.Hour), 3, "Cara", 1, "Alice"),
 		mk1v1(5, base.Add(5*time.Hour), 3, "Cara", 1, "Alice"),
 	}
-	eng := NewRatingEngine("glicko2")
+	eng := NewRatingEngine()
 	asOf := sealAt.Add(5 * time.Hour)
 	atSeal := eng.RateModeAtSeal(Match1v1, preSeal, asOf, sealAt)
 

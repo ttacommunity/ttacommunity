@@ -20,7 +20,6 @@ func toPulseSeasonInfo(r store.PulseSeasonRow) PulseSeasonInfo {
 		Rules:                r.Rules,
 		CustomReserveSeconds: r.CustomReserveSeconds,
 		Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
-		RatingModel:          PulseSeasonInfoRatingModel(r.RatingModel),
 		SlotIntervalMinutes:  r.SlotIntervalMinutes,
 	}
 }
@@ -65,9 +64,6 @@ func (s *server) PostAdminPulseSeason(ctx context.Context, req PostAdminPulseSea
 	}
 	if req.Body.Seating2v2 != nil {
 		in.Seating2v2 = string(*req.Body.Seating2v2)
-	}
-	if req.Body.RatingModel != nil {
-		in.RatingModel = string(*req.Body.RatingModel)
 	}
 	if req.Body.SlotIntervalMinutes != nil {
 		in.SlotIntervalMinutes = *req.Body.SlotIntervalMinutes
@@ -114,10 +110,6 @@ func (s *server) PatchAdminPulseSeason(ctx context.Context, req PatchAdminPulseS
 	if req.Body.Seating2v2 != nil {
 		v := string(*req.Body.Seating2v2)
 		patch.Seating2v2 = &v
-	}
-	if req.Body.RatingModel != nil {
-		v := string(*req.Body.RatingModel)
-		patch.RatingModel = &v
 	}
 	patch.SlotIntervalMinutes = req.Body.SlotIntervalMinutes
 	me, _ := adminFrom(ctx)

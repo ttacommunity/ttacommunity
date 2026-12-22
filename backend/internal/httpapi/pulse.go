@@ -536,7 +536,6 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 			Rules:                r.Rules,
 			CustomReserveSeconds: r.CustomReserveSeconds,
 			Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
-			RatingModel:          PulseSeasonInfoRatingModel(r.RatingModel),
 			SlotIntervalMinutes:  r.SlotIntervalMinutes,
 		}
 	}
@@ -619,7 +618,6 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			SeasonSlug:         board.SeasonSlug,
 			SeasonName:         board.SeasonName,
 			Mode:               PulseLeaderboardMode(board.Mode),
-			RatingModel:        board.RatingModel,
 			CalibratedCount:    board.CalibratedCount,
 			CalibrationTarget:  board.CalibrationTarget,
 			ConservativeFactor: float32(board.ConservativeFactor),

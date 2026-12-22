@@ -25,6 +25,5 @@ describe('pulse admin helpers', () => {
     expect(d.cardSet).toBe('mix');
     expect(d.rules).toBe('digital');
     expect(d.seating2v2).toBe('random');
-    expect(d.ratingModel).toBe('glicko2');
   });
 });

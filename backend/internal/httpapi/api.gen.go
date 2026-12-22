@@ -244,21 +244,6 @@ func (e AdminPulseSeasonCreateCardSet) Valid() bool {
 	}
 }
 
-// Defines values for AdminPulseSeasonCreateRatingModel.
-const (
-	AdminPulseSeasonCreateRatingModelGlicko2 AdminPulseSeasonCreateRatingModel = "glicko2"
-)
-
-// Valid indicates whether the value is a known member of the AdminPulseSeasonCreateRatingModel enum.
-func (e AdminPulseSeasonCreateRatingModel) Valid() bool {
-	switch e {
-	case AdminPulseSeasonCreateRatingModelGlicko2:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AdminPulseSeasonCreateRules.
 const (
 	Boardgame AdminPulseSeasonCreateRules = "boardgame"
@@ -331,21 +316,6 @@ func (e AdminPulseSeasonCreateSpeed) Valid() bool {
 	case SuperBlitz:
 		return true
 	case Unlimited:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AdminPulseSeasonPatchRatingModel.
-const (
-	AdminPulseSeasonPatchRatingModelGlicko2 AdminPulseSeasonPatchRatingModel = "glicko2"
-)
-
-// Valid indicates whether the value is a known member of the AdminPulseSeasonPatchRatingModel enum.
-func (e AdminPulseSeasonPatchRatingModel) Valid() bool {
-	switch e {
-	case AdminPulseSeasonPatchRatingModelGlicko2:
 		return true
 	default:
 		return false
@@ -1447,21 +1417,6 @@ func (e PulsePreferenceMode) Valid() bool {
 	case PulsePreferenceModeN3p:
 		return true
 	case PulsePreferenceModeN4p:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PulseSeasonInfoRatingModel.
-const (
-	PulseSeasonInfoRatingModelGlicko2 PulseSeasonInfoRatingModel = "glicko2"
-)
-
-// Valid indicates whether the value is a known member of the PulseSeasonInfoRatingModel enum.
-func (e PulseSeasonInfoRatingModel) Valid() bool {
-	switch e {
-	case PulseSeasonInfoRatingModelGlicko2:
 		return true
 	default:
 		return false
@@ -2773,24 +2728,20 @@ type AdminPulseReportResolveDecision string
 
 // AdminPulseSeasonCreate defines model for AdminPulseSeasonCreate.
 type AdminPulseSeasonCreate struct {
-	CardSet              *AdminPulseSeasonCreateCardSet     `json:"card_set,omitempty"`
-	CustomReserveSeconds *int                               `json:"custom_reserve_seconds,omitempty"`
-	EndsAt               time.Time                          `json:"ends_at"`
-	Name                 string                             `json:"name"`
-	RatingModel          *AdminPulseSeasonCreateRatingModel `json:"rating_model,omitempty"`
-	Rules                *AdminPulseSeasonCreateRules       `json:"rules,omitempty"`
-	Seating2v2           *AdminPulseSeasonCreateSeating2v2  `json:"seating_2v2,omitempty"`
-	SlotIntervalMinutes  *int                               `json:"slot_interval_minutes,omitempty"`
-	Slug                 string                             `json:"slug"`
-	Speed                *AdminPulseSeasonCreateSpeed       `json:"speed,omitempty"`
-	StartsAt             time.Time                          `json:"starts_at"`
+	CardSet              *AdminPulseSeasonCreateCardSet    `json:"card_set,omitempty"`
+	CustomReserveSeconds *int                              `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               time.Time                         `json:"ends_at"`
+	Name                 string                            `json:"name"`
+	Rules                *AdminPulseSeasonCreateRules      `json:"rules,omitempty"`
+	Seating2v2           *AdminPulseSeasonCreateSeating2v2 `json:"seating_2v2,omitempty"`
+	SlotIntervalMinutes  *int                              `json:"slot_interval_minutes,omitempty"`
+	Slug                 string                            `json:"slug"`
+	Speed                *AdminPulseSeasonCreateSpeed      `json:"speed,omitempty"`
+	StartsAt             time.Time                         `json:"starts_at"`
 }
 
 // AdminPulseSeasonCreateCardSet defines model for AdminPulseSeasonCreate.CardSet.
 type AdminPulseSeasonCreateCardSet string
-
-// AdminPulseSeasonCreateRatingModel defines model for AdminPulseSeasonCreate.RatingModel.
-type AdminPulseSeasonCreateRatingModel string
 
 // AdminPulseSeasonCreateRules defines model for AdminPulseSeasonCreate.Rules.
 type AdminPulseSeasonCreateRules string
@@ -2803,18 +2754,14 @@ type AdminPulseSeasonCreateSpeed string
 
 // AdminPulseSeasonPatch defines model for AdminPulseSeasonPatch.
 type AdminPulseSeasonPatch struct {
-	ClearCustomReserve   *bool                             `json:"clear_custom_reserve,omitempty"`
-	CustomReserveSeconds *int                              `json:"custom_reserve_seconds,omitempty"`
-	EndsAt               *time.Time                        `json:"ends_at,omitempty"`
-	Name                 *string                           `json:"name,omitempty"`
-	RatingModel          *AdminPulseSeasonPatchRatingModel `json:"rating_model,omitempty"`
-	Seating2v2           *AdminPulseSeasonPatchSeating2v2  `json:"seating_2v2,omitempty"`
-	SlotIntervalMinutes  *int                              `json:"slot_interval_minutes,omitempty"`
-	StartsAt             *time.Time                        `json:"starts_at,omitempty"`
+	ClearCustomReserve   *bool                            `json:"clear_custom_reserve,omitempty"`
+	CustomReserveSeconds *int                             `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               *time.Time                       `json:"ends_at,omitempty"`
+	Name                 *string                          `json:"name,omitempty"`
+	Seating2v2           *AdminPulseSeasonPatchSeating2v2 `json:"seating_2v2,omitempty"`
+	SlotIntervalMinutes  *int                             `json:"slot_interval_minutes,omitempty"`
+	StartsAt             *time.Time                       `json:"starts_at,omitempty"`
 }
-
-// AdminPulseSeasonPatchRatingModel defines model for AdminPulseSeasonPatch.RatingModel.
-type AdminPulseSeasonPatchRatingModel string
 
 // AdminPulseSeasonPatchSeating2v2 defines model for AdminPulseSeasonPatch.Seating2v2.
 type AdminPulseSeasonPatchSeating2v2 string
@@ -6575,7 +6522,6 @@ type PulseLeaderboard struct {
 	MaxInactivityTier  int                    `json:"max_inactivity_tier"`
 	Mode               PulseLeaderboardMode   `json:"mode"`
 	Pairs              []PulsePairStandingRow `json:"pairs"`
-	RatingModel        string                 `json:"rating_model"`
 	SeasonName         string                 `json:"season_name"`
 	SeasonSlug         string                 `json:"season_slug"`
 }
@@ -6699,21 +6645,17 @@ type PulseQueueRequest struct {
 
 // PulseSeasonInfo defines model for PulseSeasonInfo.
 type PulseSeasonInfo struct {
-	CardSet              string                     `json:"card_set"`
-	CustomReserveSeconds *int                       `json:"custom_reserve_seconds,omitempty"`
-	EndsAt               time.Time                  `json:"ends_at"`
-	Name                 string                     `json:"name"`
-	RatingModel          PulseSeasonInfoRatingModel `json:"rating_model"`
-	Rules                string                     `json:"rules"`
-	Seating2v2           PulseSeasonInfoSeating2v2  `json:"seating_2v2"`
-	SlotIntervalMinutes  int                        `json:"slot_interval_minutes"`
-	Slug                 string                     `json:"slug"`
-	Speed                string                     `json:"speed"`
-	StartsAt             time.Time                  `json:"starts_at"`
+	CardSet              string                    `json:"card_set"`
+	CustomReserveSeconds *int                      `json:"custom_reserve_seconds,omitempty"`
+	EndsAt               time.Time                 `json:"ends_at"`
+	Name                 string                    `json:"name"`
+	Rules                string                    `json:"rules"`
+	Seating2v2           PulseSeasonInfoSeating2v2 `json:"seating_2v2"`
+	SlotIntervalMinutes  int                       `json:"slot_interval_minutes"`
+	Slug                 string                    `json:"slug"`
+	Speed                string                    `json:"speed"`
+	StartsAt             time.Time                 `json:"starts_at"`
 }
-
-// PulseSeasonInfoRatingModel defines model for PulseSeasonInfo.RatingModel.
-type PulseSeasonInfoRatingModel string
 
 // PulseSeasonInfoSeating2v2 defines model for PulseSeasonInfo.Seating2v2.
 type PulseSeasonInfoSeating2v2 string

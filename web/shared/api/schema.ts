@@ -1866,9 +1866,8 @@ export interface paths {
         };
         /**
          * Seasonal TTA Pulse leaderboard for one mode
-         * @description Computes seasonal standings for the requested mode (1v1, 3p, 4p or 2v2)
-         *     using the season's configured rating model. For 2v2, returns both
-         *     individual and fixed-pair rankings.
+         * @description Computes seasonal standings for the requested mode (1v1, 3p, 4p or 2v2).
+         *     For 2v2, returns both individual and fixed-pair rankings.
          */
         get: operations["getPulseLeaderboard"];
         put?: never;
@@ -9754,8 +9753,6 @@ export interface components {
             custom_reserve_seconds?: number | null;
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
-            /** @enum {string} */
-            rating_model?: "glicko2";
             slot_interval_minutes?: number;
         };
         AdminPulseSeasonPatch: {
@@ -9768,8 +9765,6 @@ export interface components {
             clear_custom_reserve?: boolean;
             /** @enum {string} */
             seating_2v2?: "random" | "abab" | "abba";
-            /** @enum {string} */
-            rating_model?: "glicko2";
             slot_interval_minutes?: number;
         };
         PulseSeasonInfo: {
@@ -9785,8 +9780,6 @@ export interface components {
             custom_reserve_seconds?: number | null;
             /** @enum {string} */
             seating_2v2: "random" | "abab" | "abba";
-            /** @enum {string} */
-            rating_model: "glicko2";
             slot_interval_minutes: number;
         };
         PulseSeasonList: {
@@ -9834,7 +9827,6 @@ export interface components {
             season_slug: string;
             season_name: string;
             mode: components["schemas"]["PulseLeaderboardMode"];
-            rating_model: string;
             calibrated_count: number;
             calibration_target: number;
             conservative_factor: number;
@@ -17472,8 +17464,5 @@ export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequi
 export const adminPulseSeasonCreateCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
 export const adminPulseSeasonCreateRulesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rules"]> = ["digital", "boardgame"];
 export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const adminPulseSeasonCreateRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["rating_model"]> = ["glicko2"];
 export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const adminPulseSeasonPatchRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["rating_model"]> = ["glicko2"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
-export const pulseSeasonInfoRating_modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["rating_model"]> = ["glicko2"];
