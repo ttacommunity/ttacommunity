@@ -21,6 +21,12 @@ func hiddenPlayer(column string) string {
 // notHiddenPlayer excludes players who have any deleted or banned CGE account.
 var notHiddenPlayer = `NOT ` + hiddenPlayer("p.player_id")
 
+// shownPlayer is the name of the players row aliased p as a public answer gives it: DeletedPlayer for a player
+// with a deleted or banned CGE account, NULL where the row is missing.
+func shownPlayer(p string) string {
+	return `CASE WHEN ` + hiddenPlayer(p+".player_id") + ` THEN '` + DeletedPlayer + `' ELSE ` + p + `.name END`
+}
+
 // cgeOrganiser is the name of CGE tournament c's organiser: the name held, else that of their account a.
 const cgeOrganiser = `coalesce(nullif(c.organiser, ''), a.name, '')`
 

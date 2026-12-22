@@ -22,13 +22,12 @@ type SignUps struct {
 	Waiting  int
 }
 
-// PendingSignUp is a sign-up waiting for its account to be linked: the account, the TTA username it gave, when, its
-// pending link request (0 for none) and the member the account is linked to by now ("" while it is not).
+// PendingSignUp is a sign-up waiting for its account to be linked: the account, the TTA username it gave, when, and
+// the member the account is linked to by now ("" while it is not).
 type PendingSignUp struct {
 	ID, Account int64
 	Name        string
 	SignedUpAt  time.Time
-	Request     int64
 	Linked      string
 }
 
@@ -53,6 +52,9 @@ var ErrSignUpNameNeeded = errors.New("give your TTA username, of at most 100 cha
 
 // ErrNoSignUp means no pending sign-up of the tournament has that id.
 var ErrNoSignUp = errors.New("no such sign-up")
+
+// ErrSignUpUnlinked means a sign-up's account is not linked to a member yet: it signs in with CGE, or an admin links it.
+var ErrSignUpUnlinked = errors.New("the account is not linked to a member yet")
 
 // signUpError maps a sign-up function's refusal to its error, or nil for none it knows.
 func signUpError(refusal string) error {
@@ -127,9 +129,9 @@ func (a *AdminStore) SignUpsOf(ctx context.Context, slug, edition string) (SignU
 }
 
 // SignUp signs the player whose session hashes to tokenHash up for the shown edition at now, and returns "entered"
-// for a linked player, now an entrant, or "pending" for an unlinked one: their sign-up waits under name, and asks to
-// link their account to it. Signing up again is the same. It returns ErrNoSession, ErrMemberBanned,
-// ErrNoBlitzEdition, ErrSignUpsClosed, ErrSignUpNameNeeded, or RequestLink's errors.
+// for a linked player, now an entrant, or "pending" for an unlinked one: their sign-up waits under name until their
+// account is linked. Signing up again is the same. It returns ErrNoSession, ErrMemberBanned, ErrNoBlitzEdition,
+// ErrSignUpsClosed, ErrSignUpNameNeeded, ErrBadLinkName or ErrNameLinked.
 func (s *PlayerStore) SignUp(ctx context.Context, tokenHash []byte, slug, edition, name string, now time.Time) (string, error) {
 	var got string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -143,7 +145,7 @@ func (s *PlayerStore) SignUp(ctx context.Context, tokenHash []byte, slug, editio
 		if got != "pending" {
 			return nil
 		}
-		return requestLink(ctx, tx, *account, name, now)
+		return checkSignUpName(ctx, tx, *account, name)
 	})
 	if err != nil {
 		return "", err
@@ -152,7 +154,7 @@ func (s *PlayerStore) SignUp(ctx context.Context, tokenHash []byte, slug, editio
 }
 
 // WithdrawSignUp takes the player whose session hashes to tokenHash out of the shown edition at now: their entry
-// and their pending sign-up, if any; a link request it asked for stays. It returns ErrNoSession, ErrMemberBanned,
+// and their pending sign-up, if any. It returns ErrNoSession, ErrMemberBanned,
 // ErrNoBlitzEdition or ErrSignUpsClosed.
 func (s *PlayerStore) WithdrawSignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) error {
 	var got string
@@ -180,10 +182,9 @@ func (s *PlayerStore) MySignUp(ctx context.Context, tokenHash []byte, slug, edit
 // PendingSignUps lists the edition's pending sign-ups, oldest first.
 func (a *AdminStore) PendingSignUps(ctx context.Context, slug, edition string) ([]PendingSignUp, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT u.sign_up_id, u.account_id, u.tta_name, u.signed_up_at, coalesce(r.request_id, 0), coalesce(m.tta_name, '')
+		SELECT u.sign_up_id, u.account_id, u.tta_name, u.signed_up_at, coalesce(m.tta_name, '')
 		FROM tournament_sign_ups u JOIN tournaments t USING (tournament_id) JOIN series s USING (series_id)
 		JOIN accounts a ON a.account_id = u.account_id LEFT JOIN members m ON m.member_id = a.member_id
-		LEFT JOIN link_requests r ON r.account_id = u.account_id AND r.status = 'pending'
 		WHERE s.slug = $1 AND t.label = $2
 		ORDER BY u.signed_up_at, u.sign_up_id`, slug, edition)
 	if err != nil {
@@ -191,7 +192,7 @@ func (a *AdminStore) PendingSignUps(ctx context.Context, slug, edition string) (
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (PendingSignUp, error) {
 		var p PendingSignUp
-		return p, row.Scan(&p.ID, &p.Account, &p.Name, &p.SignedUpAt, &p.Request, &p.Linked)
+		return p, row.Scan(&p.ID, &p.Account, &p.Name, &p.SignedUpAt, &p.Linked)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing %s %s's sign-ups: %w", slug, edition, err)
@@ -199,41 +200,24 @@ func (a *AdminStore) PendingSignUps(ctx context.Context, slug, edition string) (
 	return out, nil
 }
 
-// AcceptSignUp enters a pending sign-up at now, whether or not sign-ups take entries: an unlinked account is linked
-// first by approving its link request, as ApproveLink does. It returns ErrNoBlitzEdition, ErrNoSignUp, ErrNoRequest
-// for an unlinked account with no pending request, ErrMemberBanned, or ApproveLink's errors.
+// AcceptSignUp enters a pending sign-up at now, whether or not sign-ups take entries, once its account is linked. It
+// returns ErrNoBlitzEdition, ErrNoSignUp, ErrSignUpUnlinked or ErrMemberBanned.
 func (a *AdminStore) AcceptSignUp(ctx context.Context, slug, edition string, id int64, now time.Time) error {
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, edID int64) error {
-		var account int64
-		var request *int64
+		var member *int64
+		var banned bool
 		err := tx.QueryRow(ctx, `
-			SELECT u.account_id, (SELECT r.request_id FROM link_requests r WHERE r.account_id = u.account_id AND r.status = 'pending')
-			FROM tournament_sign_ups u WHERE u.sign_up_id = $1 AND u.tournament_id = $2`, id, edID).Scan(&account, &request)
+			SELECT a.member_id, coalesce(m.banned, false)
+			FROM tournament_sign_ups u JOIN accounts a USING (account_id) LEFT JOIN members m ON m.member_id = a.member_id
+			WHERE u.sign_up_id = $1 AND u.tournament_id = $2`, id, edID).Scan(&member, &banned)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoSignUp
 		}
 		if err != nil {
 			return fmt.Errorf("reading a sign-up of %s %s: %w", slug, edition, err)
 		}
-		var member *int64
-		var banned bool
-		read := func() error {
-			return tx.QueryRow(ctx, "SELECT a.member_id, coalesce(m.banned, false) FROM accounts a LEFT JOIN members m USING (member_id) WHERE a.account_id = $1",
-				account).Scan(&member, &banned)
-		}
-		if err := read(); err != nil {
-			return fmt.Errorf("reading a sign-up's account: %w", err)
-		}
 		if member == nil {
-			if request == nil {
-				return ErrNoRequest
-			}
-			if _, err := approveLink(ctx, tx, *request, now); err != nil {
-				return err
-			}
-			if err := read(); err != nil {
-				return fmt.Errorf("reading a sign-up's account: %w", err)
-			}
+			return ErrSignUpUnlinked
 		}
 		if banned {
 			return ErrMemberBanned
@@ -249,7 +233,7 @@ func (a *AdminStore) AcceptSignUp(ctx context.Context, slug, edition string, id 
 	})
 }
 
-// RemoveSignUp deletes a pending sign-up; its link request stays. It returns ErrNoSignUp.
+// RemoveSignUp deletes a pending sign-up. It returns ErrNoSignUp.
 func (a *AdminStore) RemoveSignUp(ctx context.Context, slug, edition string, id int64) error {
 	tag, err := a.pool.Exec(ctx, `
 		DELETE FROM tournament_sign_ups u USING tournaments t, series s

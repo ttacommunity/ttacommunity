@@ -1,13 +1,14 @@
 /** The admin page's tabs: which a role sees, and which one the address opens. Rating runs sit in Data. */
 
 export type Role = 'admin' | 'organiser';
-export type TabKey = 'tournaments' | 'community' | 'blitz' | 'nostradamus' | 'challenges' | 'members' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type TabKey = 'tournaments' | 'community' | 'blitz' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'data' | 'movies' | 'images' | 'news' | 'titles' | 'admins' | 'notifications' | 'bot' | 'audit';
 
 /** TABS are admin's tabs in order; adminOnly ones an organiser does not see. */
 export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
   { key: 'tournaments', label: 'Tournaments', adminOnly: false },
   { key: 'community', label: 'Community', adminOnly: true },
   { key: 'blitz', label: 'Blitz', adminOnly: false },
+  { key: 'pulse', label: 'Pulse', adminOnly: false },
   { key: 'challenges', label: 'Challenges', adminOnly: false },
   { key: 'nostradamus', label: 'Nostradamus', adminOnly: false },
   { key: 'members', label: 'Members', adminOnly: false },
@@ -24,7 +25,7 @@ export const TABS: { key: TabKey; label: string; adminOnly: boolean }[] = [
 
 /** GROUPS are the header's menus, each holding tabs in TABS's order. */
 const GROUPS: { label: string; tabs: TabKey[] }[] = [
-  { label: 'Tournaments', tabs: ['tournaments', 'community', 'blitz'] },
+  { label: 'Tournaments', tabs: ['tournaments', 'community', 'blitz', 'pulse'] },
   { label: 'Bread & Circuses', tabs: ['challenges', 'nostradamus'] },
   { label: 'Players', tabs: ['members', 'titles'] },
   { label: 'Site', tabs: ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit'] },
@@ -52,7 +53,7 @@ export function tabFrom(hash: string, role: Role): TabKey {
   return tabsFor(role).find((t) => `#${t.key}` === named)?.key ?? 'tournaments';
 }
 
-export type Panel = 'tournaments' | 'community' | 'blitz' | 'nostradamus' | 'challenges' | 'members' | 'data' | 'games' | 'runs' | 'standings' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
+export type Panel = 'tournaments' | 'community' | 'blitz' | 'pulse' | 'nostradamus' | 'challenges' | 'members' | 'data' | 'games' | 'runs' | 'standings' | 'movies' | 'images' | 'news' | 'titles' | 'badges' | 'admins' | 'notifications' | 'bot' | 'audit';
 
 /** panelsFor returns the panels a tab shows role, in order: rating runs only to an admin. Data shows its panels as sub tabs (dataTabs). */
 export function panelsFor(tab: TabKey, role: Role): Panel[] {
@@ -82,9 +83,9 @@ export function dataTabFrom(hash: string, role: Role): Panel {
   return dataTabs(role).find((t) => `#${t.hash}` === hash)?.panel ?? 'data';
 }
 
-/** tabCounts are the numbers beside tabs, when there are any: on Members, the requests to be linked waiting for an answer; on Blitz, the players' reports flagged for an organiser. */
-export function tabCounts(waiting: number, flagged: number): Partial<Record<TabKey, number>> {
-  return { ...(waiting > 0 ? { members: waiting } : {}), ...(flagged > 0 ? { blitz: flagged } : {}) };
+/** tabCounts are the numbers beside tabs, when there are any: on Blitz, the players' reports flagged for an organiser. */
+export function tabCounts(flagged: number): Partial<Record<TabKey, number>> {
+  return flagged > 0 ? { blitz: flagged } : {};
 }
 
 /** flaggedReports counts the players' reports waiting for an organiser across every blitz edition. */

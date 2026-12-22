@@ -6,6 +6,9 @@ import Segmented from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import TitleSearch from '../components/TitleSearch';
+import CheckOption from '../components/CheckOption';
+import InstallSite from '../components/InstallSite';
+import { RevealButton, SpoilerButton } from '../components/Spoilers';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
@@ -388,6 +391,7 @@ const rows = [
           <span class="status status-good">First entry</span>
           <span class="status status-warn">Counts as 0</span>
           <span class="status status-bad">bug</span>
+          <span class="status status-calibration">2/5</span>
         </p>
         <p class="design-row">
           <span>A count beside a link:</span>
@@ -605,6 +609,30 @@ const rows = [
         <p class="design-row">
           <Tip note="Upstream's hover tooltip, in a gold-edged box.">Hover over or tab to this text</Tip>
         </p>
+      </DesignSection>
+
+      <DesignSection title="Spoiler buttons">
+        <p slot="about">A list that can give results away has a <code>SpoilerButton</code> to hide or reveal all of it, and each item may have a <code>RevealButton</code>.</p>
+        <p class="design-row">
+          <SpoilerButton shown={false} what="match scores" onToggle={() => {}} />
+          <SpoilerButton shown={true} what="match scores" onToggle={() => {}} />
+          <RevealButton shown={false} what="scores" onToggle={() => {}} />
+        </p>
+      </DesignSection>
+
+      <DesignSection title="Tick option">
+        <p slot="about">A setting to tick is a <code>CheckOption</code>. What it does is written below it, in sight: never in a tooltip, which a phone cannot open.</p>
+        <p class="design-row">
+          <CheckOption label="Stay in queue if no opponent was found" help="A sample explanation of what ticking this does." checked={true} onChange={() => {}} />
+          <CheckOption label="An option that needs no explanation" checked={false} onChange={() => {}} />
+        </p>
+      </DesignSection>
+
+      <DesignSection title="Install offer">
+        <p slot="about">Beside a device's notification switch, <code>InstallSite</code> offers to install the site as an app: the browser's own prompt where it gives one, the Home Screen steps on an iPhone or iPad, and nothing once installed or where neither works. What shows here is what this browser gets.</p>
+        <div class="design-row">
+          <InstallSite client:only="react" />
+        </div>
       </DesignSection>
 
       <DesignSection title="Table">

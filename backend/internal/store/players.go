@@ -1,6 +1,5 @@
 // Player sign-in through the api's player login: an account for each player, a login for each way they sign in,
-// its sessions, the account's requests to be linked to a member, and a linked member's own country and zone. Admin's
-// side is in logins.go.
+// its sessions, and a linked member's own country and zone. Admin's side is in logins.go.
 package store
 
 import (
@@ -30,9 +29,8 @@ type Identity struct {
 }
 
 // Account is a signed-in player as the site shows them: their account, their names where this session signed in,
-// the member they are linked to, their latest request to be linked, their role in admin, if any, their country and
-// zone (the member's once linked, until then those they gave, Unknown for no zone), and their member's ban and its
-// reason.
+// the member they are linked to, their role in admin, if any, their country and zone (the member's once linked,
+// until then those they gave, Unknown for no zone), and their member's ban and its reason.
 type Account struct {
 	ID int64
 	// LoginID is the login this session signed in by; Logins are every way into the account, by provider.
@@ -42,7 +40,6 @@ type Account struct {
 	Username     string
 	DisplayName  string
 	Member       *LinkedMember
-	Request      *LinkRequest
 	AdminRole    string
 	Country      string
 	Zone         string
@@ -74,22 +71,11 @@ type LinkedMember struct {
 	PlayerID int64
 }
 
-// LinkRequest is an account's request to be linked to a TTA username: pending, approved or refused with a reason.
-type LinkRequest struct {
-	Name        string
-	Status      string
-	Reason      string
-	RequestedAt time.Time
-}
-
 // ErrLastLogin means a player cannot remove their only way in: Delete account removes it with the account.
 var ErrLastLogin = errors.New("the only way in cannot be removed")
 
 // ErrNoSession means the session is unknown or has ended.
 var ErrNoSession = errors.New("no such session")
-
-// ErrAlreadyLinked means the account is linked to a member already.
-var ErrAlreadyLinked = errors.New("the account is linked to a member already")
 
 // ErrNameLinked means the member a TTA username names is linked to another account already.
 var ErrNameLinked = errors.New("that TTA username is linked to another account already")
@@ -249,15 +235,6 @@ func autoLink(ctx context.Context, tx pgx.Tx, account int64, id Identity, was st
 	return nil
 }
 
-// fillMember gives the member account is linked to, if any, the Discord name and email of its logins where the
-// member has none. The admin login runs it; the player login fills through its session, as autoLink does.
-func fillMember(ctx context.Context, c conn, account int64) error {
-	if _, err := c.Exec(ctx, "SELECT fill_member_from_logins($1)", account); err != nil {
-		return fmt.Errorf("filling a member's details from their logins: %w", err)
-	}
-	return nil
-}
-
 // knownLogin brings the names of id's login up to date and records its sign-in at now, returning the login, its
 // account and the username it had until now, or zeros when id has not signed in before.
 func knownLogin(ctx context.Context, tx pgx.Tx, id Identity, now time.Time) (login, account int64, was string, err error) {
@@ -276,14 +253,24 @@ func knownLogin(ctx context.Context, tx pgx.Tx, id Identity, now time.Time) (log
 	return login, account, was, nil
 }
 
-// newLogin records id's first sign-in at now, with a new account, returning both. The new account is queued to be
-// notified.
+// newLogin records id's first sign-in at now, returning its login and account. A CGE login joins the account its
+// member is linked to when that has no CGE login yet; any other gets a new account, queued to be notified.
 func newLogin(ctx context.Context, tx pgx.Tx, id Identity, now time.Time) (login, account int64, err error) {
-	if err := tx.QueryRow(ctx, "INSERT INTO accounts (created_at) VALUES ($1) RETURNING account_id", now).Scan(&account); err != nil {
-		return 0, 0, fmt.Errorf("opening an account: %w", err)
+	var joined *int64
+	if id.Provider == "cge" {
+		if err := tx.QueryRow(ctx, "SELECT cge_sign_in_account($1)", id.Username).Scan(&joined); err != nil {
+			return 0, 0, fmt.Errorf("finding the account a CGE login's member is linked to: %w", err)
+		}
 	}
-	if err := queueNotification(ctx, tx, "sign_up", account, now); err != nil {
-		return 0, 0, err
+	if joined != nil {
+		account = *joined
+	} else {
+		if err := tx.QueryRow(ctx, "INSERT INTO accounts (created_at) VALUES ($1) RETURNING account_id", now).Scan(&account); err != nil {
+			return 0, 0, fmt.Errorf("opening an account: %w", err)
+		}
+		if err := queueNotification(ctx, tx, "sign_up", account, now); err != nil {
+			return 0, 0, err
+		}
 	}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO logins (account_id, provider, subject, username, display_name, email, created_at, signed_in_at)
@@ -386,14 +373,12 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 	var expires time.Time
 	var memberID *int64
 	var member LinkedMember
-	var request LinkRequest
-	var requested *time.Time
 	err := s.pool.QueryRow(ctx, `
 		SELECT ac.account_id, l.login_id, l.provider, l.username, l.display_name, s.expires_at,
 			m.member_id, coalesce(m.tta_name, ''), coalesce(p.name, ''), coalesce(p.player_id, 0),
 			coalesce(CASE WHEN m.member_id IS NULL THEN ac.country_code ELSE m.country_code END, ''),
 			CASE WHEN m.member_id IS NULL THEN coalesce(ac.zone, 'Unknown') ELSE m.zone END,
-			coalesce(m.banned, false), coalesce(m.ban_reason, ''), coalesce(r.tta_name, ''), coalesce(r.status, ''), coalesce(r.reason, ''), r.requested_at,
+			coalesce(m.banned, false), coalesce(m.ban_reason, ''),
 			coalesce(a.role, ''),
 			(SELECT json_agg(json_build_object('provider', w.provider, 'username', w.username, 'display_name', w.display_name,
 			                                   'email', CASE w.provider WHEN 'email' THEN w.subject ELSE w.email END) ORDER BY w.provider)
@@ -407,13 +392,11 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 		JOIN accounts ac USING (account_id)
 		LEFT JOIN members m ON m.member_id = ac.member_id
 		LEFT JOIN players p ON p.player_id = m.player_id
-		LEFT JOIN LATERAL (SELECT tta_name, status, reason, requested_at FROM link_requests
-		                   WHERE account_id = ac.account_id ORDER BY request_id DESC LIMIT 1) r ON true
 		LEFT JOIN logins d ON d.account_id = ac.account_id AND d.provider = 'discord'
 		LEFT JOIN admins a ON a.discord_id = d.subject
 		WHERE s.token_hash = $1`, tokenHash, now).Scan(&l.ID, &l.LoginID, &l.Provider, &l.Username, &l.DisplayName, &expires,
 		&memberID, &member.Name, &member.Player, &member.PlayerID, &l.Country, &l.Zone, &l.Banned, &l.BanReason,
-		&request.Name, &request.Status, &request.Reason, &requested, &l.AdminRole, &l.Logins,
+		&l.AdminRole, &l.Logins,
 		&l.NewsSeenAt, &l.DismissedBanner, &l.UnseenNews)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNoSession
@@ -433,10 +416,6 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 	if memberID != nil {
 		member.ID = *memberID
 		l.Member = &member
-	}
-	if requested != nil {
-		request.RequestedAt = *requested
-		l.Request = &request
 	}
 	unseen, err := countUnseenMovies(ctx, s.pool, l.ID)
 	if err != nil {
@@ -494,27 +473,12 @@ func (s *PlayerStore) DeleteAccount(ctx context.Context, tokenHash []byte, now t
 	return nil
 }
 
-// RequestLink asks at now for account to be linked to the TTA username name, replacing a request still pending.
-// It returns ErrBadLinkName, ErrAlreadyLinked when the account has a member, or ErrNameLinked when the member the
-// name names is linked to another account.
-func (s *PlayerStore) RequestLink(ctx context.Context, account int64, name string, now time.Time) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return requestLink(ctx, tx, account, name, now)
-	})
-}
-
-// requestLink is RequestLink in tx.
-func requestLink(ctx context.Context, tx pgx.Tx, account int64, name string, now time.Time) error {
+// checkSignUpName checks the TTA username an unlinked account's sign-up waits under: it returns ErrBadLinkName, or
+// ErrNameLinked when the member the name names is linked to another account.
+func checkSignUpName(ctx context.Context, tx pgx.Tx, account int64, name string) error {
 	name, err := checkLinkName(name)
 	if err != nil {
 		return err
-	}
-	var linked bool
-	if err := tx.QueryRow(ctx, "SELECT member_id IS NOT NULL FROM accounts WHERE account_id = $1 FOR UPDATE", account).Scan(&linked); err != nil {
-		return fmt.Errorf("reading an account: %w", err)
-	}
-	if linked {
-		return ErrAlreadyLinked
 	}
 	var elsewhere bool
 	if err := tx.QueryRow(ctx, "SELECT name_linked_elsewhere($1, $2)", name, account).Scan(&elsewhere); err != nil {
@@ -523,17 +487,7 @@ func requestLink(ctx context.Context, tx pgx.Tx, account int64, name string, now
 	if elsewhere {
 		return ErrNameLinked
 	}
-	var request int64
-	err = tx.QueryRow(ctx, "UPDATE link_requests SET tta_name = $2, requested_at = $3 WHERE account_id = $1 AND status = 'pending' RETURNING request_id",
-		account, name, now).Scan(&request)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, "INSERT INTO link_requests (account_id, tta_name, requested_at) VALUES ($1, $2, $3) RETURNING request_id",
-			account, name, now).Scan(&request)
-	}
-	if err != nil {
-		return fmt.Errorf("asking to be linked: %w", err)
-	}
-	return queueNotification(ctx, tx, "link_request", request, now)
+	return nil
 }
 
 // SetOwnDetails changes a player's own country and zone: their member's once linked, until then the account's,

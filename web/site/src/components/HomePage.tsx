@@ -1,8 +1,9 @@
 /** The front page's community feed: recent matches of the chosen tournaments and players, and recent podiums, behind spoiler covers. */
+import { RevealButton, SpoilerButton } from './Spoilers';
 import Chip from '@ttac/shared/Chip';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@ttac/shared/ratings';
-import { formatDay } from '@ttac/shared/time';
+import { formatDate, formatDay, viewerZone } from '@ttac/shared/time';
 import { podiumCard, seasonName, type PodiumCard } from '../lib/catalogue-view';
 import { settled, type Load } from '@ttac/shared/load';
 import { score } from '@ttac/shared/numbers';
@@ -21,6 +22,16 @@ import {
   type FeedSettings,
 } from '../lib/feed-settings';
 import { fetchFeedMatches } from '../lib/feed-data';
+import {
+  fetchPulseMatches,
+  fetchPulseState,
+  formatCountdown,
+  formatSeatScore,
+  slotCountdown,
+  slotIsOver,
+  type PulseMatch,
+  type PulseState,
+} from '../lib/pulse';
 import FeedOptionsModal from './FeedOptionsModal';
 import PlayerLink from './PlayerLink';
 import { useLoad } from './useLoad';
@@ -33,32 +44,6 @@ import Inset from '@ttac/shared/Inset';
 interface HomeData {
   run: Run;
   recentTournaments: Load<PodiumCard[]>;
-}
-
-interface Spoiler {
-  shown: boolean;
-  /** What the button hides or reveals, as its title says it: "match scores", "podium". */
-  what: string;
-  onToggle: () => void;
-}
-
-/** SpoilerButton hides or reveals every item in a list at once. */
-function SpoilerButton({ shown, what, onToggle }: Spoiler) {
-  return (
-    <button type="button" className="btn-antique" onClick={onToggle} title={`${shown ? 'Hide' : 'Reveal'} all ${what}`}>
-      {shown ? '👁️ Spoilers: Shown' : '🔒 Spoilers: Hidden'}
-    </button>
-  );
-}
-
-/** RevealButton hides or reveals one item. */
-function RevealButton({ shown, what, onToggle }: Spoiler) {
-  const label = `${shown ? 'Hide' : 'Reveal'} ${what}`;
-  return (
-    <button type="button" className="btn-quiet btn-compact" onClick={onToggle} title={label} aria-label={label}>
-      {shown ? 'Hide' : 'Reveal'}
-    </button>
-  );
 }
 
 export default function HomePage({ apiUrl }: { apiUrl: string }) {
@@ -75,7 +60,39 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
   const [globalTourneySpoilers, setGlobalTourneySpoilers] = useState(false); // false = hidden, true = revealed
   const [revealedTourneyKeys, setRevealedTourneyKeys] = useState<Set<string>>(new Set());
 
+  const [globalPulseSpoilers, setGlobalPulseSpoilers] = useState(false);
+  const [revealedPulseIds, setRevealedPulseIds] = useState<Set<number>>(new Set());
+  const [pulseNowMs, setPulseNowMs] = useState(() => Date.now());
+
   useEffect(() => setFeedSettings(loadFeedSettings(browserStorage())), []);
+
+  // The feed is asked for again once its slot starts; the last one stays shown meanwhile.
+  const [pulseRound, setPulseRound] = useState(0);
+  const loadedFeed = useLoad<{ state: PulseState; matches: PulseMatch[]; offsetMs: number }>(`home-pulse:${pulseRound}`, async () => {
+    const [state, matches] = await Promise.all([fetchPulseState(apiUrl), fetchPulseMatches(apiUrl, undefined, 'all', 6)]);
+    return { state, matches, offsetMs: Date.parse(state.server_time) - Date.now() };
+  });
+  const lastFeed = useRef(loadedFeed);
+  if (loadedFeed.kind === 'ready') lastFeed.current = loadedFeed;
+  const pulseFeed = loadedFeed.kind === 'loading' && lastFeed.current.kind === 'ready' ? lastFeed.current : loadedFeed;
+  const pulseServerNow = pulseNowMs + (pulseFeed.kind === 'ready' && Number.isFinite(pulseFeed.data.offsetMs) ? pulseFeed.data.offsetMs : 0);
+
+  const pulseActive = pulseFeed.kind === 'ready' && pulseFeed.data.state.active && pulseFeed.data.state.slot != null;
+  useEffect(() => {
+    if (!pulseActive) return;
+    const id = window.setInterval(() => setPulseNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [pulseActive]);
+  const pulseSlot = pulseFeed.kind === 'ready' ? pulseFeed.data.state.slot : undefined;
+  const pulseOver = pulseSlot !== undefined && slotIsOver(pulseSlot, pulseServerNow);
+  const pulseAsked = useRef<{ slot: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!pulseOver || pulseSlot === undefined || loadedFeed.kind !== 'ready') return;
+    const asked = pulseAsked.current;
+    if (asked !== null && asked.slot === pulseSlot.starts_at && pulseNowMs - asked.at < 30_000) return;
+    pulseAsked.current = { slot: pulseSlot.starts_at, at: pulseNowMs };
+    setPulseRound((r) => r + 1);
+  }, [pulseOver, pulseSlot, loadedFeed.kind, pulseNowMs]);
 
   const load = useLoad<HomeData>('home', async () => {
     const run = await currentRun(apiUrl);
@@ -112,6 +129,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
   };
   const toggleMatchSpoiler = (matchId: number) => setRevealedMatchIds((prev) => toggledSet(prev, matchId));
   const toggleTourneySpoiler = (key: string) => setRevealedTourneyKeys((prev) => toggledSet(prev, key));
+  const togglePulseSpoiler = (matchId: number) => setRevealedPulseIds((prev) => toggledSet(prev, matchId));
 
   return (
     <>
@@ -341,66 +359,129 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
               </div>
             </Inset>
 
-            {/* ── Third Column: TTA Pulse Blitz Feed (In Development) ── */}
+            {/* ── Third Column: Live TTA Pulse Feed ── */}
             <Inset>
               <div className="home-feed-card">
                 <div className="feed-card-header">
                   <h3 className="feed-card-title">
                     <span>⚡</span> TTA Pulse Feed
                   </h3>
-                  <span className="tag tag-special">In Development</span>
+                  <SpoilerButton
+                    shown={globalPulseSpoilers}
+                    what="Pulse match scores"
+                    onToggle={() => setGlobalPulseSpoilers(!globalPulseSpoilers)}
+                  />
                 </div>
                 <p className="feed-card-intro">
-                  Live blitz games, instant matchmaking queue pairing, and rating velocity updates.
+                  Live SuperBlitz queue status and recent TTA Pulse matches across 1v1, 3p, 4p, and 2v2.
                 </p>
 
-                <div className="pulse-feed-placeholder">
-                  <Inset>
-                    <div className="pulse-placeholder-status">
-                      <div className="pulse-radar-anim">
-                        <span className="radar-circle"></span>
-                        <span className="radar-dot"></span>
-                      </div>
-                      <div className="pulse-radar-title">Matchmaking Engine Syncing</div>
-                      <p className="pulse-radar-text">
-                        Automated pairing and real-time CGE API game dispatch are currently undergoing integration testing.
-                      </p>
-                    </div>
-                  </Inset>
+                {pulseFeed.kind !== 'ready' ? (
+                  <Message form="inline">{waitingText(pulseFeed, 'the TTA Pulse feed')}</Message>
+                ) : (
+                  <>
+                    <Inset>
+                      {pulseFeed.data.state.active && pulseFeed.data.state.slot ? (
+                        (() => {
+                          const slot = pulseFeed.data.state.slot;
+                          const cd = slotCountdown(slot, pulseServerNow);
+                          return (
+                            <div className="pulse-home-status">
+                              <div className="pulse-home-status-top">
+                                <strong>{pulseFeed.data.state.season?.name ?? 'Active Season'}</strong>
+                                <span className="tag">
+                                  {cd.label}: {formatCountdown(cd.remainingMs)}
+                                </span>
+                              </div>
+                              <div className="pulse-home-status-bottom">
+                                <span className="match-date">
+                                  {slot.queued_total} queued · {slot.ready_total} ready
+                                </span>
+                                <a href="/pulse/" className="btn-antique btn-compact">
+                                  Join Queue &rarr;
+                                </a>
+                              </div>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <div className="pulse-home-status">
+                          <strong>TTA Pulse is between seasons</strong>
+                          <span className="match-date">Check the lobby for past season standings and upcoming dates.</span>
+                        </div>
+                      )}
+                    </Inset>
 
-                  <div className="pulse-features-list">
-                    <Inset>
-                      <div className="pulse-feature-item">
-                        <span className="pulse-feature-icon">⏱️</span>
-                        <div>
-                          <strong>Rapid Blitz Ladder</strong>
-                          <p>Fast-clock competitive duels with dedicated Elo / Glicko blitz volatility tracking.</p>
-                        </div>
-                      </div>
-                    </Inset>
-                    <Inset>
-                      <div className="pulse-feature-item">
-                        <span className="pulse-feature-icon">🤖</span>
-                        <div>
-                          <strong>Automated Game Spawning</strong>
-                          <p>Instant lobby launch without manual player invites via direct CGE API handshake.</p>
-                        </div>
-                      </div>
-                    </Inset>
-                    <Inset>
-                      <div className="pulse-feature-item">
-                        <span className="pulse-feature-icon">🔔</span>
-                        <div>
-                          <strong>Match Alerts &amp; Spectating</strong>
-                          <p>Real-time turn notifications, live spectator boards, and discord match reminders.</p>
-                        </div>
-                      </div>
-                    </Inset>
-                  </div>
-                </div>
+                    <div className="feed-list">
+                      {pulseFeed.data.matches.length === 0 ? (
+                        <Message form="inline">No TTA Pulse matches played yet. Be the first in the next slot!</Message>
+                      ) : (
+                        pulseFeed.data.matches.map((m) => {
+                          const isFinished = m.state === 'finished';
+                          const isLive = m.state === 'running' || m.state === 'prepared';
+                          const isRevealed = globalPulseSpoilers || revealedPulseIds.has(m.match_id);
+                          const when = m.finished_at ?? m.started_at ?? m.created_at;
+                          return (
+                            <div key={m.match_id} className="feed-match-item">
+                              <div className="match-item-meta">
+                                <span className="tag">{m.mode}</span>
+                                {isLive && <span className="tag tag-special">Live</span>}
+                                <span className="match-date">{formatDate(when, viewerZone())}</span>
+                                {m.game_code && (
+                                  <span className="home-replay">
+                                    <CopyCode code={m.game_code} />
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="match-seats-row">
+                                <div className="match-seats-content">
+                                  {m.players.map((p, idx) => {
+                                    const place =
+                                      isFinished && isRevealed && (p.place === 1 || p.place === 2 || p.place === 3)
+                                        ? p.place
+                                        : undefined;
+                                    const scoreText = isFinished ? formatSeatScore(p) : '';
+                                    return (
+                                      <span
+                                        key={p.seat}
+                                        className={place === undefined ? 'match-seat' : `match-seat place-${place}`}
+                                      >
+                                        {m.mode === '2v2' && p.team != null && (
+                                          <span className="match-sep">T{p.team}</span>
+                                        )}
+                                        <PlayerLink name={p.player} place={place} />
+                                        {isFinished && (
+                                          <span className={`match-score-badge ${isRevealed ? 'revealed' : 'blurred'}`}>
+                                            {isRevealed ? scoreText || '(—)' : '(???)'}
+                                          </span>
+                                        )}
+                                        {idx < m.players.length - 1 && <span className="match-sep">vs</span>}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+
+                                {isFinished && (
+                                  <RevealButton
+                                    shown={isRevealed}
+                                    what="scores"
+                                    onToggle={() => togglePulseSpoiler(m.match_id)}
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                )}
 
                 <div className="feed-card-footer">
-                  <span className="feed-footer-tag">Coming Soon in Phase 2</span>
+                  <a href="/pulse/" className="feed-footer-link">
+                    Open TTA Pulse Lobby &rarr;
+                  </a>
                 </div>
               </div>
             </Inset>

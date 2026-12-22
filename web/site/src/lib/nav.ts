@@ -54,6 +54,14 @@ export const sections: readonly NavSection[] = [
       { label: 'Challenges', href: '/challenges/', description: 'Highscores, players, the weekly winners, and submitting yours' },
     ],
   },
+  {
+    label: 'Pulse',
+    pages: [
+      { label: 'Lobby & Standings', href: '/pulse/', description: 'Scheduled Superblitz matchmaking, live queue and seasonal standings' },
+      { label: 'Rules & Rating Guide', href: '/pulse/info/', description: 'How TTA Pulse works: schedule, modes, 2v2 rules and GlickoD ratings' },
+      { label: 'FAQ', href: '/pulse/faq/', description: 'Common questions about matchmaking, the Ready check, and rules' },
+    ],
+  },
   { label: 'Movies', href: '/movies/', pages: [], count: 'movies' },
 ];
 

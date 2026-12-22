@@ -83,9 +83,6 @@ func parts(n store.Notification, admin string) (string, string) {
 			linked = fmt.Sprintf("was linked by their CGE account to **%s**", esc(n.Name))
 		}
 		return "New player", fmt.Sprintf("someone signed in with %s for the first time and %s. <%s/#members>", list(ways), linked, admin)
-	case "link_request":
-		return "Link request", fmt.Sprintf("a player who signs in with %s asks to be linked to **%s**. Answer it in admin: <%s/#members>",
-			list(ways), esc(n.Name), admin)
 	case "feed_failed":
 		why := ""
 		if n.FeedError != "" {

@@ -18,7 +18,7 @@ import (
 const testWebhook = "https://discord.com/api/webhooks/100000000000000001/token"
 
 func (*fakeAdmins) NotificationEndpoints(context.Context) ([]store.NotificationEndpoint, error) {
-	return []store.NotificationEndpoint{{ID: 3, Name: "Admins", URL: testWebhook, Format: "discord", Events: []string{"link_request"}, Prefix: "[dev]"}}, nil
+	return []store.NotificationEndpoint{{ID: 3, Name: "Admins", URL: testWebhook, Format: "discord", Events: []string{"sign_up"}, Prefix: "[dev]"}}, nil
 }
 
 func (*fakeAdmins) NotificationEndpoint(_ context.Context, id int64) (store.NotificationEndpoint, error) {
@@ -132,7 +132,7 @@ func TestAWebhooksSecretIsNeverAnsweredOrAudited(t *testing.T) {
 
 func TestNotificationEndpointChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 	const site, owner, org = "https://ttac-admin.example", "111111111111111111", "222222222222222222"
-	good := `{"name": "Admins", "url": "` + testWebhook + `", "events": ["link_request"]}`
+	good := `{"name": "Admins", "url": "` + testWebhook + `", "events": ["sign_up"]}`
 	tests := []struct {
 		name, who, method, path, origin, body string
 		want                                  int

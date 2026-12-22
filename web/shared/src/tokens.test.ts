@@ -87,7 +87,7 @@ const pairs: [string, string[], number][] = [
   ...['--text-main', '--text-soft', '--text-muted', '--text-bright', '--text-accent', '--text-accent-bright', '--player-name', '--player-name-hover'].flatMap(
     (t): [string, string[], number][] => [[t, PAGE, BODY], [t, WELL, BODY], [t, CARD, BODY], [t, ['--surface-header'], BODY], [t, ['--surface-footer'], BODY]],
   ),
-  ...['--win', '--win-light', '--loss', '--loss-light', '--draw', '--medal-gold', '--medal-silver', '--medal-bronze-text', '--tag-special', '--formula-text'].flatMap(
+  ...['--win', '--win-light', '--loss', '--loss-light', '--draw', '--calibration', '--win-provisional', '--loss-provisional', '--medal-gold', '--medal-silver', '--medal-bronze-text', '--tag-special', '--formula-text'].flatMap(
     (t): [string, string[], number][] => [[t, PAGE, BODY], [t, WELL, BODY]],
   ),
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, string[], number] => [`--division-${n}`, ['--tag-surface', ...PAGE], BODY]),
@@ -131,6 +131,10 @@ const pairs: [string, string[], number][] = [
   ['--page-header-title', ['--surface-warm'], LARGE],
   ['--note-warning-title', WELL, BODY],
   ['--spoiler-blank', ['--spoiler-surface', ...PAGE], BODY],
+  ['--calibration', ['--calibration-tint', ...PAGE], BODY],
+  ['--calibration', ['--calibration-tint', ...WELL], BODY],
+  ['--calibration', ['--calibration-tint', ...CARD], BODY],
+  ['--calibration', ['--calibration-tint', '--row-odd'], BODY],
 ];
 
 describe('text roles meet WCAG contrast on their surfaces', () => {

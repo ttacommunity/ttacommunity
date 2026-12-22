@@ -25,6 +25,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <slot name="head" />
   </head>
@@ -64,6 +65,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
       import { viewerZone } from '@ttac/shared/time';
       import { runFacts } from '../lib/run-facts';
       import { startTooltips } from '@ttac/shared/tooltip';
+      import { keepInstallPrompt } from '../lib/install';
 
       // Without an answer the footer keeps its plain wording; without a visit count it leaves the visits out.
       const facts = document.querySelector('.run-facts');
@@ -82,6 +84,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
       }
 
       startTooltips();
+      keepInstallPrompt();
     </script>
   </body>
 </html>

@@ -378,3 +378,15 @@ func TestTheBotListsEveryMemberOfAServerPageByPage(t *testing.T) {
 		t.Errorf("asked Discord %d times (%v), want once a page", len(asked), asked)
 	}
 }
+
+func TestTheBotReadsWhichServerAnInviteIsFor(t *testing.T) {
+	var got []request
+	bot := fakeDiscord(t, map[string]string{"GET /invites/abcInvite": `{"code":"abcInvite","guild":{"id":"400000000000000001","name":"Invented Server"}}`}, &got)
+	id, name, err := bot.InviteServer(context.Background(), "abcInvite")
+	if err != nil || id != "400000000000000001" || name != "Invented Server" {
+		t.Errorf("InviteServer = %q, %q, %v; want the server's id and name", id, name, err)
+	}
+	if _, _, err := bot.InviteServer(context.Background(), "expired"); err == nil {
+		t.Error("InviteServer of an invite Discord does not know = no error, want its refusal")
+	}
+}

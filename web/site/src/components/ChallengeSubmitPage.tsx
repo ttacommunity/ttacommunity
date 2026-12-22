@@ -50,8 +50,8 @@ function FirstStep({ me }: { me: Me | null | undefined }) {
   if (me.member === null) {
     return (
       <Note>
-        Your account is not linked to a TTA username yet: <a href="/account/">ask to be linked</a> on your account page, and once an organiser approves it
-        you can submit here.
+        Your account is not linked to a TTA username yet: <a href="/account/#sign-in">connect your CGE account</a> on your account page, and once it is
+        linked you can submit here.
       </Note>
     );
   }

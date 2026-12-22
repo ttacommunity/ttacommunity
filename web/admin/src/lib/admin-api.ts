@@ -23,7 +23,6 @@ export type AdminMember = components['schemas']['AdminMember'];
 export type MemberAdded = components['schemas']['MemberAdded'];
 export type MemberChange = components['schemas']['MemberChange'];
 export type AdminAccount = components['schemas']['AdminAccount'];
-export type LinkApproved = components['schemas']['LinkApproved'];
 
 /** AdminResult is an answer's data, or why the request was refused. */
 export type AdminResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string };

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
@@ -45,6 +46,18 @@ type Admins interface {
 	MovieAdmin
 	NewsAdmin
 	TwitchAdmin
+	PulseAdmin
+}
+
+// PulseAdmin manages TTA Pulse seasons, pact violation reports and forfeit rulings.
+type PulseAdmin interface {
+	PulseSeasons(ctx context.Context) ([]store.PulseSeasonRow, error)
+	CreatePulseSeason(ctx context.Context, in store.PulseSeasonInput) (store.PulseSeasonRow, error)
+	UpdatePulseSeason(ctx context.Context, slug string, p store.PulseSeasonPatch) (store.PulseSeasonRow, error)
+	PulsePactReports(ctx context.Context, state string) ([]store.PulsePactReportRow, error)
+	ResolvePulsePactReport(ctx context.Context, reportID int64, decision, forfeitPlayerName string, forfeitTeam *int, note string, at time.Time) error
+	ListAdminPulseTeams(ctx context.Context) ([]store.AdminPulseTeam, error)
+	ResetAdminPulseTeamName(ctx context.Context, playerA, playerB string, lockRenames bool, now time.Time, rng *rand.Rand) (store.AdminPulseTeam, error)
 }
 
 // MovieAdmin manages YouTube creator channels and video visibility, and starts the Movies job.
@@ -281,12 +294,9 @@ type MemberAdmin interface {
 	RemoveMember(ctx context.Context, id int64) error
 }
 
-// AccountAdmin is players' accounts: listed with their ways in and pending requests, a request approved (linking the
-// member it names, added when new) or refused with a reason, an account unlinked from its member or removed.
+// AccountAdmin is players' accounts: listed with their ways in, an account unlinked from its member or removed.
 type AccountAdmin interface {
 	Accounts(ctx context.Context) ([]store.AccountRow, error)
-	ApproveLink(ctx context.Context, request int64, now time.Time) (store.LinkApproved, error)
-	RefuseLink(ctx context.Context, request int64, reason string, now time.Time) error
 	UnlinkAccount(ctx context.Context, account int64) error
 	RemoveAccount(ctx context.Context, account int64) error
 }

@@ -1,4 +1,4 @@
-// The notification outbox: players' requests to be linked, blitz reports and flags waiting to be posted, queued in
+// The notification outbox: new players, blitz reports and flags and the rest waiting to be posted, queued in
 // the same transaction as what they tell of, and sent by admin's side, each once, with later tries after a failure.
 package store
 
@@ -25,13 +25,13 @@ const NotificationPutOff = time.Minute
 // limiting the bot: it is tried again after NotificationPutOff without counting as a failed try.
 var ErrPutOff = errors.New("put off")
 
-// Notification is a notification as it is sent: its kind (sign_up, link_request, blitz_report or blitz_flag) and
+// Notification is a notification as it is sent: its kind (sign_up, blitz_report, blitz_flag and the rest) and
 // what it tells of, read when it is sent.
 type Notification struct {
 	ID   int64
 	Kind string
-	// A first sign-in: how the account signs in (discord, email, …), and how it was linked (match, approved or "")
-	// with the member's name as Name. A request to be linked: the TTA username asked for as Name, and SignIns.
+	// A first sign-in: how the account signs in (discord, email, …), and how it was linked (match, cge, approved or
+	// "") with the member's name as Name.
 	Name      string
 	SignIns   []string
 	LinkedHow string
@@ -143,11 +143,10 @@ type NotificationsSent struct {
 }
 
 // queueNotification puts a notification of kind in the outbox, due at now, about what ref names: a new account for
-// sign_up, a link request for link_request, else a blitz match.
+// sign_up, else a blitz match.
 func queueNotification(ctx context.Context, tx pgx.Tx, kind string, ref int64, now time.Time) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, account_id, request_id, match_id, created_at, next_at)
-		VALUES ($1, CASE WHEN $1 = 'sign_up' THEN $2::bigint END, CASE WHEN $1 = 'link_request' THEN $2::bigint END,
-		        CASE WHEN $1 IN ('blitz_report', 'blitz_flag') THEN $2::bigint END, $3, $3)`, kind, ref, now); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, account_id, match_id, created_at, next_at)
+		VALUES ($1, CASE WHEN $1 = 'sign_up' THEN $2::bigint END, CASE WHEN $1 IN ('blitz_report', 'blitz_flag') THEN $2::bigint END, $3, $3)`, kind, ref, now); err != nil {
 		return fmt.Errorf("queueing a notification: %w", err)
 	}
 	return nil
@@ -263,16 +262,15 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			return fmt.Errorf("reading the notification endpoints: %w", err)
 		}
 		rows, err = tx.Query(ctx, `
-			SELECT o.notification_id, o.kind, coalesce(o.account_id, o.request_id, o.match_id, o.feed_id, o.twitch_stream_id, o.rss_item_id, o.youtube_stream_id, o.published_run_id, o.round_id, o.edition_id, 0), o.attempts, o.sent_to,
+			SELECT o.notification_id, o.kind, coalesce(o.account_id, o.match_id, o.feed_id, o.twitch_stream_id, o.rss_item_id, o.youtube_stream_id, o.published_run_id, o.round_id, o.edition_id, 0), o.attempts, o.sent_to,
 			       CASE WHEN o.kind IN ('sign_up', 'feed_failed', 'feed_recovered', 'twitch_live', 'twitch_ended', 'rss_item', 'youtube_live', 'youtube_ended',
 			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced') THEN true
 			            WHEN o.kind IN ('ratings_run', 'ratings_top10', 'ratings_list') THEN o.published_run_id IS NOT NULL
-			            WHEN o.kind = 'link_request' THEN lr.status = 'pending'
 			            WHEN o.kind = 'blitz_report' THEN bg.report IS NOT NULL
 			            ELSE bg.report IS NOT DISTINCT FROM 'flagged' END,
-			       coalesce(lr.tta_name, am.tta_name, ''),
+			       coalesce(am.tta_name, ''),
 			       coalesce((SELECT array_agg(DISTINCT l.provider ORDER BY l.provider) FROM logins l
-			                 WHERE l.account_id = coalesce(o.account_id, lr.account_id)), '{}'),
+			                 WHERE l.account_id = o.account_id), '{}'),
 			       coalesce(ac.linked_how, ''),
 			       coalesce(s.slug, ns.slug, ''), coalesce(s.name, ns.name, ''), coalesce(t.label, nt.label, ''), coalesce(r.number, nr.number, 0),
 			       coalesce(ma.tta_name, ''), coalesce(mb.tta_name, ''),
@@ -316,7 +314,6 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			LEFT JOIN twitch_streams ts ON ts.twitch_stream_id = o.twitch_stream_id LEFT JOIN feeds tf ON tf.feed_id = ts.feed_id
 			LEFT JOIN feeds ff ON ff.feed_id = o.feed_id
 			LEFT JOIN accounts ac ON ac.account_id = o.account_id LEFT JOIN members am ON am.member_id = ac.member_id
-			LEFT JOIN link_requests lr ON lr.request_id = o.request_id
 			LEFT JOIN blitz_matches bm ON bm.match_id = o.match_id
 			LEFT JOIN blitz_match_games bg ON bg.match_id = bm.match_id AND bg.number = coalesce(o.game_number, 1)
 			LEFT JOIN blitz_rounds r ON r.round_id = bm.round_id

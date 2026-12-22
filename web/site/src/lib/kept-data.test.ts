@@ -29,7 +29,6 @@ const data: MyData = {
     { provider: 'microsoft', id: 'AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ', username: 'Ann', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z' },
   ],
   member,
-  requests: [{ name: 'Ann', status: 'approved', reason: '', requested_at: '2026-10-18T12:30:00Z', decided_at: '2026-10-18T13:00:00Z' }],
   sign_ups: [{ tournament: 'US Open 2027', name: 'Ann', signed_up_at: '2026-10-18T12:45:00Z' }],
   sessions: [
     { provider: 'discord', created_at: '2026-10-18T12:00:00Z', ends_at: '2026-11-17T12:00:00Z', this_browser: false },
@@ -38,6 +37,19 @@ const data: MyData = {
   email_links: [
     { address: 'ann@example.test', return_path: '/account/', created_at: '2026-10-21T12:00:00Z', expires_at: '2026-10-21T13:00:00Z', used_at: null, kept_until: '2026-10-23T12:00:00Z' },
   ],
+  pulse: null,
+};
+
+const pulse: NonNullable<MyData['pulse']> = {
+  modes: ['1v1', '2v2_fixed'],
+  fallback_modes: ['3p'],
+  partners: ['Ben', 'Cat'],
+  stay_queued: true,
+  discord_alerts: false,
+  push_alerts: false,
+  push_devices: ['2026-12-01T09:00:00Z', '2026-12-05T10:30:00Z'],
+  queued_for: ['2026-12-16T11:30:00Z'],
+  teams: ['Golden Bronze Knights'],
 };
 
 /** group finds a group by id, failing the test when it is missing. */
@@ -56,13 +68,13 @@ function fact(groups: KeptGroup[], groupId: string, listId: string, key: string)
 
 describe('keptGroups', () => {
   it('lists the player record and its challenge dominations first, as the part a player knows best, and leaves them out before a link', () => {
-    expect(keptGroups(data, ZONE, country).map((g) => g.id)).toEqual(['member', 'challenges', 'account', 'logins', 'requests', 'sign-ups', 'sessions', 'links']);
-    expect(keptGroups({ ...data, member: null }, ZONE, country).map((g) => g.id)).toEqual(['account', 'logins', 'requests', 'sign-ups', 'sessions', 'links']);
+    expect(keptGroups(data, ZONE, country).map((g) => g.id)).toEqual(['member', 'challenges', 'account', 'logins', 'sign-ups', 'sessions', 'links']);
+    expect(keptGroups({ ...data, member: null }, ZONE, country).map((g) => g.id)).toEqual(['account', 'logins', 'sign-ups', 'sessions', 'links']);
   });
 
   it('gives every group a rule saying when what it lists is removed', () => {
     const groups = keptGroups(data, ZONE, country);
-    expect(groups).toHaveLength(8);
+    expect(groups).toHaveLength(7);
     for (const g of groups) {
       const rules = [g.rule, ...g.lists.map((l) => l.rule)].filter((r) => r !== '');
       expect(rules.length, g.id).toBeGreaterThan(0);
@@ -131,7 +143,7 @@ describe('keptGroups', () => {
   });
 
   it.each([
-    ['linked by a request', { linked_how: 'approved' as const }, true],
+    ['linked by an admin', { linked_how: 'approved' as const }, true],
     ['linked by a matching name', { linked_how: 'match' as const }, true],
     ['linked by a CGE account', { linked_how: 'cge' as const }, true],
     ['not linked', { linked_how: null, linked_at: null }, false],
@@ -141,7 +153,7 @@ describe('keptGroups', () => {
   });
 
   it.each([
-    ['approved', 'By an approved request'],
+    ['approved', 'By an admin'],
     ['match', 'By your matching Discord name or email'],
     ['cge', 'By your CGE account'],
   ] as const)('names the link made by %s', (linked_how, want) => {
@@ -156,20 +168,6 @@ describe('keptGroups', () => {
     const groups = keptGroups({ ...data, account: { ...data.account, ...change } }, ZONE, country);
     expect(fact(groups, 'account', 'account', 'country')).toBe(wantCountry);
     expect(fact(groups, 'account', 'account', 'zone')).toBe(wantZone);
-  });
-
-  it.each([
-    ['pending', { status: 'pending' as const, decided_at: null }, 'Waiting for an answer'],
-    ['approved', {}, `Approved ${at('2026-10-18T13:00:00Z')}`],
-    ['refused', { status: 'refused' as const, reason: 'Not you' }, `Refused ${at('2026-10-18T13:00:00Z')}`],
-  ])('gives a request its answer when %s', (_name, change, want) => {
-    const groups = keptGroups({ ...data, requests: [{ ...data.requests[0], ...change }] }, ZONE, country);
-    expect(group(groups, 'requests').lists[0].facts.find((f) => f.key === 'answer')?.value).toBe(want);
-  });
-
-  it("gives a refused request's reason", () => {
-    const groups = keptGroups({ ...data, requests: [{ ...data.requests[0], status: 'refused', reason: 'Not you' }] }, ZONE, country);
-    expect(group(groups, 'requests').lists[0].facts.find((f) => f.key === 'reason')?.value).toBe('Not you');
   });
 
   it("gives each session its way in, when it started and when it is removed, marking this browser's", () => {
@@ -195,7 +193,6 @@ describe('keptGroups', () => {
   });
 
   it.each([
-    ['requests', { requests: [] }],
     ['sign-ups', { sign_ups: [] }],
     ['links', { email_links: [] }],
   ])('says so when there are no %s', (id, change) => {
@@ -228,5 +225,30 @@ describe('fetchMyData', () => {
 
   it('fails on any other answer', async () => {
     await expect(fetchMyData('https://api.example', recorded(500, { error: 'boom', request_id: 'r1' }).fetchFn)).rejects.toThrow('boom (ref r1)');
+  });
+});
+
+describe('keptGroups for TTA Pulse', () => {
+  it.each([
+    ['an account whose member has no player', null],
+    ['a player Pulse holds nothing of', { ...pulse, modes: [], fallback_modes: [], partners: [], stay_queued: false, push_devices: [], queued_for: [], teams: [] }],
+  ])('has no Pulse group for %s', (_, held) => {
+    expect(keptGroups({ ...data, pulse: held }, ZONE, country).map((g) => g.id)).not.toContain('pulse');
+  });
+
+  it.each([
+    ['removed', 'modes', '1v1 Duel, 2v2 (Fixed Partner)'],
+    ['removed', 'fallback_modes', '3-Player'],
+    ['removed', 'partners', 'Ben, Cat'],
+    ['removed', 'stay_queued', 'Yes'],
+    ['removed', 'push_devices', `${at('2026-12-01T09:00:00Z')}; ${at('2026-12-05T10:30:00Z')}`],
+    ['removed', 'queued_for', at('2026-12-16T11:30:00Z')],
+    ['stays', 'teams', 'Golden Bronze Knights'],
+  ])('lists under %s the %s Pulse holds', (listId, key, want) => {
+    expect(fact(keptGroups({ ...data, pulse }, ZONE, country), 'pulse', listId, key)).toBe(want);
+  });
+
+  it('leaves out a choice that is off', () => {
+    expect(fact(keptGroups({ ...data, pulse }, ZONE, country), 'pulse', 'removed', 'discord_alerts')).toBeUndefined();
   });
 });

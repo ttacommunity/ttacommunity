@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -35,6 +36,7 @@ import (
 	"ttacommunity/backend/internal/notify"
 	"ttacommunity/backend/internal/openid"
 	"ttacommunity/backend/internal/store"
+	"ttacommunity/backend/internal/webpush"
 )
 
 // migrate applies the ratings migrations as url's login, the database's owner.
@@ -111,7 +113,38 @@ func main() {
 	}
 	defer playerPool.Close()
 	reg.AddPool("ratings_player", playerPool)
+	pushSender, err := openWebPush(os.Getenv, signIns.SupportAddress())
+	if err != nil {
+		log.Error("refusing to start: push notifications are half set up", "err", err)
+		os.Exit(1)
+	}
+	if pushSender != nil {
+		signIns.pushKey = pushSender.PublicKey()
+		signIns.push = pushSender
+		signIns.pushLimiter = newPulseTestDMLimiter(30 * time.Second)
+	}
+	pulseGames, err := openPulseCGE(os.Getenv)
+	if err != nil {
+		log.Error("refusing to start: Pulse's games are half set up", "err", err)
+		os.Exit(1)
+	}
+	if os.Getenv("PULSE_DEV_MOCK") == "1" {
+		log.Warn("Pulse's games are a stand-in for local development (PULSE_DEV_MOCK)")
+	}
+	signIns.pulseGames = pulseGames != nil
+	var pulseDM pulseDMBot
+	if dmBot, ok := admins.bot.(pulseDMBot); ok {
+		pulseDM = dmBot
+		signIns.pulseDM = dmBot
+		signIns.dmLimiter = newPulseTestDMLimiter(30 * time.Second)
+	}
+	if server, ok := admins.bot.(discordServer); ok {
+		kept := newKeptServer(server, time.Now)
+		signIns.officialServer = kept
+		go func() { _, _, _ = kept.InviteServer(ctx, officialDiscordInvite) }() // fetched now, so a first look asks Discord once
+	}
 	go sendNotifications(ctx, admins.AdminStore, ratings, admins.poster, admins.bot, admins.origin, signIns.SiteOrigin(), log)
+	go runPulseLoop(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
 	if os.Getenv("EMAIL_DEV_MAIL") != "" {
 		log.Warn("email sign-in prints its links for local development (EMAIL_DEV_MAIL)")
 	}
@@ -421,6 +454,94 @@ type signInDeps struct {
 	cge     cgeSignIn
 	email   emailSignIn
 	site    string
+	pushKey string
+	// push sends test notifications, one a device every 30 seconds (pushLimiter); nil when push is off.
+	push        *webpush.Sender
+	pushLimiter *pulseTestDMLimiter
+	// discord tells who is in the official TTA Discord; nil when the site has no bot.
+	officialServer discordServer
+	// pulseGames is whether Pulse has a games client here.
+	pulseGames bool
+	pulseDM    pulseDMBot
+	dmLimiter  *pulseTestDMLimiter
+}
+
+// PushPublicKey returns the base64url VAPID applicationServerKey when Web Push is configured, or "" when disabled.
+func (d signInDeps) PushPublicKey() string { return d.pushKey }
+
+// SendPulseTestDiscordDM sends a rate-limited test ready-check DM to the signed-in player's linked Discord account.
+func (d signInDeps) SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte, now time.Time) error {
+	if d.pulseDM == nil {
+		return store.ErrPulseBotUnavailable
+	}
+	discordID, err := d.discordIDOf(ctx, tokenHash, now)
+	if err != nil {
+		return err
+	}
+	if discordID == "" {
+		return store.ErrPulseNoDiscord
+	}
+	if d.dmLimiter != nil && !d.dmLimiter.Allow(discordID, now) {
+		return store.ErrPulseTestCooldown
+	}
+	pulseURL := strings.TrimRight(d.site, "/") + "/pulse/"
+	msg := fmt.Sprintf("⚡ **TTA Pulse Test Ping** — Your Discord ready-check DMs are working! When a slot enters ready-check with 2+ players queued, you'll be pinged here: %s", pulseURL)
+	if err := d.pulseDM.SendDM(ctx, discordID, msg); err != nil {
+		return fmt.Errorf("discord rejected the DM (make sure you share the TTA Community server with the bot and allow server DMs): %w", err)
+	}
+	return nil
+}
+
+// SendTestPush pushes a test notification to the signed-in member's own device at endpoint, refusing when push is off
+// here, the device is not theirs, or it had a test within the cooldown.
+func (d signInDeps) SendTestPush(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error {
+	if d.push == nil {
+		return store.ErrPushOff
+	}
+	device, found, err := d.MyPushDevice(ctx, tokenHash, endpoint, now)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return store.ErrPushNotYours
+	}
+	if !d.pushLimiter.Allow(endpoint, now) {
+		return store.ErrPushTestCooldown
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"title": "Test notification",
+		"body":  "Notifications work on this device.",
+		"tag":   "test",
+		"url":   "/account/#notifications",
+	})
+	err = d.push.Send(ctx, webpush.Subscription{Endpoint: device.Endpoint, P256DH: device.P256DH, Auth: device.Auth}, payload, 60)
+	if errors.Is(err, webpush.ErrGone) {
+		return store.ErrPushNotYours
+	}
+	return err
+}
+
+// discordIDOf returns the Discord account the session's member signs in with, or "" when they have none.
+func (d signInDeps) discordIDOf(ctx context.Context, tokenHash []byte, now time.Time) (string, error) {
+	k, err := d.KeptData(ctx, tokenHash, now)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range k.Logins {
+		if l.Provider == "discord" && l.Subject != "" {
+			return l.Subject, nil
+		}
+	}
+	return "", nil
+}
+
+// PulseDiscordStatus says where the session's member stands with the official TTA Discord, for ready-check messages.
+func (d signInDeps) PulseDiscordStatus(ctx context.Context, tokenHash []byte, now time.Time) (store.DiscordStatus, error) {
+	discordID, err := d.discordIDOf(ctx, tokenHash, now)
+	if err != nil {
+		return store.DiscordStatus{}, err
+	}
+	return discordStatus(ctx, d.officialServer, discordID), nil
 }
 
 // OpenIDReady reports whether signing in with provider is set up.
@@ -438,6 +559,9 @@ func (d signInDeps) OpenIDUser(ctx context.Context, provider, code, verifier, no
 
 // CGEReady reports whether connecting a CGE account is set up.
 func (d signInDeps) CGEReady() bool { return d.cge != nil }
+
+// PulseGames reports whether Pulse can make games here.
+func (d signInDeps) PulseGames() bool { return d.pulseGames }
 
 // CGEAuthURL is where connecting a CGE account sends the browser.
 func (d signInDeps) CGEAuthURL(state, verifier string) string {

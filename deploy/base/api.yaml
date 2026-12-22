@@ -221,6 +221,20 @@ spec:
                 secretKeyRef:
                   name: turnstile-signin
                   key: secret
+            # Push notifications: the key pair that signs them (deploy/SECRETS.md, "Push notifications"). Without
+            # the Secret push is off; with one key alone the api refuses to start.
+            - name: VAPID_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: web-push
+                  key: VAPID_PUBLIC_KEY
+                  optional: true
+            - name: VAPID_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: web-push
+                  key: VAPID_PRIVATE_KEY
+                  optional: true
             # The site's visit count (/v1/site/visits), from Cloudflare Web Analytics. Without the Secret
             # counting is off; with one key alone the api refuses to start.
             - name: CLOUDFLARE_ANALYTICS_TOKEN

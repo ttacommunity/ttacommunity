@@ -60,7 +60,7 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
     if (sure) await run(req.setSignUps(slug, season, false, null), 'Sign-ups closed.');
   };
   const remove = async (id: number, name: string, opener: HTMLElement) => {
-    const sure = await dialog.confirm({ heading: `Remove ${name}'s sign-up?`, text: 'Their request to be linked stays, for the Members tab to answer.', action: 'Remove' }, opener);
+    const sure = await dialog.confirm({ heading: `Remove ${name}'s sign-up?`, text: 'They may sign up again while sign-ups are open.', action: 'Remove' }, opener);
     if (sure) await run(req.removeSignUp(slug, season, id), `${name}'s sign-up removed.`);
   };
   const blocker = openBlocker(shown, rounds);

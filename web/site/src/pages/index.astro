@@ -6,7 +6,6 @@ import HomePage from '../components/HomePage';
 import RunFigures from '../components/RunFigures';
 import HomeHeader from '../components/HomeHeader.astro';
 import Tile, { TileLink } from '../components/Tile';
-import Inset from '@ttac/shared/Inset';
 import '../components/HomePage.css';
 ---
 <SiteLayout
@@ -88,20 +87,22 @@ import '../components/HomePage.css';
       <Tile>
         <div class="pillar-card-header">
           <span class="pillar-icon">⚡</span>
-          <span class="tag tag-special">In Development</span>
+          <span class="tag">SuperBlitz Queue</span>
         </div>
-        <h2 class="pillar-title">TTA Pulse</h2>
+        <h2 class="pillar-title"><TileLink href="/pulse/">TTA Pulse</TileLink></h2>
         <p class="pillar-desc">
-          The upcoming blitz matchmaking queue pairing players by Glicko-D rating tier for rapid, scheduled matches launched
-          directly via CGE&apos;s API.
+          Scheduled SuperBlitz matchmaking across 1v1, 3p, 4p, and 2v2 — paired by Glicko-D ratings and launched directly into
+          the Through the Ages app via CGE&apos;s API.
         </p>
         <ul class="pillar-features">
-          <li>Skill-based automated queue pairing</li>
-          <li>Seamless game creation via CGE API integration</li>
-          <li>Rapid blitz ratings &amp; live match notifications</li>
+          <li>Scheduled SuperBlitz slots with ready-check alerts</li>
+          <li>1v1, 3p, 4p &amp; separate 2v2 (random or mutual fixed teams)</li>
+          <li>3-month seasonal Glicko-D ladders with calibration</li>
         </ul>
         <div class="pillar-action">
-          <Inset form="line">Coming Soon &bull; In Development</Inset>
+          <a href="/pulse/" class="btn-antique pillar-btn">
+            Enter TTA Pulse &rarr;
+          </a>
         </div>
       </Tile>
     </section>

@@ -165,6 +165,34 @@ func insertMember(ctx context.Context, pool *pgxpool.Pool, m member) error {
 	return err
 }
 
+// approved links l's account to the member name names, as an admin linked accounts, adding the member in the
+// ratings' spelling (with its player and CGE account) when there is none, and filling its Discord name and email from
+// the account's logins.
+func approved(t *testing.T, a *AdminStore, _ *PlayerStore, l Account, name string) {
+	t.Helper()
+	_, err := a.pool.Exec(context.Background(), `
+		WITH found AS (SELECT named_member($2) AS id),
+		ways AS (
+			SELECT coalesce((SELECT username FROM logins WHERE account_id = $1 AND provider = 'discord'), '') AS discord,
+			       coalesce((SELECT subject FROM logins WHERE account_id = $1 AND provider = 'email'), '') AS email),
+		added AS (
+			INSERT INTO members (tta_name, zone, player_id, cge_user, discord_name, email)
+			SELECT coalesce(p.name, $2), 'Unknown', p.player_id,
+			       (SELECT cge_user FROM player_accounts WHERE lower(name) = lower($2) AND NOT deleted ORDER BY cge_user LIMIT 1),
+			       w.discord, w.email
+			FROM ways w LEFT JOIN LATERAL (SELECT player_id, name FROM players WHERE lower(name) = lower($2) ORDER BY player_id LIMIT 1) p ON true
+			WHERE (SELECT id FROM found) IS NULL
+			RETURNING member_id),
+		filled AS (
+			UPDATE members m SET discord_name = coalesce(nullif(m.discord_name, ''), w.discord), email = coalesce(nullif(m.email, ''), w.email)
+			FROM ways w WHERE m.member_id = (SELECT id FROM found))
+		UPDATE accounts SET member_id = coalesce((SELECT id FROM found), (SELECT member_id FROM added)), linked_how = 'approved', linked_at = $3
+		WHERE account_id = $1`, l.ID, name, signInAt)
+	if err != nil {
+		t.Fatalf("linking account %d to %s: %v", l.ID, name, err)
+	}
+}
+
 // addMembers adds members.
 func addMembers(t *testing.T, pool *pgxpool.Pool, members ...member) {
 	t.Helper()

@@ -16,7 +16,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `ratings-dev-engine` | `database-url` | `engine-dev`, `sync-dev`, `api-dev`'s `migrate` init container | The dev engine's connection URL, as `ratings_dev`, owner of `ratings_dev` only; the dev api's init container applies the migrations with it |
 | `ratings-dev-api` | `password`, `database-url` | `api-dev`, `scripts/seed-dev-db.sh` | The dev api's read-only `ratings_dev_api` login |
 | `ratings-dev-admin` | `password`, `database-url` | `api-dev`, `movies-dev`, `feeds-dev` | The dev api's admin login `ratings_dev_admin_api`, a member of `ratings_admin` (writes only what admin edits) |
-| `ratings-player` | `password`, `database-url` | `api` | The api's player login `ratings_player_api`, a member of `ratings_player` (sign-ins, sessions, requests to be linked, a member's own country and zone) |
+| `ratings-player` | `password`, `database-url` | `api` | The api's player login `ratings_player_api`, a member of `ratings_player` (sign-ins, sessions, a member's own country and zone) |
 | `ratings-dev-player` | `password`, `database-url` | `api-dev` | The dev api's player login `ratings_dev_player_api`, a member of `ratings_player` |
 | `discord-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Discord application, whose id is `DISCORD_CLIENT_ID` in `api.yaml` (not the Access sign-in Worker's app) |
 | `discord-bot` | `token` | `api` | The bot token of the Discord app "TTA Community Hub" (`DISCORD_APP_ID` in `api.yaml`), with which the api registers the bot's slash commands as it starts and the bot makes blitz games' private threads (admin's bot channels). Optional: without it the api registers nothing, and a bot channel's threads fail |
@@ -25,6 +25,7 @@ Pipe values in; never use `--from-literal`, which leaves them in shell history.
 | `google-signin` | `client-secret` | `api`, `api-dev` | The client secret of the players' Google Web client, in the Google Cloud project "TTA Community" (`tta-community`, no organisation, owned by accounts@ttacommunity.org), whose id is `GOOGLE_CLIENT_ID` in `api.yaml`. It does not expire, but **Google deletes a client after 6 months without a sign-in** (restorable for 30 days from the project's deleted credentials) |
 | `cge-signin` | `client-id`, `client-secret` | `api`, `sync` | The application CGE registered for production at account.czechgames.com: its client id and secret, with which players sign in with and connect their CGE accounts, and the sync reads CGE's API. Optional for the api: without it both are off, and the site's CGE sign-in button answers 503. The sync's Job does not start without it |
 | `cge-signin-dev` | as `cge-signin` | `api-dev`, `sync-dev` | As `cge-signin`, for the dev site: the application CGE registered for dev, with its own id and secret |
+| `web-push`, `web-push-dev` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | `api`, `api-dev` | The key pair that signs the site's push notifications (a P-256 pair, base64url), one pair per site. Optional: without it push is off; with one key and not the other the api refuses to start (below, "Push notifications") |
 | `email-signin` | `resend-api-key` | `api`, `api-dev` | Resend's API key for the sign-in emails: sending access, restricted to ttacommunity.org |
 | `turnstile-signin` | `secret` | `api`, `api-dev` | The secret of the Turnstile widget "ttacommunity email sign-in", whose sitekey is the site's `PUBLIC_TURNSTILE_SITEKEY` (README) |
 | `ratings-backup` | `password`, `database-url` | `backup`'s `backup` init container | The backup job's login `ratings_backup_job`, a member of `ratings_backup` (reads the backed-up tables, writes nothing) |
@@ -64,6 +65,7 @@ up nightly"). Reissuing is for when that copy is lost.
 | `email-signin` | **Reissued**: a new key in Resend's dashboard (API Keys: sending access, domain ttacommunity.org), then delete the old one |
 | `turnstile-signin` | **Reissued**: `cf turnstile widgets rotate-secret <sitekey>`, piped straight into the Secret as below |
 | `ttac-api-tunnel`, `ttac-api-dev-tunnel` | **Reissued**: a new tunnel on the Cloudflare account (below, "The tunnels") |
+| `web-push`, `web-push-dev` | **New on a rebuild**, but restore the copy if you can: every device registered with the old pair stops getting pushes, and each player has to turn push on again on each device (below, "Push notifications") |
 | `ratings-backup` | **New on a rebuild**, or at any time: a new password with `ALTER ROLE`, then the Secret (below, "Backups") |
 | `backup-r2`, `backup-config-r2` | **Reissued**: a new R2 token for the bucket, then the Secret (below, "Backups"); delete the old token |
 | `cloudflare-readonly` | **Reissued**: a new API token with the permissions below ("Backups"), then the Secret; delete the old token |
@@ -344,6 +346,31 @@ read -rsp 'Cloudflare API token: ' t; echo; printf %s "$t" > /dev/shm/cf-token; 
 kubectl -n ttacommunity create secret generic cloudflare-readonly --from-file=token=/dev/shm/cf-token
 rm /dev/shm/cf-token
 ```
+
+### Push notifications
+
+`web-push` (production) and `web-push-dev` hold the key pair that signs push
+notifications. Browsers bind each device's registration to the public key, so
+a pair is made once and kept: a new pair silently ends every registration made
+with the old one. The nightly configuration backup keeps a copy (above, "If one
+is lost"). `VAPID_SUBJECT` is unset: push services are told to write to
+`EMAIL_SUPPORT`. Make a pair and its Secret, here for production (for dev, name
+it `web-push-dev` and restart `api-dev`):
+
+```sh
+umask 077; d=$(mktemp -d /dev/shm/push.XXXX)
+openssl ecparam -name prime256v1 -genkey -noout -out "$d/key.pem"
+b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+openssl ec -in "$d/key.pem" -outform DER 2>/dev/null | head -c 39 | tail -c 32 | b64url > "$d/VAPID_PRIVATE_KEY"
+openssl ec -in "$d/key.pem" -pubout -outform DER 2>/dev/null | tail -c 65 | b64url > "$d/VAPID_PUBLIC_KEY"
+kubectl -n ttacommunity create secret generic web-push \
+  --from-file=VAPID_PUBLIC_KEY="$d/VAPID_PUBLIC_KEY" --from-file=VAPID_PRIVATE_KEY="$d/VAPID_PRIVATE_KEY"
+rm -r "$d"
+kubectl -n ttacommunity rollout restart deployment api
+```
+
+With half a pair the api refuses to start and logs why; with a whole one,
+`GET /v1/push-key` answers `"enabled": true`.
 
 ### The visit count
 

@@ -54,7 +54,7 @@ export const addSeason = (slug: string, label: string) => to(`${tournament(slug)
 /** setSignUps opens or closes a season's sign-ups, closing at a day and a time on a zone's clocks, or with no closing time (null). */
 export const setSignUps = (slug: string, label: string, open: boolean, closes: Schemas['BlitzDeadlineSet'] | null) =>
   to(`${season(slug, label)}/sign-ups`, 'PUT', { open, closes });
-/** acceptSignUp enters a sign-up waiting for its account to be linked, approving its request to be linked. */
+/** acceptSignUp enters a sign-up whose account is linked by now. */
 export const acceptSignUp = (slug: string, label: string, id: number) => to(`${season(slug, label)}/sign-ups/${id}/accept`, 'POST');
 /** removeSignUp removes a sign-up waiting for its account to be linked. */
 export const removeSignUp = (slug: string, label: string, id: number) => to(`${season(slug, label)}/sign-ups/${id}`, 'DELETE');
@@ -266,10 +266,6 @@ export const unbanMember = (id: number) => to(`/api/members/${id}/ban`, 'DELETE'
 export const setAdmin = (id: string, name: string, role: string) => to(`/api/admins/${id}`, 'PUT', { name, role });
 /** removeAdmin removes an admin. */
 export const removeAdmin = (id: string) => to(`/api/admins/${id}`, 'DELETE');
-/** approveLink links a player's sign-in to the member their request names, adding one when there is none. */
-export const approveLink = (request: number) => to(`/api/link-requests/${request}/approval`, 'PUT');
-/** refuseLink refuses a player's request to be linked, with a reason they see, trimmed. */
-export const refuseLink = (request: number, reason: string) => to(`/api/link-requests/${request}/refusal`, 'PUT', { reason: reason.trim() });
 /** unlinkAccount unlinks a player's account from its member. */
 export const unlinkAccount = (account: number) => to(`/api/accounts/${account}/member`, 'DELETE');
 /** removeAccount removes a player's account with every way in, signing the player out everywhere. */
@@ -411,3 +407,16 @@ export const uploadImage = (bucket: ImageBucket, file: File, name: string): Requ
 });
 /** deleteImage deletes the image stored under key. */
 export const deleteImage = (bucket: ImageBucket, key: string) => to(`/api/images/${bucket}/${encodeURIComponent(key)}`, 'DELETE');
+
+/** TTA Pulse admin requests: seasons and pact violation reports. */
+export const pulseSeasons = get('/api/pulse/seasons');
+export const createPulseSeason = (body: Schemas['AdminPulseSeasonCreate']) => to('/api/pulse/seasons', 'POST', body);
+export const updatePulseSeason = (slug: string, body: Schemas['AdminPulseSeasonPatch']) =>
+  to(`/api/pulse/seasons/${encodeURIComponent(slug)}`, 'PATCH', body);
+export const pulseReports = (state: 'open' | 'upheld' | 'dismissed' | '' = 'open') =>
+  get(state ? `/api/pulse/reports?state=${encodeURIComponent(state)}` : '/api/pulse/reports');
+export const resolvePulseReport = (reportId: number, body: Schemas['AdminPulseReportResolve']) =>
+  to(`/api/pulse/reports/${reportId}/resolve`, 'POST', body);
+export const pulseTeams = get('/api/pulse/teams');
+export const resetPulseTeamName = (body: Schemas['AdminPulseTeamResetRequest']) =>
+  to('/api/pulse/teams/reset-name', 'POST', body);

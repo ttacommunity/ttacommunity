@@ -1,0 +1,54 @@
+/* Service worker: shows the site's push notifications and opens what a clicked one is about. */
+self.addEventListener('push', (event) => {
+  const data = { title: 'Through the Ages Community', body: '', tag: 'ttac', url: '/', urgent: false };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      for (const key of ['title', 'body', 'tag', 'url']) {
+        if (parsed && typeof parsed[key] === 'string') data[key] = parsed[key];
+      }
+      data.urgent = Boolean(parsed && parsed.urgent === true);
+    } catch {
+      // A push that is not JSON shows the site's own title.
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: '/icon-192.png',
+      badge: '/favicon.png',
+      tag: data.tag,
+      renotify: true,
+      requireInteraction: data.urgent,
+      data: { url: data.url },
+    }),
+  );
+});
+
+/* The address a notification opens: its own, on this site only; the front page otherwise. */
+function addressOf(notification) {
+  const home = new URL('/', self.location.origin);
+  const given = notification.data && notification.data.url;
+  if (typeof given !== 'string') return home;
+  try {
+    const target = new URL(given, self.location.origin);
+    return target.origin === self.location.origin ? target : home;
+  } catch {
+    return home;
+  }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = addressOf(event.notification);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client && new URL(client.url).pathname === target.pathname) {
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow ? self.clients.openWindow(target.href) : undefined;
+    }),
+  );
+});
