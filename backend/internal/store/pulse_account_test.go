@@ -51,7 +51,7 @@ func pulseMember(t *testing.T, a *AdminStore, p *PlayerStore, b built, name stri
 	if err != nil {
 		t.Fatalf("AddMember: %v", err)
 	}
-	signedIn(t, p, discordID(b.id("10000000000000000"+fmt.Sprint(len(name))), b.n(name+"_discord"), ""), b.n(name+"-token"))
+	signedIn(t, p, discordID(snowflake(), b.n(name+"_discord"), ""), b.n(name+"-token"))
 	if _, err := a.pool.Exec(context.Background(), `
 		WITH p AS (INSERT INTO players (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING player_id)
 		UPDATE members SET player_id = (SELECT player_id FROM p) WHERE member_id = $2`, b.n(name), member); err != nil {

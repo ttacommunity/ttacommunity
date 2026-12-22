@@ -824,16 +824,10 @@ func (a *AdminStore) ResetAdminPulseTeamName(ctx context.Context, playerA, playe
 func (a *AdminStore) applyPulsePairingRatings(ctx context.Context, seasonID int64, entries []pulse.Entry, playerIDs []int64, now time.Time) error {
 	var startsAt, endsAt time.Time
 	if err := a.pool.QueryRow(ctx, `SELECT starts_at, ends_at FROM pulse_seasons WHERE season_id = $1`, seasonID).Scan(&startsAt, &endsAt); err != nil {
-		return err
+		return fmt.Errorf("load the pulse season to pair in: %w", err)
 	}
-	var sealAt time.Time
-	if !endsAt.IsZero() {
-		sealAt = endsAt
-		if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
-			sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
-		}
-	}
-	calOverall, err := a.calibratedSeasonRatings(ctx, seasonID, pulse.MatchOverall, now, sealAt)
+	asOf, sealAt := pulseSealTimes(now, startsAt, endsAt)
+	calOverall, err := a.calibratedSeasonRatings(ctx, seasonID, pulse.MatchOverall, asOf, sealAt)
 	if err != nil {
 		return err
 	}
@@ -846,7 +840,7 @@ func (a *AdminStore) applyPulsePairingRatings(ctx context.Context, seasonID int6
 	}
 	var cal2v2 map[int64]float64
 	if need2v2 {
-		cal2v2, err = a.calibratedSeasonRatings(ctx, seasonID, pulse.Match2v2, now, sealAt)
+		cal2v2, err = a.calibratedSeasonRatings(ctx, seasonID, pulse.Match2v2, asOf, sealAt)
 		if err != nil {
 			return err
 		}
@@ -880,73 +874,13 @@ func is2v2OnlyEntry(e pulse.Entry) bool {
 	return true
 }
 
+// calibratedSeasonRatings returns the season rating in mode, as of asOf, of each player of season seasonID whose
+// rating is no longer provisional, by player id.
 func (a *AdminStore) calibratedSeasonRatings(ctx context.Context, seasonID int64, mode pulse.MatchMode, asOf, sealAt time.Time) (map[int64]float64, error) {
-	var (
-		mrows pgx.Rows
-		err   error
-	)
-	if mode == pulse.MatchOverall {
-		mrows, err = a.pool.Query(ctx, `
-			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
-			FROM pulse_matches
-			WHERE season_id = $1 AND mode IN ('1v1', '3p', '4p') AND state = 'finished'
-			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`, seasonID)
-	} else {
-		mrows, err = a.pool.Query(ctx, `
-			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
-			FROM pulse_matches
-			WHERE season_id = $1 AND mode = $2 AND state = 'finished'
-			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`, seasonID, string(mode))
-	}
-	if err != nil {
+	matches, err := pulseSeasonMatches(ctx, a.pool, seasonID, mode)
+	if err != nil || len(matches) == 0 {
 		return nil, err
 	}
-	defer mrows.Close()
-
-	var matches []pulse.FinishedMatch
-	matchIdx := make(map[int64]int)
-	var matchIDs []int64
-	for mrows.Next() {
-		var m pulse.FinishedMatch
-		var modeStr string
-		if err := mrows.Scan(&m.MatchID, &modeStr, &m.FinishedAt, &m.RulingForfeitTeam, &m.RulingForfeitPlayerID); err != nil {
-			return nil, err
-		}
-		m.Mode = pulse.MatchMode(modeStr)
-		matchIdx[m.MatchID] = len(matches)
-		matchIDs = append(matchIDs, m.MatchID)
-		matches = append(matches, m)
-	}
-	if err := mrows.Err(); err != nil {
-		return nil, err
-	}
-	if len(matches) == 0 {
-		return nil, nil
-	}
-
-	prows, err := a.pool.Query(ctx, `
-		SELECT mp.match_id, mp.player_id, p.name, coalesce(mp.team, 0), mp.is_fixed_pair,
-		       coalesce(mp.result, ''), mp.standing, mp.score
-		FROM pulse_match_players mp
-		JOIN players p USING (player_id)
-		WHERE mp.match_id = ANY($1)
-		ORDER BY mp.match_id, mp.seat`, matchIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer prows.Close()
-	for prows.Next() {
-		var matchID int64
-		var fp pulse.FinishedPlayer
-		if err := prows.Scan(&matchID, &fp.PlayerID, &fp.Name, &fp.Team, &fp.IsFixedPair, &fp.Result, &fp.Standing, &fp.Score); err != nil {
-			return nil, err
-		}
-		matches[matchIdx[matchID]].Players = append(matches[matchIdx[matchID]].Players, fp)
-	}
-	if err := prows.Err(); err != nil {
-		return nil, err
-	}
-
 	standings := pulse.NewRatingEngine("glicko2").RateModeAtSeal(mode, matches, asOf, sealAt)
 	out := make(map[int64]float64, len(standings.Individual))
 	for _, row := range standings.Individual {

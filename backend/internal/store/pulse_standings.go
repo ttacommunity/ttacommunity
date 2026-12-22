@@ -157,89 +157,11 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		return PulseLeaderboard{}, fmt.Errorf("load pulse season for leaderboard: %w", err)
 	}
 
-	var mrows pgx.Rows
-	if mode == string(pulse.MatchOverall) {
-		mrows, err = r.pool.Query(ctx, `
-			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
-			FROM pulse_matches
-			WHERE season_id = $1 AND mode IN ('1v1', '3p', '4p') AND state = 'finished'
-			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`,
-			seasonID)
-	} else {
-		mrows, err = r.pool.Query(ctx, `
-			SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
-			FROM pulse_matches
-			WHERE season_id = $1 AND mode = $2 AND state = 'finished'
-			ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`,
-			seasonID, mode)
-	}
+	matches, err := pulseSeasonMatches(ctx, r.pool, seasonID, pulse.MatchMode(mode))
 	if err != nil {
-		return PulseLeaderboard{}, fmt.Errorf("load finished pulse matches: %w", err)
-	}
-	defer mrows.Close()
-
-	var matches []pulse.FinishedMatch
-	byID := make(map[int64]int)
-	var ids []int64
-	for mrows.Next() {
-		var (
-			fm         pulse.FinishedMatch
-			modeStr    string
-			finishedAt time.Time
-		)
-		if err := mrows.Scan(&fm.MatchID, &modeStr, &finishedAt, &fm.RulingForfeitTeam, &fm.RulingForfeitPlayerID); err != nil {
-			return PulseLeaderboard{}, fmt.Errorf("scan finished pulse match: %w", err)
-		}
-		fm.Mode = pulse.MatchMode(modeStr)
-		fm.FinishedAt = finishedAt
-		byID[fm.MatchID] = len(matches)
-		ids = append(ids, fm.MatchID)
-		matches = append(matches, fm)
-	}
-	if err := mrows.Err(); err != nil {
 		return PulseLeaderboard{}, err
 	}
-
-	if len(ids) > 0 {
-		prows, err := r.pool.Query(ctx, `
-			SELECT mp.match_id, mp.player_id, `+shownPlayer("p")+`, coalesce(mp.team, 0), mp.is_fixed_pair,
-			       coalesce(mp.result, ''), mp.standing, mp.score
-			FROM pulse_match_players mp
-			JOIN players p USING (player_id)
-			WHERE mp.match_id = ANY($1)
-			ORDER BY mp.match_id, mp.seat`, ids)
-		if err != nil {
-			return PulseLeaderboard{}, fmt.Errorf("load finished pulse match players: %w", err)
-		}
-		defer prows.Close()
-
-		for prows.Next() {
-			var (
-				mid int64
-				fp  pulse.FinishedPlayer
-			)
-			if err := prows.Scan(&mid, &fp.PlayerID, &fp.Name, &fp.Team, &fp.IsFixedPair, &fp.Result, &fp.Standing, &fp.Score); err != nil {
-				return PulseLeaderboard{}, fmt.Errorf("scan finished pulse match player: %w", err)
-			}
-			idx := byID[mid]
-			matches[idx].Players = append(matches[idx].Players, fp)
-		}
-		if err := prows.Err(); err != nil {
-			return PulseLeaderboard{}, err
-		}
-	}
-
-	effectiveAsOf := asOf
-	var sealAt time.Time
-	if !effectiveAsOf.IsZero() && !endsAt.IsZero() {
-		if effectiveAsOf.After(endsAt) {
-			effectiveAsOf = endsAt
-		}
-		sealAt = endsAt
-		if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
-			sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
-		}
-	}
+	effectiveAsOf, sealAt := pulseSealTimes(asOf, startsAt, endsAt)
 	standings := pulse.NewRatingEngine(ratingModel).RateModeAtSeal(pulse.MatchMode(mode), matches, effectiveAsOf, sealAt)
 	if !standings.Settled {
 		slog.Warn("pulse: the standings' calibration did not settle", "season", foundSlug, "mode", mode, "matches", len(matches))
@@ -457,4 +379,78 @@ func (r *RatingsReader) loadPulseTeamNames(ctx context.Context) map[string]strin
 		}
 	}
 	return out
+}
+
+// pulseSeasonMatches returns the finished matches of season seasonID in mode (overall: 1v1, 3p and 4p together),
+// oldest first, each with its seats; a hidden player's name is the shown one.
+func pulseSeasonMatches(ctx context.Context, db conn, seasonID int64, mode pulse.MatchMode) ([]pulse.FinishedMatch, error) {
+	mrows, err := db.Query(ctx, `
+		SELECT match_id, mode, coalesce(finished_at, created_at), ruling_forfeit_team, ruling_forfeit_player_id
+		FROM pulse_matches
+		WHERE season_id = $1 AND state = 'finished' AND (mode = $2 OR ($2 = 'overall' AND mode IN ('1v1', '3p', '4p')))
+		ORDER BY coalesce(finished_at, created_at) ASC, match_id ASC`, seasonID, string(mode))
+	if err != nil {
+		return nil, fmt.Errorf("load finished pulse matches: %w", err)
+	}
+	defer mrows.Close()
+	var matches []pulse.FinishedMatch
+	byID := make(map[int64]int)
+	var ids []int64
+	for mrows.Next() {
+		var fm pulse.FinishedMatch
+		if err := mrows.Scan(&fm.MatchID, &fm.Mode, &fm.FinishedAt, &fm.RulingForfeitTeam, &fm.RulingForfeitPlayerID); err != nil {
+			return nil, fmt.Errorf("scan finished pulse match: %w", err)
+		}
+		byID[fm.MatchID] = len(matches)
+		ids = append(ids, fm.MatchID)
+		matches = append(matches, fm)
+	}
+	if err := mrows.Err(); err != nil {
+		return nil, fmt.Errorf("read finished pulse matches: %w", err)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	prows, err := db.Query(ctx, `
+		SELECT mp.match_id, mp.player_id, `+shownPlayer("p")+`, coalesce(mp.team, 0), mp.is_fixed_pair,
+		       coalesce(mp.result, ''), mp.standing, mp.score
+		FROM pulse_match_players mp
+		JOIN players p USING (player_id)
+		WHERE mp.match_id = ANY($1)
+		ORDER BY mp.match_id, mp.seat`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("load finished pulse match players: %w", err)
+	}
+	defer prows.Close()
+	for prows.Next() {
+		var (
+			mid int64
+			fp  pulse.FinishedPlayer
+		)
+		if err := prows.Scan(&mid, &fp.PlayerID, &fp.Name, &fp.Team, &fp.IsFixedPair, &fp.Result, &fp.Standing, &fp.Score); err != nil {
+			return nil, fmt.Errorf("scan finished pulse match player: %w", err)
+		}
+		matches[byID[mid]].Players = append(matches[byID[mid]].Players, fp)
+	}
+	if err := prows.Err(); err != nil {
+		return nil, fmt.Errorf("read finished pulse match players: %w", err)
+	}
+	return matches, nil
+}
+
+// pulseSealTimes returns the time a season running from startsAt to endsAt is rated as of, which is asOf but never
+// after its end, and when its ratings seal: SeasonSealLeadTime before the end, or at the end of a season shorter
+// than that. Both are zero-safe: with no asOf or no end nothing seals.
+func pulseSealTimes(asOf, startsAt, endsAt time.Time) (ratedAsOf, sealAt time.Time) {
+	if asOf.IsZero() || endsAt.IsZero() {
+		return asOf, time.Time{}
+	}
+	if asOf.After(endsAt) {
+		asOf = endsAt
+	}
+	sealAt = endsAt
+	if !startsAt.IsZero() && endsAt.Sub(startsAt) > pulse.SeasonSealLeadTime {
+		sealAt = endsAt.Add(-pulse.SeasonSealLeadTime)
+	}
+	return asOf, sealAt
 }
