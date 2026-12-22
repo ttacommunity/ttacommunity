@@ -149,3 +149,30 @@ func TestSamePlayers(t *testing.T) {
 		})
 	}
 }
+
+func TestSameScores(t *testing.T) {
+	who := func(p Player) int64 { return map[string]int64{"ann": 1, "bob": 2}[p.ID] }
+	held := ours(7, "", "KALOBE", true, OurSeat{Player: 1, Position: 1, Culture: 200}, OurSeat{Player: 2, Position: 2, Culture: 150})
+	gaveUp := ours(8, "", "KALOBE", true, OurSeat{Player: 1, Position: 1, Culture: 200}, OurSeat{Player: 2, Position: 2, Culture: 0})
+	tests := []struct {
+		name  string
+		seats []Seat
+		ours  OurGame
+		want  bool
+	}{
+		{"each player's score is ours", []Seat{seat(1, "ann", "finished", 200), seat(2, "bob", "finished", 150)}, held, true},
+		{"a score that is not ours", []Seat{seat(1, "ann", "finished", 201), seat(2, "bob", "finished", 150)}, held, false},
+		{"a player who did not finish counts 0", []Seat{seat(1, "ann", "finished", 200), seat(2, "bob", "resigned", 90)}, gaveUp, true},
+		{"a player who did not finish, where ours holds a score", []Seat{seat(1, "ann", "finished", 200), seat(2, "bob", "resigned", 90)}, held, false},
+		{"a player we cannot tell is left out", []Seat{seat(1, "ann", "finished", 200), seat(2, "stranger", "finished", 3)}, held, true},
+		{"a player ours has no seat for", []Seat{seat(1, "ann", "finished", 200), seat(2, "bob", "finished", 150)},
+			ours(9, "", "KALOBE", true, OurSeat{Player: 1, Position: 1, Culture: 200}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SameScores(Game{State: "finished", Players: tt.seats}, tt.ours, who); got != tt.want {
+				t.Errorf("SameScores = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

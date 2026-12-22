@@ -88,6 +88,25 @@ func SamePlayers(g Game, o OurGame, who func(Player) int64) bool {
 	return ok
 }
 
+// SameScores reports whether our played game o holds, for each player of CGE's finished game g that who can tell,
+// a seat with the culture CGE gives: the score of a player who finished, 0 for one who did not.
+func SameScores(g Game, o OurGame, who func(Player) int64) bool {
+	for _, s := range g.Players {
+		if s.Player == nil || who(*s.Player) == 0 {
+			continue
+		}
+		culture := 0.0
+		if s.Result == "finished" && s.Score != nil {
+			culture = float64(*s.Score)
+		}
+		player := who(*s.Player)
+		if !slices.ContainsFunc(o.Seats, func(h OurSeat) bool { return h.Player == player && h.Culture == culture }) {
+			return false
+		}
+	}
+	return true
+}
+
 // pairSeats returns our seat for each of g's (none for a seat without an account), and whether SamePlayers holds.
 func pairSeats(g Game, o OurGame, who func(Player) int64) ([]OurSeat, bool) {
 	if o.Name != "" {

@@ -266,6 +266,52 @@ func TestApplyCGEAPIPlacesATournamentNewToUsInAHiddenSeriesOfItsOwn(t *testing.T
 	}
 }
 
+func TestPlanCGEAPILinksAGameToOursOfItsShareCodeWhereverOursSits(t *testing.T) {
+	tests := []struct {
+		name               string
+		setup              func(t *testing.T, pool *pgxpool.Pool, cgeT int)
+		annScored          int
+		elsewhere, differs bool
+	}{
+		{"in the group of CGE's name", nil, 200, false, false},
+		{"in a group CGE names otherwise", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
+			exec(t, pool, "renaming our group", "UPDATE groups SET name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
+		}, 200, true, false},
+		{"in a group whose name two of our groups have", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
+			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_tournament, cge_stage_number, cge_group)
+				SELECT stage_id, name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
+		}, 200, true, false},
+		{"played with another result than CGE's", nil, 201, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT := b.num(19)
+			ours := b.n("Intermezzo S24 - Bronze 1") + " game 1"
+			heldGame(t, pool, b, cgeT, ours, "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+			exec(t, pool, "giving our game its share code", "UPDATE games SET share_code = $2 WHERE name = $1", ours, b.code("KALOBE"))
+			if tt.setup != nil {
+				tt.setup(t, pool, cgeT)
+			}
+
+			plan, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1",
+				apiGame("Bronze 1 - Game 7", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("ann")), 1, tt.annScored), apiDone(2, apiPlayer(b.n("bob")), 2, 150))))
+
+			if len(plan.Games) != 1 || plan.Games[0].Held != "" || plan.Games[0].OurGame == 0 || !plan.Games[0].ByCode {
+				t.Fatalf("the plan for the game = %+v, want it linked to ours by its share code and not held", plan.Games)
+			}
+			if g := plan.Games[0]; g.Elsewhere != tt.elsewhere || g.Differs != tt.differs {
+				t.Errorf("in another group = %v, another result = %v; want %v, %v", g.Elsewhere, g.Differs, tt.elsewhere, tt.differs)
+			}
+			want := "Intermezzo S24 - Bronze 1 game 1 | played | Bronze 1 - Game 7 | KALOBE | 2031-03-01 | ann place 1 culture 200 starts 0, bob place 2 culture 150 starts 1"
+			if games := apiGames(t, pool, b, cgeT); len(games) != 1 || games[0] != want || got.Added != 0 || got.Matched != 1 {
+				t.Errorf("after the load the tournament's games = %q (%d added, %d matched), want ours alone with CGE's name and its own result: %q",
+					games, got.Added, got.Matched, want)
+			}
+		})
+	}
+}
+
 func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -288,9 +334,10 @@ func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
 		}, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", "", apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
 		}, HeldGroup},
-		{"a share code another game of ours has", func(t *testing.T, pool *pgxpool.Pool, b built, _ int) {
+		{"a share code a removed game of ours has", func(t *testing.T, pool *pgxpool.Pool, b built, _ int) {
 			addSampleGames(t, pool, game{b.n("International 2031 - Final game 1"), b.n("international"), "2031", "", "Final", 1, day("2031-03-01")})
-			exec(t, pool, "giving the other game the code", "UPDATE games SET share_code = $2 WHERE name = $1", b.n("International 2031 - Final game 1"), b.code("KALOBE"))
+			exec(t, pool, "giving the other game the code and removing it", "UPDATE games SET share_code = $2, state = 'removed' WHERE name = $1",
+				b.n("International 2031 - Final game 1"), b.code("KALOBE"))
 		}, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
 		}, HeldCode},

@@ -230,8 +230,9 @@ func loadInput(f cgeFetched) []store.CGEAPITournament {
 	return in
 }
 
-// writeCGELoad writes what a load of the answer wrote, or with a dry run would write. The games held back are
-// listed, by tournament, stage, group and name, only with names.
+// writeCGELoad writes what a load of the answer wrote, or with a dry run would write: how the matched games were
+// linked, and those of ours that hold another result than CGE's. The games held back, those of ours in another
+// group and those that differ are listed, by tournament, stage, group and name, only with names.
 func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, apply, names bool) {
 	if apply {
 		fmt.Fprintf(w, "\nloaded as import batch %d\n", got.BatchID)
@@ -239,6 +240,26 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 		fmt.Fprint(w, "\na load would write (nothing is written without -apply)\n")
 	}
 	fmt.Fprintf(w, "  matched      %d games of ours: %d took CGE's state or result\n", got.Matched, got.Updated)
+	var byCode, elsewhere, differs, byName int
+	for _, g := range plan.Games {
+		if g.Held != "" || g.OurGame == 0 {
+			continue
+		}
+		if !g.ByCode {
+			byName++
+			continue
+		}
+		byCode++
+		if g.Elsewhere {
+			elsewhere++
+		}
+		if g.Differs {
+			differs++
+		}
+	}
+	fmt.Fprintf(w, "  linked       %d by share code, %d of them in another group of ours than CGE's; %d by name or players, having no share code we hold\n",
+		byCode, elsewhere, byName)
+	fmt.Fprintf(w, "  differing    %d played games of ours hold another result than CGE's (ours is kept)\n", differs)
 	fmt.Fprintf(w, "  added        %d games, in %d new groups, %d new hidden series; %d tournaments new to the catalogue\n",
 		got.Added, got.GroupsAdded, got.SeriesAdded, got.TournamentsAdded)
 	held := 0
@@ -259,6 +280,18 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 	for _, g := range plan.Games {
 		if g.Held != "" {
 			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s: %s\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Held)
+		}
+	}
+	fmt.Fprint(w, "\ngames of ours with another result than CGE's:\n")
+	for _, g := range plan.Games {
+		if g.Held == "" && g.Differs {
+			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s (%s)\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Game.ShareCode)
+		}
+	}
+	fmt.Fprint(w, "\ngames of ours in another group than CGE's:\n")
+	for _, g := range plan.Games {
+		if g.Held == "" && g.Elsewhere {
+			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s (%s): our group %d\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Game.ShareCode, g.OurGroup)
 		}
 	}
 }

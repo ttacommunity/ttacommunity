@@ -554,8 +554,10 @@ as one shared with us since. `-since` stands in for both times. One sync runs
 at a time, and it refuses a database whose schema is behind the code.
 
 Fetching:
-It leaves out the seasons run on this site. A game of CGE's is one of
-ours by CGE's name for it in its group, else its share code, else its
+It leaves out the seasons run on this site. A game of CGE's with a share
+code is our game of that code, wherever ours sits: the code is the game's
+id. One without a code yet is ours by CGE's name for it in its group
+(CGE's API gives a group a name and no id), else by its
 players in their seats and their scores; a game we lack is added, in its
 group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
@@ -565,7 +567,10 @@ the seats, and a login no player has is added as a player with the game
 it played. A game is held back, never guessed, when a player cannot be
 told (a login several players have, a deleted account we never met), or
 when it may be a copy of a game of ours. It writes only with
-`-apply`; `-names` lists the games held back and the logins we lack. It
+`-apply`. The summary counts the games linked by share code, those of
+them in another group of ours than CGE's, and our played games that hold
+another result than CGE's (ours is kept); `-names` lists those, the games
+held back and the logins we lack. It
 asks one request a second, half of what CGE allows:
 
 ```bash

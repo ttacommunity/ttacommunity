@@ -266,6 +266,46 @@ func TestTheCGELoadSummarySaysWhetherItWroteAndListsHeldGamesOnlyWhenAsked(t *te
 	}
 }
 
+func TestTheCGELoadSummarySaysHowGamesWereLinkedAndWhichDiffer(t *testing.T) {
+	game := func(name string) cge.Game { return cge.Game{Name: name, ShareCode: "KALOBE"} }
+	plan := store.CGEAPIPlan{Games: []store.CGEAPIGame{
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 1"), OurGame: 1, ByCode: true},
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 2"), OurGame: 2, OurGroup: 77, ByCode: true, Elsewhere: true},
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 3"), OurGame: 3, ByCode: true, Differs: true},
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: cge.Game{Name: "Game 4"}, OurGame: 4},
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: cge.Game{Name: "Game 5"}},
+		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 6"), OurGame: 6, ByCode: true, Held: store.HeldPlayer}}}
+	tests := []struct {
+		name  string
+		names bool
+		want  []string
+		not   []string
+	}{
+		{"the counts", false, []string{
+			"linked       3 by share code, 1 of them in another group of ours than CGE's; 1 by name or players",
+			"differing    1 played games of ours hold another result than CGE's"}, []string{"Game 2", "Game 3"}},
+		{"with -names, each game of ours elsewhere and each that differs", true, []string{
+			"tournament 42, stage 2, Group A, Game 2 (KALOBE): our group 77",
+			"tournament 42, stage 2, Group A, Game 3 (KALOBE)\n"}, []string{"Game 1 (", "Game 4 (", "Game 6 ("}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			writeCGELoad(&out, plan, store.CGEAPIApplied{Held: map[string]int{store.HeldPlayer: 1}}, false, tt.names)
+			for _, want := range tt.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("the summary lacks %q:\n%s", want, out.String())
+				}
+			}
+			for _, not := range tt.not {
+				if strings.Contains(out.String(), not) {
+					t.Errorf("the summary holds %q:\n%s", not, out.String())
+				}
+			}
+		})
+	}
+}
+
 func TestParseSince(t *testing.T) {
 	tests := []struct {
 		name, in string
