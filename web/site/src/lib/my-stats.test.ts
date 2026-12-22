@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
-import { fetchMyStats, figuresFor, statSections, type MyFormatStats, type MyStats } from './my-stats';
+import { bestAndWorstYears, fetchMyStats, ratingByYear, figuresFor, statSections, type MyFormatStats, type MyRatingYear, type MyStats, type RatingByYear } from './my-stats';
 
 const none: MyFormatStats = {
   format: 0,
@@ -161,6 +161,8 @@ describe('statSections', () => {
 describe('figuresFor', () => {
   const stats: MyStats = {
     player: 'Ann',
+    years: [2026],
+    rating_years: [],
     formats: [0, 2, 3, 4].map((format) => ({ ...played, format, games: 10 + format }) as MyFormatStats),
     rated: [0, 2, 3, 4].map((format) => ({ ...played, format, games: format }) as MyFormatStats),
   };
@@ -199,7 +201,7 @@ describe('statSections with the current rating', () => {
 });
 
 describe('fetchMyStats', () => {
-  const stats = { player: 'Ann', formats: [none], rated: [none] };
+  const stats = { player: 'Ann', years: [2026], rating_years: [], formats: [none], rated: [none] };
   const answer = (status: number, body: unknown) => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
@@ -215,11 +217,94 @@ describe('fetchMyStats', () => {
     expect(calls[0]).toEqual({ url: 'https://api.example/v1/me/stats', init: { credentials: 'include' } });
   });
 
+  it.each([
+    ['all time', null, 'https://api.example/v1/me/stats'],
+    ['one year', 2025, 'https://api.example/v1/me/stats?year=2025'],
+  ])('asks for %s', async (_, year, url) => {
+    const { calls, fetchFn } = answer(200, stats);
+    await fetchMyStats('https://api.example', fetchFn, year);
+    expect(calls[0]?.url).toBe(url);
+  });
+
   it('returns null for an account with no games', async () => {
     expect(await fetchMyStats('https://api.example', answer(404, { error: 'not linked to a player with games' }).fetchFn)).toBeNull();
   });
 
   it('fails on any other answer', async () => {
     await expect(fetchMyStats('https://api.example', answer(500, { error: 'boom' }).fetchFn)).rejects.toThrow('boom');
+  });
+});
+
+const ratingYear = (year: number, change: number, more: Partial<MyRatingYear> = {}): MyRatingYear => ({
+  format: 0,
+  year,
+  rating: 1700 + change,
+  rd: 20,
+  change,
+  first: false,
+  highest: 1750,
+  highest_on: `${year}-11-30`,
+  ...more,
+});
+
+describe('bestAndWorstYears', () => {
+  const first = ratingYear(2017, 228.9, { first: true });
+  it.each([
+    ['the biggest rise and fall, leaving out the first year', [first, ratingYear(2020, -32.4), ratingYear(2023, 20.9), ratingYear(2026, 40)], 2026, 2020, null],
+    ['only a first year, shown as it', [first], null, null, 2017],
+    ['no fall, so no worst year', [first, ratingYear(2023, 20.9), ratingYear(2024, 4.6)], 2023, null, null],
+    ['no rise, so no best year', [first, ratingYear(2020, -32.4)], null, 2020, null],
+    ['a year that neither rose nor fell is neither', [first, ratingYear(2020, 0)], null, null, null],
+    ['of equal changes, the earlier year', [first, ratingYear(2020, 12), ratingYear(2022, 12)], 2020, null, null],
+    ['only the format asked about', [first, ratingYear(2020, 50, { format: 2 }), ratingYear(2021, 10)], 2021, null, null],
+  ])('%s', (_, years, best, worst, onlyFirst) => {
+    const got = bestAndWorstYears(years, 0);
+    expect([got.best?.year ?? null, got.worst?.year ?? null, got.onlyFirst?.year ?? null]).toEqual([best, worst, onlyFirst]);
+  });
+});
+
+describe('statSections with ratings by year', () => {
+  const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 93, rating: 1791.84, rd: 20.6, c_rating: 1730, opponents: 300, win_rate: 51 };
+  const section = (r: PlayerRating | undefined, byYear: RatingByYear) => statSections(played, r, null, byYear).find((s) => s.title === 'Rating');
+  const cards = (r: PlayerRating | undefined, byYear: RatingByYear) => section(r, byYear)?.cards.map((c) => [c.label, c.value, c.note]);
+
+  it.each([
+    ['a year', ratingYear(2023, 20.9, { rating: 1744.42, highest: 1747.62 }), [['Rating', '1744.4', '±20.0 · +20.9 over the year'], ['Highest', '1747.6', 'Nov 2023']]],
+    ['a first year, from the starting rating', ratingYear(2017, 228.88, { first: true, rating: 1728.88, highest: 1728.88, highest_on: '2017-10-27' }),
+      [['Rating', '1728.9', '±20.0 · +228.9 from 1500'], ['Highest', '1728.9', 'Oct 2017']]],
+  ])('shows %s: its rating, change and highest, not today\'s', (_, year, want) => {
+    expect(cards(rating, { year })).toEqual(want);
+  });
+
+  it('leaves the section out for a year with no rating', () => {
+    expect(section(undefined, { year: undefined })).toBeUndefined();
+  });
+
+  it('shows the best and worst years under all time in a section after the rating, with a note on what they leave out', () => {
+    const years = [ratingYear(2017, 228.9, { first: true }), ratingYear(2020, -32.4), ratingYear(2026, 40)];
+    const sections = statSections(played, rating, null, { years });
+    const extremes = sections[1];
+    expect(sections[0]?.title).toBe('Rating');
+    expect(extremes?.title).toBe('Best and worst years');
+    expect(extremes?.cards.map((c) => [c.label, c.value, c.note])).toEqual([['Best year', '+40.0', 'in 2026'], ['Worst year', '-32.4', 'in 2020']]);
+    expect(extremes?.note).toBe('Best and worst years leave out your first year, which starts from 1500.');
+  });
+
+  it('shows a lone first year as it, with no note', () => {
+    const sections = statSections(played, rating, null, { years: [ratingYear(2026, 291.8, { first: true })] });
+    expect(sections[0]?.cards.slice(2).map((c) => [c.label, c.value, c.note])).toEqual([['First year', '+291.8', 'from 1500 in 2026']]);
+    expect(sections.map((x) => x.title)).not.toContain('Best and worst years');
+  });
+});
+
+describe('ratingByYear', () => {
+  const years = [ratingYear(2023, 20.9), ratingYear(2023, 5, { format: 2 }), ratingYear(2024, 4.6)];
+  const stats: MyStats = { player: 'Ann', years: [2024, 2023], rating_years: years, formats: [], rated: [] };
+  it.each([
+    ['every year under all time', 0, null, { years }],
+    ['the year in the format chosen', 2, 2023, { year: years[1] }],
+    ['nothing for a year without a rating', 3, 2023, { year: undefined }],
+  ])('gives %s', (_, format, year, want) => {
+    expect(ratingByYear(stats, format as MyFormatStats['format'], year)).toEqual(want);
   });
 });

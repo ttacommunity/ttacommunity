@@ -28,8 +28,8 @@ var Regions = []Region{
 	{"Australia East", "Australia/Sydney"}, {"New Zealand", "Pacific/Auckland"},
 }
 
-// location finds a zone's time: a region's city's, UTC for Unknown, else the IANA zone's.
-func location(zone string) (*time.Location, error) {
+// Location finds a zone's time: a region's city's, UTC for Unknown, else the IANA zone's.
+func Location(zone string) (*time.Location, error) {
 	if zone == Unknown {
 		return time.UTC, nil
 	}
@@ -57,7 +57,7 @@ func Offset(zone string, t time.Time) (string, error) {
 	if zone == Unknown {
 		return "", nil
 	}
-	loc, err := location(zone)
+	loc, err := Location(zone)
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +66,7 @@ func Offset(zone string, t time.Time) (string, error) {
 
 // OffsetMinutes returns zone's offset from UTC at t in minutes, east positive; Unknown is UTC's.
 func OffsetMinutes(zone string, t time.Time) (int, error) {
-	loc, err := location(zone)
+	loc, err := Location(zone)
 	if err != nil {
 		return 0, err
 	}
@@ -80,7 +80,7 @@ func FinishedAt(day, clock, zone string) (time.Time, error) {
 	if !ValidZone(zone) {
 		return time.Time{}, fmt.Errorf("not a time zone: %q", zone)
 	}
-	loc, err := location(zone)
+	loc, err := Location(zone)
 	if err != nil {
 		return time.Time{}, err
 	}
