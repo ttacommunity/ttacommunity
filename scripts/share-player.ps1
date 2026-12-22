@@ -65,7 +65,7 @@ try {
         API_ADDR = "127.0.0.1:$apiPort"; METRICS_ADDR = ''
         SITE_ORIGIN = "http://127.0.0.1:$sitePort"; API_ORIGIN = "http://127.0.0.1:$apiPort"
         DISCORD_DEV_USER = 'local_player'; DISCORD_CLIENT_ID = ''; DISCORD_CLIENT_SECRET = ''
-        ADMIN_DEV_USER = ''; MICROSOFT_DEV_USER = ''; GOOGLE_DEV_USER = ''
+        ADMIN_DEV_USER = ''; MICROSOFT_DEV_USER = ''; GOOGLE_DEV_USER = ''; CGE_DEV_USER = ''
     }
     $procs += Use-Env $apiEnv { Start-Process (Join-Path $work "api$exe") -WorkingDirectory (Join-Path $root 'backend') -NoNewWindow -PassThru }
     if (-not (Wait-Status "http://127.0.0.1:$apiPort/healthz" 200)) { throw 'share-player.ps1: the api did not start' }

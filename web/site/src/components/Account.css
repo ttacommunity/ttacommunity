@@ -23,6 +23,10 @@
 .account-ways .account-muted {
   margin: 0.4rem 0 0;
 }
+/* A note that comes before its button, saying what that way in gives. */
+.account-ways .account-before {
+  margin: 0 0 0.4rem;
+}
 .account-note {
   margin: 0.75rem 0 0;
 }

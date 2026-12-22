@@ -12,7 +12,6 @@ const member: NonNullable<MyData['member']> = {
   player: 'Ann',
   discord_name: 'player_one',
   email: 'ann@example.test',
-  email_cleared: false,
   country: 'NZ',
   zone: 'Pacific/Auckland',
   banned: false,
@@ -97,13 +96,10 @@ describe('keptGroups', () => {
     expect(fact(groups, 'logins', 'google', 'display_name')).toBeUndefined();
   });
 
-  it.each([
-    ['an email an admin recorded', false, 'stays'],
-    ["an email a way in gave", true, 'cleared'],
-  ])('splits the player record by what deleting the account does: %s', (_name, cleared, list) => {
-    const groups = keptGroups({ ...data, member: { ...member, email_cleared: cleared } }, ZONE, country);
-    expect(fact(groups, 'member', list, 'email')).toBe('ann@example.test');
-    expect(fact(groups, 'member', list === 'stays' ? 'cleared' : 'stays', 'email')).toBeUndefined();
+  it("lists the player record's email as cleared by deleting the account", () => {
+    const groups = keptGroups({ ...data, member }, ZONE, country);
+    expect(fact(groups, 'member', 'cleared', 'email')).toBe('ann@example.test');
+    expect(fact(groups, 'member', 'stays', 'email')).toBeUndefined();
   });
 
   it.each([
@@ -137,10 +133,19 @@ describe('keptGroups', () => {
   it.each([
     ['linked by a request', { linked_how: 'approved' as const }, true],
     ['linked by a matching name', { linked_how: 'match' as const }, true],
+    ['linked by a CGE account', { linked_how: 'cge' as const }, true],
     ['not linked', { linked_how: null, linked_at: null }, false],
   ])('says how the account was linked: %s', (_name, change, linked) => {
     const value = fact(keptGroups({ ...data, account: { ...data.account, ...change } }, ZONE, country), 'account', 'account', 'linked');
     expect(value?.includes(at('2026-10-18T13:00:00Z'))).toBe(linked);
+  });
+
+  it.each([
+    ['approved', 'By an approved request'],
+    ['match', 'By your matching Discord name or email'],
+    ['cge', 'By your CGE account'],
+  ] as const)('names the link made by %s', (linked_how, want) => {
+    expect(fact(keptGroups({ ...data, account: { ...data.account, linked_how } }, ZONE, country), 'account', 'account', 'linked')).toContain(want);
   });
 
   it.each([

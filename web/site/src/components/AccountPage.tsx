@@ -1,4 +1,4 @@
-/** The account page: how to sign in, with Discord, an emailed link, Microsoft or Google; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
+/** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, connecting a CGE account, asking to be linked to a TTA username or, linked, the player's own country and zone and any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
 import { useEffect, useState, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab, shownTab } from '@ttac/shared/tabs';
@@ -8,7 +8,7 @@ import { errorText, type Load } from '@ttac/shared/load';
 import { PROVIDER_NAMES } from '@ttac/shared/providers';
 import { knownZones, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
-import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
+import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, askToBeLinked, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanges, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
@@ -144,6 +144,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
       panel: (
         <Panel label="Sign-in and details" size="reading">
           {state.kind === 'linked' ? <Linked state={state} /> : <LinkStatus state={state} />}
+          <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
           <Details apiUrl={apiUrl} me={me} state={state} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
           <SignOut apiUrl={apiUrl} />
@@ -196,10 +197,26 @@ function SignIn({ apiUrl, turnstileSitekey, returnTo }: { apiUrl: string; turnst
     <Panel id="account-sign-in" title="Sign in or create an account" size="reading">
       <ul className="account-ways">
         <li>
+          <p className="account-muted account-before">
+            The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start games for
+            you for <a href="/pulse/">TTA Pulse</a> and tournaments like <a href="/blitz/">US Open</a>.
+          </p>
+          <a className="btn-antique" href={signInHref(apiUrl, 'cge', returnTo)}>
+            Sign in with a CGE account
+          </a>
+        </li>
+        <li>
+          <p className="account-muted account-before">
+            Where the TTA community, its events and its tournaments are organised. It lets organisers reach you there about the events you enter.
+          </p>
           <SignerLink signer="discord" href={signInHref(apiUrl, 'discord', returnTo)}>
             {`Sign in with ${PROVIDER_NAMES.discord}`}
           </SignerLink>
-          <p className="account-muted">Needs a Discord account. The TTA community, its events and its tournaments are organised on Discord, so we recommend it.</p>
+        </li>
+        <li>
+          <p className="account-muted account-before">
+            However you sign in, you can connect your CGE account afterwards on this page. <a href="/pulse/">TTA Pulse</a> needs it.
+          </p>
         </li>
         <li>
           <h3 className="account-other-heading">Other sign-in options</h3>
@@ -378,6 +395,29 @@ function LinkStatus({ state }: { state: Exclude<AccountState, { kind: 'linked' |
   return <p>Link your sign-in to your TTA username, so the site knows which player you are.</p>;
 }
 
+/** CGEConnection offers to connect the player's CGE account, which proves their TTA username and links the account at once. Nothing once one is connected (it is among the ways in), or where CGE is not set up. */
+function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked: boolean }) {
+  const cge = cgeAccount(apiUrl, me);
+  if (cge.kind !== 'connect') return null;
+  return (
+    <div className="account-form">
+      <h3 className="account-subheading">Your CGE account</h3>
+      <p className="account-muted">
+        {linked
+          ? 'Connect the CGE account you play Through the Ages with, to confirm your TTA username and sign in with it.'
+          : 'Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once, with no wait for an admin.'}{' '}
+        You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <a href="/pulse/">TTA Pulse</a> needs
+        that to start your games for you.
+      </p>
+      <div className="account-row">
+        <a className="btn-antique" href={cge.href}>
+          Connect CGE account
+        </a>
+      </div>
+    </div>
+  );
+}
+
 type DetailsProps = { apiUrl: string; me: Me; state: Exclude<AccountState, { kind: 'signed-out' }>; back: string | null; refresh: () => void };
 
 /** Details is the player's form: the TTA username to be linked to while not linked, and their country and zone, saved together. */
@@ -476,7 +516,7 @@ function Details({ apiUrl, me, state, back, refresh }: DetailsProps) {
   );
 }
 
-/** WaysIn lists the ways into the account, each removable while another remains, adds Discord, Microsoft, Google or an email address, changes the email address, and asks for one when nobody could reach the player. */
+/** WaysIn lists the ways into the account, a connected CGE account among them, each removable while another remains, adds Discord, Microsoft, Google or an email address, changes the email address, and asks for one when nobody could reach the player. */
 function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () => void }) {
   const { ways, canAdd } = waysIn(me);
   const dialog = useDialog();
@@ -485,7 +525,7 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const remove = async (provider: (typeof ways)[number]['provider'], label: string, opener: HTMLElement) => {
-    const sure = await dialog.confirm({ heading: `Remove ${label}?`, text: 'You will no longer sign in that way. You can add it again later.', action: 'Remove' }, opener);
+    const sure = await dialog.confirm(removeQuestion(provider, label), opener);
     if (!sure) return;
     const done = await removeWayIn(apiUrl, provider);
     setSaid(done.ok ? { ok: true, text: `Removed ${label}.` } : { ok: false, text: done.message });
