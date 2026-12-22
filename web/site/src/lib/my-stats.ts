@@ -1,10 +1,11 @@
 /** The account page's stats: the signed-in player's own figures from their games, as figure boxes. */
 import type { components } from '@ttac/shared/api';
 import { count, score, signed } from '@ttac/shared/numbers';
-import type { Format, PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
+import type { Format, Player, PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
 import { AccountApiError, failureMessage } from './account';
 import { tournamentGameHref } from './catalogue-view';
-import { unrankedReason } from './player-view';
+import { monthName } from './leaderboard-view';
+import { shownRating, unrankedReason } from './player-view';
 
 export type MyStats = components['schemas']['MyStats'];
 export type MyFormatStats = components['schemas']['MyFormatStats'];
@@ -32,6 +33,27 @@ export async function fetchMyStats(base: string, fetchFn: typeof fetch = fetch, 
 /** figuresFor returns the figures in a format, of every game or of rated games only. */
 export function figuresFor(stats: MyStats, ratedOnly: boolean, format: Format): MyFormatStats | undefined {
   return (ratedOnly ? stats.rated : stats.formats).find((f) => f.format === format);
+}
+
+/** ratingCards are the Rating section's boxes for a rating: the month's rating, the Live one and the month's rank; a player first rated since the month closed, or a run with no list, has one rating. */
+function ratingCards(rating: PlayerRating | undefined, list: Player['list']): StatCard[] {
+  const shown = shownRating(rating, list);
+  if (shown === undefined) return [];
+  const rank = shown.rank === null ? 'Unranked' : `#${shown.rank}`;
+  const spread = `±${shown.rd.toFixed(1)}`;
+  if (list === null) return [{ label: 'Rating', value: shown.rating.toFixed(1), note: spread }, { label: 'Rank', value: rank, note: unrankedReason(shown) ?? '' }];
+  if (shown.unlisted) {
+    return [
+      { label: 'Rating', value: shown.rating.toFixed(1), note: 'Live · first rated this month' },
+      { label: 'Rank', value: rank, note: 'ranked from next month\u2019s ratings' },
+    ];
+  }
+  const month = monthName(list.month);
+  return [
+    { label: 'Rating', value: shown.rating.toFixed(1), note: `${month} · ${spread}` },
+    { label: 'Live rating', value: (shown.liveNow?.rating ?? shown.rating).toFixed(1), note: shown.liveNow === null ? 'unchanged this month' : 'with this month\u2019s games so far' },
+    { label: 'Rank', value: rank, note: unrankedReason(shown) ?? month },
+  ];
 }
 
 /** A titled group of figure boxes, and a line under them saying what they leave out. */
@@ -91,17 +113,18 @@ const PLACES = ['2nd', '3rd', '4th'] as const;
 
 /**
  * statSections returns one format's figures in sections, none with no games: Rating (under a year, that year's rating,
- * change and highest; under all time, the current rating and rank in the format, when there is one, the highest with
- * its rank then and month, once known, and a first year that is the only one), Best and worst years (under all
- * time), Results (games, wins,
- * ties, and each lower place the format has; every format together shows no lower places), Culture, Margins (those
- * games everyone finished gave), Streaks, and Other (resignations and time-outs, the player's and opponents').
+ * change and highest; under all time, the rating and rank in the format, when there is one: the run's monthly ones,
+ * named by list's month, with the Live rating beside them, or the only ones of a run with no list; the highest with
+ * its rank then and month, once known; and a first year that is the only one), Best and worst years (under all
+ * time), Results (games, wins, ties, and each lower place the format has; every format together shows none), Culture,
+ * Margins (those games everyone finished gave), Streaks, and Other (resignations and time-outs, the player's and opponents').
  */
 export function statSections(
   f: MyFormatStats,
   rating?: PlayerRating,
   peak: PlayerCareer['peak'] = null,
   byYear: RatingByYear = { years: [] },
+  list: Player['list'] = null,
 ): StatSection[] {
   if (f.games === 0) return [];
   const share = (n: number) => {
@@ -140,19 +163,13 @@ export function statSections(
     { label: 'Most games without a win', value: count(f.longest_winless), note: '' },
     { label: 'Current run', value: count(f.current_run), note: f.current_run_won ? 'wins in a row' : 'without a win' },
   ];
-  const rated: StatCard[] =
-    rating === undefined
-      ? []
-      : [
-          { label: 'Rating', value: rating.rating.toFixed(1), note: `±${rating.rd.toFixed(1)}` },
-          { label: 'Rank', value: rating.rank === null ? 'Unranked' : `#${rating.rank}`, note: unrankedReason(rating) ?? '' },
-        ];
+  const rated = ratingCards(rating, list);
   if (rating !== undefined && peak !== null) rated.push({ label: 'Highest', value: peak.rating.toFixed(1), note: `Rank ${peak.rank} · ${month(peak.date)}` });
   const extremes = 'years' in byYear ? bestAndWorstYears(byYear.years, f.format) : {};
-  const ratingCards = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year)) : rated;
+  const shown = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year)) : rated;
   const lone = extremes.onlyFirst === undefined ? [] : [loneFirstCard(extremes.onlyFirst)];
   return [
-    { title: 'Rating', cards: [...ratingCards, ...lone] },
+    { title: 'Rating', cards: [...shown, ...lone] },
     {
       title: 'Best and worst years',
       cards: extremeCards(extremes),

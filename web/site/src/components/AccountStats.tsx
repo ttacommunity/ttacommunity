@@ -81,7 +81,9 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
   const shown = figuresFor(load.data, ratedOnly, format);
   const rating = rated === null || year !== null ? undefined : ratingIn(rated, model, format);
   const sections =
-    shown === undefined ? [] : statSections(shown, rating, year === null ? (peaks[format] ?? null) : null, ratingByYear(load.data, format, year));
+    shown === undefined
+      ? []
+      : statSections(shown, rating, year === null ? (peaks[format] ?? null) : null, ratingByYear(load.data, format, year), rated?.list ?? null);
   return (
     <section id="account-stats">
       <ViewBar>
