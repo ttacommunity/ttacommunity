@@ -17,6 +17,7 @@ import {
   pulseJoinBlockReason,
   respondPulseTeamName,
   saveMyPulsePreferences,
+  STAY_QUEUED_HELP,
   saveMyPulseQueue,
   sendMyPulseTestDiscord,
   type MyPulseTeam,
@@ -177,7 +178,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       <div className="pulse-sound-option">
         <CheckOption
           label="Stay in queue if no opponent was found"
-          help="If you confirmed ready for a slot (or were the only player in the queue) and no match formed, automatically roll your queue entry into the next slot. Whenever 2+ players are queued, missing a ready-check still drops you from the queue."
+          help={STAY_QUEUED_HELP}
           checked={autoRequeue}
           disabled={busy}
           onChange={setAutoRequeue}

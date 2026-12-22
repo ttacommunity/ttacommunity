@@ -1,5 +1,6 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
 import { viewerZone } from '@ttac/shared/time';
+import CheckOption from './CheckOption';
 import MetricCard, { MetricGrid } from './MetricCard';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
@@ -29,6 +30,7 @@ import {
   seasonTerms,
   saveMyPulseQueue,
   slotCountdown,
+  STAY_QUEUED_HELP,
   summarizePulseOptions,
   type MyPulsePreferences,
   type MyPulseResult,
@@ -194,6 +196,27 @@ export default function PulsePage({ apiUrl }: Props) {
     }).catch(() => null);
     preferences.current = null;
     setDevicesWanted(Boolean((await myPreferences())?.notify_push));
+  };
+
+  const handleStay = async (on: boolean) => {
+    setAutoRequeue(on);
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const saved = await myPreferences();
+      await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, {
+        autoRequeue: on,
+        notifyDiscord: Boolean(saved?.notify_discord),
+        notifyPush: Boolean(saved?.notify_push),
+      });
+      preferences.current = null;
+      if (isQueued) setMyPulse({ kind: 'ok', queue: await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, on) });
+    } catch (err) {
+      setAutoRequeue(!on);
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save staying in the queue.' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSave = async () => {
@@ -393,7 +416,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 myPulse?.kind === 'ok' && (
                   <>
                     <p className="pulse-options-summary">
-                      {summarizePulseOptions(modes, fallbackModes, partners, autoRequeue)}
+                      {summarizePulseOptions(modes, fallbackModes, partners)}
                     </p>
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">
@@ -434,6 +457,15 @@ export default function PulsePage({ apiUrl }: Props) {
                         Queue options
                       </a>
                       <PulseSoundButton enabled={readySound} onChange={setReadySound} />
+                    </div>
+                    <div className="pulse-sound-option">
+                      <CheckOption
+                        label="Stay in queue if no opponent was found"
+                        help={STAY_QUEUED_HELP}
+                        checked={autoRequeue}
+                        disabled={busy || blockReason !== null}
+                        onChange={(on) => void handleStay(on)}
+                      />
                     </div>
 
                     {!isQueued && countdown?.phase === 'launching' && (

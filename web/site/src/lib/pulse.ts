@@ -218,12 +218,15 @@ export function modeLabel(id: PulsePreferenceMode): string {
   return PULSE_MODES.find((m) => m.id === id)?.label ?? id;
 }
 
-/** summarizePulseOptions formats a compact one-line summary of selected modes, fixed partners and staying queued. */
+/** STAY_QUEUED_HELP explains the choice to stay in the queue, wherever it is offered. */
+export const STAY_QUEUED_HELP =
+  'If no game forms for you in a slot you were ready for, you are queued for the next one. Missing a ready check still takes you out of the queue.';
+
+/** summarizePulseOptions formats a compact one-line summary of selected modes and fixed partners. */
 export function summarizePulseOptions(
   preferred: readonly PulsePreferenceMode[],
   fallback: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
-  autoRequeue = false,
 ): string {
   const parts: string[] = [];
   if (preferred.length > 0) parts.push(`Preferred: ${preferred.map(modeLabel).join(', ')}`);
@@ -232,7 +235,6 @@ export function summarizePulseOptions(
   if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && list.length > 0) {
     parts.push(`${list.length === 1 ? 'Partner' : 'Partners'}: ${list.join(' → ')}`);
   }
-  if (autoRequeue) parts.push('Auto-requeue: On');
   return parts.join(' · ');
 }
 

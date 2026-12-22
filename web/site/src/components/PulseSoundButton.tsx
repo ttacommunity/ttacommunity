@@ -8,10 +8,10 @@ export default function PulseSoundButton({ enabled, onChange }: { enabled: boole
   useEffect(() => {
     if (allowed) return undefined;
     const touched = () => setAllowed(soundAllowed());
-    window.addEventListener('pointerdown', touched);
+    window.addEventListener('click', touched);
     window.addEventListener('keydown', touched);
     return () => {
-      window.removeEventListener('pointerdown', touched);
+      window.removeEventListener('click', touched);
       window.removeEventListener('keydown', touched);
     };
   }, [allowed]);
