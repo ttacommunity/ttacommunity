@@ -6,10 +6,10 @@ from builders import new_run
 from tta_ratings_engine.data.players import Player
 from tta_ratings_engine.data.podiums import (
     Match,
-    cup_final_podium,
+    Tiebreaks,
     derive_podiums,
+    group_podium,
     knockout_podium,
-    top_group_podium,
     worked_out_podiums,
 )
 from tta_ratings_engine.data.seats import Seat
@@ -30,42 +30,69 @@ def beats(winner, loser, culture=100):
     return game((winner, 1, culture, 1.0), (loser, 2, 90, 0.0))
 
 
+H2H = "duelPositionsComparison"
+NONE = Tiebreaks((), (), 0.0)
+CGE = Tiebreaks((H2H, "winnerScore"), ("winnerScore",), 0.0)
+
+
+def timed_out(winner, loser):
+    """A game loser timed out of, for no points."""
+    return [Seat(p(winner), 1, 100, "finished", 1.0), Seat(p(loser), 2, 0, "timed_out", 0.0)]  # fmt: skip
+
+
+# Dan wins twice; Ann and Bob are level behind, over two games each, and Ann won theirs, though
+# Bob has the higher winner score.
+ANN_BOB_LEVEL = [beats("Dan", "Ann", 900), beats("Dan", "Cat"), beats("Ann", "Bob"), beats("Bob", "Cat")]  # fmt: skip
+
+
 @pytest.mark.parametrize(
-    ("name", "games", "want"),
+    ("name", "tiebreaks", "games", "want"),
     [
-        ("one game, by its places", [game(("Bob", 2, 200, 3.0), ("Ann", 1, 250, 6.0), ("Cat", 3, 150, 1.0),
-                                          ("Dan", 4, 100, 0.0))], [(1, "Ann"), (2, "Bob"), (3, "Cat")]),
-        ("a best-of-5 between two gives two places",
-         [beats("Ann", "Bob"), beats("Bob", "Ann"), beats("Ann", "Bob"), beats("Bob", "Ann"), beats("Ann", "Bob")],
+        ("by points", NONE, [game(("Bob", 2, 200, 3.0), ("Ann", 1, 250, 6.0), ("Cat", 3, 150, 1.0),
+                                  ("Dan", 4, 100, 0.0))], [(1, "Ann"), (2, "Bob"), (3, "Cat")]),
+        ("two players, two places", NONE, [beats("Ann", "Bob"), beats("Bob", "Ann"), beats("Ann", "Bob")],
          [(1, "Ann"), (2, "Bob")]),
-        ("two level on points, split by their game",
-         [beats("Ann", "Cat"), beats("Ann", "Dan"), beats("Bob", "Ann"), beats("Cat", "Bob"), beats("Bob", "Dan"),
-          beats("Dan", "Cat")], [(1, "Bob"), (2, "Ann"), (3, "Dan")]),
-        ("three level the tiebreaks cannot split, none",
-         [beats("Ann", "Bob"), beats("Bob", "Cat"), beats("Cat", "Ann")], []),
+        ("level on second, no tiebreaker: only first is sure", NONE, ANN_BOB_LEVEL, [(1, "Dan")]),
+        ("level on second, split by head-to-head", CGE, ANN_BOB_LEVEL, [(1, "Dan"), (2, "Ann"), (3, "Bob")]),
+        ("level on first: none", NONE, [beats("Ann", "Bob"), beats("Bob", "Ann")], []),
+        ("level, fewer games ahead", NONE, [beats("Ann", "Cat"), beats("Ann", "Cat"), beats("Bob", "Cat"),
+                                            beats("Cat", "Dan")],
+         [(1, "Ann"), (2, "Bob"), (3, "Cat")]),
+        ("level on head-to-head too, split by winner score: 90 + 100 against 100 + 45", CGE,
+         [beats("Ann", "Bob", 100), beats("Bob", "Ann", 200)], [(1, "Bob"), (2, "Ann")]),
+        ("two level, one timed out of their game: none", CGE, [timed_out("Ann", "Bob"), beats("Bob", "Cat")], []),
+        ("three level, split by winner score: Bob 190, Ann 145, Cat 130", CGE,
+         [beats("Ann", "Bob", 100), beats("Bob", "Cat", 300), beats("Cat", "Ann", 200)],
+         [(1, "Bob"), (2, "Ann"), (3, "Cat")]),
+        ("a tiebreaker we do not apply: none", Tiebreaks(("positions",), (), 0.0),
+         [beats("Ann", "Bob", 100), beats("Bob", "Ann", 200)], []),
     ],
 )  # fmt: skip
-def test_a_cup_final_is_ranked_as_the_world_championships(name, games, want):
-    got = [(place, x.name) for place, x in cup_final_podium(games)]
+def test_a_group_is_ranked_as_cge_ranks_it_up_to_a_place_left_shared(
+    name, tiebreaks, games, want
+):
+    got = [(place, x.name) for place, x in group_podium(games, tiebreaks)]
 
     assert got == want, f"{name}: got = {got}, want {want}"
 
 
 @pytest.mark.parametrize(
-    ("name", "games", "want"),
+    ("name", "minimum", "want"),
     [
-        ("by points alone", [beats("Cat", "Ann", 10), beats("Cat", "Bob", 10), beats("Cat", "Dan", 10),
-                             beats("Ann", "Bob", 300), beats("Ann", "Dan"), beats("Dan", "Bob")],
-         [(1, "Cat"), (2, "Ann"), (3, "Dan")]),
-        ("level on a podium place, none", [beats("Ann", "Bob"), beats("Cat", "Dan"), beats("Ann", "Dan")], []),
-        ("level below the podium", [beats("Ann", "Bob"), beats("Ann", "Cat"), beats("Ann", "Dan"), beats("Bob", "Cat"),
-                                    beats("Bob", "Dan"), beats("Cat", "Eve")], [(1, "Ann"), (2, "Bob"), (3, "Cat")]),
+        ("none set: Bob 100 + 36, Ann 0 + 100", 0.0, [(1, "Bob"), (2, "Ann")]),
+        ("50: both have 150, so level", 50.0, []),
     ],
-)  # fmt: skip
-def test_a_top_group_is_ranked_on_points(name, games, want):
-    got = [(place, x.name) for place, x in top_group_podium(games)]
+)
+def test_a_resignation_scores_the_stages_least_winner_score(name, minimum, want):
+    resigned = [
+        Seat(p("Bob"), 1, 100, "finished", 1.0),
+        Seat(p("Ann"), 2, 0, "resigned", 0.0),
+    ]
+    games = [resigned, beats("Ann", "Bob", 250)]
 
-    assert got == want, f"{name}: got = {got}, want {want}"
+    got = group_podium(games, Tiebreaks(("winnerScore",), (), minimum))
+
+    assert [(place, x.name) for place, x in got] == want, name
 
 
 @pytest.mark.parametrize(
@@ -89,7 +116,8 @@ def row(series, *seats, group=1, day=date(2024, 1, 1)):
     return {"series": series, "season": "1", "group_id": group, "date": day,
             "players": [n for n, _, _ in seats], "player_ids": [IDS[n] for n, _, _ in seats],
             "places": [x for _, x, _ in seats], "cultures": [100] * len(seats),
-            "outcomes": ["finished"] * len(seats), "game_points": [x for _, _, x in seats]}  # fmt: skip
+            "outcomes": ["finished"] * len(seats), "game_points": [x for _, _, x in seats],
+            "tiebreak_2p": None, "tiebreak_3p_plus": None, "winner_score_minimum": None}  # fmt: skip
 
 
 def test_a_final_in_several_groups_gives_no_podium():
@@ -145,6 +173,15 @@ def link_stages(conn, slug):
         "UPDATE stages s SET cge_tournament = (SELECT cge_tournament FROM cge_tournaments WHERE name = %(slug)s), "
         "cge_stage_number = x.n FROM x WHERE x.stage_id = s.stage_id",
         {"slug": slug},
+    )
+
+
+def split_level_players(conn, slug, minimum=None):
+    """Gives slug CGE's usual tiebreakers for two players level: head-to-head, then winner score."""
+    conn.execute(
+        "UPDATE settings SET tiebreak_2p = 'duelPositionsComparison, winnerScore', winner_score_minimum = %s "
+        "WHERE series_id = (SELECT series_id FROM series WHERE slug = %s)",
+        (minimum, slug),
     )
 
 
@@ -275,6 +312,18 @@ def test_a_run_works_out_the_podium_of_each_finished_tournament(conn, add_match)
             7_000_001,
         )
     add("tower_waiting", ("Ann", 90), ("Dan", 80), stage="", state="running")
+    # Level on points and head-to-head, Bob ahead on winner score, unless both score a minimum of 90 at least.
+    for slug, source, minimum, group in (("level", "final_stage", None, None), ("level_minimum", "final_stage", 90, None),
+                                         ("level_tower", "top_group", None, 7_000_003)):  # fmt: skip
+        series(conn, slug, source, cge_status="finished" if group is None else None)
+        split_level_players(conn, slug, minimum)
+        games = [add(slug, ("Ann", 90), ("Bob", 80), day=date(2024, 5, 1)),
+                 add(slug, ("Bob", 90), ("Ann", 45), day=date(2024, 5, 2))]  # fmt: skip
+        if group is None:
+            link_stages(conn, slug)
+        else:
+            for g in games:
+                cge_group(conn, g, group)
     conn.commit()
     run_id = new_run(conn)
 
@@ -292,6 +341,10 @@ def test_a_run_works_out_the_podium_of_each_finished_tournament(conn, add_match)
         ("done", 1, "Cat", date(2024, 2, 1), "final"),
         ("done", 2, "Ann", date(2024, 2, 1), "final"),
         ("done", 3, "Bob", date(2024, 2, 1), "final"),
+        ("level", 1, "Bob", date(2024, 5, 2), "final"),
+        ("level", 2, "Ann", date(2024, 5, 2), "final"),
+        ("level_tower", 1, "Bob", date(2024, 5, 2), "top_group"),
+        ("level_tower", 2, "Ann", date(2024, 5, 2), "top_group"),
         ("past_season", 1, "Cat", date(2024, 2, 1), "final"),
         ("past_season", 2, "Ann", date(2024, 2, 1), "final"),
         ("past_season", 3, "Bob", date(2024, 2, 1), "final"),
