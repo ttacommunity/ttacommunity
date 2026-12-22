@@ -42,6 +42,7 @@ ALTER TABLE notification_endpoints
         WHEN 'webhook' THEN events <@ ARRAY['sign_up', 'blitz_report', 'blitz_flag', 'feed_failing', 'ratings_run',
             'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups']
         ELSE events <@ ARRAY['blitz_threads', 'blitz_reminder'] END);
+-- link_own_by_cge links the session's account by its CGE login and gives the linked member their player, making one when they have none.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION link_own_by_cge(session bytea, asked boolean, was text, at timestamptz) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
@@ -71,6 +72,7 @@ BEGIN
         UPDATE members SET tta_name = cge_login WHERE member_id = held;
         INSERT INTO admin_audit (at, discord_id, action, target, detail)
         VALUES (at, '', 'member.rename.cge', held::text, jsonb_build_object('account', acc));
+        PERFORM member_player(held);
         RETURN 'linked';
     ELSIF renamed THEN
         INSERT INTO admin_audit (at, discord_id, action, target, detail)
@@ -85,6 +87,7 @@ BEGIN
             INSERT INTO admin_audit (at, discord_id, action, target, detail)
             VALUES (at, '', 'account.link.cge', acc::text, jsonb_build_object('member', mem));
         END IF;
+        PERFORM member_player(held);
         RETURN 'linked';
     END IF;
     IF NOT (asked OR auto) THEN
@@ -104,11 +107,16 @@ BEGIN
     UPDATE accounts SET member_id = mem, linked_how = 'cge', linked_at = at, auto_link = true WHERE account_id = acc;
     INSERT INTO admin_audit (at, discord_id, action, target, detail)
     VALUES (at, '', 'account.link.cge', acc::text, jsonb_build_object('member', mem));
+    PERFORM member_player(mem);
     RETURN 'linked';
 END
 $$;
 -- +goose StatementEnd
 DROP TABLE link_requests;
+
+-- A member already linked to an account that signs in with CGE gets their player.
+SELECT member_player(m.member_id) FROM members m
+WHERE m.player_id IS NULL AND EXISTS (SELECT FROM accounts a JOIN logins l USING (account_id) WHERE a.member_id = m.member_id AND l.provider = 'cge');
 
 -- +goose Down
 CREATE TABLE link_requests (

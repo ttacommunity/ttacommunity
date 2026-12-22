@@ -86,10 +86,10 @@ CREATE TABLE public.pulse_preferences (
     auto_requeue boolean DEFAULT false CONSTRAINT pulse_player_preferences_auto_requeue_not_null NOT NULL,
     notify_discord boolean DEFAULT false CONSTRAINT pulse_player_preferences_notify_discord_not_null NOT NULL,
     member_id bigint NOT NULL,
-    partner_member_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    partner_player_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     notify_push boolean DEFAULT false NOT NULL,
     CONSTRAINT pulse_preferences_modes_valid CHECK (((modes <@ ARRAY['1v1'::text, '3p'::text, '4p'::text, '2v2_fixed'::text, '2v2_random'::text]) AND (fallback_modes <@ ARRAY['1v1'::text, '3p'::text, '4p'::text, '2v2_fixed'::text, '2v2_random'::text]) AND ((cardinality(modes) + cardinality(fallback_modes)) >= 1) AND (NOT (modes && fallback_modes)))),
-    CONSTRAINT pulse_preferences_partner_fixed CHECK (((('2v2_fixed'::text = ANY (modes)) OR ('2v2_fixed'::text = ANY (fallback_modes))) = (cardinality(partner_member_ids) > 0)))
+    CONSTRAINT pulse_preferences_partner_fixed CHECK (((('2v2_fixed'::text = ANY (modes)) OR ('2v2_fixed'::text = ANY (fallback_modes))) = (cardinality(partner_player_ids) > 0)))
 );
 
 CREATE TABLE public.pulse_queue_entries (
@@ -101,9 +101,9 @@ CREATE TABLE public.pulse_queue_entries (
     auto_requeue boolean DEFAULT false NOT NULL,
     notified_at timestamp with time zone,
     member_id bigint NOT NULL,
-    partner_member_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    partner_player_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     CONSTRAINT pulse_queue_entries_modes_valid CHECK (((modes <@ ARRAY['1v1'::text, '3p'::text, '4p'::text, '2v2_fixed'::text, '2v2_random'::text]) AND (fallback_modes <@ ARRAY['1v1'::text, '3p'::text, '4p'::text, '2v2_fixed'::text, '2v2_random'::text]) AND ((cardinality(modes) + cardinality(fallback_modes)) >= 1) AND (NOT (modes && fallback_modes)))),
-    CONSTRAINT pulse_queue_entries_partner_fixed CHECK (((('2v2_fixed'::text = ANY (modes)) OR ('2v2_fixed'::text = ANY (fallback_modes))) = (cardinality(partner_member_ids) > 0)))
+    CONSTRAINT pulse_queue_entries_partner_fixed CHECK (((('2v2_fixed'::text = ANY (modes)) OR ('2v2_fixed'::text = ANY (fallback_modes))) = (cardinality(partner_player_ids) > 0)))
 );
 
 CREATE TABLE public.pulse_seasons (
@@ -124,7 +124,7 @@ CREATE TABLE public.pulse_seasons (
     CONSTRAINT pulse_seasons_check CHECK ((ends_at > starts_at)),
     CONSTRAINT pulse_seasons_custom_reserve_seconds_check CHECK (((custom_reserve_seconds IS NULL) OR ((custom_reserve_seconds >= 60) AND (custom_reserve_seconds <= 31536000)))),
     CONSTRAINT pulse_seasons_name_check CHECK ((length(TRIM(BOTH FROM name)) > 0)),
-    CONSTRAINT pulse_seasons_rating_model_check CHECK ((rating_model = ANY (ARRAY['glicko2'::text, 'elo'::text, 'openskill'::text]))),
+    CONSTRAINT pulse_seasons_rating_model_check CHECK ((rating_model = 'glicko2'::text)),
     CONSTRAINT pulse_seasons_rules_check CHECK ((rules = ANY (ARRAY['digital'::text, 'boardgame'::text]))),
     CONSTRAINT pulse_seasons_seating_2v2_check CHECK ((seating_2v2 = ANY (ARRAY['random'::text, 'abab'::text, 'abba'::text]))),
     CONSTRAINT pulse_seasons_slot_interval_minutes_check CHECK ((slot_interval_minutes = ANY (ARRAY[5, 10, 15, 20, 30, 60]))),
@@ -433,7 +433,18 @@ END
 $function$;
 -- +goose StatementEnd
 
--- pulse_resolve_partners turns the partners a member names, in order, into members: at most six, each a member by their TTA username, never themselves and never twice.
+-- pulse_player_of is a member's player: the one linked to them, else the player of their TTA username; NULL for neither. It reads only.
+-- +goose StatementBegin
+CREATE FUNCTION pulse_player_of(member bigint) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $function$
+    SELECT coalesce(m.player_id, (SELECT p.player_id FROM players p WHERE lower(p.name) = lower(m.tta_name) ORDER BY p.player_id LIMIT 1))
+    FROM members m WHERE m.member_id = member
+$function$;
+-- +goose StatementEnd
+
+-- pulse_resolve_partners turns the partners a member names into players: the player of that name, else the player of a member of that name; it makes none.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_resolve_partners(my_member bigint, req_partners text[])
  RETURNS TABLE(refusal text, pids bigint[])
@@ -443,7 +454,10 @@ CREATE FUNCTION pulse_resolve_partners(my_member bigint, req_partners text[])
 AS $function$
 DECLARE
     raw_name text;
-    mid bigint;
+    wanted text;
+    pid bigint;
+    my_player bigint := pulse_player_of(my_member);
+    my_name text := (SELECT tta_name FROM members WHERE member_id = my_member);
     found bigint[] := ARRAY[]::bigint[];
 BEGIN
     IF req_partners IS NULL OR cardinality(req_partners) = 0 THEN
@@ -451,17 +465,32 @@ BEGIN
         RETURN;
     END IF;
     IF cardinality(req_partners) > 6 THEN
-        RETURN QUERY SELECT 'bad-partner'::text, NULL::bigint[];
+        RETURN QUERY SELECT 'too-many-partners'::text, NULL::bigint[];
         RETURN;
     END IF;
     FOREACH raw_name IN ARRAY req_partners LOOP
-        SELECT m.member_id INTO mid FROM members m WHERE lower(m.tta_name) = lower(trim(raw_name)) AND NOT m.banned
-        ORDER BY m.member_id LIMIT 1;
-        IF raw_name IS NULL OR mid IS NULL OR mid = my_member OR mid = ANY (found) THEN
-            RETURN QUERY SELECT 'bad-partner'::text, NULL::bigint[];
+        wanted := trim(coalesce(raw_name, ''));
+        IF lower(wanted) = lower(my_name) THEN
+            RETURN QUERY SELECT 'self-partner'::text, NULL::bigint[];
             RETURN;
         END IF;
-        found := array_append(found, mid);
+        pid := (SELECT p.player_id FROM players p WHERE lower(p.name) = lower(wanted) ORDER BY p.player_id LIMIT 1);
+        IF pid IS NULL THEN
+            pid := (SELECT m.player_id FROM members m WHERE lower(m.tta_name) = lower(wanted) AND NOT m.banned ORDER BY m.member_id LIMIT 1);
+        END IF;
+        IF pid IS NULL OR wanted = '' THEN
+            RETURN QUERY SELECT 'unknown-partner:' || wanted, NULL::bigint[];
+            RETURN;
+        END IF;
+        IF pid = my_player THEN
+            RETURN QUERY SELECT 'self-partner'::text, NULL::bigint[];
+            RETURN;
+        END IF;
+        IF pid = ANY (found) THEN
+            RETURN QUERY SELECT 'twice-partner:' || wanted, NULL::bigint[];
+            RETURN;
+        END IF;
+        found := array_append(found, pid);
     END LOOP;
     RETURN QUERY SELECT NULL::text, found;
 END
@@ -501,8 +530,8 @@ CREATE FUNCTION own_pulse_data(session bytea, at timestamp with time zone)
  SET search_path TO 'public', 'pg_temp'
 AS $function$
     SELECT coalesce(pr.modes, '{}'), coalesce(pr.fallback_modes, '{}'),
-           ARRAY(SELECT p.tta_name FROM unnest(coalesce(pr.partner_member_ids, '{}')) WITH ORDINALITY u(id, n)
-                 JOIN members p ON p.member_id = u.id ORDER BY u.n),
+           ARRAY(SELECT p.name FROM unnest(coalesce(pr.partner_player_ids, '{}')) WITH ORDINALITY u(id, n)
+                 JOIN players p ON p.player_id = u.id ORDER BY u.n),
            coalesce(pr.auto_requeue, false), coalesce(pr.notify_discord, false), coalesce(pr.notify_push, false),
            ARRAY(SELECT d.created_at FROM push_subscriptions d WHERE d.member_id = m.member_id ORDER BY 1),
            ARRAY(SELECT sl.starts_at FROM pulse_queue_entries q JOIN pulse_slots sl USING (slot_id)
@@ -538,7 +567,7 @@ END
 $function$;
 -- +goose StatementEnd
 
--- pulse_forget_member removes what Pulse holds about a member that is personal, and their push devices: preferences, queue entries, their place in others' partner lists, and team-name proposals of their teams; matches, ratings and agreed team names stay.
+-- pulse_forget_member removes what Pulse holds about a member that is personal, and their push devices: preferences, queue entries, their player's place in others' partner lists, and team-name proposals of their teams; matches, ratings and agreed team names stay.
 -- +goose StatementBegin
 CREATE FUNCTION pulse_forget_member(who bigint)
  RETURNS void
@@ -547,25 +576,29 @@ CREATE FUNCTION pulse_forget_member(who bigint)
 AS $function$
 DECLARE
     partners bigint[];
+    gone bigint := pulse_player_of(who);
 BEGIN
     DELETE FROM push_subscriptions WHERE member_id = who;
     DELETE FROM pulse_queue_entries WHERE member_id = who;
     DELETE FROM pulse_preferences WHERE member_id = who;
+    IF gone IS NULL THEN
+        RETURN;
+    END IF;
 
-    partners := ARRAY(SELECT member_id FROM pulse_preferences WHERE who = ANY (partner_member_ids));
+    partners := ARRAY(SELECT member_id FROM pulse_preferences WHERE gone = ANY (partner_player_ids));
     UPDATE pulse_preferences
-    SET partner_member_ids = array_remove(partner_member_ids, who),
-        modes = CASE WHEN cardinality(array_remove(partner_member_ids, who)) = 0 THEN array_remove(modes, '2v2_fixed') ELSE modes END,
-        fallback_modes = CASE WHEN cardinality(array_remove(partner_member_ids, who)) = 0 THEN array_remove(fallback_modes, '2v2_fixed') ELSE fallback_modes END
+    SET partner_player_ids = array_remove(partner_player_ids, gone),
+        modes = CASE WHEN cardinality(array_remove(partner_player_ids, gone)) = 0 THEN array_remove(modes, '2v2_fixed') ELSE modes END,
+        fallback_modes = CASE WHEN cardinality(array_remove(partner_player_ids, gone)) = 0 THEN array_remove(fallback_modes, '2v2_fixed') ELSE fallback_modes END
     WHERE member_id = ANY (partners);
     DELETE FROM pulse_preferences WHERE member_id = ANY (partners) AND cardinality(modes) = 0 AND cardinality(fallback_modes) = 0;
 
     partners := ARRAY(SELECT q.member_id FROM pulse_queue_entries q JOIN pulse_slots s USING (slot_id)
-                      WHERE s.state IN ('open', 'ready_check') AND who = ANY (q.partner_member_ids));
+                      WHERE s.state IN ('open', 'ready_check') AND gone = ANY (q.partner_player_ids));
     UPDATE pulse_queue_entries q
-    SET partner_member_ids = array_remove(q.partner_member_ids, who),
-        modes = CASE WHEN cardinality(array_remove(q.partner_member_ids, who)) = 0 THEN array_remove(q.modes, '2v2_fixed') ELSE q.modes END,
-        fallback_modes = CASE WHEN cardinality(array_remove(q.partner_member_ids, who)) = 0 THEN array_remove(q.fallback_modes, '2v2_fixed') ELSE q.fallback_modes END
+    SET partner_player_ids = array_remove(q.partner_player_ids, gone),
+        modes = CASE WHEN cardinality(array_remove(q.partner_player_ids, gone)) = 0 THEN array_remove(q.modes, '2v2_fixed') ELSE q.modes END,
+        fallback_modes = CASE WHEN cardinality(array_remove(q.partner_player_ids, gone)) = 0 THEN array_remove(q.fallback_modes, '2v2_fixed') ELSE q.fallback_modes END
     FROM pulse_slots s
     WHERE s.slot_id = q.slot_id AND s.state IN ('open', 'ready_check') AND q.member_id = ANY (partners);
     DELETE FROM pulse_queue_entries q USING pulse_slots s
@@ -573,12 +606,12 @@ BEGIN
       AND cardinality(q.modes) = 0 AND cardinality(q.fallback_modes) = 0;
 
     UPDATE pulse_teams SET proposed_name = NULL, proposed_by = NULL, proposed_at = NULL
-    WHERE proposed_name IS NOT NULL AND (SELECT player_id FROM members WHERE member_id = who) IN (player_a_id, player_b_id);
+    WHERE proposed_name IS NOT NULL AND gone IN (player_a_id, player_b_id);
 END
 $function$;
 -- +goose StatementEnd
 
--- pulse_join_queue_tiered queues the session's member for the next slot with their preferred and fallback modes and partners, or says why not.
+-- pulse_join_queue_tiered queues the session's member for the next slot, and refuses one with no player ('no-player').
 -- +goose StatementBegin
 CREATE FUNCTION pulse_join_queue_tiered(session bytea, at timestamp with time zone, req_modes text[], req_fallback text[], req_partners text[], req_auto_requeue boolean DEFAULT false)
  RETURNS text
@@ -604,6 +637,9 @@ BEGIN
     IF mp.refusal IS NOT NULL THEN
         RETURN mp.refusal;
     END IF;
+    IF pulse_player_of(mp.member_id) IS NULL THEN
+        RETURN 'no-player';
+    END IF;
     IF phase = 'launching' THEN
         RETURN 'slot-locked';
     END IF;
@@ -614,17 +650,14 @@ BEGIN
         RETURN 'bad-modes';
     END IF;
 
+    IF '2v2_fixed' = ANY(all_modes) AND coalesce(cardinality(req_partners), 0) = 0 THEN
+        RETURN 'fixed-needs-partner';
+    ELSIF NOT ('2v2_fixed' = ANY(all_modes)) AND coalesce(cardinality(req_partners), 0) > 0 THEN
+        RETURN 'partner-needs-fixed';
+    END IF;
     SELECT * INTO resolved FROM pulse_resolve_partners(mp.member_id, req_partners);
     IF resolved.refusal IS NOT NULL THEN
         RETURN resolved.refusal;
-    END IF;
-
-    IF '2v2_fixed' = ANY(all_modes) THEN
-        IF cardinality(resolved.pids) = 0 THEN
-            RETURN 'bad-partner';
-        END IF;
-    ELSIF cardinality(resolved.pids) > 0 THEN
-        RETURN 'bad-partner';
     END IF;
 
     SELECT ps.season_id, ps.starts_at, ps.ends_at
@@ -660,12 +693,12 @@ BEGIN
         RETURN 'slot-locked';
     END IF;
 
-    INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_member_ids, joined_at, auto_requeue)
+    INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_player_ids, joined_at, auto_requeue)
     VALUES (sid, mp.member_id, pref, fb, resolved.pids, at, coalesce(req_auto_requeue, false))
     ON CONFLICT (slot_id, member_id) DO UPDATE SET
         modes = EXCLUDED.modes,
         fallback_modes = EXCLUDED.fallback_modes,
-        partner_member_ids = EXCLUDED.partner_member_ids,
+        partner_player_ids = EXCLUDED.partner_player_ids,
         auto_requeue = EXCLUDED.auto_requeue;
 
     RETURN 'ok';
@@ -757,10 +790,10 @@ BEGIN
         RETURN;
     END IF;
 
-    IF cardinality(pref.partner_member_ids) > 0 THEN
-        SELECT coalesce(array_agg(p.tta_name ORDER BY u.ord), ARRAY[]::text[]) INTO pnames
-        FROM unnest(pref.partner_member_ids) WITH ORDINALITY AS u(pid, ord)
-        JOIN members p ON p.member_id = u.pid;
+    IF cardinality(pref.partner_player_ids) > 0 THEN
+        SELECT coalesce(array_agg(p.name ORDER BY u.ord), ARRAY[]::text[]) INTO pnames
+        FROM unnest(pref.partner_player_ids) WITH ORDINALITY AS u(pid, ord)
+        JOIN players p ON p.player_id = u.pid;
     END IF;
 
     RETURN QUERY SELECT NULL::text, pref.modes, pref.fallback_modes, pnames[1], pnames, pref.updated_at, pref.auto_requeue, pref.notify_discord, pref.notify_push;
@@ -802,16 +835,16 @@ BEGIN
         RETURN;
     END IF;
 
-    IF cardinality(q.partner_member_ids) > 0 THEN
-        SELECT coalesce(array_agg(p.tta_name ORDER BY u.ord), ARRAY[]::text[]) INTO pnames
-        FROM unnest(q.partner_member_ids) WITH ORDINALITY AS u(pid, ord)
-        JOIN members p ON p.member_id = u.pid;
+    IF cardinality(q.partner_player_ids) > 0 THEN
+        SELECT coalesce(array_agg(p.name ORDER BY u.ord), ARRAY[]::text[]) INTO pnames
+        FROM unnest(q.partner_player_ids) WITH ORDINALITY AS u(pid, ord)
+        JOIN players p ON p.player_id = u.pid;
 
         SELECT EXISTS (
             SELECT 1 FROM pulse_queue_entries q2
             WHERE q2.slot_id = sid
-              AND q2.member_id = ANY(q.partner_member_ids)
-              AND mp.member_id = ANY(q2.partner_member_ids)
+              AND pulse_player_of(q2.member_id) = ANY(q.partner_player_ids)
+              AND pulse_player_of(mp.member_id) = ANY(q2.partner_player_ids)
         ) INTO mutual;
     END IF;
 
@@ -1148,25 +1181,22 @@ BEGIN
         RETURN 'bad-modes';
     END IF;
 
+    IF '2v2_fixed' = ANY(all_modes) AND coalesce(cardinality(req_partners), 0) = 0 THEN
+        RETURN 'fixed-needs-partner';
+    ELSIF NOT ('2v2_fixed' = ANY(all_modes)) AND coalesce(cardinality(req_partners), 0) > 0 THEN
+        RETURN 'partner-needs-fixed';
+    END IF;
     SELECT * INTO resolved FROM pulse_resolve_partners(mp.member_id, req_partners);
     IF resolved.refusal IS NOT NULL THEN
         RETURN resolved.refusal;
     END IF;
 
-    IF '2v2_fixed' = ANY(all_modes) THEN
-        IF cardinality(resolved.pids) = 0 THEN
-            RETURN 'bad-partner';
-        END IF;
-    ELSIF cardinality(resolved.pids) > 0 THEN
-        RETURN 'bad-partner';
-    END IF;
-
-    INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_member_ids, updated_at, auto_requeue, notify_discord, notify_push)
+    INSERT INTO pulse_preferences (member_id, modes, fallback_modes, partner_player_ids, updated_at, auto_requeue, notify_discord, notify_push)
     VALUES (mp.member_id, pref, fb, resolved.pids, at, coalesce(req_auto_requeue, false), coalesce(req_notify_discord, false), coalesce(req_notify_push, false))
     ON CONFLICT (member_id) DO UPDATE SET
         modes = EXCLUDED.modes,
         fallback_modes = EXCLUDED.fallback_modes,
-        partner_member_ids = EXCLUDED.partner_member_ids,
+        partner_player_ids = EXCLUDED.partner_player_ids,
         updated_at = EXCLUDED.updated_at,
         auto_requeue = EXCLUDED.auto_requeue,
         notify_discord = EXCLUDED.notify_discord,
@@ -1240,6 +1270,8 @@ $function$;
 REVOKE ALL ON FUNCTION pulse_member(bytea,timestamp with time zone) FROM PUBLIC;
 REVOKE ALL ON FUNCTION member_player(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION member_player(bigint) TO ratings_admin;
+REVOKE ALL ON FUNCTION pulse_player_of(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pulse_player_of(bigint) TO ratings_admin;
 REVOKE ALL ON FUNCTION pulse_resolve_partners(bigint,text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION delete_push_subscription(bytea,timestamp with time zone,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION delete_push_subscription(bytea,timestamp with time zone,text) TO ratings_player;
@@ -1347,6 +1379,7 @@ DROP FUNCTION pulse_next_slot_start(timestamp with time zone);
 DROP FUNCTION pulse_member(bytea,timestamp with time zone);
 DROP FUNCTION member_player(bigint);
 DROP FUNCTION pulse_resolve_partners(bigint,text[]);
+DROP FUNCTION pulse_player_of(bigint);
 DROP FUNCTION delete_push_subscription(bytea,timestamp with time zone,text);
 DROP FUNCTION own_pulse_data(bytea,timestamp with time zone);
 DROP FUNCTION pulse_clear_preferences(bytea,timestamp with time zone);
