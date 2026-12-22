@@ -20,18 +20,10 @@ type OurGame struct {
 	Seats     []OurSeat
 }
 
-// How well a game of ours fits one of CGE's by its players.
-const (
-	noFit = iota
-	fitsUnplayed
-	fitsPlayed
-)
-
 // MatchGames matches a CGE group's games to ours of that group, each of ours once, and returns our game's id by
-// the index of CGE's: first by CGE's name, then by share code, then by its players (SamePlayers), with their
-// scores for a game we hold as played, before one not played yet. who gives our player for CGE's, 0 when we
-// cannot tell. Games alike in all of that are matched in order.
-func MatchGames(games []Game, ours []OurGame, who func(Player) int64) map[int]int64 {
+// the index of CGE's: by CGE's name, then, for a game of ours that has none of CGE's names, by share code. Players
+// never match a game: one that only its players could tell is left unmatched.
+func MatchGames(games []Game, ours []OurGame) map[int]int64 {
 	matched := map[int]int64{}
 	used := map[int64]bool{}
 	pass := func(fits func(Game, OurGame) bool) {
@@ -49,34 +41,7 @@ func MatchGames(games []Game, ours []OurGame, who func(Player) int64) map[int]in
 	}
 	pass(func(g Game, o OurGame) bool { return o.Name != "" && o.Name == g.Name })
 	pass(func(g Game, o OurGame) bool { return o.Name == "" && o.ShareCode != "" && o.ShareCode == g.ShareCode })
-	pass(func(g Game, o OurGame) bool { return fit(g, o, who) == fitsPlayed })
-	pass(func(g Game, o OurGame) bool { return fit(g, o, who) == fitsUnplayed })
 	return matched
-}
-
-// fit says whether a game of ours with none of CGE's names could be CGE's game g: SamePlayers, no other share
-// code, and for a game of ours that was played, g finished with the same culture in every seat.
-func fit(g Game, o OurGame, who func(Player) int64) int {
-	seats, ok := pairSeats(g, o, who)
-	if !ok || (g.ShareCode != "" && o.ShareCode != "" && g.ShareCode != o.ShareCode) {
-		return noFit
-	}
-	if !o.Played {
-		return fitsUnplayed
-	}
-	if g.State != "finished" {
-		return noFit
-	}
-	for i, s := range g.Players {
-		culture := 0.0
-		if s.Result == "finished" && s.Score != nil {
-			culture = float64(*s.Score)
-		}
-		if s.Player != nil && seats[i].Culture != culture {
-			return noFit
-		}
-	}
-	return fitsPlayed
 }
 
 // SamePlayers reports whether a game of ours with none of CGE's names has the players of CGE's game g: each one

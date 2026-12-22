@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -207,18 +208,31 @@ func (a *App) Stages(ctx context.Context, id int) ([]StageRef, error) {
 	return list.Data, a.get(ctx, fmt.Sprintf("/tournaments/%d/stages", id), &list)
 }
 
-// Stage reads the groups and standings of stage number of the tournament id.
+// Stage reads the groups and standings of stage number of the tournament id. A group's name loses the white space
+// CGE sends around it.
 func (a *App) Stage(ctx context.Context, id, number int) (Stage, error) {
 	var s Stage
-	return s, a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d", id, number), &s)
+	err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d", id, number), &s)
+	for i := range s.Groups {
+		s.Groups[i].Name = strings.TrimSpace(s.Groups[i].Name)
+	}
+	return s, err
 }
 
-// StageGames reads the games of stage number of the tournament id, by group.
+// StageGames reads the games of stage number of the tournament id, by group. The names of a group and of a game
+// lose the white space CGE sends around them (a line break after some).
 func (a *App) StageGames(ctx context.Context, id, number int) ([]GameGroup, error) {
 	var list struct {
 		Groups []GameGroup `json:"groups"`
 	}
-	return list.Groups, a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/games", id, number), &list)
+	err := a.get(ctx, fmt.Sprintf("/tournaments/%d/stages/%d/games", id, number), &list)
+	for i, g := range list.Groups {
+		list.Groups[i].Name = strings.TrimSpace(g.Name)
+		for j := range g.Games {
+			g.Games[j].Name = strings.TrimSpace(g.Games[j].Name)
+		}
+	}
+	return list.Groups, err
 }
 
 // Deleted is a player who approved the application and has deleted their CGE account, with when.

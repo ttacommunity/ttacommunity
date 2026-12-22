@@ -232,7 +232,7 @@ func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tourna
 		unlinked, at = append(unlinked, g), append(at, i)
 	}
 	ours = slices.DeleteFunc(ours, func(o cge.OurGame) bool { return used[o.ID] })
-	for i, id := range cge.MatchGames(unlinked, ours, who) {
+	for i, id := range cge.MatchGames(unlinked, ours) {
 		matched[at[i]], used[id] = id, true
 	}
 	for i, g := range gr.Games {

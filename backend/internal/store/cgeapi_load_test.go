@@ -86,16 +86,17 @@ func TestApplyCGEAPILearnsCGEsIDFromTheSeatOfAMatchedGame(t *testing.T) {
 	pool, b := catalogue(t)
 	cgeT, name := b.num(19), b.n("Intermezzo S24 - Bronze 1")+" game 1"
 	heldGame(t, pool, b, cgeT, name, "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	exec(t, pool, "giving our game its share code", "UPDATE games SET share_code = $2 WHERE name = $1", name, b.code("KALOBE"))
 	gone := &cge.Player{ID: apiPlayer(b.n("bob")).ID}
 
-	_, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, gone, 2, 150))))
+	_, got := loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1", apiGame("Bronze 1 - Game 1", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, gone, 2, 150))))
 
 	ids := rowsOf(t, pool, fmt.Sprintf(`SELECT p.name FROM cge_ids c JOIN players p USING (player_id) WHERE c.cge_id IN ('%s', '%s') ORDER BY 1`,
 		apiPlayer(b.n("ann")).ID, gone.ID))
 	if want := []string{b.n("ann"), b.n("bob")}; !slices.Equal(ids, want) || got.IDsLearned != 2 {
 		t.Errorf("players CGE's ids are held for = %v (%d learned), want %v: one by its login, the deleted account by its seat", ids, got.IDsLearned, want)
 	}
-	want := "Intermezzo S24 - Bronze 1 game 1 | played | Bronze 1 - Game 1 | - | 2031-03-01 | ann place 1 culture 200 starts 0, bob place 2 culture 150 starts 1"
+	want := "Intermezzo S24 - Bronze 1 game 1 | played | Bronze 1 - Game 1 | KALOBE | 2031-03-01 | ann place 1 culture 200 starts 0, bob place 2 culture 150 starts 1"
 	if games := apiGames(t, pool, b, cgeT); len(games) != 1 || games[0] != want || got.Matched != 1 || got.Added != 0 {
 		t.Errorf("our game after the load = %q (%d matched, %d added), want only %q: a played game keeps all but CGE's name", games, got.Matched, got.Added, want)
 	}
@@ -127,6 +128,7 @@ func TestApplyCGEAPIGivesAGameNotYetPlayedCGEsResult(t *testing.T) {
 			pool, b := catalogue(t)
 			cgeT, name := b.num(19), b.n("Intermezzo S24 - Bronze 1")+" game 1"
 			heldGame(t, pool, b, cgeT, name, "running", Seat{b.n("ann"), 0}, Seat{b.n("bob"), 0})
+			exec(t, pool, "giving our game CGE's name, as the sync that added it did", "UPDATE games SET cge_name = 'Bronze 1 - Game 1' WHERE name = $1", name)
 			if tt.admin {
 				exec(t, pool, "recording a change in admin", `INSERT INTO game_changes (action, added_game_id, reason)
 					SELECT 'add', game_id, 'added by hand' FROM games WHERE name = $1`, name)
@@ -396,8 +398,9 @@ func TestApplyCGEAPIASecondTimeWritesNothingNew(t *testing.T) {
 	pool, b := catalogue(t)
 	cgeT := b.num(19)
 	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	exec(t, pool, "giving our game its share code", "UPDATE games SET share_code = $2 WHERE name = $1", b.n("Intermezzo S24 - Bronze 1")+" game 1", b.code("KALOBE"))
 	answer := apiAnswer(cgeT, 19, "Bronze 1",
-		apiGame("Bronze 1 - Game 1", "", apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150)),
+		apiGame("Bronze 1 - Game 1", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150)),
 		apiGame("Bronze 1 - Game 2", "", apiDone(1, apiPlayer(b.n("bob")), 1, 180), apiDone(2, apiPlayer(b.n("ann")), 2, 120)))
 	loadAPI(t, pool, answer)
 	before := apiGames(t, pool, b, cgeT)

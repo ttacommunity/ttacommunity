@@ -557,8 +557,8 @@ Fetching:
 It leaves out the seasons run on this site. A game of CGE's with a share
 code is our game of that code, wherever ours sits: the code is the game's
 id. One without a code yet is ours by CGE's name for it in its group
-(CGE's API gives a group a name and no id), else by its
-players in their seats and their scores; a game we lack is added, in its
+(CGE's API gives a group a name and no id); players never link a game.
+Names lose the white space CGE sends around them. A game we lack is added, in its
 group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
 played game keeps its result, and each stage takes CGE's settings and
