@@ -12,6 +12,7 @@ from builders import (
 from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.badges import derive_tournament_badges
 from tta_ratings_engine.data.catalogue import derive_catalogue
+from tta_ratings_engine.data.champions import derive_season_champions
 from tta_ratings_engine.data.community import derive_community
 from tta_ratings_engine.data.db import RunNotRunning
 from tta_ratings_engine.data.pairwise import expand_pairwise
@@ -63,6 +64,7 @@ STEPS = {
     "community": (on_run(derive_community), ["community_event_points", "community_edition_points", "community_rankings"]),
     "catalogue": (on_run(derive_catalogue), ["catalogue_spans", "catalogue_players"]),
     "year records": (on_run(derive_year_records), ["player_year_records"]),
+    "season champions": (on_run(derive_season_champions), ["tournament_season_champions"]),
     "titles": (on_run(derive_tournament_badges), ["player_titles", "player_peak_titles", "player_yearly_titles"]),
     "analysis counts": (on_run(derive_analysis_counts), ["seat_tier_stats", "run_format_counts"]),
     "win chance seats": (on_run(derive_winchance_seats), ["winchance_seats"]),

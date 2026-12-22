@@ -96,5 +96,10 @@
     "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
     "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
     "note": "a run keeps its list board and the lists 1, 2, 3, 11 and 12 months before it, in place of the boards 30, 90 and 365 days back; no rating moved"
+  },
+  "1.29.0": {
+    "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
+    "derived": "7c8e5c9110cef1eace466886f96e34fee33046458336bf4b9f5a5d59395215ac",
+    "note": "a run names each season's champions from its top group (CGE's lowest group) in the series that keep them; the golden season gains a ladder round; no rating moved"
   }
 }

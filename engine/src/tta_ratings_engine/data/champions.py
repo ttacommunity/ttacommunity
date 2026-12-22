@@ -1,0 +1,102 @@
+"""Each season's champion in the series that name one from their top group (series.season_champions): the
+lowest CGE group of each stage, once every game in it is played."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import date
+from itertools import combinations
+from typing import NamedTuple
+
+from tta_ratings_engine.data.db import DictConnection, require_running
+from tta_ratings_engine.data.players import Player
+from tta_ratings_engine.data.seats import SEAT_COLUMNS, Seat, seats_of
+
+
+class Champion(NamedTuple):
+    """A season's champion: their match points and game points in the top group, and whether they share it."""
+
+    player: Player
+    match_points: float
+    points: float
+    shared: bool
+
+
+def top_group_champions(games: Sequence[list[Seat]]) -> list[Champion]:
+    """Returns the champions of a top group from its games' seats, in name order: the players with most match
+    points. A match is every game two players played against each other there: the one placed above the other
+    more often wins it, a point; level, they take half each. Players level on match points share the title.
+    A game's places already hold its points and CGE's tiebreaks, so a shared place is a draw. No games, none."""
+    above: defaultdict[tuple[Player, Player], int] = defaultdict(int)
+    met: set[tuple[Player, Player]] = set()
+    points: defaultdict[Player, float] = defaultdict(float)
+    for seats in games:
+        for s in seats:
+            points[s.player] += s.culture
+        for a, b in combinations(seats, 2):
+            met.add((min(a.player, b.player), max(a.player, b.player)))
+            if a.place < b.place:
+                above[(a.player, b.player)] += 1
+            elif b.place < a.place:
+                above[(b.player, a.player)] += 1
+    match_points = dict.fromkeys(points, 0.0)
+    for x, y in met:
+        if above[(x, y)] > above[(y, x)]:
+            match_points[x] += 1
+        elif above[(y, x)] > above[(x, y)]:
+            match_points[y] += 1
+        else:
+            match_points[x] += 0.5
+            match_points[y] += 0.5
+    if not match_points:
+        return []
+    best = max(match_points.values())
+    top = sorted(p for p, m in match_points.items() if m == best)
+    return [Champion(p, best, points[p], len(top) > 1) for p in top]
+
+
+def derive_season_champions(*, conn: DictConnection, run_id: int) -> None:
+    """Replaces the run's season champions, one row a champion of each finished top group. Raises
+    RunNotRunning."""
+    require_running(conn, run_id)
+    rows = conn.execute(
+        "WITH top AS (SELECT DISTINCT ON (gr.stage_id) gr.stage_id, gr.group_id, s.slug FROM groups gr "
+        "JOIN stages st USING (stage_id) JOIN tournaments t USING (tournament_id) JOIN series s USING (series_id) "
+        "WHERE s.season_champions AND gr.cge_group IS NOT NULL ORDER BY gr.stage_id, gr.cge_group) "
+        f"SELECT top.stage_id, top.slug AS series, m.state, m.date, {SEAT_COLUMNS} "
+        "FROM top JOIN game_lines m USING (group_id) WHERE m.state IN ('played', 'prepared', 'running')"
+    ).fetchall()
+    stages: dict[int, tuple[str, list[list[Seat]], list[date]]] = {}
+    unfinished = set()
+    for r in rows:
+        if r["state"] != "played":
+            unfinished.add(r["stage_id"])
+            continue
+        _, games, days = stages.setdefault(r["stage_id"], (r["series"], [], []))
+        games.append(seats_of(r))
+        days.append(r["date"])
+    out = [
+        (
+            run_id,
+            stage,
+            c.player.id,
+            series,
+            c.shared,
+            c.match_points,
+            c.points,
+            max(days),
+        )
+        for stage, (series, games, days) in stages.items()
+        if stage not in unfinished
+        for c in top_group_champions(games)
+    ]
+    with conn.transaction():
+        conn.execute(
+            "DELETE FROM tournament_season_champions WHERE run_id = %s", (run_id,)
+        )
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO tournament_season_champions (run_id, stage_id, player_id, series, shared, "
+                "match_points, points, decided) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                out,
+            )
+        conn.execute("ANALYZE tournament_season_champions")

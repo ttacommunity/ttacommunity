@@ -216,8 +216,8 @@ def golden_facts(conn, add_match):
     """What a run reads besides its rated games, for the golden season's players and the result series: a World
     Championship CGE finished, its podium recorded and its final played by four; an Intermezzo season the
     organisers placed, won by the World Championship's bronze in its year; an International season with its number corrected, its divisions and finish date
-    recorded, in the community leaderboard by CGE's standings; a career honour; and a rated game that is not
-    eligible for ratings."""
+    recorded, in the community leaderboard by CGE's standings; a career honour; a rated game that is not
+    eligible for ratings; and a ladder round whose top group (CGE's lowest group) Cat won."""
     add_match(("Dan", 111), ("Ann", 100), day=date(2022, 2, 22), tournament="Cup", eligible=False)  # fmt: skip
     _placed(conn, "worlds", 2021, "Final", ("Cat", None), ("Ann", None), ("Bob", None))
     conn.execute(
@@ -275,4 +275,22 @@ def golden_facts(conn, add_match):
             "banned, games, points, source) VALUES (9120, 20, 'Grandmaster', %s, %s, %s, false, 6, 10, 'CGE')",
             (place, place, 100 + place),
         )
+
+    for cge_group, players in (
+        (9_000_002, (("Ann", 120), ("Bob", 110))),
+        (9_000_001, (("Cat", 150), ("Dan", 140))),
+    ):
+        add_match(
+            *players,
+            day=date(2022, 4, 2),
+            tournament="Ladder R1",
+            placed="ladder",
+            group=f"Rung {cge_group}",
+        )
+        conn.execute(
+            "UPDATE groups SET cge_group = %s WHERE group_id = (SELECT group_id FROM games WHERE game_id = "
+            "(SELECT max(game_id) FROM games))",
+            (cge_group,),
+        )
+    conn.execute("UPDATE series SET season_champions = true WHERE slug = 'ladder'")
     conn.commit()
