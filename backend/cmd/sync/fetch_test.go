@@ -81,7 +81,7 @@ func TestFetchCGEReadsTheStagesThatCouldHaveChanged(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			src := &fakeCGE{list: []cge.TournamentRef{{ID: 42}}, stages: map[int][]cge.StageRef{42: stages}}
-			got, err := fetchTournaments(context.Background(), src, tt.since, tt.played, nil)
+			got, err := fetchTournaments(context.Background(), src, tt.since, tt.played, nil, nil)
 			if err != nil {
 				t.Fatalf("fetchTournaments: %v", err)
 			}
@@ -99,12 +99,53 @@ func TestFetchCGEReadsTheStagesThatCouldHaveChanged(t *testing.T) {
 	}
 }
 
+func TestFetchCGEReadsEachTournamentFromWhenItWasLastLoaded(t *testing.T) {
+	stages := []cge.StageRef{
+		{Number: 1, State: "finished", FinishedAt: at(1)},
+		{Number: 2, State: "finished", FinishedAt: at(10)},
+		{Number: 3, State: "running"},
+	}
+	const loadedBefore, neverLoaded = 42, 7
+	tests := []struct {
+		name   string
+		asked  time.Time
+		loaded map[int]time.Time
+		want   map[int][]int
+	}{
+		{"one loaded on day 5, one never: the first without its earlier stage, the second whole",
+			time.Time{}, map[int]time.Time{loadedBefore: *at(5)}, map[int][]int{loadedBefore: {2, 3}, neverLoaded: {1, 2, 3}}},
+		{"a time asked for stands in for both",
+			*at(11), map[int]time.Time{loadedBefore: *at(5)}, map[int][]int{loadedBefore: {3}, neverLoaded: {3}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := &fakeCGE{
+				list:   []cge.TournamentRef{{ID: loadedBefore}, {ID: neverLoaded}},
+				stages: map[int][]cge.StageRef{loadedBefore: stages, neverLoaded: stages},
+			}
+			got, err := fetchTournaments(context.Background(), src, time.Time{}, tt.asked, tt.loaded, nil)
+			if err != nil {
+				t.Fatalf("fetchTournaments: %v", err)
+			}
+			for _, tournament := range got.Tournaments {
+				var read []int
+				for _, s := range tournament.Stages {
+					read = append(read, s.Number)
+				}
+				if !slices.Equal(read, tt.want[tournament.ID]) {
+					t.Errorf("tournament %d: stages read = %v, want %v", tournament.ID, read, tt.want[tournament.ID])
+				}
+			}
+		})
+	}
+}
+
 func TestFetchCGEAsksOnceForEachPart(t *testing.T) {
 	src := &fakeCGE{
 		list:   []cge.TournamentRef{{ID: 42}, {ID: 7}},
 		stages: map[int][]cge.StageRef{42: {{Number: 1, State: "running"}}, 7: {{Number: 1, State: "running"}, {Number: 2, State: "planned"}}},
 	}
-	got, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil)
+	got, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil, nil)
 	if err != nil {
 		t.Fatalf("fetchTournaments: %v", err)
 	}
@@ -118,7 +159,7 @@ func TestFetchCGEStopsAtTheFirstFailure(t *testing.T) {
 	for _, part := range []string{"list", "detail", "stages", "stage", "games"} {
 		t.Run(part, func(t *testing.T) {
 			src := &fakeCGE{list: []cge.TournamentRef{{ID: 42}}, stages: map[int][]cge.StageRef{42: {{Number: 1}}}, fail: part}
-			if _, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil); err == nil {
+			if _, err := fetchTournaments(context.Background(), src, time.Time{}, time.Time{}, nil, nil); err == nil {
 				t.Errorf("fetchTournaments with CGE failing on the %s = no error", part)
 			}
 			if last := src.asked[len(src.asked)-1]; last != part {
@@ -257,7 +298,7 @@ func TestFetchCGESaysHowManyStagesItHasReadOfThoseItWill(t *testing.T) {
 	}
 	var seen [][2]int
 
-	if _, err := fetchTournaments(context.Background(), src, time.Time{}, *at(5), func(done, total int) { seen = append(seen, [2]int{done, total}) }); err != nil {
+	if _, err := fetchTournaments(context.Background(), src, time.Time{}, *at(5), nil, func(done, total int) { seen = append(seen, [2]int{done, total}) }); err != nil {
 		t.Fatalf("fetchTournaments: %v", err)
 	}
 	if want := [][2]int{{1, 3}, {2, 3}, {3, 3}}; !slices.Equal(seen, want) {

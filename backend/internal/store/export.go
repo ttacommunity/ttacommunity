@@ -69,7 +69,7 @@ var exportColumns = map[string][]string{
 // Discord, which reference the members, the news admins post, players' accounts and the news each dismissed, sign-ins, sessions, requests to be linked, sign-ups waiting for a link and emailed links, and admin's notification
 // endpoints with the blitz reminders queued for them, feeds, the posts, streams and items seen and the notifications waiting to be sent, Movies and its live streams, and the Discord bot and its
 // commands. A backup restores them in this order, after ExportTables.
-var NotExported = []string{"refused_rows", "cge_syncs", "rating_lists", "admins", "admin_audit", "blitz_editions", "blitz_entries", "blitz_organisers", "blitz_thread_texts", "blitz_rounds", "blitz_matches", "blitz_match_games", "blitz_discord_threads", "blitz_skips",
+var NotExported = []string{"refused_rows", "cge_syncs", "cge_tournament_syncs", "rating_lists", "admins", "admin_audit", "blitz_editions", "blitz_entries", "blitz_organisers", "blitz_thread_texts", "blitz_rounds", "blitz_matches", "blitz_match_games", "blitz_discord_threads", "blitz_skips",
 	"blitz_round_posts", "news", "accounts", "news_dismissals", "logins", "link_requests", "tournament_sign_ups", "player_sessions", "email_links", "notification_endpoints", "blitz_reminders", "feeds", "notification_feed_subscriptions", "twitch_subscriptions", "twitch_streams", "twitch_posts", "twitch_messages", "rss_items", "notification_outbox", "video_channels", "videos", "video_tagging", "video_tags", "youtube_streams", "youtube_posts", "discord_bot", "discord_commands"}
 
 // SchemaTables are the tables a migration fills, the same in every database at one schema version, so neither an

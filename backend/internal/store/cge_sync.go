@@ -58,6 +58,34 @@ func LastCGESync(ctx context.Context, pool *pgxpool.Pool) (time.Time, bool, erro
 	return last.UTC(), owed, nil
 }
 
+// CGETournamentSyncs returns when each of CGE's tournaments was last loaded by a sync: when that sync began reading.
+func CGETournamentSyncs(ctx context.Context, pool *pgxpool.Pool) (map[int]time.Time, error) {
+	rows, err := pool.Query(ctx, "SELECT cge_tournament, synced_at FROM cge_tournament_syncs")
+	if err != nil {
+		return nil, fmt.Errorf("reading when CGE's tournaments were last loaded: %w", err)
+	}
+	loaded := map[int]time.Time{}
+	var id int
+	var at time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&id, &at}, func() error {
+		loaded[id] = at.UTC()
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading when CGE's tournaments were last loaded: %w", err)
+	}
+	return loaded, nil
+}
+
+// NoteCGETournamentSyncs records that a sync which began reading at a time loaded CGE's tournaments ids.
+func NoteCGETournamentSyncs(ctx context.Context, pool *pgxpool.Pool, ids []int, at time.Time) error {
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO cge_tournament_syncs (cge_tournament, synced_at) SELECT unnest($1::int[]), $2
+		ON CONFLICT (cge_tournament) DO UPDATE SET synced_at = excluded.synced_at`, ids, at); err != nil {
+		return fmt.Errorf("recording when CGE's tournaments were loaded: %w", err)
+	}
+	return nil
+}
+
 // StartCGESync records a sync starting at now and returns its id. Only the newest sync keeps a log, so the
 // earlier ones' are cleared.
 func StartCGESync(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {

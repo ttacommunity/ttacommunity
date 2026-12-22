@@ -138,9 +138,9 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 	if err != nil {
 		return err
 	}
-	since, played := sinces(last, o.since, o.all)
+	since, asked := sinces(last, o.since, o.all)
 	if !o.apply {
-		return steps(ctx, &progress{out: w}, src, eng, pool, since, played, owed, o, now)
+		return steps(ctx, &progress{out: w}, src, eng, pool, since, asked, owed, o, now)
 	}
 	release, err := store.LockCGESync(ctx, pool)
 	if err != nil {
@@ -152,7 +152,7 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 		return err
 	}
 	p := &progress{out: w, pool: pool, id: id}
-	err = steps(ctx, p, src, eng, pool, since, played, owed, o, now)
+	err = steps(ctx, p, src, eng, pool, since, asked, owed, o, now)
 	if err != nil {
 		// The error itself may name hosts or logins, so it stays in the job's own output.
 		fmt.Fprintln(p, "the sync failed at this step: the job's log has the error")
@@ -166,8 +166,8 @@ func syncCGE(ctx context.Context, w io.Writer, src cgeAPI, eng engine, pool *pgx
 // steps runs a sync's steps in order, stopping at the first that fails, writing its summary to w and recording
 // each step there as it starts. owed means the last sync did not complete, so what it loaded is rated now
 // whatever this one loads.
-func steps(ctx context.Context, w *progress, src cgeAPI, eng engine, pool *pgxpool.Pool, since, played time.Time, owed bool, o options, now func() time.Time) error {
-	loaded, gone, err := loadTournaments(ctx, w, src, pool, since, played, o.names, o.apply, now)
+func steps(ctx context.Context, w *progress, src cgeAPI, eng engine, pool *pgxpool.Pool, since, asked time.Time, owed bool, o options, now func() time.Time) error {
+	loaded, gone, err := loadTournaments(ctx, w, src, pool, since, asked, o.names, o.apply, now)
 	if err != nil {
 		return fmt.Errorf("fetching tournaments: %w", err)
 	}
@@ -194,14 +194,14 @@ func steps(ctx context.Context, w *progress, src cgeAPI, eng engine, pool *pgxpo
 }
 
 // sinces returns the two times a sync asks CGE from: the tournaments changed since the first (every one for the
-// zero time), and of each the stages not finished before the second. Both are when the last sync started, or
-// the time asked for; all lists every tournament.
-func sinces(last, asked time.Time, all bool) (since, played time.Time) {
+// zero time): when the last sync started, or the time asked for; all lists every tournament. The second is the
+// time asked for, which stands in for when each tournament was last loaded; the zero time when none was.
+func sinces(last, asked time.Time, all bool) (since, from time.Time) {
 	if !asked.IsZero() {
 		last = asked
 	}
 	if all {
-		return time.Time{}, last
+		return time.Time{}, asked
 	}
-	return last, last
+	return last, asked
 }
