@@ -1,0 +1,39 @@
+// What a click on a push notification opens, checked on the worker file the site serves.
+import { describe, expect, it } from 'vitest';
+import source from '../../public/sw.js?raw';
+
+/** clicked runs the worker, clicks a notification carrying url with windows open at each of open, and says what happened. */
+async function clicked(url: unknown, open: string[]): Promise<{ opened: string[]; focused: string[] }> {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const opened: string[] = [];
+  const focused: string[] = [];
+  const self = {
+    location: { origin: 'https://site.example' },
+    addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+    clients: {
+      matchAll: async () => open.map((at) => ({ url: at, focus: async () => focused.push(at) })),
+      openWindow: async (at: string) => opened.push(at),
+    },
+  };
+  new Function('self', source)(self);
+  let done: Promise<unknown> = Promise.resolve();
+  handlers.notificationclick?.({
+    notification: { close: () => undefined, data: url === undefined ? undefined : { url } },
+    waitUntil: (work: Promise<unknown>) => (done = work),
+  });
+  await done;
+  return { opened, focused };
+}
+
+describe('a click on a notification', () => {
+  it.each([
+    { name: 'opens the page the notification is about', url: '/pulse/', open: [], opened: ['https://site.example/pulse/'], focused: [] },
+    { name: 'opens another section when that is what it is about', url: '/news/', open: ['https://site.example/pulse/'], opened: ['https://site.example/news/'], focused: [] },
+    { name: 'goes to a window already on that page', url: '/pulse/', open: ['https://site.example/', 'https://site.example/pulse/'], opened: [], focused: ['https://site.example/pulse/'] },
+    { name: 'opens the front page when it carries no address', url: undefined, open: [], opened: ['https://site.example/'], focused: [] },
+    { name: 'never opens another site', url: 'https://elsewhere.example/pulse/', open: [], opened: ['https://site.example/'], focused: [] },
+    { name: 'never opens a script address', url: 'javascript:alert(1)', open: [], opened: ['https://site.example/'], focused: [] },
+  ])('$name', async ({ url, open, opened, focused }) => {
+    expect(await clicked(url, open)).toEqual({ opened, focused });
+  });
+});

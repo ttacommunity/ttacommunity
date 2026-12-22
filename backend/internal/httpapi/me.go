@@ -61,6 +61,10 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 		d.Member = &MyDataMember{Name: m.Name, CgeUser: m.CGEUser, Player: m.Player, DiscordName: m.DiscordName, Email: m.Email,
 			Country: nullableText(m.Country), Zone: m.Zone, Banned: m.Banned, BanReason: m.BanReason, BannedAt: m.BannedAt, CreatedAt: m.CreatedAt}
 	}
+	if p := k.Pulse; p != nil {
+		d.Pulse = &MyDataPulse{Modes: orNone(p.Modes), FallbackModes: orNone(p.FallbackModes), Partners: orNone(p.Partners), StayQueued: p.StayQueued,
+			DiscordAlerts: p.DiscordAlerts, PushDevices: orNone(p.PushDevices), QueuedFor: orNone(p.QueuedFor), Teams: orNone(p.Teams)}
+	}
 	for i, r := range k.Requests {
 		d.Requests[i] = MyDataRequest{Name: r.Name, Status: RequestStatus(r.Status), Reason: r.Reason, RequestedAt: r.RequestedAt, DecidedAt: r.DecidedAt}
 	}
@@ -136,4 +140,12 @@ func (s *server) PatchMyDetails(ctx context.Context, req PatchMyDetailsRequestOb
 
 func (s *server) GetCountries(context.Context, GetCountriesRequestObject) (GetCountriesResponseObject, error) {
 	return GetCountries200JSONResponse{Body: store.CountryCodes(), Headers: GetCountries200ResponseHeaders{CacheControl: cacheDay}}, nil
+}
+
+// orNone is list, or an empty one for nil, so JSON holds [] and never null.
+func orNone[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
 }

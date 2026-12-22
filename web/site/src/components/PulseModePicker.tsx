@@ -1,6 +1,9 @@
 /** Reusable tiered TTA Pulse mode selector (Off / Preferred / Fallback) with hover tooltips and fixed 2v2 partner search. */
+import { ColumnNote } from '@ttac/shared/Tip';
 import { useId, useState } from 'react';
 import Inset from '@ttac/shared/Inset';
+import MoveButtons from '@ttac/shared/MoveButtons';
+import PlayerLink from './PlayerLink';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
   MAX_PREFERRED_PARTNERS,
@@ -93,8 +96,11 @@ export default function PulseModePicker({
           return (
             <Inset key={m.id}>
               <div className="pulse-mode-row">
-                <div className="pulse-mode-text" data-tooltip={m.tooltip}>
-                  <strong>{m.label}</strong>
+                <div className="pulse-mode-text">
+                  <strong>
+                    {m.label}
+                    <ColumnNote note={m.tooltip} label={`About ${m.label}`} />
+                  </strong>
                   <span className="pulse-mode-detail">{m.detail}</span>
                 </div>
                 <Segmented
@@ -115,47 +121,28 @@ export default function PulseModePicker({
 
       {hasFixed && (
         <div className="pulse-partner-field">
-          <label
-            htmlFor={`${baseId}-partner`}
-            data-tooltip="Add up to 6 preferred 2v2 friends in priority order. Strictly mutual: you can only pair with someone who also lists you (never pulled from random 2v2). Highest mutual rank matches first."
-          >
+          <label htmlFor={`${baseId}-partner`}>
             Preferred 2v2 partners (up to {MAX_PREFERRED_PARTNERS}, in priority order — must be mutual)
           </label>
           {partners.length > 0 && (
             <ol className="pulse-partner-list">
               {partners.map((p, idx) => (
-                <li key={p} className="pulse-partner-item">
-                  <span className="pulse-partner-rank">#{idx + 1}</span>
-                  <span className="pulse-partner-name">{p}</span>
-                  <div className="pulse-partner-actions">
+                <li key={p}>
+                  <Inset form="row">
+                    <span>
+                      <span className="pulse-partner-rank">#{idx + 1}</span> <PlayerLink name={p} />
+                    </span>
+                    {!disabled && <MoveButtons index={idx} count={partners.length} what={p} onMove={(step) => movePartner(idx, step)} />}
                     <button
                       type="button"
-                      className="btn-quiet btn-compact"
-                      disabled={disabled || idx === 0}
-                      aria-label={`Move ${p} up`}
-                      onClick={() => movePartner(idx, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-quiet btn-compact"
-                      disabled={disabled || idx === partners.length - 1}
-                      aria-label={`Move ${p} down`}
-                      onClick={() => movePartner(idx, 1)}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-quiet btn-compact"
+                      className="btn-icon btn-compact"
                       disabled={disabled}
                       aria-label={`Remove ${p}`}
                       onClick={() => removePartner(idx)}
                     >
                       ×
                     </button>
-                  </div>
+                  </Inset>
                 </li>
               ))}
             </ol>

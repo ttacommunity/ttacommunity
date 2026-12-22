@@ -8,6 +8,7 @@ describe('statusClass', () => {
     { name: 'good adds its tone', tone: 'good' as const, want: 'status status-good' },
     { name: 'warn adds its tone', tone: 'warn' as const, want: 'status status-warn' },
     { name: 'bad adds its tone', tone: 'bad' as const, want: 'status status-bad' },
+    { name: 'calibration adds its tone', tone: 'calibration' as const, want: 'status status-calibration' },
   ])('$name', ({ tone, want }) => {
     expect(statusClass(tone)).toBe(want);
   });

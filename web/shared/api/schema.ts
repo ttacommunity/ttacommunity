@@ -1926,28 +1926,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/me/pulse/matches/{match_id}/result": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Report the final scores and game code for a manual-mode Pulse match
-         * @description The Origin must be the site. For a signed-in participant of an open
-         *     manual-mode Pulse match: submits each seat's outcome and culture score
-         *     (plus optional TTA game/replay code), marking the match finished.
-         */
-        post: operations["postMyPulseMatchResult"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/me/pulse/matches/{match_id}/pact-report": {
         parameters: {
             query?: never;
@@ -2104,7 +2082,7 @@ export interface paths {
         /** Register a Web Push subscription for TTA Pulse ready-check alerts */
         put: operations["putMyPulsePush"];
         post?: never;
-        /** Remove a Web Push subscription (or all subscriptions when endpoint is omitted) */
+        /** Remove the Web Push subscription at an endpoint */
         delete: operations["deleteMyPulsePush"];
         options?: never;
         head?: never;
@@ -8902,9 +8880,29 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        /** @description What TTA Pulse holds of the player; null on MyData until the account's member has a player */
+        MyDataPulse: {
+            /** @description The modes saved as preferred */
+            modes: string[];
+            /** @description The modes saved as fallback */
+            fallback_modes: string[];
+            /** @description The 2v2 partners saved, by name, in order */
+            partners: string[];
+            /** @description Whether an unmatched entry carries over to the next slot */
+            stay_queued: boolean;
+            /** @description Whether the ready check is also sent as a Discord message */
+            discord_alerts: boolean;
+            /** @description When each device was registered for push alerts, oldest first */
+            push_devices: string[];
+            /** @description The start of each slot not yet launched that the player queues for */
+            queued_for: string[];
+            /** @description The names of the player's 2v2 teams */
+            teams: string[];
+        };
         /** @description Everything we keep about the signed-in player */
         MyData: {
             account: components["schemas"]["MyDataAccount"];
+            pulse: components["schemas"]["MyDataPulse"] | null;
             /** @description Every way into the account, by provider */
             logins: components["schemas"]["MyDataLogin"][];
             member: components["schemas"]["MyDataMember"] | null;
@@ -9675,6 +9673,15 @@ export interface components {
             /** Format: date-time */
             ready_at?: string | null;
             auto_requeue?: boolean;
+            /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
+            latest_match?: components["schemas"]["PulseMatch"];
+            /** @description The member's seats in their hundred newest matches, newest first. */
+            my_seats?: components["schemas"]["PulseSeat"][];
+        };
+        PulseSeat: {
+            /** Format: int64 */
+            match_id: number;
+            seat: number;
         };
         PulseQueueRequest: {
             modes: components["schemas"]["PulsePreferenceMode"][];
@@ -9745,7 +9752,6 @@ export interface components {
         PulseMatchPlayer: {
             seat: number;
             player: string;
-            cge_login: string;
             team?: number | null;
             is_fixed_pair: boolean;
             result?: string | null;
@@ -9763,6 +9769,11 @@ export interface components {
             game_name: string;
             /** @enum {string} */
             state: "prepared" | "running" | "finished" | "cancelled" | "failed";
+            /**
+             * @description The Age CGE last reported the game in; empty before its first report.
+             * @enum {string|null}
+             */
+            age?: "A" | "I" | "II" | "III" | "IV" | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -9778,20 +9789,7 @@ export interface components {
             ruling_note: string;
             /** Format: date-time */
             ruled_at?: string | null;
-            manual: boolean;
-            creator?: string | null;
-            reported_by?: string | null;
             players: components["schemas"]["PulseMatchPlayer"][];
-        };
-        PulseManualSeatResult: {
-            seat: number;
-            /** @enum {string} */
-            result: "finished" | "resigned" | "timed_out";
-            score?: number | null;
-        };
-        PulseManualResultRequest: {
-            game_code?: string | null;
-            results: components["schemas"]["PulseManualSeatResult"][];
         };
         PulseMatchList: {
             matches: components["schemas"]["PulseMatch"][];
@@ -12410,35 +12408,6 @@ export interface operations {
             };
         };
     };
-    postMyPulseMatchResult: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                match_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PulseManualResultRequest"];
-            };
-        };
-        responses: {
-            /** @description Result recorded */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotLinked"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
     postMyPulsePactReport: {
         parameters: {
             query?: never;
@@ -12708,8 +12677,8 @@ export interface operations {
     };
     deleteMyPulsePush: {
         parameters: {
-            query?: {
-                endpoint?: string;
+            query: {
+                endpoint: string;
             };
             header?: never;
             path?: never;
@@ -12724,6 +12693,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotLinked"];
         };
@@ -12962,6 +12932,7 @@ export interface operations {
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotLinked"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
         };
     };
     deleteMyPulseQueue: {
@@ -17593,8 +17564,8 @@ export const pulseSeasonSummarySeating_2v2Values: ReadonlyArray<FlattenedDeepReq
 export const pulseMatchModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatchMode"]> = ["1v1", "3p", "4p", "2v2"];
 export const pulseLeaderboardModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseLeaderboardMode"]> = ["overall", "1v1", "3p", "4p", "2v2"];
 export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["state"]> = ["prepared", "running", "finished", "cancelled", "failed"];
+export const pulseMatchAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["age"]> = ["A", "I", "II", "III", "IV"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
-export const pulseManualSeatResultResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseManualSeatResult"]["result"]> = ["finished", "resigned", "timed_out"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
 export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed", "asyncFaster", "asyncMedium", "asyncStandard", "asyncLong", "unlimited"];

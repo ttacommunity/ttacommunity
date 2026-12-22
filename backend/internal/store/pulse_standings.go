@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,8 +79,51 @@ func (r *RatingsReader) PulseSeasons(ctx context.Context) ([]PulseSeasonRow, err
 	return out, rows.Err()
 }
 
-// PulseLeaderboard computes seasonal standings for seasonSlug (or latest season if empty) and mode as of asOf.
+// pulseBoard is a season's board for one mode as it was rated, with what it was rated from: how many matches had
+// finished, when the last finished or was ruled on, when a team was last renamed, and the hour.
+type pulseBoard struct {
+	finished             int64
+	changed, teams, hour int64
+	board                PulseLeaderboard
+}
+
+// PulseLeaderboard returns the standings of seasonSlug (the latest season when empty) for mode as of asOf. A
+// board is rated once and kept: it is rated again when a match of the season finishes or is ruled on, a team is
+// renamed, or the hour changes, since the inactivity penalty moves with time. The board returned is shared: read it only.
 func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
+	slug := strings.TrimSpace(seasonSlug)
+	var season int64
+	stamp := pulseBoard{hour: asOf.Truncate(time.Hour).Unix()}
+	var changed, teams time.Time
+	err := r.pool.QueryRow(ctx, `
+		SELECT se.season_id,
+		       (SELECT count(*) FROM pulse_matches m WHERE m.season_id = se.season_id AND m.state = 'finished'),
+		       (SELECT coalesce(max(greatest(m.finished_at, m.ruled_at)), 'epoch') FROM pulse_matches m WHERE m.season_id = se.season_id),
+		       (SELECT coalesce(max(updated_at), 'epoch') FROM pulse_teams)
+		FROM pulse_seasons se WHERE $1 = '' OR se.slug = $1
+		ORDER BY se.starts_at DESC LIMIT 1`, slug).Scan(&season, &stamp.finished, &changed, &teams)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PulseLeaderboard{}, ErrPulseSeasonNotFound
+	}
+	if err != nil {
+		return PulseLeaderboard{}, fmt.Errorf("reading what a pulse board is rated from: %w", err)
+	}
+	stamp.changed, stamp.teams = changed.UnixNano(), teams.UnixNano()
+	kept, err := r.pulseBoards.GetFresh(season, mode,
+		func(b pulseBoard) bool {
+			return b.finished == stamp.finished && b.changed == stamp.changed && b.teams == stamp.teams && b.hour == stamp.hour
+		},
+		func() (pulseBoard, error) {
+			r.pulseRated.Add(1)
+			board, err := r.ratePulseSeason(ctx, seasonSlug, mode, asOf)
+			stamp.board = board
+			return stamp, err
+		})
+	return kept.board, err
+}
+
+// ratePulseSeason computes seasonal standings for seasonSlug (or latest season if empty) and mode as of asOf.
+func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
 	slug := strings.TrimSpace(seasonSlug)
 	var (
 		seasonID    int64
@@ -155,7 +200,7 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 
 	if len(ids) > 0 {
 		prows, err := r.pool.Query(ctx, `
-			SELECT mp.match_id, mp.player_id, p.name, coalesce(mp.team, 0), mp.is_fixed_pair,
+			SELECT mp.match_id, mp.player_id, `+shownPlayer("p")+`, coalesce(mp.team, 0), mp.is_fixed_pair,
 			       coalesce(mp.result, ''), mp.standing, mp.score
 			FROM pulse_match_players mp
 			JOIN players p USING (player_id)
@@ -197,6 +242,27 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		}
 	}
 	standings := pulse.NewRatingEngine(ratingModel).RateMode(pulse.MatchMode(mode), matches, effectiveAsOf, sealCalibration)
+	if !standings.Settled && ratingModel != "elo" {
+		slog.Warn("pulse: the standings' calibration did not settle", "season", foundSlug, "mode", mode, "matches", len(matches))
+	}
+	standings.Individual = slices.DeleteFunc(standings.Individual, func(row pulse.StandingRow) bool { return row.Name == DeletedPlayer })
+	standings.Pairs = slices.DeleteFunc(standings.Pairs, func(row pulse.PairStandingRow) bool {
+		return row.PlayerA == DeletedPlayer || row.PlayerB == DeletedPlayer
+	})
+	rank := 0
+	for i := range standings.Individual {
+		if !standings.Individual[i].Provisional {
+			rank++
+			standings.Individual[i].Rank = rank
+		}
+	}
+	rank = 0
+	for i := range standings.Pairs {
+		if !standings.Pairs[i].Provisional {
+			rank++
+			standings.Pairs[i].Rank = rank
+		}
+	}
 	if len(standings.Pairs) > 0 {
 		teamNames := r.loadPulseTeamNames(ctx)
 		for i := range standings.Pairs {

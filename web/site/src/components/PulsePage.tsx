@@ -1,18 +1,25 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
+import { viewerZone } from '@ttac/shared/time';
+import MetricCard, { MetricGrid } from './MetricCard';
+import OutcomeNotice from '@ttac/shared/OutcomeNotice';
+import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Note from '@ttac/shared/Note';
-import Inset from '@ttac/shared/Inset';
-import { fetchMe, type Me } from '../lib/account';
+import { sharedMe, type Me } from '../lib/account';
 import {
   confirmPulseReady,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchPulseMatches,
   fetchPulseState,
-  findMyCurrentMatch,
   formatCountdown,
   leaveMyPulseQueue,
+  matchesAreStale,
+  myCurrentMatch,
+  mySeatIn,
+  myFailedMatch,
+  slotClock,
   normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
@@ -67,26 +74,40 @@ export default function PulsePage({ apiUrl }: Props) {
   const [autoRequeue, setAutoRequeue] = useState(false);
   const [hasSavedPrefs, setHasSavedPrefs] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: OutcomeKind; text: string } | null>(null);
   const [readySound] = useState(() => isReadySoundEnabled());
   const [browserNotif] = useState(() => isBrowserNotifEnabled());
-  const [boardRevision, setBoardRevision] = useState(0);
   const prefilledDefaults = useRef(false);
   const notifiedSlotRef = useRef<string | null>(null);
+  const refreshing = useRef(false);
+  const refreshAgain = useRef(false);
+  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
+  const signedOut = useRef(false);
+  const lastState = useRef<PulseState | null>(null);
+  const sinceMatches = useRef(0);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) {
+      refreshAgain.current = true;
+      return;
+    }
+    refreshing.current = true;
     try {
-      const [pub, mine, account] = await Promise.all([
+      const [pub, mine] = await Promise.all([
         fetchPulseState(apiUrl),
-        fetchMyPulseQueue(apiUrl),
-        fetchMe(apiUrl).catch(() => null),
+        signedOut.current ? Promise.resolve<MyPulseResult>({ kind: 'signed-out' }) : fetchMyPulseQueue(apiUrl),
       ]);
+      signedOut.current = mine.kind === 'signed-out';
       setState(pub);
-      setMe(account);
       setClockOffsetMs(Date.parse(pub.server_time) - Date.now());
       setMyPulse(mine);
-      const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
-      if (matchList !== null) setRecentMatches(matchList);
+      if (matchesAreStale(lastState.current, pub, sinceMatches.current)) {
+        sinceMatches.current = 0;
+        const matchList = await fetchPulseMatches(apiUrl, pub.season?.slug).catch(() => null);
+        if (matchList !== null) setRecentMatches(matchList);
+      }
+      sinceMatches.current += 1;
+      lastState.current = pub;
       if (mine.kind === 'ok') {
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
@@ -110,16 +131,34 @@ export default function PulsePage({ apiUrl }: Props) {
       setLoad({ kind: 'ready' });
     } catch (err) {
       setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+    } finally {
+      refreshing.current = false;
     }
+    if (refreshAgain.current) {
+      refreshAgain.current = false;
+      await refreshRef.current();
+    }
+  }, [apiUrl]);
+  refreshRef.current = refresh;
+
+  useEffect(() => {
+    sharedMe(apiUrl)
+      .then(setMe)
+      .catch(() => undefined);
   }, [apiUrl]);
 
   useEffect(() => {
-    void refresh();
-    const poll = window.setInterval(() => void refresh(), 15_000);
+    const whenShown = () => {
+      if (!document.hidden) void refresh();
+    };
+    whenShown();
+    const poll = window.setInterval(whenShown, 15_000);
     const tick = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    document.addEventListener('visibilitychange', whenShown);
     return () => {
       window.clearInterval(poll);
       window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', whenShown);
     };
   }, [refresh]);
 
@@ -140,14 +179,14 @@ export default function PulsePage({ apiUrl }: Props) {
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
-        setFeedback('Joined and marked ready! Stay tuned for your game to launch in the TTA app.');
+        setFeedback({ kind: 'done', text: 'Joined and marked ready! Stay tuned for your game to launch in the TTA app.' });
       } else {
         setMyPulse({ kind: 'ok', queue: saved });
-        setFeedback('Queue preferences saved for the next slot.');
+        setFeedback({ kind: 'done', text: 'Queue preferences saved for the next slot.' });
       }
       void refresh();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not save queue preferences.');
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save queue preferences.' });
     } finally {
       setBusy(false);
     }
@@ -158,10 +197,10 @@ export default function PulsePage({ apiUrl }: Props) {
     setFeedback(null);
     try {
       await leaveMyPulseQueue(apiUrl);
-      setFeedback('Left the upcoming slot.');
+      setFeedback({ kind: 'done', text: 'Left the upcoming slot.' });
       await refresh();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not leave the queue.');
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not leave the queue.' });
     } finally {
       setBusy(false);
     }
@@ -173,28 +212,25 @@ export default function PulsePage({ apiUrl }: Props) {
     try {
       const saved = await confirmPulseReady(apiUrl);
       setMyPulse({ kind: 'ok', queue: saved });
-      setFeedback('Ready confirmed! Stay tuned for your game to launch in the TTA app.');
+      setFeedback({ kind: 'done', text: 'Ready confirmed! Stay tuned for your game to launch in the TTA app.' });
       void refresh();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not confirm ready.');
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not confirm ready.' });
     } finally {
       setBusy(false);
     }
   };
-
-  const handleMatchUpdated = useCallback(async () => {
-    setBoardRevision((n) => n + 1);
-    await refresh();
-  }, [refresh]);
 
   const finishedCount = useMemo(
     () => recentMatches.filter((m) => m.state === 'finished').length,
     [recentMatches],
   );
 
-  const slotTime = state?.slot ? new Date(state.slot.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-  const myCGELogin = myPulse?.kind === 'ok' ? myPulse.queue.cge_login : null;
-  const currentMatch = useMemo(() => findMyCurrentMatch(recentMatches, myCGELogin), [recentMatches, myCGELogin]);
+  const zone = viewerZone();
+  const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
+  const mine = myPulse?.kind === 'ok' ? myPulse.queue : null;
+  const currentMatch = myCurrentMatch(mine);
+  const failedMatch = myFailedMatch(mine);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
   const onboarding = useMemo(
@@ -261,7 +297,7 @@ export default function PulsePage({ apiUrl }: Props) {
             <Panel
               id="pulse-next-slot"
               icon="⏱"
-              title={`Next launch: ${slotTime}`}
+              title={slotTime === '' ? 'Next launch' : `Next launch: ${slotTime} (${zone})`}
               subtitle={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
               aside={
                 countdown && (
@@ -271,33 +307,30 @@ export default function PulsePage({ apiUrl }: Props) {
                 )
               }
             >
-              <div className="pulse-grid">
-                <Inset>
-                  <strong>{state.slot.queued_total}</strong> queued
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.ready_total}</strong> ready
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['1v1']}</strong> 1v1
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['3p']}</strong> 3p
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['4p']}</strong> 4p
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['2v2_fixed']}</strong> 2v2 fixed
-                </Inset>
-                <Inset>
-                  <strong>{state.slot.mode_counts['2v2_random']}</strong> 2v2 random
-                </Inset>
+              <div className="pulse-slot-figures">
+              <MetricGrid compact>
+                <MetricCard label="Queued" value={state.slot.queued_total} />
+                <MetricCard label="Ready" value={state.slot.ready_total} />
+              </MetricGrid>
+              <MetricGrid compact>
+                <MetricCard label="1v1" value={state.slot.mode_counts['1v1']} />
+                <MetricCard label="3p" value={state.slot.mode_counts['3p']} />
+                <MetricCard label="4p" value={state.slot.mode_counts['4p']} />
+                <MetricCard label="2v2 fixed" value={state.slot.mode_counts['2v2_fixed']} />
+                <MetricCard label="2v2 random" value={state.slot.mode_counts['2v2_random']} />
+              </MetricGrid>
               </div>
-            </Panel>
-
-            {countdown?.phase === 'ready_check' && isQueued && (
-              <Panel id="pulse-ready" icon="✅" title="Ready-Check Open" size="reading">
+              <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
+                <h3 id="pulse-queue-heading">
+                  <span aria-hidden="true">🎯</span>{' '}
+                  {onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
+                </h3>
+                {failedMatch !== null && currentMatch === null && (
+                  <Note title="Your last game did not start">
+                    CGE could not start your {failedMatch.mode} game, so it does not count for anyone. You can join the next slot.
+                  </Note>
+                )}
+                {countdown?.phase === 'ready_check' && isQueued && (
                 <div className="pulse-ready-bar">
                   <span>
                     {isReady
@@ -310,26 +343,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     </button>
                   )}
                 </div>
-              </Panel>
-            )}
-
-            {currentMatch !== null && myCGELogin !== null && (
-              <PulseCurrentMatchCard
-                apiUrl={apiUrl}
-                match={currentMatch}
-                myCGELogin={myCGELogin}
-                seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
-                onUpdated={handleMatchUpdated}
-              />
-            )}
-
-            <Panel
-              id="pulse-queue"
-              icon="🎯"
-              title={onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
-              subtitle="2v2 rules: pacts are forbidden, and team score is the sum of both teammates' culture (ties draw; a timeout forfeits the team)."
-              size="reading"
-            >
+                )}
               {onboarding.needsOnboarding ? (
                 <PulseOnboardingCard apiUrl={apiUrl} onboarding={onboarding} cgeReady={me?.cge_ready ?? true} />
               ) : (
@@ -341,7 +355,7 @@ export default function PulsePage({ apiUrl }: Props) {
                     {!onboarding.prefsReady && (
                       <p className="pulse-mode-detail">
                         First time here? You can customize your modes (1v1, 3p, 4p, 2v2) and ready-check sound in{' '}
-                        <a href="/account/?back=/pulse/#pulse-options">Queue options</a>, or jump straight into 1v1 below.
+                        <a href="/account/?back=/pulse/#pulse">Queue options</a>, or jump straight into 1v1 below.
                       </p>
                     )}
                     {isQueued && (myPulse.queue.partners?.length || myPulse.queue.partner) && (
@@ -358,11 +372,6 @@ export default function PulsePage({ apiUrl }: Props) {
                           type="button"
                           className="btn-antique"
                           disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
-                          title={
-                            countdown?.phase === 'launching'
-                              ? 'Current slot is launching — the next slot opens in a few seconds.'
-                              : (blockReason ?? undefined)
-                          }
                           onClick={handleSave}
                         >
                           {countdown?.phase === 'ready_check' ? 'Join & Ready Up' : 'Join Next Slot'}
@@ -377,7 +386,7 @@ export default function PulsePage({ apiUrl }: Props) {
                           Leave Queue
                         </button>
                       )}
-                      <a className="btn-quiet" href="/account/?back=/pulse/#pulse-options">
+                      <a className="btn-antique" href="/account/?back=/pulse/#pulse">
                         Queue options
                       </a>
                     </div>
@@ -389,30 +398,43 @@ export default function PulsePage({ apiUrl }: Props) {
                     )}
                     {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
 
-                    {feedback && (
-                      <p role="status" className="pulse-mode-detail">
-                        {feedback}
-                      </p>
-                    )}
+                    <div role="status">
+        {feedback !== null && <OutcomeNotice kind={feedback.kind} text={feedback.text} onClose={() => setFeedback(null)} />}
+      </div>
                   </>
                 )
               )}
+                <p className="pulse-mode-detail">
+                  2v2 rules: pacts are forbidden, and team score is the sum of both teammates&apos; culture (ties draw; a timeout forfeits
+                  the team).
+                </p>
+              </section>
             </Panel>
+
+
+            {currentMatch !== null && mySeatIn(mine, currentMatch.match_id) !== null && (
+              <PulseCurrentMatchCard
+                apiUrl={apiUrl}
+                match={currentMatch}
+                mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
+                seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
+              />
+            )}
+
           </>
         )}
 
         <PulseLeaderboardPanel
           apiUrl={apiUrl}
           initialSeasonSlug={state?.season?.slug}
-          refreshKey={boardRevision + finishedCount}
+          refreshKey={finishedCount}
         />
 
         <PulseMatchesPanel
           apiUrl={apiUrl}
           seasonSlug={state?.season?.slug}
-          myCGELogin={myCGELogin}
+          mine={mine}
           sharedMatches={recentMatches}
-          onMatchUpdated={handleMatchUpdated}
         />
       </Panels>
     </>

@@ -46,7 +46,7 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
       <p>
         During active seasons, games launch on a fixed schedule (default every <strong>30 minutes</strong>, Superblitz ·
         Random Mix · Digital rules) with a <strong>2-minute ready-check</strong> before each slot and an optional sound
-        alert in your <a href="/account/#pulse-options">queue options</a>.
+        alert in your <a href="/account/#pulse">queue options</a>.
       </p>
     );
   }
@@ -63,7 +63,7 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
     <p>
       In <strong>{season.name}</strong>, games launch <strong>{intervalText}</strong> ({speed} · {cardSet} · {rules}),
       with a <strong>2-minute ready-check</strong> opening 2m 30s before launch and an optional repeating sound alert in
-      your <a href="/account/#pulse-options">queue options</a>.
+      your <a href="/account/#pulse">queue options</a>.
     </p>
   );
 }

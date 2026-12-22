@@ -1,8 +1,9 @@
 /** The front page's community feed: recent matches of the chosen tournaments and players, and recent podiums, behind spoiler covers. */
+import { RevealButton, SpoilerButton } from './Spoilers';
 import Chip from '@ttac/shared/Chip';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@ttac/shared/ratings';
-import { formatDay } from '@ttac/shared/time';
+import { formatDate, formatDay, viewerZone } from '@ttac/shared/time';
 import { podiumCard, seasonName, type PodiumCard } from '../lib/catalogue-view';
 import { settled, type Load } from '@ttac/shared/load';
 import { score } from '@ttac/shared/numbers';
@@ -42,32 +43,6 @@ import Inset from '@ttac/shared/Inset';
 interface HomeData {
   run: Run;
   recentTournaments: Load<PodiumCard[]>;
-}
-
-interface Spoiler {
-  shown: boolean;
-  /** What the button hides or reveals, as its title says it: "match scores", "podium". */
-  what: string;
-  onToggle: () => void;
-}
-
-/** SpoilerButton hides or reveals every item in a list at once. */
-function SpoilerButton({ shown, what, onToggle }: Spoiler) {
-  return (
-    <button type="button" className="btn-antique" onClick={onToggle} title={`${shown ? 'Hide' : 'Reveal'} all ${what}`}>
-      {shown ? '👁️ Spoilers: Shown' : '🔒 Spoilers: Hidden'}
-    </button>
-  );
-}
-
-/** RevealButton hides or reveals one item. */
-function RevealButton({ shown, what, onToggle }: Spoiler) {
-  const label = `${shown ? 'Hide' : 'Reveal'} ${what}`;
-  return (
-    <button type="button" className="btn-quiet btn-compact" onClick={onToggle} title={label} aria-label={label}>
-      {shown ? 'Hide' : 'Reveal'}
-    </button>
-  );
 }
 
 export default function HomePage({ apiUrl }: { apiUrl: string }) {
@@ -437,7 +412,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                               <div className="match-item-meta">
                                 <span className="tag">{m.mode}</span>
                                 {isLive && <span className="tag tag-special">Live</span>}
-                                <span className="match-date">{formatDay(when)}</span>
+                                <span className="match-date">{formatDate(when, viewerZone())}</span>
                                 {m.game_code && (
                                   <span className="home-replay">
                                     <CopyCode code={m.game_code} />

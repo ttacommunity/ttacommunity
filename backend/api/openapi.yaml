@@ -2684,42 +2684,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseMatchList"
-  /v1/me/pulse/matches/{match_id}/result:
-    post:
-      operationId: postMyPulseMatchResult
-      tags: [players]
-      summary: Report the final scores and game code for a manual-mode Pulse match
-      description: |
-        The Origin must be the site. For a signed-in participant of an open
-        manual-mode Pulse match: submits each seat's outcome and culture score
-        (plus optional TTA game/replay code), marking the match finished.
-      parameters:
-        - name: match_id
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PulseManualResultRequest"
-      responses:
-        "204":
-          description: Result recorded
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/NotLinked"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
   /v1/me/pulse/matches/{match_id}/pact-report:
     post:
       operationId: postMyPulsePactReport
@@ -2992,16 +2956,19 @@ paths:
     delete:
       operationId: deleteMyPulsePush
       tags: [players]
-      summary: Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+      summary: Remove the Web Push subscription at an endpoint
       parameters:
         - name: endpoint
           in: query
-          required: false
+          required: true
           schema:
             type: string
+            maxLength: 2048
       responses:
         "204":
           description: Subscription removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/SignedOut"
         "403":
@@ -3229,6 +3196,8 @@ paths:
           $ref: "#/components/responses/NotLinked"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteMyPulseQueue
       tags: [players]
@@ -14738,13 +14707,61 @@ components:
         requested_at:
           type: string
           format: date-time
+    MyDataPulse:
+      description: What TTA Pulse holds of the player; null on MyData until the account's member has a player
+      type: object
+      additionalProperties: false
+      required: [modes, fallback_modes, partners, stay_queued, discord_alerts, push_devices, queued_for, teams]
+      properties:
+        modes:
+          description: The modes saved as preferred
+          type: array
+          items:
+            type: string
+        fallback_modes:
+          description: The modes saved as fallback
+          type: array
+          items:
+            type: string
+        partners:
+          description: The 2v2 partners saved, by name, in order
+          type: array
+          items:
+            type: string
+        stay_queued:
+          description: Whether an unmatched entry carries over to the next slot
+          type: boolean
+        discord_alerts:
+          description: Whether the ready check is also sent as a Discord message
+          type: boolean
+        push_devices:
+          description: When each device was registered for push alerts, oldest first
+          type: array
+          items:
+            type: string
+            format: date-time
+        queued_for:
+          description: The start of each slot not yet launched that the player queues for
+          type: array
+          items:
+            type: string
+            format: date-time
+        teams:
+          description: The names of the player's 2v2 teams
+          type: array
+          items:
+            type: string
     MyData:
       description: Everything we keep about the signed-in player
       type: object
-      required: [account, logins, member, requests, sign_ups, sessions, email_links]
+      required: [account, logins, member, requests, sign_ups, sessions, email_links, pulse]
       properties:
         account:
           $ref: "#/components/schemas/MyDataAccount"
+        pulse:
+          allOf:
+            - $ref: "#/components/schemas/MyDataPulse"
+          nullable: true
         logins:
           description: Every way into the account, by provider
           type: array
@@ -16190,6 +16207,26 @@ components:
           nullable: true
         auto_requeue:
           type: boolean
+        latest_match:
+          description: The member's newest Pulse match, whatever its state; absent when they have played none.
+          allOf:
+            - $ref: "#/components/schemas/PulseMatch"
+        my_seats:
+          type: array
+          maxItems: 100
+          description: The member's seats in their hundred newest matches, newest first.
+          items:
+            $ref: "#/components/schemas/PulseSeat"
+    PulseSeat:
+      type: object
+      additionalProperties: false
+      required: [match_id, seat]
+      properties:
+        match_id:
+          type: integer
+          format: int64
+        seat:
+          type: integer
     PulseQueueRequest:
       type: object
       additionalProperties: false
@@ -16370,13 +16407,11 @@ components:
     PulseMatchPlayer:
       type: object
       additionalProperties: false
-      required: [seat, player, cge_login, is_fixed_pair]
+      required: [seat, player, is_fixed_pair]
       properties:
         seat:
           type: integer
         player:
-          type: string
-        cge_login:
           type: string
         team:
           type: integer
@@ -16400,7 +16435,7 @@ components:
     PulseMatch:
       type: object
       additionalProperties: false
-      required: [match_id, season_slug, mode, game_name, state, created_at, ruling_note, manual, players]
+      required: [match_id, season_slug, mode, game_name, state, created_at, ruling_note, players]
       properties:
         match_id:
           type: integer
@@ -16417,6 +16452,11 @@ components:
         state:
           type: string
           enum: [prepared, running, finished, cancelled, failed]
+        age:
+          type: string
+          nullable: true
+          enum: [A, I, II, III, IV]
+          description: The Age CGE last reported the game in; empty before its first report.
         created_at:
           type: string
           format: date-time
@@ -16450,48 +16490,10 @@ components:
           type: string
           format: date-time
           nullable: true
-        manual:
-          type: boolean
-        creator:
-          type: string
-          nullable: true
-        reported_by:
-          type: string
-          nullable: true
         players:
           type: array
           items:
             $ref: "#/components/schemas/PulseMatchPlayer"
-    PulseManualSeatResult:
-      type: object
-      additionalProperties: false
-      required: [seat, result]
-      properties:
-        seat:
-          type: integer
-          minimum: 1
-          maximum: 4
-        result:
-          type: string
-          enum: [finished, resigned, timed_out]
-        score:
-          type: integer
-          nullable: true
-    PulseManualResultRequest:
-      type: object
-      additionalProperties: false
-      required: [results]
-      properties:
-        game_code:
-          type: string
-          maxLength: 16
-          nullable: true
-        results:
-          type: array
-          minItems: 2
-          maxItems: 4
-          items:
-            $ref: "#/components/schemas/PulseManualSeatResult"
     PulseMatchList:
       type: object
       additionalProperties: false

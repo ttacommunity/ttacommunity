@@ -3,13 +3,10 @@ import {
   canJoinPulse,
   connectCGEHref,
   defaultStandingsScope,
-  findMyCurrentMatch,
   formatCountdown,
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
-  isAssignedCreator,
-  isMatchParticipant,
   modeTierOf,
   pulseJoinBlockReason,
   pulseOnboardingState,
@@ -18,9 +15,19 @@ import {
   slotCountdown,
   summarizePulseOptions,
   type PulseMatch,
+  type PulseMatchPlayer,
   type PulsePreferenceMode,
   type PulseSlotSummary,
+  matchesAreStale,
+  pactSuspects,
+  gameAge,
+  myCurrentMatch,
+  mySeatIn,
+  myFailedMatch,
+  seatPlace,
+  slotClock,
 } from './pulse';
+import type { PulseState } from './pulse';
 
 describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
   it('moves modes cleanly between off, preferred and fallback without duplicates', () => {
@@ -136,12 +143,11 @@ describe('pulse match results and spoiler-free mode', () => {
     team2_score: 340,
     team_outcome: 'draw',
     ruling_note: '',
-    manual: false,
     players: [
-      { seat: 1, player: 'Alpha', cge_login: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
-      { seat: 2, player: 'Beta', cge_login: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
-      { seat: 3, player: 'Gamma', cge_login: 'Gamma', team: 2, is_fixed_pair: false, result: 'finished', standing: 2, score: 175 },
-      { seat: 4, player: 'Delta', cge_login: 'Delta', team: 2, is_fixed_pair: false, result: 'finished', standing: 4, score: 165 },
+      { seat: 1, player: 'Alpha', team: 1, is_fixed_pair: true, result: 'finished', standing: 1, score: 200 },
+      { seat: 2, player: 'Beta', team: 1, is_fixed_pair: true, result: 'finished', standing: 3, score: 140 },
+      { seat: 3, player: 'Gamma', team: 2, is_fixed_pair: false, result: 'finished', standing: 2, score: 175 },
+      { seat: 4, player: 'Delta', team: 2, is_fixed_pair: false, result: 'finished', standing: 4, score: 165 },
     ],
   };
 
@@ -155,27 +161,51 @@ describe('pulse match results and spoiler-free mode', () => {
     expect(formatMatchResult(ruled, false)).toBe('Pact ruling: Team 2 forfeited');
   });
 
-  it('detects match participants case-insensitively', () => {
-    expect(isMatchParticipant(base2v2, 'alpha')).toBe(true);
-    expect(isMatchParticipant(base2v2, 'Outsider')).toBe(false);
-    expect(isMatchParticipant(base2v2, null)).toBe(false);
+  it.each([
+    { name: 'everyone but the one reporting', seat: 1, want: ['Beta', 'Gamma', 'Delta'] },
+    { name: 'everyone when the reporter is not seated', seat: null, want: ['Alpha', 'Beta', 'Gamma', 'Delta'] },
+  ])('pactSuspects lists $name', ({ seat, want }) => {
+    expect(pactSuspects(base2v2, seat)).toEqual(want);
   });
 
-  it('identifies the assigned creator only on manual matches', () => {
-    const manual: PulseMatch = { ...base2v2, manual: true, creator: 'Alpha' };
-    expect(isAssignedCreator(manual, 'alpha')).toBe(true);
-    expect(isAssignedCreator(manual, 'Beta')).toBe(false);
-    expect(isAssignedCreator({ ...base2v2, creator: 'Alpha' }, 'Alpha')).toBe(false);
+  it.each([
+    { name: 'a game I played', match: 41, want: 3 },
+    { name: 'a game I did not play', match: 7, want: null },
+  ])('mySeatIn gives my seat in $name', ({ match, want }) => {
+    const mine = { my_seats: [{ match_id: 41, seat: 3 }, { match_id: 40, seat: 1 }] };
+    expect(mySeatIn(mine, match)).toBe(want);
+    expect(mySeatIn(null, match)).toBeNull();
   });
 
-  it('finds the player active match (prepared or running) and ignores finished matches', () => {
-    const running: PulseMatch = { ...base2v2, match_id: 2, state: 'running' };
-    const prepared: PulseMatch = { ...base2v2, match_id: 3, state: 'prepared' };
-    expect(findMyCurrentMatch([base2v2], 'Alpha')).toBeNull();
-    expect(findMyCurrentMatch([running, base2v2], 'alpha')?.match_id).toBe(2);
-    expect(findMyCurrentMatch([prepared, running], 'Beta')?.match_id).toBe(3);
-    expect(findMyCurrentMatch([running], 'Outsider')).toBeNull();
-    expect(findMyCurrentMatch([running], null)).toBeNull();
+  it.each([
+    { name: 'a finished free-for-all seat', mode: '3p', state: 'finished', hidden: false, standing: 2, want: 2 },
+    { name: 'a seat while results are hidden', mode: '3p', state: 'finished', hidden: true, standing: 2, want: null },
+    { name: 'a game still running', mode: '4p', state: 'running', hidden: false, standing: null, want: null },
+    { name: 'a 2v2 seat, whose result is its team', mode: '2v2', state: 'finished', hidden: false, standing: 1, want: null },
+  ])('seatPlace gives $name: $want', ({ mode, state, hidden, standing, want }) => {
+    const match = { ...base2v2, mode, state } as PulseMatch;
+    const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing, score: 150 };
+    expect(seatPlace(match, seat, hidden)).toBe(want);
+  });
+
+  it.each([
+    { name: 'a running game in its Age', state: 'running', age: 'II', want: 'Age II' },
+    { name: 'a running game before CGE reports an Age', state: 'running', age: null, want: null },
+    { name: 'a finished game, whose Age no longer matters', state: 'finished', age: 'IV', want: null },
+  ])('gameAge gives $name: $want', ({ state, age, want }) => {
+    expect(gameAge({ ...base2v2, state, age } as PulseMatch)).toBe(want);
+  });
+
+  it.each([
+    { name: 'my newest game is running', state: 'running', current: 1, failed: null },
+    { name: 'my newest game is being launched', state: 'prepared', current: 1, failed: null },
+    { name: 'my newest game failed to start', state: 'failed', current: null, failed: 1 },
+    { name: 'my newest game is over', state: 'finished', current: null, failed: null },
+    { name: 'I have played no game', state: null, current: null, failed: null },
+  ])('my matches when $name', ({ state, current, failed }) => {
+    const mine = { latest_match: state === null ? undefined : ({ ...base2v2, match_id: 1, state } as PulseMatch) };
+    expect(myCurrentMatch(mine)?.match_id ?? null).toBe(current);
+    expect(myFailedMatch(mine)?.match_id ?? null).toBe(failed);
   });
 
   it('switches default standings scope to ranked once 10+ players calibrate', () => {
@@ -238,5 +268,38 @@ describe('pulse match results and spoiler-free mode', () => {
     ['missing score', { result: 'finished', score: null }, ''],
   ])('formatSeatScore: %s', (_name, seat, want) => {
     expect(formatSeatScore(seat)).toBe(want);
+  });
+});
+
+describe('matchesAreStale', () => {
+  const at = (starts_at: string, phase: string) =>
+    ({ active: true, server_time: '2031-01-01T12:00:00Z', slot: { starts_at, phase } }) as unknown as PulseState;
+  const open = at('2031-01-01T12:30:00Z', 'open');
+  it.each([
+    { name: 'the first refresh', before: null, now: open, since: 0, want: true },
+    { name: 'nothing changed', before: open, now: open, since: 1, want: false },
+    { name: "the slot's phase changed", before: open, now: at('2031-01-01T12:30:00Z', 'locked'), since: 1, want: true },
+    { name: 'the next slot came', before: open, now: at('2031-01-01T13:00:00Z', 'open'), since: 1, want: true },
+    { name: 'the slot went away', before: open, now: { active: false, server_time: '2031-01-01T12:00:00Z' }, since: 1, want: true },
+    { name: 'a minute of refreshes passed, since a game ends without the slot changing', before: open, now: open, since: 4, want: true },
+  ])('$name: $want', ({ before, now, since, want }) => {
+    expect(matchesAreStale(before, now, since)).toBe(want);
+  });
+});
+
+describe('slotClock', () => {
+  it.each([
+    { name: 'a slot on the viewer clocks', at: '2031-01-01T04:30:00Z', zone: 'Australia/Sydney', want: '15:30' },
+    { name: 'the same slot in another zone', at: '2031-01-01T04:30:00Z', zone: 'Europe/Berlin', want: '05:30' },
+    { name: 'a time the API sent in another form', at: 'soon', zone: 'Europe/Berlin', want: '' },
+  ])('$name: $want', ({ at, zone, want }) => {
+    expect(slotClock(at, zone)).toBe(want);
+  });
+});
+
+describe('slotCountdown with a time it cannot read', () => {
+  it('counts nothing down and stays open, never NaN', () => {
+    const slot = { starts_at: 'soon', ready_check_at: 'soon', lock_at: 'soon', phase: 'open' } as unknown as PulseSlotSummary;
+    expect(slotCountdown(slot, Date.parse('2031-01-01T00:00:00Z'))).toEqual({ label: 'Ready-check opens in', remainingMs: 0, phase: 'open' });
   });
 });

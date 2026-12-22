@@ -18,23 +18,22 @@ func DefaultConfig() Config {
 	return Config{Seating2v2: SeatingRandom}
 }
 
-// Entry is one ready player in a slot's matchmaking pool.
+// Entry is one ready member in a slot's matchmaking pool, by their member id and TTA username.
 // Modes are Preferred (tier 0) and FallbackModes are Fallback (tier 1).
-// PartnerIDs lists up to 6 preferred 2v2 partners in priority order; PartnerID is a legacy single-partner fallback.
+// PartnerIDs lists up to 6 preferred 2v2 partners, members too, in priority order.
 type Entry struct {
-	PlayerID      int64
-	CGELogin      string
+	MemberID      int64
+	Name          string
 	Rating        float64
 	Modes         []PreferenceMode
 	FallbackModes []PreferenceMode
-	PartnerID     int64
 	PartnerIDs    []int64
 }
 
 // SeatedPlayer is one participant placed into a proposed match.
 type SeatedPlayer struct {
-	PlayerID    int64
-	CGELogin    string
+	MemberID    int64
+	Name        string
 	Seat        int
 	Team        int
 	IsFixedPair bool
@@ -59,9 +58,29 @@ type teamUnit struct {
 	prefSum int
 }
 
-// Match assigns pool entries into matches, maximizing matched players, preference satisfaction
-// and rating closeness while honoring mutual 2v2 fixed-partner priority rules.
+// Match assigns pool entries into matches. Preferred modes come first: matches are made from them alone, and
+// only the entries those leave over are matched again with their Fallback modes too, so a Fallback is never
+// used while a Preferred match could form.
 func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
+	preferred := make([]Entry, len(entries))
+	for i, e := range entries {
+		preferred[i] = e
+		preferred[i].FallbackModes = nil
+	}
+	first := matchOnce(preferred, cfg, rng)
+	left := make([]Entry, 0, len(first.Unmatched))
+	for _, e := range entries {
+		if slices.ContainsFunc(first.Unmatched, func(u Entry) bool { return u.MemberID == e.MemberID }) {
+			left = append(left, e)
+		}
+	}
+	second := matchOnce(left, cfg, rng)
+	return Result{Matches: append(first.Matches, second.Matches...), Unmatched: second.Unmatched}
+}
+
+// matchOnce assigns entries into matches by the modes each lists, maximizing matched players, preference
+// satisfaction and rating closeness while honoring mutual 2v2 fixed-partner priority rules.
+func matchOnce(entries []Entry, cfg Config, rng *rand.Rand) Result {
 	if rng == nil {
 		rng = rand.New(rand.NewPCG(1, 1))
 	}
@@ -71,7 +90,7 @@ func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
 
 	byID := make(map[int64]Entry, len(entries))
 	for _, e := range entries {
-		byID[e.PlayerID] = e
+		byID[e.MemberID] = e
 	}
 	used := make(map[int64]bool, len(entries))
 	var matches []MatchProposal
@@ -85,7 +104,7 @@ func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
 
 	var unmatched []Entry
 	for _, e := range entries {
-		if !used[e.PlayerID] {
+		if !used[e.MemberID] {
 			unmatched = append(unmatched, e)
 		}
 	}
@@ -93,18 +112,7 @@ func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
 }
 
 func partnerRank(e Entry, otherID int64) int {
-	if len(e.PartnerIDs) > 0 {
-		for i, pid := range e.PartnerIDs {
-			if pid == otherID {
-				return i
-			}
-		}
-		return -1
-	}
-	if e.PartnerID != 0 && e.PartnerID == otherID {
-		return 0
-	}
-	return -1
+	return slices.Index(e.PartnerIDs, otherID)
 }
 
 func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, deferred []teamUnit) {
@@ -119,19 +127,15 @@ func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, defe
 		if modeRank(a, Mode2v2Fixed) < 0 {
 			continue
 		}
-		partners := a.PartnerIDs
-		if len(partners) == 0 && a.PartnerID != 0 {
-			partners = []int64{a.PartnerID}
-		}
-		for rankA, pid := range partners {
-			if pid <= a.PlayerID {
+		for rankA, pid := range a.PartnerIDs {
+			if pid <= a.MemberID {
 				continue
 			}
 			b, ok := byID[pid]
 			if !ok || modeRank(b, Mode2v2Fixed) < 0 {
 				continue
 			}
-			rankB := partnerRank(b, a.PlayerID)
+			rankB := partnerRank(b, a.MemberID)
 			if rankB < 0 {
 				continue
 			}
@@ -161,19 +165,19 @@ func findMutualFixedPairs(entries []Entry, byID map[int64]Entry) (priority, defe
 		if c := cmp.Compare(math.Abs(x.a.Rating-x.b.Rating), math.Abs(y.a.Rating-y.b.Rating)); c != 0 {
 			return c
 		}
-		if c := cmp.Compare(x.a.PlayerID, y.a.PlayerID); c != 0 {
+		if c := cmp.Compare(x.a.MemberID, y.a.MemberID); c != 0 {
 			return c
 		}
-		return cmp.Compare(x.b.PlayerID, y.b.PlayerID)
+		return cmp.Compare(x.b.MemberID, y.b.MemberID)
 	})
 
 	seen := make(map[int64]bool, len(entries))
 	for _, c := range cands {
-		if seen[c.a.PlayerID] || seen[c.b.PlayerID] {
+		if seen[c.a.MemberID] || seen[c.b.MemberID] {
 			continue
 		}
-		seen[c.a.PlayerID] = true
-		seen[c.b.PlayerID] = true
+		seen[c.a.MemberID] = true
+		seen[c.b.MemberID] = true
 		u := teamUnit{
 			a:       c.a,
 			b:       c.b,
@@ -206,13 +210,13 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, policy 
 	var out []MatchProposal
 	// First pair fixed teams against each other by closest average rating.
 	for i := 0; i < len(fixed); i++ {
-		if used[fixed[i].a.PlayerID] || used[fixed[i].b.PlayerID] {
+		if used[fixed[i].a.MemberID] || used[fixed[i].b.MemberID] {
 			continue
 		}
 		bestJ := -1
 		bestDiff := math.Inf(1)
 		for j := i + 1; j < len(fixed); j++ {
-			if used[fixed[j].a.PlayerID] || used[fixed[j].b.PlayerID] {
+			if used[fixed[j].a.MemberID] || used[fixed[j].b.MemberID] {
 				continue
 			}
 			diff := math.Abs(fixed[i].avg - fixed[j].avg)
@@ -227,7 +231,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, policy 
 			continue
 		}
 		// Otherwise try matching this fixed team against two 2v2_random players.
-		if opp, ok := pickRandomTeam(all, used, fixed[i].avg, fixed[i].a.PlayerID, fixed[i].b.PlayerID); ok {
+		if opp, ok := pickRandomTeam(all, used, fixed[i].avg, fixed[i].a.MemberID, fixed[i].b.MemberID); ok {
 			out = append(out, build2v2(fixed[i], opp, policy, rng))
 			markUsed(used, fixed[i].a, fixed[i].b, opp.a, opp.b)
 		}
@@ -238,7 +242,7 @@ func matchFixedTeams(fixed []teamUnit, all []Entry, used map[int64]bool, policy 
 func pickRandomTeam(all []Entry, used map[int64]bool, targetAvg float64, skipA, skipB int64) (teamUnit, bool) {
 	var cand []Entry
 	for _, e := range all {
-		if used[e.PlayerID] || e.PlayerID == skipA || e.PlayerID == skipB {
+		if used[e.MemberID] || e.MemberID == skipA || e.MemberID == skipB {
 			continue
 		}
 		if modeRank(e, Mode2v2Random) >= 0 {
@@ -369,7 +373,7 @@ func buildFFA(mode MatchMode, entries []Entry, rng *rand.Rand) MatchProposal {
 	rng.Shuffle(len(ordered), func(i, j int) { ordered[i], ordered[j] = ordered[j], ordered[i] })
 	players := make([]SeatedPlayer, len(ordered))
 	for i, e := range ordered {
-		players[i] = SeatedPlayer{PlayerID: e.PlayerID, CGELogin: e.CGELogin, Seat: i + 1}
+		players[i] = SeatedPlayer{MemberID: e.MemberID, Name: e.Name, Seat: i + 1}
 	}
 	return MatchProposal{Mode: mode, Players: players}
 }
@@ -379,12 +383,12 @@ func build2v2(t1, t2 teamUnit, policy SeatingPolicy, rng *rand.Rand) MatchPropos
 		t1, t2 = t2, t1
 	}
 	p1 := []SeatedPlayer{
-		{PlayerID: t1.a.PlayerID, CGELogin: t1.a.CGELogin, Team: 1, IsFixedPair: t1.isFixed},
-		{PlayerID: t1.b.PlayerID, CGELogin: t1.b.CGELogin, Team: 1, IsFixedPair: t1.isFixed},
+		{MemberID: t1.a.MemberID, Name: t1.a.Name, Team: 1, IsFixedPair: t1.isFixed},
+		{MemberID: t1.b.MemberID, Name: t1.b.Name, Team: 1, IsFixedPair: t1.isFixed},
 	}
 	p2 := []SeatedPlayer{
-		{PlayerID: t2.a.PlayerID, CGELogin: t2.a.CGELogin, Team: 2, IsFixedPair: t2.isFixed},
-		{PlayerID: t2.b.PlayerID, CGELogin: t2.b.CGELogin, Team: 2, IsFixedPair: t2.isFixed},
+		{MemberID: t2.a.MemberID, Name: t2.a.Name, Team: 2, IsFixedPair: t2.isFixed},
+		{MemberID: t2.b.MemberID, Name: t2.b.Name, Team: 2, IsFixedPair: t2.isFixed},
 	}
 	if rng.IntN(2) == 1 {
 		p1[0], p1[1] = p1[1], p1[0]
@@ -446,7 +450,7 @@ func allAccept(entries []Entry, m PreferenceMode) bool {
 func remainingEntries(all []Entry, used map[int64]bool) []Entry {
 	var out []Entry
 	for _, e := range all {
-		if !used[e.PlayerID] {
+		if !used[e.MemberID] {
 			out = append(out, e)
 		}
 	}
@@ -455,6 +459,6 @@ func remainingEntries(all []Entry, used map[int64]bool) []Entry {
 
 func markUsed(used map[int64]bool, entries ...Entry) {
 	for _, e := range entries {
-		used[e.PlayerID] = true
+		used[e.MemberID] = true
 	}
 }

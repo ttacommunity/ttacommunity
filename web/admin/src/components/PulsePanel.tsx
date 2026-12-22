@@ -1,4 +1,5 @@
 /** The Pulse admin tab: start/manage 3-month TTA Pulse seasons and review/rule on pact violation reports. */
+import { formatDate, viewerZone } from '@ttac/shared/time';
 import { useCallback, useEffect, useState } from 'react';
 import type { Load } from '@ttac/shared/load';
 import CopyCode from '@ttac/shared/CopyCode';
@@ -20,6 +21,7 @@ import AdminTable from './AdminTable';
 import { Loading } from './Notice';
 
 export default function PulsePanel() {
+  const zone = viewerZone();
   const [seasons, setSeasons] = useState<Load<PulseSeasonInfo[]>>({ kind: 'loading' });
   const [reports, setReports] = useState<Load<AdminPulseReport[]>>({ kind: 'loading' });
   const [teams, setTeams] = useState<Load<AdminPulseTeam[]>>({ kind: 'loading' });
@@ -226,7 +228,7 @@ export default function PulsePanel() {
               />
             </label>
             <label>
-              <span>Starts at (local)</span>
+              <span>Starts at ({zone})</span>
               <input
                 type="datetime-local"
                 className="input-antique"
@@ -235,7 +237,7 @@ export default function PulsePanel() {
               />
             </label>
             <label>
-              <span>Ends at (local)</span>
+              <span>Ends at ({zone})</span>
               <input
                 type="datetime-local"
                 className="input-antique"
@@ -354,7 +356,7 @@ export default function PulsePanel() {
                       <span className="pill">{st}</span>
                     </td>
                     <td>
-                      {new Date(s.starts_at).toLocaleDateString()} – {new Date(s.ends_at).toLocaleDateString()}
+                      {formatDate(s.starts_at, zone)} – {formatDate(s.ends_at, zone)}
                     </td>
                     <td>
                       {st === 'ended' ? (

@@ -1,0 +1,227 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"ttacommunity/backend/internal/cge"
+)
+
+// pulseSlot is a season with one slot whose members have queued for 1v1, in a database of the test's own.
+type pulseSlot struct {
+	pool     *pgxpool.Pool
+	a        *AdminStore
+	p        *PlayerStore
+	b        built
+	sessions map[string][]byte
+	// atOpen is when they queued, atReady inside the ready check, atLaunch inside the last thirty seconds.
+	atOpen, atReady, atLaunch time.Time
+}
+
+// queuedSlot makes a season and queues a member of each name for its next slot; those in ready confirm.
+func queuedSlot(t *testing.T, queued []string, ready ...string) pulseSlot {
+	t.Helper()
+	alone(t) // launching takes every slot that is due, and the games step every prepared match
+	pool, a, p, b := playersFixture(t)
+	hour := signInAt.Truncate(time.Hour).Add(time.Hour)
+	s := pulseSlot{pool: pool, a: a, p: p, b: b, sessions: map[string][]byte{},
+		atOpen: hour.Add(10 * time.Minute), atReady: hour.Add(28 * time.Minute), atLaunch: hour.Add(29*time.Minute + 35*time.Second)}
+	exec(t, pool, "a season", "INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ('s1', 'Season 1', $1, $2)", hour.Add(-24*time.Hour), hour.Add(90*24*time.Hour))
+	for _, name := range queued {
+		_, s.sessions[name] = pulseMember(t, a, p, b, name)
+		if err := p.JoinPulseQueue(context.Background(), s.sessions[name], []string{"1v1"}, nil, nil, name == "stayer", s.atOpen); err != nil {
+			t.Fatalf("JoinPulseQueue(%s): %v", name, err)
+		}
+	}
+	for _, name := range ready {
+		if err := p.MarkPulseReady(context.Background(), s.sessions[name], s.atReady); err != nil {
+			t.Fatalf("MarkPulseReady(%s): %v", name, err)
+		}
+	}
+	return s
+}
+
+// launch launches the slot's due matches at at and returns how many were made.
+func (s pulseSlot) launch(t *testing.T, at time.Time) int {
+	t.Helper()
+	made, err := s.a.LaunchDuePulseSlots(context.Background(), at, rand.New(rand.NewPCG(1, 2)))
+	if err != nil {
+		t.Fatalf("LaunchDuePulseSlots: %v", err)
+	}
+	return made
+}
+
+// matches lists each match as "state code-or-none age-or-none".
+func (s pulseSlot) matches(t *testing.T) []string {
+	t.Helper()
+	return rowsOf(t, s.pool, "SELECT state || ' ' || coalesce(cge_game_code, 'none') || ' ' || coalesce(age, 'none') FROM pulse_matches ORDER BY match_id")
+}
+
+func TestLaunchingASlotMakesItsMatchAndAPlayerOfEachSeatedMember(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+	players := fmt.Sprintf("SELECT name FROM players WHERE name IN ('%s', '%s') ORDER BY 1", s.b.n("ann"), s.b.n("benny"))
+	if before := rowsOf(t, s.pool, players); len(before) != 0 {
+		t.Fatalf("players before the launch = %v, want none: queueing makes no player", before)
+	}
+
+	if made := s.launch(t, s.atLaunch); made != 1 {
+		t.Fatalf("matches made = %d, want 1", made)
+	}
+
+	seats := rowsOf(t, s.pool, `SELECT p.name || ' ' || (mem.player_id = p.player_id)
+		FROM pulse_match_players mp JOIN players p USING (player_id) JOIN members mem ON mem.tta_name = p.name ORDER BY 1`)
+	if want := []string{s.b.n("ann") + " true", s.b.n("benny") + " true"}; !slices.Equal(seats, want) {
+		t.Errorf("seats (player, is the member's player) = %v, want %v", seats, want)
+	}
+	if got := s.matches(t); !slices.Equal(got, []string{"prepared none none"}) {
+		t.Errorf("matches = %v, want one prepared, waiting for its game", got)
+	}
+	left := rowsOf(t, s.pool, "SELECT sl.state || ' ' || (SELECT count(*) FROM pulse_queue_entries q WHERE q.slot_id = sl.slot_id) FROM pulse_slots sl")
+	if !slices.Equal(left, []string{"launched 0"}) {
+		t.Errorf("slot and its queue entries = %v, want launched with none left", left)
+	}
+}
+
+func TestASlotOverTenMinutesLateIsSkipped(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+	if made := s.launch(t, s.atLaunch.Add(11*time.Minute)); made != 0 {
+		t.Errorf("matches made = %d, want none", made)
+	}
+	left := rowsOf(t, s.pool, "SELECT sl.state || ' ' || (SELECT count(*) FROM pulse_queue_entries q WHERE q.slot_id = sl.slot_id) FROM pulse_slots sl")
+	if !slices.Equal(left, []string{"skipped 0"}) {
+		t.Errorf("slot and its queue entries = %v, want skipped with none left", left)
+	}
+}
+
+func TestAJoinStampedBeforeALaunchDoesNotReopenTheSlot(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny", "cat"}, "ann", "benny")
+	s.launch(t, s.atLaunch)
+	if err := s.p.JoinPulseQueue(context.Background(), s.sessions["cat"], []string{"1v1"}, nil, nil, false, s.atOpen); !errors.Is(err, ErrPulseSlotLocked) {
+		t.Errorf("joining the launched slot = %v, want ErrPulseSlotLocked", err)
+	}
+	if again := s.launch(t, s.atLaunch.Add(10*time.Second)); again != 0 {
+		t.Errorf("matches made by a second launch = %d, want none", again)
+	}
+}
+
+func TestOnlyAReadyMemberWhoAskedToStayIsCarriedToTheNextSlot(t *testing.T) {
+	s := queuedSlot(t, []string{"stayer", "benny"}, "stayer")
+	if err := s.p.JoinPulseQueue(context.Background(), s.sessions["benny"], []string{"1v1"}, nil, nil, true, s.atOpen); err != nil {
+		t.Fatalf("benny asking to stay: %v", err)
+	}
+	if made := s.launch(t, s.atLaunch); made != 0 {
+		t.Fatalf("matches made = %d, want none: one member was ready", made)
+	}
+	carried := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || (q.ready_at IS NULL) FROM pulse_queue_entries q JOIN members m USING (member_id)`)
+	if want := []string{s.b.n("stayer") + " true"}; !slices.Equal(carried, want) {
+		t.Errorf("entries after the launch (member, not ready) = %v, want %v: benny was never ready", carried, want)
+	}
+}
+
+func TestRunPulseGamesStartsAPreparedMatchesGame(t *testing.T) {
+	tooMany := &cge.APIError{Status: http.StatusTooManyRequests, Code: "rate_limited", RetryAfter: 40 * time.Second}
+	tests := []struct {
+		name string
+		// spoil makes CGE misbehave before the first run; later is how long after the launch the second run is.
+		spoil       func(*cge.MockClient, pulseSlot)
+		first       PulseGamesRun
+		afterFirst  string
+		later       time.Duration
+		second      PulseGamesRun
+		afterSecond string
+		games       int
+	}{
+		{name: "created and started at once", spoil: func(*cge.MockClient, pulseSlot) {},
+			first: PulseGamesRun{Started: 1, Updated: 1}, afterFirst: "running MOCK0001 A", games: 1},
+		{name: "a create that fails is tried again", spoil: func(m *cge.MockClient, _ pulseSlot) { m.FailNext("create", errors.New("timeout")) },
+			afterFirst: "prepared none none", later: 20 * time.Second, second: PulseGamesRun{Started: 1, Updated: 1}, afterSecond: "running MOCK0001 A", games: 1},
+		{name: "a start that fails keeps the game and is tried again", spoil: func(m *cge.MockClient, _ pulseSlot) { m.FailNext("start", errors.New("timeout")) },
+			afterFirst: "prepared MOCK0001 none", later: 20 * time.Second, second: PulseGamesRun{Started: 1, Updated: 1}, afterSecond: "running MOCK0001 A", games: 1},
+		{name: "too many requests waits as CGE asks", spoil: func(m *cge.MockClient, _ pulseSlot) { m.FailNext("create", tooMany) },
+			first: PulseGamesRun{Wait: 40 * time.Second}, afterFirst: "prepared none none", later: 40 * time.Second, second: PulseGamesRun{Started: 1, Updated: 1}, afterSecond: "running MOCK0001 A", games: 1},
+		{name: "a player CGE will not seat fails the match", spoil: func(m *cge.MockClient, s pulseSlot) { m.BlockPlayer(s.b.n("ann"), "player_not_linked") },
+			first: PulseGamesRun{Failed: 1}, afterFirst: "failed none none"},
+		{name: "a game unstarted after five minutes is cancelled and the match failed", spoil: func(m *cge.MockClient, _ pulseSlot) { m.FailNext("start", errors.New("timeout")) },
+			afterFirst: "prepared MOCK0001 none", later: 6 * time.Minute, second: PulseGamesRun{Failed: 1}, afterSecond: "failed MOCK0001 none", games: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+			s.launch(t, s.atLaunch)
+			mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+			tt.spoil(mock, s)
+			run, err := s.a.RunPulseGames(context.Background(), mock, s.atLaunch)
+			if err != nil || run != tt.first || !slices.Equal(s.matches(t), []string{tt.afterFirst}) {
+				t.Fatalf("first run = %+v, %v, matches %v; want %+v and %q", run, err, s.matches(t), tt.first, tt.afterFirst)
+			}
+			if tt.later > 0 {
+				run, err = s.a.RunPulseGames(context.Background(), mock, s.atLaunch.Add(tt.later))
+				if err != nil || run != tt.second || !slices.Equal(s.matches(t), []string{tt.afterSecond}) {
+					t.Errorf("second run = %+v, %v, matches %v; want %+v and %q", run, err, s.matches(t), tt.second, tt.afterSecond)
+				}
+			}
+			if got := len(mock.Codes()); got != tt.games {
+				t.Errorf("games at CGE = %d, want %d", got, tt.games)
+			}
+		})
+	}
+}
+
+func TestRunPulseGamesRecordsWhatCGESaysOfAGame(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+	s.launch(t, s.atLaunch)
+	mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+	ctx := context.Background()
+	if run, err := s.a.RunPulseGames(ctx, mock, s.atLaunch); err != nil || run.Started != 1 {
+		t.Fatalf("starting = %+v, %v", run, err)
+	}
+
+	if got := s.matches(t); !slices.Equal(got, []string{"running MOCK0001 A"}) {
+		t.Errorf("a running game = %v, want its age recorded", got)
+	}
+	if run, err := s.a.RunPulseGames(ctx, mock, s.atLaunch.Add(2*time.Minute)); err != nil || run.Updated != 0 {
+		t.Errorf("a game that has not changed = %+v, %v; want nothing written", run, err)
+	}
+
+	finished, won, lost, first, second := "finished", 195, 162, 1, 2
+	if err := mock.FinishGame("MOCK0001", []cge.ManagedGamePlayer{
+		{Seat: 1, Result: &finished, Standing: &first, Score: &won}, {Seat: 2, Result: &finished, Standing: &second, Score: &lost}}); err != nil {
+		t.Fatalf("FinishGame: %v", err)
+	}
+	if run, err := s.a.RunPulseGames(ctx, mock, s.atLaunch.Add(30*time.Minute)); err != nil || run.Updated != 1 || !slices.Equal(s.matches(t), []string{"finished MOCK0001 IV"}) {
+		t.Errorf("a finished game = %+v, %v, matches %v; want finished in age IV", run, err, s.matches(t))
+	}
+	seats := rowsOf(t, s.pool, "SELECT seat || ' ' || result || ' ' || standing || ' ' || score FROM pulse_match_players ORDER BY seat")
+	if want := []string{"1 finished 1 195", "2 finished 2 162"}; !slices.Equal(seats, want) {
+		t.Errorf("seats = %v, want %v", seats, want)
+	}
+	if run, err := s.a.RunPulseGames(ctx, mock, s.atLaunch.Add(31*time.Minute)); err != nil || run != (PulseGamesRun{}) {
+		t.Errorf("with no match open = %+v, %v; want nothing done", run, err)
+	}
+}
+
+func TestRunPulseGamesCancelsAGameRunningOverTwelveHours(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+	s.launch(t, s.atLaunch)
+	mock := cge.NewMockClient(func() time.Time { return s.atLaunch })
+	ctx := context.Background()
+	if run, err := s.a.RunPulseGames(ctx, mock, s.atLaunch); err != nil || run.Started != 1 {
+		t.Fatalf("starting = %+v, %v", run, err)
+	}
+	if _, err := s.a.RunPulseGames(ctx, mock, s.atLaunch.Add(13*time.Hour)); err != nil || !slices.Equal(s.matches(t), []string{"cancelled MOCK0001 A"}) {
+		t.Errorf("after thirteen hours: %v, matches %v; want the match cancelled", err, s.matches(t))
+	}
+	if g, _ := mock.GetGame(ctx, "MOCK0001"); g.State != "cancelled" {
+		t.Errorf("the game at CGE is %s, want cancelled", g.State)
+	}
+}

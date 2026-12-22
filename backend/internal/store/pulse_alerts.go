@@ -16,7 +16,7 @@ type PulsePushTarget struct {
 
 // PulseReadyAlert is one player's ready-check notification payload for a slot entering ready_check with >= 2 queued players.
 type PulseReadyAlert struct {
-	PlayerID      int64
+	MemberID      int64
 	SlotStartsAt  time.Time
 	DiscordUserID string
 	PushTargets   []PulsePushTarget
@@ -47,35 +47,34 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 			WHERE q.slot_id = ds.slot_id
 			  AND q.ready_at IS NULL
 			  AND q.notified_at IS NULL
-			RETURNING q.player_id, ds.starts_at
+			RETURNING q.member_id, ds.starts_at
 		)
-		SELECT c.player_id, c.starts_at,
+		SELECT c.member_id, c.starts_at,
 		       CASE WHEN coalesce(pref.notify_discord, false) THEN coalesce((
 		           SELECT l.subject
-		           FROM members m
-		           JOIN accounts a ON a.member_id = m.member_id
+		           FROM accounts a
 		           JOIN logins l ON l.account_id = a.account_id
-		           WHERE m.player_id = c.player_id AND l.provider = 'discord'
+		           WHERE a.member_id = c.member_id AND l.provider = 'discord'
 		           ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC
 		           LIMIT 1
 		       ), '') ELSE '' END AS discord_id
 		FROM claimed c
-		LEFT JOIN pulse_player_preferences pref ON pref.player_id = c.player_id`, now.UTC())
+		LEFT JOIN pulse_preferences pref ON pref.member_id = c.member_id`, now.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("claim pulse ready alerts: %w", err)
 	}
 
 	var alerts []PulseReadyAlert
-	byPlayer := make(map[int64]int)
-	var playerIDs []int64
+	byMember := make(map[int64]int)
+	var memberIDs []int64
 	for rows.Next() {
 		var al PulseReadyAlert
-		if err := rows.Scan(&al.PlayerID, &al.SlotStartsAt, &al.DiscordUserID); err != nil {
+		if err := rows.Scan(&al.MemberID, &al.SlotStartsAt, &al.DiscordUserID); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan pulse ready alert: %w", err)
 		}
-		byPlayer[al.PlayerID] = len(alerts)
-		playerIDs = append(playerIDs, al.PlayerID)
+		byMember[al.MemberID] = len(alerts)
+		memberIDs = append(memberIDs, al.MemberID)
 		alerts = append(alerts, al)
 	}
 	rows.Close()
@@ -83,11 +82,11 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 		return nil, err
 	}
 
-	if len(playerIDs) > 0 {
+	if len(memberIDs) > 0 {
 		pRows, err := tx.Query(ctx, `
-			SELECT player_id, endpoint, p256dh, auth
+			SELECT member_id, endpoint, p256dh, auth
 			FROM pulse_push_subscriptions
-			WHERE player_id = ANY($1::bigint[])`, playerIDs)
+			WHERE member_id = ANY($1::bigint[])`, memberIDs)
 		if err != nil {
 			return nil, fmt.Errorf("load pulse push targets: %w", err)
 		}
@@ -98,7 +97,7 @@ func (a *AdminStore) ClaimPulseReadyAlerts(ctx context.Context, now time.Time) (
 				pRows.Close()
 				return nil, fmt.Errorf("scan pulse push target: %w", err)
 			}
-			if idx, ok := byPlayer[pid]; ok {
+			if idx, ok := byMember[pid]; ok {
 				alerts[idx].PushTargets = append(alerts[idx].PushTargets, tgt)
 			}
 		}

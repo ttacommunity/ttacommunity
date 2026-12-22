@@ -63,6 +63,7 @@ type SignIns interface {
 	MySignUp(ctx context.Context, tokenHash []byte, slug, edition string, now time.Time) (store.PendingSignUp, bool, error)
 	// MyPulseQueue, JoinPulseQueue, LeavePulseQueue, MarkPulseReady and ReportPulsePact manage a player's own TTA Pulse actions.
 	MyPulseQueue(ctx context.Context, tokenHash []byte, now time.Time) (store.PulseMyQueue, error)
+	MyPulseSeats(ctx context.Context, tokenHash []byte, now time.Time) ([]store.PulseSeat, error)
 	JoinPulseQueue(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, now time.Time) error
 	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
 	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
@@ -77,7 +78,6 @@ type SignIns interface {
 	DeletePulsePushSubscription(ctx context.Context, tokenHash []byte, endpoint string, now time.Time) error
 	PushPublicKey() string
 	SendPulseTestDiscordDM(ctx context.Context, tokenHash []byte, now time.Time) error
-	ReportPulseManualResult(ctx context.Context, tokenHash []byte, matchID int64, gameCode string, results []store.ManualSeatResult, now time.Time) error
 	// SiteOrigin is the site's origin: the only one players' requests may come from, and where sign-in returns.
 	SiteOrigin() string
 	// SupportAddress is where players write with trouble, or "" when none is set.
@@ -93,6 +93,8 @@ type SignIns interface {
 	// CGEReady reports whether connecting a CGE account is set up here; CGEAuthURL and CGELogin start and finish
 	// one, CGELogin answering CGE's id for the player and their CGE login.
 	CGEReady() bool
+	// PulseGames reports whether Pulse can make games here: without that, nobody is queued.
+	PulseGames() bool
 	CGEAuthURL(state, verifier string) string
 	CGELogin(ctx context.Context, code, verifier string) (id, login string, err error)
 	// AddLogin adds a Discord, Microsoft, Google or CGE account to the account whose session hashes to tokenHash.

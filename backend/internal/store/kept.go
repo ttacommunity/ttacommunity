@@ -21,6 +21,18 @@ type KeptData struct {
 	SignUps    []KeptSignUp
 	Sessions   []KeptSession
 	EmailLinks []KeptEmailLink
+	// Pulse is nil until the account's member has a player.
+	Pulse *KeptPulse
+}
+
+// KeptPulse is what TTA Pulse holds of a player: the modes saved, preferred and fallback, their partners by name
+// in order, whether they stay queued and take Discord alerts, when each device was registered for push, the
+// slots they queue for, and their teams' names.
+type KeptPulse struct {
+	Modes, FallbackModes, Partners []string
+	StayQueued, DiscordAlerts      bool
+	PushDevices, QueuedFor         []time.Time
+	Teams                          []string
 }
 
 // KeptAccount is the account itself: when it was made, the country and zone given before a link (empty once linked,
@@ -111,7 +123,10 @@ func (s *PlayerStore) KeptData(ctx context.Context, tokenHash []byte, now time.T
 		if k.Sessions, err = keptSessions(ctx, tx, account, tokenHash); err != nil {
 			return err
 		}
-		k.EmailLinks, err = keptEmailLinks(ctx, tx, account)
+		if k.EmailLinks, err = keptEmailLinks(ctx, tx, account); err != nil {
+			return err
+		}
+		k.Pulse, err = keptPulse(ctx, tx, tokenHash, now)
 		return err
 	})
 	return k, err
@@ -237,4 +252,18 @@ func keptEmailLinks(ctx context.Context, tx pgx.Tx, account int64) ([]KeptEmailL
 		l.KeptUntil = l.CreatedAt.Add(linkKeep)
 		return l, err
 	})
+}
+
+// keptPulse is what Pulse holds of the player of the session hashing to tokenHash at now, nil when it has none.
+func keptPulse(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time) (*KeptPulse, error) {
+	var k KeptPulse
+	err := tx.QueryRow(ctx, "SELECT * FROM own_pulse_data($1, $2)", tokenHash, now).
+		Scan(&k.Modes, &k.FallbackModes, &k.Partners, &k.StayQueued, &k.DiscordAlerts, &k.PushDevices, &k.QueuedFor, &k.Teams)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading what Pulse keeps: %w", err)
+	}
+	return &k, nil
 }

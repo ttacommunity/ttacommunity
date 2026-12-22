@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -29,6 +28,29 @@ import (
 
 // ErrGone reports that the push service returned 404 or 410, meaning the subscription should be deleted.
 var ErrGone = errors.New("push subscription expired or unsubscribed")
+
+// ErrBadEndpoint reports a subscription whose endpoint is not a plain https address of a known push service.
+var ErrBadEndpoint = errors.New("webpush: endpoint must be https at a browser's push service")
+
+// pushHosts are the browsers' push services: Chrome and those built on it, Firefox, Edge (any host under
+// notify.windows.com) and Safari (any host under push.apple.com, as WebKit asks servers to allow).
+var pushHosts = []string{"fcm.googleapis.com", "updates.push.services.mozilla.com", ".notify.windows.com", ".push.apple.com"}
+
+// KnownService reports whether endpoint is an https address, on the default port and with no user, at one of
+// the browsers' push services. A sender posts nowhere else.
+func KnownService(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, known := range pushHosts {
+		if host == known || (strings.HasPrefix(known, ".") && strings.HasSuffix(host, known)) {
+			return true
+		}
+	}
+	return false
+}
 
 // Subscription holds a browser's PushSubscription endpoint and ECDH/auth secrets (base64url encoded).
 type Subscription struct {
@@ -58,6 +80,7 @@ type Sender struct {
 	subject string
 	hc      *http.Client
 	now     func() time.Time
+	allow   func(endpoint string) bool
 }
 
 // NewSender parses raw base64url VAPID P-256 keys (65-byte uncompressed public, 32-byte scalar private).
@@ -72,22 +95,25 @@ func NewSender(cfg Config) (*Sender, error) {
 	}
 	subject := strings.TrimSpace(cfg.Subject)
 	if subject == "" {
-		subject = "mailto:support@ttacommunity.org"
+		return nil, errors.New("webpush: a subject is needed, a mailto: or https address a push service can write to")
 	}
-	curve := elliptic.P256()
-	x := new(big.Int).SetBytes(pubBytes[1:33])
-	y := new(big.Int).SetBytes(pubBytes[33:65])
-	if !curve.IsOnCurve(x, y) {
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pubBytes)
+	if err != nil {
 		return nil, errors.New("webpush: VAPID public key is not on P-256")
 	}
-	priv := &ecdsa.PrivateKey{
-		PublicKey: ecdsa.PublicKey{Curve: curve, X: x, Y: y},
-		D:         new(big.Int).SetBytes(privBytes),
+	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), privBytes)
+	if err != nil {
+		return nil, errors.New("webpush: invalid VAPID private key (want 32-byte P-256 scalar base64url)")
 	}
-	hc := cfg.HTTPClient
-	if hc == nil {
-		hc = &http.Client{Timeout: 10 * time.Second}
+	if !priv.PublicKey.Equal(pub) {
+		return nil, errors.New("webpush: the VAPID public key is not the private key's")
 	}
+	hc := &http.Client{Timeout: 10 * time.Second}
+	if cfg.HTTPClient != nil {
+		copied := *cfg.HTTPClient
+		hc = &copied
+	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -97,6 +123,7 @@ func NewSender(cfg Config) (*Sender, error) {
 		privKey: priv,
 		subject: subject,
 		hc:      hc,
+		allow:   KnownService,
 		now:     now,
 	}, nil
 }
@@ -107,8 +134,8 @@ func (s *Sender) PublicKey() string { return s.pubRaw }
 // Send encrypts payload with RFC 8291 aes128gcm and POSTs it to sub.Endpoint with a VAPID JWT.
 func (s *Sender) Send(ctx context.Context, sub Subscription, payload []byte, ttlSeconds int) error {
 	u, err := url.Parse(sub.Endpoint)
-	if err != nil || (u.Scheme != "https" && !strings.HasPrefix(sub.Endpoint, "http://127.0.0.1:")) {
-		return errors.New("webpush: endpoint must be https")
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || !s.allow(sub.Endpoint) {
+		return ErrBadEndpoint
 	}
 	body, err := EncryptPayload(sub, payload)
 	if err != nil {
@@ -134,7 +161,11 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, payload []byte, ttl
 
 	resp, err := s.hc.Do(req)
 	if err != nil {
-		return err
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("webpush: calling the push service: %s", strings.ReplaceAll(err.Error(), u.Host, "the push service"))
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))

@@ -1315,21 +1315,27 @@ func (e PulseLeaderboardMode) Valid() bool {
 	}
 }
 
-// Defines values for PulseManualSeatResultResult.
+// Defines values for PulseMatchAge.
 const (
-	PulseManualSeatResultResultFinished PulseManualSeatResultResult = "finished"
-	PulseManualSeatResultResultResigned PulseManualSeatResultResult = "resigned"
-	PulseManualSeatResultResultTimedOut PulseManualSeatResultResult = "timed_out"
+	PulseMatchAgeA   PulseMatchAge = "A"
+	PulseMatchAgeI   PulseMatchAge = "I"
+	PulseMatchAgeII  PulseMatchAge = "II"
+	PulseMatchAgeIII PulseMatchAge = "III"
+	PulseMatchAgeIV  PulseMatchAge = "IV"
 )
 
-// Valid indicates whether the value is a known member of the PulseManualSeatResultResult enum.
-func (e PulseManualSeatResultResult) Valid() bool {
+// Valid indicates whether the value is a known member of the PulseMatchAge enum.
+func (e PulseMatchAge) Valid() bool {
 	switch e {
-	case PulseManualSeatResultResultFinished:
+	case PulseMatchAgeA:
 		return true
-	case PulseManualSeatResultResultResigned:
+	case PulseMatchAgeI:
 		return true
-	case PulseManualSeatResultResultTimedOut:
+	case PulseMatchAgeII:
+		return true
+	case PulseMatchAgeIII:
+		return true
+	case PulseMatchAgeIV:
 		return true
 	default:
 		return false
@@ -5481,6 +5487,7 @@ type MyData struct {
 	// Logins Every way into the account, by provider
 	Logins []MyDataLogin `json:"logins"`
 	Member *MyDataMember `json:"member"`
+	Pulse  *MyDataPulse  `json:"pulse"`
 
 	// Requests Every request to be linked, latest first
 	Requests []MyDataRequest `json:"requests"`
@@ -5574,6 +5581,33 @@ type MyDataMember struct {
 	// Player The name on the ratings pages, empty when they have no rated games
 	Player string `json:"player"`
 	Zone   string `json:"zone"`
+}
+
+// MyDataPulse What TTA Pulse holds of the player; null on MyData until the account's member has a player
+type MyDataPulse struct {
+	// DiscordAlerts Whether the ready check is also sent as a Discord message
+	DiscordAlerts bool `json:"discord_alerts"`
+
+	// FallbackModes The modes saved as fallback
+	FallbackModes []string `json:"fallback_modes"`
+
+	// Modes The modes saved as preferred
+	Modes []string `json:"modes"`
+
+	// Partners The 2v2 partners saved, by name, in order
+	Partners []string `json:"partners"`
+
+	// PushDevices When each device was registered for push alerts, oldest first
+	PushDevices []time.Time `json:"push_devices"`
+
+	// QueuedFor The start of each slot not yet launched that the player queues for
+	QueuedFor []time.Time `json:"queued_for"`
+
+	// StayQueued Whether an unmatched entry carries over to the next slot
+	StayQueued bool `json:"stay_queued"`
+
+	// Teams The names of the player's 2v2 teams
+	Teams []string `json:"teams"`
 }
 
 // MyDataRequest A request to be linked, and its answer
@@ -5797,13 +5831,19 @@ type MyPulseQueue struct {
 	AutoRequeue   *bool                 `json:"auto_requeue,omitempty"`
 	CgeLogin      string                `json:"cge_login"`
 	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
-	Modes         []PulsePreferenceMode `json:"modes"`
-	Partner       *string               `json:"partner,omitempty"`
-	PartnerMutual bool                  `json:"partner_mutual"`
-	Partners      *[]string             `json:"partners,omitempty"`
-	Queued        bool                  `json:"queued"`
-	ReadyAt       *time.Time            `json:"ready_at,omitempty"`
-	SlotStartsAt  time.Time             `json:"slot_starts_at"`
+
+	// LatestMatch The member's newest Pulse match, whatever its state; absent when they have played none.
+	LatestMatch *PulseMatch           `json:"latest_match,omitempty"`
+	Modes       []PulsePreferenceMode `json:"modes"`
+
+	// MySeats The member's seats in their hundred newest matches, newest first.
+	MySeats       *[]PulseSeat `json:"my_seats,omitempty"`
+	Partner       *string      `json:"partner,omitempty"`
+	PartnerMutual bool         `json:"partner_mutual"`
+	Partners      *[]string    `json:"partners,omitempty"`
+	Queued        bool         `json:"queued"`
+	ReadyAt       *time.Time   `json:"ready_at,omitempty"`
+	SlotStartsAt  time.Time    `json:"slot_starts_at"`
 }
 
 // MyPulseTeam defines model for MyPulseTeam.
@@ -6633,34 +6673,17 @@ type PulseLeaderboard struct {
 // PulseLeaderboardMode defines model for PulseLeaderboardMode.
 type PulseLeaderboardMode string
 
-// PulseManualResultRequest defines model for PulseManualResultRequest.
-type PulseManualResultRequest struct {
-	GameCode *string                 `json:"game_code,omitempty"`
-	Results  []PulseManualSeatResult `json:"results"`
-}
-
-// PulseManualSeatResult defines model for PulseManualSeatResult.
-type PulseManualSeatResult struct {
-	Result PulseManualSeatResultResult `json:"result"`
-	Score  *int                        `json:"score,omitempty"`
-	Seat   int                         `json:"seat"`
-}
-
-// PulseManualSeatResultResult defines model for PulseManualSeatResult.Result.
-type PulseManualSeatResultResult string
-
 // PulseMatch defines model for PulseMatch.
 type PulseMatch struct {
+	// Age The Age CGE last reported the game in; empty before its first report.
+	Age                 *PulseMatchAge         `json:"age,omitempty"`
 	CreatedAt           time.Time              `json:"created_at"`
-	Creator             *string                `json:"creator,omitempty"`
 	FinishedAt          *time.Time             `json:"finished_at,omitempty"`
 	GameCode            *string                `json:"game_code,omitempty"`
 	GameName            string                 `json:"game_name"`
-	Manual              bool                   `json:"manual"`
 	MatchId             int64                  `json:"match_id"`
 	Mode                PulseMatchMode         `json:"mode"`
 	Players             []PulseMatchPlayer     `json:"players"`
-	ReportedBy          *string                `json:"reported_by,omitempty"`
 	RuledAt             *time.Time             `json:"ruled_at,omitempty"`
 	RulingForfeitPlayer *string                `json:"ruling_forfeit_player,omitempty"`
 	RulingForfeitTeam   *int                   `json:"ruling_forfeit_team,omitempty"`
@@ -6672,6 +6695,9 @@ type PulseMatch struct {
 	Team2Score          *int                   `json:"team2_score,omitempty"`
 	TeamOutcome         *PulseMatchTeamOutcome `json:"team_outcome,omitempty"`
 }
+
+// PulseMatchAge The Age CGE last reported the game in; empty before its first report.
+type PulseMatchAge string
 
 // PulseMatchState defines model for PulseMatch.State.
 type PulseMatchState string
@@ -6689,7 +6715,6 @@ type PulseMatchMode string
 
 // PulseMatchPlayer defines model for PulseMatchPlayer.
 type PulseMatchPlayer struct {
-	CgeLogin         string   `json:"cge_login"`
 	DeltaProvisional *bool    `json:"delta_provisional,omitempty"`
 	IsFixedPair      bool     `json:"is_fixed_pair"`
 	Player           string   `json:"player"`
@@ -6809,6 +6834,12 @@ type PulseSeasonSummary struct {
 
 // PulseSeasonSummarySeating2v2 defines model for PulseSeasonSummary.Seating2v2.
 type PulseSeasonSummarySeating2v2 string
+
+// PulseSeat defines model for PulseSeat.
+type PulseSeat struct {
+	MatchId int64 `json:"match_id"`
+	Seat    int   `json:"seat"`
+}
 
 // PulseSlotPhase defines model for PulseSlotPhase.
 type PulseSlotPhase string
@@ -8296,7 +8327,7 @@ type GetChallengeBoardParams struct {
 
 // DeleteMyPulsePushParams defines parameters for DeleteMyPulsePush.
 type DeleteMyPulsePushParams struct {
-	Endpoint *string `form:"endpoint,omitempty" json:"endpoint,omitempty"`
+	Endpoint string `form:"endpoint" json:"endpoint"`
 }
 
 // GetMyStatsParams defines parameters for GetMyStats.
@@ -8820,9 +8851,6 @@ type PutMyNostradamusAnswersJSONRequestBody = NostradamusAnswersGiven
 
 // PostMyPulsePactReportJSONRequestBody defines body for PostMyPulsePactReport for application/json ContentType.
 type PostMyPulsePactReportJSONRequestBody = PulsePactReportRequest
-
-// PostMyPulseMatchResultJSONRequestBody defines body for PostMyPulseMatchResult for application/json ContentType.
-type PostMyPulseMatchResultJSONRequestBody = PulseManualResultRequest
 
 // PutMyPulsePreferencesJSONRequestBody defines body for PutMyPulsePreferences for application/json ContentType.
 type PutMyPulsePreferencesJSONRequestBody = PulseQueueRequest
@@ -9465,9 +9493,6 @@ type ServerInterface interface {
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(w http.ResponseWriter, r *http.Request, matchId int64)
-	// PostMyPulseMatchResult Report the final scores and game code for a manual-mode Pulse match
-	// (POST /v1/me/pulse/matches/{match_id}/result)
-	PostMyPulseMatchResult(w http.ResponseWriter, r *http.Request, matchId int64)
 	// DeleteMyPulsePreferences Clear your saved default TTA Pulse game preferences
 	// (DELETE /v1/me/pulse/preferences)
 	DeleteMyPulsePreferences(w http.ResponseWriter, r *http.Request)
@@ -9477,7 +9502,7 @@ type ServerInterface interface {
 	// PutMyPulsePreferences Save your default TTA Pulse game preferences
 	// (PUT /v1/me/pulse/preferences)
 	PutMyPulsePreferences(w http.ResponseWriter, r *http.Request)
-	// DeleteMyPulsePush Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+	// DeleteMyPulsePush Remove the Web Push subscription at an endpoint
 	// (DELETE /v1/me/pulse/push)
 	DeleteMyPulsePush(w http.ResponseWriter, r *http.Request, params DeleteMyPulsePushParams)
 	// PutMyPulsePush Register a Web Push subscription for TTA Pulse ready-check alerts
@@ -15468,32 +15493,6 @@ func (siw *ServerInterfaceWrapper) PostMyPulsePactReport(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
-// PostMyPulseMatchResult operation middleware
-func (siw *ServerInterfaceWrapper) PostMyPulseMatchResult(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "match_id" -------------
-	var matchId int64
-
-	err = runtime.BindStyledParameterWithOptions("simple", "match_id", r.PathValue("match_id"), &matchId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PostMyPulseMatchResult(w, r, matchId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // DeleteMyPulsePreferences operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMyPulsePreferences(w http.ResponseWriter, r *http.Request) {
 
@@ -15545,9 +15544,9 @@ func (siw *ServerInterfaceWrapper) DeleteMyPulsePush(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params DeleteMyPulsePushParams
 
-	// ------------- Optional query parameter "endpoint" -------------
+	// ------------- Required query parameter "endpoint" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "endpoint", r.URL.Query(), &params.Endpoint, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -18337,7 +18336,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons", wrapper.GetPulseSeasons)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/result", wrapper.PostMyPulseMatchResult)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.GetAdminPulseSeasons)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.PostAdminPulseSeason)
@@ -33510,97 +33508,6 @@ func (response PostMyPulsePactReport409JSONResponse) VisitPostMyPulsePactReportR
 	return err
 }
 
-type PostMyPulseMatchResultRequestObject struct {
-	MatchId int64 `json:"match_id"`
-	Body    *PostMyPulseMatchResultJSONRequestBody
-}
-
-type PostMyPulseMatchResultResponseObject interface {
-	VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error
-}
-
-type PostMyPulseMatchResult204Response struct {
-}
-
-func (response PostMyPulseMatchResult204Response) VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PostMyPulseMatchResult400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PostMyPulseMatchResult400JSONResponse) VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyPulseMatchResult401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response PostMyPulseMatchResult401JSONResponse) VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyPulseMatchResult403JSONResponse struct{ NotLinkedJSONResponse }
-
-func (response PostMyPulseMatchResult403JSONResponse) VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyPulseMatchResult404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PostMyPulseMatchResult404JSONResponse) VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyPulseMatchResult409JSONResponse struct{ ConflictJSONResponse }
-
-func (response PostMyPulseMatchResult409JSONResponse) VisitPostMyPulseMatchResultResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type DeleteMyPulsePreferencesRequestObject struct {
 }
 
@@ -33791,6 +33698,21 @@ type DeleteMyPulsePush204Response struct {
 func (response DeleteMyPulsePush204Response) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type DeleteMyPulsePush400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteMyPulsePush400JSONResponse) VisitDeleteMyPulsePushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteMyPulsePush401JSONResponse struct{ SignedOutJSONResponse }
@@ -34026,6 +33948,21 @@ func (response PutMyPulseQueue409JSONResponse) VisitPutMyPulseQueueResponse(w ht
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyPulseQueue503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response PutMyPulseQueue503JSONResponse) VisitPutMyPulseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -37890,9 +37827,6 @@ type StrictServerInterface interface {
 	// PostMyPulsePactReport Report an accepted pact violation in a Pulse match
 	// (POST /v1/me/pulse/matches/{match_id}/pact-report)
 	PostMyPulsePactReport(ctx context.Context, request PostMyPulsePactReportRequestObject) (PostMyPulsePactReportResponseObject, error)
-	// PostMyPulseMatchResult Report the final scores and game code for a manual-mode Pulse match
-	// (POST /v1/me/pulse/matches/{match_id}/result)
-	PostMyPulseMatchResult(ctx context.Context, request PostMyPulseMatchResultRequestObject) (PostMyPulseMatchResultResponseObject, error)
 	// DeleteMyPulsePreferences Clear your saved default TTA Pulse game preferences
 	// (DELETE /v1/me/pulse/preferences)
 	DeleteMyPulsePreferences(ctx context.Context, request DeleteMyPulsePreferencesRequestObject) (DeleteMyPulsePreferencesResponseObject, error)
@@ -37902,7 +37836,7 @@ type StrictServerInterface interface {
 	// PutMyPulsePreferences Save your default TTA Pulse game preferences
 	// (PUT /v1/me/pulse/preferences)
 	PutMyPulsePreferences(ctx context.Context, request PutMyPulsePreferencesRequestObject) (PutMyPulsePreferencesResponseObject, error)
-	// DeleteMyPulsePush Remove a Web Push subscription (or all subscriptions when endpoint is omitted)
+	// DeleteMyPulsePush Remove the Web Push subscription at an endpoint
 	// (DELETE /v1/me/pulse/push)
 	DeleteMyPulsePush(ctx context.Context, request DeleteMyPulsePushRequestObject) (DeleteMyPulsePushResponseObject, error)
 	// PutMyPulsePush Register a Web Push subscription for TTA Pulse ready-check alerts
@@ -43991,39 +43925,6 @@ func (sh *strictHandler) PostMyPulsePactReport(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMyPulsePactReportResponseObject); ok {
 		if err := validResponse.VisitPostMyPulsePactReportResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PostMyPulseMatchResult operation middleware
-func (sh *strictHandler) PostMyPulseMatchResult(w http.ResponseWriter, r *http.Request, matchId int64) {
-	var request PostMyPulseMatchResultRequestObject
-
-	request.MatchId = matchId
-
-	var body PostMyPulseMatchResultJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PostMyPulseMatchResult(ctx, request.(PostMyPulseMatchResultRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PostMyPulseMatchResult")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PostMyPulseMatchResultResponseObject); ok {
-		if err := validResponse.VisitPostMyPulseMatchResultResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

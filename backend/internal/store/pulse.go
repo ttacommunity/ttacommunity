@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,8 +29,11 @@ var (
 	ErrPulseNotQueued      = errors.New("not in the queue for this slot")
 )
 
-// pulseLaunchLockID is a fixed Postgres advisory lock key ensuring only one replica launches due Pulse slots.
-const pulseLaunchLockID int64 = 747202612
+// The advisory locks that let one api at a time launch due slots, and one talk to CGE about Pulse's games.
+const (
+	pulseLaunchLockID int64 = 747202612
+	pulseGamesLockID  int64 = 747202613
+)
 
 // PulsePublicState holds the active season, upcoming :00/:30 slot timing and aggregate queue counts.
 type PulsePublicState struct {
@@ -122,6 +127,28 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	return out, nil
 }
 
+// PulseSeat is a match and the seat a member has in it.
+type PulseSeat struct {
+	MatchID int64
+	Seat    int
+}
+
+// MyPulseSeats returns the signed-in member's seats in their hundred newest Pulse matches, newest first.
+func (s *PlayerStore) MyPulseSeats(ctx context.Context, sessionHash []byte, at time.Time) ([]PulseSeat, error) {
+	rows, err := s.pool.Query(ctx, `SELECT match_id, seat FROM pulse_my_seats($1, $2)`, sessionHash, at.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("pulse_my_seats: %w", err)
+	}
+	seats, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (PulseSeat, error) {
+		var seat PulseSeat
+		return seat, r.Scan(&seat.MatchID, &seat.Seat)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("pulse_my_seats: %w", err)
+	}
+	return seats, nil
+}
+
 // JoinPulseQueue adds or updates the signed-in player's Preferred and Fallback mode preferences for the upcoming slot.
 func (s *PlayerStore) JoinPulseQueue(ctx context.Context, sessionHash []byte, modes, fallbackModes, partnerNames []string, autoRequeue bool, at time.Time) error {
 	cleaned := cleanPartnerNames(partnerNames)
@@ -196,373 +223,445 @@ func pulseRefusalError(code string) error {
 	}
 }
 
+// How Pulse's games are timed: how late a slot may still launch, how long a match may wait for its game to start
+// and a game may run, and how many matches one run starts (a create and a start each, under CGE's 30 a minute).
+const (
+	pulseLaunchGrace = 10 * time.Minute
+	pulseStartLimit  = 5 * time.Minute
+	pulseGameLimit   = 12 * time.Hour
+	pulseStartsARun  = 5
+)
+
 type duePulseSlot struct {
-	slotID       int64
-	seasonID     int64
-	startsAt     time.Time
-	speed        string
-	cardSet      string
-	rules        string
-	customRes    *int
-	seating2v2   string
-	seasonPrefix string
+	slotID     int64
+	seasonID   int64
+	startsAt   time.Time
+	seating2v2 string
 }
 
-// LaunchDuePulseSlots claims due :00/:30 slots under a Postgres advisory lock, matches ready players,
-// creates and starts CGE games, and records them in pulse_matches. Returns the number of games started.
-func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, games cge.GamesClient, now time.Time, rng *rand.Rand) (int, error) {
-	tx, err := a.pool.Begin(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("begin pulse claim tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var locked bool
-	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, pulseLaunchLockID).Scan(&locked); err != nil {
-		return 0, fmt.Errorf("acquire pulse advisory lock: %w", err)
-	}
-	if !locked {
-		return 0, nil
-	}
-
-	rows, err := tx.Query(ctx, `
-		UPDATE pulse_slots sl
-		SET state = 'launching'
-		FROM pulse_seasons se
-		WHERE sl.season_id = se.season_id
-		  AND sl.state IN ('open', 'ready_check')
-		  AND sl.starts_at - interval '30 seconds' <= $1
-		RETURNING sl.slot_id, sl.season_id, sl.starts_at,
-		          se.speed, se.card_set, se.rules, se.custom_reserve_seconds, se.seating_2v2, se.slug`, now.UTC())
-	if err != nil {
-		return 0, fmt.Errorf("claim due pulse slots: %w", err)
-	}
-	var slots []duePulseSlot
-	for rows.Next() {
-		var s duePulseSlot
-		if err := rows.Scan(&s.slotID, &s.seasonID, &s.startsAt, &s.speed, &s.cardSet, &s.rules, &s.customRes, &s.seating2v2, &s.seasonPrefix); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("scan due pulse slot: %w", err)
+// LaunchDuePulseSlots pairs the ready members of each slot that is due and records their matches as prepared: a
+// slot's matches, seats, teams and carried-over entries are written, its queue emptied and it is marked launched in
+// one transaction, under a lock one api takes at a time. A slot over ten minutes late is skipped. It starts no
+// game: RunPulseGames does. It returns the number of matches made.
+func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng *rand.Rand) (int, error) {
+	now = now.UTC()
+	made := 0
+	err := a.InTx(ctx, func(tx *AdminStore) error {
+		made = 0
+		var locked bool
+		if err := tx.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, pulseLaunchLockID).Scan(&locked); err != nil || !locked {
+			return err
 		}
-		slots = append(slots, s)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit pulse claim tx: %w", err)
-	}
-
-	launched := 0
-	for _, sl := range slots {
-		n, err := a.launchSlot(ctx, sl, games, now.UTC(), rng)
+		if _, err := tx.pool.Exec(ctx, `
+			WITH late AS (UPDATE pulse_slots SET state = 'skipped', launched_at = $1
+			              WHERE state IN ('open', 'ready_check') AND starts_at <= $2 RETURNING slot_id)
+			DELETE FROM pulse_queue_entries q USING late WHERE q.slot_id = late.slot_id`, now, now.Add(-pulseLaunchGrace)); err != nil {
+			return fmt.Errorf("skipping late pulse slots: %w", err)
+		}
+		rows, err := tx.pool.Query(ctx, `
+			SELECT sl.slot_id, sl.season_id, sl.starts_at, se.seating_2v2
+			FROM pulse_slots sl JOIN pulse_seasons se USING (season_id)
+			WHERE sl.state IN ('open', 'ready_check') AND sl.starts_at - interval '30 seconds' <= $1
+			ORDER BY sl.starts_at
+			FOR UPDATE OF sl`, now)
 		if err != nil {
-			return launched, err
+			return fmt.Errorf("reading due pulse slots: %w", err)
 		}
-		launched += n
-	}
-	return launched, nil
+		slots, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (duePulseSlot, error) {
+			var s duePulseSlot
+			return s, r.Scan(&s.slotID, &s.seasonID, &s.startsAt, &s.seating2v2)
+		})
+		if err != nil {
+			return fmt.Errorf("reading due pulse slots: %w", err)
+		}
+		for _, sl := range slots {
+			n, err := tx.launchSlot(ctx, sl, now, rng)
+			if err != nil {
+				return fmt.Errorf("launching pulse slot %d: %w", sl.slotID, err)
+			}
+			made += n
+		}
+		return nil
+	})
+	return made, err
 }
 
-func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, games cge.GamesClient, now time.Time, rng *rand.Rand) (int, error) {
+// launchSlot pairs a slot's ready members and writes what LaunchDuePulseSlots describes; a is in its transaction.
+func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.player_id, q.cge_login, q.modes, q.fallback_modes, coalesce(q.partner_player_id, 0), q.partner_player_ids,
-		       coalesce(pr.rating, 1500.0)
+		SELECT q.member_id, m.tta_name, q.modes, q.fallback_modes, q.partner_member_ids, coalesce(pr.rating, 1500.0)
 		FROM pulse_queue_entries q
+		JOIN members m USING (member_id)
 		LEFT JOIN player_ratings pr
-		       ON pr.player_id = q.player_id
+		       ON pr.player_id = m.player_id
 		      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
 		      AND pr.player_count = 2
 		      AND pr.model_type = 'glicko2_daneo_continuous'
 		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL
-		ORDER BY q.joined_at, q.player_id`, sl.slotID)
+		ORDER BY q.joined_at, q.member_id`, sl.slotID)
 	if err != nil {
-		return 0, fmt.Errorf("load ready pulse entries: %w", err)
+		return 0, fmt.Errorf("reading the ready entries: %w", err)
 	}
-	var entries []pulse.Entry
-	for rows.Next() {
-		var (
-			pid         int64
-			login       string
-			rawModes    []string
-			rawFallback []string
-			partnerID   int64
-			partnerIDs  []int64
-			rating      float64
-		)
-		if err := rows.Scan(&pid, &login, &rawModes, &rawFallback, &partnerID, &partnerIDs, &rating); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("scan ready pulse entry: %w", err)
+	entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pulse.Entry, error) {
+		var e pulse.Entry
+		var modes, fallback []string
+		err := r.Scan(&e.MemberID, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating)
+		for _, m := range modes {
+			e.Modes = append(e.Modes, pulse.PreferenceMode(m))
 		}
-		modes := make([]pulse.PreferenceMode, len(rawModes))
-		for i, m := range rawModes {
-			modes[i] = pulse.PreferenceMode(m)
+		for _, m := range fallback {
+			e.FallbackModes = append(e.FallbackModes, pulse.PreferenceMode(m))
 		}
-		fallback := make([]pulse.PreferenceMode, len(rawFallback))
-		for i, m := range rawFallback {
-			fallback[i] = pulse.PreferenceMode(m)
-		}
-		entries = append(entries, pulse.Entry{
-			PlayerID:      pid,
-			CGELogin:      login,
-			Rating:        rating,
-			Modes:         modes,
-			FallbackModes: fallback,
-			PartnerID:     partnerID,
-			PartnerIDs:    partnerIDs,
-		})
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
+		return e, err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("reading the ready entries: %w", err)
 	}
 
 	res := pulse.Match(entries, pulse.Config{Seating2v2: pulse.SeatingPolicy(sl.seating2v2)}, rng)
-	created := 0
-	var matchedIDs []int64
+	matched := []int64{}
 	for i, m := range res.Matches {
-		ref := fmt.Sprintf("pulse-%d-%d", sl.slotID, i+1)
-		gameName := fmt.Sprintf("Pulse %s", m.Mode)
+		name := fmt.Sprintf("Pulse %s", m.Mode)
 		if m.Mode == pulse.Match2v2 {
-			gameName = "Pulse 2v2 - NO PACTS"
-		}
-		var (
-			gameCode  *string
-			state     string
-			startedAt *time.Time
-			manual    bool
-			creatorID *int64
-		)
-		if games == nil {
-			manual = true
-			state = "running"
-			t := now
-			startedAt = &t
-			cid := m.Players[0].PlayerID
-			creatorID = &cid
-		} else {
-			logins := make([]string, len(m.Players))
-			for j, p := range m.Players {
-				logins[j] = p.CGELogin
-			}
-			game, err := games.CreateGame(ctx, cge.CreateGameRequest{
-				Players:              logins,
-				Speed:                sl.speed,
-				CardSet:              sl.cardSet,
-				Rules:                sl.rules,
-				CustomReserveSeconds: sl.customRes,
-				Name:                 gameName,
-				Reference:            ref,
-			})
-			if err != nil {
-				var apiErr *cge.APIError
-				if errors.As(err, &apiErr) {
-					slog.Warn("pulse cge create game failed", "mode", m.Mode, "reference", ref, "status", apiErr.Status, "cge_code", apiErr.Code)
-				} else {
-					slog.Warn("pulse cge create game failed", "mode", m.Mode, "reference", ref, "err", err)
-				}
-				continue
-			}
-			started, startErr := games.StartGame(ctx, game.Code)
-			if startErr == nil {
-				game = started
-			} else {
-				var apiErr *cge.APIError
-				if errors.As(startErr, &apiErr) {
-					slog.Warn("pulse cge start game failed", "mode", m.Mode, "game_code", game.Code, "status", apiErr.Status, "cge_code", apiErr.Code)
-				} else {
-					slog.Warn("pulse cge start game failed", "mode", m.Mode, "game_code", game.Code, "err", startErr)
-				}
-			}
-			code := game.Code
-			gameCode = &code
-			state = game.State
-			startedAt = game.StartedAt
-		}
-
-		tx, err := a.pool.Begin(ctx)
-		if err != nil {
-			return created, fmt.Errorf("begin pulse match insert: %w", err)
+			name = "Pulse 2v2 - NO PACTS"
 		}
 		var matchID int64
-		err = tx.QueryRow(ctx, `
-			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, cge_game_code, game_name, state, created_at, started_at, manual, creator_player_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-			RETURNING match_id`,
-			sl.seasonID, sl.slotID, string(m.Mode), ref, gameCode, gameName, state, now, startedAt, manual, creatorID,
-		).Scan(&matchID)
-		if err != nil {
-			_ = tx.Rollback(ctx)
-			return created, fmt.Errorf("insert pulse match: %w", err)
+		if err := a.pool.QueryRow(ctx, `
+			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, created_at)
+			VALUES ($1, $2, $3, $4, $5, 'prepared', $6) RETURNING match_id`,
+			sl.seasonID, sl.slotID, string(m.Mode), fmt.Sprintf("pulse-%d-%d", sl.slotID, i+1), name, now).Scan(&matchID); err != nil {
+			return 0, fmt.Errorf("adding a match: %w", err)
 		}
-		for _, p := range m.Players {
+		// A seated member becomes a player here, when a match of theirs is made.
+		players := make([]int64, len(m.Players))
+		for j, p := range m.Players {
 			var team *int
 			if p.Team > 0 {
-				tVal := p.Team
-				team = &tVal
+				team = &p.Team
 			}
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO pulse_match_players (match_id, seat, player_id, cge_login, team, is_fixed_pair)
-				VALUES ($1, $2, $3, $4, $5, $6)`,
-				matchID, p.Seat, p.PlayerID, p.CGELogin, team, p.IsFixedPair,
-			); err != nil {
-				_ = tx.Rollback(ctx)
-				return created, fmt.Errorf("insert pulse match player: %w", err)
+			if err := a.pool.QueryRow(ctx, `
+				INSERT INTO pulse_match_players (match_id, seat, player_id, team, is_fixed_pair)
+				VALUES ($1, $2, member_player($3), $4, $5) RETURNING player_id`,
+				matchID, p.Seat, p.MemberID, team, p.IsFixedPair).Scan(&players[j]); err != nil {
+				return 0, fmt.Errorf("seating a member: %w", err)
 			}
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return created, fmt.Errorf("commit pulse match: %w", err)
+			matched = append(matched, p.MemberID)
 		}
 		if m.Mode == pulse.Match2v2 {
-			a.ensureFixedTeamsForMatch(ctx, m.Players, now, rng)
+			if err := a.ensureFixedTeamsForMatch(ctx, m.Players, players, now, rng); err != nil {
+				return 0, err
+			}
 		}
-		for _, p := range m.Players {
-			matchedIDs = append(matchedIDs, p.PlayerID)
-		}
-		created++
 	}
-
-	finalState := "launched"
-	if created == 0 {
-		finalState = "skipped"
+	if err := a.carryOverUnmatched(ctx, sl, matched, now); err != nil {
+		return 0, fmt.Errorf("carrying entries over: %w", err)
 	}
-	if _, err := a.pool.Exec(ctx, `UPDATE pulse_slots SET state = $2, launched_at = $3 WHERE slot_id = $1`, sl.slotID, finalState, now); err != nil {
-		return created, fmt.Errorf("mark slot %s: %w", finalState, err)
+	state := "launched"
+	if len(res.Matches) == 0 {
+		state = "skipped"
 	}
-	if err := a.carryOverUnmatched(ctx, sl, matchedIDs, now); err != nil {
-		slog.Warn("pulse auto-requeue carry-over failed", "slot_id", sl.slotID, "err", err)
+	if _, err := a.pool.Exec(ctx, `
+		WITH gone AS (DELETE FROM pulse_queue_entries WHERE slot_id = $1)
+		UPDATE pulse_slots SET state = $2, launched_at = $3 WHERE slot_id = $1`, sl.slotID, state, now); err != nil {
+		return 0, fmt.Errorf("closing the slot: %w", err)
 	}
-	return created, nil
+	return len(res.Matches), nil
 }
 
-// carryOverUnmatched rolls over ready-but-unmatched players who opted into auto_requeue
-// into the next scheduled slot (with ready_at reset to NULL so they must confirm ready again).
-func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, matchedIDs []int64, now time.Time) error {
-	if matchedIDs == nil {
-		matchedIDs = []int64{}
-	}
+// carryOverUnmatched puts into the next slot the ready members of sl who asked to stay queued and got no match
+// (matched), not ready there until they confirm again.
+func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, matched []int64, now time.Time) error {
 	_, err := a.pool.Exec(ctx, `
-		WITH next_slot AS (
-			SELECT pulse_next_slot_start($1) AS starts_at
+		WITH staying AS (
+			SELECT q.member_id, q.modes, q.fallback_modes, q.partner_member_ids, q.auto_requeue
+			FROM pulse_queue_entries q
+			WHERE q.slot_id = $4 AND q.auto_requeue AND q.ready_at IS NOT NULL AND NOT (q.member_id = ANY($5::bigint[]))
 		),
 		target AS (
 			INSERT INTO pulse_slots (season_id, starts_at, state)
 			SELECT se.season_id, ns.starts_at, 'open'
-			FROM next_slot ns
+			FROM (SELECT pulse_next_slot_start($1) AS starts_at) ns
 			JOIN pulse_seasons se ON se.season_id = $2
-			WHERE se.starts_at <= ns.starts_at AND se.ends_at > ns.starts_at
+			WHERE se.starts_at <= ns.starts_at AND se.ends_at > ns.starts_at AND EXISTS (SELECT 1 FROM staying)
 			ON CONFLICT (starts_at) DO UPDATE SET state = pulse_slots.state
-			RETURNING slot_id
+			RETURNING slot_id, state
 		)
-		INSERT INTO pulse_queue_entries (slot_id, player_id, cge_login, modes, fallback_modes, partner_player_id, partner_player_ids, joined_at, auto_requeue)
-		SELECT t.slot_id, q.player_id, q.cge_login, q.modes, q.fallback_modes, q.partner_player_id, q.partner_player_ids, $3, q.auto_requeue
-		FROM pulse_queue_entries q
+		INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_member_ids, joined_at, auto_requeue)
+		SELECT t.slot_id, q.member_id, q.modes, q.fallback_modes, q.partner_member_ids, $3, q.auto_requeue
+		FROM staying q
 		CROSS JOIN target t
-		WHERE q.slot_id = $4
-		  AND q.auto_requeue = true
-		  AND (q.ready_at IS NOT NULL OR (SELECT count(*) FROM pulse_queue_entries q2 WHERE q2.slot_id = $4) = 1)
-		  AND NOT (q.player_id = ANY($5::bigint[]))
-		ON CONFLICT (slot_id, player_id) DO NOTHING`,
-		sl.startsAt, sl.seasonID, now, sl.slotID, matchedIDs,
-	)
+		WHERE t.state IN ('open', 'ready_check')
+		ON CONFLICT (slot_id, member_id) DO NOTHING`,
+		sl.startsAt, sl.seasonID, now, sl.slotID, matched)
 	return err
 }
 
-// PollPulseMatches queries CGE for active prepared/running API-managed Pulse matches and updates finished results.
-func (a *AdminStore) PollPulseMatches(ctx context.Context, games cge.GamesClient, now time.Time) (int, error) {
-	if games == nil {
-		return 0, nil
-	}
-	rows, err := a.pool.Query(ctx, `
-		SELECT match_id, cge_game_code
-		FROM pulse_matches
-		WHERE NOT manual AND state IN ('prepared', 'running') AND cge_game_code IS NOT NULL
-		ORDER BY created_at`)
-	if err != nil {
-		return 0, fmt.Errorf("query active pulse matches: %w", err)
-	}
-	type activeMatch struct {
-		id   int64
-		code string
-	}
-	var active []activeMatch
-	for rows.Next() {
-		var m activeMatch
-		if err := rows.Scan(&m.id, &m.code); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("scan active pulse match: %w", err)
-		}
-		active = append(active, m)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
+// PulseGamesRun is what one run of RunPulseGames did: the matches whose games it started, those it gave up on, the
+// matches it updated from CGE, and how long CGE asked us to wait before the next run (0 for no wait).
+type PulseGamesRun struct {
+	Started, Failed, Updated int
+	Wait                     time.Duration
+}
 
-	updated := 0
-	for _, m := range active {
-		g, err := games.GetGame(ctx, m.code)
-		if err != nil {
-			continue
+// RunPulseGames talks to CGE for Pulse, one api at a time: it creates and starts the games of prepared matches, a
+// few a run and oldest first, giving up on a match that has waited five minutes or that CGE refuses for its
+// players; then it reads the games changed since the oldest match still open and records their state, age and
+// results, cancelling a game that has run twelve hours. With no games client it does nothing.
+func (a *AdminStore) RunPulseGames(ctx context.Context, games cge.GamesClient, now time.Time) (PulseGamesRun, error) {
+	var run PulseGamesRun
+	if games == nil {
+		return run, nil
+	}
+	now = now.UTC()
+	err := a.InTx(ctx, func(lock *AdminStore) error {
+		var locked bool
+		if err := lock.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, pulseGamesLockID).Scan(&locked); err != nil || !locked {
+			return err
 		}
-		if g.State != "running" && g.State != "finished" && g.State != "cancelled" {
-			continue
+		if err := a.startPulseGames(ctx, games, now, &run); err != nil {
+			return err
 		}
-		tx, err := a.pool.Begin(ctx)
-		if err != nil {
-			return updated, fmt.Errorf("begin pulse poll tx: %w", err)
+		if run.Wait > 0 {
+			return nil
 		}
-		if _, err := tx.Exec(ctx, `
-			UPDATE pulse_matches
-			SET state = $2, started_at = coalesce($3, started_at), finished_at = coalesce($4, finished_at)
-			WHERE match_id = $1`, m.id, g.State, g.StartedAt, g.FinishedAt); err != nil {
-			_ = tx.Rollback(ctx)
-			return updated, fmt.Errorf("update pulse match %d: %w", m.id, err)
-		}
-		if g.State == "finished" {
-			for _, p := range g.Players {
-				if _, err := tx.Exec(ctx, `
-					UPDATE pulse_match_players
-					SET result = $3, standing = $4, score = $5
-					WHERE match_id = $1 AND seat = $2`,
-					m.id, p.Seat, p.Result, p.Standing, p.Score); err != nil {
-					_ = tx.Rollback(ctx)
-					return updated, fmt.Errorf("update pulse match player: %w", err)
+		return a.syncPulseGames(ctx, games, now, &run)
+	})
+	return run, err
+}
+
+// preparedPulseMatch is a match waiting for its game: its reference, the game's name and settings, the seated
+// members' TTA usernames in seat order, and the game's code once it is created.
+type preparedPulseMatch struct {
+	id        int64
+	reference string
+	name      string
+	code      *string
+	createdAt time.Time
+	speed     string
+	cardSet   string
+	rules     string
+	reserve   *int
+	logins    []string
+}
+
+// startPulseGames creates and starts the games of the oldest prepared matches, counting into run.
+func (a *AdminStore) startPulseGames(ctx context.Context, games cge.GamesClient, now time.Time, run *PulseGamesRun) error {
+	rows, err := a.pool.Query(ctx, `
+		SELECT m.match_id, m.reference, m.game_name, m.cge_game_code, m.created_at, se.speed, se.card_set, se.rules, se.custom_reserve_seconds,
+		       ARRAY(SELECT mem.tta_name FROM pulse_match_players mp JOIN members mem ON mem.player_id = mp.player_id
+		             WHERE mp.match_id = m.match_id ORDER BY mp.seat)
+		FROM pulse_matches m JOIN pulse_seasons se USING (season_id)
+		WHERE m.state = 'prepared'
+		ORDER BY m.created_at, m.match_id LIMIT $1`, pulseStartsARun)
+	if err != nil {
+		return fmt.Errorf("reading prepared pulse matches: %w", err)
+	}
+	waiting, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (preparedPulseMatch, error) {
+		var m preparedPulseMatch
+		return m, r.Scan(&m.id, &m.reference, &m.name, &m.code, &m.createdAt, &m.speed, &m.cardSet, &m.rules, &m.reserve, &m.logins)
+	})
+	if err != nil {
+		return fmt.Errorf("reading prepared pulse matches: %w", err)
+	}
+	for _, m := range waiting {
+		if now.Sub(m.createdAt) > pulseStartLimit {
+			if m.code != nil {
+				if _, err := games.CancelGame(ctx, *m.code); err != nil && !cgeRefused(err, http.StatusConflict, http.StatusNotFound) {
+					slog.Warn("pulse: cancelling an unstarted game failed", "reference", m.reference, "err", cgeFault(err))
+					continue
 				}
 			}
+			if err := a.setPulseMatchState(ctx, m.id, "failed"); err != nil {
+				return err
+			}
+			run.Failed++
+			continue
 		}
-		if err := tx.Commit(ctx); err != nil {
-			return updated, fmt.Errorf("commit pulse poll tx: %w", err)
+		if m.code == nil {
+			game, err := games.CreateGame(ctx, cge.CreateGameRequest{Players: m.logins, Speed: m.speed, CardSet: m.cardSet, Rules: m.rules,
+				CustomReserveSeconds: m.reserve, Name: m.name, Reference: m.reference})
+			switch {
+			case cgeRefused(err, http.StatusTooManyRequests):
+				run.Wait = cgeWait(err)
+				return nil
+			case cgeRefused(err, http.StatusUnprocessableEntity, http.StatusBadRequest):
+				slog.Warn("pulse: CGE refused a game", "reference", m.reference, "err", cgeFault(err))
+				if err := a.setPulseMatchState(ctx, m.id, "failed"); err != nil {
+					return err
+				}
+				run.Failed++
+				continue
+			case err != nil:
+				slog.Warn("pulse: creating a game failed, to try again", "reference", m.reference, "err", cgeFault(err))
+				continue
+			}
+			if _, err := a.pool.Exec(ctx, `UPDATE pulse_matches SET cge_game_code = $2 WHERE match_id = $1`, m.id, game.Code); err != nil {
+				return fmt.Errorf("recording a game's code: %w", err)
+			}
+			m.code = &game.Code
 		}
-		updated++
+		started, err := games.StartGame(ctx, *m.code)
+		switch {
+		case cgeRefused(err, http.StatusTooManyRequests):
+			run.Wait = cgeWait(err)
+			return nil
+		case err != nil && !cgeRefused(err, http.StatusConflict):
+			slog.Warn("pulse: starting a game failed, to try again", "reference", m.reference, "err", cgeFault(err))
+			continue
+		}
+		at := now
+		if started.StartedAt != nil {
+			at = *started.StartedAt
+		}
+		if _, err := a.pool.Exec(ctx, `UPDATE pulse_matches SET state = 'running', started_at = $2 WHERE match_id = $1 AND state = 'prepared'`, m.id, at); err != nil {
+			return fmt.Errorf("recording a started game: %w", err)
+		}
+		run.Started++
 	}
-	return updated, nil
+	return nil
+}
+
+// syncPulseGames records what CGE says of the games of matches still open, counting into run.
+func (a *AdminStore) syncPulseGames(ctx context.Context, games cge.GamesClient, now time.Time, run *PulseGamesRun) error {
+	rows, err := a.pool.Query(ctx, `
+		SELECT match_id, cge_game_code, state, coalesce(age, ''), created_at, started_at
+		FROM pulse_matches WHERE state IN ('prepared', 'running') AND cge_game_code IS NOT NULL ORDER BY created_at`)
+	if err != nil {
+		return fmt.Errorf("reading open pulse matches: %w", err)
+	}
+	type open struct {
+		id         int64
+		code       string
+		state, age string
+		createdAt  time.Time
+		startedAt  *time.Time
+	}
+	matches, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (open, error) {
+		var m open
+		return m, r.Scan(&m.id, &m.code, &m.state, &m.age, &m.createdAt, &m.startedAt)
+	})
+	if err != nil || len(matches) == 0 {
+		return err
+	}
+	changed, err := games.ListGames(ctx, matches[0].createdAt.Add(-time.Minute))
+	if cgeRefused(err, http.StatusTooManyRequests) {
+		run.Wait = cgeWait(err)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("listing CGE's games: %s", cgeFault(err))
+	}
+	byCode := make(map[string]cge.ManagedGame, len(changed))
+	for _, g := range changed {
+		byCode[strings.ToUpper(g.Code)] = g
+	}
+	for _, m := range matches {
+		g, ok := byCode[strings.ToUpper(m.code)]
+		if ok && g.State == "running" && m.startedAt != nil && now.Sub(*m.startedAt) > pulseGameLimit {
+			cancelled, err := games.CancelGame(ctx, m.code)
+			if err != nil && !cgeRefused(err, http.StatusConflict) {
+				slog.Warn("pulse: cancelling an overlong game failed", "game_code", m.code, "err", cgeFault(err))
+				continue
+			}
+			if err == nil {
+				g = cancelled
+			}
+		}
+		age := ""
+		if g.Age != nil {
+			age = *g.Age
+		}
+		if !ok || g.State == "prepared" || (g.State == m.state && age == m.age) {
+			continue
+		}
+		if err := a.recordPulseGame(ctx, m.id, g, age); err != nil {
+			return err
+		}
+		run.Updated++
+	}
+	return nil
+}
+
+// recordPulseGame writes a game's state, times and age on its match, and each seat's result once it is finished.
+func (a *AdminStore) recordPulseGame(ctx context.Context, match int64, g cge.ManagedGame, age string) error {
+	return a.InTx(ctx, func(tx *AdminStore) error {
+		if _, err := tx.pool.Exec(ctx, `
+			UPDATE pulse_matches
+			SET state = $2, started_at = coalesce($3, started_at), finished_at = coalesce($4, finished_at), age = nullif($5, '')
+			WHERE match_id = $1`, match, g.State, g.StartedAt, g.FinishedAt, age); err != nil {
+			return fmt.Errorf("recording pulse match %d: %w", match, err)
+		}
+		if g.State != "finished" {
+			return nil
+		}
+		for _, p := range g.Players {
+			if _, err := tx.pool.Exec(ctx, `UPDATE pulse_match_players SET result = $3, standing = $4, score = $5 WHERE match_id = $1 AND seat = $2`,
+				match, p.Seat, p.Result, p.Standing, p.Score); err != nil {
+				return fmt.Errorf("recording a seat of pulse match %d: %w", match, err)
+			}
+		}
+		return nil
+	})
+}
+
+// setPulseMatchState marks a match that never got its game.
+func (a *AdminStore) setPulseMatchState(ctx context.Context, match int64, state string) error {
+	if _, err := a.pool.Exec(ctx, `UPDATE pulse_matches SET state = $2 WHERE match_id = $1`, match, state); err != nil {
+		return fmt.Errorf("marking pulse match %d %s: %w", match, state, err)
+	}
+	return nil
+}
+
+// cgeRefused reports whether err is CGE's answer with one of statuses.
+func cgeRefused(err error, statuses ...int) bool {
+	var api *cge.APIError
+	return errors.As(err, &api) && slices.Contains(statuses, api.Status)
+}
+
+// cgeWait is how long CGE's "too many requests" asks us to wait, a minute when it does not say.
+func cgeWait(err error) time.Duration {
+	var api *cge.APIError
+	if errors.As(err, &api) && api.RetryAfter > 0 {
+		return api.RetryAfter
+	}
+	return time.Minute
+}
+
+// cgeFault is err as a log may hold it: CGE's status and code for its answers, never its message, which names players.
+func cgeFault(err error) string {
+	var api *cge.APIError
+	if errors.As(err, &api) {
+		return fmt.Sprintf("cge %d %s", api.Status, api.Code)
+	}
+	return err.Error()
 }
 
 // ensureFixedTeamsForMatch auto-assigns a persistent unique TTA-themed name to any fixed 2v2 pair
 // that does not yet have a pulse_teams record.
-func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, players []pulse.SeatedPlayer, now time.Time, rng *rand.Rand) {
-	byTeam := make(map[int][]pulse.SeatedPlayer, 2)
-	for _, p := range players {
+func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, seated []pulse.SeatedPlayer, players []int64, now time.Time, rng *rand.Rand) error {
+	byTeam := make(map[int][]int64, 2)
+	for i, p := range seated {
 		if p.Team > 0 && p.IsFixedPair {
-			byTeam[p.Team] = append(byTeam[p.Team], p)
+			byTeam[p.Team] = append(byTeam[p.Team], players[i])
 		}
 	}
 	if len(byTeam) == 0 {
-		return
+		return nil
 	}
 	taken := a.loadTakenTeamNames(ctx)
 	for _, pair := range byTeam {
 		if len(pair) != 2 {
 			continue
 		}
-		lo, hi := pair[0].PlayerID, pair[1].PlayerID
+		lo, hi := pair[0], pair[1]
 		if lo > hi {
 			lo, hi = hi, lo
 		}
 		var exists bool
-		if err := a.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pulse_teams WHERE player_a_id = $1 AND player_b_id = $2)`, lo, hi).Scan(&exists); err != nil || exists {
+		if err := a.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pulse_teams WHERE player_a_id = $1 AND player_b_id = $2)`, lo, hi).Scan(&exists); err != nil {
+			return fmt.Errorf("looking for a team: %w", err)
+		}
+		if exists {
 			continue
 		}
 		name := pulse.GenerateUniqueTeamName(taken, rng)
@@ -573,9 +672,10 @@ func (a *AdminStore) ensureFixedTeamsForMatch(ctx context.Context, players []pul
 			ON CONFLICT (player_a_id, player_b_id) DO NOTHING`,
 			lo, hi, name, now.UTC(),
 		); err != nil {
-			slog.Warn("pulse auto-assign team name failed", "err", err)
+			return fmt.Errorf("naming a team: %w", err)
 		}
 	}
+	return nil
 }
 
 func (a *AdminStore) loadTakenTeamNames(ctx context.Context) map[string]bool {
