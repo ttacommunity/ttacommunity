@@ -9160,7 +9160,7 @@ components:
         kind:
           $ref: "#/components/schemas/TournamentKind"
         podium_source:
-          description: "How its podium is chosen: top_divisions, final_stage, recorded, or none"
+          description: "How its podium is chosen: top_divisions, final_stage, top_group, recorded, or none"
           allOf:
             - $ref: "#/components/schemas/PodiumSource"
           nullable: true
@@ -9709,7 +9709,7 @@ components:
         kind:
           $ref: "#/components/schemas/TournamentKind"
         podium_source:
-          description: "How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none"
+          description: "How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), recorded (organisers' placements), or none"
           allOf:
             - $ref: "#/components/schemas/PodiumSource"
           nullable: true
@@ -11936,7 +11936,7 @@ components:
     PodiumSource:
       description: How a tournament's podium is chosen
       type: string
-      enum: [top_divisions, final_stage, recorded, none]
+      enum: [top_divisions, final_stage, top_group, recorded, none]
     GameState:
       description: A game's state. Removed and replaced games are kept in admin and never rated
       type: string

@@ -37,7 +37,7 @@ type TournamentSettings struct {
 	Parent, Description, Name *string
 	// FormatSummary replaces its format in brief, trimmed (nil unchanged, "" none).
 	FormatSummary *string
-	// PodiumSource is how its podium is derived: top_divisions, final_stage, recorded, or none (nil unchanged).
+	// PodiumSource is how its podium is derived: top_divisions, final_stage, top_group, recorded, or none (nil unchanged).
 	PodiumSource *string
 	// Divisions replace a league's divisions and their title tiers, highest first (nil unchanged, empty none);
 	// SuperGM and RecordMinGames set whether a top-division win makes a Super GM and the fewest games a season
@@ -66,8 +66,8 @@ func divisions(names []string, tiers []int16) []Division {
 // number of games for a season record.
 var ErrBadLeagueRules = errors.New("each division has a name, appears once and has a tier from 1 to 7; a season record needs zero or more games")
 
-// ErrBadPodiumSource means a podium source other than top_divisions, final_stage, recorded, or none.
-var ErrBadPodiumSource = errors.New("podium source is top_divisions, final_stage, recorded, or none")
+// ErrBadPodiumSource means a podium source other than top_divisions, final_stage, top_group, recorded, or none.
+var ErrBadPodiumSource = errors.New("podium source is top_divisions, final_stage, top_group, recorded, or none")
 
 // ErrBadLevelName means a season or stage name longer than 32 characters.
 var ErrBadLevelName = errors.New("a season or stage name is at most 32 characters")
@@ -482,7 +482,7 @@ func cleanTournamentSettings(s *TournamentSettings) error {
 	if s.RecordMinGames != nil && (*s.RecordMinGames < 0 || *s.RecordMinGames > 100) {
 		return ErrBadLeagueRules
 	}
-	if s.PodiumSource != nil && *s.PodiumSource != "" && !slices.Contains([]string{"top_divisions", "final_stage", "recorded", "none"}, *s.PodiumSource) {
+	if s.PodiumSource != nil && *s.PodiumSource != "" && !slices.Contains([]string{"top_divisions", "final_stage", "top_group", "recorded", "none"}, *s.PodiumSource) {
 		return ErrBadPodiumSource
 	}
 	return nil

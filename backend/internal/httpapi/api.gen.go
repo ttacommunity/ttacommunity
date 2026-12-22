@@ -1255,6 +1255,7 @@ const (
 	PodiumSourceNone         PodiumSource = "none"
 	PodiumSourceRecorded     PodiumSource = "recorded"
 	PodiumSourceTopDivisions PodiumSource = "top_divisions"
+	PodiumSourceTopGroup     PodiumSource = "top_group"
 )
 
 // Valid indicates whether the value is a known member of the PodiumSource enum.
@@ -1267,6 +1268,8 @@ func (e PodiumSource) Valid() bool {
 	case PodiumSourceRecorded:
 		return true
 	case PodiumSourceTopDivisions:
+		return true
+	case PodiumSourceTopGroup:
 		return true
 	default:
 		return false
@@ -3021,7 +3024,7 @@ type AdminTournament struct {
 	// Parent The slug of the group it is in; empty for none
 	Parent string `json:"parent"`
 
-	// PodiumSource How its podium is chosen: top_divisions, final_stage, recorded, or none
+	// PodiumSource How its podium is chosen: top_divisions, final_stage, top_group, recorded, or none
 	PodiumSource *PodiumSource `json:"podium_source,omitempty"`
 
 	// Points2p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place
@@ -7565,7 +7568,7 @@ type TournamentSettings struct {
 	// Parent The slug of the group to put it in; empty takes it out of any
 	Parent *string `json:"parent,omitempty"`
 
-	// PodiumSource How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none
+	// PodiumSource How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), recorded (organisers' placements), or none
 	PodiumSource *PodiumSource `json:"podium_source,omitempty"`
 
 	// Points2p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place

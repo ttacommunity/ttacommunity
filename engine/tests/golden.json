@@ -101,5 +101,10 @@
     "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
     "derived": "7c8e5c9110cef1eace466886f96e34fee33046458336bf4b9f5a5d59395215ac",
     "note": "a run names each season's champions from its top group (CGE's lowest group) in the series that keep them; the golden season gains a ladder round; no rating moved"
+  },
+  "1.30.0": {
+    "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
+    "derived": "b4c6de540ffc810c61f71c81b9e551d52707bec116a1e9b0b9d643c7090532ca",
+    "note": "a run works out a finished tournament's podium from its games (a cup's one-group final, a blitz knockout's final and third-place match, a top_group league's top group), and the run's input fingerprint holds CGE's groups and blitz knockouts; the golden season gains a finished cup; no rating moved"
   }
 }

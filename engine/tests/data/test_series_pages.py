@@ -4,6 +4,7 @@ import pytest
 
 from tta_ratings_engine.data.series_pages import (
     circuit_figures,
+    cup_podiums,
     grand_slams_board,
     ladders_board,
     legends,
@@ -258,6 +259,35 @@ def test_grand_slams_board_counts_every_recorded_cup_year():
         ("dan", 0, 1, 0, "Eiffel Tower S3 Runner-Up"),
         ("gus", 0, 1, 0, "Wimbledon 2023 Runner-Up"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "recorded", "worked", "admin", "want"),
+    [
+        ("worked out alone", [], ["ann"], [], ["ann"]),
+        ("the recorded one over the worked-out one", ["bob"], ["ann"], [], ["bob"]),
+        ("admin's over both", ["bob"], ["ann"], ["cat"], ["cat"]),
+    ],
+)
+def test_a_cups_podium_is_admins_then_recorded_then_worked_out(
+    name, recorded, worked, admin, want
+):
+    def of(*players):
+        return podium("wimbledon", "2024", date(2025, 2, 24), *players)
+
+    got = cup_podiums(of(*recorded), of(*worked), of(*admin))
+
+    assert [p["player"] for p in got] == want, name
+
+
+def test_another_seasons_worked_out_podium_stays():
+    got = cup_podiums(
+        podium("wimbledon", "2024", date(2025, 2, 24), "bob"),
+        podium("wimbledon", "2025", date(2025, 12, 14), "ann"),
+        podium("wimbledon", "2023", date(2024, 4, 6), "cat"),
+    )
+
+    assert sorted(p["player"] for p in got) == ["ann", "bob", "cat"]
 
 
 def test_grand_slams_board_counts_only_the_cups_in_its_group():

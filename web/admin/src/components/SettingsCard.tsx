@@ -132,6 +132,7 @@ export default function SettingsCard({ t, onChange }: { t: AdminTournament; onCh
             <option value="">Default (by kind)</option>
             <option value="top_divisions">Top divisions</option>
             <option value="final_stage">Final stage games</option>
+            <option value="top_group">Top group's points</option>
             <option value="recorded">Organisers' recorded placements</option>
             <option value="none">None</option>
           </select>

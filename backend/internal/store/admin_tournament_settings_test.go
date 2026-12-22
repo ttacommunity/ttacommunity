@@ -43,3 +43,19 @@ func TestATournamentIsRatedInOneTrackAtMost(t *testing.T) {
 		t.Errorf("after switching back: rated = %v, superblitz = %v, want standard only", std, sb)
 	}
 }
+
+func TestEveryPodiumSourceIsSaved(t *testing.T) {
+	pool, b := catalogue(t)
+	ctx := context.Background()
+	addSampleGames(t, pool, game{b.n("Wimbledon 2024 Stage 1 - group 1 game 1"), b.n("wimbledon"), "2024", "Stage 1", "group 1", 1, day("2024-07-01")})
+	a := NewAdminStore(asAdminLogin(t, pool))
+	for _, source := range []string{"top_divisions", "final_stage", "top_group", "recorded", "none"} {
+		if err := a.SetTournament(ctx, b.n("wimbledon"), TournamentSettings{PodiumSource: &source}); err != nil {
+			t.Errorf("SetTournament(podium source %q): %v", source, err)
+			continue
+		}
+		if got := adminTournament(t, a, b.n("wimbledon")).PodiumSource; got != source {
+			t.Errorf("podium source = %q after saving %q", got, source)
+		}
+	}
+}

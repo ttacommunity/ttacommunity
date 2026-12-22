@@ -217,7 +217,8 @@ def golden_facts(conn, add_match):
     Championship CGE finished, its podium recorded and its final played by four; an Intermezzo season the
     organisers placed, won by the World Championship's bronze in its year; an International season with its number corrected, its divisions and finish date
     recorded, in the community leaderboard by CGE's standings; a career honour; a rated game that is not
-    eligible for ratings; and a ladder round whose top group (CGE's lowest group) Cat won."""
+    eligible for ratings; a ladder round whose top group (CGE's lowest group) Cat won; and a cup CGE finished whose
+    final Dan won, its games not eligible for ratings."""
     add_match(("Dan", 111), ("Ann", 100), day=date(2022, 2, 22), tournament="Cup", eligible=False)  # fmt: skip
     _placed(conn, "worlds", 2021, "Final", ("Cat", None), ("Ann", None), ("Bob", None))
     conn.execute(
@@ -293,4 +294,18 @@ def golden_facts(conn, add_match):
             (cge_group,),
         )
     conn.execute("UPDATE series SET season_champions = true WHERE slug = 'ladder'")
+
+    conn.execute(
+        "INSERT INTO series (slug, name, podium_source) VALUES ('open_cup', 'Open Cup', 'final_stage')"
+    )
+    conn.execute(
+        "INSERT INTO settings (series_id, points_3p) SELECT series_id, '{2,1,0}' FROM series WHERE slug = 'open_cup'"
+    )
+    conn.execute(
+        "INSERT INTO cge_tournaments (cge_tournament, name, status) VALUES (9300, 'Open Cup', 'finished')"
+    )
+    _season(conn, "open_cup", "2022", "Final", cge=9300, cge_stage=1)
+    add_match(("Dan", 130), ("Bob", 120), ("Ann", 110), day=date(2022, 5, 1), tournament="Open Cup Final",
+              eligible=False, placed=None)  # fmt: skip
+    move_last_game(conn, "open_cup", label="2022", stage="Final")
     conn.commit()

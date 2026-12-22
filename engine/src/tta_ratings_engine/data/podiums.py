@@ -1,0 +1,219 @@
+"""The podiums a run works out once a tournament finishes: a cup's from its final's games, a blitz cup's from its
+knockout's final and third-place match, and a top_group league's from its top group's points."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import date
+from typing import NamedTuple
+
+from tta_ratings_engine.data.db import DictConnection, require_running
+from tta_ratings_engine.data.players import Player
+from tta_ratings_engine.data.seats import SEAT_COLUMNS, Seat, seats_of
+from tta_ratings_engine.data.tournaments import Series, final_podium
+
+# A cup's final is ranked as the World Championship's: by points, then a two-way tie by head-to-head, then performance.
+_CUP_FINAL = Series(parse=lambda _: None, duel=False)
+
+
+class Podium(NamedTuple):
+    """One worked-out podium place of a series' season: its player, the day it finished and what it came from
+    (final, knockout or top_group)."""
+
+    series: str
+    season: str
+    place: int
+    player: Player
+    finished: date
+    source: str
+
+
+class Match(NamedTuple):
+    """A decided knockout match: its winner and loser (None for a member with no CGE player), and whether it is the
+    third-place match."""
+
+    winner: Player | None
+    loser: Player | None
+    third_place: bool
+
+
+def cup_final_podium(games: Sequence[list[Seat]]) -> list[tuple[int, Player]]:
+    """Returns a one-group final's podium places, best first; none when its tiebreaks leave a podium place shared."""
+    standings = final_podium(list(games), _CUP_FINAL)
+    if standings is None:
+        return []
+    return [(s["place"], s["player"]) for s in standings if s["place"] <= 3]
+
+
+def top_group_podium(games: Sequence[list[Seat]]) -> list[tuple[int, Player]]:
+    """Returns a top group's podium places by points alone, best first; none when players level on points share a
+    podium place, since such a league's own standings split them in a way the games do not show."""
+    points: defaultdict[Player, float] = defaultdict(float)
+    for seats in games:
+        for s in seats:
+            points[s.player] += s.points or 0.0
+    ranked = sorted(points, key=lambda p: (-points[p], p))
+    places = []
+    for at, p in enumerate(ranked[:3], start=1):
+        if sum(points[q] == points[p] for q in ranked) > 1:
+            return []
+        places.append((at, p))
+    return places
+
+
+def knockout_podium(matches: Sequence[Match]) -> list[tuple[int, Player | None]]:
+    """Returns a knockout's podium from its last round's decided matches: the final's winner and loser, then the
+    third-place match's winner; none when the round holds more than one other match, so it is not the final."""
+    finals = [m for m in matches if not m.third_place]
+    if len(finals) != 1:
+        return []
+    places = [(1, finals[0].winner), (2, finals[0].loser)]
+    return places + [(3, m.winner) for m in matches if m.third_place]
+
+
+def _finished_cups(conn: DictConnection) -> list[dict]:
+    """Returns the played games of each finished final_stage cup's final (the stage of its last played game), with
+    the group each is in. A cup is finished once its CGE tournament is, or it is past the season its stage is in,
+    and it has no game to play. A blitz cup with a knockout is left to its knockout."""
+    return conn.execute(
+        f"""
+        WITH cup AS (
+            SELECT se.slug, t.tournament_id, t.label FROM series se JOIN tournaments t USING (series_id)
+            WHERE se.podium_source = 'final_stage' AND se.results_rules IS NULL
+              AND NOT EXISTS (SELECT FROM blitz_rounds r WHERE r.tournament_id = t.tournament_id AND r.kind = 'knockout')
+              AND EXISTS (SELECT FROM stages x WHERE x.tournament_id = t.tournament_id AND x.cge_tournament IS NOT NULL)
+              AND NOT EXISTS (SELECT FROM stages x JOIN cge_tournaments c ON c.cge_tournament = x.cge_tournament
+                              WHERE x.tournament_id = t.tournament_id AND c.status <> 'finished'
+                                AND NOT (c.status ~ '^after season [0-9]+$'
+                                         AND x.cge_stage_number <= substring(c.status FROM '[0-9]+$')::int))
+              AND NOT EXISTS (SELECT FROM stages x JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
+                              WHERE x.tournament_id = t.tournament_id AND g.state IN ('prepared', 'running'))),
+        final AS (
+            SELECT DISTINCT ON (cup.tournament_id) cup.slug, cup.label, gr.stage_id
+            FROM cup JOIN stages x USING (tournament_id) JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
+            WHERE g.state = 'played' ORDER BY cup.tournament_id, g.date DESC, gr.stage_id DESC)
+        SELECT final.slug AS series, final.label AS season, m.group_id, m.date, {SEAT_COLUMNS}
+        FROM final JOIN game_lines m USING (stage_id) WHERE m.state = 'played' ORDER BY m.date, m.game_id
+        """
+    ).fetchall()
+
+
+def _finished_top_groups(conn: DictConnection) -> list[dict]:
+    """Returns the played games of each finished top_group season's top group: the lowest CGE group of the stage of
+    its last played game. A season is finished once it has no game to play."""
+    return conn.execute(
+        f"""
+        WITH season AS (
+            SELECT se.slug, t.tournament_id, t.label FROM series se JOIN tournaments t USING (series_id)
+            WHERE se.podium_source = 'top_group'
+              AND NOT EXISTS (SELECT FROM stages x JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
+                              WHERE x.tournament_id = t.tournament_id AND g.state IN ('prepared', 'running'))),
+        last AS (
+            SELECT DISTINCT ON (season.tournament_id) season.slug, season.label, gr.stage_id
+            FROM season JOIN stages x USING (tournament_id) JOIN groups gr USING (stage_id) JOIN games g USING (group_id)
+            WHERE g.state = 'played' ORDER BY season.tournament_id, g.date DESC, gr.stage_id DESC),
+        top AS (
+            SELECT DISTINCT ON (last.stage_id) last.slug, last.label, gr.group_id
+            FROM last JOIN groups gr USING (stage_id) WHERE gr.cge_group IS NOT NULL
+            ORDER BY last.stage_id, gr.cge_group)
+        SELECT top.slug AS series, top.label AS season, m.date, {SEAT_COLUMNS}
+        FROM top JOIN game_lines m USING (group_id) WHERE m.state = 'played' ORDER BY m.date, m.game_id
+        """
+    ).fetchall()
+
+
+def _knockout_rounds(conn: DictConnection) -> list[dict]:
+    """Returns the matches of each blitz cup's last knockout round, once every one of them is decided by a win: its
+    winner and loser (their player ids None for a member with no CGE player), whether it is the third-place match,
+    and the day it was decided (its last game's, else its decision's)."""
+    return conn.execute(
+        """
+        WITH last AS (
+            SELECT DISTINCT ON (r.tournament_id) r.tournament_id, r.round_id FROM blitz_rounds r
+            WHERE r.kind = 'knockout' ORDER BY r.tournament_id, r.number DESC),
+        decided AS (
+            SELECT last.* FROM last WHERE NOT EXISTS (
+                SELECT FROM blitz_matches m WHERE m.round_id = last.round_id
+                  AND (m.entry_b IS NULL OR m.result IS DISTINCT FROM 'a' AND m.result IS DISTINCT FROM 'b')))
+        SELECT se.slug AS series, t.label AS season, m.third_place,
+               w.player_id AS winner_id, pw.name AS winner, l.player_id AS loser_id, pl.name AS loser,
+               coalesce((SELECT max(g.date) FROM blitz_match_games bg JOIN games g USING (game_id)
+                         WHERE bg.match_id = m.match_id), (m.decided_at AT TIME ZONE 'UTC')::date) AS day
+        FROM decided JOIN blitz_matches m USING (round_id)
+        JOIN tournaments t ON t.tournament_id = decided.tournament_id JOIN series se USING (series_id)
+        JOIN blitz_entries ew ON ew.entry_id = CASE m.result WHEN 'a' THEN m.entry_a ELSE m.entry_b END
+        JOIN blitz_entries el ON el.entry_id = CASE m.result WHEN 'a' THEN m.entry_b ELSE m.entry_a END
+        JOIN members w ON w.member_id = ew.member_id JOIN members l ON l.member_id = el.member_id
+        LEFT JOIN players pw ON pw.player_id = w.player_id LEFT JOIN players pl ON pl.player_id = l.player_id
+        ORDER BY se.slug, t.label, m.slot
+        """
+    ).fetchall()
+
+
+def worked_out_podiums(cup_rows, top_group_rows, knockout_rows) -> list[Podium]:
+    """Returns every podium place the rows give (each as its loader returns them): a cup's final when it is one
+    group, a top group, and a knockout. Each finished on its last day; a place whose player is unknown is left out."""
+    got: list[Podium] = []
+
+    def add(key, places, day, source):
+        got.extend(
+            Podium(key[0], key[1], place, p, day, source)
+            for place, p in places
+            if p is not None
+        )
+
+    games: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
+    for r in cup_rows:
+        games[(r["series"], r["season"])].append(r)
+    for key, rows in games.items():
+        if len({r["group_id"] for r in rows}) == 1:
+            add(
+                key,
+                cup_final_podium([seats_of(r) for r in rows]),
+                max(r["date"] for r in rows),
+                "final",
+            )
+    tops: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
+    for r in top_group_rows:
+        tops[(r["series"], r["season"])].append(r)
+    for key, rows in tops.items():
+        add(
+            key,
+            top_group_podium([seats_of(r) for r in rows]),
+            max(r["date"] for r in rows),
+            "top_group",
+        )
+    rounds: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
+    for r in knockout_rows:
+        rounds[(r["series"], r["season"])].append(r)
+    for key, rows in rounds.items():
+        matches = [
+            Match(_player(r["winner"], r["winner_id"]), _player(r["loser"], r["loser_id"]), r["third_place"])
+            for r in rows
+        ]  # fmt: skip
+        add(key, knockout_podium(matches), max(r["day"] for r in rows), "knockout")
+    return got
+
+
+def _player(name, player_id) -> Player | None:
+    """Returns the player, or None for a member without one."""
+    return None if player_id is None else Player(name, player_id)
+
+
+def derive_podiums(*, conn: DictConnection, run_id: int) -> None:
+    """Replaces the run's worked-out podiums (tournament_derived_podiums), in one committed transaction. Raises
+    RunNotRunning unless the run is running."""
+    with conn.transaction():
+        require_running(conn, run_id)
+        got = worked_out_podiums(
+            _finished_cups(conn), _finished_top_groups(conn), _knockout_rounds(conn)
+        )
+        conn.execute(
+            "DELETE FROM tournament_derived_podiums WHERE run_id = %s", (run_id,)
+        )
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO tournament_derived_podiums (run_id, series, season, place, player_id, finished, source) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [(run_id, p.series, p.season, p.place, p.player.id, p.finished, p.source) for p in got],
+            )  # fmt: skip
+        conn.execute("ANALYZE tournament_derived_podiums")

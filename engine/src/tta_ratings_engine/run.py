@@ -29,6 +29,7 @@ from tta_ratings_engine.data.champions import derive_season_champions
 from tta_ratings_engine.data.community import derive_community
 from tta_ratings_engine.data.db import DictConnection, connect, one_row
 from tta_ratings_engine.data.pairwise import expand_pairwise
+from tta_ratings_engine.data.podiums import derive_podiums
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.tournaments import derive_tournaments
 from tta_ratings_engine.data.winchance import (
@@ -95,7 +96,7 @@ RECOMPUTED_TABLES = [
     "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
     "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
     "community_event_points", "community_edition_points", "community_rankings", "catalogue_spans",
-    "catalogue_players", "player_year_records", "tournament_season_champions", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
+    "catalogue_players", "player_year_records", "tournament_season_champions", "tournament_derived_podiums", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
 ]  # fmt: skip
 # The tables a run reads, besides the games, and rating_runs.
 INPUT_TABLES = [
@@ -188,6 +189,13 @@ def input_fingerprint(conn: DictConnection, ranking_id: int) -> str | None:
                 UNION ALL SELECT 'g' || t::text FROM series t
                 UNION ALL SELECT 'e' || t::text FROM tournaments t
                 UNION ALL SELECT 'a' || t::text FROM stages t
+                UNION ALL SELECT 'G' || (t.group_id, t.stage_id, t.cge_group)::text FROM groups t
+                UNION ALL SELECT 'b' || (m.match_id, r.tournament_id, r.number, r.kind, m.slot, m.result,
+                                         m.third_place, a.player_id, b.player_id)::text
+                    FROM blitz_matches m JOIN blitz_rounds r USING (round_id)
+                    JOIN blitz_entries ea ON ea.entry_id = m.entry_a JOIN members a ON a.member_id = ea.member_id
+                    LEFT JOIN blitz_entries eb ON eb.entry_id = m.entry_b LEFT JOIN members b ON b.member_id = eb.member_id
+                    WHERE r.kind = 'knockout'
             ) x
         )
         SELECT CASE WHEN f.facts IS NULL THEN m.md5 ELSE md5(m.md5 || md5(f.facts)) END
@@ -461,6 +469,7 @@ def _timed_task(
             conn=conn,
         )  # fmt: skip
     elif kind == "tournaments":
+        derive_podiums(conn=conn, run_id=run_id)
         derive_tournaments(conn=conn, run_id=run_id)
         derive_community(conn=conn, run_id=run_id)
         derive_catalogue(conn=conn, run_id=run_id)
@@ -608,6 +617,7 @@ def _recompute_tournaments(
     progress.advance("copy", 1, "copy")
 
     progress.working_on("tournaments")
+    derive_podiums(conn=conn, run_id=run_id)
     derive_tournaments(conn=conn, run_id=run_id)
     derive_community(conn=conn, run_id=run_id)
     derive_catalogue(conn=conn, run_id=run_id)

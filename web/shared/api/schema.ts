@@ -5693,7 +5693,7 @@ export interface components {
             points_3p: components["schemas"]["PlacePoints"];
             points_4p: components["schemas"]["PlacePoints"];
             kind: components["schemas"]["TournamentKind"];
-            /** @description How its podium is chosen: top_divisions, final_stage, recorded, or none */
+            /** @description How its podium is chosen: top_divisions, final_stage, top_group, recorded, or none */
             podium_source?: components["schemas"]["PodiumSource"] | null;
             /** @description A league's divisions whose final standings make its podium; empty for none */
             top_divisions: string[];
@@ -6001,7 +6001,7 @@ export interface components {
             name?: string;
             description?: string;
             kind?: components["schemas"]["TournamentKind"];
-            /** @description How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none */
+            /** @description How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), recorded (organisers' placements), or none */
             podium_source?: components["schemas"]["PodiumSource"] | null;
             /** @description A league's divisions whose final standings make its podium on the site; empty for none */
             top_divisions?: string[];
@@ -7295,7 +7295,7 @@ export interface components {
          * @description How a tournament's podium is chosen
          * @enum {string}
          */
-        PodiumSource: "top_divisions" | "final_stage" | "recorded" | "none";
+        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "recorded" | "none";
         /**
          * @description A game's state. Removed and replaced games are kept in admin and never rated
          * @enum {string}
@@ -17391,7 +17391,7 @@ export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schema
 export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntrantStatus"]> = ["active", "dropped"];
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
-export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "recorded", "none"];
+export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "recorded", "none"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
 export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved", "cge"];
