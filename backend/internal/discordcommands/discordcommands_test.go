@@ -123,6 +123,7 @@ func TestTheCommandsHaveTheOptionsTheApiReads(t *testing.T) {
 			"share required=false"},
 		"winchance": {"player1 required=true", "player2 required=true", "player3 required=false", "player4 required=false",
 			"seated required=false", "share required=false"},
+		"time": {"time required=true", "date required=false", "zone required=false", "share required=false"},
 	}
 	if !maps.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("commands = %q, want %q", got, want)

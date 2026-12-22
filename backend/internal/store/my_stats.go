@@ -115,6 +115,30 @@ func (r *RatingsReader) PlayedSeats(ctx context.Context, run, player int64) ([]P
 	return seats, nil
 }
 
+// SeatsInYear returns the seats of games played in year, by their UTC day.
+func SeatsInYear(seats []PlayedSeat, year int) []PlayedSeat {
+	var out []PlayedSeat
+	for _, s := range seats {
+		if s.Date.UTC().Year() == year {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// PlayedYears returns each year with a game among seats, newest first.
+func PlayedYears(seats []PlayedSeat) []int {
+	var years []int
+	for _, s := range seats {
+		if y := s.Date.UTC().Year(); !slices.Contains(years, y) {
+			years = append(years, y)
+		}
+	}
+	slices.Sort(years)
+	slices.Reverse(years)
+	return years
+}
+
 // MyGameFigures works out the figures for every format together, then 2, 3 and 4 players, from a player's seats, in
 // the order the games were played; of equal cultures or margins the earliest game is named.
 func MyGameFigures(seats []PlayedSeat) []GameFigures {

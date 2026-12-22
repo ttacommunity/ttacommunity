@@ -4101,6 +4101,11 @@ type DiscordCommandSetting struct {
 	Results *int `json:"results,omitempty"`
 }
 
+// DiscordEmbed A box below a message's text
+type DiscordEmbed struct {
+	Description string `json:"description"`
+}
+
 // DiscordGuildMember Who used the command in a server
 type DiscordGuildMember struct {
 	// User Who used the command in a direct message, or within member in a server
@@ -4145,6 +4150,7 @@ type DiscordReplyData struct {
 	AllowedMentions *DiscordAllowedMentions `json:"allowed_mentions,omitempty"`
 	Choices         *[]DiscordChoice        `json:"choices,omitempty"`
 	Content         *string                 `json:"content,omitempty"`
+	Embeds          *[]DiscordEmbed         `json:"embeds,omitempty"`
 
 	// Flags 64 shows the message to the asker alone
 	Flags *int `json:"flags,omitempty"`
@@ -5215,6 +5221,27 @@ type MyNostradamusEntry struct {
 // MyNostradamusEntryStatus defines model for MyNostradamusEntry.Status.
 type MyNostradamusEntryStatus string
 
+// MyRatingYear A player's rating in one format at the end of a year they were rated in, as that year's archive shows it
+type MyRatingYear struct {
+	// Change How far the rating moved over the year, from the end of the latest earlier year rated in, or from the starting rating of 1500 in a first year
+	Change float64 `json:"change"`
+
+	// First Whether this is the player's first year in the format, its change measured from the starting rating
+	First bool `json:"first"`
+
+	// Format Players per game. 0 is every format together
+	Format Format `json:"format"`
+
+	// Highest The highest rating reached that year
+	Highest float64 `json:"highest"`
+
+	// HighestOn The first rating period of the year with the highest rating
+	HighestOn openapi_types.Date `json:"highest_on"`
+	Rating    float64            `json:"rating"`
+	Rd        float64            `json:"rd"`
+	Year      int                `json:"year"`
+}
+
 // MySignUp Where a player's sign-up for a tournament stands
 type MySignUp struct {
 	// Linked Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
@@ -5238,6 +5265,12 @@ type MyStats struct {
 
 	// Rated The same, for the games the current run rated only; with no run published, no games
 	Rated []MyFormatStats `json:"rated"`
+
+	// RatingYears The player's rating at the end of each year they were rated in, in the site's default model and each format, oldest first, whichever year was asked for; none with no run published
+	RatingYears []MyRatingYear `json:"rating_years"`
+
+	// Years The years the player has played games in, newest first, whichever year was asked for
+	Years []int `json:"years"`
 }
 
 // NewBlitzEntrant A member to enter: by id, any details given (not empty) saved on the member, or by TTA username with the
@@ -7404,6 +7437,12 @@ type GetChallengeBoardParams struct {
 	Verified *ChallengeVerified `form:"verified,omitempty" json:"verified,omitempty"`
 }
 
+// GetMyStatsParams defines parameters for GetMyStats.
+type GetMyStatsParams struct {
+	// Year One year of games instead of all of them; 400 for a year the player has no games in
+	Year *int `form:"year,omitempty" json:"year,omitempty"`
+}
+
 // GetMoviesParams defines parameters for GetMovies.
 type GetMoviesParams struct {
 	Page *int       `form:"page,omitempty" json:"page,omitempty"`
@@ -8502,7 +8541,7 @@ type ServerInterface interface {
 	PutMySignUp(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
 	// GetMyStats The signed-in player's own figures from their games, in every format
 	// (GET /v1/me/stats)
-	GetMyStats(w http.ResponseWriter, r *http.Request)
+	GetMyStats(w http.ResponseWriter, r *http.Request, params GetMyStatsParams)
 	// GetMovies One page of TTA community YouTube videos, 24 to a page, and every creator
 	// (GET /v1/movies)
 	GetMovies(w http.ResponseWriter, r *http.Request, params GetMoviesParams)
@@ -14367,8 +14406,27 @@ func (siw *ServerInterfaceWrapper) PutMySignUp(w http.ResponseWriter, r *http.Re
 // GetMyStats operation middleware
 func (siw *ServerInterfaceWrapper) GetMyStats(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyStatsParams
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMyStats(w, r)
+		siw.Handler.GetMyStats(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31465,6 +31523,7 @@ func (response PutMySignUp409JSONResponse) VisitPutMySignUpResponse(w http.Respo
 }
 
 type GetMyStatsRequestObject struct {
+	Params GetMyStatsParams
 }
 
 type GetMyStatsResponseObject interface {
@@ -31489,6 +31548,21 @@ func (response GetMyStats200JSONResponse) VisitGetMyStatsResponse(w http.Respons
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyStats400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetMyStats400JSONResponse) VisitGetMyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -40318,8 +40392,10 @@ func (sh *strictHandler) PutMySignUp(w http.ResponseWriter, r *http.Request, tou
 }
 
 // GetMyStats operation middleware
-func (sh *strictHandler) GetMyStats(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetMyStats(w http.ResponseWriter, r *http.Request, params GetMyStatsParams) {
 	var request GetMyStatsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetMyStats(ctx, request.(GetMyStatsRequestObject))

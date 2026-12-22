@@ -9,7 +9,7 @@ import TitleSearch from '../components/TitleSearch';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
-import ViewBar, { FormatPick } from '../components/ViewBar';
+import ViewBar, { FormatPick, YearPick } from '../components/ViewBar';
 import DialogSamples from '../components/DialogSamples';
 import OptionsSample from '../components/OptionsSample';
 import Note from '@ttac/shared/Note';
@@ -181,6 +181,9 @@ const rows = [
       <DesignSection title="View bar">
         <ViewBar>
           <FormatPick value={0} onChange={() => {}} what="the sample" />
+        </ViewBar>
+        <ViewBar>
+          <YearPick years={[2026, 2025, 2024]} value={null} onChange={() => {}} />
         </ViewBar>
         <ViewBar>
           <TitleSearch label="Sample search" value="" onSearch={() => {}} />

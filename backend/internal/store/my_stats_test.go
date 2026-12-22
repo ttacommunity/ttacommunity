@@ -1,6 +1,8 @@
 package store
 
 import (
+	"math"
+	"slices"
 	"testing"
 	"time"
 )
@@ -266,5 +268,78 @@ func TestMyGameFiguresCountAGameOfPlacingsOnlyButNoCultureFromIt(t *testing.T) {
 	}
 	if got.BiggestWin != nil || got.HeaviestLoss != nil {
 		t.Errorf("biggest win, heaviest loss = %v, %v, want none", got.BiggestWin, got.HeaviestLoss)
+	}
+}
+
+func TestSeatsInYearAreTheGamesPlayedThatYear(t *testing.T) {
+	seats := []PlayedSeat{wonOn("2024-01-01", 1), lostOn("2024-12-31", 1), wonOn("2025-01-01", 1), wonOn("2026-06-01", 1)}
+	for _, tt := range []struct {
+		name string
+		year int
+		want []string
+	}{
+		{"from its first day to its last", 2024, []string{"2024-01-01", "2024-12-31"}},
+		{"New Year's Day starts the next", 2025, []string{"2025-01-01"}},
+		{"a year without games", 2023, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, s := range SeatsInYear(seats, tt.year) {
+				got = append(got, s.Date.Format("2006-01-02"))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("SeatsInYear(%d) = %v, want %v", tt.year, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAYearsRunsOfWinsStopAtItsEdges(t *testing.T) {
+	seats := []PlayedSeat{wonOn("2024-12-30", 1), wonOn("2024-12-31", 1), wonOn("2025-01-01", 1), wonOn("2025-01-02", 1), lostOn("2025-01-03", 1)}
+	for _, tt := range []struct {
+		name                 string
+		year                 int
+		longestWins, current int
+		currentWon           bool
+	}{
+		{"a past year's current run is the one it ended on", 2024, 2, 2, true},
+		{"a run carried in from the year before counts only this year's games", 2025, 2, 1, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := figuresIn(t, MyGameFigures(SeatsInYear(seats, tt.year)), 0)
+			if got.LongestWins != tt.longestWins || got.CurrentRun != tt.current || got.CurrentRunWon != tt.currentWon {
+				t.Errorf("%d's runs = %d wins, current %d (won %v), want %d, current %d (won %v)", tt.year, got.LongestWins, got.CurrentRun,
+					got.CurrentRunWon, tt.longestWins, tt.current, tt.currentWon)
+			}
+		})
+	}
+}
+
+func TestPlayedYearsAreEachYearWithGamesNewestFirst(t *testing.T) {
+	seats := []PlayedSeat{wonOn("2024-03-01", 1), lostOn("2026-01-01", 1), wonOn("2024-12-31", 1), wonOn("2022-06-01", 1)}
+	if got, want := PlayedYears(seats), []int{2026, 2024, 2022}; !slices.Equal(got, want) {
+		t.Errorf("PlayedYears = %v, want %v", got, want)
+	}
+	if got := PlayedYears(nil); len(got) != 0 {
+		t.Errorf("PlayedYears(none) = %v, want none", got)
+	}
+}
+
+func TestAYearsChangeIsFromTheRatingItBeganOn(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		year  RatingYear
+		want  float64
+		first bool
+	}{
+		{"from the rating it began on", RatingYear{Rating: 1744.4, Began: ptr(1723.5)}, 20.9, false},
+		{"a fall", RatingYear{Rating: 1669.8, Began: ptr(1702.2)}, -32.4, false},
+		{"a first year, from the starting rating", RatingYear{Rating: 1728.9}, 228.9, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.year.Change(); math.Abs(got-tt.want) > 1e-9 || tt.year.First() != tt.first {
+				t.Errorf("Change, First = %v, %v; want %v, %v", got, tt.year.First(), tt.want, tt.first)
+			}
+		})
 	}
 }
