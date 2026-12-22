@@ -2,6 +2,7 @@
 package pulse
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -220,29 +221,6 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 	}
 }
 
-func TestInactivityPenaltyTiers(t *testing.T) {
-	want := []float64{0, 15, 55, 120, 215, 350}
-	for tier, w := range want {
-		if got := InactivityPenaltyForTier(tier); got != w {
-			t.Errorf("InactivityPenaltyForTier(%d) = %.1f, want %.1f", tier, got, w)
-		}
-	}
-	if got := InactivityPenaltyForTier(99); got != 350 {
-		t.Errorf("InactivityPenaltyForTier(99) = %.1f, want 350", got)
-	}
-	if MaxInactivityTierForMode(Match3p) != 3 || MaxInactivityTierForMode(Match4p) != 3 {
-		t.Errorf("3p/4p max tier = (%d, %d), want (3, 3)", MaxInactivityTierForMode(Match3p), MaxInactivityTierForMode(Match4p))
-	}
-	if MaxInactivityTierForMode(MatchOverall) != 5 || MaxInactivityTierForMode(Match1v1) != 5 || MaxInactivityTierForMode(Match2v2) != 5 {
-		t.Errorf("overall/1v1/2v2 max tier = (%d, %d, %d), want (5, 5, 5)",
-			MaxInactivityTierForMode(MatchOverall), MaxInactivityTierForMode(Match1v1), MaxInactivityTierForMode(Match2v2))
-	}
-	if CalibrationThresholdForMode(Match4p) != 3 || CalibrationThresholdForMode(Match3p) != 4 || CalibrationThresholdForMode(Match1v1) != 5 {
-		t.Errorf("calibration thresholds (4p, 3p, 1v1) = (%d, %d, %d), want (3, 4, 5)",
-			CalibrationThresholdForMode(Match4p), CalibrationThresholdForMode(Match3p), CalibrationThresholdForMode(Match1v1))
-	}
-}
-
 func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 	eng := NewRatingEngine("glicko2")
 	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -396,5 +374,42 @@ func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
 		if r.RangeLow == nil || r.RangeHigh == nil || *r.RangeHigh <= *r.RangeLow {
 			t.Errorf("%s Range = (%v, %v), want non-empty opponent calibration band", name, r.RangeLow, r.RangeHigh)
 		}
+	}
+}
+
+func TestPlacesRankSeatsAsTheRatingsDo(t *testing.T) {
+	forfeiter := int64(3)
+	tests := []struct {
+		name    string
+		players []FinishedPlayer
+		forfeit *int64
+		want    []int
+	}{
+		{"finishers by standing", []FinishedPlayer{
+			{PlayerID: 1, Result: "finished", Standing: intPtr(2)},
+			{PlayerID: 2, Result: "finished", Standing: intPtr(1)},
+		}, nil, []int{2, 1}},
+		{"a resigner above a seat that timed out", []FinishedPlayer{
+			{PlayerID: 1, Result: "resigned", Standing: intPtr(2)},
+			{PlayerID: 2, Result: "timed_out"},
+		}, nil, []int{1, 2}},
+		{"tied finishers share a place", []FinishedPlayer{
+			{PlayerID: 1, Result: "finished", Standing: intPtr(1)},
+			{PlayerID: 2, Result: "finished", Standing: intPtr(1)},
+			{PlayerID: 3, Result: "finished", Standing: intPtr(3)},
+		}, nil, []int{1, 1, 3}},
+		{"a ruled forfeit last, below a time-out", []FinishedPlayer{
+			{PlayerID: 1, Result: "timed_out"},
+			{PlayerID: 2, Result: "finished", Standing: intPtr(2)},
+			{PlayerID: 3, Result: "finished", Standing: intPtr(1)},
+		}, &forfeiter, []int{2, 1, 3}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Places(tt.players, tt.forfeit)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("Places() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

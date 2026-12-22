@@ -15,6 +15,7 @@ import {
   type PulseLeaderboardMode,
   type PulseSeasonInfo,
   type StandingsScope,
+  bandPlace,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
@@ -51,14 +52,23 @@ function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
   );
 }
 
-function CalibrationRangeBand({ lo, hi }: { lo: number; hi: number }) {
+function CalibrationRangeBand({ lo, hi, score }: { lo: number; hi: number; score: number }) {
+  const place = bandPlace(score, lo, hi);
+  const said =
+    place.outside === 'below'
+      ? 'The ranking score is below this band.'
+      : place.outside === 'above'
+        ? 'The ranking score is above this band.'
+        : `The ranking score is ${place.at}% of the way along it.`;
   return (
     <div className={`${statusClass('calibration')} pulse-range-band`}>
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
-      <span className="pulse-range-track" aria-hidden="true">
-        <span className="pulse-range-dot" />
-      </span>
+      <svg className="pulse-range-track" viewBox="0 0 36 8" aria-hidden="true">
+        <line className="pulse-range-line" x1="4" y1="4" x2="32" y2="4" />
+        <circle className="pulse-range-dot" cx={4 + (place.at * 28) / 100} cy="4" r="3" />
+      </svg>
       <span className="pulse-range-bound">{hi.toFixed(0)}</span>
+      <span className="visually-hidden">{said}</span>
     </div>
   );
 }
@@ -90,6 +100,10 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       active = false;
     };
   }, [apiUrl]);
+
+  useEffect(() => {
+    setLoad({ kind: 'loading' });
+  }, [mode, season]);
 
   useEffect(() => {
     if (!seasonKnown) return undefined;
@@ -203,7 +217,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 <th className="col-center cell-nowrap">
                   Rating Band
                   <ColumnNote
-                    note={`Estimated range the current rating can shift once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff).`}
+                    note={`Estimated range the score can move to once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.`}
                   />
                 </th>
               )}
@@ -303,7 +317,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       </td>
                       <td className="col-center cell-nowrap">
                         {r.range_low != null && r.range_high != null ? (
-                          <CalibrationRangeBand lo={r.range_low} hi={r.range_high} />
+                          <CalibrationRangeBand lo={r.range_low} hi={r.range_high} score={r.conservative_rating} />
                         ) : (
                           <span className="pulse-rank-unranked">—</span>
                         )}

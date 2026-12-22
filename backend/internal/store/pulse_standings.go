@@ -88,7 +88,7 @@ type pulseBoard struct {
 }
 
 // PulseLeaderboard returns the standings of seasonSlug (the latest season when empty) for mode as of asOf. A
-// board is rated once and kept: it is rated again when a match of the season finishes or is ruled on, a team is
+// board is rated once and kept: it is rated again when a match of the season finishes or is ruled on, a team that played in it is
 // renamed, or the hour changes, since the inactivity penalty moves with time. The board returned is shared: read it only.
 func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (PulseLeaderboard, error) {
 	slug := strings.TrimSpace(seasonSlug)
@@ -99,7 +99,9 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 		SELECT se.season_id,
 		       (SELECT count(*) FROM pulse_matches m WHERE m.season_id = se.season_id AND m.state = 'finished'),
 		       (SELECT coalesce(max(greatest(m.finished_at, m.ruled_at)), 'epoch') FROM pulse_matches m WHERE m.season_id = se.season_id),
-		       (SELECT coalesce(max(updated_at), 'epoch') FROM pulse_teams)
+		       (SELECT coalesce(max(t.updated_at), 'epoch') FROM pulse_teams t
+		        WHERE EXISTS (SELECT FROM pulse_matches m JOIN pulse_match_players a USING (match_id) JOIN pulse_match_players b USING (match_id)
+		                      WHERE m.season_id = se.season_id AND a.player_id = t.player_a_id AND b.player_id = t.player_b_id))
 		FROM pulse_seasons se WHERE $1 = '' OR se.slug = $1
 		ORDER BY se.starts_at DESC LIMIT 1`, slug).Scan(&season, &stamp.finished, &changed, &teams)
 	if errors.Is(err, pgx.ErrNoRows) {

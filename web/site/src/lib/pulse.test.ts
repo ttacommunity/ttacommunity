@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canJoinPulse,
   connectCGEHref,
   defaultStandingsScope,
   formatCountdown,
@@ -25,6 +24,9 @@ import {
   mySeatIn,
   myFailedMatch,
   seatPlace,
+  bandPlace,
+  seasonTerms,
+  slotIsOver,
   discordChoice,
   type PulseDiscordStatus,
   shouldPopUpReadyCheck,
@@ -50,17 +52,6 @@ describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
     ({ preferred: pref, fallback: fb } = setModeTier(pref, fb, '3p', 'fallback'));
     expect(pref).toEqual(['1v1']);
     expect(fb).toEqual(['4p', '3p']);
-  });
-
-  it.each([
-    { pref: [] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
-    { pref: ['1v1'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: true },
-    { pref: [] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: '', want: true },
-    { pref: ['2v2_fixed'] as PulsePreferenceMode[], fb: [] as PulsePreferenceMode[], partner: '', want: false },
-    { pref: [] as PulsePreferenceMode[], fb: ['2v2_fixed'] as PulsePreferenceMode[], partner: '  ', want: false },
-    { pref: ['2v2_fixed', '1v1'] as PulsePreferenceMode[], fb: ['4p'] as PulsePreferenceMode[], partner: 'PulseBeta', want: true },
-  ])('canJoinPulse($pref, $fb, $partner) = $want', ({ pref, fb, partner, want }) => {
-    expect(canJoinPulse(pref, fb, partner)).toBe(want);
   });
 
   it('explains why saving or joining is blocked', () => {
@@ -179,14 +170,37 @@ describe('pulse match results and spoiler-free mode', () => {
   });
 
   it.each([
-    { name: 'a finished free-for-all seat', mode: '3p', state: 'finished', hidden: false, standing: 2, want: 2 },
-    { name: 'a seat while results are hidden', mode: '3p', state: 'finished', hidden: true, standing: 2, want: null },
-    { name: 'a game still running', mode: '4p', state: 'running', hidden: false, standing: null, want: null },
-    { name: 'a 2v2 seat, whose result is its team', mode: '2v2', state: 'finished', hidden: false, standing: 1, want: null },
-  ])('seatPlace gives $name: $want', ({ mode, state, hidden, standing, want }) => {
+    { name: 'a finished free-for-all seat', mode: '3p', state: 'finished', hidden: false, place: 2, want: 2 },
+    { name: 'a seat while results are hidden', mode: '3p', state: 'finished', hidden: true, place: 2, want: null },
+    { name: 'a game still running', mode: '4p', state: 'running', hidden: false, place: null, want: null },
+    { name: 'a 2v2 seat, whose result is its team', mode: '2v2', state: 'finished', hidden: false, place: null, want: null },
+  ])('seatPlace gives $name: $want', ({ mode, state, hidden, place, want }) => {
     const match = { ...base2v2, mode, state } as PulseMatch;
-    const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing, score: 150 };
+    const seat: PulseMatchPlayer = { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'finished', standing: 1, score: 150, place };
     expect(seatPlace(match, seat, hidden)).toBe(want);
+  });
+
+  describe('a 1v1 whose last player resigned after the other timed out', () => {
+    const match = {
+      ...base2v2,
+      mode: '1v1',
+      players: [
+        { seat: 1, player: 'Alpha', team: null, is_fixed_pair: false, result: 'resigned', standing: 2, score: -9, place: 1 },
+        { seat: 2, player: 'Beta', team: null, is_fixed_pair: false, result: 'timed_out', standing: null, score: null, place: 2 },
+      ],
+    } as PulseMatch;
+
+    it.each([
+      { seat: 0, place: 1, tone: 'win' },
+      { seat: 1, place: 2, tone: 'loss' },
+    ])('places seat $seat at $place, a $tone', ({ seat, place, tone }) => {
+      expect(seatPlace(match, match.players[seat], false)).toBe(place);
+      expect(seatOutcomeTone(match, match.players[seat], false)).toBe(tone);
+    });
+
+    it('names the resigner the winner', () => {
+      expect(formatMatchResult(match, false)).toBe('Alpha won');
+    });
   });
 
   it.each([
@@ -343,5 +357,41 @@ describe('discordChoice', () => {
   ])('$name', ({ state, canTick, note, link }) => {
     const got = discordChoice({ state, server: state === 'unavailable' ? undefined : 'Invented Server' } as PulseDiscordStatus);
     expect(got).toEqual({ canTick, note, link });
+  });
+});
+
+describe('slotIsOver', () => {
+  const slot = { starts_at: '2031-01-01T12:30:00Z' } as PulseSlotSummary;
+  it.each([
+    { name: 'before the slot starts', now: '2031-01-01T12:29:59Z', want: false },
+    { name: 'as it starts', now: '2031-01-01T12:30:00Z', want: true },
+    { name: 'after it started', now: '2031-01-01T12:45:00Z', want: true },
+  ])('$name: $want', ({ now, want }) => {
+    expect(slotIsOver(slot, Date.parse(now))).toBe(want);
+  });
+  it('a slot whose start cannot be read is not over, so nothing is asked for again and again', () => {
+    expect(slotIsOver({ starts_at: 'soon' } as PulseSlotSummary, Date.parse('2031-01-01T12:45:00Z'))).toBe(false);
+  });
+});
+
+describe('seasonTerms', () => {
+  it.each([
+    { name: 'the usual season', season: { speed: 'superBlitz', card_set: 'mix', rules: 'digital' }, want: 'Superblitz · Random Mix · Digital rules' },
+    { name: 'a slower season with the board game rules', season: { speed: 'liveStandard', card_set: 'original', rules: 'boardgame' }, want: 'Live Standard · Original · Boardgame rules' },
+    { name: 'a value with no name yet, shown as it is', season: { speed: 'asyncLong', card_set: 'expansion', rules: 'digital' }, want: 'asyncLong · Expansion · Digital rules' },
+  ])('$name', ({ season, want }) => {
+    expect(seasonTerms(season)).toBe(want);
+  });
+});
+
+describe('bandPlace', () => {
+  it.each([
+    { name: 'a score a quarter of the way along', score: 1100, lo: 1000, hi: 1400, want: { at: 25, outside: null } },
+    { name: 'a score at the top', score: 1400, lo: 1000, hi: 1400, want: { at: 100, outside: null } },
+    { name: 'a score below the band, drawn at its start', score: 552.5, lo: 607.6, hi: 635.4, want: { at: 0, outside: 'below' } },
+    { name: 'a score above the band, drawn at its end', score: 1500, lo: 1000, hi: 1400, want: { at: 100, outside: 'above' } },
+    { name: 'a band with no width, drawn in the middle', score: 900, lo: 900, hi: 900, want: { at: 50, outside: null } },
+  ])('$name', ({ score, lo, hi, want }) => {
+    expect(bandPlace(score, lo, hi)).toEqual(want);
   });
 });

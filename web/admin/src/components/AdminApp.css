@@ -792,3 +792,9 @@ details.admin-subsection > summary h3 {
   font-size: 0.8rem;
   white-space: pre-wrap;
 }
+
+/* The pact ruling sheet's fields: one above the other, the note as wide as the sheet. */
+.pulse-ruling-fields {
+  flex-direction: column;
+  align-items: stretch;
+}

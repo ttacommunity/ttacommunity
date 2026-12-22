@@ -34,6 +34,7 @@ type PulseMatchPlayerRow struct {
 	Result           *string
 	Standing         *int
 	Score            *int
+	Place            *int // the seat's place in a finished free-for-all match, ranked as the ratings rank it
 	RatingDelta      *float64
 	DeltaProvisional bool
 }
@@ -97,7 +98,7 @@ func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode strin
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
-		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_note, m.ruled_at, m.age
+		       m.ruling_forfeit_team, `+shownPlayer("fp")+`, m.ruling_forfeit_player_id, m.ruling_note, m.ruled_at, m.age
 		FROM pulse_matches m
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
@@ -113,17 +114,20 @@ func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode strin
 	defer rows.Close()
 
 	var matches []PulseMatchRow
+	var forfeits []*int64
 	byID := make(map[int64]int)
 	var ids []int64
 	for rows.Next() {
 		var m PulseMatchRow
+		var forfeitPID *int64
 		if err := rows.Scan(
 			&m.MatchID, &m.SeasonSlug, &m.Mode, &m.GameCode, &m.GameName, &m.State,
 			&m.CreatedAt, &m.StartedAt, &m.FinishedAt,
-			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &m.RulingNote, &m.RuledAt, &m.Age,
+			&m.RulingForfeitTeam, &m.RulingForfeitPlayer, &forfeitPID, &m.RulingNote, &m.RuledAt, &m.Age,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse match: %w", err)
 		}
+		forfeits = append(forfeits, forfeitPID)
 		byID[m.MatchID] = len(matches)
 		ids = append(ids, m.MatchID)
 		matches = append(matches, m)
@@ -172,6 +176,7 @@ func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode strin
 		if matches[i].State != "finished" {
 			continue
 		}
+		placeSeats(&matches[i], forfeits[i])
 		sm := seasonMode{slug: matches[i].SeasonSlug, mode: matches[i].Mode}
 		deltas, ok := deltasByPair[sm]
 		if !ok {
@@ -193,6 +198,23 @@ func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode strin
 		}
 	}
 	return matches, nil
+}
+
+// placeSeats sets each seat's place in a finished free-for-all match m, where forfeitPID is a ruled forfeit's player.
+func placeSeats(m *PulseMatchRow, forfeitPID *int64) {
+	if m.Mode == "2v2" {
+		return
+	}
+	players := make([]pulse.FinishedPlayer, len(m.Players))
+	for j, p := range m.Players {
+		players[j] = pulse.FinishedPlayer{PlayerID: p.PlayerID, Standing: p.Standing}
+		if p.Result != nil {
+			players[j].Result = *p.Result
+		}
+	}
+	for j, place := range pulse.Places(players, forfeitPID) {
+		m.Players[j].Place = &place
+	}
 }
 
 func compute2v2Summary(m *PulseMatchRow) {

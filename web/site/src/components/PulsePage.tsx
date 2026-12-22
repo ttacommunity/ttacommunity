@@ -26,6 +26,7 @@ import {
   pulseJoinBlockReason,
   pulseOnboardingState,
   saveMyPulsePreferences,
+  seasonTerms,
   saveMyPulseQueue,
   slotCountdown,
   summarizePulseOptions,
@@ -61,11 +62,6 @@ import './PulsePage.css';
 
 interface Props {
   apiUrl: string;
-}
-
-function formatSpeedLabel(speed: string): string {
-  if (speed === 'superBlitz') return 'SuperBlitz';
-  return speed.length > 0 ? speed[0].toUpperCase() + speed.slice(1) : speed;
 }
 
 export default function PulsePage({ apiUrl }: Props) {
@@ -343,7 +339,7 @@ export default function PulsePage({ apiUrl }: Props) {
               id="pulse-next-slot"
               icon="⏱"
               title={slotTime === '' ? 'Next launch' : `Next launch: ${slotTime} (${zone})`}
-              subtitle={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
+              subtitle={`${seasonTerms(state.season)} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
               aside={
                 countdown && (
                   <span className="pill">
@@ -375,20 +371,22 @@ export default function PulsePage({ apiUrl }: Props) {
                     CGE could not start your {failedMatch.mode} game, so it does not count for anyone. You can join the next slot.
                   </Note>
                 )}
-                {countdown?.phase === 'ready_check' && isQueued && (
-                <div className="pulse-ready-bar">
-                  <span>
-                    {isReady
-                      ? 'You are locked in for this slot. Your game will start automatically in the TTA app.'
-                      : 'Confirm you are at your keyboard before the window closes.'}
-                  </span>
-                  {!isReady && (
-                    <button type="button" className="btn-antique" disabled={busy} onClick={handleReady}>
-                      I&apos;m Ready
-                    </button>
+                <div role="status">
+                  {countdown?.phase === 'ready_check' && isQueued && (
+                    <div className="pulse-ready-bar">
+                      <span>
+                        {isReady
+                          ? 'You are locked in for this slot. Your game will start automatically in the TTA app.'
+                          : 'Ready check open: confirm you are at your keyboard before the window closes.'}
+                      </span>
+                      {!isReady && (
+                        <button type="button" className="btn-antique" disabled={busy} onClick={handleReady}>
+                          I&apos;m Ready
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-                )}
               {onboarding.needsOnboarding ? (
                 <PulseOnboardingCard apiUrl={apiUrl} onboarding={onboarding} cgeReady={me?.cge_ready ?? true} />
               ) : (
@@ -464,7 +462,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 apiUrl={apiUrl}
                 match={currentMatch}
                 mySeat={mySeatIn(mine, currentMatch.match_id) ?? 0}
-                seasonRulesLabel={`${formatSpeedLabel(state.season.speed)} · ${state.season.card_set} · ${state.season.rules}`}
+                seasonRulesLabel={seasonTerms(state.season)}
               />
             )}
 

@@ -29,6 +29,33 @@ var (
 	ErrPulseNotQueued      = errors.New("not in the queue for this slot")
 )
 
+// PulsePartnerError is a refused partner list, saying what is wrong; it is an ErrPulseBadPartner.
+type PulsePartnerError struct{ Why string }
+
+func (e PulsePartnerError) Error() string { return e.Why }
+
+func (e PulsePartnerError) Unwrap() error { return ErrPulseBadPartner }
+
+// pulsePartnerRefusal is the error for a partner refusal code of the database's, or nil when code is not one.
+func pulsePartnerRefusal(code string) error {
+	kind, name, _ := strings.Cut(code, ":")
+	switch kind {
+	case "unknown-partner":
+		return PulsePartnerError{fmt.Sprintf("no rated player is named %q", name)}
+	case "twice-partner":
+		return PulsePartnerError{fmt.Sprintf("%s is named twice as a partner", name)}
+	case "self-partner":
+		return PulsePartnerError{"you cannot name yourself as a partner"}
+	case "too-many-partners":
+		return PulsePartnerError{fmt.Sprintf("at most %d partners", pulse.MaxPreferredPartners)}
+	case "fixed-needs-partner":
+		return PulsePartnerError{"2v2 (Fixed Partner) needs a partner"}
+	case "partner-needs-fixed":
+		return PulsePartnerError{"partners are only for 2v2 Fixed: turn it on or remove them"}
+	}
+	return nil
+}
+
 // The advisory locks that let one api at a time launch due slots, and one talk to CGE about Pulse's games.
 const (
 	pulseLaunchLockID int64 = 747202612
@@ -183,6 +210,9 @@ func (s *PlayerStore) MarkPulseReady(ctx context.Context, sessionHash []byte, at
 }
 
 func pulseRefusalError(code string) error {
+	if err := pulsePartnerRefusal(code); err != nil {
+		return err
+	}
 	switch code {
 	case "ok", "":
 		return nil
@@ -289,7 +319,11 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 // launchSlot pairs a slot's ready members and writes what LaunchDuePulseSlots describes; a is in its transaction.
 func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.Time, rng *rand.Rand) (int, error) {
 	rows, err := a.pool.Query(ctx, `
-		SELECT q.member_id, m.tta_name, q.modes, q.fallback_modes, q.partner_member_ids, coalesce(pr.rating, 1500.0)
+		SELECT q.member_id, m.tta_name, q.modes, q.fallback_modes,
+		       ARRAY(SELECT o.member_id FROM unnest(q.partner_player_ids) WITH ORDINALITY u(player, n)
+		             JOIN pulse_queue_entries o ON o.slot_id = q.slot_id AND o.ready_at IS NOT NULL AND pulse_player_of(o.member_id) = u.player
+		             ORDER BY u.n),
+		       coalesce(pr.rating, 1500.0)
 		FROM pulse_queue_entries q
 		JOIN members m USING (member_id)
 		LEFT JOIN player_ratings pr
@@ -373,7 +407,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, matched []int64, now time.Time) error {
 	_, err := a.pool.Exec(ctx, `
 		WITH staying AS (
-			SELECT q.member_id, q.modes, q.fallback_modes, q.partner_member_ids, q.auto_requeue
+			SELECT q.member_id, q.modes, q.fallback_modes, q.partner_player_ids, q.auto_requeue
 			FROM pulse_queue_entries q
 			WHERE q.slot_id = $4 AND q.auto_requeue AND q.ready_at IS NOT NULL AND NOT (q.member_id = ANY($5::bigint[]))
 		),
@@ -386,8 +420,8 @@ func (a *AdminStore) carryOverUnmatched(ctx context.Context, sl duePulseSlot, ma
 			ON CONFLICT (starts_at) DO UPDATE SET state = pulse_slots.state
 			RETURNING slot_id, state
 		)
-		INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_member_ids, joined_at, auto_requeue)
-		SELECT t.slot_id, q.member_id, q.modes, q.fallback_modes, q.partner_member_ids, $3, q.auto_requeue
+		INSERT INTO pulse_queue_entries (slot_id, member_id, modes, fallback_modes, partner_player_ids, joined_at, auto_requeue)
+		SELECT t.slot_id, q.member_id, q.modes, q.fallback_modes, q.partner_player_ids, $3, q.auto_requeue
 		FROM staying q
 		CROSS JOIN target t
 		WHERE t.state IN ('open', 'ready_check')

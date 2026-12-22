@@ -16514,9 +16514,17 @@ components:
         standing:
           type: integer
           nullable: true
+          description: CGE's standing, as CGE sent it
         score:
           type: integer
           nullable: true
+        place:
+          type: integer
+          nullable: true
+          description: >-
+            The seat's place in a finished free-for-all match, as the ratings count it: a ruled forfeit last,
+            then seats that timed out, the rest by CGE's standing; equal seats share a place. Null in 2v2 and
+            until the match finishes
         rating_delta:
           type: number
           nullable: true

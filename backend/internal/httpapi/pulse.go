@@ -643,6 +643,7 @@ func toPulseMatch(m store.PulseMatchRow) PulseMatch {
 			Result:           p.Result,
 			Standing:         p.Standing,
 			Score:            p.Score,
+			Place:            p.Place,
 			RatingDelta:      floatPtr32(p.RatingDelta),
 			DeltaProvisional: boolPtr(p.DeltaProvisional),
 		}

@@ -6758,15 +6758,20 @@ type PulseMatchMode string
 
 // PulseMatchPlayer defines model for PulseMatchPlayer.
 type PulseMatchPlayer struct {
-	DeltaProvisional *bool    `json:"delta_provisional,omitempty"`
-	IsFixedPair      bool     `json:"is_fixed_pair"`
-	Player           string   `json:"player"`
-	RatingDelta      *float32 `json:"rating_delta,omitempty"`
-	Result           *string  `json:"result,omitempty"`
-	Score            *int     `json:"score,omitempty"`
-	Seat             int      `json:"seat"`
-	Standing         *int     `json:"standing,omitempty"`
-	Team             *int     `json:"team,omitempty"`
+	DeltaProvisional *bool `json:"delta_provisional,omitempty"`
+	IsFixedPair      bool  `json:"is_fixed_pair"`
+
+	// Place The seat's place in a finished free-for-all match, as the ratings count it: a ruled forfeit last, then seats that timed out, the rest by CGE's standing; equal seats share a place. Null in 2v2 and until the match finishes
+	Place       *int     `json:"place,omitempty"`
+	Player      string   `json:"player"`
+	RatingDelta *float32 `json:"rating_delta,omitempty"`
+	Result      *string  `json:"result,omitempty"`
+	Score       *int     `json:"score,omitempty"`
+	Seat        int      `json:"seat"`
+
+	// Standing CGE's standing, as CGE sent it
+	Standing *int `json:"standing,omitempty"`
+	Team     *int `json:"team,omitempty"`
 }
 
 // PulseModeCounts defines model for PulseModeCounts.

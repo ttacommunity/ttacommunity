@@ -9,7 +9,7 @@ export type AdminPulseSeasonCreate = components['schemas']['AdminPulseSeasonCrea
 export type SeasonStatus = 'active' | 'scheduled' | 'ended';
 
 export const SLOT_INTERVAL_OPTIONS: readonly { value: number; label: string }[] = [
-  { value: 5, label: 'Every 5 min (testing)' },
+  { value: 5, label: 'Every 5 min' },
   { value: 10, label: 'Every 10 min' },
   { value: 15, label: 'Every 15 min' },
   { value: 20, label: 'Every 20 min' },
@@ -56,11 +56,11 @@ export interface SeasonDraft {
   slotIntervalMinutes: number;
 }
 
-/** defaultSeasonDraft returns a ready-to-launch 3-month test season starting now. */
+/** defaultSeasonDraft returns a ready-to-launch 3-month season starting now, named for the month it starts in. */
 export function defaultSeasonDraft(now: Date = new Date()): SeasonDraft {
   const end = new Date(now.getTime());
   end.setMonth(end.getMonth() + 3);
-  const name = `Test Season ${now.getFullYear()}`;
+  const name = `${now.toLocaleDateString('en-GB', { month: 'long' })} ${now.getFullYear()} season`;
   return {
     name,
     slug: slugifySeason(name),

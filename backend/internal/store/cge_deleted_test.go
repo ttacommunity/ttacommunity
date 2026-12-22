@@ -198,7 +198,7 @@ func TestAnonymiseCGEPlayersForgetsThemInPulse(t *testing.T) {
 	ann := rowsOf(t, pool, fmt.Sprintf("SELECT member_id FROM members WHERE tta_name = '%s'", b.n("ann")))[0]
 	exec(t, pool, "her push subscription and queue entry", fmt.Sprintf(`
 		WITH s AS (INSERT INTO pulse_seasons (slug, name, starts_at, ends_at) VALUES ($1, $1, '2040-01-01', '2040-04-01') RETURNING season_id),
-		     sl AS (INSERT INTO pulse_slots (season_id, starts_at) SELECT season_id, '2040-01-02'::timestamptz + make_interval(secs => %[1]s) FROM s RETURNING slot_id),
+		     sl AS (INSERT INTO pulse_slots (season_id, starts_at) SELECT season_id, '2040-01-02'::timestamptz + make_interval(secs => nextval(pg_get_serial_sequence('pulse_slots', 'slot_id'))) FROM s RETURNING slot_id),
 		     q AS (INSERT INTO pulse_queue_entries (slot_id, member_id, modes) SELECT slot_id, %[1]s, ARRAY['1v1'] FROM sl)
 		INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES (%[1]s, $2, 'key', 'auth')`, ann),
 		"s"+b.id("1"), "https://push.example/"+b.n("ann"))
