@@ -47,7 +47,8 @@ description: Web rules: pnpm checks, static pages, plain CSS, shared components 
   `holds="text"` for text to read, in the reading look), table
   (`.leaderboard-table`, straight on a card; `.row-chosen` for a row
   singled out for the reader; its sortable headers `SortHeader`, or
-  `SortLink` where the sort is in the page's address), button row
+  `SortLink` where the sort is in the page's address; a column's note
+  sits behind the ⓘ of `ColumnNote`, never a `title` or a hover-only tip), button row
   (`Segmented`: a choice, tabs or a filter; `ToggleGroup` for several), bar of controls (`ViewBar`, `.view-bar`;
   a group inside a bar has no box of its own; `stacked` in a drawer), a question (`Dialog`),
   anything to read, choose or fill in above the page (`Sheet`: `holds` a

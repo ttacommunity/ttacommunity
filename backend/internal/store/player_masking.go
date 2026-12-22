@@ -1,4 +1,5 @@
-// Masking players with a deleted or banned CGE account: their names hidden, or shown as DeletedPlayer.
+// Masking players with a deleted or banned CGE account: their names hidden, or shown as DeletedPlayer. An account
+// is deleted when the extract says so, or when CGE's API told us the player deleted it.
 package store
 
 import (
@@ -11,18 +12,21 @@ import (
 // DeletedPlayer is what a player whose CGE accounts are deleted or banned is masked as.
 const DeletedPlayer = "Deleted player"
 
+// hiddenPlayer is true when the player whose id is in column has any deleted or banned CGE account.
+func hiddenPlayer(column string) string {
+	return `(EXISTS (SELECT 1 FROM player_accounts pa WHERE pa.player_id = ` + column + ` AND (pa.deleted OR pa.banned))
+	OR EXISTS (SELECT 1 FROM cge_ids ci WHERE ci.player_id = ` + column + ` AND ci.deleted_at IS NOT NULL))`
+}
+
 // notHiddenPlayer excludes players who have any deleted or banned CGE account.
-const notHiddenPlayer = `NOT EXISTS (
-	SELECT 1 FROM player_accounts pa
-	WHERE pa.player_id = p.player_id AND (pa.deleted OR pa.banned)
-)`
+var notHiddenPlayer = `NOT ` + hiddenPlayer("p.player_id")
 
 // cgeOrganiser is the name of CGE tournament c's organiser: the name held, else that of their account a.
 const cgeOrganiser = `coalesce(nullif(c.organiser, ''), a.name, '')`
 
 // organiserHidden is true when the player of a CGE tournament's organiser account a has a deleted or banned
 // CGE account.
-const organiserHidden = `EXISTS (SELECT 1 FROM player_accounts pa WHERE pa.player_id = a.player_id AND (pa.deleted OR pa.banned))`
+var organiserHidden = hiddenPlayer("a.player_id")
 
 // seasonCGEOrganiser is the organiser, as name gives it from c and a, of season se's latest CGE tournament, or ”.
 func seasonCGEOrganiser(name string) string {
@@ -32,10 +36,7 @@ func seasonCGEOrganiser(name string) string {
 
 // hiddenName is true when the name in column is, ignoring case, a player with any deleted or banned CGE account.
 func hiddenName(column string) string {
-	return `EXISTS (
-	SELECT 1 FROM players hp JOIN player_accounts pa USING (player_id)
-	WHERE lower(hp.name) = lower(` + column + `) AND (pa.deleted OR pa.banned)
-)`
+	return `EXISTS (SELECT 1 FROM players hp WHERE lower(hp.name) = lower(` + column + `) AND ` + hiddenPlayer("hp.player_id") + `)`
 }
 
 // HiddenNames returns the subset of names whose players, matched ignoring case, have a deleted or banned

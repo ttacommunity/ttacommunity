@@ -176,7 +176,7 @@ describe('figuresFor', () => {
 });
 
 describe('statSections with the current rating', () => {
-  const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 92, rating: 1731.24, rd: 61.7, c_rating: 1600, opponents: 120, win_rate: 51 };
+  const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 92, rating: 1731.24, rd: 61.7, c_rating: 1600, opponents: 120, win_rate: 51, list: null };
   const ratingCards = (r: PlayerRating, peak: PlayerCareer['peak'] = null) =>
     statSections(played, r, peak).find((s) => s.title === 'Rating')?.cards.map((c) => [c.label, c.value, c.note]);
 
@@ -191,8 +191,35 @@ describe('statSections with the current rating', () => {
     expect(ratingCards(r)).toEqual(want);
   });
 
+  const december = { month: '2026-12', through: '2026-11-30', published_at: null, corrected_at: null };
+  const listed = { rating: 1740.52, rd: 60.2, c_rating: 1620, rank: 88 };
+  it.each([
+    [
+      'the month\u2019s rating and rank, with Live beside them',
+      { ...rating, list: listed },
+      [['Rating', '1740.5', 'December 2026 · ±60.2'], ['Live rating', '1731.2', 'with this month\u2019s games so far'], ['Rank', '#88', 'December 2026']],
+    ],
+    [
+      'the same Live rating when nothing moved it',
+      { ...rating, list: { ...listed, rating: rating.rating } },
+      [['Rating', '1731.2', 'December 2026 · ±60.2'], ['Live rating', '1731.2', 'unchanged this month'], ['Rank', '#88', 'December 2026']],
+    ],
+    [
+      'why the month has no rank',
+      { ...rating, opponents: 12, list: { ...listed, rank: null } },
+      [['Rating', '1740.5', 'December 2026 · ±60.2'], ['Live rating', '1731.2', 'with this month\u2019s games so far'], ['Rank', 'Unranked', 'fewer than 30 opponents']],
+    ],
+    [
+      'a player first rated this month by their rating so far',
+      { ...rating, list: null },
+      [['Rating', '1731.2', 'Live · first rated this month'], ['Rank', 'Unranked', 'ranked from next month\u2019s ratings']],
+    ],
+  ])('shows, in a run with monthly ratings, %s', (_, r, want) => {
+    expect(statSections(played, r, null, undefined, december).find((s) => s.title === 'Rating')?.cards.map((c) => [c.label, c.value, c.note])).toEqual(want);
+  });
+
   it('adds the highest rating, its rank then and its month', () => {
-    expect(ratingCards(rating, { rating: 1802.34, rank: 70, date: '2026-04-01' })?.[2]).toEqual(['Highest', '1802.3', 'Rank 70 · Apr 2026']);
+    expect(ratingCards(rating, { rating: 1802.34, rank: 70, date: '2026-04-01' })?.at(-1)).toEqual(['Highest', '1802.3', 'Rank 70 · Apr 2026']);
   });
 
   it('shows no rating section without a rating in the format', () => {
@@ -264,7 +291,7 @@ describe('bestAndWorstYears', () => {
 });
 
 describe('statSections with ratings by year', () => {
-  const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 93, rating: 1791.84, rd: 20.6, c_rating: 1730, opponents: 300, win_rate: 51 };
+  const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 93, rating: 1791.84, rd: 20.6, c_rating: 1730, opponents: 300, win_rate: 51, list: null };
   const section = (r: PlayerRating | undefined, byYear: RatingByYear) => statSections(played, r, null, byYear).find((s) => s.title === 'Rating');
   const cards = (r: PlayerRating | undefined, byYear: RatingByYear) => section(r, byYear)?.cards.map((c) => [c.label, c.value, c.note]);
 

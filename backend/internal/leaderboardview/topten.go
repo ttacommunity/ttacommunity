@@ -13,10 +13,10 @@ import (
 // MIN_OPPONENTS.
 const DefaultMinOpps = 30
 
-// TopTen returns the names of the ten best players on rows as the site first shows them, for a run whose last game
-// was lastGame: active players with DefaultMinOpps opponents or more, best first.
-func TopTen(rows []store.LeaderboardRow, lastGame *time.Time) []string {
-	shown := Select(rows, Query{Status: "active", MinOpps: DefaultMinOpps, Sort: "rank", Order: "asc", InactiveOnOrBefore: InactiveCutoff(lastGame)})
+// TopTen returns the names of the ten best players on rows as the site first shows them: by the run's list,
+// those active since inactiveOnOrBefore (ActiveFrom) with DefaultMinOpps opponents or more, best first.
+func TopTen(rows []store.LeaderboardRow, inactiveOnOrBefore time.Time) []string {
+	shown := Select(rows, Query{Status: "active", MinOpps: DefaultMinOpps, Sort: "rank", Order: "asc", InactiveOnOrBefore: inactiveOnOrBefore})
 	var names []string
 	for _, r := range shown[:min(10, len(shown))] {
 		names = append(names, r.Name)

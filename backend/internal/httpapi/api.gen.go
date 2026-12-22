@@ -984,6 +984,7 @@ const (
 	NotificationEventBlitzThreads  NotificationEvent = "blitz_threads"
 	NotificationEventFeedFailing   NotificationEvent = "feed_failing"
 	NotificationEventLinkRequest   NotificationEvent = "link_request"
+	NotificationEventRatingsList   NotificationEvent = "ratings_list"
 	NotificationEventRatingsRun    NotificationEvent = "ratings_run"
 	NotificationEventRatingsTop10  NotificationEvent = "ratings_top10"
 	NotificationEventSignUp        NotificationEvent = "sign_up"
@@ -1009,6 +1010,8 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventFeedFailing:
 		return true
 	case NotificationEventLinkRequest:
+		return true
+	case NotificationEventRatingsList:
 		return true
 	case NotificationEventRatingsRun:
 		return true
@@ -1297,6 +1300,27 @@ func (e StandingDifferenceKind) Valid() bool {
 	case StandingDifferenceKindPlaces:
 		return true
 	case StandingDifferenceKindPlacesAfterATimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SyncStatus.
+const (
+	SyncStatusComplete SyncStatus = "complete"
+	SyncStatusFailed   SyncStatus = "failed"
+	SyncStatusRunning  SyncStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the SyncStatus enum.
+func (e SyncStatus) Valid() bool {
+	switch e {
+	case SyncStatusComplete:
+		return true
+	case SyncStatusFailed:
+		return true
+	case SyncStatusRunning:
 		return true
 	default:
 		return false
@@ -4002,6 +4026,9 @@ type DataSummary struct {
 	// RunsDiskBytes What the runs take on disk added up, as each recorded as it ended. The database is larger by its input data and the room deleted runs left
 	RunsDiskBytes int64 `json:"runs_disk_bytes"`
 
+	// SyncRunning Whether a sync with CGE's API is going; false where syncs are not set up
+	SyncRunning bool `json:"sync_running"`
+
 	// Unplaced Games in no tournament; a rating run refuses to start while any are
 	Unplaced int `json:"unplaced"`
 }
@@ -4498,6 +4525,9 @@ type Leaderboard struct {
 	// Format Players per game. 0 is every format together
 	Format Format `json:"format"`
 
+	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+	List *RatingList `json:"list"`
+
 	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
 	// (`glicko2_std`), the benchmark. The other models of upstream's site
@@ -4523,12 +4553,15 @@ type LeaderboardRow struct {
 	// HasVideos Whether the player has a YouTube channel on the Movies page with a video it shows
 	HasVideos  bool                `json:"has_videos"`
 	LastPlayed *openapi_types.Date `json:"last_played"`
-	Losses     int                 `json:"losses"`
-	Name       string              `json:"name"`
-	Opponents  int                 `json:"opponents"`
-	Rank       *int                `json:"rank"`
-	RankDelta  int                 `json:"rank_delta"`
-	Rating     float64             `json:"rating"`
+
+	// List A player's figures in the run's monthly list. Null for a player first rated since it closed
+	List      *ListFigures `json:"list"`
+	Losses    int          `json:"losses"`
+	Name      string       `json:"name"`
+	Opponents int          `json:"opponents"`
+	Rank      *int         `json:"rank"`
+	RankDelta int          `json:"rank_delta"`
+	Rating    float64      `json:"rating"`
 
 	// Rd Rating deviation
 	Rd float64 `json:"rd"`
@@ -4585,6 +4618,16 @@ type LinkRequestAsk struct {
 
 // LinkedHow How an account was linked to its member; by a sign-in's Discord name or email matching, by approval, or by its CGE login
 type LinkedHow string
+
+// ListFigures A player's figures in the run's monthly list. Null for a player first rated since it closed
+type ListFigures struct {
+	CRating float64 `json:"c_rating"`
+
+	// Rank Their place among every player on the list, by conservative rating
+	Rank   int     `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
+}
 
 // LoginProvider Where a player signs in
 type LoginProvider string
@@ -5678,6 +5721,9 @@ type Player struct {
 	HasVideos  bool                `json:"has_videos"`
 	LastPlayed *openapi_types.Date `json:"last_played"`
 
+	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+	List *RatingList `json:"list"`
+
 	// Name The player's name as stored, whatever case was asked for
 	Name string `json:"name"`
 
@@ -5732,6 +5778,16 @@ type PlayerHistory struct {
 	Name   string          `json:"name"`
 	RunId  int64           `json:"run_id"`
 	Series []HistorySeries `json:"series"`
+}
+
+// PlayerListFigures A player's figures in the run's monthly list, the official ones. Null for a player first rated since it closed, and in a run that kept none
+type PlayerListFigures struct {
+	CRating float64 `json:"c_rating"`
+
+	// Rank Their rank on the list among the players the default leaderboard shows; null when they are not one
+	Rank   *int    `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
 }
 
 // PlayerMatch defines model for PlayerMatch.
@@ -5809,12 +5865,15 @@ type PlayerPercentile struct {
 	Value float64 `json:"value"`
 }
 
-// PlayerRating defines model for PlayerRating.
+// PlayerRating A player's Live figures in one model and format (every game the run rated, this month's so far included), and those in the run's monthly list
 type PlayerRating struct {
 	CRating float64 `json:"c_rating"`
 
 	// Format Players per game. 0 is every format together
 	Format Format `json:"format"`
+
+	// List A player's figures in the run's monthly list, the official ones. Null for a player first rated since it closed, and in a run that kept none
+	List *PlayerListFigures `json:"list"`
 
 	// Model The rating model: Glicko-D, continuous (`glicko2_daneo`) or reset
 	// gently each season (`glicko2_daneo_softer`), or standard Glicko-2
@@ -6001,6 +6060,21 @@ type RatingBin struct {
 
 	// From The bin's lowest rating; it holds ratings from here to below the next bin's
 	From int `json:"from"`
+}
+
+// RatingList The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+type RatingList struct {
+	// CorrectedAt When a later run last changed the list's figures; null for a list never corrected
+	CorrectedAt *time.Time `json:"corrected_at"`
+
+	// Month The month the list is in force and named for, as YYYY-MM
+	Month string `json:"month"`
+
+	// PublishedAt When the month's list was first published; null where that was not recorded
+	PublishedAt *time.Time `json:"published_at"`
+
+	// Through The last day whose games the list holds, in UTC
+	Through openapi_types.Date `json:"through"`
 }
 
 // RatingPercentiles defines model for RatingPercentiles.
@@ -6505,6 +6579,12 @@ type StartedRun struct {
 	Job string `json:"job"`
 }
 
+// StartedSync defines model for StartedSync.
+type StartedSync struct {
+	// Job The sync Job's name
+	Job string `json:"job"`
+}
+
 // StoredImage defines model for StoredImage.
 type StoredImage struct {
 	// Key Its name in the bucket
@@ -6525,6 +6605,47 @@ type Story struct {
 	Player string `json:"player"`
 	Text   string `json:"text"`
 	Title  string `json:"title"`
+}
+
+// SyncRecord The newest sync recorded; null when none ever was
+type SyncRecord struct {
+	FinishedAt *time.Time `json:"finished_at"`
+
+	// Log What the sync has written so far, counts only
+	Log       string    `json:"log"`
+	StartedAt time.Time `json:"started_at"`
+
+	// Status How a sync stands
+	Status SyncStatus `json:"status"`
+
+	// Step The step a sync is on or ended at; null before its first
+	Step *SyncStep `json:"step"`
+}
+
+// SyncState defines model for SyncState.
+type SyncState struct {
+	// Last The newest sync recorded; null when none ever was
+	Last *SyncRecord `json:"last"`
+
+	// Running Whether a sync is running now
+	Running bool `json:"running"`
+}
+
+// SyncStatus How a sync stands
+type SyncStatus string
+
+// SyncStep The step a sync is on or ended at; null before its first
+type SyncStep struct {
+	// Done How far through the step, of total
+	Done   int    `json:"done"`
+	Name   string `json:"name"`
+	Number int    `json:"number"`
+
+	// Of How many steps a sync has
+	Of int `json:"of"`
+
+	// Total 0 for a step that is one action
+	Total int `json:"total"`
 }
 
 // Title The tournament title the run derived for the player, if any
@@ -7443,6 +7564,9 @@ type GetHistoryParams struct {
 	Model  *Model      `form:"model,omitempty" json:"model,omitempty"`
 	Format *Format     `form:"format,omitempty" json:"format,omitempty"`
 	Window DeltaWindow `form:"window" json:"window"`
+
+	// Live The board Live figures compare with over the window, not the one the list does
+	Live *bool `form:"live,omitempty" json:"live,omitempty"`
 }
 
 // GetLeaderboardParams defines parameters for GetLeaderboard.
@@ -7464,9 +7588,12 @@ type GetLeaderboardCsvParams struct {
 	Title   *TitleCode `form:"title,omitempty" json:"title,omitempty"`
 
 	// Search Names or country codes, comma-separated; a name matches anywhere, ignoring case
-	Search *string                       `form:"search,omitempty" json:"search,omitempty"`
-	Sort   *GetLeaderboardCsvParamsSort  `form:"sort,omitempty" json:"sort,omitempty"`
-	Order  *GetLeaderboardCsvParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Live Rank and rate by Live figures, not the monthly list. Ignored with `year`
+	Live  *bool                         `form:"live,omitempty" json:"live,omitempty"`
+	Sort  *GetLeaderboardCsvParamsSort  `form:"sort,omitempty" json:"sort,omitempty"`
+	Order *GetLeaderboardCsvParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 
 	// Year A year's archive instead of the live board
 	Year *int `form:"year,omitempty" json:"year,omitempty"`
@@ -8190,6 +8317,12 @@ type ServerInterface interface {
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(w http.ResponseWriter, r *http.Request)
+	// GetAdminSync The newest sync with CGE's API (admins only)
+	// (GET /v1/admin/sync)
+	GetAdminSync(w http.ResponseWriter, r *http.Request)
+	// PostAdminSync Start a sync with CGE's API now (admins only)
+	// (POST /v1/admin/sync)
+	PostAdminSync(w http.ResponseWriter, r *http.Request)
 	// GetAdminTitles Titles set in admin, by player (admins only)
 	// (GET /v1/admin/titles)
 	GetAdminTitles(w http.ResponseWriter, r *http.Request)
@@ -12201,6 +12334,34 @@ func (siw *ServerInterfaceWrapper) GetAdminStandingsCheck(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminSync operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminSync(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminSync operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminSync(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAdminTitles operation middleware
 func (siw *ServerInterfaceWrapper) GetAdminTitles(w http.ResponseWriter, r *http.Request) {
 
@@ -15295,6 +15456,19 @@ func (siw *ServerInterfaceWrapper) GetHistory(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// ------------- Optional query parameter "live" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "live", r.URL.Query(), &params.Live, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "live"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "live", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHistory(w, r, run, params)
 	}))
@@ -15453,6 +15627,19 @@ func (siw *ServerInterfaceWrapper) GetLeaderboardCsv(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "live" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "live", r.URL.Query(), &params.Live, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "live"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "live", Err: err})
 		}
 		return
 	}
@@ -16672,6 +16859,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/regions", wrapper.GetAdminRegions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/export", wrapper.GetAdminExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/data", wrapper.GetAdminData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/sync", wrapper.GetAdminSync)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sync", wrapper.PostAdminSync)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/standings-check", wrapper.GetAdminStandingsCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/game-changes", wrapper.GetAdminGameChanges)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/game-changes", wrapper.PostAdminGameChange)
@@ -26586,6 +26775,146 @@ func (response GetAdminStandingsCheck403JSONResponse) VisitGetAdminStandingsChec
 	return err
 }
 
+type GetAdminSyncRequestObject struct {
+}
+
+type GetAdminSyncResponseObject interface {
+	VisitGetAdminSyncResponse(w http.ResponseWriter) error
+}
+
+type GetAdminSync200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminSync200JSONResponse struct {
+	Body    SyncState
+	Headers GetAdminSync200ResponseHeaders
+}
+
+func (response GetAdminSync200JSONResponse) VisitGetAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSync401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminSync401JSONResponse) VisitGetAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSync403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminSync403JSONResponse) VisitGetAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSyncRequestObject struct {
+}
+
+type PostAdminSyncResponseObject interface {
+	VisitPostAdminSyncResponse(w http.ResponseWriter) error
+}
+
+type PostAdminSync202JSONResponse StartedSync
+
+func (response PostAdminSync202JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminSync401JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminSync403JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminSync409JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSync503JSONResponse struct{ NotSetUpJSONResponse }
+
+func (response PostAdminSync503JSONResponse) VisitPostAdminSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminTitlesRequestObject struct {
 }
 
@@ -33966,6 +34295,12 @@ type StrictServerInterface interface {
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(ctx context.Context, request GetAdminStandingsCheckRequestObject) (GetAdminStandingsCheckResponseObject, error)
+	// GetAdminSync The newest sync with CGE's API (admins only)
+	// (GET /v1/admin/sync)
+	GetAdminSync(ctx context.Context, request GetAdminSyncRequestObject) (GetAdminSyncResponseObject, error)
+	// PostAdminSync Start a sync with CGE's API now (admins only)
+	// (POST /v1/admin/sync)
+	PostAdminSync(ctx context.Context, request PostAdminSyncRequestObject) (PostAdminSyncResponseObject, error)
 	// GetAdminTitles Titles set in admin, by player (admins only)
 	// (GET /v1/admin/titles)
 	GetAdminTitles(ctx context.Context, request GetAdminTitlesRequestObject) (GetAdminTitlesResponseObject, error)
@@ -38010,6 +38345,54 @@ func (sh *strictHandler) GetAdminStandingsCheck(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminStandingsCheckResponseObject); ok {
 		if err := validResponse.VisitGetAdminStandingsCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminSync operation middleware
+func (sh *strictHandler) GetAdminSync(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminSyncRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminSync(ctx, request.(GetAdminSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminSyncResponseObject); ok {
+		if err := validResponse.VisitGetAdminSyncResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminSync operation middleware
+func (sh *strictHandler) PostAdminSync(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminSyncRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminSync(ctx, request.(PostAdminSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminSyncResponseObject); ok {
+		if err := validResponse.VisitPostAdminSyncResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

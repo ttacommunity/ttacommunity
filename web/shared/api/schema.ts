@@ -84,7 +84,11 @@ export interface paths {
         };
         /**
          * Every rated player in one model and format, in rank order
-         * @description A published run's ratings never change, but each row also carries the
+         * @description Each row holds the player's Live figures (`rating`, `rd`, `c_rating`,
+         *     `rank`: every game the run rated, this month's so far included) and
+         *     their figures in the run's monthly list (`list`), the official ones:
+         *     the board when the last whole UTC month before the run closed. A
+         *     published run's ratings never change, but each row also carries the
          *     player's details as they are now (country), so this is cached for five
          *     minutes. Players whose CGE accounts are deleted or banned are left out.
          */
@@ -107,7 +111,8 @@ export interface paths {
         /**
          * The leaderboard as a CSV file, filtered and sorted as the site's table
          * @description The players the site's leaderboard shows for the same choices, in its
-         *     order, with their titles, career peaks and records. With `year`,
+         *     order, with their titles, career peaks and records: ranked and rated
+         *     by the run's monthly list, or with `live`, by every game so far. With `year`,
          *     the season archive's board instead: the ratings at the end of that
          *     year, with that year's record or the career up to it (`stats_view`),
          *     "active" meaning played that year, and no minimum opponents by
@@ -134,9 +139,11 @@ export interface paths {
         /**
          * The past board a leaderboard delta window compares with
          * @description Every player on the board the window starts from, with their rating
-         *     and rank then. `month`, `quarter` and `year` are the run's own board
-         *     at the last rating period on or before 30, 90 and 365 days before its
-         *     last game, idle players included. `last_update` is the final board of
+         *     and rank then. `month`, `quarter` and `year` are the run's own lists
+         *     1, 3 and 12 months before its current monthly list, idle players
+         *     included; with `live`, the lists a month later (the current list, and
+         *     those 2 and 11 months before it), which Live figures are a month, a
+         *     quarter and a year on from. `last_update` is the final board of
          *     the latest published run made from the data load before the one this
          *     run was made from, dated by that load's last finished game. A window
          *     with no such board is 404. Players whose CGE accounts are deleted or
@@ -2880,6 +2887,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest sync with CGE's API (admins only)
+         * @description Whether a sync is running, and the newest one recorded: when it started and ended, the step it is on or ended at with how far through it, and what it has written so far. Only the newest sync keeps its log.
+         */
+        get: operations["getAdminSync"];
+        put?: never;
+        /**
+         * Start a sync with CGE's API now (admins only)
+         * @description Starts the sync as a Job from its CronJob, as the daily one runs: it fetches the tournaments shared with our application and loads them, anonymises the players who deleted their CGE account, rates and publishes when the load changed something, and deletes the old runs. One sync runs at a time. Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/standings-check": {
         parameters: {
             query?: never;
@@ -4750,6 +4781,8 @@ export interface components {
             summary: string;
         };
         DataSummary: {
+            /** @description Whether a sync with CGE's API is going; false where syncs are not set up */
+            sync_running: boolean;
             /**
              * Format: int64
              * @description The ratings database's size on disk
@@ -4779,6 +4812,42 @@ export interface components {
             last_load: string | null;
             /** @description Rows the last load refused */
             last_load_refused: number;
+        };
+        SyncState: {
+            /** @description Whether a sync is running now */
+            running: boolean;
+            last: components["schemas"]["SyncRecord"];
+        };
+        /** @description The newest sync recorded; null when none ever was */
+        SyncRecord: {
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            status: components["schemas"]["SyncStatus"];
+            step: components["schemas"]["SyncStep"];
+            /** @description What the sync has written so far, counts only */
+            log: string;
+        } | null;
+        /**
+         * @description How a sync stands
+         * @enum {string}
+         */
+        SyncStatus: "running" | "complete" | "failed";
+        /** @description The step a sync is on or ended at; null before its first */
+        SyncStep: {
+            number: number;
+            /** @description How many steps a sync has */
+            of: number;
+            name: string;
+            /** @description How far through the step, of total */
+            done: number;
+            /** @description 0 for a step that is one action */
+            total: number;
+        } | null;
+        StartedSync: {
+            /** @description The sync Job's name */
+            job: string;
         };
         StandingsCheck: {
             /** @description Every CGE stage both hold, in CGE's order */
@@ -4884,7 +4953,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "link_request" | "blitz_report" | "blitz_flag" | "feed_failing" | "ratings_run" | "ratings_top10" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
+        NotificationEvent: "sign_up" | "link_request" | "blitz_report" | "blitz_flag" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -6707,6 +6776,7 @@ export interface components {
         Leaderboard: {
             /** Format: int64 */
             run_id: number;
+            list: components["schemas"]["RatingList"];
             model: components["schemas"]["Model"];
             format: components["schemas"]["Format"];
             players: components["schemas"]["LeaderboardRow"][];
@@ -6715,6 +6785,7 @@ export interface components {
             rank: number | null;
             rank_delta: number;
             name: string;
+            list: components["schemas"]["ListFigures"];
             /** Format: double */
             rating: number;
             /**
@@ -6747,6 +6818,37 @@ export interface components {
             /** @description Whether the player has a YouTube channel on the Movies page with a video it shows */
             has_videos: boolean;
         };
+        /** @description The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones */
+        RatingList: {
+            /** @description The month the list is in force and named for, as YYYY-MM */
+            month: string;
+            /**
+             * Format: date-time
+             * @description When the month's list was first published; null where that was not recorded
+             */
+            published_at: string | null;
+            /**
+             * Format: date-time
+             * @description When a later run last changed the list's figures; null for a list never corrected
+             */
+            corrected_at: string | null;
+            /**
+             * Format: date
+             * @description The last day whose games the list holds, in UTC
+             */
+            through: string;
+        } | null;
+        /** @description A player's figures in the run's monthly list. Null for a player first rated since it closed */
+        ListFigures: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** Format: double */
+            c_rating: number;
+            /** @description Their place among every player on the list, by conservative rating */
+            rank: number;
+        } | null;
         /**
          * @description What a leaderboard delta compares with
          * @enum {string}
@@ -6836,6 +6938,7 @@ export interface components {
         Player: {
             /** Format: int64 */
             run_id: number;
+            list: components["schemas"]["RatingList"];
             /** @description The player's name as stored, whatever case was asked for */
             name: string;
             country: string | null;
@@ -6871,7 +6974,20 @@ export interface components {
             /** @description The one-to-one pairs the engine rated from those games */
             pairs: number;
         };
+        /** @description A player's figures in the run's monthly list, the official ones. Null for a player first rated since it closed, and in a run that kept none */
+        PlayerListFigures: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** Format: double */
+            c_rating: number;
+            /** @description Their rank on the list among the players the default leaderboard shows; null when they are not one */
+            rank: number | null;
+        } | null;
+        /** @description A player's Live figures in one model and format (every game the run rated, this month's so far included), and those in the run's monthly list */
         PlayerRating: {
+            list: components["schemas"]["PlayerListFigures"];
             model: components["schemas"]["Model"];
             format: components["schemas"]["Format"];
             /** @description Active rank in this model and format (matching the default leaderboard with >= 30 opponents and played in the last 12 months); null when inactive or fewer than 30 opponents */
@@ -9394,6 +9510,8 @@ export interface operations {
                 title?: components["schemas"]["TitleCode"];
                 /** @description Names or country codes, comma-separated; a name matches anywhere, ignoring case */
                 search?: string;
+                /** @description Rank and rate by Live figures, not the monthly list. Ignored with `year` */
+                live?: boolean;
                 sort?: "rank" | "name" | "c_rating" | "rating" | "opps" | "win_rate" | "last_played";
                 order?: "asc" | "desc";
                 /** @description A year's archive instead of the live board */
@@ -9431,6 +9549,8 @@ export interface operations {
                 model?: components["parameters"]["Model"];
                 format?: components["parameters"]["Format"];
                 window: components["schemas"]["DeltaWindow"];
+                /** @description The board Live figures compare with over the window, not the one the list does */
+                live?: boolean;
             };
             header?: never;
             path: {
@@ -12980,6 +13100,53 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getAdminSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest sync */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sync's Job was created */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedSync"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["NotSetUp"];
+        };
+    };
     getAdminStandingsCheck: {
         parameters: {
             query?: never;
@@ -15904,9 +16071,10 @@ export const pathsV1TwitchEventsubPostParametersHeaderTwitchEventsubMessageTypeV
 export const adminRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminRun"]["status"]> = ["running", "complete", "failed"];
 export const rankingTrackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankingTrack"]> = ["community", "superblitz", "community_superblitz", "pulse"];
 export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunChangeSection"]["section"]> = ["counts", "results", "titles", "community_leaderboard", "records"];
+export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "link_request", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "link_request", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];

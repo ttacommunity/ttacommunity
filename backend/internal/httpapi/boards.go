@@ -4,9 +4,11 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"ttacommunity/backend/internal/leaderboardview"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -38,6 +40,10 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 	}
 
 	rows, err := s.ratings.Leaderboard(ctx, req.Run, string(model), int(format))
+	var listDay *time.Time
+	if err == nil {
+		listDay, err = s.ratings.RunListDay(ctx, req.Run)
+	}
 	if errors.Is(err, store.ErrRunNotFound) {
 		return GetLeaderboard404JSONResponse{NotFoundJSONResponse{
 			Body:    Error{Error: err.Error()},
@@ -48,6 +54,17 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 		return nil, err
 	}
 
+	var list *RatingList
+	if listDay != nil {
+		published, corrected, err := s.ratings.ListDates(ctx, req.Run)
+		if err != nil {
+			return nil, err
+		}
+		list = &RatingList{
+			Month: leaderboardview.ListMonth(*listDay), Through: openapi_types.Date{Time: *listDay},
+			PublishedAt: published, CorrectedAt: corrected,
+		}
+	}
 	players := make([]LeaderboardRow, 0, len(rows))
 	for _, p := range rows {
 		row := LeaderboardRow{
@@ -61,11 +78,14 @@ func (s *server) GetLeaderboard(ctx context.Context, req GetLeaderboardRequestOb
 		if p.LastPlayed != nil {
 			row.LastPlayed = &openapi_types.Date{Time: *p.LastPlayed}
 		}
+		if p.List != nil {
+			row.List = &ListFigures{Rating: p.List.Rating, Rd: p.List.RD, CRating: p.List.CRating, Rank: p.List.Rank}
+		}
 		row.Badges = extraBadges(p.Badges)
 		players = append(players, row)
 	}
 	return GetLeaderboard200JSONResponse{
-		Body:    Leaderboard{RunId: req.Run, Model: model, Format: format, Players: players},
+		Body:    Leaderboard{RunId: req.Run, Model: model, Format: format, List: list, Players: players},
 		Headers: GetLeaderboard200ResponseHeaders{CacheControl: cacheRun},
 	}, nil
 }
@@ -81,7 +101,11 @@ func (s *server) GetHistory(ctx context.Context, req GetHistoryRequestObject) (G
 		return GetHistory400JSONResponse{badRequestBody(msg)}, nil
 	}
 
-	on, rows, err := s.ratings.History(ctx, req.Run, string(model), int(format), string(req.Params.Window))
+	board := string(req.Params.Window)
+	if live, ok := store.LiveBoards[board]; ok && req.Params.Live != nil && *req.Params.Live {
+		board = live
+	}
+	on, rows, err := s.ratings.History(ctx, req.Run, string(model), int(format), board)
 	if errors.Is(err, store.ErrRunNotFound) || errors.Is(err, store.ErrNoPastBoard) {
 		return GetHistory404JSONResponse{NotFoundJSONResponse{
 			Body:    Error{Error: err.Error()},

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -154,5 +155,54 @@ func addYearlyTitle(t *testing.T, pool *pgxpool.Pool, run int64, name string, ye
 		"INSERT INTO player_yearly_titles (run_id, player_id, year, title) VALUES ($1, $2, $3, $4)", run, playerID(t, pool, name), year, title)
 	if err != nil {
 		t.Fatalf("adding %s's %d title: %v", name, year, err)
+	}
+}
+
+func TestPlayerHasTheirFiguresAndActiveRankInTheRunsList(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "playerlist")
+	ctx := context.Background()
+	ann, bob, cat, new := b.n("Ann"), b.n("Bob"), b.n("Cat"), b.n("New")
+	addPlayers(t, pool, ann, bob, cat, new)
+	run := addRun(t, pool, "complete", time.Date(2026, 12, 15, 1, 30, 0, 0, time.UTC))
+	startedAt(t, pool, run, time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
+	// On the list Bob leads Ann; since it closed Ann has passed him. Cat, above both, has too few opponents to rank.
+	for i, p := range []struct {
+		name       string
+		live, list float64
+	}{{ann, 1800, 1700}, {bob, 1750, 1760}, {cat, 1900, 1900}} {
+		addRating(t, pool, run, "glicko2_daneo", 0, p.name, ptr(i+1), p.live)
+		addWindow(t, pool, run, "glicko2_daneo", 0, "list", p.name, "2026-11-28", i+1, p.list)
+	}
+	addRating(t, pool, run, "glicko2_daneo", 0, new, ptr(4), 1500)
+	exec(t, pool, "making the players active with enough opponents",
+		"UPDATE player_ratings SET opponents_count = 40, last_played = '2026-12-01' WHERE run_id = $1", run)
+	exec(t, pool, "leaving Cat short of opponents",
+		"UPDATE player_ratings SET opponents_count = 5 WHERE run_id = $1 AND player_id = $2", run, playerID(t, pool, cat))
+	r := NewRatingsReader(asReader(t, pool))
+
+	listOf := func(name string) (*time.Time, *PlayerListFigures) {
+		t.Helper()
+		p, err := r.Player(ctx, run, name)
+		if err != nil || len(p.Ratings) != 1 {
+			t.Fatalf("Player(%s) = %+v, %v; want one rating", name, p, err)
+		}
+		return p.ListDay, p.Ratings[0].List
+	}
+	day, got := listOf(ann)
+	if day == nil || day.Format(time.DateOnly) != "2026-11-30" {
+		t.Errorf("the list's last day = %v, want 2026-11-30", day)
+	}
+	if got == nil || got.CRating != 1700 || got.Rating != 1790 || got.Rank == nil || *got.Rank != 2 {
+		t.Errorf("Ann's list figures = %+v, want conservative 1700, rating 1790, rank 2 behind Bob", got)
+	}
+	if _, got := listOf(bob); got == nil || got.Rank == nil || *got.Rank != 1 {
+		t.Errorf("Bob's list figures = %+v, want rank 1", got)
+	}
+	if _, got := listOf(cat); got == nil || got.Rank != nil {
+		t.Errorf("Cat's list figures = %+v, want figures with no rank", got)
+	}
+	if _, got := listOf(new); got != nil {
+		t.Errorf("New, first rated since the list closed, has list figures %+v; want none", got)
 	}
 }

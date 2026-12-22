@@ -4,13 +4,13 @@ import math
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 from tta_ratings_engine.data.db import (
     DictConnection,
     load_pairs,
-    run_last_game,
+    run_day,
     save_model_results,
 )
 from tta_ratings_engine.models.glicko2.engine import (
@@ -26,8 +26,17 @@ INACTIVITY_DRIFT_PER_MONTH = 0.01  # gentle variance growth per missed month (~1
 
 PHI = 1.61803398875
 
-# The leaderboard's delta windows, by the days they reach back from the run's last game.
-WINDOW_DAYS = {"month": 30, "quarter": 90, "year": 365}
+# The boards a run keeps, by the months each lies before the list: the list is the board at the close of the
+# last whole month, and the leaderboard's changes compare it with the lists 1, 3 and 12 months earlier. Live
+# figures, a month on, compare with the list and those 2 and 11 months before it.
+LIST_BOARDS = {
+    "list": 0,
+    "month": 1,
+    "back2": 2,
+    "quarter": 3,
+    "back11": 11,
+    "year": 12,
+}
 
 # DANeo Golden Ratio Multiplayer Information Decomposition Weights:
 # W(N) = phi^(N-2) effective 1v1 equivalents
@@ -237,18 +246,20 @@ def by_month(rows: list[Any]) -> list[tuple[str, list[Any]]]:
     return [(m, periods[m]) for m in sorted(periods)]
 
 
-def window_starts(periods: list[str], last_game: str) -> dict[str, int]:
-    """Returns, for each delta window, the index of the last period on or before its days before last_game.
+def list_boards(months: list[str], as_of: str) -> dict[str, int]:
+    """Returns, for each board a run keeps, the index of the last month with games on or before its month.
 
-    periods are 'YYYY-MM-DD' dates in order; a window with no period that early is left out.
+    months are 'YYYY-MM' in order and as_of the run's day ('YYYY-MM-DD'): the list's month is the one before
+    as_of's, which is still open. A board with no month that early is left out.
     """
-    last = date.fromisoformat(last_game)
-    starts = {}
-    for window, days in WINDOW_DAYS.items():
-        before = bisect_right(periods, (last - timedelta(days=days)).isoformat())
-        if before:
-            starts[window] = before - 1
-    return starts
+    open_month = int(as_of[:4]) * 12 + int(as_of[5:7]) - 1
+    boards = {}
+    for board, back in LIST_BOARDS.items():
+        at = open_month - 1 - back
+        upto = bisect_right(months, f"{at // 12:04d}-{at % 12 + 1:02d}")
+        if upto:
+            boards[board] = upto - 1
+    return boards
 
 
 def new_year(previous: str | None, month: str) -> bool:
@@ -579,7 +590,7 @@ class SecondPass:
 
 def rate_pairs(
     rows: list[dict[str, Any]],
-    last_game: str | None,
+    as_of: str | None,
     engine: str = "glicko2_std",
     reset_mode: str = "continuous",
     player_count: int = 0,
@@ -587,8 +598,8 @@ def rate_pairs(
     """Returns the model's ratings after rows, its history rows (a point per player per month played) and its
     delta windows' rows. Reads nothing else.
 
-    rows are a format's pairs in order (load_pairs) and last_game the date the windows reach back from
-    ('YYYY-MM-DD', None for no windows). engine, reset_mode and player_count are as for compute_glicko2_ratings.
+    rows are a format's pairs in order (load_pairs) and as_of the run's day, which says which month is the
+    list's ('YYYY-MM-DD', None for no windows). engine, reset_mode and player_count are as for compute_glicko2_ratings.
     Raises ValueError for an unknown engine or reset mode.
     """
     model_type = model_name(engine, reset_mode)
@@ -606,8 +617,7 @@ def rate_pairs(
         priors = calibrated_priors(months, thresholds, weighted, softer, player_count)  # fmt: skip
 
     model = SecondPass(priors, thresholds, weighted, retro_calibrated, player_count)  # fmt: skip
-    periods = [matches[-1]["date"][:10] for _, matches in months]
-    starts = window_starts(periods, last_game) if last_game else {}
+    starts = list_boards([m for m, _ in months], as_of) if as_of else {}
     history_records = []
     window_records = []
     played: set[str] = set()
@@ -666,7 +676,7 @@ def compute_glicko2_ratings(
     with conn.transaction():
         ratings, history_records, window_records = rate_pairs(
             load_pairs(conn, run_id, player_count),
-            run_last_game(conn, run_id),
+            run_day(conn, run_id),
             engine,
             reset_mode,
             player_count,

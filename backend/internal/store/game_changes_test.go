@@ -87,7 +87,7 @@ func TestReplaceGameKeepsTheOriginalAndPutsTheNewGameInItsPlace(t *testing.T) {
 	changes, err := a.GameChanges(ctx)
 	var own []GameChange
 	for _, c := range changes {
-		if c.Game.Code == b.code("AAAAAAAA") {
+		if c.Game != nil && c.Game.Code == b.code("AAAAAAAA") {
 			own = append(own, c)
 		}
 	}

@@ -143,12 +143,6 @@
   text-decoration: underline;
 }
 
-.delta-info-icon {
-  font-size: 0.8em;
-  opacity: 0.85;
-  vertical-align: baseline;
-}
-
 .seat {
   color: var(--text-muted);
 }
@@ -390,4 +384,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+/* Which monthly list the cards' figures are from, above them. */
+.profile-list-line {
+  margin: 0 0 0.5rem;
 }

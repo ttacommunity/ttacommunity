@@ -12,6 +12,9 @@ import {
   linearTimeWarp,
   RATING_TIERS,
   formatCards,
+  shownRating,
+  pointTitle,
+  isLivePoint,
   hasPlayerPage,
   hasProfileOptions,
   isProvisional,
@@ -142,6 +145,7 @@ describe('pageModel', () => {
 
 const player = (games: number, last: string | null, newest: string | null): Player => ({
   run_id: 1,
+  list: null,
   name: 'Ann',
   country: null,
   title: null,
@@ -156,7 +160,7 @@ const player = (games: number, last: string | null, newest: string | null): Play
     { format: 4, games: 0 },
   ],
   ratings: [
-    { model: 'glicko2_daneo_softer', format: 2, rank: 5, rating: 1700, rd: 60, c_rating: 1520, opponents: 20, win_rate: 50 },
+    { model: 'glicko2_daneo_softer', format: 2, rank: 5, rating: 1700, rd: 60, c_rating: 1520, opponents: 20, win_rate: 50, list: null },
   ],
 });
 
@@ -171,7 +175,7 @@ describe('averageCulture', () => {
 });
 
 describe('unrankedReason', () => {
-  const rated = { model: 'glicko2_daneo', format: 0, rank: 12, rating: 1700, rd: 60, c_rating: 1580, opponents: 40, win_rate: 50 } as const;
+  const rated = { model: 'glicko2_daneo', format: 0, rank: 12, rating: 1700, rd: 60, c_rating: 1580, opponents: 40, win_rate: 50, list: null } as const;
   it.each([
     ['ranked', rated, null],
     ['fewer than 30 opponents', { ...rated, rank: null, opponents: 29 }, 'fewer than 30 opponents'],
@@ -208,9 +212,9 @@ describe('formatCards', () => {
   it("gives GlickoD's rating in every format, in upstream's order, for the reset mode chosen", () => {
     const p = player(3, null, null);
     p.ratings.push(
-      { model: 'glicko2_daneo', format: 0, rank: 9, rating: 1800, rd: 50, c_rating: 1650, opponents: 40, win_rate: 55 },
-      { model: 'glicko2_daneo_softer', format: 0, rank: 7, rating: 1810, rd: 51, c_rating: 1657, opponents: 40, win_rate: 55 },
-      { model: 'glicko2_daneo', format: 3, rank: 2, rating: 1900, rd: 70, c_rating: 1690, opponents: 12, win_rate: 60 },
+      { model: 'glicko2_daneo', format: 0, rank: 9, rating: 1800, rd: 50, c_rating: 1650, opponents: 40, win_rate: 55, list: null },
+      { model: 'glicko2_daneo_softer', format: 0, rank: 7, rating: 1810, rd: 51, c_rating: 1657, opponents: 40, win_rate: 55, list: null },
+      { model: 'glicko2_daneo', format: 3, rank: 2, rating: 1900, rd: 70, c_rating: 1690, opponents: 12, win_rate: 60, list: null },
     );
 
     const cards = formatCards(p, 'continuous');
@@ -697,3 +701,39 @@ describe('hasProfileOptions', () => {
   });
 });
 
+
+describe('shownRating', () => {
+  const live = { model: 'glicko2_daneo', format: 0, rank: 3, rating: 1810, rd: 50, c_rating: 1660, opponents: 40, win_rate: 55 } as const;
+  const DECEMBER = { month: '2026-12', through: '2026-11-30', published_at: null, corrected_at: null };
+
+  it('shows the list\u2019s figures and rank, with the Live ones beside them when the rating has moved', () => {
+    const got = shownRating({ ...live, list: { rating: 1800, rd: 52, c_rating: 1644, rank: 5 } }, DECEMBER);
+    expect([got?.rating, got?.rd, got?.c_rating, got?.rank]).toEqual([1800, 52, 1644, 5]);
+    expect(got?.liveNow).toEqual({ rating: 1810, c_rating: 1660 });
+  });
+
+  it('shows no Live figures for a rating that has not moved since the list', () => {
+    expect(shownRating({ ...live, list: { rating: 1810, rd: 49, c_rating: 1663, rank: 3 } }, DECEMBER)?.liveNow).toBeNull();
+  });
+
+  it('marks a player first rated since the list as not on it, unranked, with their figures so far', () => {
+    const got = shownRating({ ...live, list: null }, DECEMBER);
+    expect([got?.unlisted, got?.rank, got?.rating]).toEqual([true, null, 1810]);
+  });
+
+  it('shows a run that kept no list by its only figures', () => {
+    const got = shownRating({ ...live, list: null }, null);
+    expect([got?.unlisted, got?.rank, got?.liveNow]).toEqual([false, 3, null]);
+  });
+});
+
+describe('a history point after the list closed', () => {
+  it.each([
+    ['the list\u2019s last day is official', '2026-11-30', '2026-11-30', false, '2026-11-30'],
+    ['a later day is Live', '2026-12-09', '2026-11-30', true, '2026-12-09 · Live: this month so far'],
+    ['a run that kept no list has no Live point', '2026-12-09', null, false, '2026-12-09'],
+  ])('%s', (_, date, liveAfter, live, title) => {
+    expect(isLivePoint(date, liveAfter)).toBe(live);
+    expect(pointTitle(date, liveAfter)).toBe(title);
+  });
+});

@@ -96,7 +96,11 @@ paths:
       tags: [ratings]
       summary: Every rated player in one model and format, in rank order
       description: |
-        A published run's ratings never change, but each row also carries the
+        Each row holds the player's Live figures (`rating`, `rd`, `c_rating`,
+        `rank`: every game the run rated, this month's so far included) and
+        their figures in the run's monthly list (`list`), the official ones:
+        the board when the last whole UTC month before the run closed. A
+        published run's ratings never change, but each row also carries the
         player's details as they are now (country), so this is cached for five
         minutes. Players whose CGE accounts are deleted or banned are left out.
       parameters:
@@ -124,7 +128,8 @@ paths:
       summary: The leaderboard as a CSV file, filtered and sorted as the site's table
       description: |
         The players the site's leaderboard shows for the same choices, in its
-        order, with their titles, career peaks and records. With `year`,
+        order, with their titles, career peaks and records: ranked and rated
+        by the run's monthly list, or with `live`, by every game so far. With `year`,
         the season archive's board instead: the ratings at the end of that
         year, with that year's record or the career up to it (`stats_view`),
         "active" meaning played that year, and no minimum opponents by
@@ -163,6 +168,13 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - name: live
+          in: query
+          required: false
+          description: Rank and rate by Live figures, not the monthly list. Ignored with `year`
+          schema:
+            type: boolean
+            default: false
         - name: sort
           in: query
           required: false
@@ -218,9 +230,11 @@ paths:
       summary: The past board a leaderboard delta window compares with
       description: |
         Every player on the board the window starts from, with their rating
-        and rank then. `month`, `quarter` and `year` are the run's own board
-        at the last rating period on or before 30, 90 and 365 days before its
-        last game, idle players included. `last_update` is the final board of
+        and rank then. `month`, `quarter` and `year` are the run's own lists
+        1, 3 and 12 months before its current monthly list, idle players
+        included; with `live`, the lists a month later (the current list, and
+        those 2 and 11 months before it), which Live figures are a month, a
+        quarter and a year on from. `last_update` is the final board of
         the latest published run made from the data load before the one this
         run was made from, dated by that load's last finished game. A window
         with no such board is 404. Players whose CGE accounts are deleted or
@@ -234,6 +248,13 @@ paths:
           required: true
           schema:
             $ref: "#/components/schemas/DeltaWindow"
+        - name: live
+          in: query
+          required: false
+          description: The board Live figures compare with over the window, not the one the list does
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: The board the window starts from
@@ -4147,6 +4168,52 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/sync:
+    get:
+      operationId: getAdminSync
+      tags: [admin]
+      summary: The newest sync with CGE's API (admins only)
+      description: >-
+        Whether a sync is running, and the newest one recorded: when it started and ended, the step it is on or
+        ended at with how far through it, and what it has written so far. Only the newest sync keeps its log.
+      responses:
+        "200":
+          description: The newest sync
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncState"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postAdminSync
+      tags: [admin]
+      summary: Start a sync with CGE's API now (admins only)
+      description: >-
+        Starts the sync as a Job from its CronJob, as the daily one runs: it fetches the tournaments shared with
+        our application and loads them, anonymises the players who deleted their CGE account, rates and
+        publishes when the load changed something, and deletes the old runs. One sync runs at a time. Audited.
+        The Origin must be the admin site.
+      responses:
+        "202":
+          description: The sync's Job was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartedSync"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/NotSetUp"
   /v1/admin/standings-check:
     get:
       operationId: getAdminStandingsCheck
@@ -7591,8 +7658,11 @@ components:
           maxLength: 1000
     DataSummary:
       type: object
-      required: [games, never_played, unplaced, players, latest_game, last_load, last_load_refused, database_bytes, runs_disk_bytes]
+      required: [games, never_played, unplaced, players, latest_game, last_load, last_load_refused, database_bytes, runs_disk_bytes, sync_running]
       properties:
+        sync_running:
+          description: Whether a sync with CGE's API is going; false where syncs are not set up
+          type: boolean
         database_bytes:
           description: The ratings database's size on disk
           type: integer
@@ -7628,6 +7698,65 @@ components:
         last_load_refused:
           description: Rows the last load refused
           type: integer
+    SyncState:
+      type: object
+      required: [running, last]
+      properties:
+        running:
+          description: Whether a sync is running now
+          type: boolean
+        last:
+          $ref: "#/components/schemas/SyncRecord"
+    SyncRecord:
+      description: The newest sync recorded; null when none ever was
+      type: object
+      nullable: true
+      required: [started_at, finished_at, status, step, log]
+      properties:
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: "#/components/schemas/SyncStatus"
+        step:
+          $ref: "#/components/schemas/SyncStep"
+        log:
+          description: What the sync has written so far, counts only
+          type: string
+    SyncStatus:
+      description: How a sync stands
+      type: string
+      enum: [running, complete, failed]
+    SyncStep:
+      description: The step a sync is on or ended at; null before its first
+      type: object
+      nullable: true
+      required: [number, of, name, done, total]
+      properties:
+        number:
+          type: integer
+        of:
+          description: How many steps a sync has
+          type: integer
+        name:
+          type: string
+        done:
+          description: How far through the step, of total
+          type: integer
+        total:
+          description: 0 for a step that is one action
+          type: integer
+    StartedSync:
+      type: object
+      required: [job]
+      properties:
+        job:
+          description: The sync Job's name
+          type: string
     StandingsCheck:
       type: object
       required: [stages, stages_only_on_cge]
@@ -7813,7 +7942,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, link_request, blitz_report, blitz_flag, feed_failing, ratings_run, ratings_top10, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads]
+      enum: [sign_up, link_request, blitz_report, blitz_flag, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -11016,11 +11145,13 @@ components:
       enum: [0, 2, 3, 4]
     Leaderboard:
       type: object
-      required: [run_id, model, format, players]
+      required: [run_id, model, format, list, players]
       properties:
         run_id:
           type: integer
           format: int64
+        list:
+          $ref: "#/components/schemas/RatingList"
         model:
           $ref: "#/components/schemas/Model"
         format:
@@ -11031,7 +11162,7 @@ components:
             $ref: "#/components/schemas/LeaderboardRow"
     LeaderboardRow:
       type: object
-      required: [rank, rank_delta, name, rating, rd, c_rating, games, opponents, wins, losses, draws, win_rate, last_played, country, title, has_videos]
+      required: [rank, rank_delta, name, rating, rd, c_rating, list, games, opponents, wins, losses, draws, win_rate, last_played, country, title, has_videos]
       properties:
         rank:
           type: integer
@@ -11040,6 +11171,8 @@ components:
           type: integer
         name:
           type: string
+        list:
+          $ref: "#/components/schemas/ListFigures"
         rating:
           type: number
           format: double
@@ -11084,6 +11217,50 @@ components:
         has_videos:
           description: Whether the player has a YouTube channel on the Movies page with a video it shows
           type: boolean
+    RatingList:
+      description: >-
+        The run's monthly list, the official ratings: the board when the last whole UTC month before the run
+        closed. Null for a run made before lists were kept, whose Live figures are its only ones
+      type: object
+      nullable: true
+      required: [month, through, published_at, corrected_at]
+      properties:
+        month:
+          description: The month the list is in force and named for, as YYYY-MM
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+        published_at:
+          description: When the month's list was first published; null where that was not recorded
+          type: string
+          format: date-time
+          nullable: true
+        corrected_at:
+          description: When a later run last changed the list's figures; null for a list never corrected
+          type: string
+          format: date-time
+          nullable: true
+        through:
+          description: The last day whose games the list holds, in UTC
+          type: string
+          format: date
+    ListFigures:
+      description: A player's figures in the run's monthly list. Null for a player first rated since it closed
+      type: object
+      nullable: true
+      required: [rating, rd, c_rating, rank]
+      properties:
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        c_rating:
+          type: number
+          format: double
+        rank:
+          description: Their place among every player on the list, by conservative rating
+          type: integer
     DeltaWindow:
       description: What a leaderboard delta compares with
       type: string
@@ -11185,11 +11362,13 @@ components:
           type: string
     Player:
       type: object
-      required: [run_id, name, country, title, peak, last_played, newest_game, games, ratings, has_videos]
+      required: [run_id, list, name, country, title, peak, last_played, newest_game, games, ratings, has_videos]
       properties:
         run_id:
           type: integer
           format: int64
+        list:
+          $ref: "#/components/schemas/RatingList"
         name:
           description: The player's name as stored, whatever case was asked for
           type: string
@@ -11257,10 +11436,36 @@ components:
         pairs:
           description: The one-to-one pairs the engine rated from those games
           type: integer
-    PlayerRating:
+    PlayerListFigures:
+      description: >-
+        A player's figures in the run's monthly list, the official ones. Null for a player first rated since
+        it closed, and in a run that kept none
       type: object
-      required: [model, format, rank, rating, rd, c_rating, opponents, win_rate]
+      nullable: true
+      required: [rating, rd, c_rating, rank]
       properties:
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        c_rating:
+          type: number
+          format: double
+        rank:
+          description: Their rank on the list among the players the default leaderboard shows; null when they are not one
+          type: integer
+          nullable: true
+    PlayerRating:
+      description: >-
+        A player's Live figures in one model and format (every game the run rated, this month's so far
+        included), and those in the run's monthly list
+      type: object
+      required: [model, format, rank, rating, rd, c_rating, opponents, win_rate, list]
+      properties:
+        list:
+          $ref: "#/components/schemas/PlayerListFigures"
         model:
           $ref: "#/components/schemas/Model"
         format:

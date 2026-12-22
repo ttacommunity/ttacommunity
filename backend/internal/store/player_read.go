@@ -33,6 +33,15 @@ type Player struct {
 	NewestGame *time.Time
 	Games      map[int]int
 	Ratings    []PlayerRating
+	// ListDay is the last day of the run's monthly list, nil for a run that kept none.
+	ListDay *time.Time
+}
+
+// PlayerListFigures are a player's figures in the run's monthly list, with their rank on it among the
+// players the default leaderboard shows (nil when they are not one of them).
+type PlayerListFigures struct {
+	Rating, RD, CRating float64
+	Rank                *int
 }
 
 // PlayerRating is a player's rating in one model and format.
@@ -45,6 +54,8 @@ type PlayerRating struct {
 	CRating   float64
 	Opponents int
 	WinRate   float64
+	// List is nil for a player first rated since the list closed, and in a run that kept none.
+	List *PlayerListFigures
 }
 
 // HistoryPoint is a player's rating at the end of one period in one model.
@@ -196,6 +207,9 @@ WITH run_info AS (
 				(SELECT max(date) FROM pairwise_matches WHERE run_id = $1),
 				'2025-05-31'::date
 			) - interval '1 year' AS cutoff
+		), list_info AS (
+			SELECT (date_trunc('month', started_at AT TIME ZONE 'UTC'))::date - 1 - interval '1 year' AS cutoff
+			FROM rating_runs WHERE run_id = $1
 		)
 		SELECT
 			r.model_type,
@@ -211,17 +225,37 @@ WITH run_info AS (
 					  AND o.player_count = r.player_count
 					  AND o.opponents_count >= 30
 					  AND o.last_played > info.cutoff
-					  AND NOT EXISTS (
-						  SELECT 1 FROM player_accounts pa
-						  WHERE pa.player_id = p.player_id AND (pa.deleted OR pa.banned)
-					  )
+					  AND `+notHiddenPlayer+`
 					  AND (o.c_rating > r.c_rating OR (o.c_rating = r.c_rating AND p.name < p_self.name))
 				))::int
 				ELSE NULL
 			END AS rank,
-			r.rating, r.rd, r.c_rating, r.opponents_count, r.win_rate
+			r.rating, r.rd, r.c_rating, r.opponents_count, r.win_rate,
+			w.rating, w.rd, w.c_rating,
+			CASE
+				WHEN w.player_id IS NOT NULL AND r.opponents_count >= 30 AND r.last_played > li.cutoff
+				THEN ((
+					SELECT count(*) + 1
+					FROM rating_windows ow
+					JOIN player_ratings o ON o.run_id = ow.run_id AND o.model_type = ow.model_type
+						AND o.player_count = ow.player_count AND o.player_id = ow.player_id
+					JOIN players p ON p.player_id = o.player_id
+					WHERE ow.run_id = r.run_id
+					  AND ow.model_type = r.model_type
+					  AND ow.player_count = r.player_count
+					  AND ow.delta_window = 'list'
+					  AND o.opponents_count >= 30
+					  AND o.last_played > li.cutoff
+					  AND `+notHiddenPlayer+`
+					  AND (ow.c_rating > w.c_rating OR (ow.c_rating = w.c_rating AND p.name < p_self.name))
+				))::int
+				ELSE NULL
+			END AS list_rank
 		FROM player_ratings r
-		JOIN players p_self ON p_self.player_id = r.player_id, run_info info
+		JOIN players p_self ON p_self.player_id = r.player_id
+		LEFT JOIN rating_windows w ON w.run_id = r.run_id AND w.model_type = r.model_type
+			AND w.player_count = r.player_count AND w.delta_window = 'list' AND w.player_id = r.player_id,
+			run_info info, list_info li
 		WHERE r.run_id = $1 AND r.player_id = $2 AND r.model_type = ANY($3)
 		ORDER BY r.model_type, r.player_count`, run, who.ID, PlayerPageModels)
 	if err != nil {
@@ -229,11 +263,19 @@ WITH run_info AS (
 	}
 	p.Ratings, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (PlayerRating, error) {
 		var pr PlayerRating
-		err := row.Scan(&pr.Model, &pr.Format, &pr.Rank, &pr.Rating, &pr.RD, &pr.CRating, &pr.Opponents, &pr.WinRate)
+		var rating, rd, c *float64
+		var rank *int
+		err := row.Scan(&pr.Model, &pr.Format, &pr.Rank, &pr.Rating, &pr.RD, &pr.CRating, &pr.Opponents, &pr.WinRate, &rating, &rd, &c, &rank)
+		if rating != nil {
+			pr.List = &PlayerListFigures{Rating: *rating, RD: *rd, CRating: *c, Rank: rank}
+		}
 		return pr, err
 	})
 	if err != nil {
 		return Player{}, fmt.Errorf("reading a player's ratings in run %d: %w", run, err)
+	}
+	if p.ListDay, err = r.RunListDay(ctx, run); err != nil {
+		return Player{}, err
 	}
 	return p, nil
 }

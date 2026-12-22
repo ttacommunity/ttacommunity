@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"slices"
+	"time"
 
 	"ttacommunity/backend/internal/analysis"
 	"ttacommunity/backend/internal/leaderboardview"
@@ -50,6 +51,10 @@ func (s *server) GetRatingPercentiles(ctx context.Context, req GetRatingPercenti
 
 	last, err := s.ratings.RunLastGame(ctx, req.Run)
 	var rows []store.LeaderboardRow
+	var listDay *time.Time
+	if err == nil {
+		listDay, err = s.ratings.RunListDay(ctx, req.Run)
+	}
 	if err == nil {
 		rows, err = s.ratings.Leaderboard(ctx, req.Run, string(model), int(format))
 	}
@@ -60,7 +65,7 @@ func (s *server) GetRatingPercentiles(ctx context.Context, req GetRatingPercenti
 		return nil, err
 	}
 
-	q := leaderboardview.Query{Status: string(status), MinOpps: minOpps, InactiveOnOrBefore: leaderboardview.InactiveCutoff(last)}
+	q := leaderboardview.Query{Status: string(status), MinOpps: minOpps, InactiveOnOrBefore: leaderboardview.ActiveFrom(listDay, last, false)}
 	titles := heldTitles(leaderboardview.Select(rows, q))
 	if p.Title != nil {
 		q.Title = string(*p.Title)

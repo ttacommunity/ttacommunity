@@ -696,6 +696,7 @@ def _publish(conn: DictConnection, run_id: int, at: datetime) -> None:
     conn.execute(
         "UPDATE rating_runs SET published_at = %s WHERE run_id = %s", (at, run_id)
     )
+    conn.execute("SELECT note_rating_list(%s, %s)", (run_id, at))
 
 
 def engine_version() -> str:
