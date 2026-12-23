@@ -643,3 +643,63 @@ export function connectCGEHref(apiUrl: string, back: string): string {
   const params = new URLSearchParams({ add: 'true', return: back });
   return `${apiUrl.replace(/\/+$/, '')}/v1/auth/cge?${params}`;
 }
+
+export type PulseQueueVisualState = 'idle' | 'queued' | 'ready_check' | 'ready' | 'launching';
+
+export interface PulseQueueStatus {
+  state: PulseQueueVisualState;
+  title: string;
+  detail: string;
+  active: boolean;
+}
+
+/** pulseQueueStatus describes the prominent queue banner state, headline and helper line for the next Pulse slot. */
+export function pulseQueueStatus(input: {
+  queued: boolean;
+  ready: boolean;
+  phase: PulseSlotSummary['phase'] | undefined;
+  partnerWaiting: boolean;
+  slotTime: string;
+}): PulseQueueStatus {
+  const slotLabel = input.slotTime === '' ? 'the next slot' : `the ${input.slotTime} slot`;
+  if (!input.queued) {
+    return {
+      state: 'idle',
+      title: 'Not in the queue',
+      detail: `Join below to play in ${slotLabel}`,
+      active: false,
+    };
+  }
+  if (input.phase === 'launching') {
+    return {
+      state: 'launching',
+      title: 'Launching games',
+      detail: 'Watch for your table in the TTA app',
+      active: true,
+    };
+  }
+  if (input.ready) {
+    return {
+      state: 'ready',
+      title: 'Locked in & ready',
+      detail: 'Your game will launch automatically in the TTA app',
+      active: true,
+    };
+  }
+  if (input.phase === 'ready_check') {
+    return {
+      state: 'ready_check',
+      title: 'Ready check open',
+      detail: 'Confirm below before the window closes',
+      active: true,
+    };
+  }
+  return {
+    state: 'queued',
+    title: "You're in the queue",
+    detail: input.partnerWaiting
+      ? `Waiting for a mutual 2v2 partner for ${slotLabel}`
+      : `Searching for players for ${slotLabel}`,
+    active: true,
+  };
+}

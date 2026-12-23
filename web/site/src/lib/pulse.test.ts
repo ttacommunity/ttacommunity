@@ -9,6 +9,7 @@ import {
   modeTierOf,
   pulseJoinBlockReason,
   pulseOnboardingState,
+  pulseQueueStatus,
   seatOutcomeTone,
   setModeTier,
   slotCountdown,
@@ -393,5 +394,47 @@ describe('bandPlace', () => {
     { name: 'a band with no width, drawn in the middle', score: 900, lo: 900, hi: 900, want: { at: 50, outside: null } },
   ])('$name', ({ score, lo, hi, want }) => {
     expect(bandPlace(score, lo, hi)).toEqual(want);
+  });
+});
+
+describe('pulseQueueStatus', () => {
+  it.each([
+    {
+      name: 'not queued during open phase',
+      input: { queued: false, ready: false, phase: 'open' as const, partnerWaiting: false, slotTime: '12:30' },
+      want: { state: 'idle', title: 'Not in the queue', detail: 'Join below to play in the 12:30 slot', active: false },
+    },
+    {
+      name: 'not queued with no slot time',
+      input: { queued: false, ready: false, phase: 'open' as const, partnerWaiting: false, slotTime: '' },
+      want: { state: 'idle', title: 'Not in the queue', detail: 'Join below to play in the next slot', active: false },
+    },
+    {
+      name: 'queued and searching during open phase',
+      input: { queued: true, ready: false, phase: 'open' as const, partnerWaiting: false, slotTime: '12:30' },
+      want: { state: 'queued', title: "You're in the queue", detail: 'Searching for players for the 12:30 slot', active: true },
+    },
+    {
+      name: 'queued and waiting for a mutual 2v2 partner',
+      input: { queued: true, ready: false, phase: 'open' as const, partnerWaiting: true, slotTime: '12:30' },
+      want: { state: 'queued', title: "You're in the queue", detail: 'Waiting for a mutual 2v2 partner for the 12:30 slot', active: true },
+    },
+    {
+      name: 'queued during ready check, not yet ready',
+      input: { queued: true, ready: false, phase: 'ready_check' as const, partnerWaiting: false, slotTime: '12:30' },
+      want: { state: 'ready_check', title: 'Ready check open', detail: 'Confirm below before the window closes', active: true },
+    },
+    {
+      name: 'queued and locked in ready',
+      input: { queued: true, ready: true, phase: 'ready_check' as const, partnerWaiting: false, slotTime: '12:30' },
+      want: { state: 'ready', title: 'Locked in & ready', detail: 'Your game will launch automatically in the TTA app', active: true },
+    },
+    {
+      name: 'queued and ready while launching',
+      input: { queued: true, ready: true, phase: 'launching' as const, partnerWaiting: false, slotTime: '12:30' },
+      want: { state: 'launching', title: 'Launching games', detail: 'Watch for your table in the TTA app', active: true },
+    },
+  ])('$name', ({ input, want }) => {
+    expect(pulseQueueStatus(input)).toEqual(want);
   });
 });

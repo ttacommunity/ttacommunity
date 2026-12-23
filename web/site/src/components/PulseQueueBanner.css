@@ -1,0 +1,433 @@
+/* Prominent centered SuperBlitz queue status banner and state animations. */
+.pulse-queue-banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 1.1rem 1.25rem;
+  margin-bottom: 1rem;
+  text-align: center;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-well);
+  overflow: hidden;
+  transition:
+    border-color 0.25s ease,
+    background-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.pulse-queue-banner.is-queued {
+  border-color: var(--edge-accent);
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--accent-wash-faint) 0%, transparent 68%),
+    var(--surface-well);
+  box-shadow: 0 0 24px var(--accent-wash-subtle), inset 0 0 0 1px var(--accent-wash-faint);
+}
+
+.pulse-queue-banner.is-ready_check {
+  border-color: var(--edge-accent);
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--accent-wash) 0%, transparent 70%),
+    var(--surface-well);
+  box-shadow: 0 0 28px var(--accent-wash), inset 0 0 0 1px var(--edge-accent-soft);
+}
+
+.pulse-queue-banner.is-ready {
+  border-color: var(--win-edge);
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--win-tint) 0%, transparent 70%),
+    var(--surface-well);
+  box-shadow: 0 0 22px var(--win-tint), inset 0 0 0 1px var(--win-edge);
+}
+
+.pulse-queue-banner.is-launching {
+  border-color: var(--edge-accent);
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--accent-wash-strong) 0%, transparent 72%),
+    var(--surface-well);
+  box-shadow: 0 0 32px var(--accent-wash-strong), inset 0 0 0 1px var(--edge-accent);
+}
+
+.pulse-queue-motion-toggle {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.55rem;
+  font-size: 0.78rem;
+  opacity: 0.7;
+}
+
+.pulse-queue-motion-toggle:hover,
+.pulse-queue-motion-toggle:focus-visible {
+  opacity: 1;
+}
+
+.pulse-queue-emblem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 6.5rem;
+  height: 4.25rem;
+}
+
+.pulse-queue-ring {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  transform: translate(-50%, -50%) scale(0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pulse-queue-ring-inner {
+  width: 4.8rem;
+  height: 4.8rem;
+}
+
+.pulse-queue-ring-outer {
+  width: 6.2rem;
+  height: 6.2rem;
+}
+
+.pulse-queue-banner.is-queued .pulse-queue-ring,
+.pulse-queue-banner.is-ready_check .pulse-queue-ring,
+.pulse-queue-banner.is-launching .pulse-queue-ring {
+  border-color: var(--edge-accent-soft);
+  opacity: 0.45;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.pulse-queue-banner.is-ready .pulse-queue-ring-inner {
+  border-color: var(--win-edge);
+  opacity: 0.75;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.pulse-superblitz-icon {
+  position: relative;
+  width: 4.6rem;
+  height: 2.9rem;
+  overflow: visible;
+}
+
+.pulse-bolt {
+  stroke-linejoin: round;
+  stroke-width: 1.3;
+  transition:
+    fill 0.25s ease,
+    stroke 0.25s ease,
+    opacity 0.25s ease;
+}
+
+.pulse-queue-banner.is-idle .pulse-bolt {
+  fill: var(--text-muted);
+  stroke: var(--bg-dark);
+  opacity: 0.35;
+}
+
+.pulse-queue-banner.is-queued .pulse-bolt,
+.pulse-queue-banner.is-ready_check .pulse-bolt,
+.pulse-queue-banner.is-launching .pulse-bolt {
+  fill: var(--text-accent-bright);
+  stroke: var(--bg-dark);
+  opacity: 0.95;
+}
+
+.pulse-queue-banner.is-ready .pulse-bolt {
+  fill: var(--status-good);
+  stroke: var(--bg-dark);
+  opacity: 1;
+}
+
+.pulse-spark {
+  stroke: var(--text-accent-pale);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.pulse-queue-banner.is-queued .pulse-superblitz-icon,
+.pulse-queue-banner.is-launching .pulse-superblitz-icon {
+  filter: drop-shadow(0 0 8px var(--accent-glow));
+}
+
+.pulse-queue-banner.is-ready_check .pulse-superblitz-icon {
+  filter: drop-shadow(0 0 11px var(--accent-glow-strong));
+}
+
+.pulse-queue-banner.is-ready .pulse-superblitz-icon {
+  filter: drop-shadow(0 0 7px var(--win-edge));
+}
+
+.pulse-queue-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pulse-queue-banner-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.pulse-queue-banner.is-queued .pulse-queue-banner-title,
+.pulse-queue-banner.is-launching .pulse-queue-banner-title {
+  color: var(--text-accent-bright);
+}
+
+.pulse-queue-banner.is-ready_check .pulse-queue-banner-title {
+  color: var(--text-accent-pale);
+}
+
+.pulse-queue-banner.is-ready .pulse-queue-banner-title {
+  color: var(--status-good);
+}
+
+.pulse-queue-banner-detail {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+.pulse-queue-banner.is-idle .pulse-queue-banner-detail {
+  color: var(--text-muted);
+}
+
+@keyframes pulse-ring-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.65);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-ring-contract {
+  0% {
+    transform: translate(-50%, -50%) scale(1.24);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.68;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(0.55);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-bolt-charge {
+  0% {
+    opacity: 0.6;
+    transform: translateY(0) scale(1);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(-2.5px) scale(1.07);
+  }
+  26%,
+  100% {
+    opacity: 0.6;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pulse-bolt-align {
+  0% {
+    opacity: 0.72;
+    transform: translateY(var(--misalign-y, -4px)) rotate(var(--misalign-rot, -6deg)) scale(0.95);
+  }
+  16% {
+    opacity: 0.88;
+    transform: translateY(calc(var(--misalign-y, -4px) * -0.45)) rotate(calc(var(--misalign-rot, -6deg) * -0.45)) scale(1.03);
+  }
+  32% {
+    opacity: 0.96;
+    transform: translateY(calc(var(--misalign-y, -4px) * 0.18)) rotate(calc(var(--misalign-rot, -6deg) * 0.18)) scale(0.99);
+  }
+  48%,
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes pulse-ready-breathe {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes pulse-spark-shoot {
+  0%,
+  6% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(calc(var(--spark-x, 6px) * 0.55), calc(var(--spark-y, -6px) * 0.55)) scale(1.1);
+  }
+  30% {
+    opacity: 0.85;
+    transform: translate(var(--spark-x, 6px), var(--spark-y, -6px)) scale(0.95);
+  }
+  42%,
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--spark-x, 6px) * 1.35), calc(var(--spark-y, -6px) * 1.35)) scale(0.35);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Queued: 1/pi Hz (3.14s period); two 6.28s rings glide out slowly, bolt 1 locked to each start. */
+  .pulse-queue-banner.is-queued:not(.is-paused) .pulse-queue-ring-inner {
+    animation: pulse-ring-expand 6.28s ease-out 0s infinite;
+  }
+
+  .pulse-queue-banner.is-queued:not(.is-paused) .pulse-queue-ring-outer {
+    animation: pulse-ring-expand 6.28s ease-out 3.14s infinite;
+  }
+
+  .pulse-queue-banner.is-queued:not(.is-paused) .pulse-bolt {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulse-bolt-charge 3.14s ease-in-out 0s infinite;
+  }
+
+  .pulse-queue-banner.is-queued:not(.is-paused) .pulse-bolt-2 {
+    animation-delay: 0.24s;
+  }
+
+  .pulse-queue-banner.is-queued:not(.is-paused) .pulse-bolt-3 {
+    animation-delay: 0.48s;
+  }
+
+  .pulse-queue-banner.is-queued:not(.is-paused) .pulse-bolt-4 {
+    animation-delay: 0.72s;
+  }
+
+  /* Ready check: phi/pi Hz (1.94s period), bolt 1 locked to each ring start. */
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-queue-ring-inner {
+    animation: pulse-ring-expand 3.88s ease-out 0s infinite;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-queue-ring-outer {
+    animation: pulse-ring-expand 3.88s ease-out 1.94s infinite;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-bolt {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulse-bolt-charge 1.94s ease-in-out 0s infinite;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-bolt-2 {
+    animation-delay: 0.15s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-bolt-3 {
+    animation-delay: 0.3s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-bolt-4 {
+    animation-delay: 0.45s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulse-spark-shoot 1.94s ease-out infinite;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark-1 {
+    --spark-x: -7px;
+    --spark-y: -6px;
+    animation-delay: 0.04s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark-2 {
+    --spark-x: -2px;
+    --spark-y: -8px;
+    animation-delay: 0.17s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark-3 {
+    --spark-x: 5px;
+    --spark-y: -7px;
+    animation-delay: 0.47s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark-4 {
+    --spark-x: 8px;
+    --spark-y: -3px;
+    animation-delay: 0.52s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark-5 {
+    --spark-x: -7px;
+    --spark-y: 6px;
+    animation-delay: 0.09s;
+  }
+
+  .pulse-queue-banner.is-ready_check:not(.is-paused) .pulse-spark-6 {
+    --spark-x: 5px;
+    --spark-y: 7px;
+    animation-delay: 0.34s;
+  }
+
+  /* Launching: slower 1/pi Hz inward rings while misaligned bolts settle into alignment. */
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-queue-ring-inner {
+    animation: pulse-ring-contract 6.28s ease-in 0s infinite;
+  }
+
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-queue-ring-outer {
+    animation: pulse-ring-contract 6.28s ease-in 3.14s infinite;
+  }
+
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-bolt {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulse-bolt-align 3.14s ease-out 0s infinite;
+  }
+
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-bolt-1 {
+    --misalign-y: -4px;
+    --misalign-rot: -7deg;
+  }
+
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-bolt-2 {
+    --misalign-y: 3.5px;
+    --misalign-rot: 6deg;
+  }
+
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-bolt-3 {
+    --misalign-y: -3.5px;
+    --misalign-rot: 7deg;
+  }
+
+  .pulse-queue-banner.is-launching:not(.is-paused) .pulse-bolt-4 {
+    --misalign-y: 4px;
+    --misalign-rot: -6deg;
+  }
+
+  .pulse-queue-banner.is-ready:not(.is-paused) .pulse-superblitz-icon {
+    animation: pulse-ready-breathe 3s ease-in-out infinite;
+  }
+}

@@ -26,6 +26,7 @@ import {
   normalizePartners,
   pulseJoinBlockReason,
   pulseOnboardingState,
+  pulseQueueStatus,
   saveMyPulsePreferences,
   seasonTerms,
   saveMyPulseQueue,
@@ -59,6 +60,7 @@ import PulseMatchesPanel from './PulseMatchesPanel';
 import PulseSoundButton from './PulseSoundButton';
 import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
+import PulseQueueBanner from './PulseQueueBanner';
 import Waiting from './Waiting';
 import './PulsePage.css';
 
@@ -287,6 +289,19 @@ export default function PulsePage({ apiUrl }: Props) {
   const failedMatch = myFailedMatch(mine);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
   const isReady = isQueued && myPulse.queue.ready_at != null;
+  const partnerWaiting = Boolean(
+    isQueued &&
+      myPulse?.kind === 'ok' &&
+      (myPulse.queue.partners?.length || myPulse.queue.partner) &&
+      !myPulse.queue.partner_mutual,
+  );
+  const queueStatus = pulseQueueStatus({
+    queued: isQueued,
+    ready: isReady,
+    phase: countdown?.phase,
+    partnerWaiting,
+    slotTime,
+  });
   waitingRef.current = { queued: isQueued, ready: isReady };
   const onboarding = useMemo(
     () =>
@@ -371,6 +386,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 )
               }
             >
+              <PulseQueueBanner status={queueStatus} />
               <div className="pulse-slot-figures">
               <MetricGrid compact>
                 <MetricCard label="Queued" value={state.slot.queued_total} />
