@@ -289,3 +289,127 @@ func TestCatalogueCountsAGroupsPlayersOnceAcrossItsShownTournaments(t *testing.T
 		}
 	}
 }
+
+// progressLine is a progress as a test reads it: its status and games prepared, running, cancelled and finished.
+func progressLine(p *CGEProgress) string {
+	if p == nil {
+		return "none"
+	}
+	return fmt.Sprintf("%s %d/%d/%d/%d", p.State, p.Prepared, p.Running, p.Cancelled, p.Finished)
+}
+
+// cgeGroup adds a group named name to stage (made when the season has none of the label) of the season of series
+// slug that the sample games made, as a sync read it in state with games prepared, running and finished; never read
+// when state is "".
+func cgeGroup(t *testing.T, pool *pgxpool.Pool, slug, stage, name, state string, prepared, running, finished int) {
+	t.Helper()
+	exec(t, pool, "adding a group as CGE lists it", `
+		WITH se AS (SELECT tournament_id FROM tournaments JOIN series USING (series_id) WHERE slug = $1),
+		     made AS (INSERT INTO stages (tournament_id, label) SELECT tournament_id, $2 FROM se
+		              ON CONFLICT (tournament_id, label) DO UPDATE SET label = excluded.label RETURNING stage_id)
+		INSERT INTO groups (stage_id, name, cge_state, games_prepared, games_running, games_finished, cge_read_at)
+		SELECT stage_id, $3, nullif($4, ''), $5, $6, $7, CASE WHEN $4 <> '' THEN timestamptz '2031-03-06' END FROM made
+		ON CONFLICT (stage_id, name, cge_tournament, cge_stage_number, cge_group) DO UPDATE SET cge_state = excluded.cge_state,
+			games_prepared = excluded.games_prepared, games_running = excluded.games_running, games_finished = excluded.games_finished,
+			cge_read_at = excluded.cge_read_at`, slug, stage, name, state, prepared, running, finished)
+}
+
+func TestCatalogueTournamentGivesEachStageAndSeasonCGEsStateAndItsGroupsGames(t *testing.T) {
+	pool, b := catalogue(t)
+	slug := b.n("wimbledon")
+	addSampleGames(t, pool, game{b.n("W31 Stage 1 game 1"), slug, "2031", "Stage 1", "Group A", 0, day("2031-03-01")})
+	cgeGroup(t, pool, slug, "Stage 1", "Group A", "finished", 0, 0, 6)
+	cgeGroup(t, pool, slug, "Stage 2", "Group B", "prepared", 4, 0, 0)
+	cgeGroup(t, pool, slug, "Stage 2", "Group C", "running", 0, 2, 1)
+	cgeGroup(t, pool, slug, "Stage 3", "Group D", "", 0, 0, 0)
+	exec(t, pool, "giving the stages and the season's CGE tournament CGE's states", `
+		WITH se AS (SELECT tournament_id, series_id FROM tournaments JOIN series USING (series_id) WHERE slug = $1),
+		     st AS (UPDATE stages s SET cge_state = CASE s.label WHEN 'Stage 1' THEN 'finished' WHEN 'Stage 2' THEN 'running' END
+		            FROM se WHERE s.tournament_id = se.tournament_id)
+		INSERT INTO cge_tournaments (cge_tournament, name, status, series_id, tournament_id, cge_state, current_stage, stages_total)
+		SELECT $2, 'Snail Cup', 'running', series_id, tournament_id, 'running', 2, 3 FROM se`, slug, b.num(31))
+	run := publishedRun(t, pool)
+	withSpans(t, pool, run)
+
+	got, err := NewRatingsReader(pool).CatalogueTournament(context.Background(), run, slug)
+	if err != nil {
+		t.Fatalf("CatalogueTournament: %v", err)
+	}
+
+	var lines []string
+	for _, se := range got.Seasons {
+		lines = append(lines, "season "+se.Label+": "+progressLine(se.Progress))
+		for _, st := range se.Stages {
+			lines = append(lines, fmt.Sprintf("%s (%d games played): %s", st.Label, st.Span.Games, progressLine(st.Progress)))
+		}
+	}
+	want := []string{"season 2031: running 4/2/0/7", "Stage 1 (1 games played): finished 0/0/0/6", "Stage 2 (0 games played): running 4/2/0/1"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("the tournament's progress = %q, want %q: CGE's own states; a stage CGE lists is shown before a game of it is played, one no sync read is not", lines, want)
+	}
+}
+
+func TestCatalogueStageGroupsGivesAStagesGroupsWithTheirPlayers(t *testing.T) {
+	pool, b := catalogue(t)
+	slug := b.n("wimbledon")
+	addSampleGames(t, pool, game{b.n("W31 Stage 1 game 1"), slug, "2031", "Stage 1", "Group A", 0, day("2031-03-01")})
+	cgeGroup(t, pool, slug, "Stage 2", "Group C", "running", 0, 2, 1)
+	cgeGroup(t, pool, slug, "Stage 2", "Group B", "prepared", 4, 0, 0)
+	ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+	hideAccount(t, pool, b.n("dan"), "deleted")
+	exec(t, pool, "listing Group B's players", `INSERT INTO group_members (group_id, player_id)
+		SELECT gr.group_id, p.player_id FROM groups gr JOIN stages st USING (stage_id) JOIN tournaments USING (tournament_id) JOIN series USING (series_id),
+		players p WHERE slug = $1 AND gr.name = 'Group B' AND p.name = ANY($2)`, slug, []string{b.n("cat"), b.n("dan")})
+	run := publishedRun(t, pool)
+	withSpans(t, pool, run)
+	r := NewRatingsReader(pool)
+
+	got, err := r.CatalogueStageGroups(context.Background(), run, slug, "2031", "Stage 2")
+	if err != nil {
+		t.Fatalf("CatalogueStageGroups: %v", err)
+	}
+
+	var lines []string
+	for _, g := range got {
+		lines = append(lines, fmt.Sprintf("%s: %s: %s", g.Name, progressLine(g.Progress), b.plain(strings.Join(g.Players, ", "))))
+	}
+	want := []string{"Group B: prepared 4/0/0/0: Deleted player, cat", "Group C: running 0/2/0/1: "}
+	if !slices.Equal(lines, want) || got[0].PlayerCount != 2 {
+		t.Errorf("Stage 2's groups = %q (%d players counted in the first), want %q with 2 counted", lines, got[0].PlayerCount, want)
+	}
+	for _, unknown := range [][2]string{{"2031", "Stage 9"}, {"1999", "Stage 2"}} {
+		if _, err := r.CatalogueStageGroups(context.Background(), run, slug, unknown[0], unknown[1]); !errors.Is(err, ErrTournamentNotFound) {
+			t.Errorf("CatalogueStageGroups(season %s, %s) err = %v, want not found", unknown[0], unknown[1], err)
+		}
+	}
+}
+
+func TestCatalogueStageGroupsNamesNoPlayerOfAPool(t *testing.T) {
+	pool, b := catalogue(t)
+	slug := b.n("wimbledon")
+	addSampleGames(t, pool, game{b.n("W31 Stage 1 game 1"), slug, "2031", "Stage 1", "Group A", 0, day("2031-03-01")})
+	cgeGroup(t, pool, slug, "Stage 2", "Pool", "running", 0, 2, 1)
+	cgeGroup(t, pool, slug, "Stage 2", "Twelve", "running", 0, 2, 1)
+	for i := range 13 {
+		name := b.n(fmt.Sprintf("pooled%02d", i))
+		ensurePlayers(t, pool, name)
+		exec(t, pool, "listing a group's players", `INSERT INTO group_members (group_id, player_id)
+			SELECT gr.group_id, p.player_id FROM groups gr JOIN stages st USING (stage_id) JOIN tournaments USING (tournament_id) JOIN series USING (series_id),
+			players p WHERE slug = $1 AND p.name = $2 AND (gr.name = 'Pool' OR (gr.name = 'Twelve' AND $3 < 12))`, slug, name, i)
+	}
+	run := publishedRun(t, pool)
+	withSpans(t, pool, run)
+
+	got, err := NewRatingsReader(pool).CatalogueStageGroups(context.Background(), run, slug, "2031", "Stage 2")
+	if err != nil {
+		t.Fatalf("CatalogueStageGroups: %v", err)
+	}
+
+	var lines []string
+	for _, g := range got {
+		lines = append(lines, fmt.Sprintf("%s: %d counted, %d named", g.Name, g.PlayerCount, len(g.Players)))
+	}
+	if want := []string{"Pool: 13 counted, 0 named", "Twelve: 12 counted, 12 named"}; !slices.Equal(lines, want) {
+		t.Errorf("the groups' players = %q, want %q: a group of more than 12 is a pool, counted and not named", lines, want)
+	}
+}

@@ -10,6 +10,8 @@
   border-radius: 8px;
   box-shadow: 0 8px 32px var(--overlay-shadow);
   color: var(--text-main);
+  /* Its text wraps even when its opener sits in a cell that does not. */
+  white-space: normal;
 }
 /* A table or a video. */
 .sheet-wide {

@@ -99,6 +99,9 @@ func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITou
 					}
 				}
 			}
+			for _, p := range listed(st.Standings) {
+				ids, logins = append(ids, p.ID), append(logins, strings.ToLower(p.Login))
+			}
 		}
 	}
 	var err error
@@ -152,9 +155,38 @@ func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITou
 					return CGEAPIPlan{}, fmt.Errorf("matching CGE tournament %d's stage %d: %w", t.ID, st.Number, err)
 				}
 			}
+			for _, p := range listed(st.Standings) {
+				switch ours := who(p); {
+				case known[p.ID] != 0 || plan.Learned[p.ID] != 0:
+				case ours != 0:
+					plan.Learned[p.ID] = ours
+				case fresh(p):
+					plan.New[p.ID] = p.Login
+				}
+			}
 		}
 	}
 	return plan, nil
+}
+
+// members returns the players CGE lists in a group: those of its standings, then its others.
+func members(gr cge.Group) []cge.Player {
+	var all []cge.Player
+	for _, s := range gr.Standings {
+		all = append(all, s.Player)
+	}
+	return append(all, gr.Players...)
+}
+
+// listed returns the players CGE lists in the regular groups of groups.
+func listed(groups []cge.Group) []cge.Player {
+	var all []cge.Player
+	for _, gr := range groups {
+		if gr.Type == "regular" {
+			all = append(all, members(gr)...)
+		}
+	}
+	return all
 }
 
 // codedGame is a game of ours found by its share code, with the group it sits in.
@@ -442,6 +474,9 @@ type CGEAPIApplied struct {
 	GroupsAdded, SeriesAdded, TournamentsAdded int
 	// GroupsNamed counts our groups that took CGE's name for them.
 	GroupsNamed int
+	// GroupsRead counts our groups that took CGE's state and games by state; GroupsLeft, CGE's groups that took
+	// none: several of ours hold the name, or none does in a stage where a group of ours has no CGE name.
+	GroupsRead, GroupsLeft int
 }
 
 // ApplyCGEAPI writes plan (PlanCGEAPI's, of the same tournaments) as one import batch, in one transaction: CGE's
@@ -538,6 +573,9 @@ func applyCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITo
 	if err := l.stageSettings(ctx, tournaments, plan.RunHere); err != nil {
 		return CGEAPIApplied{}, fmt.Errorf("writing the stages' settings: %w", err)
 	}
+	if err := l.states(ctx, tournaments, plan.RunHere); err != nil {
+		return CGEAPIApplied{}, fmt.Errorf("writing CGE's states: %w", err)
+	}
 	if l.got.Added+l.got.Updated > 0 && !l.lastGame.IsZero() {
 		if _, err := tx.Exec(ctx, "INSERT INTO data_loads (batch_id, last_game) VALUES ($1, $2)", l.got.BatchID, l.lastGame); err != nil {
 			return CGEAPIApplied{}, fmt.Errorf("recording the data load: %w", err)
@@ -606,6 +644,94 @@ func (l *apiLoad) stageSettings(ctx context.Context, tournaments []CGEAPITournam
 	}
 	l.got.SettingsWritten, err = writeStageSettings(ctx, l.tx, writes)
 	return err
+}
+
+// states records what CGE says of each tournament, stage and regular group of tournaments, but those run here:
+// its state, the tournament's current stage and number of stages, and the group's games by CGE's state, replacing
+// what was held. A group CGE lists that we hold none for is made, as listedGroup tells, and a group's members
+// take the players CGE lists in it whose CGE id we hold.
+func (l *apiLoad) states(ctx context.Context, tournaments []CGEAPITournament, runHere []int) error {
+	for _, t := range tournaments {
+		if slices.Contains(runHere, t.ID) {
+			continue
+		}
+		if _, err := l.tx.Exec(ctx, `UPDATE cge_tournaments SET cge_state = $2, current_stage = $3, stages_total = $4, cge_read_at = $5
+			WHERE cge_tournament = $1`, t.ID, t.State, t.CurrentStage, t.StagesTotal, l.now); err != nil {
+			return err
+		}
+		for _, st := range t.Stages {
+			games := map[string]map[string]int{}
+			for _, gr := range st.Groups {
+				games[gr.Name] = map[string]int{}
+				for _, g := range gr.Games {
+					games[gr.Name][g.State]++
+				}
+			}
+			for _, gr := range st.Standings {
+				if gr.Type != "regular" {
+					continue
+				}
+				group, err := l.listedGroup(ctx, t, st.StageRef, gr.Name)
+				if err != nil {
+					return err
+				}
+				if group == 0 {
+					l.got.GroupsLeft++
+					continue
+				}
+				n := games[gr.Name]
+				if _, err := l.tx.Exec(ctx, `UPDATE groups SET cge_state = $2, games_prepared = $3, games_running = $4, games_cancelled = $5,
+					games_finished = $6, cge_read_at = $7 WHERE group_id = $1`,
+					group, gr.State, n["prepared"], n["running"], n["cancelled"], n["finished"], l.now); err != nil {
+					return err
+				}
+				l.got.GroupsRead++
+				var ids []string
+				for _, p := range members(gr) {
+					ids = append(ids, p.ID)
+				}
+				if _, err := l.tx.Exec(ctx, `INSERT INTO group_members (group_id, player_id)
+					SELECT DISTINCT $1::bigint, player_id FROM cge_ids WHERE cge_id = ANY($2) ON CONFLICT DO NOTHING`, group, ids); err != nil {
+					return err
+				}
+			}
+			ours, err := cgeStage(ctx, l.tx, t.ID, st.Number)
+			if err != nil {
+				return err
+			}
+			if _, err := l.tx.Exec(ctx, "UPDATE stages SET cge_state = $2, cge_read_at = $3 WHERE stage_id = $1", ours, st.State, l.now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// listedGroup returns our group for the group CGE lists as name in t's stage st: the one that holds CGE's name,
+// else a new one, made with its stage as a game's group is. It returns 0 when several of ours hold the name, and
+// when none does in a stage where a group of ours has no CGE name, which may be the same group under ours.
+func (l *apiLoad) listedGroup(ctx context.Context, t CGEAPITournament, st cge.StageRef, name string) (int64, error) {
+	if group, ok := l.groups[groupKey(t.ID, st.Number, name)]; ok {
+		return group, nil
+	}
+	rows, err := l.tx.Query(ctx, "SELECT group_id FROM groups WHERE cge_tournament = $1 AND cge_stage_number = $2 AND cge_name = $3", t.ID, st.Number, name)
+	if err != nil {
+		return 0, err
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil || len(held) > 1 {
+		return 0, err
+	}
+	if len(held) == 1 {
+		return held[0], nil
+	}
+	var unnamed bool
+	if err := l.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM groups gr JOIN stages s USING (stage_id)
+		WHERE gr.cge_name IS NULL AND ((gr.cge_tournament = $1 AND gr.cge_stage_number = $2) OR (s.cge_tournament = $1 AND s.cge_stage_number = $2)))`,
+		t.ID, st.Number).Scan(&unnamed); err != nil || unnamed {
+		return 0, err
+	}
+	return l.group(ctx, CGEAPIGame{Tournament: t.ID, Stage: st.Number, Group: name}, apiStage{t.Tournament, st})
 }
 
 // extractSettings is CGE's settings of a tournament's stage as the extract load holds them.

@@ -158,9 +158,10 @@ describe('entryRows', () => {
 });
 
 describe('cgeRows', () => {
-  const cge = (id: number, tournament: string, started: string, finished: string | null, status = 'finished') => ({
+  const cge = (id: number, tournament: string, started: string, finished: string | null, status = 'finished', stage: [number, number] | null = null, state: string | null = null) => ({
     cge_tournament: id, name: `CGE ${id}`, status, organiser: `org ${id}`, started, finished,
     url: `https://cge.example/${id}`, tournament, rated: tournament !== '',
+    state, current_stage: stage?.[0] ?? null, stages_total: stage?.[1] ?? null,
   });
   const listed = [
     { slug: 'worlds', name: 'World Championship', rankings: ['community'] },
@@ -168,10 +169,10 @@ describe('cgeRows', () => {
     { slug: 'poker_cup', name: 'Poker Cup', rankings: [] },
   ];
   const rows = cgeRows(listed, [
-    cge(5982, 'worlds', '2026-11-01', null, 'Stage 1 of 6'),
+    cge(5982, 'worlds', '2026-11-01', null, 'Stage 1 of 6', [1, 6], 'running'),
     cge(9, 'cge_9', '2026-10-01', null, 'running'),
-    cge(5204, 'worlds', '2025-03-01', '2025-12-01'),
-    cge(4753, 'duel_curve', '2023-12-24', '2024-01-27'),
+    cge(5204, 'worlds', '2025-03-01', '2025-12-01', 'finished', [8, 8], 'finished'),
+    cge(4753, 'duel_curve', '2023-12-24', '2024-01-27', 'finished', null, 'finished'),
     cge(3391, 'worlds', '2022-02-01', '2022-11-01'),
     cge(6051, 'poker_cup', '2026-09-01', null, 'running'),
   ]);
@@ -188,6 +189,22 @@ describe('cgeRows', () => {
   it('names and links a CGE tournament we do not list as CGE has it', () => {
     const row = rows.find((r) => r.key === 'cge 9');
     expect([row?.name, row?.href]).toEqual(['CGE 9', 'https://cge.example/9']);
+  });
+
+  it.each([
+    ['of ours has its newest CGE tournament’s state', 'worlds', 'running'],
+    ['of one CGE tournament has that one’s', 'duel_curve', 'finished'],
+    ['no sync has read has none', 'cge 9', null],
+  ])('a row %s', (_, key, state) => {
+    expect(rows.find((r) => r.key === key)?.state).toBe(state);
+  });
+
+  it('keeps each CGE tournament of a row, newest first, with its years, CGE’s state for it, and the stage one not finished is at', () => {
+    expect(rows.find((r) => r.key === 'worlds')?.parts).toEqual([
+      { name: 'CGE 5982', url: 'https://cge.example/5982', years: 'since 2026', state: 'running', stage: 'stage 1 of 6' },
+      { name: 'CGE 5204', url: 'https://cge.example/5204', years: '2025', state: 'finished', stage: '' },
+      { name: 'CGE 3391', url: 'https://cge.example/3391', years: '2022', state: null, stage: '' },
+    ]);
   });
 
   it.each([

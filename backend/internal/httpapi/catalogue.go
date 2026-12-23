@@ -55,6 +55,7 @@ func (s *server) GetCatalogue(ctx context.Context, req GetCatalogueRequestObject
 			CgeTournament: c.ID, Name: c.Name, Status: c.Status, Organiser: c.Organiser,
 			Started: optionalDate(c.Started), Finished: optionalDate(c.Finished),
 			Url: fmt.Sprintf("%s/tournaments/detail/%d", cgeSite, c.ID), Tournament: c.Tournament, Rated: c.Rated,
+			State: c.State, CurrentStage: c.CurrentStage, StagesTotal: c.StagesTotal,
 		})
 	}
 	return GetCatalogue200JSONResponse{Body: body, Headers: GetCatalogue200ResponseHeaders{CacheControl: cacheRun}}, nil
@@ -125,7 +126,8 @@ func (s *server) GetCatalogueTournament(ctx context.Context, req GetCatalogueTou
 		out := CatalogueSeason{
 			Label: season.Label, Bracket: season.Bracket, InChampions: season.InChampions, Games: season.Span.Games, Players: season.Span.Players,
 			Stages: make([]CatalogueStage, 0, len(season.Stages)), Podium: make([]PodiumPlace, 0, len(season.Podium)),
-			CgePages: make([]string, 0, len(season.CGE)),
+			CgePages: make([]string, 0, len(season.CGE)), Progress: cgeProgress(season.Progress),
+			CurrentStage: season.CurrentStage, StagesTotal: season.StagesTotal,
 		}
 		if season.Span.Games > 0 {
 			out.FirstGame = &openapi_types.Date{Time: season.Span.First}
@@ -145,9 +147,10 @@ func (s *server) GetCatalogueTournament(ctx context.Context, req GetCatalogueTou
 			out.CgePages = append(out.CgePages, page)
 		}
 		for _, st := range season.Stages {
-			stage := CatalogueStage{
-				Label: st.Label, Games: st.Span.Games, Players: st.Span.Players,
-				FirstGame: openapi_types.Date{Time: st.Span.First}, LastGame: openapi_types.Date{Time: st.Span.Last},
+			stage := CatalogueStage{Label: st.Label, Games: st.Span.Games, Players: st.Span.Players, Progress: cgeProgress(st.Progress)}
+			if st.Span.Games > 0 {
+				stage.FirstGame = &openapi_types.Date{Time: st.Span.First}
+				stage.LastGame = &openapi_types.Date{Time: st.Span.Last}
 			}
 			if st.Note != "" {
 				stage.Note = &st.Note
@@ -163,6 +166,46 @@ func (s *server) GetCatalogueTournament(ctx context.Context, req GetCatalogueTou
 	}
 	return GetCatalogueTournament200JSONResponse{
 		Body: body, Headers: GetCatalogueTournament200ResponseHeaders{CacheControl: cacheRun},
+	}, nil
+}
+
+// cgeProgress is p as the API gives it, nil for none.
+func cgeProgress(p *store.CGEProgress) *CGEProgress {
+	if p == nil {
+		return nil
+	}
+	return &CGEProgress{State: p.State, Prepared: p.Prepared, Running: p.Running, Cancelled: p.Cancelled, Finished: p.Finished}
+}
+
+// GetCatalogueStageGroups returns the groups of one stage of a tournament's season, with their progress and players.
+func (s *server) GetCatalogueStageGroups(ctx context.Context, req GetCatalogueStageGroupsRequestObject) (GetCatalogueStageGroupsResponseObject, error) {
+	stage := ""
+	if req.Params.Stage != nil {
+		stage = *req.Params.Stage
+	}
+	switch {
+	case req.Run < 1:
+		return GetCatalogueStageGroups400JSONResponse{badRequestBody("bad parameter: run")}, nil
+	case !tournamentSlug.MatchString(req.Tournament):
+		return GetCatalogueStageGroups400JSONResponse{badRequestBody("bad parameter: tournament")}, nil
+	case req.Params.Season == "" || len(req.Params.Season) > 64:
+		return GetCatalogueStageGroups400JSONResponse{badRequestBody("bad parameter: season")}, nil
+	case len(stage) > 64:
+		return GetCatalogueStageGroups400JSONResponse{badRequestBody("bad parameter: stage")}, nil
+	}
+	groups, err := s.ratings.CatalogueStageGroups(ctx, req.Run, req.Tournament, req.Params.Season, stage)
+	if nf, ok := notFound(err); ok {
+		return GetCatalogueStageGroups404JSONResponse{nf}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	body := StageGroups{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Stage: stage, Groups: make([]StageGroup, 0, len(groups))}
+	for _, g := range groups {
+		body.Groups = append(body.Groups, StageGroup{Name: g.Name, Progress: cgeProgress(g.Progress), Players: append([]string{}, g.Players...), PlayerCount: g.PlayerCount})
+	}
+	return GetCatalogueStageGroups200JSONResponse{
+		Body: body, Headers: GetCatalogueStageGroups200ResponseHeaders{CacheControl: cacheRun},
 	}, nil
 }
 

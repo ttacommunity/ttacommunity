@@ -32,6 +32,10 @@ import Note from '@ttac/shared/Note';
 import ScrollTable from './ScrollTable';
 import ShowAll from './ShowAll';
 import { shownRows } from '../lib/show-all';
+import { statusClass } from '@ttac/shared/status';
+import { seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from '../lib/progress';
+import StageGroupsSheet from './StageGroupsSheet';
+import HelpButton from './HelpButton';
 
 /** TournamentsPage shows the group or tournament the address names (?t=), or the list of every tournament. */
 export default function TournamentsPage({ apiUrl }: { apiUrl: string }) {
@@ -180,6 +184,7 @@ function CgeList({ data }: { data: Catalogue }) {
               <SortHeader col="years" sort={sort} onSort={onSort} align="center">
                 Years
               </SortHeader>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -192,6 +197,24 @@ function CgeList({ data }: { data: Catalogue }) {
                 </td>
                 <td>{r.organiser}</td>
                 <td className="cell-date">{r.years}</td>
+                <td className="cell-nowrap">
+                  {r.state === null ? <span className="cell-muted">—</span> : <span className={statusClass(stateTone(r.state))}>{stateLabel(r.state)}</span>}{' '}
+                  <HelpButton label={`More about ${r.name}`} title={r.name} id={`cge-${rows.indexOf(r)}`}>
+                    <p>
+                      {plural(r.parts.length, 'Its tournament', 'Its tournaments')} on CGE, newest first:
+                    </p>
+                    {r.parts.map((part) => (
+                      <p key={part.url}>
+                        {part.name} · {part.years}
+                        {part.state !== null && ` · ${stateLabel(part.state)}`}
+                        {part.stage !== '' && ` · ${part.stage}`} ·{' '}
+                        <a href={part.url} target="_blank" rel="noopener noreferrer" className="cge-link">
+                          CGE ↗
+                        </a>
+                      </p>
+                    ))}
+                  </HelpButton>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -253,7 +276,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
         </Panels>
       ) : (
         <Panels>
-          <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} rated={t.rated} />
+          <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} stageWord={t.stage_name} rated={t.rated} />
           {content !== undefined && (
             <SeriesSections
               content={content}
@@ -279,7 +302,7 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
               slug={t.slug}
             />
           )}
-          <Stages seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
+          <Stages apiUrl={apiUrl} run={run} slug={t.slug} seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
           <TournamentGames apiUrl={apiUrl} run={run} slug={t.slug} seasons={t.seasons} players={t.players} pick={pick} seasonWord={t.season_name} stageWord={t.stage_name} />
         </Panels>
       )}
@@ -293,12 +316,15 @@ function Champions({
   podium,
   onPick,
   word,
+  stageWord,
   rated,
 }: {
   seasons: CatalogueSeason[];
   podium: boolean;
   onPick: (season: string) => void;
   word: string;
+  /** The tournament's word for a stage, for the stage a season being played is at. */
+  stageWord: string;
   /** Whether the tournament's games are rated: each season then says which monthly lists they count in. */
   rated: boolean;
 }) {
@@ -333,6 +359,7 @@ function Champions({
           <thead>
             <tr>
               <th>{word}</th>
+              <th>Status</th>
               {podium && (
                 <>
                   <th>{placeLabel(1)}</th>
@@ -340,7 +367,6 @@ function Champions({
                   <th>{placeLabel(3)}</th>
                 </>
               )}
-              <th className="col-center">Played</th>
               <th className="col-num">Games</th>
               <th className="col-num">Players</th>
               <th>CGE</th>
@@ -353,9 +379,19 @@ function Champions({
                   <button type="button" className="btn-text" onClick={() => onPick(s.label)} title={`Show the games of ${seasonName(s.label, word)}`}>
                     {seasonName(s.label, word)}
                   </button>
-                  {s.organiser !== null && <div className="season-note">Organised by {s.organiser}</div>}
-                  {s.note !== null && <div className="season-note">{s.note}</div>}
-                  {rated && ratedInLists(s.first_game, s.last_game) !== '' && <div className="season-note">Games {ratedInLists(s.first_game, s.last_game)}</div>}
+                </td>
+                <td className="cell-nowrap">
+                  {s.progress === null ? <span className="cell-muted">—</span> : <span className={statusClass(stateTone(s.progress.state))}>{stateLabel(s.progress.state)}</span>}{' '}
+                  <HelpButton label={`More about ${seasonName(s.label, word)}`} title={seasonName(s.label, word)} id={`season-${seasons.indexOf(s)}`}>
+                    {s.progress !== null && <p>{statusLine(seasonStatus(s, stageWord), s.progress)}</p>}
+                    <p>
+                      {s.first_game !== null && 'Played '}
+                      {seasonDates(s)} · {counted(s.games, 'game')} · {counted(s.players, 'player')}
+                    </p>
+                    {s.organiser !== null && <p>Organised by {s.organiser}.</p>}
+                    {s.note !== null && <p>{s.note}</p>}
+                    {rated && ratedInLists(s.first_game, s.last_game) !== '' && <p>Its games {ratedInLists(s.first_game, s.last_game)}.</p>}
+                  </HelpButton>
                 </td>
                 {podium && (
                   <>
@@ -364,7 +400,6 @@ function Champions({
                     <td>{place(s, 3)}</td>
                   </>
                 )}
-                <td className="cell-date">{seasonDates(s)}</td>
                 <td className="cell-num">{count(s.games)}</td>
                 <td className="cell-num">{count(s.players)}</td>
                 <td>
@@ -392,9 +427,26 @@ function Champions({
 }
 
 /** Stages lists the stages of the seasons played in several, one season at a time, the latest first shown, in the tournament's words. */
-function Stages({ seasons, seasonWord, stageWord, rated }: { seasons: CatalogueSeason[]; seasonWord: string; stageWord: string; rated: boolean }) {
+function Stages({
+  apiUrl,
+  run,
+  slug,
+  seasons,
+  seasonWord,
+  stageWord,
+  rated,
+}: {
+  apiUrl: string;
+  run: number;
+  slug: string;
+  seasons: CatalogueSeason[];
+  seasonWord: string;
+  stageWord: string;
+  rated: boolean;
+}) {
   const [label, setLabel] = useState(seasons[seasons.length - 1]?.label ?? '');
   const [expanded, setExpanded] = useState(false);
+  const [groups, setGroups] = useState<{ stage: string; opener: HTMLElement } | null>(null);
   const s = seasons.find((x) => x.label === label) ?? seasons[seasons.length - 1];
   if (s === undefined) return null;
   return (
@@ -413,8 +465,7 @@ function Stages({ seasons, seasonWord, stageWord, rated }: { seasons: CatalogueS
           <thead>
             <tr>
               <th>{stageWord}</th>
-              <th className="col-center">First game</th>
-              <th className="col-center">Last game</th>
+              <th>Status</th>
               <th className="col-num">Games</th>
               <th className="col-num">Players</th>
             </tr>
@@ -422,12 +473,19 @@ function Stages({ seasons, seasonWord, stageWord, rated }: { seasons: CatalogueS
           <tbody>
             {shownRows(s.stages, expanded).map((st) => (
               <tr key={st.label}>
-                <td>
-                  {stageName(st.label)}
-                  {st.note !== null && <div className="season-note">{st.note}</div>}
+                <td>{stageName(st.label)}</td>
+                <td className="cell-nowrap">
+                  {st.progress === null ? <span className="cell-muted">—</span> : <span className={statusClass(stateTone(st.progress.state))}>{stateLabel(st.progress.state)}</span>}{' '}
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    title={`More about ${stageName(st.label)}`}
+                    aria-label={`More about ${stageName(st.label)}`}
+                    onClick={(e) => setGroups({ stage: st.label, opener: e.currentTarget })}
+                  >
+                    ⓘ
+                  </button>
                 </td>
-                <td className="cell-date">{st.first_game}</td>
-                <td className="cell-date">{st.last_game}</td>
                 <td className="cell-num">{count(st.games)}</td>
                 <td className="cell-num">{count(st.players)}</td>
               </tr>
@@ -436,6 +494,19 @@ function Stages({ seasons, seasonWord, stageWord, rated }: { seasons: CatalogueS
         </table>
       </ScrollTable>
       <ShowAll total={s.stages.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+      {groups !== null && (
+        <StageGroupsSheet
+          apiUrl={apiUrl}
+          run={run}
+          slug={slug}
+          season={s.label}
+          stage={groups.stage}
+          title={`${stageName(groups.stage)} of ${seasonName(s.label, seasonWord)}`}
+          lines={stageDetail(s.stages.find((st) => st.label === groups.stage) ?? { progress: null, first_game: null, last_game: null, games: 0, players: 0, note: null })}
+          opener={groups.opener}
+          onClose={() => setGroups(null)}
+        />
+      )}
     </Panel>
   );
 }

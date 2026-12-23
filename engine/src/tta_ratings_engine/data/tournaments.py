@@ -117,13 +117,14 @@ def _like(name: str, *words: str) -> bool:
 
 
 def parse_worlds(name: str) -> Parsed | None:
-    """Returns a World Championship game's edition number ("Worlds 2025", "Worlds 2"), or None.
+    """Returns a World Championship game's edition number ("Worlds 2025", "Worlds 2", "World Championship 2026"),
+    or None.
 
     Its stages are not divisions, so division and group are None.
     """
     if not _like(name, "World"):
         return None
-    m = re.search(r"Worlds?\s*(\d+)", name, re.IGNORECASE)
+    m = re.search(r"World(?:s|\s+Championship)?\s*(\d+)", name, re.IGNORECASE)
     return Parsed(int(m.group(1)) if m else 0, None, None)
 
 
@@ -245,20 +246,25 @@ def holder(conn: DictConnection, name: str) -> str:
     return slug
 
 
-def worlds_finals(conn) -> dict[int, list[list[Seat]]]:
-    """Returns each finished World Championship's final, as its played games' seats, by season.
+def _final_rows(conn) -> dict[int, list[dict]]:
+    """Returns the played games of each World Championship's finished final, by season, in the order played.
 
-    The final is the last stage of a season whose CGE tournament is finished, when its games are one group.
+    The final is a season's last stage, when its games are one group. It is finished when CGE has finished the
+    tournament, or, where CGE's number of stages says the stage is the last, the stage or every group of it.
     """
     rows = conn.execute(
         f"""
-        SELECT se.label::int AS season, m.group_name AS group_label, {SEAT_COLUMNS}
+        SELECT se.label::int AS season, m.group_name AS group_label, m.date, {SEAT_COLUMNS}
         FROM series t
         JOIN tournaments se ON se.series_id = t.series_id
         JOIN stages st ON st.tournament_id = se.tournament_id
         JOIN cge_tournaments c ON c.cge_tournament = st.cge_tournament
         JOIN game_lines m ON m.stage_id = st.stage_id
-        WHERE t.results_rules = 'worlds' AND c.status = 'finished' AND se.label ~ '^[0-9]+$'
+        WHERE t.results_rules = 'worlds' AND se.label ~ '^[0-9]+$'
+          AND (c.status = 'finished' OR c.finished IS NOT NULL
+               OR (st.cge_stage_number = c.stages_total
+                   AND (st.cge_finished_at IS NOT NULL OR NOT EXISTS (
+                        SELECT FROM groups g WHERE g.stage_id = st.stage_id AND g.cge_state IS DISTINCT FROM 'finished'))))
           AND coalesce(m.state, 'played') = 'played'
           AND st.cge_stage_number = (SELECT max(s2.cge_stage_number) FROM stages s2 WHERE s2.tournament_id = se.tournament_id)
         ORDER BY m.date, m.game_id
@@ -266,9 +272,19 @@ def worlds_finals(conn) -> dict[int, list[list[Seat]]]:
     ).fetchall()
     games, groups = defaultdict(list), defaultdict(set)
     for r in rows:
-        games[r["season"]].append(seats_of(r))
+        games[r["season"]].append(r)
         groups[r["season"]].add(r["group_label"] or "")
     return {season: g for season, g in games.items() if len(groups[season]) == 1}
+
+
+def worlds_finals(conn) -> dict[int, list[list[Seat]]]:
+    """Returns each World Championship's finished final (see _final_rows), as its games' seats, by season."""
+    return {season: [seats_of(r) for r in rows] for season, rows in _final_rows(conn).items()}  # fmt: skip
+
+
+def worlds_final_days(conn) -> dict[int, str]:
+    """Returns the day each World Championship's finished final (see _final_rows) ended, by season."""
+    return {season: max(r["date"] for r in rows).isoformat() for season, rows in _final_rows(conn).items()}  # fmt: skip
 
 
 def final_podium(games, final: Series):
@@ -530,8 +546,8 @@ def classify(rows, recorded, corrections, series_rules):
 def seasons_in_progress(unplayed, series_rules, dates) -> set[tuple[str, int]]:
     """Returns the league (series, season)s with a game still to play, in any division or playoff, and no finish date.
 
-    unplayed are the classified games CGE has prepared or is running; dates map (series, season) to a recorded
-    finish date. A game never played, or not yet created, is not waited for.
+    unplayed are the classified games CGE has prepared or is running, and the groups it has not finished; dates
+    map (series, season) to a recorded finish date. A game never played, or not yet created, is not waited for.
     """
     return {
         (g["series"], g["season"])
@@ -768,9 +784,11 @@ class Facts:
     series_names: dict[str, str] = field(default_factory=dict)
     catalogue: list[dict] = field(default_factory=list)
     seasons: list[dict] = field(default_factory=list)
+    # The day each World Championship season's final ended (worlds_final_days).
+    final_days: dict[int, str] = field(default_factory=dict)
 
 
-def _load_facts(conn: DictConnection) -> Facts:
+def load_facts(conn: DictConnection) -> Facts:
     """Reads everything derive_tournaments reads (Facts). Raises SeriesRulesMissing as series_rules does."""
     rules, final = series_rules(conn)
     worlds = holder(conn, "worlds")
@@ -824,6 +842,14 @@ def _load_facts(conn: DictConnection) -> Facts:
         "LEFT JOIN series t ON t.series_id = m.series_id "
         "WHERE m.state IN ('prepared', 'running') ORDER BY m.game_id"
     ).fetchall()
+    # A group CGE has not finished waits as a game does, though no game of it is held.
+    unplayed += conn.execute(
+        "SELECT NULL::bigint AS match_id, '' AS tournament, g.name AS group_label, '{}'::text[] AS players, "
+        "'{}'::bigint[] AS player_ids, t.slug AS catalogue_slug, se.label AS catalogue_season, "
+        "st.label AS catalogue_stage FROM groups g JOIN stages st USING (stage_id) "
+        "JOIN tournaments se USING (tournament_id) JOIN series t USING (series_id) "
+        "WHERE g.cge_state <> 'finished' AND st.cge_finished_at IS NULL ORDER BY g.group_id"
+    ).fetchall()
     league_podiums = conn.execute(
         "SELECT o.tournament AS series, o.season::int AS season, o.place, o.player_id, p.name "
         "FROM tournament_podium_overrides o JOIN players p USING (player_id) "
@@ -855,7 +881,7 @@ def _load_facts(conn: DictConnection) -> Facts:
     return Facts(
         rules, final, rows, unplayed, recorded, corrections, official, dates, honours,
         worlds, worlds_finals(conn), league_podiums, worlds_podiums, cup_podiums, series_names,
-        catalogue, seasons,
+        catalogue, seasons, worlds_final_days(conn),
     )  # fmt: skip
 
 
@@ -981,6 +1007,8 @@ def tournament_results(
     in_progress = seasons_in_progress(unplayed, rules, facts.dates)
     pending = podiums_pending(unplayed, rules, facts.dates)
     dates = _finish_dates(classified, by_id, in_progress, facts.dates)
+    for season, day in facts.final_days.items():
+        dates[(facts.worlds, season)] = facts.dates.get((facts.worlds, season), day)
     groups, records, playoffs, playoff_ids = _groups_and_records(
         classified, by_id, rules, pending
     )
@@ -1060,7 +1088,7 @@ def derive_tournaments(
     """
     with conn.transaction():
         require_running(conn, run_id)
-        r = tournament_results(_load_facts(conn), run_id, log)
+        r = tournament_results(load_facts(conn), run_id, log)
         _write(
             conn,
             run_id,

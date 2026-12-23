@@ -20,6 +20,8 @@ type fakeCatalogue struct {
 	podiums             []store.RecentPodium
 	err                 error
 	gotSlug             string
+	groups              []store.StageGroup
+	gotStage            [2]string
 	gotFilter           store.CatalogueGamesFilter
 	gotPlayed, gotShown int
 }
@@ -48,6 +50,12 @@ func (f *fakeCatalogue) Catalogue(_ context.Context, run int64) (store.Catalogue
 	return f.view, f.err
 }
 
+func (f *fakeCatalogue) CatalogueStageGroups(_ context.Context, run int64, slug, season, stage string) ([]store.StageGroup, error) {
+	f.calls++
+	f.gotRun, f.gotSlug, f.gotStage = run, slug, [2]string{season, stage}
+	return f.groups, f.err
+}
+
 func (f *fakeCatalogue) CatalogueTournament(_ context.Context, run int64, slug string) (store.CatalogueTournament, error) {
 	f.calls++
 	f.gotRun, f.gotSlug = run, slug
@@ -61,12 +69,14 @@ func span(games, players int, first, last string) store.GameSpan {
 
 func TestCatalogue(t *testing.T) {
 	finished, _ := time.Parse(time.DateOnly, "2025-11-19")
+	current, total, state := 3, 8, "running"
 	f := &fakeCatalogue{view: store.CatalogueView{
 		Tournaments: []store.CatalogueEntry{
 			{Slug: "intermezzo", Name: "Intermezzo", Seasons: 30, Rankings: []string{"community"}, Bracket: true, Span: span(25342, 1900, "2019-03-10", "2026-05-31")},
 		},
 		CGE: []store.CGEEntry{
 			{ID: 5373, Name: "Nations Cup", Status: "finished", Finished: &finished, Tournament: "nations_cup"},
+			{ID: 5982, Name: "Snail Cup", Status: "running", State: &state, CurrentStage: &current, StagesTotal: &total},
 		},
 	}}
 	rec, _ := serve(t, f, "/v1/runs/7/catalogue")
@@ -75,8 +85,10 @@ func TestCatalogue(t *testing.T) {
 	}
 	body := rec.Body.Bytes()
 	wantJSON(t, body, "run_id", `7`)
-	wantJSON(t, body, "cge_tournaments", `[{"cge_tournament":5373,"finished":"2025-11-19","name":"Nations Cup","organiser":"","rated":false,
-		"started":null,"status":"finished","tournament":"nations_cup","url":"https://account.czechgames.com/tournaments/detail/5373"}]`)
+	wantJSON(t, body, "cge_tournaments.0", `{"cge_tournament":5373,"finished":"2025-11-19","name":"Nations Cup","organiser":"","rated":false,
+		"started":null,"status":"finished","tournament":"nations_cup","url":"https://account.czechgames.com/tournaments/detail/5373",
+		"state":null,"current_stage":null,"stages_total":null}`)
+	wantJSON(t, body, "cge_tournaments.1", `{"cge_tournament":5982,"state":"running","current_stage":3,"stages_total":8}`)
 	wantJSON(t, body, "tournaments", `[{"slug":"intermezzo","name":"Intermezzo","first_game":"2019-03-10","last_game":"2026-05-31",
 		"games":25342,"players":1900,"seasons":30,"rankings":["community"],"bracket":true}]`)
 	if rec.Header().Get("Cache-Control") != "public, max-age=300" || f.gotRun != 7 {
@@ -120,7 +132,7 @@ func TestCatalogueTournament(t *testing.T) {
 	wantJSON(t, body, "seasons.0.bracket", `true`)
 	wantJSON(t, body, "seasons.0.podium", `[{"final":"","finished":"2025-02-24","name":"sora","place":1,"source":"CGE /tournaments/detail/4991/7"}]`)
 	wantJSON(t, body, "seasons.0.stages", `[{"first_game":"2025-02-03","games":5,"label":"Stage 7","last_game":"2025-02-24",
-		"note":"Played at the club.","players":2}]`)
+		"note":"Played at the club.","players":2,"progress":null}]`)
 	wantJSON(t, body, "top_tier_wins", `[{"name":"wren","source":"Hall of Fame","wins":10},{"name":"Grebe","source":"Hall of Fame","wins":3.5}]`)
 	wantJSON(t, body, "stories", `[]`)
 	wantJSON(t, body, "game_records", `[]`)
@@ -302,6 +314,62 @@ func TestCatalogueTournamentSendsNoDatesForASeasonWithoutGames(t *testing.T) {
 	rec, _ := serve(t, f, "/v1/runs/7/catalogue/international")
 	if !strings.Contains(rec.Body.String(), `"first_game":null,"games":0,"in_champions":false,"label":"1","last_game":null,"note":"Before the app.","organiser":null`) {
 		t.Errorf("a season without games = %s, want null dates, its note and no organiser", rec.Body)
+	}
+}
+
+func TestCatalogueTournamentSendsCGEsProgressAndAStageWithoutGames(t *testing.T) {
+	current, total := 2, 8
+	f := &fakeCatalogue{tournament: store.CatalogueTournament{Slug: "wimbledon", Name: "Wimbledon", Seasons: []store.CatalogueSeason{{
+		Label: "2031", Span: span(6, 4, "2031-03-01", "2031-03-05"), CurrentStage: &current, StagesTotal: &total,
+		Progress: &store.CGEProgress{State: "running", Prepared: 4, Running: 2, Finished: 7},
+		Stages:   []store.CatalogueStage{{Label: "Stage 2", Progress: &store.CGEProgress{State: "prepared", Prepared: 4}}},
+	}}}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue/wimbledon")
+	body := rec.Body.Bytes()
+	wantJSON(t, body, "seasons.0", `{"label":"2031","current_stage":2,"stages_total":8,
+		"progress":{"state":"running","prepared":4,"running":2,"cancelled":0,"finished":7}}`)
+	wantJSON(t, body, "seasons.0.stages", `[{"label":"Stage 2","games":0,"players":0,"first_game":null,"last_game":null,"note":null,
+		"progress":{"state":"prepared","prepared":4,"running":0,"cancelled":0,"finished":0}}]`)
+}
+
+func TestCatalogueStageGroups(t *testing.T) {
+	f := &fakeCatalogue{groups: []store.StageGroup{
+		{Name: "Group B", Progress: &store.CGEProgress{State: "prepared", Prepared: 4}, Players: []string{"Deleted player", "wren"}, PlayerCount: 2},
+		{Name: "Pool", Players: []string{}, PlayerCount: 1180},
+	}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue/wimbledon/groups?season=2031&stage=Stage+2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET a stage's groups = %d %s", rec.Code, rec.Body)
+	}
+	body := rec.Body.Bytes()
+	wantJSON(t, body, "", `{"run_id":7,"slug":"wimbledon","season":"2031","stage":"Stage 2"}`)
+	wantJSON(t, body, "groups", `[{"name":"Group B","players":["Deleted player","wren"],"player_count":2,
+		"progress":{"state":"prepared","prepared":4,"running":0,"cancelled":0,"finished":0}},{"name":"Pool","players":[],"player_count":1180,"progress":null}]`)
+	if rec.Header().Get("Cache-Control") != "public, max-age=300" || f.gotRun != 7 || f.gotSlug != "wimbledon" || f.gotStage != [2]string{"2031", "Stage 2"} {
+		t.Errorf("GET a stage's groups: Cache-Control %q; asked run %d, %q, %q", rec.Header().Get("Cache-Control"), f.gotRun, f.gotSlug, f.gotStage)
+	}
+}
+
+func TestCatalogueStageGroupsRefusesWhatItCannotFind(t *testing.T) {
+	tests := []struct {
+		name, path string
+		err        error
+		want       int
+	}{
+		{"no season", "/v1/runs/7/catalogue/wimbledon/groups", nil, http.StatusBadRequest},
+		{"an empty season", "/v1/runs/7/catalogue/wimbledon/groups?season=", nil, http.StatusBadRequest},
+		{"a stage too long", "/v1/runs/7/catalogue/wimbledon/groups?season=1&stage=" + strings.Repeat("x", 65), nil, http.StatusBadRequest},
+		{"a bad tournament", "/v1/runs/7/catalogue/Wimbledon/groups?season=1", nil, http.StatusBadRequest},
+		{"an unknown stage", "/v1/runs/7/catalogue/wimbledon/groups?season=1&stage=Stage+9", store.ErrTournamentNotFound, http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCatalogue{err: tt.err}
+			rec, _ := serve(t, f, tt.path)
+			if rec.Code != tt.want || (tt.want == http.StatusBadRequest && f.calls != 0) {
+				t.Errorf("GET %s = %d after %d store calls, want %d and a refused request never reaching the store", tt.path, rec.Code, f.calls, tt.want)
+			}
+		})
 	}
 }
 

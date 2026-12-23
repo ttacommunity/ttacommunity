@@ -82,6 +82,10 @@ def medals(name, gold=0, silver=0, bronze=0):
             "Worlds 2 - stage 4",
             ("World Championship 2", "Championship", "Championship"),
         ),
+        (
+            "World Championship 2026 Stage 8 game 1",
+            ("World Championship 2026", "Championship", "Championship"),
+        ),
         ("Sodium Season 16 - Xenon 2", ("Sodium Ladder", "Season 16", "Xenon 2")),
         ("ML_s01", ("Mercurial Ladder", "Season 1", "Ladder Division")),
         ("ML_r11", ("Mercurial Ladder", "Season 11", "Ladder Division")),

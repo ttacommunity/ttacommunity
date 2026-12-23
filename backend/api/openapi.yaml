@@ -1026,6 +1026,53 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/catalogue/{tournament}/groups:
+    get:
+      operationId: getCatalogueStageGroups
+      tags: [tournaments]
+      summary: The groups of one stage of a tournament's season
+      description: |
+        The stage's groups in name order, each with how far CGE says it has
+        got and its players, a group whose games have not started included.
+        A player whose CGE account is deleted or banned is named "Deleted
+        player". An unknown season or stage, and a hidden tournament, are not
+        found. Cached for five minutes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - name: tournament
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9_]{0,63}$"
+        - name: season
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: stage
+          in: query
+          required: false
+          description: The stage's label; left out or empty for the season's only or main stage
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The stage's groups
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StageGroups"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/catalogue/{tournament}/games:
     get:
       operationId: getCatalogueGames
@@ -13561,7 +13608,7 @@ components:
     CGETournament:
       description: A tournament on CGE's site, as its page shows it
       type: object
-      required: [cge_tournament, name, status, organiser, started, finished, url, tournament, rated]
+      required: [cge_tournament, name, status, organiser, started, finished, url, tournament, rated, state, current_stage, stages_total]
       properties:
         cge_tournament:
           type: integer
@@ -13569,6 +13616,18 @@ components:
           type: string
         status:
           type: string
+        state:
+          description: CGE's state for it, in CGE's own word, as the last sync read it; null when no sync has
+          type: string
+          nullable: true
+        current_stage:
+          description: The stage CGE says it is at, as the last sync read it; null when no sync has
+          type: integer
+          nullable: true
+        stages_total:
+          description: How many stages CGE says it has, as the last sync read it; null when no sync has
+          type: integer
+          nullable: true
         organiser:
           type: string
         started:
@@ -13644,18 +13703,77 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PodiumPlace"
+    CGEProgress:
+      description: How far CGE says a season, a stage or a group has got, as the last sync read it, with its games by CGE's state
+      type: object
+      required: [state, prepared, running, cancelled, finished]
+      properties:
+        state:
+          description: CGE's state for it, in CGE's own word, such as running or finished
+          type: string
+        prepared:
+          description: Games made and not started
+          type: integer
+        running:
+          type: integer
+        cancelled:
+          type: integer
+        finished:
+          type: integer
+    StageGroup:
+      description: A group of a stage
+      type: object
+      required: [name, progress, players, player_count]
+      properties:
+        name:
+          type: string
+        player_count:
+          description: How many players the group has
+          type: integer
+        progress:
+          description: Null for a group no sync has read
+          allOf:
+            - $ref: "#/components/schemas/CGEProgress"
+          nullable: true
+        players:
+          description: The group's players in name order; empty for a group of more than 12, a pool, which gives only their number
+          type: array
+          items:
+            type: string
+    StageGroups:
+      type: object
+      required: [run_id, slug, season, stage, groups]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        season:
+          type: string
+        stage:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/StageGroup"
     CatalogueStage:
-      description: A stage of a season; label "" is the season's only or main stage
+      description: A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates
       allOf:
-        - $ref: "#/components/schemas/GameSpan"
+        - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [label, note]
+          required: [label, note, progress]
           properties:
             label:
               type: string
             note:
               description: A note shown beside the stage, or null
               type: string
+              nullable: true
+            progress:
+              description: CGE's state for it with its groups' games; null when no sync has read it
+              allOf:
+                - $ref: "#/components/schemas/CGEProgress"
               nullable: true
     PodiumPlace:
       description: A place on a cup year's recorded podium
@@ -13679,10 +13797,23 @@ components:
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket]
+          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, progress, current_stage, stages_total]
           properties:
             label:
               type: string
+            progress:
+              description: CGE's state for it (its one CGE tournament's, else its only stage's) with its stages' games; null when no sync has read it
+              allOf:
+                - $ref: "#/components/schemas/CGEProgress"
+              nullable: true
+            current_stage:
+              description: The stage CGE says its tournament is at, when the season is one CGE tournament of its own; else null
+              type: integer
+              nullable: true
+            stages_total:
+              description: How many stages CGE says its tournament has, when the season is one CGE tournament of its own; else null
+              type: integer
+              nullable: true
             bracket:
               description: A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds
               type: boolean
