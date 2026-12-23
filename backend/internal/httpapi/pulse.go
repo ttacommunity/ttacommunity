@@ -557,6 +557,13 @@ func boolPtr(v bool) *bool {
 	return &v
 }
 
+func countryPtr(countries map[string]string, name string) *string {
+	if code, ok := countries[name]; ok && code != "" {
+		return &code
+	}
+	return nil
+}
+
 func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboardRequestObject) (GetPulseLeaderboardResponseObject, error) {
 	season := ""
 	if req.Params.Season != nil {
@@ -574,6 +581,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 		entries[i] = PulseStandingRow{
 			Rank:               r.Rank,
 			Player:             r.Name,
+			Country:            countryPtr(board.Countries, r.Name),
 			Rating:             float32(r.Rating),
 			Rd:                 floatPtr32(r.RD),
 			ConservativeRating: float32(r.ConservativeRating),
@@ -597,7 +605,9 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 		pairs[i] = PulsePairStandingRow{
 			Rank:               p.Rank,
 			PlayerA:            p.PlayerA,
+			PlayerACountry:     countryPtr(board.Countries, p.PlayerA),
 			PlayerB:            p.PlayerB,
+			PlayerBCountry:     countryPtr(board.Countries, p.PlayerB),
 			TeamName:           p.TeamName,
 			Rating:             float32(p.Rating),
 			Rd:                 floatPtr32(p.RD),

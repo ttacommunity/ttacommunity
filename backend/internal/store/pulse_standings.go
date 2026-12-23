@@ -48,6 +48,7 @@ type PulseLeaderboard struct {
 	Individual         []pulse.StandingRow
 	Pairs              []pulse.PairStandingRow
 	MatchDeltas        map[pulse.MatchPlayerKey]pulse.MatchDelta
+	Countries          map[string]string
 }
 
 // PulseSeasons lists all Pulse seasons, newest first.
@@ -119,7 +120,12 @@ func (r *RatingsReader) PulseLeaderboard(ctx context.Context, seasonSlug, mode s
 			stamp.board = board
 			return stamp, err
 		})
-	return kept.board, err
+	if err != nil {
+		return PulseLeaderboard{}, err
+	}
+	board := kept.board
+	board.Countries = r.loadPlayerCountries(ctx, board)
+	return board, nil
 }
 
 // ratePulseSeason computes seasonal standings for seasonSlug (or latest season if empty) and mode as of asOf.
@@ -366,6 +372,42 @@ func (r *RatingsReader) loadPulseTeamNames(ctx context.Context) map[string]strin
 		var a, b, name string
 		if rows.Scan(&a, &b, &name) == nil {
 			out[canonicalNamePair(a, b)] = name
+		}
+	}
+	return out
+}
+
+func (r *RatingsReader) loadPlayerCountries(ctx context.Context, board PulseLeaderboard) map[string]string {
+	seen := make(map[string]struct{}, len(board.Individual)+2*len(board.Pairs))
+	for _, row := range board.Individual {
+		seen[row.Name] = struct{}{}
+	}
+	for _, p := range board.Pairs {
+		seen[p.PlayerA] = struct{}{}
+		seen[p.PlayerB] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name, m.country_code
+		FROM players p
+		JOIN members m ON m.player_id = p.player_id
+		WHERE p.name = ANY($1) AND m.country_code IS NOT NULL`, names)
+	if err != nil {
+		slog.Warn("pulse: could not load player countries", "err", err)
+		return nil
+	}
+	defer rows.Close()
+	out := make(map[string]string, len(names))
+	for rows.Next() {
+		var name, code string
+		if rows.Scan(&name, &code) == nil {
+			out[name] = code
 		}
 	}
 	return out
