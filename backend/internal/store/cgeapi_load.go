@@ -25,11 +25,12 @@ type CGEAPITournament struct {
 	Stages []CGEAPIStage
 }
 
-// CGEAPIStage is a stage with its settings (nil for none read) and its games by group.
+// CGEAPIStage is a stage with its settings (nil for none read), its games by group, and its groups' standings.
 type CGEAPIStage struct {
 	cge.StageRef
-	Settings *cge.StageSettings
-	Groups   []cge.GameGroup
+	Settings  *cge.StageSettings
+	Groups    []cge.GameGroup
+	Standings []cge.Group
 }
 
 // Why a load leaves a game of CGE's unwritten.
@@ -39,6 +40,7 @@ const (
 	HeldCode   = "a game of ours that was replaced or removed has its share code"
 	HeldResult = "a result without the place or score it needs"
 	HeldCopy   = "a game of ours has its players, with another result or in another group"
+	HeldSeat   = "a timed-out seat the standings count in some of the group's games only"
 )
 
 // CGEAPIGame is one of CGE's games as a load meets it: our group for its group (0 for none yet), our game it
@@ -56,22 +58,25 @@ type CGEAPIGame struct {
 }
 
 // CGEAPIPlan is how CGE's games meet ours, before anything is written: the tournaments left out as seasons run on
-// this site, every other game, our player for each of CGE's ids not held yet, and the login of each of CGE's ids
-// to add a player for.
+// this site, every other game that has a share code, our player for each of CGE's ids not held yet, and the login
+// of each of CGE's ids to add a player for. Skipped counts, by CGE's state, the games with no share code, which
+// are not loaded; Dropped counts the timed-out seats left out of their games as players who never played them.
 type CGEAPIPlan struct {
 	RunHere []int
 	Games   []CGEAPIGame
 	Learned map[string]int64
 	New     map[string]string
+	Skipped map[string]int
+	Dropped int
 }
 
-// PlanCGEAPI matches the games of tournaments to ours, writing nothing. A game with a share code is our game of
-// that code, wherever ours sits. For a game without one, a group is ours by its CGE tournament, stage number and
-// name, and the game by cge.MatchGames. A player is ours by CGE's id, else by the seat of the matched
+// PlanCGEAPI matches the games of tournaments to ours, writing nothing. A game is ours by its share code, wherever
+// ours sits; one with no share code yet is counted and left out. A new game's group is ours by its CGE tournament,
+// stage number and name. A player is ours by CGE's id, else by the seat of the matched
 // game, else by a login only one player has as a name. A login no player has is a player to add, whose seats hold
 // 0 until then; a game with a player none of those tell (a login several have, a deleted account) is held back.
 func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITournament) (CGEAPIPlan, error) {
-	plan := CGEAPIPlan{Learned: map[string]int64{}, New: map[string]string{}}
+	plan := CGEAPIPlan{Learned: map[string]int64{}, New: map[string]string{}, Skipped: map[string]int{}}
 	var all []int
 	var ids, logins, codes []string
 	for _, t := range tournaments {
@@ -136,7 +141,9 @@ func PlanCGEAPI(ctx context.Context, pool *pgxpool.Pool, tournaments []CGEAPITou
 		}
 		for _, st := range t.Stages {
 			for _, gr := range st.Groups {
-				if err := planGroup(ctx, pool, &plan, t.ID, st.Number, gr, who, fresh, known, taken, coded); err != nil {
+				var unsure map[string]bool
+				gr.Games, unsure = playedSeats(&plan, gr, st.Standings)
+				if err := planGroup(ctx, pool, &plan, t.ID, st.Number, gr, who, fresh, known, taken, coded, unsure); err != nil {
 					return CGEAPIPlan{}, fmt.Errorf("matching CGE tournament %d's stage %d: %w", t.ID, st.Number, err)
 				}
 			}
@@ -179,11 +186,69 @@ func gamesByCode(ctx context.Context, pool *pgxpool.Pool, codes []string) (map[s
 	return got, err
 }
 
-// planGroup adds one CGE group's games to plan: a game with a share code we hold is our game of that code (coded),
-// the others are matched to ours of the group we hold for the group's name. who tells our player for CGE's, and
-// fresh whether CGE's player is one to add.
+// playedSeats returns gr's games that have a share code, counting the others in plan.Skipped, each without the
+// timed-out seats of players who never played it: CGE lists a player dropped before the start as a seat that timed
+// out, and the group's standings (of standings) count only the games a player really timed out of. A player the
+// standings count no timed-out game for loses those seats, the rest keeping their order from seat 1; one they count
+// some for, but fewer than the seats, cannot be told game by game: those games are returned, by share code, as
+// unsure, to be held. A group with no standings keeps every seat.
+func playedSeats(plan *CGEAPIPlan, gr cge.GameGroup, standings []cge.Group) (games []cge.Game, unsure map[string]bool) {
+	unsure = map[string]bool{}
+	for _, g := range gr.Games {
+		if g.ShareCode == "" {
+			plan.Skipped[g.State]++
+			continue
+		}
+		games = append(games, g)
+	}
+	at := slices.IndexFunc(standings, func(s cge.Group) bool { return s.Name == gr.Name && len(s.Standings) > 0 })
+	if at < 0 {
+		return games, unsure
+	}
+	counted, seats := map[string]int{}, map[string]int{}
+	for _, row := range standings[at].Standings {
+		counted[row.Player.ID] = row.GamesTimedOut
+	}
+	for _, g := range games {
+		for _, s := range g.Players {
+			if s.Player != nil && s.Result == cgeextract.TimedOut && g.State == "finished" {
+				seats[s.Player.ID]++
+			}
+		}
+	}
+	for i, g := range games {
+		if g.State != "finished" {
+			continue
+		}
+		var kept []cge.Seat
+		for _, s := range g.Players {
+			switch {
+			case s.Player == nil || s.Result != cgeextract.TimedOut || counted[s.Player.ID] >= seats[s.Player.ID]:
+				kept = append(kept, s)
+			case counted[s.Player.ID] == 0:
+				plan.Dropped++
+			default:
+				unsure[g.ShareCode] = true
+				kept = append(kept, s)
+			}
+		}
+		if !unsure[g.ShareCode] && len(kept) < len(g.Players) {
+			for n := range kept {
+				kept[n].Seat = n + 1
+			}
+			g.Players = kept
+		}
+		games[i] = g
+	}
+	return games, unsure
+}
+
+// planGroup adds one CGE group's games to plan: each is our game of its share code (coded), or one to add to the
+// group we hold for the group's name. who tells our player for CGE's, and fresh whether CGE's player is one to add;
+// a game in unsure, by share code, is held.
 func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tournament, stage int, gr cge.GameGroup,
-	who func(cge.Player) int64, fresh func(cge.Player) bool, known map[string]int64, taken []string, coded map[string]codedGame) error {
+	who func(cge.Player) int64, fresh func(cge.Player) bool, known map[string]int64, taken []string, coded map[string]codedGame,
+	unsure map[string]bool) error {
 	rows, err := pool.Query(ctx, `SELECT group_id FROM groups WHERE cge_tournament = $1 AND cge_stage_number = $2 AND name = $3
 		ORDER BY 1`, tournament, stage, gr.Name)
 	if err != nil {
@@ -220,26 +285,17 @@ func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tourna
 	for _, o := range ours {
 		seats[o.ID] = o.Seats
 	}
-	matched := map[int]int64{}
 	used := map[int64]bool{}
-	var unlinked []cge.Game
-	var at []int
-	for i, g := range gr.Games {
+	for _, g := range gr.Games {
 		if o, ok := coded[g.ShareCode]; ok {
-			matched[i], used[o.ID], seats[o.ID] = o.ID, true, o.Seats
-			continue
+			used[o.ID], seats[o.ID] = true, o.Seats
 		}
-		unlinked, at = append(unlinked, g), append(at, i)
 	}
-	ours = slices.DeleteFunc(ours, func(o cge.OurGame) bool { return used[o.ID] })
-	for i, id := range cge.MatchGames(unlinked, ours) {
-		matched[at[i]], used[id] = id, true
-	}
-	for i, g := range gr.Games {
-		e := CGEAPIGame{Tournament: tournament, Stage: stage, Group: gr.Name, Game: g, OurGroup: group, OurGame: matched[i]}
+	for _, g := range gr.Games {
+		e := CGEAPIGame{Tournament: tournament, Stage: stage, Group: gr.Name, Game: g, OurGroup: group}
 		if o, ok := coded[g.ShareCode]; ok {
-			e.ByCode, e.Elsewhere, e.OurGroup = true, o.group != group, o.group
-			e.Differs = o.Played && g.State == "finished" && !cge.SameScores(g, o.OurGame, who)
+			e.OurGame, e.ByCode, e.Elsewhere, e.OurGroup = o.ID, true, o.group != group, o.group
+			e.Differs = o.Played && g.State == "finished" && !unsure[g.ShareCode] && !cge.SameScores(g, o.OurGame, who)
 		}
 		e.Players = cge.SeatPlayers(g, seats[e.OurGame], who)
 		untold := false
@@ -247,6 +303,8 @@ func planGroup(ctx context.Context, pool *pgxpool.Pool, plan *CGEAPIPlan, tourna
 			untold = untold || (s.Player != nil && e.Players[n] == 0 && !fresh(*s.Player))
 		}
 		switch {
+		case unsure[g.ShareCode]:
+			e.Held = HeldSeat
 		case len(groups) > 1 && !e.ByCode:
 			e.Held = HeldGroup
 		case untold:

@@ -268,7 +268,7 @@ func TestTheCGELoadSummarySaysWhetherItWroteAndListsHeldGamesOnlyWhenAsked(t *te
 
 func TestTheCGELoadSummarySaysHowGamesWereLinkedAndWhichDiffer(t *testing.T) {
 	game := func(name string) cge.Game { return cge.Game{Name: name, ShareCode: "KALOBE"} }
-	plan := store.CGEAPIPlan{Games: []store.CGEAPIGame{
+	plan := store.CGEAPIPlan{Skipped: map[string]int{"running": 2, "prepared": 1}, Dropped: 4, Games: []store.CGEAPIGame{
 		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 1"), OurGame: 1, ByCode: true},
 		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 2"), OurGame: 2, OurGroup: 77, ByCode: true, Elsewhere: true},
 		{Tournament: 42, Stage: 2, Group: "Group A", Game: game("Game 3"), OurGame: 3, ByCode: true, Differs: true},
@@ -282,7 +282,9 @@ func TestTheCGELoadSummarySaysHowGamesWereLinkedAndWhichDiffer(t *testing.T) {
 		not   []string
 	}{
 		{"the counts", false, []string{
-			"linked       3 by share code, 1 of them in another group of ours than CGE's; 1 by name or players",
+			"1 of them sit in another group of ours than CGE's",
+			"left out     3 games with no share code yet: 1 prepared, 2 running",
+			"seats        4 timed-out seats left out",
 			"differing    1 played games of ours hold another result than CGE's"}, []string{"Game 2", "Game 3"}},
 		{"with -names, each game of ours elsewhere and each that differs", true, []string{
 			"tournament 42, stage 2, Group A, Game 2 (KALOBE): our group 77",

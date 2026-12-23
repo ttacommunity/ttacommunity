@@ -243,7 +243,7 @@ func loadInput(f cgeFetched) []store.CGEAPITournament {
 	for _, t := range f.Tournaments {
 		loaded := store.CGEAPITournament{Tournament: t.Tournament}
 		for _, s := range t.Stages {
-			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games})
+			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games, Standings: s.Groups})
 		}
 		in = append(in, loaded)
 	}
@@ -260,16 +260,11 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 		fmt.Fprint(w, "\na load would write (nothing is written without -apply)\n")
 	}
 	fmt.Fprintf(w, "  matched      %d games of ours: %d took CGE's state or result\n", got.Matched, got.Updated)
-	var byCode, elsewhere, differs, byName int
+	var elsewhere, differs int
 	for _, g := range plan.Games {
 		if g.Held != "" || g.OurGame == 0 {
 			continue
 		}
-		if !g.ByCode {
-			byName++
-			continue
-		}
-		byCode++
 		if g.Elsewhere {
 			elsewhere++
 		}
@@ -277,8 +272,15 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 			differs++
 		}
 	}
-	fmt.Fprintf(w, "  linked       %d by share code, %d of them in another group of ours than CGE's; %d by name or players, having no share code we hold\n",
-		byCode, elsewhere, byName)
+	fmt.Fprintf(w, "  linked       every matched game by its share code; %d of them sit in another group of ours than CGE's\n", elsewhere)
+	skipped := 0
+	var states []string
+	for _, state := range slices.Sorted(maps.Keys(plan.Skipped)) {
+		skipped += plan.Skipped[state]
+		states = append(states, fmt.Sprintf("%d %s", plan.Skipped[state], state))
+	}
+	fmt.Fprintf(w, "  left out     %d games with no share code yet: %s\n", skipped, cmp.Or(strings.Join(states, ", "), "none"))
+	fmt.Fprintf(w, "  seats        %d timed-out seats left out: the standings count no timed-out game for the player, who was dropped before the start\n", plan.Dropped)
 	fmt.Fprintf(w, "  differing    %d played games of ours hold another result than CGE's (ours is kept)\n", differs)
 	fmt.Fprintf(w, "  added        %d games, in %d new groups, %d new hidden series; %d tournaments new to the catalogue\n",
 		got.Added, got.GroupsAdded, got.SeriesAdded, got.TournamentsAdded)

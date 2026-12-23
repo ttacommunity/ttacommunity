@@ -20,30 +20,6 @@ type OurGame struct {
 	Seats     []OurSeat
 }
 
-// MatchGames matches a CGE group's games to ours of that group, each of ours once, and returns our game's id by
-// the index of CGE's: by CGE's name, then, for a game of ours that has none of CGE's names, by share code. Players
-// never match a game: one that only its players could tell is left unmatched.
-func MatchGames(games []Game, ours []OurGame) map[int]int64 {
-	matched := map[int]int64{}
-	used := map[int64]bool{}
-	pass := func(fits func(Game, OurGame) bool) {
-		for i, g := range games {
-			if _, done := matched[i]; done {
-				continue
-			}
-			for _, o := range ours {
-				if !used[o.ID] && fits(g, o) {
-					matched[i], used[o.ID] = o.ID, true
-					break
-				}
-			}
-		}
-	}
-	pass(func(g Game, o OurGame) bool { return o.Name != "" && o.Name == g.Name })
-	pass(func(g Game, o OurGame) bool { return o.Name == "" && o.ShareCode != "" && o.ShareCode == g.ShareCode })
-	return matched
-}
-
 // SamePlayers reports whether a game of ours with none of CGE's names has the players of CGE's game g: each one
 // we can tell in a seat of ours, at the same starting position where ours records it, and each one we cannot
 // tell (a deleted account, a login new to us) at the starting position of a seat of ours left over, with at least
@@ -53,9 +29,19 @@ func SamePlayers(g Game, o OurGame, who func(Player) int64) bool {
 	return ok
 }
 
-// SameScores reports whether our played game o holds, for each player of CGE's finished game g that who can tell,
-// a seat with the culture CGE gives: the score of a player who finished, 0 for one who did not.
+// SameScores reports whether our played game o holds as many seats as CGE's finished game g has players, and for
+// each player of g that who can tell, a seat with the culture CGE gives: the score of a player who finished, 0 for
+// one who did not.
 func SameScores(g Game, o OurGame, who func(Player) int64) bool {
+	accounts := 0
+	for _, s := range g.Players {
+		if s.Player != nil {
+			accounts++
+		}
+	}
+	if accounts != len(o.Seats) {
+		return false
+	}
 	for _, s := range g.Players {
 		if s.Player == nil || who(*s.Player) == 0 {
 			continue
