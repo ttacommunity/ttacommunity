@@ -9829,6 +9829,8 @@ export interface components {
         PulseStandingRow: {
             rank: number;
             player: string;
+            /** @description A two-letter country code, null for none */
+            country?: string | null;
             rating: number;
             rd?: number | null;
             conservative_rating: number;
@@ -9849,7 +9851,11 @@ export interface components {
         PulsePairStandingRow: {
             rank: number;
             player_a: string;
+            /** @description A two-letter country code, null for none */
+            player_a_country?: string | null;
             player_b: string;
+            /** @description A two-letter country code, null for none */
+            player_b_country?: string | null;
             team_name?: string | null;
             rating: number;
             rd?: number | null;

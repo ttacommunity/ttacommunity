@@ -19,6 +19,7 @@ import {
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
+import { Flag } from './PlayerMarks';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
@@ -269,12 +270,14 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                               )}
                             </span>
                             <span className="pulse-mode-detail">
-                              <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
+                              <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} /> &amp;{' '}
+                              <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} />
                             </span>
                           </div>
                         ) : (
                           <>
-                            <PlayerLink name={p.player_a} /> &amp; <PlayerLink name={p.player_b} />
+                            <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} /> &amp;{' '}
+                            <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} />
                             {p.provisional && (
                               <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                                 {p.calibration_games}/{p.calibration_target}
@@ -314,7 +317,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         {r.provisional || r.rank <= 0 ? '—' : r.rank}
                       </td>
                       <td className="col-start">
-                        <PlayerLink name={r.player} />
+                        <Flag country={r.country ?? null} /> <PlayerLink name={r.player} />
                         {r.provisional && (
                           <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                             {r.calibration_games}/{r.calibration_target}

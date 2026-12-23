@@ -16621,6 +16621,10 @@ components:
           type: integer
         player:
           type: string
+        country:
+          type: string
+          nullable: true
+          description: A two-letter country code, null for none
         rating:
           type: number
         rd:
@@ -16669,8 +16673,16 @@ components:
           type: integer
         player_a:
           type: string
+        player_a_country:
+          type: string
+          nullable: true
+          description: A two-letter country code, null for none
         player_b:
           type: string
+        player_b_country:
+          type: string
+          nullable: true
+          description: A two-letter country code, null for none
         team_name:
           type: string
           nullable: true

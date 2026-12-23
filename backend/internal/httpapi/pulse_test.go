@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"ttacommunity/backend/internal/pulse"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -472,6 +473,17 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 			SeasonSlug: "s1-2026",
 			SeasonName: "Season 1",
 			Mode:       "2v2",
+			Individual: []pulse.StandingRow{
+				{Rank: 1, Name: "PulseAlpha"},
+				{Rank: 2, Name: "PulseGamma"},
+			},
+			Pairs: []pulse.PairStandingRow{
+				{Rank: 1, PlayerA: "PulseAlpha", PlayerB: "PulseBeta"},
+			},
+			Countries: map[string]string{
+				"PulseAlpha": "DE",
+				"PulseBeta":  "PL",
+			},
 		},
 	}
 	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
@@ -486,6 +498,25 @@ func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/leaderboard?season=s1-2026&mode=2v2", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/pulse/leaderboard status = %d, want 200", rec.Code)
+	}
+	var got struct {
+		Entries []struct {
+			Player  string  `json:"player"`
+			Country *string `json:"country"`
+		} `json:"entries"`
+		Pairs []struct {
+			PlayerACountry *string `json:"player_a_country"`
+			PlayerBCountry *string `json:"player_b_country"`
+		} `json:"pairs"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal leaderboard: %v", err)
+	}
+	if len(got.Entries) != 2 || got.Entries[0].Country == nil || *got.Entries[0].Country != "DE" || got.Entries[1].Country != nil {
+		t.Errorf("entries countries = %+v, want [DE, nil]", got.Entries)
+	}
+	if len(got.Pairs) != 1 || got.Pairs[0].PlayerACountry == nil || *got.Pairs[0].PlayerACountry != "DE" || got.Pairs[0].PlayerBCountry == nil || *got.Pairs[0].PlayerBCountry != "PL" {
+		t.Errorf("pairs countries = %+v, want [DE, PL]", got.Pairs)
 	}
 }
 
