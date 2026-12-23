@@ -17,61 +17,48 @@ func TestPlayedSeatsLeavesOutAPlayerDroppedBeforeTheStart(t *testing.T) {
 		one, score := 1, 180
 		return cge.Seat{Seat: seat, Player: player(id), Result: "finished", Standing: &one, Score: &score}
 	}
-	game := func(code string, seats ...cge.Seat) cge.Game {
-		return cge.Game{Name: "Group A game " + code, State: "finished", ShareCode: code, Players: seats}
+	standings := func(ids ...string) cge.Group {
+		g := cge.Group{Name: "Group A", Type: "regular"}
+		for _, id := range ids {
+			g.Standings = append(g.Standings, cge.Standing{Player: *player(id)})
+		}
+		return g
 	}
-	row := func(id string, timedOut int) cge.Standing {
-		return cge.Standing{Player: *player(id), GamesPlayed: 1, GamesTimedOut: timedOut}
-	}
+	abandoned := cge.Group{Name: "Abandoned", Type: "dropped", Players: []cge.Player{*player("cat")}}
 	tests := []struct {
 		name        string
-		games       []cge.Game
-		standings   []cge.Standing
-		wantSeats   [][]string
+		state       string
+		seats       []cge.Seat
+		stage       []cge.Group
+		want        []string
 		wantDropped int
-		wantUnsure  []string
 	}{
-		{"a time-out the standings count stays",
-			[]cge.Game{game("KALOBE", timedOut(1, "ann"), done(2, "bob"))}, []cge.Standing{row("ann", 1), row("bob", 0)},
-			[][]string{{"1 ann", "2 bob"}}, 0, nil},
-		{"a time-out the standings count no game for is left out, the rest seated from 1",
-			[]cge.Game{game("KALOBE", timedOut(1, "cat"), done(2, "ann"), timedOut(3, "bob"))}, []cge.Standing{row("ann", 0), row("bob", 1), row("cat", 0)},
-			[][]string{{"1 ann", "2 bob"}}, 1, nil},
-		{"a time-out of a player the standings do not list is left out",
-			[]cge.Game{game("KALOBE", done(1, "ann"), timedOut(2, "bob"), timedOut(3, "cat"))}, []cge.Standing{row("ann", 0), row("bob", 1)},
-			[][]string{{"1 ann", "2 bob"}}, 1, nil},
-		{"time-outs in two games where the standings count one: neither game can be told",
-			[]cge.Game{game("KALOBE", done(1, "ann"), timedOut(2, "bob")), game("ZISUTE", done(1, "ann"), timedOut(2, "bob"))},
-			[]cge.Standing{row("ann", 0), row("bob", 1)},
-			[][]string{{"1 ann", "2 bob"}, {"1 ann", "2 bob"}}, 0, []string{"KALOBE", "ZISUTE"}},
-		{"a group with no standings keeps every seat",
-			[]cge.Game{game("KALOBE", done(1, "ann"), timedOut(2, "bob"))}, nil,
-			[][]string{{"1 ann", "2 bob"}}, 0, nil},
+		{"a player in the standings timed out", "finished", []cge.Seat{timedOut(1, "ann"), done(2, "bob")},
+			[]cge.Group{standings("ann", "bob")}, []string{"1 ann", "2 bob"}, 0},
+		{"a player listed nowhere in the stage never played: the rest are seated from 1", "finished",
+			[]cge.Seat{timedOut(1, "cat"), done(2, "ann"), timedOut(3, "bob")},
+			[]cge.Group{standings("ann", "bob")}, []string{"1 ann", "2 bob"}, 1},
+		{"a player who abandoned the tournament timed out", "finished", []cge.Seat{done(1, "ann"), timedOut(2, "cat")},
+			[]cge.Group{standings("ann"), abandoned}, []string{"1 ann", "2 cat"}, 0},
+		{"a player in the standings of another group of the stage timed out", "finished", []cge.Seat{done(1, "ann"), timedOut(2, "dan")},
+			[]cge.Group{standings("ann"), {Name: "Group B", Standings: []cge.Standing{{Player: *player("dan")}}}}, []string{"1 ann", "2 dan"}, 0},
+		{"a game still running keeps every seat", "running", []cge.Seat{done(1, "ann"), timedOut(2, "cat")},
+			[]cge.Group{standings("ann")}, []string{"1 ann", "2 cat"}, 0},
+		{"a stage with no groups read keeps every seat", "finished", []cge.Seat{done(1, "ann"), timedOut(2, "cat")},
+			nil, []string{"1 ann", "2 cat"}, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			plan := CGEAPIPlan{Skipped: map[string]int{}}
 
-			games, unsure := playedSeats(&plan, cge.GameGroup{Name: "Group A", Games: tt.games}, []cge.Group{{Name: "Group A", Standings: tt.standings}})
+			games := playedSeats(&plan, cge.GameGroup{Name: "Group A", Games: []cge.Game{{Name: "Game 1", State: tt.state, ShareCode: "KALOBE", Players: tt.seats}}}, tt.stage)
 
-			var seats [][]string
-			for _, g := range games {
-				var of []string
-				for _, s := range g.Players {
-					of = append(of, string(rune('0'+s.Seat))+" "+s.Player.ID)
-				}
-				seats = append(seats, of)
+			var seats []string
+			for _, s := range games[0].Players {
+				seats = append(seats, string(rune('0'+s.Seat))+" "+s.Player.ID)
 			}
-			if !slices.EqualFunc(seats, tt.wantSeats, slices.Equal[[]string]) || plan.Dropped != tt.wantDropped {
-				t.Errorf("seats = %v with %d left out, want %v with %d", seats, plan.Dropped, tt.wantSeats, tt.wantDropped)
-			}
-			for _, code := range tt.wantUnsure {
-				if !unsure[code] {
-					t.Errorf("game %s is not marked unsure, want it held", code)
-				}
-			}
-			if len(unsure) != len(tt.wantUnsure) {
-				t.Errorf("unsure games = %v, want %v", unsure, tt.wantUnsure)
+			if !slices.Equal(seats, tt.want) || plan.Dropped != tt.wantDropped {
+				t.Errorf("seats = %v with %d left out, want %v with %d", seats, plan.Dropped, tt.want, tt.wantDropped)
 			}
 		})
 	}
@@ -80,7 +67,7 @@ func TestPlayedSeatsLeavesOutAPlayerDroppedBeforeTheStart(t *testing.T) {
 func TestPlayedSeatsCountsAndLeavesOutGamesWithNoShareCode(t *testing.T) {
 	plan := CGEAPIPlan{Skipped: map[string]int{}}
 
-	games, _ := playedSeats(&plan, cge.GameGroup{Name: "Group A", Games: []cge.Game{
+	games := playedSeats(&plan, cge.GameGroup{Name: "Group A", Games: []cge.Game{
 		{Name: "Game 1", State: "finished", ShareCode: "KALOBE"}, {Name: "Game 2", State: "running"}, {Name: "Game 3", State: "prepared"},
 		{Name: "Game 4", State: "running"}, {Name: "Game 5", State: "cancelled"}}}, nil)
 

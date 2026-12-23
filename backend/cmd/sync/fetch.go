@@ -282,7 +282,7 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 		states = append(states, fmt.Sprintf("%d %s", plan.Skipped[state], state))
 	}
 	fmt.Fprintf(w, "  left out     %d games with no share code yet: %s\n", skipped, cmp.Or(strings.Join(states, ", "), "none"))
-	fmt.Fprintf(w, "  seats        %d timed-out seats left out: the standings count no timed-out game for the player, who was dropped before the start\n", plan.Dropped)
+	fmt.Fprintf(w, "  seats        %d timed-out seats left out: the stage lists the player nowhere, who was taken out before the game started\n", plan.Dropped)
 	fmt.Fprintf(w, "  differing    %d played games of ours hold another result than CGE's (ours is kept)\n", differs)
 	fmt.Fprintf(w, "  added        %d games, in %d new groups, %d new hidden series; %d tournaments new to the catalogue\n",
 		got.Added, got.GroupsAdded, got.SeriesAdded, got.TournamentsAdded)

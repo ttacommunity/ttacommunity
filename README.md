@@ -559,10 +559,10 @@ the same share code, wherever ours sits: the code is the game's id, and
 neither a name nor its players ever link a game. A game with no share code
 yet (prepared, running, or cancelled) is counted and left out until it has
 one. Names lose the white space CGE sends around them. A seat CGE lists as
-timed out is left out of its game when the group's standings count no
-timed-out game for the player, who was dropped before the start; where the
-standings count some of a player's timed-out seats and not others, those
-games are held. A group of ours keeps our name and holds CGE's name
+timed out is left out of its game when the stage lists the player nowhere
+(in no group's standings, and not among the players of a bye or dropped
+group): they were taken out before the game started. A player who abandons
+a tournament is moved to its dropped group, and their time-outs stay. A group of ours keeps our name and holds CGE's name
 for it beside it (`cge_name`), which is how a CGE group is found, with its
 CGE tournament and stage number, until CGE's API gives groups an id. The
 sync takes CGE's name for a group of ours from the games it links: when
