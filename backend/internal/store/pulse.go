@@ -280,6 +280,7 @@ const (
 type duePulseSlot struct {
 	slotID     int64
 	seasonID   int64
+	seasonSlug string
 	startsAt   time.Time
 	seating2v2 string
 }
@@ -304,7 +305,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 			return fmt.Errorf("skipping late pulse slots: %w", err)
 		}
 		rows, err := tx.pool.Query(ctx, `
-			SELECT sl.slot_id, sl.season_id, sl.starts_at, se.seating_2v2
+			SELECT sl.slot_id, sl.season_id, se.slug, sl.starts_at, se.seating_2v2
 			FROM pulse_slots sl JOIN pulse_seasons se USING (season_id)
 			WHERE sl.state IN ('open', 'ready_check') AND sl.starts_at - interval '30 seconds' <= $1
 			ORDER BY sl.starts_at
@@ -314,7 +315,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 		}
 		slots, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (duePulseSlot, error) {
 			var s duePulseSlot
-			return s, r.Scan(&s.slotID, &s.seasonID, &s.startsAt, &s.seating2v2)
+			return s, r.Scan(&s.slotID, &s.seasonID, &s.seasonSlug, &s.startsAt, &s.seating2v2)
 		})
 		if err != nil {
 			return fmt.Errorf("reading due pulse slots: %w", err)
@@ -383,12 +384,30 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 	}
 
 	res := pulse.Match(entries, pulse.Config{Seating2v2: pulse.SeatingPolicy(sl.seating2v2), History: history}, rng)
+	modeCounts := map[pulse.MatchMode]int{}
+	if len(res.Matches) > 0 {
+		countRows, err := a.pool.Query(ctx, `SELECT mode, count(*) FROM pulse_matches WHERE season_id = $1 GROUP BY mode`, sl.seasonID)
+		if err != nil {
+			return 0, fmt.Errorf("counting season matches: %w", err)
+		}
+		for countRows.Next() {
+			var mode string
+			var n int
+			if err := countRows.Scan(&mode, &n); err != nil {
+				countRows.Close()
+				return 0, fmt.Errorf("counting season matches: %w", err)
+			}
+			modeCounts[pulse.MatchMode(mode)] = n
+		}
+		countRows.Close()
+		if err := countRows.Err(); err != nil {
+			return 0, fmt.Errorf("counting season matches: %w", err)
+		}
+	}
 	matched := []int64{}
 	for i, m := range res.Matches {
-		name := fmt.Sprintf("Pulse %s", m.Mode)
-		if m.Mode == pulse.Match2v2 {
-			name = "Pulse 2v2 - NO PACTS"
-		}
+		modeCounts[m.Mode]++
+		name := pulse.FormatGameName(sl.seasonSlug, m.Mode, modeCounts[m.Mode], m.Players)
 		var matchID int64
 		if err := a.pool.QueryRow(ctx, `
 			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, created_at)
