@@ -99,9 +99,21 @@ type teamUnit struct {
 }
 
 // Match assigns pool entries into matches. Preferred modes come first: matches are made from them alone, and
-// only the entries those leave over are matched again with their Fallback modes too, so a Fallback is never
-// used while a Preferred match could form.
+// only the entries those leave over are matched again with their Fallback modes too. When players would still
+// be left unmatched and enough entries accept 3p or 4p as a Fallback mode, Match retries with a 3p/4p group
+// if doing so strictly reduces the number of unmatched players.
 func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(1, 1))
+	}
+	base := matchPreferredThenFallback(entries, cfg, rng)
+	if len(base.Unmatched) == 0 {
+		return base
+	}
+	return rescueWithFFAFallback(entries, base, cfg, rng)
+}
+
+func matchPreferredThenFallback(entries []Entry, cfg Config, rng *rand.Rand) Result {
 	preferred := make([]Entry, len(entries))
 	for i, e := range entries {
 		preferred[i] = e
@@ -116,6 +128,71 @@ func Match(entries []Entry, cfg Config, rng *rand.Rand) Result {
 	}
 	second := matchOnce(left, cfg, rng)
 	return Result{Matches: append(first.Matches, second.Matches...), Unmatched: second.Unmatched}
+}
+
+func rescueWithFFAFallback(entries []Entry, base Result, cfg Config, rng *rand.Rand) Result {
+	specs := []struct {
+		match MatchMode
+		mode  PreferenceMode
+		size  int
+	}{
+		{Match3p, Mode3p, 3},
+		{Match4p, Mode4p, 4},
+	}
+	seed1, seed2 := rng.Uint64(), rng.Uint64()
+	best := base
+	bestFallbackSeats := math.MaxInt
+	bestSpread := math.Inf(1)
+
+	for _, sp := range specs {
+		eligible := filterByMode(entries, sp.mode)
+		if len(eligible) < sp.size {
+			continue
+		}
+		if !slices.ContainsFunc(eligible, func(e Entry) bool { return modeTier(e, sp.mode) == 1 }) {
+			continue
+		}
+		slices.SortFunc(eligible, func(a, b Entry) int { return cmp.Compare(a.Rating, b.Rating) })
+		for i := 0; i <= len(eligible)-sp.size; i++ {
+			win := eligible[i : i+sp.size]
+			fbSeats := 0
+			for _, e := range win {
+				if modeTier(e, sp.mode) == 1 {
+					fbSeats++
+				}
+			}
+			if fbSeats == 0 {
+				continue
+			}
+			excluded := make(map[int64]bool, sp.size)
+			for _, e := range win {
+				excluded[e.MemberID] = true
+			}
+			rest := make([]Entry, 0, len(entries)-sp.size)
+			for _, e := range entries {
+				if !excluded[e.MemberID] {
+					rest = append(rest, e)
+				}
+			}
+			subRNG := rand.New(rand.NewPCG(seed1+uint64(i), seed2+uint64(sp.size)))
+			rem := matchPreferredThenFallback(rest, cfg, subRNG)
+			if len(rem.Unmatched) >= len(base.Unmatched) {
+				continue
+			}
+			spread := win[len(win)-1].Rating - win[0].Rating
+			better := len(rem.Unmatched) < len(best.Unmatched) ||
+				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats < bestFallbackSeats) ||
+				(len(rem.Unmatched) == len(best.Unmatched) && fbSeats == bestFallbackSeats && spread < bestSpread)
+			if better {
+				prop := buildFFA(sp.match, win, subRNG)
+				matches := append([]MatchProposal{prop}, rem.Matches...)
+				best = Result{Matches: matches, Unmatched: rem.Unmatched}
+				bestFallbackSeats = fbSeats
+				bestSpread = spread
+			}
+		}
+	}
+	return best
 }
 
 // matchOnce assigns entries into matches by the modes each lists, maximizing matched players, preference
