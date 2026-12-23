@@ -1,5 +1,6 @@
 /** The Tournaments page: which tournament the address asks for, its links, how its figures are written, and its games as table rows. */
 import { count } from '@ttac/shared/numbers';
+import { stageAt } from './progress';
 import type { CatalogueGame, CGETournament, GamesFilter } from '@ttac/shared/ratings';
 import { majorName } from './tournament-series';
 import type { SortColumns } from '@ttac/shared/sort';
@@ -84,7 +85,23 @@ export type CgeRow = {
   years: string;
   /** The day its first CGE tournament started, which Years sorts by. */
   started: string | null;
+  /** CGE's state for its newest CGE tournament; null when no sync has read it. */
+  state: string | null;
+  /** Its CGE tournaments, newest first. */
+  parts: CgePart[];
 };
+
+/** One CGE tournament of a row: its name and page on CGE, its years ("since 2026" for one still open), CGE's state for
+ * it (null when no sync has read it), and the stage it is at until it finishes ('' otherwise). */
+export type CgePart = { name: string; url: string; years: string; state: string | null; stage: string };
+
+const cgePart = (c: CGETournament): CgePart => ({
+  name: c.name,
+  url: c.url,
+  years: c.finished === null && c.started !== null ? `since ${c.started.slice(0, 4)}` : cgeYears(c.started, c.finished),
+  state: c.state,
+  stage: c.state === null ? '' : stageAt(c.state, c.current_stage, c.stages_total),
+});
 
 /** CGE_COLUMNS are the Tournaments on CGE table's sortable columns: names and words A to Z first, years the latest first. */
 export const CGE_COLUMNS: SortColumns<CgeRow, 'name' | 'organiser' | 'years'> = {
@@ -110,7 +127,16 @@ export function cgeRows(listed: readonly { slug: string; name: string; rankings:
   }
   return order.map((o) => {
     if (typeof o !== 'string') {
-      return { key: `cge ${o.cge_tournament}`, name: shownName(o.name, o.rated), href: o.url, organiser: o.organiser, years: cgeYears(o.started, o.finished), started: o.started };
+      return {
+        key: `cge ${o.cge_tournament}`,
+        name: shownName(o.name, o.rated),
+        href: o.url,
+        organiser: o.organiser,
+        years: cgeYears(o.started, o.finished),
+        started: o.started,
+        state: o.state,
+        parts: [cgePart(o)],
+      };
     }
     const all = held.get(o) ?? [];
     const starts = all.flatMap((c) => (c.started === null ? [] : [c.started])).sort();
@@ -123,6 +149,8 @@ export function cgeRows(listed: readonly { slug: string; name: string; rankings:
       organiser: all[0].organiser,
       years: cgeYears(starts[0] ?? null, running ? null : (finishes[finishes.length - 1] ?? null)),
       started: starts[0] ?? null,
+      state: all[0].state,
+      parts: all.map(cgePart),
     };
   });
 }

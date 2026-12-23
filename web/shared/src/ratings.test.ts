@@ -21,6 +21,7 @@ import {
   hallOfFame,
   catalogue,
   catalogueTournament,
+  stageGroups,
   recentPodiums,
   agreement,
   seatAnalysis,
@@ -374,6 +375,13 @@ describe('tournament pages', () => {
       'https://api.example/v1/runs/5/catalogue/worlds/games?page=2&season=2022+%28Age+A%29&stage=Stage+1&group=Group+3&player=Ember_Wolf&coded=true&game=9',
     ]);
     expect(f.calls.every((c) => c.init?.credentials === 'omit')).toBe(true);
+  });
+
+  it('ask for a stage’s groups by season and stage without credentials', async () => {
+    const f = fakeFetch(200, '{}');
+    await stageGroups('https://api.example', 5, 'worlds', '2027', 'Stage 2', f.fetch);
+    expect(f.calls.map((c) => c.url)).toEqual(['https://api.example/v1/runs/5/catalogue/worlds/groups?season=2027&stage=Stage+2']);
+    expect(f.calls[0]?.init?.credentials).toBe('omit');
   });
 
   it('ask for a season shown as a bracket without credentials', async () => {

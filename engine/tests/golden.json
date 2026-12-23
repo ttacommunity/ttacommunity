@@ -96,5 +96,10 @@
     "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
     "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
     "note": "a run keeps its list board and the lists 1, 2, 3, 11 and 12 months before it, in place of the boards 30, 90 and 365 days back; no rating moved"
+  },
+  "1.29.0": {
+    "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
+    "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
+    "note": "a World Championship's podium is given once CGE has finished its final, and a league season's waits for the groups CGE has not finished; the invented season holds no CGE state, so no result of it moved"
   }
 }

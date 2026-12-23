@@ -297,6 +297,7 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 	fmt.Fprintf(w, "  CGE's ids    %d learned for our players\n", got.IDsLearned)
 	fmt.Fprintf(w, "  players      %d added for logins no player had\n", got.PlayersAdded)
 	fmt.Fprintf(w, "  settings     %d stages took CGE's settings\n", got.SettingsWritten)
+	fmt.Fprintf(w, "  states       %d groups took CGE's state and games by state; %d of CGE's groups left: ours for it cannot be told\n", got.GroupsRead, got.GroupsLeft)
 	if !names {
 		return
 	}

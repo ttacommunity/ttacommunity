@@ -461,3 +461,124 @@ func TestDryRunCGEAPIWritesNothing(t *testing.T) {
 		t.Errorf("the dry run counted %d added and left %s, want 1 counted and nothing left", got.Added, strings.Join(left, ", "))
 	}
 }
+
+// apiStates is apiAnswer's tournament as CGE gives its states: the tournament in state at stage current of total,
+// its one stage in state, and its group listed in state.
+func apiStates(answer []CGEAPITournament, state string, current, total int) []CGEAPITournament {
+	t := &answer[0]
+	t.State, t.CurrentStage, t.StagesTotal = state, &current, &total
+	t.Stages[0].State = state
+	t.Stages[0].Standings = []cge.Group{{Name: t.Stages[0].Groups[0].Name, Type: "regular", State: state}}
+	return answer
+}
+
+// cgeStates lists what we hold of CGE's states for tournament cgeT: the tournament's, its stages' and its groups'
+// with their games by state, each with the day it was read.
+func cgeStates(t *testing.T, pool *pgxpool.Pool, cgeT int) []string {
+	t.Helper()
+	return rowsOf(t, pool, fmt.Sprintf(`
+		SELECT concat_ws(' | ', 'tournament', cge_state, current_stage, stages_total, (cge_read_at AT TIME ZONE 'UTC')::date) FROM cge_tournaments WHERE cge_tournament = %[1]d
+		UNION ALL SELECT concat_ws(' | ', 'stage', cge_state, (cge_read_at AT TIME ZONE 'UTC')::date) FROM stages
+			WHERE stage_id IN (SELECT stage_id FROM groups WHERE cge_tournament = %[1]d)
+		UNION ALL SELECT concat_ws(' | ', 'group ' || name, cge_state, games_prepared, games_running, games_cancelled, games_finished, (cge_read_at AT TIME ZONE 'UTC')::date)
+			FROM groups WHERE cge_tournament = %[1]d
+		ORDER BY 1`, cgeT))
+}
+
+func TestApplyCGEAPIRecordsCGEsStatesAndAGroupsGamesByState(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	ann, bob := apiPlayer(b.n("ann")), apiPlayer(b.n("bob"))
+	played := apiGame("Bronze 1 - Game 1", b.code("STATEAAA"), apiDone(1, ann, 1, 200), apiDone(2, bob, 2, 150))
+	open := func(name, state string) cge.Game {
+		return cge.Game{Name: name, State: state, Players: []cge.Seat{apiSeat(1, ann), apiSeat(2, bob)}}
+	}
+
+	loadAPI(t, pool, apiStates(apiAnswer(cgeT, 19, "Bronze 1", played, open("Bronze 1 - Game 2", "running"), open("Bronze 1 - Game 3", "running"),
+		open("Bronze 1 - Game 4", "prepared"), open("Bronze 1 - Game 5", "cancelled")), "running", 19, 26))
+	during := cgeStates(t, pool, cgeT)
+	loadAPI(t, pool, apiStates(apiAnswer(cgeT, 19, "Bronze 1", played, open("Bronze 1 - Game 5", "cancelled")), "finished", 26, 26))
+	after := cgeStates(t, pool, cgeT)
+
+	wantDuring := []string{"group Bronze 1 | running | 1 | 2 | 1 | 1 | 2031-03-06", "stage | running | 2031-03-06", "tournament | running | 19 | 26 | 2031-03-06"}
+	wantAfter := []string{"group Bronze 1 | finished | 0 | 0 | 1 | 1 | 2031-03-06", "stage | finished | 2031-03-06", "tournament | finished | 26 | 26 | 2031-03-06"}
+	if !slices.Equal(during, wantDuring) || !slices.Equal(after, wantAfter) {
+		t.Errorf("CGE's states held = %q, then %q; want %q, then %q (group: state, games prepared, running, cancelled, finished, read)",
+			during, after, wantDuring, wantAfter)
+	}
+}
+
+func TestApplyCGEAPIMakesAGroupCGEListsBeforeAnyOfItsGamesIsLoaded(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	answer := apiStates(apiAnswer(cgeT, 19, "Bronze 1"), "running", 19, 26)
+	answer[0].Stages[0].Standings = append(answer[0].Stages[0].Standings,
+		cge.Group{Name: "Bronze 2", Type: "regular", State: "prepared"}, cge.Group{Name: "Dropped", Type: "dropped", State: "finished"})
+	answer[0].Stages[0].Groups = append(answer[0].Stages[0].Groups, cge.GameGroup{Name: "Bronze 2", Games: []cge.Game{{Name: "Bronze 2 - Game 1", State: "prepared"}}})
+
+	_, first := loadAPI(t, pool, answer)
+	_, second := loadAPI(t, pool, answer)
+
+	got := rowsOf(t, pool, fmt.Sprintf(`SELECT concat_ws(' | ', gr.name, gr.cge_name, gr.cge_state, gr.games_prepared, gr.stage_id = held.stage_id)
+		FROM groups gr, (SELECT stage_id FROM groups WHERE cge_tournament = %[1]d AND name = 'Bronze 1') held
+		WHERE gr.cge_tournament = %[1]d ORDER BY 1`, cgeT))
+	want := []string{"Bronze 1 | Bronze 1 | running | 0 | t", "Bronze 2 | Bronze 2 | prepared | 1 | t"}
+	if !slices.Equal(got, want) || first.GroupsAdded != 1 || second.GroupsAdded != 0 {
+		t.Errorf("the tournament's groups = %q (%d made by the first load, %d by the second), want %q with Bronze 2 made once, in the stage we hold, and no group for the dropped players",
+			got, first.GroupsAdded, second.GroupsAdded, want)
+	}
+}
+
+func TestApplyCGEAPIMakesNoGroupForOneCGEListsThatMayBeOursUnderAnotherName(t *testing.T) {
+	tests := []struct {
+		name string
+		ours string
+	}{
+		{"a group of ours in the stage has no CGE name", "UPDATE groups SET cge_name = NULL WHERE cge_tournament = %d"},
+		{"two groups of ours hold the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number)
+			SELECT stage_id, 'Bronze B', 'Bronze 2', cge_tournament, cge_stage_number FROM groups WHERE cge_tournament = %[1]d
+			UNION ALL SELECT stage_id, 'Bronze C', 'Bronze 2', cge_tournament, cge_stage_number FROM groups WHERE cge_tournament = %[1]d`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT := b.num(19)
+			heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+			exec(t, pool, "changing our groups of the stage", fmt.Sprintf(tt.ours, cgeT))
+			answer := apiStates(apiAnswer(cgeT, 19, "Bronze 2"), "running", 19, 26)
+
+			_, got := loadAPI(t, pool, answer)
+
+			read := rowsOf(t, pool, fmt.Sprintf("SELECT name FROM groups WHERE cge_tournament = %d AND (name = 'Bronze 2' OR cge_state IS NOT NULL)", cgeT))
+			if len(read) != 0 || got.GroupsAdded != 0 || got.GroupsLeft != 1 {
+				t.Errorf("groups made or given CGE's state = %q (%d made, %d of CGE's left), want none, with CGE's one left", read, got.GroupsAdded, got.GroupsLeft)
+			}
+		})
+	}
+}
+
+func TestApplyCGEAPIGivesAGroupThePlayersCGEListsInIt(t *testing.T) {
+	pool, b := catalogue(t)
+	cgeT := b.num(19)
+	heldGame(t, pool, b, cgeT, b.n("Intermezzo S24 - Bronze 1")+" game 1", "played", Seat{b.n("ann"), 200}, Seat{b.n("bob"), 150})
+	ensurePlayers(t, pool, b.n("cat"))
+	answer := apiStates(apiAnswer(cgeT, 19, "Bronze 2"), "prepared", 19, 26)
+	answer[0].Stages[0].Standings = []cge.Group{
+		{Name: "Bronze 2", Type: "regular", State: "prepared", Standings: []cge.Standing{{Position: 1, Player: *apiPlayer(b.n("cat"))}, {Position: 2, Player: *apiPlayer(b.n("eve"))}},
+			Players: []cge.Player{{ID: b.n("gone-id")}}},
+		{Name: "Dropped", Type: "dropped", Players: []cge.Player{*apiPlayer(b.n("fay"))}},
+	}
+
+	loadAPI(t, pool, answer)
+
+	got := rowsOf(t, pool, fmt.Sprintf(`SELECT p.name FROM group_members m JOIN players p USING (player_id) JOIN groups gr USING (group_id)
+		WHERE gr.cge_tournament = %d AND gr.name = 'Bronze 2' ORDER BY 1`, cgeT))
+	for i := range got {
+		got[i] = b.plain(got[i])
+	}
+	if want := []string{"cat", "eve"}; !slices.Equal(got, want) {
+		t.Errorf("the members of a group whose games have not started = %q, want %q: the player we hold and the one new to us, not a deleted account or a dropped player", got, want)
+	}
+}

@@ -689,6 +689,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run}/catalogue/{tournament}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups of one stage of a tournament's season
+         * @description The stage's groups in name order, each with how far CGE says it has
+         *     got and its players, a group whose games have not started included.
+         *     A player whose CGE account is deleted or banned is named "Deleted
+         *     player". An unknown season or stage, and a hidden tournament, are not
+         *     found. Cached for five minutes.
+         */
+        get: operations["getCatalogueStageGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/catalogue/{tournament}/games": {
         parameters: {
             query?: never;
@@ -8221,6 +8245,12 @@ export interface components {
             cge_tournament: number;
             name: string;
             status: string;
+            /** @description CGE's state for it, in CGE's own word, as the last sync read it; null when no sync has */
+            state: string | null;
+            /** @description The stage CGE says it is at, as the last sync read it; null when no sync has */
+            current_stage: number | null;
+            /** @description How many stages CGE says it has, as the last sync read it; null when no sync has */
+            stages_total: number | null;
             organiser: string;
             /**
              * Format: date
@@ -8265,11 +8295,41 @@ export interface components {
             finished: string;
             podium: components["schemas"]["PodiumPlace"][];
         };
-        /** @description A stage of a season; label "" is the season's only or main stage */
-        CatalogueStage: components["schemas"]["GameSpan"] & {
+        /** @description How far CGE says a season, a stage or a group has got, as the last sync read it, with its games by CGE's state */
+        CGEProgress: {
+            /** @description CGE's state for it, in CGE's own word, such as running or finished */
+            state: string;
+            /** @description Games made and not started */
+            prepared: number;
+            running: number;
+            cancelled: number;
+            finished: number;
+        };
+        /** @description A group of a stage */
+        StageGroup: {
+            name: string;
+            /** @description How many players the group has */
+            player_count: number;
+            /** @description Null for a group no sync has read */
+            progress: components["schemas"]["CGEProgress"] | null;
+            /** @description The group's players in name order; empty for a group of more than 12, a pool, which gives only their number */
+            players: string[];
+        };
+        StageGroups: {
+            /** Format: int64 */
+            run_id: number;
+            slug: string;
+            season: string;
+            stage: string;
+            groups: components["schemas"]["StageGroup"][];
+        };
+        /** @description A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates */
+        CatalogueStage: components["schemas"]["SeasonSpan"] & {
             label: string;
             /** @description A note shown beside the stage, or null */
             note: string | null;
+            /** @description CGE's state for it with its groups' games; null when no sync has read it */
+            progress: components["schemas"]["CGEProgress"] | null;
         };
         /** @description A place on a cup year's recorded podium */
         PodiumPlace: {
@@ -8284,6 +8344,12 @@ export interface components {
         };
         CatalogueSeason: components["schemas"]["SeasonSpan"] & {
             label: string;
+            /** @description CGE's state for it (its one CGE tournament's, else its only stage's) with its stages' games; null when no sync has read it */
+            progress: components["schemas"]["CGEProgress"] | null;
+            /** @description The stage CGE says its tournament is at, when the season is one CGE tournament of its own; else null */
+            current_stage: number | null;
+            /** @description How many stages CGE says its tournament has, when the season is one CGE tournament of its own; else null */
+            stages_total: number | null;
             /** @description A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds */
             bracket: boolean;
             /** @description Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off */
@@ -10981,6 +11047,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogueTournament"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCatalogueStageGroups: {
+        parameters: {
+            query: {
+                season: string;
+                /** @description The stage's label; left out or empty for the season's only or main stage */
+                stage?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+                tournament: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stage's groups */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageGroups"];
                 };
             };
             400: components["responses"]["BadRequest"];

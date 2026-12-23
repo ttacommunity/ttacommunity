@@ -3705,19 +3705,41 @@ type BracketSeat struct {
 	Seed *int `json:"seed,omitempty"`
 }
 
+// CGEProgress How far CGE says a season, a stage or a group has got, as the last sync read it, with its games by CGE's state
+type CGEProgress struct {
+	Cancelled int `json:"cancelled"`
+	Finished  int `json:"finished"`
+
+	// Prepared Games made and not started
+	Prepared int `json:"prepared"`
+	Running  int `json:"running"`
+
+	// State CGE's state for it, in CGE's own word, such as running or finished
+	State string `json:"state"`
+}
+
 // CGETournament A tournament on CGE's site, as its page shows it
 type CGETournament struct {
-	CgeTournament int                 `json:"cge_tournament"`
-	Finished      *openapi_types.Date `json:"finished"`
-	Name          string              `json:"name"`
-	Organiser     string              `json:"organiser"`
+	CgeTournament int `json:"cge_tournament"`
+
+	// CurrentStage The stage CGE says it is at, as the last sync read it; null when no sync has
+	CurrentStage *int                `json:"current_stage"`
+	Finished     *openapi_types.Date `json:"finished"`
+	Name         string              `json:"name"`
+	Organiser    string              `json:"organiser"`
 
 	// Rated Whether that tournament is in a ranking
 	Rated bool `json:"rated"`
 
+	// StagesTotal How many stages CGE says it has, as the last sync read it; null when no sync has
+	StagesTotal *int `json:"stages_total"`
+
 	// Started When it started, or was created when it shows no start
 	Started *openapi_types.Date `json:"started"`
-	Status  string              `json:"status"`
+
+	// State CGE's state for it, in CGE's own word, as the last sync read it; null when no sync has
+	State  *string `json:"state"`
+	Status string  `json:"status"`
 
 	// Tournament Which of the catalogue's tournaments it is, by slug; "" for none
 	Tournament string `json:"tournament"`
@@ -3948,9 +3970,12 @@ type CatalogueSeason struct {
 	Bracket bool `json:"bracket"`
 
 	// CgePages The CGE pages the season's games come from, if any
-	CgePages  []string            `json:"cge_pages"`
-	FirstGame *openapi_types.Date `json:"first_game"`
-	Games     int                 `json:"games"`
+	CgePages []string `json:"cge_pages"`
+
+	// CurrentStage The stage CGE says its tournament is at, when the season is one CGE tournament of its own; else null
+	CurrentStage *int                `json:"current_stage"`
+	FirstGame    *openapi_types.Date `json:"first_game"`
+	Games        int                 `json:"games"`
 
 	// InChampions Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off
 	InChampions bool                `json:"in_champions"`
@@ -3967,20 +3992,29 @@ type CatalogueSeason struct {
 	// Podium The season's top three: a cup's recorded podium, or a league's
 	// recorded placements or else its top division's standings in
 	// this run. Empty when neither is known.
-	Podium []PodiumPlace    `json:"podium"`
-	Stages []CatalogueStage `json:"stages"`
+	Podium []PodiumPlace `json:"podium"`
+
+	// Progress CGE's state for it (its one CGE tournament's, else its only stage's) with its stages' games; null when no sync has read it
+	Progress *CGEProgress     `json:"progress"`
+	Stages   []CatalogueStage `json:"stages"`
+
+	// StagesTotal How many stages CGE says its tournament has, when the season is one CGE tournament of its own; else null
+	StagesTotal *int `json:"stages_total"`
 }
 
-// CatalogueStage A stage of a season; label "" is the season's only or main stage
+// CatalogueStage A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates
 type CatalogueStage struct {
-	FirstGame openapi_types.Date `json:"first_game"`
-	Games     int                `json:"games"`
-	Label     string             `json:"label"`
-	LastGame  openapi_types.Date `json:"last_game"`
+	FirstGame *openapi_types.Date `json:"first_game"`
+	Games     int                 `json:"games"`
+	Label     string              `json:"label"`
+	LastGame  *openapi_types.Date `json:"last_game"`
 
 	// Note A note shown beside the stage, or null
 	Note    *string `json:"note"`
 	Players int     `json:"players"`
+
+	// Progress CGE's state for it with its groups' games; null when no sync has read it
+	Progress *CGEProgress `json:"progress"`
 }
 
 // CatalogueTournament defines model for CatalogueTournament.
@@ -4910,14 +4944,6 @@ type GameSeat struct {
 	// Outcome How the seat ended, as CGE records it; null where CGE's seats are not known
 	Outcome *GameOutcome `json:"outcome"`
 	Score   float64      `json:"score"`
-}
-
-// GameSpan How many games and players a tournament, season or stage has, and when its first and last game were played
-type GameSpan struct {
-	FirstGame openapi_types.Date `json:"first_game"`
-	Games     int                `json:"games"`
-	LastGame  openapi_types.Date `json:"last_game"`
-	Players   int                `json:"players"`
 }
 
 // GameState A game's state. Removed and replaced games are kept in admin and never rated
@@ -7330,6 +7356,29 @@ type StageCheck struct {
 	Players int `json:"players"`
 }
 
+// StageGroup A group of a stage
+type StageGroup struct {
+	Name string `json:"name"`
+
+	// PlayerCount How many players the group has
+	PlayerCount int `json:"player_count"`
+
+	// Players The group's players in name order; empty for a group of more than 12, a pool, which gives only their number
+	Players []string `json:"players"`
+
+	// Progress Null for a group no sync has read
+	Progress *CGEProgress `json:"progress"`
+}
+
+// StageGroups defines model for StageGroups.
+type StageGroups struct {
+	Groups []StageGroup `json:"groups"`
+	RunId  int64        `json:"run_id"`
+	Season string       `json:"season"`
+	Slug   string       `json:"slug"`
+	Stage  string       `json:"stage"`
+}
+
 // StandingDifference defines model for StandingDifference.
 type StandingDifference struct {
 	CgeGames int `json:"cge_games"`
@@ -8391,6 +8440,14 @@ type GetCatalogueGamesParams struct {
 
 	// Game Open on the page holding this game (its match_id), when the filters keep it
 	Game *int64 `form:"game,omitempty" json:"game,omitempty"`
+}
+
+// GetCatalogueStageGroupsParams defines parameters for GetCatalogueStageGroups.
+type GetCatalogueStageGroupsParams struct {
+	Season string `form:"season" json:"season"`
+
+	// Stage The stage's label; left out or empty for the season's only or main stage
+	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
 }
 
 // GetHistoryParams defines parameters for GetHistory.
@@ -9538,6 +9595,9 @@ type ServerInterface interface {
 	// GetCatalogueGames One page of a tournament's games
 	// (GET /v1/runs/{run}/catalogue/{tournament}/games)
 	GetCatalogueGames(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueGamesParams)
+	// GetCatalogueStageGroups The groups of one stage of a tournament's season
+	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
+	GetCatalogueStageGroups(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueStageGroupsParams)
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(w http.ResponseWriter, r *http.Request, run RunId, edition CommunityEdition)
@@ -16797,6 +16857,70 @@ func (siw *ServerInterfaceWrapper) GetCatalogueGames(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetCatalogueStageGroups operation middleware
+func (siw *ServerInterfaceWrapper) GetCatalogueStageGroups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCatalogueStageGroupsParams
+
+	// ------------- Required query parameter "season" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "season", r.URL.Query(), &params.Season, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "stage" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "stage", r.URL.Query(), &params.Stage, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "stage"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stage", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCatalogueStageGroups(w, r, run, tournament, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCommunityLeaderboard operation middleware
 func (siw *ServerInterfaceWrapper) GetCommunityLeaderboard(w http.ResponseWriter, r *http.Request) {
 
@@ -18187,6 +18311,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/tournaments/{series}", wrapper.GetTournamentSeries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue", wrapper.GetCatalogue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}", wrapper.GetCatalogueTournament)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/groups", wrapper.GetCatalogueStageGroups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/games", wrapper.GetCatalogueGames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/bracket", wrapper.GetSeasonBracket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/podiums", wrapper.GetRecentPodiums)
@@ -35750,6 +35875,68 @@ func (response GetCatalogueGames404JSONResponse) VisitGetCatalogueGamesResponse(
 	return err
 }
 
+type GetCatalogueStageGroupsRequestObject struct {
+	Run        RunId  `json:"run"`
+	Tournament string `json:"tournament"`
+	Params     GetCatalogueStageGroupsParams
+}
+
+type GetCatalogueStageGroupsResponseObject interface {
+	VisitGetCatalogueStageGroupsResponse(w http.ResponseWriter) error
+}
+
+type GetCatalogueStageGroups200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCatalogueStageGroups200JSONResponse struct {
+	Body    StageGroups
+	Headers GetCatalogueStageGroups200ResponseHeaders
+}
+
+func (response GetCatalogueStageGroups200JSONResponse) VisitGetCatalogueStageGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueStageGroups400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCatalogueStageGroups400JSONResponse) VisitGetCatalogueStageGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueStageGroups404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCatalogueStageGroups404JSONResponse) VisitGetCatalogueStageGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCommunityLeaderboardRequestObject struct {
 	Run     RunId            `json:"run"`
 	Edition CommunityEdition `json:"edition"`
@@ -37812,6 +37999,9 @@ type StrictServerInterface interface {
 	// GetCatalogueGames One page of a tournament's games
 	// (GET /v1/runs/{run}/catalogue/{tournament}/games)
 	GetCatalogueGames(ctx context.Context, request GetCatalogueGamesRequestObject) (GetCatalogueGamesResponseObject, error)
+	// GetCatalogueStageGroups The groups of one stage of a tournament's season
+	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
+	GetCatalogueStageGroups(ctx context.Context, request GetCatalogueStageGroupsRequestObject) (GetCatalogueStageGroupsResponseObject, error)
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(ctx context.Context, request GetCommunityLeaderboardRequestObject) (GetCommunityLeaderboardResponseObject, error)
@@ -44823,6 +45013,34 @@ func (sh *strictHandler) GetCatalogueGames(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCatalogueGamesResponseObject); ok {
 		if err := validResponse.VisitGetCatalogueGamesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCatalogueStageGroups operation middleware
+func (sh *strictHandler) GetCatalogueStageGroups(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueStageGroupsParams) {
+	var request GetCatalogueStageGroupsRequestObject
+
+	request.Run = run
+	request.Tournament = tournament
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCatalogueStageGroups(ctx, request.(GetCatalogueStageGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCatalogueStageGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCatalogueStageGroupsResponseObject); ok {
+		if err := validResponse.VisitGetCatalogueStageGroupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

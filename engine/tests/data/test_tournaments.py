@@ -1,6 +1,6 @@
 import itertools
 from collections import defaultdict
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from builders import new_run, results_series
@@ -15,6 +15,7 @@ from tta_ratings_engine.data.tournaments import (
     classify,
     derive_tournaments,
     final_podium,
+    load_facts,
     parse_intermezzo,
     parse_international,
     parse_royal_league,
@@ -23,6 +24,7 @@ from tta_ratings_engine.data.tournaments import (
     series_rules,
     stray_playoffs,
     tournament_results,
+    worlds_final_days,
     worlds_finals,
 )
 
@@ -444,7 +446,7 @@ def placements(series, season, division, *players, points=None):
 
 
 def results(*games, waiting=(), recorded=None, corrections=None, official=(), dates=None, finals=None,
-            league_podiums=(), worlds_podiums=(), log=lambda _: None, **changes):  # fmt: skip
+            final_days=None, league_podiums=(), worlds_podiums=(), log=lambda _: None, **changes):  # fmt: skip
     """Returns the tournament results of played games, with the games waiting to be played, the recorded facts,
     the worlds finals and admin's podiums given, under the series' settings with changes laid over them."""
     rules, final = rules_from(settings(**changes))
@@ -454,7 +456,8 @@ def results(*games, waiting=(), recorded=None, corrections=None, official=(), da
     return tournament_results(
         Facts(rules, final, rows=list(games), unplayed=list(waiting), recorded=recorded or {},
               corrections=corrections or {}, official=placed, dates=dates or {}, finals=finals or {},
-              league_podiums=list(league_podiums), worlds_podiums=list(worlds_podiums), series_names=NAMES),
+              league_podiums=list(league_podiums), worlds_podiums=list(worlds_podiums), series_names=NAMES,
+              final_days=final_days or {}),
         run_id=1,
         log=log,
     )  # fmt: skip
@@ -588,6 +591,13 @@ def test_a_series_without_its_rules_is_refused(change, match):
             {},
             [{"series": "international", "season": 10, "division": "Wood", "group": "Wood 7", "source": "cge"}],
             id="an International game its name does not place takes the catalogue's season and group",
+        ),
+        pytest.param(
+            [game(name, *TRIO) for name in ("World Championship 2027 Stage 1 - Group 12 game 3", "World Championship 2026 Stage 8 game 1")],
+            {},
+            {},
+            [{"series": "worlds", "season": 2027}, {"series": "worlds", "season": 2026}],
+            id="a World Championship game named as CGE names its tournament is of that edition",
         ),
         pytest.param(
             [game("Worlds 2025 Stage 2 - Upper 107", *TRIO, group="Upper 107")],
@@ -952,6 +962,30 @@ def test_a_seasons_podium_waits_for_its_top_division_and_its_finish_date_for_eve
     assert record_dates(r) == {finish}
 
 
+def open_group(group, catalogue="international", season="30"):
+    """Returns a group CGE has not finished, as derive_tournaments reads it: it names no game and no player."""
+    return {"match_id": None, "tournament": "", "group_label": group, "players": [], "player_ids": [],
+            "catalogue_slug": catalogue, "catalogue_season": season, "catalogue_stage": ""}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("group", "podium"),
+    [
+        pytest.param("Grandmaster", False, id="the top division's"),
+        pytest.param("Master 2", True, id="a lower division's"),
+    ],
+)
+def test_a_seasons_podium_waits_for_a_top_division_group_cge_has_not_finished(
+    group, podium
+):
+    games = [game(gm(n), *FOUR) for n in range(1, 7)]
+
+    r = results(*games, waiting=[open_group(group)])
+
+    assert bool(medals_and_records(r)[0]) == podium
+    assert {x[10] for x in r.standings} == {podium}
+
+
 @pytest.mark.parametrize(
     ("playoff", "podium"),
     [
@@ -1040,6 +1074,28 @@ def test_a_world_championships_final_gives_its_standings_and_title():
         ("dan", 4, 0.0),
     ]
     assert world_titles(r) == {"bob": 1}
+
+
+@pytest.mark.parametrize(
+    ("recorded", "want"),
+    [
+        pytest.param({}, "2025-11-12", id="the day of the final's last game"),
+        pytest.param(
+            {("worlds", 2025): "2025-12-15"},
+            "2025-12-15",
+            id="a recorded date comes first",
+        ),
+    ],
+)
+def test_a_world_championships_podium_is_dated_by_its_final(recorded, want):
+    games, finals = a_final()
+
+    r = results(*games, finals=finals, final_days={2025: "2025-11-12"}, dates=recorded,
+                worlds={"podium_source": "final_stage"})  # fmt: skip
+
+    assert {
+        x["finish_date"] for x in r.records if x["division"] == "Championship Final"
+    } == {want}
 
 
 @pytest.mark.parametrize(
@@ -1183,12 +1239,22 @@ def worlds_game(conn, add_match, move_last_game):
     """Returns a function that adds a game to a World Championship season's stage, its CGE tournament in status."""
     results_series(conn)
 
-    def add(season, stage, cge_season, status, *players):
+    def add(
+        season,
+        stage,
+        cge_season,
+        status,
+        *players,
+        total=None,
+        ended=None,
+        stage_ended=None,
+        group=None,
+    ):
         cge = 9000 + season
         conn.execute(
-            "INSERT INTO cge_tournaments (cge_tournament, name, status) VALUES (%s, %s, %s) "
-            "ON CONFLICT (cge_tournament) DO UPDATE SET status = excluded.status",
-            (cge, f"World Championship {season}", status),
+            "INSERT INTO cge_tournaments (cge_tournament, name, status, stages_total, finished) "
+            "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (cge_tournament) DO UPDATE SET status = excluded.status",
+            (cge, f"World Championship {season}", status, total, ended),
         )
         t = conn.execute(
             "INSERT INTO series (slug, name) VALUES ('worlds', 'World Championship') "
@@ -1206,6 +1272,12 @@ def worlds_game(conn, add_match, move_last_game):
         )
         add_match(*players, tournament=f"Worlds {season} {stage} - Final", placed=None)
         move_last_game("worlds", label=str(season), stage=stage)
+        conn.execute(
+            "WITH g AS (UPDATE groups SET cge_state = %s WHERE group_id = (SELECT group_id FROM games "
+            "WHERE game_id = (SELECT max(game_id) FROM games)) RETURNING stage_id) "
+            "UPDATE stages SET cge_finished_at = %s WHERE stage_id = (SELECT stage_id FROM g)",
+            (group, stage_ended),
+        )
         conn.commit()
 
     return add
@@ -1224,6 +1296,72 @@ def test_worlds_finals_gives_only_a_finished_championships_last_stage(
         season: [[(s.player.name, s.points) for s in seats] for seats in games]
         for season, games in finals.items()
     } == {2025: [[("bob", 4.0), ("dan", 0.0)]]}
+
+
+def test_worlds_finals_gives_a_final_cge_has_finished_before_it_finishes_the_championship(
+    conn, worlds_game
+):
+    done = datetime(2031, 12, 10, 21, 0, tzinfo=UTC)
+    final = ("ann", 90), ("cat", 80)
+    worlds_game(2031, "Stage 8", 8, "running", *final, ended=done)
+    worlds_game(2032, "Stage 8", 8, "running", *final, total=8, stage_ended=done)
+    worlds_game(2033, "Stage 8", 8, "running", *final, total=8, group="finished")
+    worlds_game(2034, "Stage 8", 8, "running", *final, total=8, group="running")
+    worlds_game(
+        2035,
+        "Stage 7",
+        7,
+        "running",
+        *final,
+        total=8,
+        stage_ended=done,
+        group="finished",
+    )
+    worlds_game(
+        2036, "Stage 8", 8, "running", *final, stage_ended=done, group="finished"
+    )
+
+    finals = worlds_finals(conn)
+
+    # 2031: CGE's finish time for the tournament; 2032: for its last stage; 2033: the last stage's group finished.
+    # Not 2034 (the group is being played), 2035 (not the last stage) or 2036 (the number of stages is not known).
+    assert sorted(finals) == [2031, 2032, 2033]
+    assert sorted(worlds_final_days(conn)) == [2031, 2032, 2033]
+
+
+def test_the_facts_count_as_unplayed_a_group_cge_has_not_finished_in_a_stage_it_has_not_finished(
+    conn,
+):
+    results_series(conn)
+
+    def stage(season, ended, *groups):
+        st = conn.execute(
+            "WITH t AS (INSERT INTO tournaments (series_id, label) SELECT series_id, %s FROM series "
+            "WHERE slug = 'international' RETURNING tournament_id) "
+            "INSERT INTO stages (tournament_id, label, cge_finished_at) SELECT tournament_id, '', %s FROM t "
+            "RETURNING stage_id",
+            (season, ended),
+        ).fetchone()["stage_id"]
+        for name, state in groups:
+            conn.execute(
+                "INSERT INTO groups (stage_id, name, cge_state) VALUES (%s, %s, %s)", (st, name, state)
+            )  # fmt: skip
+
+    stage(
+        "30",
+        None,
+        ("Grandmaster", "running"),
+        ("Master 1", "finished"),
+        ("Master 2", None),
+    )
+    stage("29", datetime(2031, 3, 9, 20, 0, tzinfo=UTC), ("Grandmaster", "running"))
+
+    waiting = [
+        (u["catalogue_slug"], u["catalogue_season"], u["group_label"])
+        for u in load_facts(conn).unplayed
+    ]
+
+    assert waiting == [("international", "30", "Grandmaster")]
 
 
 def test_game_lines_gives_each_seat_its_game_points(conn, add_match):

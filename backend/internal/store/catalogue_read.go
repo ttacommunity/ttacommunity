@@ -58,6 +58,9 @@ type CGEEntry struct {
 	Started, Finished       *time.Time
 	Tournament              string
 	Rated                   bool
+	// State, CurrentStage and StagesTotal are CGE's, as the last sync read them; nil when no sync has.
+	State                     *string
+	CurrentStage, StagesTotal *int
 }
 
 // CatalogueView is what the Tournaments page lists: our tournaments with games,
@@ -84,6 +87,8 @@ type CatalogueStage struct {
 	Label string
 	Span  GameSpan
 	Note  string
+	// Progress is CGE's state for it with its groups' games, nil when no sync has read it.
+	Progress *CGEProgress
 }
 
 // PodiumPlace is one place on a cup year's recorded podium.
@@ -115,6 +120,10 @@ type CatalogueSeason struct {
 	// Bracket is whether a tournament shown as a bracket has one to draw for it: from its games, or a blitz
 	// edition's published knockout rounds.
 	Bracket bool
+	// Progress is CGE's state for it with its stages' games, nil when no sync has read it.
+	Progress *CGEProgress
+	// CurrentStage and StagesTotal are CGE's, of the one CGE tournament that is the season; nil otherwise.
+	CurrentStage, StagesTotal *int
 }
 
 // leadingNumber is the number a season label starts with.
@@ -226,7 +235,8 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 		SELECT c.cge_tournament, c.name, c.status,
 		       CASE WHEN coalesce(se.organiser, '') <> '' THEN se.organiser WHEN `+organiserHidden+` THEN $1 ELSE `+cgeOrganiser+` END,
 		       coalesce(c.started, c.created), c.finished,
-		       coalesce(t.slug, ''), EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = c.series_id)
+		       coalesce(t.slug, ''), EXISTS (SELECT 1 FROM ranking_series rt WHERE rt.series_id = c.series_id),
+		       c.cge_state, c.current_stage, c.stages_total
 		FROM cge_tournaments c LEFT JOIN series t ON t.series_id = c.series_id
 		LEFT JOIN player_accounts a ON a.cge_user = c.organiser_user LEFT JOIN tournaments se ON se.tournament_id = c.tournament_id
 		WHERE c.visible OR `+shownSeries+`
@@ -236,7 +246,7 @@ func (r *RatingsReader) Catalogue(ctx context.Context, run int64) (CatalogueView
 	}
 	got.CGE, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (CGEEntry, error) {
 		var c CGEEntry
-		return c, row.Scan(&c.ID, &c.Name, &c.Status, &c.Organiser, &c.Started, &c.Finished, &c.Tournament, &c.Rated)
+		return c, row.Scan(&c.ID, &c.Name, &c.Status, &c.Organiser, &c.Started, &c.Finished, &c.Tournament, &c.Rated, &c.State, &c.CurrentStage, &c.StagesTotal)
 	})
 	if err != nil {
 		return CatalogueView{}, fmt.Errorf("reading CGE's catalogue: %w", err)
@@ -429,6 +439,9 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 		return fail("season organisers", err)
 	}
 	set := assembleSeasons(got.Seasons, ids, left, stages, links, notes, organisers)
+	if err := r.addProgress(ctx, slug, got.Seasons, ids); err != nil {
+		return fail("progress", err)
+	}
 	if err := r.maskNames(ctx, set); err != nil {
 		return fail("season organisers", err)
 	}
