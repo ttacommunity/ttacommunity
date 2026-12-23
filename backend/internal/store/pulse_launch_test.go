@@ -409,3 +409,40 @@ func TestLoadPulseRematchHistoryCountsOpponentGamesAfter(t *testing.T) {
 		t.Errorf("ann vs cora = %+v (ok=%v), want GamesAfter=0 Age=2h", got, ok)
 	}
 }
+
+func TestLaunchingASlotNamesGamesWithSeasonModeAndNumber(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny"}, "ann", "benny")
+	// Seed 2 existing 1v1 matches in season s1 so the next one is #3.
+	var seasonID, slotID int64
+	if err := s.pool.QueryRow(context.Background(), `SELECT season_id FROM pulse_seasons WHERE slug = 's1'`).Scan(&seasonID); err != nil {
+		t.Fatalf("read season_id: %v", err)
+	}
+	if err := s.pool.QueryRow(context.Background(), `
+		INSERT INTO pulse_slots (season_id, starts_at, state)
+		VALUES ($1, $2, 'launched') RETURNING slot_id`, seasonID, s.atOpen.Add(-2*time.Hour)).Scan(&slotID); err != nil {
+		t.Fatalf("insert past slot: %v", err)
+	}
+	for _, ref := range []string{"prior-1", "prior-2"} {
+		exec(t, s.pool, "prior match", `
+			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, created_at)
+			VALUES ($1, $2, '1v1', $3, 'Pulse 1v1', 'finished', $4)`, seasonID, slotID, ref, s.atOpen.Add(-2*time.Hour))
+	}
+
+	if made := s.launch(t, s.atLaunch); made != 1 {
+		t.Fatalf("matches made = %d, want 1", made)
+	}
+
+	got := rowsOf(t, s.pool, `SELECT game_name FROM pulse_matches WHERE reference NOT LIKE 'prior-%'`)
+	want := pulse.FormatGameName("s1", pulse.Match1v1, 3, []pulse.SeatedPlayer{
+		{Name: s.b.n("ann")},
+		{Name: s.b.n("benny")},
+	})
+	// Seating order may swap players randomly, so accept either order.
+	wantAlt := pulse.FormatGameName("s1", pulse.Match1v1, 3, []pulse.SeatedPlayer{
+		{Name: s.b.n("benny")},
+		{Name: s.b.n("ann")},
+	})
+	if len(got) != 1 || (got[0] != want && got[0] != wantAlt) {
+		t.Errorf("launched game_name = %v, want %q or %q", got, want, wantAlt)
+	}
+}
