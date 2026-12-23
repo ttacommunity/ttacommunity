@@ -8,6 +8,8 @@ groups are ready:
 | `1-game-terms.csv` | Words that must be the same everywhere. **Please do this one first** |
 | `2-ui-basic.csv` | Buttons, labels, menus and table headings |
 
+The languages so far: `zh-Hans` (Simplified Chinese) and `fr` (French).
+
 ## For translators
 
 Open the file in Google Sheets, Excel or LibreOffice. Each row is one phrase.
