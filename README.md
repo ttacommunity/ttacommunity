@@ -562,8 +562,13 @@ one. Names lose the white space CGE sends around them. A seat CGE lists as
 timed out is left out of its game when the group's standings count no
 timed-out game for the player, who was dropped before the start; where the
 standings count some of a player's timed-out seats and not others, those
-games are held. A game we lack is added, in its
-group, which is made with its stage as the extract load makes them. While
+games are held. A group of ours keeps our name and holds CGE's name
+for it beside it (`cge_name`), which is how a CGE group is found, with its
+CGE tournament and stage number, until CGE's API gives groups an id. The
+sync takes CGE's name for a group of ours from the games it links: when
+every linked game of a CGE group sits in one group of ours, and that group
+holds no other CGE group's, that is its group. A game we lack is added, in
+its group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
 played game keeps its result, and each stage takes CGE's settings and
 times. CGE's id for each player is learned from

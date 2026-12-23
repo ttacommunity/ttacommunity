@@ -199,7 +199,7 @@ func placeGroup(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cge
 		return 0, err
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO groups (stage_id, name, cge_tournament, cge_stage_number, cge_group) VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number, cge_group) VALUES ($1, $2, $2, $3, $4, $5)
 		RETURNING group_id`, stage, g.GroupName, g.TournamentID, g.StageNumber, g.GroupID).Scan(&group)
 	return group, err
 }

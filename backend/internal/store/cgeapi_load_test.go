@@ -50,7 +50,7 @@ func heldGame(t *testing.T, pool *pgxpool.Pool, b built, cgeT int, name, state s
 	exec(t, pool, "linking the game's group to CGE's and setting its state", `
 		WITH g AS (UPDATE games SET state = $2 WHERE name = $1 RETURNING game_id, group_id),
 		     s AS (UPDATE seats SET starting_position = seat - 1 WHERE game_id = (SELECT game_id FROM g))
-		UPDATE groups SET cge_tournament = $3, cge_stage_number = 19 WHERE group_id = (SELECT group_id FROM g)`, name, state, cgeT)
+		UPDATE groups SET cge_tournament = $3, cge_stage_number = 19, cge_name = name WHERE group_id = (SELECT group_id FROM g)`, name, state, cgeT)
 }
 
 // loadAPI plans and applies answer.
@@ -288,20 +288,21 @@ func TestApplyCGEAPIPlacesATournamentNewToUsInAHiddenSeriesOfItsOwn(t *testing.T
 
 func TestPlanCGEAPILinksAGameToOursOfItsShareCodeWhereverOursSits(t *testing.T) {
 	tests := []struct {
-		name               string
-		setup              func(t *testing.T, pool *pgxpool.Pool, cgeT int)
-		annScored          int
-		elsewhere, differs bool
+		name      string
+		setup     func(t *testing.T, pool *pgxpool.Pool, cgeT int)
+		annScored int
+		differs   bool
+		group     string
 	}{
-		{"in the group of CGE's name", nil, 200, false, false},
+		{"in the group of CGE's name", nil, 200, false, "Bronze 1, to CGE Bronze 1"},
 		{"in a group CGE names otherwise", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
-			exec(t, pool, "renaming our group", "UPDATE groups SET name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
-		}, 200, true, false},
+			exec(t, pool, "naming our group otherwise, by our name and by CGE's", "UPDATE groups SET name = 'Bronze One', cge_name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
+		}, 200, false, "Bronze One, to CGE Bronze 1"},
 		{"in a group whose name two of our groups have", func(t *testing.T, pool *pgxpool.Pool, cgeT int) {
-			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_tournament, cge_stage_number, cge_group)
-				SELECT stage_id, name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
-		}, 200, true, false},
-		{"played with another result than CGE's", nil, 201, false, true},
+			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number, cge_group)
+				SELECT stage_id, name, cge_name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
+		}, 200, false, "Bronze 1, to CGE Bronze 1"},
+		{"played with another result than CGE's", nil, 201, true, "Bronze 1, to CGE Bronze 1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -320,8 +321,12 @@ func TestPlanCGEAPILinksAGameToOursOfItsShareCodeWhereverOursSits(t *testing.T) 
 			if len(plan.Games) != 1 || plan.Games[0].Held != "" || plan.Games[0].OurGame == 0 || !plan.Games[0].ByCode {
 				t.Fatalf("the plan for the game = %+v, want it linked to ours by its share code and not held", plan.Games)
 			}
-			if g := plan.Games[0]; g.Elsewhere != tt.elsewhere || g.Differs != tt.differs {
-				t.Errorf("in another group = %v, another result = %v; want %v, %v", g.Elsewhere, g.Differs, tt.elsewhere, tt.differs)
+			if g := plan.Games[0]; g.Elsewhere || g.Differs != tt.differs {
+				t.Errorf("in another group = %v, another result = %v; want false, %v: its group is CGE's group", g.Elsewhere, g.Differs, tt.differs)
+			}
+			group := rowsOf(t, pool, fmt.Sprintf(`SELECT gr.name || ', to CGE ' || gr.cge_name FROM games g JOIN groups gr USING (group_id) WHERE g.share_code = '%s'`, b.code("KALOBE")))
+			if !slices.Equal(group, []string{tt.group}) {
+				t.Errorf("our game's group after the load = %q, want %q: our name kept, CGE's name taken from the linked game", group, tt.group)
 			}
 			want := "Intermezzo S24 - Bronze 1 game 1 | played | Bronze 1 - Game 7 | KALOBE | 2031-03-01 | ann place 1 culture 200 starts 0, bob place 2 culture 150 starts 1"
 			if games := apiGames(t, pool, b, cgeT); len(games) != 1 || games[0] != want || got.Added != 0 || got.Matched != 1 {
@@ -349,8 +354,8 @@ func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
 			return apiGame("Bronze 1 - Game 7", b.code("NEWGAMAF"), apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
 		}, HeldPlayer},
 		{"a group name two of our groups have", func(t *testing.T, pool *pgxpool.Pool, _ built, cgeT int) {
-			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_tournament, cge_stage_number, cge_group)
-				SELECT stage_id, name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
+			exec(t, pool, "adding a second group of the name", `INSERT INTO groups (stage_id, name, cge_name, cge_tournament, cge_stage_number, cge_group)
+				SELECT stage_id, name, cge_name, cge_tournament, cge_stage_number, $2 FROM groups WHERE cge_tournament = $1`, cgeT, cgeUser())
 		}, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", b.code("NEWGAMAG"), apiDone(1, apiPlayer(b.n("cat")), 1, 150), apiDone(2, apiPlayer(b.n("dan")), 2, 100))
 		}, HeldGroup},
@@ -368,7 +373,7 @@ func TestPlanCGEAPIHoldsBackAGameItCannotPlaceSafely(t *testing.T) {
 			return apiGame("Bronze 1 - Game 7", b.code("NEWGAMAI"), apiDone(1, apiPlayer(b.n("ann")), 1, 201), apiDone(2, apiPlayer(b.n("bob")), 2, 150))
 		}, HeldCopy},
 		{"the players of a game of ours in a group of the stage CGE names otherwise", func(t *testing.T, pool *pgxpool.Pool, _ built, cgeT int) {
-			exec(t, pool, "renaming our group", "UPDATE groups SET name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
+			exec(t, pool, "naming our group otherwise, by our name and by CGE's", "UPDATE groups SET name = 'Bronze One', cge_name = 'Bronze One' WHERE cge_tournament = $1", cgeT)
 		}, func(b built) cge.Game {
 			return apiGame("Bronze 1 - Game 7", b.code("NEWGAMAJ"), apiDone(1, apiPlayer(b.n("ann")), 1, 200), apiDone(2, apiPlayer(b.n("bob")), 2, 150))
 		}, HeldCopy},

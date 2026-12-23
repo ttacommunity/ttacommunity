@@ -454,6 +454,12 @@ func writeMatched(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, got
 	if err != nil {
 		return err
 	}
+	// A group with a CGE group's id records CGE's name for that group.
+	if _, err = tx.Exec(ctx, `
+		UPDATE groups gr SET cge_name = x.group_name FROM (SELECT DISTINCT group_id, group_name FROM x_seats) x
+		WHERE gr.cge_group = x.group_id AND gr.cge_name IS DISTINCT FROM x.group_name`); err != nil {
+		return err
+	}
 	// A group with a CGE group's id records that group's CGE tournament and stage.
 	tag, err = tx.Exec(ctx, `
 		UPDATE groups gr SET cge_tournament = x.tournament, cge_stage_number = x.stage_number

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -85,5 +86,49 @@ func TestPlayedSeatsCountsAndLeavesOutGamesWithNoShareCode(t *testing.T) {
 
 	if len(games) != 1 || games[0].ShareCode != "KALOBE" || plan.Skipped["running"] != 2 || plan.Skipped["prepared"] != 1 || plan.Skipped["cancelled"] != 1 {
 		t.Errorf("games kept = %+v, left out %v; want the one with a share code, and 2 running, 1 prepared, 1 cancelled counted", games, plan.Skipped)
+	}
+}
+
+func TestGroupsToldByTheGamesLinkedByShareCode(t *testing.T) {
+	game := func(code string) cge.Game { return cge.Game{Name: "game " + code, State: "finished", ShareCode: code} }
+	answer := func(groups ...cge.GameGroup) []CGEAPITournament {
+		return []CGEAPITournament{{Tournament: cge.Tournament{TournamentRef: cge.TournamentRef{ID: 42}},
+			Stages: []CGEAPIStage{{StageRef: cge.StageRef{Number: 2}, Groups: groups}}}}
+	}
+	ours := func(group int64) codedGame { return codedGame{group: group} }
+	tests := []struct {
+		name        string
+		groups      []cge.GameGroup
+		coded       map[string]codedGame
+		wantTold    map[string]int64
+		wantNames   map[int64]string
+		wantClashes []string
+	}{
+		{"every linked game of a CGE group in one group of ours: that is its group",
+			[]cge.GameGroup{{Name: "Best Baron 1", Games: []cge.Game{game("KALOBE"), game("ZISUTE"), game("NEWONE")}}},
+			map[string]codedGame{"KALOBE": ours(7), "ZISUTE": ours(7)},
+			map[string]int64{"42/2/Best Baron 1": 7}, map[int64]string{7: "Best Baron 1"}, nil},
+		{"a CGE group's linked games in two of ours tell none",
+			[]cge.GameGroup{{Name: "Best Baron 1", Games: []cge.Game{game("KALOBE"), game("ZISUTE")}}},
+			map[string]codedGame{"KALOBE": ours(7), "ZISUTE": ours(8)},
+			map[string]int64{}, map[int64]string{}, []string{"42/2/Best Baron 1"}},
+		{"two CGE groups sharing one of ours tell none",
+			[]cge.GameGroup{{Name: "Best Baron 1", Games: []cge.Game{game("KALOBE")}}, {Name: "Best Baron 2", Games: []cge.Game{game("ZISUTE")}}},
+			map[string]codedGame{"KALOBE": ours(7), "ZISUTE": ours(7)},
+			map[string]int64{}, map[int64]string{}, []string{"42/2/Best Baron 1", "42/2/Best Baron 2"}},
+		{"a CGE group with no linked game tells none, and is no clash",
+			[]cge.GameGroup{{Name: "Best Baron 1", Games: []cge.Game{game("NEWONE")}}},
+			map[string]codedGame{}, map[string]int64{}, map[int64]string{}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan := CGEAPIPlan{}
+
+			told := groupsTold(&plan, answer(tt.groups...), tt.coded)
+
+			if !maps.Equal(told, tt.wantTold) || !maps.Equal(plan.GroupNames, tt.wantNames) || !slices.Equal(plan.GroupClashes, tt.wantClashes) {
+				t.Errorf("told %v, names %v, clashes %v; want %v, %v, %v", told, plan.GroupNames, plan.GroupClashes, tt.wantTold, tt.wantNames, tt.wantClashes)
+			}
+		})
 	}
 }
