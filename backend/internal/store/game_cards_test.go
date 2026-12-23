@@ -259,7 +259,7 @@ func TestCardSpritesSaveReadAndRoleGrants(t *testing.T) {
 
 func TestImportGameCardsAndFilters(t *testing.T) {
 	ctx := context.Background()
-	pool := shared(t)
+	pool := alone(t) // publishes a run of the community ranking, which locks out other tests' writes to games
 	r := NewRatingsReader(pool)
 	a := NewAdminStore(pool)
 	p := NewPlayerStore(pool)
