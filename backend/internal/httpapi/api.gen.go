@@ -636,22 +636,22 @@ func (e ChallengeScopeSet) Valid() bool {
 
 // Defines values for DeltaWindow.
 const (
-	LastUpdate DeltaWindow = "last_update"
-	Month      DeltaWindow = "month"
-	Quarter    DeltaWindow = "quarter"
-	Year       DeltaWindow = "year"
+	DeltaWindowLastUpdate DeltaWindow = "last_update"
+	DeltaWindowMonth      DeltaWindow = "month"
+	DeltaWindowQuarter    DeltaWindow = "quarter"
+	DeltaWindowYear       DeltaWindow = "year"
 )
 
 // Valid indicates whether the value is a known member of the DeltaWindow enum.
 func (e DeltaWindow) Valid() bool {
 	switch e {
-	case LastUpdate:
+	case DeltaWindowLastUpdate:
 		return true
-	case Month:
+	case DeltaWindowMonth:
 		return true
-	case Quarter:
+	case DeltaWindowQuarter:
 		return true
-	case Year:
+	case DeltaWindowYear:
 		return true
 	default:
 		return false
@@ -1540,6 +1540,33 @@ func (e RatingBasis) Valid() bool {
 	case RatingBasisCRating:
 		return true
 	case RatingBasisRating:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RatingDeltaPreference.
+const (
+	RatingDeltaPreferenceLastUpdate RatingDeltaPreference = "last_update"
+	RatingDeltaPreferenceMonth      RatingDeltaPreference = "month"
+	RatingDeltaPreferenceNone       RatingDeltaPreference = "none"
+	RatingDeltaPreferenceQuarter    RatingDeltaPreference = "quarter"
+	RatingDeltaPreferenceYear       RatingDeltaPreference = "year"
+)
+
+// Valid indicates whether the value is a known member of the RatingDeltaPreference enum.
+func (e RatingDeltaPreference) Valid() bool {
+	switch e {
+	case RatingDeltaPreferenceLastUpdate:
+		return true
+	case RatingDeltaPreferenceMonth:
+		return true
+	case RatingDeltaPreferenceNone:
+		return true
+	case RatingDeltaPreferenceQuarter:
+		return true
+	case RatingDeltaPreferenceYear:
 		return true
 	default:
 		return false
@@ -5110,6 +5137,12 @@ type Me struct {
 	// Provider Where a player signs in
 	Provider LoginProvider `json:"provider"`
 
+	// RatingDecimals Decimal places shown on ratings (0 whole numbers, or 1)
+	RatingDecimals RatingDecimals `json:"rating_decimals"`
+
+	// RatingDelta Leaderboard rating delta window saved on an account
+	RatingDelta RatingDeltaPreference `json:"rating_delta"`
+
 	// UnseenMovies Number of visible Movies uploaded since the player last visited Movies
 	UnseenMovies *int `json:"unseen_movies,omitempty"`
 
@@ -5377,6 +5410,12 @@ type MyDataAccount struct {
 
 	// LinkedHow How the account was linked to its member, by a matching Discord name or email, by its CGE login, or by an admin (approved); null when not linked
 	LinkedHow *LinkedHow `json:"linked_how"`
+
+	// RatingDecimals Decimal places shown on ratings (0 whole numbers, or 1)
+	RatingDecimals RatingDecimals `json:"rating_decimals"`
+
+	// RatingDelta Leaderboard rating delta window saved on an account
+	RatingDelta RatingDeltaPreference `json:"rating_delta"`
 
 	// Zone The time zone given before a link; null when none (a link moves it to the member)
 	Zone *string `json:"zone"`
@@ -5658,6 +5697,15 @@ type MyNostradamusEntry struct {
 
 // MyNostradamusEntryStatus defines model for MyNostradamusEntry.Status.
 type MyNostradamusEntryStatus string
+
+// MyPreferencesChange defines model for MyPreferencesChange.
+type MyPreferencesChange struct {
+	// RatingDecimals Decimal places shown on ratings (0 whole numbers, or 1)
+	RatingDecimals *RatingDecimals `json:"rating_decimals,omitempty"`
+
+	// RatingDelta Leaderboard rating delta window saved on an account
+	RatingDelta *RatingDeltaPreference `json:"rating_delta,omitempty"`
+}
 
 // MyPulsePreferences defines model for MyPulsePreferences.
 type MyPulsePreferences struct {
@@ -6806,6 +6854,12 @@ type RatingBin struct {
 	// From The bin's lowest rating; it holds ratings from here to below the next bin's
 	From int `json:"from"`
 }
+
+// RatingDecimals Decimal places shown on ratings (0 whole numbers, or 1)
+type RatingDecimals = int
+
+// RatingDeltaPreference Leaderboard rating delta window saved on an account
+type RatingDeltaPreference string
 
 // RatingList The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
 type RatingList struct {
@@ -8702,6 +8756,9 @@ type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
 // PutMyNostradamusAnswersJSONRequestBody defines body for PutMyNostradamusAnswers for application/json ContentType.
 type PutMyNostradamusAnswersJSONRequestBody = NostradamusAnswersGiven
 
+// PatchMyPreferencesJSONRequestBody defines body for PatchMyPreferences for application/json ContentType.
+type PatchMyPreferencesJSONRequestBody = MyPreferencesChange
+
 // PostMyPulsePactReportJSONRequestBody defines body for PostMyPulsePactReport for application/json ContentType.
 type PostMyPulsePactReportJSONRequestBody = PulsePactReportRequest
 
@@ -9334,6 +9391,9 @@ type ServerInterface interface {
 	// PutMyNostradamusAnswers Answer an open Nostradamus round
 	// (PUT /v1/me/nostradamus/{edition}/rounds/{round}/answers)
 	PutMyNostradamusAnswers(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug, round NostradamusRoundId)
+	// PatchMyPreferences Change your own rating display preferences
+	// (PATCH /v1/me/preferences)
+	PatchMyPreferences(w http.ResponseWriter, r *http.Request)
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(w http.ResponseWriter, r *http.Request)
@@ -15240,6 +15300,20 @@ func (siw *ServerInterfaceWrapper) PutMyNostradamusAnswers(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// PatchMyPreferences operation middleware
+func (siw *ServerInterfaceWrapper) PatchMyPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchMyPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyPulseQueue operation middleware
 func (siw *ServerInterfaceWrapper) GetMyPulseQueue(w http.ResponseWriter, r *http.Request) {
 
@@ -18144,6 +18218,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/data", wrapper.GetMyData)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/details", wrapper.PatchMyDetails)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.PatchMyPreferences)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/logins/email", wrapper.PostMyEmailLogin)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/logins/{provider}", wrapper.DeleteMyLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse", wrapper.GetPulseState)
@@ -32917,6 +32992,66 @@ func (response PutMyNostradamusAnswers409JSONResponse) VisitPutMyNostradamusAnsw
 	return err
 }
 
+type PatchMyPreferencesRequestObject struct {
+	Body *PatchMyPreferencesJSONRequestBody
+}
+
+type PatchMyPreferencesResponseObject interface {
+	VisitPatchMyPreferencesResponse(w http.ResponseWriter) error
+}
+
+type PatchMyPreferences204Response struct {
+}
+
+func (response PatchMyPreferences204Response) VisitPatchMyPreferencesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PatchMyPreferences400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PatchMyPreferences400JSONResponse) VisitPatchMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyPreferences401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PatchMyPreferences401JSONResponse) VisitPatchMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchMyPreferences403JSONResponse struct{ NotFromSiteJSONResponse }
+
+func (response PatchMyPreferences403JSONResponse) VisitPatchMyPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyPulseQueueRequestObject struct {
 }
 
@@ -37530,6 +37665,9 @@ type StrictServerInterface interface {
 	// PutMyNostradamusAnswers Answer an open Nostradamus round
 	// (PUT /v1/me/nostradamus/{edition}/rounds/{round}/answers)
 	PutMyNostradamusAnswers(ctx context.Context, request PutMyNostradamusAnswersRequestObject) (PutMyNostradamusAnswersResponseObject, error)
+	// PatchMyPreferences Change your own rating display preferences
+	// (PATCH /v1/me/preferences)
+	PatchMyPreferences(ctx context.Context, request PatchMyPreferencesRequestObject) (PatchMyPreferencesResponseObject, error)
 	// GetMyPulseQueue Your TTA Pulse queue entry for the upcoming slot
 	// (GET /v1/me/pulse)
 	GetMyPulseQueue(ctx context.Context, request GetMyPulseQueueRequestObject) (GetMyPulseQueueResponseObject, error)
@@ -43493,6 +43631,37 @@ func (sh *strictHandler) PutMyNostradamusAnswers(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMyNostradamusAnswersResponseObject); ok {
 		if err := validResponse.VisitPutMyNostradamusAnswersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchMyPreferences operation middleware
+func (sh *strictHandler) PatchMyPreferences(w http.ResponseWriter, r *http.Request) {
+	var request PatchMyPreferencesRequestObject
+
+	var body PatchMyPreferencesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PatchMyPreferences(ctx, request.(PatchMyPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchMyPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchMyPreferencesResponseObject); ok {
+		if err := validResponse.VisitPatchMyPreferencesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

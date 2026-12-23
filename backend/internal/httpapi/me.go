@@ -15,8 +15,13 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if err != nil {
 		return nil, err
 	}
+	ratingDelta := RatingDeltaPreference(l.RatingDelta)
+	if ratingDelta == "" {
+		ratingDelta = RatingDeltaPreference("none")
+	}
 	me := Me{Provider: LoginProvider(l.Provider), Username: l.Username, DisplayName: l.DisplayName, Country: nullableText(l.Country), Zone: l.Zone,
-		UnseenMovies: &l.UnseenMovies, UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady()}
+		UnseenMovies: &l.UnseenMovies, UnseenNews: &l.UnseenNews, DismissedBanner: l.DismissedBanner, Logins: make([]MyLogin, len(l.Logins)), CgeReady: s.signIns.CGEReady(),
+		RatingDecimals: RatingDecimals(l.RatingDecimals), RatingDelta: ratingDelta}
 	for i, w := range l.Logins {
 		me.Logins[i] = MyLogin{Provider: LoginProvider(w.Provider), Username: w.Username, DisplayName: w.DisplayName, Email: w.Email}
 	}
@@ -40,9 +45,14 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 		return nil, err
 	}
 	a := k.Account
+	keptDelta := RatingDeltaPreference(a.RatingDelta)
+	if keptDelta == "" {
+		keptDelta = RatingDeltaPreference("none")
+	}
 	d := MyData{
-		Account: MyDataAccount{CreatedAt: a.CreatedAt, Country: nullableText(a.Country), Zone: nullableText(a.Zone), LinkedAt: a.LinkedAt, AutoLink: a.AutoLink},
-		Logins:  make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
+		Account: MyDataAccount{CreatedAt: a.CreatedAt, Country: nullableText(a.Country), Zone: nullableText(a.Zone), LinkedAt: a.LinkedAt, AutoLink: a.AutoLink,
+			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta},
+		Logins: make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
 		Sessions: make([]MyDataSession, len(k.Sessions)), EmailLinks: make([]MyDataEmailLink, len(k.EmailLinks)),
 	}
 	if a.LinkedHow != "" {
@@ -107,6 +117,34 @@ func (s *server) PatchMyDetails(ctx context.Context, req PatchMyDetailsRequestOb
 		return nil, err
 	}
 	return PatchMyDetails204Response{}, nil
+}
+
+func (s *server) PatchMyPreferences(ctx context.Context, req PatchMyPreferencesRequestObject) (PatchMyPreferencesResponseObject, error) {
+	l, err := accountFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil || (req.Body.RatingDecimals == nil && req.Body.RatingDelta == nil) {
+		return PatchMyPreferences400JSONResponse{badRequest400("rating_decimals, rating_delta, or both")}, nil
+	}
+	var decimals *int
+	if req.Body.RatingDecimals != nil {
+		v := int(*req.Body.RatingDecimals)
+		decimals = &v
+	}
+	var delta *string
+	if req.Body.RatingDelta != nil {
+		v := string(*req.Body.RatingDelta)
+		delta = &v
+	}
+	err = s.signIns.SetDisplayPreferences(ctx, l.ID, decimals, delta)
+	switch {
+	case errors.Is(err, store.ErrBadPreference):
+		return PatchMyPreferences400JSONResponse{badRequest400(err.Error())}, nil
+	case err != nil:
+		return nil, err
+	}
+	return PatchMyPreferences204Response{}, nil
 }
 
 func (s *server) GetCountries(context.Context, GetCountriesRequestObject) (GetCountriesResponseObject, error) {

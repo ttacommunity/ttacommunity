@@ -2,12 +2,15 @@
 import { DEFAULT_VIEW, parseView, viewParams, type Remembered, type View } from './leaderboard-view';
 
 const KEY = 'ttac.leaderboard';
-const PARAMS = { engine: 'model', reset: 'reset_mode', format: 'format' } as const;
+const PARAMS = { engine: 'model', reset: 'reset_mode', format: 'format', delta: 'delta', decimals: 'decimals' } as const;
 
-/** remember saves the view's engine, reset mode and format; a refusing store, or none, is ignored. */
+/** remember saves the view's engine, reset mode, format, delta window and decimal precision; a refusing store, or none, is ignored. */
 export function remember(store: Storage | null, view: View): void {
   if (store === null) return;
-  const all = viewParams({ ...DEFAULT_VIEW, engine: view.engine, reset: view.reset, format: view.format }, true);
+  const all = viewParams(
+    { ...DEFAULT_VIEW, engine: view.engine, reset: view.reset, format: view.format, delta: view.delta, decimals: view.decimals },
+    true,
+  );
   try {
     store.setItem(KEY, all.toString());
   } catch {

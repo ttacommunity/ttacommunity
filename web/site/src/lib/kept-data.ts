@@ -97,6 +97,8 @@ function accountFacts(a: MyData['account'], when: (instant: string) => string, c
     fact('created', 'Made', when(a.created_at)),
     fact('linked', 'Linked to your player record', a.linked_how === null || a.linked_at === null ? 'Not yet' : `${how}, ${when(a.linked_at)}`),
     fact('auto_link', 'Linking by a matching Discord name or email', a.auto_link ? 'On' : 'Off: an admin unlinked this account'),
+    fact('rating_decimals', 'Rating decimals', a.rating_decimals === 1 ? '1 decimal' : 'Whole numbers'),
+    fact('rating_delta', 'Rating deltas', a.rating_delta === 'none' ? 'Off' : a.rating_delta),
   ];
   // Once linked, the country and zone given before moved to the player record.
   if (a.linked_how === null || a.country !== null) facts.push(fact('country', 'Country you gave', a.country === null ? 'None given' : countryName(a.country)));

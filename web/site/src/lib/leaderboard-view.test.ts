@@ -53,7 +53,7 @@ describe('defaults', () => {
     expect(DEFAULT_VIEW).toEqual({
       ranking: 'community',
       engine: 'glicko2_daneo', reset: 'continuous', format: 0, status: 'active', title: null,
-      minOpps: 30, delta: 'none', search: '', sort: 'rank', order: 'asc', page: 1, year: null, stats: 'season', live: false,
+      minOpps: 30, delta: 'none', decimals: 0, search: '', sort: 'rank', order: 'asc', page: 1, year: null, stats: 'season', live: false,
     });
   });
 });
@@ -61,21 +61,21 @@ describe('defaults', () => {
 describe('parseView and viewParams', () => {
   it('reads upstream parameter names', () => {
     const got = parseView(
-      new URLSearchParams('model=glicko2_std&reset_mode=softer&format=3&status=all&title=GM&min_opps=5&delta=month&search=ann&sort=opps&order=desc&page=4'),
+      new URLSearchParams('model=glicko2_std&reset_mode=softer&format=3&status=all&title=GM&min_opps=5&delta=month&decimals=1&search=ann&sort=opps&order=desc&page=4'),
       {},
     );
     expect(got).toEqual({
       ranking: 'community',
       engine: 'glicko2_std', reset: 'softer', format: 3, status: 'all', title: 'GM',
-      minOpps: 5, delta: 'month', search: 'ann', sort: 'opps', order: 'desc', page: 4, year: null, stats: 'season', live: false,
+      minOpps: 5, delta: 'month', decimals: 1, search: 'ann', sort: 'opps', order: 'desc', page: 4, year: null, stats: 'season', live: false,
     });
   });
 
   it('falls back to remembered choices, then defaults, for missing or unknown values', () => {
-    const got = parseView(new URLSearchParams('model=elo&format=7&status=x&title=Q&min_opps=-3&delta=baseline&sort=x&order=x&page=0'), {
-      engine: 'glicko2_std', reset: 'softer', format: 2,
+    const got = parseView(new URLSearchParams('model=elo&format=7&status=x&title=Q&min_opps=-3&delta=baseline&decimals=2&sort=x&order=x&page=0'), {
+      engine: 'glicko2_std', reset: 'softer', format: 2, delta: 'quarter', decimals: 1,
     });
-    expect(got).toEqual({ ...DEFAULT_VIEW, engine: 'glicko2_std', reset: 'softer', format: 2 });
+    expect(got).toEqual({ ...DEFAULT_VIEW, engine: 'glicko2_std', reset: 'softer', format: 2, delta: 'quarter', decimals: 1 });
   });
 
   it('lets the URL win over remembered choices', () => {
@@ -87,8 +87,8 @@ describe('parseView and viewParams', () => {
 
   it('writes only what differs from the defaults, and reads back the same view', () => {
     expect(viewParams(DEFAULT_VIEW).toString()).toBe('');
-    const v = view({ engine: 'glicko2_std', status: 'inactive', minOpps: 0, delta: 'year', search: 'a, b', page: 2 });
-    expect(viewParams(v).toString()).toBe('model=glicko2_std&status=inactive&min_opps=0&delta=year&search=a%2C+b&page=2');
+    const v = view({ engine: 'glicko2_std', status: 'inactive', minOpps: 0, delta: 'year', decimals: 1, search: 'a, b', page: 2 });
+    expect(viewParams(v).toString()).toBe('model=glicko2_std&status=inactive&min_opps=0&delta=year&decimals=1&search=a%2C+b&page=2');
     expect(parseView(viewParams(v), {})).toEqual(v);
   });
 
@@ -282,6 +282,7 @@ describe('hasOptions and hasFilters', () => {
     expect(hasFilters(view({ engine: 'glicko2_std' }))).toBe(false);
     expect(hasFilters(view({ search: 'a' }))).toBe(true);
     expect(hasOptions(view({ delta: 'month' }))).toBe(true);
+    expect(hasOptions(view({ decimals: 1 }))).toBe(true);
     expect(hasFilters(view({ delta: 'month' }))).toBe(true);
   });
 });

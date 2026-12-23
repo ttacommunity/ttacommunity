@@ -36,13 +36,17 @@ describe('numbers', () => {
     expect(isTopThree(null)).toBe(false);
   });
 
-  it('shows the conservative rating to two places and the rating to one', () => {
-    expect(cRating(1834.456)).toBe('1834.46');
-    expect(rating(2012.04)).toBe('2012.0');
+  it('shows ratings and deviation as whole numbers by default, or to one place', () => {
+    expect(cRating(1834.456)).toBe('1834');
+    expect(cRating(1834.556)).toBe('1835');
+    expect(cRating(1834.456, 1)).toBe('1834.5');
+    expect(rating(2012.04)).toBe('2012');
+    expect(rating(2012.04, 1)).toBe('2012.0');
   });
 
-  it('shows the deviation with a plus-minus sign', () => {
-    expect(rd(59.26)).toBe('±59.3');
+  it('shows the deviation with a plus-minus sign as whole numbers by default, or to one place', () => {
+    expect(rd(59.26)).toBe('±59');
+    expect(rd(59.26, 1)).toBe('±59.3');
   });
 
   it('shows the win rate as a percentage to one place', () => {

@@ -26,6 +26,7 @@ import {
   showsAdminLink,
   rememberSignedIn,
   removeQuestion,
+  saveDisplayPreferences,
   saveOutcome,
   seemsSignedIn,
   signInHref,
@@ -40,7 +41,7 @@ import {
 
 const discord = { provider: 'discord' as const, username: 'player_one', display_name: '', email: '' };
 const email = { provider: 'email' as const, username: 'player@example.test', display_name: '', email: 'player@example.test' };
-const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true };
+const base: Me = { provider: 'discord', username: 'player_one', display_name: '', logins: [discord], member: null, admin_role: null, country: null, zone: 'Unknown', cge_ready: true, rating_decimals: 0, rating_delta: 'none' };
 const byEmail: Me = { ...base, provider: 'email', username: 'player@example.test', logins: [email] };
 const microsoft = { provider: 'microsoft' as const, username: 'Player One', display_name: '', email: 'player@example.test' };
 const unnamed = { ...microsoft, username: 'Microsoft account', email: '' };
@@ -361,6 +362,7 @@ describe('fetchCountries', () => {
 describe('the changes a player makes', () => {
   it.each([
     ['changing their details', (f: typeof fetch) => changeMyDetails('https://api.example', { country: 'DE', zone: 'Europe/Berlin' }, f), 'PATCH', '/v1/me/details', { country: 'DE', zone: 'Europe/Berlin' }],
+    ['saving display preferences', (f: typeof fetch) => saveDisplayPreferences('https://api.example', { rating_decimals: 1, rating_delta: 'month' }, f), 'PATCH', '/v1/me/preferences', { rating_decimals: 1, rating_delta: 'month' }],
     ['signing out', (f: typeof fetch) => signOut('https://api.example', f), 'POST', '/v1/auth/sign-out', undefined],
     ['deleting their account', (f: typeof fetch) => deleteAccount('https://api.example', f), 'DELETE', '/v1/me', undefined],
     ['adding an email', (f: typeof fetch) => addEmail('https://api.example', ' Player@example.test ', f), 'POST', '/v1/me/logins/email', { email: 'Player@example.test' }],

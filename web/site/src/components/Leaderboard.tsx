@@ -49,7 +49,9 @@ import {
   shownChanges,
   yearRows,
   type Delta,
+  type DeltaWindow,
   type RankedRow,
+  type RatingDecimals,
   type SortKey,
   type View,
   boardRows,
@@ -60,6 +62,7 @@ import { SortLink } from '@ttac/shared/SortHeader';
 import { ColumnNote, useTip } from '@ttac/shared/Tip';
 import { viewerZone } from '@ttac/shared/time';
 import { remember } from '../lib/remembered';
+import { saveDisplayPreferences, seemsSignedIn, sharedMe } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import './Leaderboard.css';
 import PlayerLink from './PlayerLink';
@@ -77,14 +80,55 @@ const ADDRESS: Address<View> = { parse: parseView, params: (v) => viewParams(v, 
 
 /** Shows the chosen leaderboard. Every choice is part of the address, so a view can be shared. */
 export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
-  const { view, go, linkTo } = useAddressView(ADDRESS);
+  const { view, go, replace, linkTo } = useAddressView(ADDRESS);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const model = modelOf(view);
 
   useEffect(() => {
-    remember(browserStorage(), readAddress(ADDRESS));
+    const initial = readAddress(ADDRESS);
+    remember(browserStorage(), initial);
     if (!narrow()) setOptionsOpen(browserStorage()?.getItem(OPTIONS_OPEN) === 'true');
-  }, []);
+    if (!seemsSignedIn(browserStorage())) return;
+    let alive = true;
+    const params = new URLSearchParams(window.location.search);
+    sharedMe(apiUrl)
+      .then((me) => {
+        if (!alive || me === null) return;
+        const savedDelta = me.rating_delta === 'last_update' && !initial.live ? 'none' : me.rating_delta;
+        const savedDecimals: RatingDecimals = me.rating_decimals === 1 ? 1 : 0;
+        const nextDelta = params.has('delta') ? initial.delta : savedDelta;
+        const nextDecimals = params.has('decimals') ? initial.decimals : savedDecimals;
+        if (nextDelta !== initial.delta || nextDecimals !== initial.decimals) {
+          const next = { ...initial, delta: nextDelta, decimals: nextDecimals };
+          remember(browserStorage(), next);
+          replace(next);
+        }
+      })
+      .catch(() => {
+        // Leave local/URL choices untouched when account lookup fails.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [apiUrl, replace]);
+
+  const handleDeltaChange = useCallback(
+    (delta: DeltaWindow) => {
+      const next = { ...view, delta, page: 1 };
+      go(next);
+      if (seemsSignedIn(browserStorage())) void saveDisplayPreferences(apiUrl, { rating_delta: delta });
+    },
+    [apiUrl, go, view],
+  );
+
+  const handleDecimalsChange = useCallback(
+    (decimals: RatingDecimals) => {
+      const next = { ...view, decimals, page: 1 };
+      go(next);
+      if (seemsSignedIn(browserStorage())) void saveDisplayPreferences(apiUrl, { rating_decimals: decimals });
+    },
+    [apiUrl, go, view],
+  );
 
   const loaded = useLoad(JSON.stringify([view.ranking, model, view.format, view.year]), async (): Promise<Shown> => {
     const run = await currentRun(apiUrl, view.ranking);
@@ -260,6 +304,8 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
             }
             linkTo={linkTo}
             go={go}
+            onDeltaChange={handleDeltaChange}
+            onDecimalsChange={handleDecimalsChange}
             onClose={() => toggleOptions(false)}
           />
       )}
@@ -446,15 +492,15 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
                 <ExtraBadges badges={p.badges} />
               </td>
               <td>
-                <span className="c-rating-val">{show.cRating(p.c_rating)}</span>
-                {p.liveNow && <LiveFigure value={show.cRating(p.liveNow.c_rating)} />}
+                <span className="c-rating-val">{show.cRating(p.c_rating, view.decimals)}</span>
+                {p.liveNow && <LiveFigure value={show.cRating(p.liveNow.c_rating, view.decimals)} />}
                 <Change value={changes?.get(p.name)?.c_rating} what="C-Rating" />
               </td>
               <td>
-                <span className="rating-primary">{show.rating(p.rating)}</span>
+                <span className="rating-primary">{show.rating(p.rating, view.decimals)}</span>
                 {'\u00A0'}
-                <span className="rating-rd">{show.rd(p.rd)}</span>
-                {p.liveNow && <LiveFigure value={show.rating(p.liveNow.rating)} />}
+                <span className="rating-rd">{show.rd(p.rd, view.decimals)}</span>
+                {p.liveNow && <LiveFigure value={show.rating(p.liveNow.rating, view.decimals)} />}
                 <Change value={changes?.get(p.name)?.rating} what="Rating" />
               </td>
               <td>{p.opponents}</td>

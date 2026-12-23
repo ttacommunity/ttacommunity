@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -118,6 +119,31 @@ func (f *fakeSignIns) SetOwnDetails(_ context.Context, _ int64, country, zone *s
 	}
 	if zone != nil {
 		note += " zone=" + *zone
+	}
+	f.notes = append(f.notes, note)
+	return nil
+}
+
+func (f *fakeSignIns) SetDisplayPreferences(_ context.Context, _ int64, decimals *int, delta *string) error {
+	if decimals == nil && delta == nil {
+		return store.ErrBadPreference
+	}
+	if decimals != nil && *decimals != 0 && *decimals != 1 {
+		return store.ErrBadPreference
+	}
+	if delta != nil {
+		switch *delta {
+		case "none", "last_update", "month", "quarter", "year":
+		default:
+			return store.ErrBadPreference
+		}
+	}
+	note := "prefs"
+	if decimals != nil {
+		note += fmt.Sprintf(" decimals=%d", *decimals)
+	}
+	if delta != nil {
+		note += " delta=" + *delta
 	}
 	f.notes = append(f.notes, note)
 	return nil
@@ -351,6 +377,8 @@ func TestPlayerChangesComeOnlyFromTheSite(t *testing.T) {
 	}{
 		{"changing your details from another site", http.MethodPatch, "/v1/me/details", "https://evil.example", http.StatusForbidden},
 		{"changing your details with no Origin", http.MethodPatch, "/v1/me/details", "", http.StatusForbidden},
+		{"changing your preferences from another site", http.MethodPatch, "/v1/me/preferences", "https://evil.example", http.StatusForbidden},
+		{"changing your preferences with no Origin", http.MethodPatch, "/v1/me/preferences", "", http.StatusForbidden},
 		{"signing out from another site", http.MethodPost, "/v1/auth/sign-out", "https://evil.example", http.StatusForbidden},
 		{"deleting an account from another site", http.MethodDelete, "/v1/me", "https://evil.example", http.StatusForbidden},
 		{"deleting an account with no Origin", http.MethodDelete, "/v1/me", "", http.StatusForbidden},
@@ -405,6 +433,41 @@ func TestSettingYourOwnDetails(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSettingYourOwnPreferences(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		want     int
+		wantNote string
+	}{
+		{"both preferences", `{"rating_decimals":1,"rating_delta":"month"}`, http.StatusNoContent, "prefs decimals=1 delta=month"},
+		{"decimals only", `{"rating_decimals":0}`, http.StatusNoContent, "prefs decimals=0"},
+		{"delta only", `{"rating_delta":"quarter"}`, http.StatusNoContent, "prefs delta=quarter"},
+		{"empty body", `{}`, http.StatusBadRequest, ""},
+		{"invalid decimals", `{"rating_decimals":2}`, http.StatusBadRequest, ""},
+		{"invalid delta", `{"rating_delta":"decade"}`, http.StatusBadRequest, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			rec := playerDo(t, f, http.MethodPatch, "/v1/me/preferences", siteOrigin, tt.body, sessionFor(f, "token", store.Account{ID: 7}))
+			if rec.Code != tt.want {
+				t.Errorf("PATCH /v1/me/preferences %s = %d %s, want %d", tt.body, rec.Code, rec.Body, tt.want)
+			}
+			if got := strings.Join(f.notes, "|"); got != tt.wantNote {
+				t.Errorf("changes = %q, want %q", got, tt.wantNote)
+			}
+		})
+	}
+	t.Run("signed out is 401", func(t *testing.T) {
+		f := newFakeSignIns()
+		rec := playerDo(t, f, http.MethodPatch, "/v1/me/preferences", siteOrigin, `{"rating_decimals":1}`)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("PATCH /v1/me/preferences signed out = %d, want 401", rec.Code)
+		}
+	})
 }
 
 func TestSigningOutEndsTheSessionAndClearsItsCookie(t *testing.T) {

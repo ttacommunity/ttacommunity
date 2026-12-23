@@ -24,6 +24,9 @@ import VersusDialog from './VersusDialog';
 import PlayerOptionsDrawer from './PlayerOptionsDrawer';
 import * as show from '../lib/leaderboard-display';
 import { DEFAULT_VIEW, listLine } from '../lib/leaderboard-view';
+import { recall } from '../lib/remembered';
+import { seemsSignedIn, sharedMe } from '../lib/account';
+import { browserStorage } from '@ttac/shared/storage';
 import {
   RIVAL_COLUMNS,
   hasProfileOptions,
@@ -84,7 +87,7 @@ import ShowAll from './ShowAll';
 const ADDRESS: Address<PlayerView> = {
   parse: parsePlayerView,
   params: playerParams,
-  remembers: (v) => ({ ...DEFAULT_VIEW, engine: v.engine, reset: v.reset, format: v.format }),
+  remembers: (v) => ({ ...DEFAULT_VIEW, ...recall(browserStorage()), engine: v.engine, reset: v.reset, format: v.format }),
 };
 
 /** Shows the player named in the address. Every choice is part of the address, so a view can be shared. */
@@ -97,6 +100,24 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const [mode, setMode] = useState<ChartMode>('continuous');
   const [curve, setCurve] = useState<ChartCurve>('expected');
   const [engines, setEngines] = useState<Set<string>>(() => new Set(['glicko2_daneo']));
+  const [decimals, setDecimals] = useState<show.RatingDecimals>(0);
+
+  useEffect(() => {
+    const remembered = recall(browserStorage()).decimals;
+    if (remembered !== undefined) setDecimals(remembered);
+    if (!seemsSignedIn(browserStorage())) return;
+    let alive = true;
+    sharedMe(apiUrl)
+      .then((me) => {
+        if (alive && me !== null) setDecimals(me.rating_decimals === 1 ? 1 : 0);
+      })
+      .catch(() => {
+        // Keep the remembered/default precision if account lookup fails.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [apiUrl]);
 
   const chooseEngines = (next: Set<string>) => {
     if (next.size > 0) setEngines(next);
@@ -201,7 +222,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
             <Inset form="line">{listLine(p.list, false)}</Inset>
           </div>
         )}
-        <FormatCards player={p} view={view} linkTo={linkTo} />
+        <FormatCards player={p} view={view} decimals={decimals} linkTo={linkTo} />
 
         <RatingChart
           history={history.kind === 'ready' ? history.data : null}
@@ -312,7 +333,7 @@ function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
 }
 
 /** FormatCards shows upstream's four GlickoD cards, one per format, each a link to that format; the chosen one is the current tile. */
-function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerView; linkTo: LinkTo }) {
+function FormatCards({ player, view, decimals, linkTo }: { player: Player; view: PlayerView; decimals: show.RatingDecimals; linkTo: LinkTo }) {
   return (
     <div className="cards-grid">
       {formatCards(player, view.reset).map((c) => {
@@ -329,8 +350,8 @@ function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerVie
             <div className="rating-number">
               {r ? (
                 <>
-                  {r.rating.toFixed(1)} <span className="rd-tag">±{r.rd.toFixed(1)}</span>
-                  {r.liveNow && <LiveNow value={r.liveNow.rating.toFixed(1)} />}
+                  {show.rating(r.rating, decimals)} <span className="rd-tag">{show.rd(r.rd, decimals)}</span>
+                  {r.liveNow && <LiveNow value={show.rating(r.liveNow.rating, decimals)} />}
                 </>
               ) : (
                 <span className="format-card-none">No matches</span>
@@ -339,8 +360,8 @@ function FormatCards({ player, view, linkTo }: { player: Player; view: PlayerVie
             <div className="c-rating-box">
               <span>Conservative (C = μ - 3σ):</span>
               <strong>
-                {r ? r.c_rating.toFixed(2) : '—'}
-                {r?.liveNow && <LiveNow value={r.liveNow.c_rating.toFixed(2)} />}
+                {r ? show.cRating(r.c_rating, decimals) : '—'}
+                {r?.liveNow && <LiveNow value={show.cRating(r.liveNow.c_rating, decimals)} />}
               </strong>
             </div>
             <div className="model-card-caption">

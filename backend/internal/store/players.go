@@ -51,6 +51,8 @@ type Account struct {
 	UnseenNews      int
 	NewsSeenAt      time.Time
 	DismissedBanner *int64
+	RatingDecimals  int
+	RatingDelta     string
 }
 
 // LoginName is a way into an account: its provider, the names there, and the address we may write to through it, if
@@ -85,6 +87,9 @@ var ErrLinkedToOther = errors.New("the account is linked to another member")
 
 // ErrBadLinkName means a TTA username asked for is empty or over 100 characters.
 var ErrBadLinkName = errors.New("a TTA username has 1 to 100 characters")
+
+// ErrBadPreference means a rating display preference is missing or not an allowed value.
+var ErrBadPreference = errors.New("rating decimals must be 0 or 1 and rating delta must be none, last_update, month, quarter or year")
 
 // ErrPlayerLoginTooStrong means the player login can change more than sign-in needs.
 var ErrPlayerLoginTooStrong = errors.New("the player login can change more than sign-in needs")
@@ -386,7 +391,8 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 			coalesce(ac.news_seen_at, ac.created_at), ac.banner_dismissed,
 			(SELECT count(*)::int FROM news n WHERE n.published_at <= $2 AND n.published_at > coalesce(ac.news_seen_at, ac.created_at)
 				AND n.news_id IS DISTINCT FROM ac.banner_dismissed
-				AND NOT EXISTS (SELECT 1 FROM news_dismissals d WHERE d.account_id = ac.account_id AND d.news_id = n.news_id))
+				AND NOT EXISTS (SELECT 1 FROM news_dismissals d WHERE d.account_id = ac.account_id AND d.news_id = n.news_id)),
+			ac.rating_decimals, ac.rating_delta
 		FROM player_sessions s
 		JOIN logins l USING (login_id)
 		JOIN accounts ac USING (account_id)
@@ -397,7 +403,8 @@ func (s *PlayerStore) Session(ctx context.Context, tokenHash []byte, now time.Ti
 		WHERE s.token_hash = $1`, tokenHash, now).Scan(&l.ID, &l.LoginID, &l.Provider, &l.Username, &l.DisplayName, &expires,
 		&memberID, &member.Name, &member.Player, &member.PlayerID, &l.Country, &l.Zone, &l.Banned, &l.BanReason,
 		&l.AdminRole, &l.Logins,
-		&l.NewsSeenAt, &l.DismissedBanner, &l.UnseenNews)
+		&l.NewsSeenAt, &l.DismissedBanner, &l.UnseenNews,
+		&l.RatingDecimals, &l.RatingDelta)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrNoSession
 	}
@@ -514,6 +521,32 @@ func (s *PlayerStore) SetOwnDetails(ctx context.Context, account int64, country,
 			zone = coalesce($3, zone)
 		WHERE account_id = $1 AND member_id IS NULL`, account, country, zone); err != nil {
 		return fmt.Errorf("keeping a player's own details: %w", err)
+	}
+	return nil
+}
+
+// SetDisplayPreferences updates an account's rating decimals (0 or 1) and/or rating delta window.
+// nil leaves a field unchanged; passing neither or an invalid value returns ErrBadPreference.
+func (s *PlayerStore) SetDisplayPreferences(ctx context.Context, account int64, decimals *int, delta *string) error {
+	if decimals == nil && delta == nil {
+		return ErrBadPreference
+	}
+	if decimals != nil && *decimals != 0 && *decimals != 1 {
+		return ErrBadPreference
+	}
+	if delta != nil {
+		switch *delta {
+		case "none", "last_update", "month", "quarter", "year":
+		default:
+			return ErrBadPreference
+		}
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE accounts
+		SET rating_decimals = coalesce($2, rating_decimals),
+		    rating_delta = coalesce($3, rating_delta)
+		WHERE account_id = $1`, account, decimals, delta); err != nil {
+		return fmt.Errorf("saving display preferences: %w", err)
 	}
 	return nil
 }

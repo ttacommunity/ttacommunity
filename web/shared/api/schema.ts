@@ -1767,6 +1767,28 @@ export interface paths {
         patch: operations["patchMyDetails"];
         trace?: never;
     };
+    "/v1/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change your own rating display preferences
+         * @description Saves the rating delta window and the number of decimal places shown on
+         *     ratings (deltas always stay at one decimal). A field left out stays as
+         *     it is; at least one is required. The Origin must be the site.
+         */
+        patch: operations["patchMyPreferences"];
+        trace?: never;
+    };
     "/v1/me/logins/email": {
         parameters: {
             query?: never;
@@ -8654,6 +8676,10 @@ export interface components {
             dismissed_banner?: number | null;
             /** @description Whether a CGE account can be connected here; false where CGE is not set up */
             cge_ready: boolean;
+            /** @description Decimal places shown on ratings (0 whole numbers, or 1); rating deltas stay at 1 decimal */
+            rating_decimals: components["schemas"]["RatingDecimals"];
+            /** @description Saved rating delta window for the leaderboard */
+            rating_delta: components["schemas"]["RatingDeltaPreference"];
             member: components["schemas"]["MyMember"] | null;
             admin_role: components["schemas"]["Role"] | null;
         };
@@ -8883,6 +8909,10 @@ export interface components {
             linked_at: string | null;
             /** @description Whether a sign-in may link the account by a matching Discord name or email; off once an admin unlinked it */
             auto_link: boolean;
+            /** @description Decimal places shown on ratings (0 whole numbers, or 1) */
+            rating_decimals: components["schemas"]["RatingDecimals"];
+            /** @description Saved rating delta window for the leaderboard */
+            rating_delta: components["schemas"]["RatingDeltaPreference"];
         };
         /** @description A way into the account, with everything kept about it */
         MyDataLogin: {
@@ -9029,6 +9059,17 @@ export interface components {
             country?: string;
             /** @description An IANA time zone, a region (US East) or Unknown */
             zone?: string;
+        };
+        /** @description Decimal places shown on ratings (0 whole numbers, or 1) */
+        RatingDecimals: number;
+        /**
+         * @description Leaderboard rating delta window saved on an account
+         * @enum {string}
+         */
+        RatingDeltaPreference: "none" | "last_update" | "month" | "quarter" | "year";
+        MyPreferencesChange: {
+            rating_decimals?: components["schemas"]["RatingDecimals"];
+            rating_delta?: components["schemas"]["RatingDeltaPreference"];
         };
         /** @description A player's account, as admin sees it */
         AdminAccount: {
@@ -12122,6 +12163,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MyDetailsChange"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotFromSite"];
+        };
+    };
+    patchMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyPreferencesChange"];
             };
         };
         responses: {
@@ -17438,6 +17504,7 @@ export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<component
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "pending"];
+export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
 export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];
 export const videoTaggingByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTagging"]["by"]> = ["tagger", "admin"];
