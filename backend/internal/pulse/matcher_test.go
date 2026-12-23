@@ -3,9 +3,11 @@ package pulse
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestValidatePreferences(t *testing.T) {
@@ -301,5 +303,124 @@ func TestFallbackModesAreUsedOnlyForThoseNoPreferredMatchTakes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRematchAvoidProbDecaysWithGamesAndTime(t *testing.T) {
+	immediate := RematchAvoidProb(0, 0)
+	if math.Abs(immediate-0.95) > 1e-9 {
+		t.Errorf("RematchAvoidProb(0, 0) = %v, want 0.95", immediate)
+	}
+	afterGames := RematchAvoidProb(3, 0)
+	if !(afterGames < immediate && afterGames > 0) {
+		t.Errorf("after 3 games = %v, want strictly between 0 and %v", afterGames, immediate)
+	}
+	afterTime := RematchAvoidProb(0, 24*time.Hour)
+	if !(afterTime < immediate && afterTime > 0) {
+		t.Errorf("after 24h = %v, want strictly between 0 and %v", afterTime, immediate)
+	}
+	afterBoth := RematchAvoidProb(3, 24*time.Hour)
+	if !(afterBoth < afterGames && afterBoth < afterTime) {
+		t.Errorf("after both = %v, want less than games=%v and time=%v", afterBoth, afterGames, afterTime)
+	}
+}
+
+func TestMatchSitoutPriorityIncludesLeftOutPlayer(t *testing.T) {
+	// P1 has lower rating gap from P2 than P2 does from P3, or equal gaps; P3 sat out last slot.
+	entries := []Entry{
+		{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+		{MemberID: 2, Name: "P2", Rating: 1505, Modes: []PreferenceMode{Mode1v1}},
+		{MemberID: 3, Name: "P3", Rating: 1560, Modes: []PreferenceMode{Mode1v1}, Priority: 1},
+	}
+	res := Match(entries, DefaultConfig(), rand.New(rand.NewPCG(1, 2)))
+	if len(res.Matches) != 1 || len(res.Unmatched) != 1 {
+		t.Fatalf("got %d matches, %d unmatched; want 1, 1", len(res.Matches), len(res.Unmatched))
+	}
+	if res.Unmatched[0].MemberID != 1 {
+		t.Errorf("unmatched = %d, want 1 (P3 with sit-out priority must play)", res.Unmatched[0].MemberID)
+	}
+}
+
+func TestMatchRematchVarianceAvoidsRepeatButNeverBlocksTwoPlayers(t *testing.T) {
+	t.Run("two players still play even after just meeting", func(t *testing.T) {
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+			{MemberID: 2, Name: "P2", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+		}
+		cfg := Config{
+			History: map[PairKey]LastMeeting{
+				NewPairKey(1, 2): {GamesAfter: 0, Age: 0},
+			},
+		}
+		res := Match(entries, cfg, rand.New(rand.NewPCG(1, 2)))
+		if len(res.Matches) != 1 || len(res.Unmatched) != 0 {
+			t.Fatalf("got %d matches, %d unmatched; want 1, 0", len(res.Matches), len(res.Unmatched))
+		}
+	})
+
+	t.Run("four players usually avoid immediate rematch across seeds", func(t *testing.T) {
+		// P1&P2 are slightly closer in rating than P2&P3, and P1&P2 just played.
+		entries := []Entry{
+			{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+			{MemberID: 2, Name: "P2", Rating: 1502, Modes: []PreferenceMode{Mode1v1}},
+			{MemberID: 3, Name: "P3", Rating: 1510, Modes: []PreferenceMode{Mode1v1}},
+			{MemberID: 4, Name: "P4", Rating: 1512, Modes: []PreferenceMode{Mode1v1}},
+		}
+		cfg := Config{
+			History: map[PairKey]LastMeeting{
+				NewPairKey(1, 2): {GamesAfter: 0, Age: 0},
+				NewPairKey(3, 4): {GamesAfter: 0, Age: 0},
+			},
+		}
+		rematches := 0
+		const trials = 200
+		for seed := uint64(1); seed <= trials; seed++ {
+			res := Match(entries, cfg, rand.New(rand.NewPCG(seed, seed+7)))
+			for _, m := range res.Matches {
+				pk := NewPairKey(m.Players[0].MemberID, m.Players[1].MemberID)
+				if pk == NewPairKey(1, 2) || pk == NewPairKey(3, 4) {
+					rematches++
+					break
+				}
+			}
+		}
+		// With p_override=0.95 on both pairs, both would have to fail to trigger for a rematch (~0.25%),
+		// well below 20% even if only one triggers.
+		if rematches > 25 {
+			t.Errorf("rematches = %d/%d, expected strict rating override to avoid most immediate rematches", rematches, trials)
+		}
+	})
+}
+
+func TestMatch2v2RematchAvoidanceSplitsTeamsDifferently(t *testing.T) {
+	entries := []Entry{
+		{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 2, Name: "P2", Rating: 1502, Modes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 3, Name: "P3", Rating: 1504, Modes: []PreferenceMode{Mode2v2Random}},
+		{MemberID: 4, Name: "P4", Rating: 1506, Modes: []PreferenceMode{Mode2v2Random}},
+	}
+	// Default balanced split is (1,4) vs (2,3). Penalize those exact opponent pairs heavily via recent meetings.
+	cfg := Config{
+		History: map[PairKey]LastMeeting{
+			NewPairKey(1, 2): {GamesAfter: 0, Age: 0},
+			NewPairKey(1, 3): {GamesAfter: 0, Age: 0},
+			NewPairKey(4, 2): {GamesAfter: 0, Age: 0},
+			NewPairKey(4, 3): {GamesAfter: 0, Age: 0},
+		},
+	}
+	altSplits := 0
+	const trials = 100
+	for seed := uint64(1); seed <= trials; seed++ {
+		res := Match(entries, cfg, rand.New(rand.NewPCG(seed, seed+13)))
+		teamOf := map[int64]int{}
+		for _, p := range res.Matches[0].Players {
+			teamOf[p.MemberID] = p.Team
+		}
+		if teamOf[1] != teamOf[4] {
+			altSplits++
+		}
+	}
+	if altSplits < 80 {
+		t.Errorf("altSplits = %d/%d, want >= 80 to avoid repeated 2v2 opponents", altSplits, trials)
 	}
 }
