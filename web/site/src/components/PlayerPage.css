@@ -394,5 +394,5 @@
 .cards-logged {
   border-color: var(--win);
   color: var(--win);
-  background: color-mix(in srgb, var(--win) 14%, transparent);
+  background: var(--win-tint);
 }
