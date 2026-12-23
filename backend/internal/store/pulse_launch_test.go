@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"ttacommunity/backend/internal/cge"
+	"ttacommunity/backend/internal/pulse"
 )
 
 // pulseSlot is a season with one slot whose members have queued for 1v1, in a database of the test's own.
@@ -306,5 +307,98 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 	}
 	if !slices.Equal(pairs, want) {
 		t.Errorf("prepared pairs = %v, want %v (calibrated Pulse ratings override community ratings)", pairs, want)
+	}
+}
+
+func TestLaunchingAnOddSlotGivesTheLeftOutPlayerPriorityNextTime(t *testing.T) {
+	// Distinct name lengths because pulseMember keys its Discord snowflake on len(name).
+	s := queuedSlot(t, []string{"ann", "benny", "cora"}, "ann", "benny", "cora")
+	run := publishedRun(t, s.pool)
+	makeCurrent(t, s.pool, run)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("ann"), nil, 1500)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("benny"), nil, 1505)
+	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1560)
+
+	if made := s.launch(t, s.atLaunch); made != 1 {
+		t.Fatalf("first slot matches made = %d, want 1", made)
+	}
+	waiting := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || sp.missed_count FROM pulse_sitout_priority sp JOIN members m USING (member_id)`)
+	if want := []string{s.b.n("cora") + " 1"}; !slices.Equal(waiting, want) {
+		t.Fatalf("sitout priority after first slot = %v, want %v", waiting, want)
+	}
+
+	// All three re-queue for the next slot 30 minutes later: cora must play, ann sits out.
+	ctx := context.Background()
+	nextOpen := s.atOpen.Add(30 * time.Minute)
+	nextReady := s.atReady.Add(30 * time.Minute)
+	nextLaunch := s.atLaunch.Add(30 * time.Minute)
+	for _, name := range []string{"ann", "benny", "cora"} {
+		if err := s.p.JoinPulseQueue(ctx, s.sessions[name], []string{"1v1"}, nil, nil, false, nextOpen); err != nil {
+			t.Fatalf("JoinPulseQueue(%s): %v", name, err)
+		}
+		if err := s.p.MarkPulseReady(ctx, s.sessions[name], nextReady); err != nil {
+			t.Fatalf("MarkPulseReady(%s): %v", name, err)
+		}
+	}
+	if made := s.launch(t, nextLaunch); made != 1 {
+		t.Fatalf("second slot matches made = %d, want 1", made)
+	}
+	waitingAfter := rowsOf(t, s.pool, `SELECT m.tta_name || ' ' || sp.missed_count FROM pulse_sitout_priority sp JOIN members m USING (member_id)`)
+	if want := []string{s.b.n("ann") + " 1"}; !slices.Equal(waitingAfter, want) {
+		t.Errorf("sitout priority after second slot = %v, want %v (cora cleared, ann now prioritized)", waitingAfter, want)
+	}
+}
+
+func TestLoadPulseRematchHistoryCountsOpponentGamesAfter(t *testing.T) {
+	s := queuedSlot(t, []string{"ann", "benny", "cora"}, "ann", "benny", "cora")
+	ctx := context.Background()
+	var seasonID int64
+	if err := s.pool.QueryRow(ctx, `SELECT season_id FROM pulse_seasons WHERE slug = 's1'`).Scan(&seasonID); err != nil {
+		t.Fatalf("read season_id: %v", err)
+	}
+	var pastSlotID int64
+	if err := s.pool.QueryRow(ctx, `
+		INSERT INTO pulse_slots (season_id, starts_at, state)
+		VALUES ($1, $2, 'launched') RETURNING slot_id`, seasonID, s.atOpen.Add(-4*time.Hour)).Scan(&pastSlotID); err != nil {
+		t.Fatalf("insert past slot: %v", err)
+	}
+	annPID := playerID(t, s.pool, s.b.n("ann"))
+	bennyPID := playerID(t, s.pool, s.b.n("benny"))
+	coraPID := playerID(t, s.pool, s.b.n("cora"))
+	var annMID, bennyMID, coraMID int64
+	if err := s.pool.QueryRow(ctx, `SELECT member_id FROM members WHERE player_id = $1`, annPID).Scan(&annMID); err != nil {
+		t.Fatalf("ann member_id: %v", err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT member_id FROM members WHERE player_id = $1`, bennyPID).Scan(&bennyMID); err != nil {
+		t.Fatalf("benny member_id: %v", err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT member_id FROM members WHERE player_id = $1`, coraPID).Scan(&coraMID); err != nil {
+		t.Fatalf("cora member_id: %v", err)
+	}
+
+	// Match 1 (3h ago): ann vs benny (1v1). Match 2 (2h ago): ann vs cora (1v1). Match 3 (1h ago): cancelled ann vs benny.
+	add1v1 := func(ref, state string, at time.Time, p1, p2 int64) {
+		var mid int64
+		if err := s.pool.QueryRow(ctx, `
+			INSERT INTO pulse_matches (season_id, slot_id, reference, game_name, mode, state, created_at)
+			VALUES ($1, $2, $3, 'Pulse 1v1', '1v1', $4, $5) RETURNING match_id`, seasonID, pastSlotID, ref, state, at).Scan(&mid); err != nil {
+			t.Fatalf("insert match %s: %v", ref, err)
+		}
+		exec(t, s.pool, "seats", `INSERT INTO pulse_match_players (match_id, seat, player_id) VALUES ($1, 1, $2), ($1, 2, $3)`, mid, p1, p2)
+	}
+	add1v1("hist-1", "finished", s.atLaunch.Add(-3*time.Hour), annPID, bennyPID)
+	add1v1("hist-2", "finished", s.atLaunch.Add(-2*time.Hour), annPID, coraPID)
+	add1v1("hist-3", "cancelled", s.atLaunch.Add(-1*time.Hour), annPID, bennyPID)
+
+	entries := []pulse.Entry{{MemberID: annMID}, {MemberID: bennyMID}, {MemberID: coraMID}}
+	history, err := s.a.loadPulseRematchHistory(ctx, entries, []int64{annPID, bennyPID, coraPID}, s.atLaunch)
+	if err != nil {
+		t.Fatalf("loadPulseRematchHistory: %v", err)
+	}
+	if got, ok := history[pulse.NewPairKey(annMID, bennyMID)]; !ok || got.GamesAfter != 0 || got.Age != 3*time.Hour {
+		t.Errorf("ann vs benny = %+v (ok=%v), want GamesAfter=0 Age=3h (cancelled ignored)", got, ok)
+	}
+	if got, ok := history[pulse.NewPairKey(annMID, coraMID)]; !ok || got.GamesAfter != 0 || got.Age != 2*time.Hour {
+		t.Errorf("ann vs cora = %+v (ok=%v), want GamesAfter=0 Age=2h", got, ok)
 	}
 }

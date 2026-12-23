@@ -59,8 +59,10 @@ func pulsePartnerRefusal(code string) error {
 
 // The advisory locks that let one api at a time launch due slots, and one talk to CGE about Pulse's games.
 const (
-	pulseLaunchLockID int64 = 747202612
-	pulseGamesLockID  int64 = 747202613
+	pulseLaunchLockID  int64 = 747202612
+	pulseGamesLockID   int64 = 747202613
+	pulseHistoryWindow       = 14 * 24 * time.Hour
+	pulseSitoutWindow        = 48 * time.Hour
 )
 
 // PulsePublicState holds the active season, upcoming :00/:30 slot timing and aggregate queue counts.
@@ -327,16 +329,18 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 		       ARRAY(SELECT o.member_id FROM unnest(q.partner_player_ids) WITH ORDINALITY u(player, n)
 		             JOIN pulse_queue_entries o ON o.slot_id = q.slot_id AND o.ready_at IS NOT NULL AND pulse_player_of(o.member_id) = u.player
 		             ORDER BY u.n),
-		       coalesce(pr.rating, 1500.0)
+		       coalesce(pr.rating, 1500.0),
+		       CASE WHEN sp.last_missed_at >= $2 THEN coalesce(sp.missed_count, 0) ELSE 0 END
 		FROM pulse_queue_entries q
 		JOIN members m USING (member_id)
+		LEFT JOIN pulse_sitout_priority sp ON sp.member_id = q.member_id
 		LEFT JOIN player_ratings pr
 		       ON pr.player_id = m.player_id
 		      AND pr.run_id = (SELECT run_id FROM current_run WHERE ranking_id = community_ranking())
 		      AND pr.player_count = 2
 		      AND pr.model_type = 'glicko2_daneo_continuous'
 		WHERE q.slot_id = $1 AND q.ready_at IS NOT NULL AND pulse_player_of(q.member_id) IS NOT NULL
-		ORDER BY q.joined_at, q.member_id`, sl.slotID)
+		ORDER BY q.joined_at, q.member_id`, sl.slotID, now.Add(-pulseSitoutWindow))
 	if err != nil {
 		return 0, fmt.Errorf("reading the ready entries: %w", err)
 	}
@@ -345,7 +349,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 		var e pulse.Entry
 		var pid int64
 		var modes, fallback []string
-		err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating)
+		err := r.Scan(&e.MemberID, &pid, &e.Name, &modes, &fallback, &e.PartnerIDs, &e.Rating, &e.Priority)
 		for _, m := range modes {
 			e.Modes = append(e.Modes, pulse.PreferenceMode(m))
 		}
@@ -358,13 +362,18 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 	if err != nil {
 		return 0, fmt.Errorf("reading the ready entries: %w", err)
 	}
+	var history map[pulse.PairKey]pulse.LastMeeting
 	if len(entries) >= 2 {
 		if err := a.applyPulsePairingRatings(ctx, sl.seasonID, entries, playerIDs, now); err != nil {
 			return 0, fmt.Errorf("loading Pulse pairing ratings: %w", err)
 		}
+		history, err = a.loadPulseRematchHistory(ctx, entries, playerIDs, now)
+		if err != nil {
+			return 0, fmt.Errorf("loading Pulse rematch history: %w", err)
+		}
 	}
 
-	res := pulse.Match(entries, pulse.Config{Seating2v2: pulse.SeatingPolicy(sl.seating2v2)}, rng)
+	res := pulse.Match(entries, pulse.Config{Seating2v2: pulse.SeatingPolicy(sl.seating2v2), History: history}, rng)
 	matched := []int64{}
 	for i, m := range res.Matches {
 		name := fmt.Sprintf("Pulse %s", m.Mode)
@@ -398,6 +407,15 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 			}
 		}
 	}
+	if len(res.Matches) > 0 {
+		unmatchedIDs := make([]int64, len(res.Unmatched))
+		for i, u := range res.Unmatched {
+			unmatchedIDs[i] = u.MemberID
+		}
+		if err := a.updatePulseSitoutPriority(ctx, matched, unmatchedIDs, now); err != nil {
+			return 0, fmt.Errorf("updating sit-out priority: %w", err)
+		}
+	}
 	if err := a.carryOverUnmatched(ctx, sl, matched, now); err != nil {
 		return 0, fmt.Errorf("carrying entries over: %w", err)
 	}
@@ -411,6 +429,117 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 		return 0, fmt.Errorf("closing the slot: %w", err)
 	}
 	return len(res.Matches), nil
+}
+
+// updatePulseSitoutPriority clears priority for matched members and increments it for those left out.
+func (a *AdminStore) updatePulseSitoutPriority(ctx context.Context, matched, unmatched []int64, now time.Time) error {
+	if len(matched) > 0 {
+		if _, err := a.pool.Exec(ctx, `DELETE FROM pulse_sitout_priority WHERE member_id = ANY($1::bigint[])`, matched); err != nil {
+			return err
+		}
+	}
+	if len(unmatched) > 0 {
+		if _, err := a.pool.Exec(ctx, `
+			INSERT INTO pulse_sitout_priority (member_id, missed_count, last_missed_at)
+			SELECT unnest($1::bigint[]), 1, $2
+			ON CONFLICT (member_id) DO UPDATE SET
+				missed_count = CASE
+					WHEN pulse_sitout_priority.last_missed_at >= $3 THEN LEAST(pulse_sitout_priority.missed_count + 1, 10)
+					ELSE 1
+				END,
+				last_missed_at = EXCLUDED.last_missed_at`,
+			unmatched, now, now.Add(-pulseSitoutWindow)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadPulseRematchHistory returns the most recent 1v1 or 2v2 opponent meeting for pairs in entries
+// within pulseHistoryWindow, along with the minimum games either player played since that meeting.
+func (a *AdminStore) loadPulseRematchHistory(ctx context.Context, entries []pulse.Entry, playerIDs []int64, now time.Time) (map[pulse.PairKey]pulse.LastMeeting, error) {
+	memberByPlayer := make(map[int64]int64, len(entries))
+	for i, pid := range playerIDs {
+		memberByPlayer[pid] = entries[i].MemberID
+	}
+	rows, err := a.pool.Query(ctx, `
+		SELECT m.match_id, m.mode, m.created_at, mp.player_id, coalesce(mp.team, 0)
+		FROM pulse_matches m
+		JOIN pulse_match_players mp USING (match_id)
+		WHERE m.mode IN ('1v1', '2v2')
+		  AND m.state NOT IN ('cancelled', 'failed')
+		  AND m.created_at >= $2
+		  AND EXISTS (
+		      SELECT 1 FROM pulse_match_players p2
+		      WHERE p2.match_id = m.match_id AND p2.player_id = ANY($1::bigint[])
+		  )
+		ORDER BY m.created_at DESC, m.match_id DESC`,
+		playerIDs, now.Add(-pulseHistoryWindow))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	type matchSeat struct {
+		memberID int64
+		team     int
+	}
+	type recentMatch struct {
+		id        int64
+		mode      string
+		createdAt time.Time
+		seats     []matchSeat
+	}
+	var matches []recentMatch
+	for rows.Next() {
+		var (
+			mid  int64
+			mode string
+			at   time.Time
+			pid  int64
+			team int
+		)
+		if err := rows.Scan(&mid, &mode, &at, &pid, &team); err != nil {
+			return nil, err
+		}
+		memID, ok := memberByPlayer[pid]
+		if !ok {
+			continue
+		}
+		if len(matches) == 0 || matches[len(matches)-1].id != mid {
+			matches = append(matches, recentMatch{id: mid, mode: mode, createdAt: at})
+		}
+		matches[len(matches)-1].seats = append(matches[len(matches)-1].seats, matchSeat{memberID: memID, team: team})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(matches) == 0 {
+		return nil, nil
+	}
+
+	history := make(map[pulse.PairKey]pulse.LastMeeting)
+	gamesPlayed := make(map[int64]int, len(entries))
+	for _, m := range matches {
+		for i := 0; i < len(m.seats); i++ {
+			for j := i + 1; j < len(m.seats); j++ {
+				if m.mode == "2v2" && m.seats[i].team == m.seats[j].team {
+					continue
+				}
+				pk := pulse.NewPairKey(m.seats[i].memberID, m.seats[j].memberID)
+				if _, seen := history[pk]; !seen {
+					history[pk] = pulse.LastMeeting{
+						GamesAfter: min(gamesPlayed[m.seats[i].memberID], gamesPlayed[m.seats[j].memberID]),
+						Age:        max(time.Duration(0), now.Sub(m.createdAt)),
+					}
+				}
+			}
+		}
+		for _, s := range m.seats {
+			gamesPlayed[s.memberID]++
+		}
+	}
+	return history, nil
 }
 
 // carryOverUnmatched puts into the next slot the ready members of sl who asked to stay queued and got no match
