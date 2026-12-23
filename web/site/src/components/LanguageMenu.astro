@@ -1,5 +1,6 @@
 ---
 /** The language picker: a menu of the site's languages, each leading to the same page in it. A list item of the header, beside the account on a computer and last in the phone's menu. */
+import { flagSrc } from '../lib/leaderboard-display';
 import { LANGUAGES, languageOf, localPath } from '../lib/languages';
 import { translatorFor } from '../lib/phrases';
 
@@ -15,7 +16,7 @@ const tr = translatorFor(language.code);
 ---
 <li class="section">
   <button type="button" class="section-name" aria-expanded="false" aria-controls={id} aria-label={`${tr('Language')}: ${language.name}`}>
-    🌐 {language.name}
+    <span><span class="flag-icon"><img class="flag-icon-img" src={flagSrc(language.flag)} alt="" width={22} height={15} /></span>{language.name}</span>
     <svg class="caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
       <path d="M6 9l6 6 6-6"></path>
     </svg>
@@ -24,7 +25,7 @@ const tr = translatorFor(language.code);
     {LANGUAGES.map((l) => (
       <li>
         <a href={localPath(l.path, path)} lang={l.code} data-language={l.path} class:list={{ current: l === language }} aria-current={l === language ? 'true' : undefined}>
-          <span class="page-label">{l.name}</span>
+          <span class="page-label"><span class="flag-icon"><img class="flag-icon-img" src={flagSrc(l.flag)} alt="" width={22} height={15} /></span>{l.name}</span>
         </a>
       </li>
     ))}

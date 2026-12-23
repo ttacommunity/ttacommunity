@@ -1,10 +1,10 @@
 /** The site's languages and their addresses: English at the root, each other below its own folder (/fr/ratings/). */
 
-/** LANGUAGES are the languages in the picker's order: the folder in the address, the code for browsers, the name its readers use, and how an English page offers it. Astro's list is in astro.config.mjs. */
+/** LANGUAGES are the languages in the picker's order: the folder in the address, the code for browsers, the name its readers use, its flag, and how an English page offers it. Astro's list is in astro.config.mjs. */
 export const LANGUAGES = [
-  { path: 'en', code: 'en', name: 'English', offer: '', decline: '' },
-  { path: 'zh-hans', code: 'zh-Hans', name: '简体中文', offer: '用简体中文阅读', decline: '继续使用英文' },
-  { path: 'fr', code: 'fr', name: 'Français', offer: 'Lire en français', decline: 'Rester en anglais' },
+  { path: 'en', code: 'en', name: 'English', flag: 'gb', offer: '', decline: '' },
+  { path: 'zh-hans', code: 'zh-Hans', name: '简体中文', flag: 'cn', offer: '用简体中文阅读', decline: '继续使用英文' },
+  { path: 'fr', code: 'fr', name: 'Français', flag: 'fr', offer: 'Lire en français', decline: 'Rester en anglais' },
 ] as const;
 
 export type LanguagePath = (typeof LANGUAGES)[number]['path'];
