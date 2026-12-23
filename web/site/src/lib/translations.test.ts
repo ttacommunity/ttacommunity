@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { checkReturned, checkSource, parseCsv, renderCsv } from './translations';
+
+describe('parseCsv', () => {
+  it.each([
+    ['commas', 'a,b\n1,2\n'],
+    ['the semicolons Excel writes in much of Europe', 'a;b\n1;2\n'],
+    ['tabs', 'a\tb\n1\t2\n'],
+    ["Excel's byte order mark and line ends", '﻿a,b\r\n1,2\r\n'],
+    ['no line end after the last row', 'a,b\n1,2'],
+    ['blank rows', 'a,b\n1,2\n,\n\n'],
+  ])('reads %s', (_, text) => {
+    expect(parseCsv(text)).toEqual([{ a: '1', b: '2' }]);
+  });
+
+  it('reads back what renderCsv wrote: quotes, separators and line breaks in a cell', () => {
+    const rows = [{ english: 'Say "hi", then; go\nhome', notes: '' }];
+    expect(parseCsv(renderCsv(['english', 'notes'], rows))).toEqual(rows);
+  });
+});
+
+describe('checkSource', () => {
+  it.each([
+    ['a phrase listed twice', ['Save', 'Save'], '"Save" is listed twice'],
+    ['a cell a spreadsheet would read as a formula', ['+ Division'], '"+ Division" starts with "+"'],
+    ['a placeholder that says nothing', ['{value} won'], '"{value} won" has a placeholder without a meaning'],
+  ])('refuses %s', (_, phrases, problem) => {
+    expect(checkSource(phrases.map((english) => ({ english }))).join('\n')).toContain(problem);
+  });
+
+  it('accepts distinct phrases', () => {
+    expect(checkSource([{ english: 'Save' }, { english: '{player} won' }])).toEqual([]);
+  });
+});
+
+describe('checkReturned', () => {
+  const source = [{ english: 'Save' }, { english: '{player} won' }];
+  const save = { english: 'Save', automatic: 'Speichern', correction: '', checked: 'yes' };
+  const won = { english: '{player} won', automatic: '{player} hat gewonnen', correction: '', checked: '' };
+
+  it('accepts a file with every phrase, in any order', () => {
+    expect(checkReturned(source, [won, save])).toEqual([]);
+  });
+
+  it.each([
+    ['a missing phrase', [save], '"{player} won" is missing'],
+    ['changed English', [save, { ...won, english: '{player} wins' }], '"{player} wins" is not in the English list'],
+    ['a phrase twice', [save, won, won], '"{player} won" is there twice'],
+    ['a translated placeholder', [save, { ...won, correction: '{spieler} hat gewonnen' }], '"{player} won": the correction must keep {player}'],
+    ['a lost placeholder in the automatic translation', [save, { ...won, automatic: 'hat gewonnen' }], '"{player} won": the automatic translation must keep {player}'],
+    ['a checked phrase with no translation', [{ ...save, automatic: '' }, won], '"Save" is checked but has no translation'],
+    ['an unclear mark', [{ ...save, checked: 'maybe' }, won], '"Save": checked says "maybe"'],
+  ])('refuses %s', (_, returned, problem) => {
+    expect(checkReturned(source, returned).join('\n')).toContain(problem);
+  });
+
+  it('refuses a file whose columns were renamed or removed', () => {
+    expect(checkReturned(source, [{ english: 'Save', deutsch: 'Speichern' }])).toEqual(['the columns automatic, correction, checked are missing']);
+  });
+});
