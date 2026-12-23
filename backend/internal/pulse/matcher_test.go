@@ -424,3 +424,85 @@ func TestMatch2v2RematchAvoidanceSplitsTeamsDifferently(t *testing.T) {
 		t.Errorf("altSplits = %d/%d, want >= 80 to avoid repeated 2v2 opponents", altSplits, trials)
 	}
 }
+
+func TestMatchUsesFFAFallbackToAvoidStrandingPlayers(t *testing.T) {
+	tests := []struct {
+		name      string
+		entries   []Entry
+		wantModes []string
+		unmatched int
+	}{
+		{
+			name: "five 1v1 players where three allow 3p fallback form 3p and 1v1 so nobody sits out",
+			entries: []Entry{
+				{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode3p}},
+				{MemberID: 2, Name: "P2", Rating: 1505, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode3p}},
+				{MemberID: 3, Name: "P3", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode3p}},
+				{MemberID: 4, Name: "P4", Rating: 1515, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 5, Name: "P5", Rating: 1520, Modes: []PreferenceMode{Mode1v1}},
+			},
+			wantModes: []string{"1v1", "3p"},
+			unmatched: 0,
+		},
+		{
+			name: "three 1v1 players who all allow 3p fallback form a 3p game",
+			entries: []Entry{
+				{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode3p}},
+				{MemberID: 2, Name: "P2", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode3p}},
+				{MemberID: 3, Name: "P3", Rating: 1520, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode3p}},
+			},
+			wantModes: []string{"3p"},
+			unmatched: 0,
+		},
+		{
+			name: "four players where two prefer 4p and two prefer 1v1 with 4p fallback form a 4p game",
+			entries: []Entry{
+				{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode4p}},
+				{MemberID: 2, Name: "P2", Rating: 1505, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode4p}},
+				{MemberID: 3, Name: "P3", Rating: 1510, Modes: []PreferenceMode{Mode4p}},
+				{MemberID: 4, Name: "P4", Rating: 1515, Modes: []PreferenceMode{Mode4p}},
+			},
+			wantModes: []string{"4p"},
+			unmatched: 0,
+		},
+		{
+			name: "five 1v1 players where four allow 4p fallback keep two 1v1s because 4p does not seat more players",
+			entries: []Entry{
+				{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode4p}},
+				{MemberID: 2, Name: "P2", Rating: 1505, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode4p}},
+				{MemberID: 3, Name: "P3", Rating: 1510, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode4p}},
+				{MemberID: 4, Name: "P4", Rating: 1515, Modes: []PreferenceMode{Mode1v1}, FallbackModes: []PreferenceMode{Mode4p}},
+				{MemberID: 5, Name: "P5", Rating: 1520, Modes: []PreferenceMode{Mode1v1}},
+			},
+			wantModes: []string{"1v1", "1v1"},
+			unmatched: 1,
+		},
+		{
+			name: "five 1v1 players with no 3p or 4p fallback still form two 1v1s and leave one out",
+			entries: []Entry{
+				{MemberID: 1, Name: "P1", Rating: 1500, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 2, Name: "P2", Rating: 1505, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 3, Name: "P3", Rating: 1510, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 4, Name: "P4", Rating: 1515, Modes: []PreferenceMode{Mode1v1}},
+				{MemberID: 5, Name: "P5", Rating: 1520, Modes: []PreferenceMode{Mode1v1}},
+			},
+			wantModes: []string{"1v1", "1v1"},
+			unmatched: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for seed := uint64(1); seed <= 20; seed++ {
+				res := Match(tt.entries, DefaultConfig(), rand.New(rand.NewPCG(seed, seed+3)))
+				var got []string
+				for _, m := range res.Matches {
+					got = append(got, string(m.Mode))
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, tt.wantModes) || len(res.Unmatched) != tt.unmatched {
+					t.Fatalf("seed %d: matches %v with %d unmatched, want %v with %d", seed, got, len(res.Unmatched), tt.wantModes, tt.unmatched)
+				}
+			}
+		})
+	}
+}
