@@ -1,7 +1,6 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
 import { viewerZone } from '@ttac/shared/time';
 import CheckOption from './CheckOption';
-import MetricCard, { MetricGrid } from './MetricCard';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -386,20 +385,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 )
               }
             >
-              <PulseQueueBanner status={queueStatus} />
-              <div className="pulse-slot-figures">
-              <MetricGrid compact>
-                <MetricCard label="Queued" value={state.slot.queued_total} />
-                <MetricCard label="Ready" value={state.slot.ready_total} />
-              </MetricGrid>
-              <MetricGrid compact>
-                <MetricCard label="1v1" value={state.slot.mode_counts['1v1']} />
-                <MetricCard label="3p" value={state.slot.mode_counts['3p']} />
-                <MetricCard label="4p" value={state.slot.mode_counts['4p']} />
-                <MetricCard label="2v2 fixed" value={state.slot.mode_counts['2v2_fixed']} />
-                <MetricCard label="2v2 random" value={state.slot.mode_counts['2v2_random']} />
-              </MetricGrid>
-              </div>
+              <PulseQueueBanner status={queueStatus} slot={state.slot} />
               <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
                 <h3 id="pulse-queue-heading">
                   <span aria-hidden="true">🎯</span>{' '}

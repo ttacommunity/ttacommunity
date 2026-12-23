@@ -22,12 +22,19 @@ import Panel from './Panel';
 import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
-const MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+const FFA_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
   { value: 'overall', label: 'Overall' },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
-  { value: '2v2', label: '2v2' },
+];
+
+const TEAM_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
+  {
+    value: '2v2',
+    label: '2v2',
+    tooltip: '2v2 is tracked separately and is not included in Overall standings.',
+  },
 ];
 
 type TeamView = 'individual' | 'pairs';
@@ -167,10 +174,12 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
         <Segmented
           label="Mode"
           prefix={<span className="view-bar-label pulse-mode-word">Mode:</span>}
-          options={MODE_OPTIONS}
+          options={FFA_MODE_OPTIONS}
           value={mode}
           onChange={setMode}
         />
+        <span className="pulse-mode-divider" aria-hidden="true" />
+        <Segmented label="2v2 mode" options={TEAM_MODE_OPTIONS} value={mode} onChange={setMode} />
         {mode === '2v2' && (
           <Segmented label="2v2 standings" options={TEAM_VIEW_OPTIONS} value={teamView} onChange={setTeamView} />
         )}
