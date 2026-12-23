@@ -381,10 +381,11 @@
   margin: 0;
 }
 
-.pulse-slot-figures {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.pulse-mode-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.2rem 0.25rem;
+  background: var(--border-subtle);
 }
 
 .pulse-board-aside {
