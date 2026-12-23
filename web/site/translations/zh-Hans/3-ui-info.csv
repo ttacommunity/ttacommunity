@@ -1048,3 +1048,5 @@
 "Career by year","In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) with a seasonal peak rating of <5>{peak}</5> (Composite Performance Index: <4>{score} pts</4>).","","{year} 年，<1>{name}</1> 面对 <3>{opponents} 名竞技对手</3>取得了 <2>{percent}% 的出色胜率</2>（{wins} 胜 {losses} 负），赛季最高等级分为 <5>{peak}</5>（综合表现指数：<4>{score} 分</4>）。","","",""
 "Career by year","In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) competing in the <6>{title}</6> division (Composite Performance Index: <4>{score} pts</4>).","","{year} 年，<1>{name}</1> 面对 <3>{opponents} 名竞技对手</3>取得了 <2>{percent}% 的出色胜率</2>（{wins} 胜 {losses} 负），所在级别为 <6>{title}</6>（综合表现指数：<4>{score} 分</4>）。","","",""
 "Account","Signed in with your CGE account as {username}","","已用 CGE 账号登录：{username}","","",""
+"Tournaments and Hall of Fame","Loading these groups…","","正在加载这些小组…","","",""
+"Tournaments and Hall of Fame","Could not load these groups: {reason}","","无法加载这些小组：{reason}","","",""

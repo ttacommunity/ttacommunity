@@ -36,15 +36,17 @@ for (const file of process.argv.length > 2 ? process.argv.slice(2) : ours) {
 }
 
 if (process.argv.length === 2) {
-  // The server's messages and the documents (4 to 7) are not given to the pages.
-  const listed = new Set([...groups].filter(([name]) => /^[1-3]-/.test(name)).flatMap(([, rows]) => rows.map((r) => r.english)));
+  // A page's islands have groups 1 to 3; what is drawn as the site is built has the documents (5 and 6) too. Nothing shows the server's messages, privacy or terms (4 and 7).
+  const phrases = (names) => new Set([...groups].filter(([name]) => names.test(name)).flatMap(([, rows]) => rows.map((r) => r.english)));
+  const listed = phrases(/^[1-3]-/);
+  const built = phrases(/^[12356]-/);
   const used = ['../src/', '../../shared/src/'].flatMap((folder) => {
     const root = fileURLToPath(new URL(folder, import.meta.url));
     const files = readdirSync(root, { recursive: true }).filter((f) => /\.(tsx?|astro)$/.test(f) && !f.includes('.test.'));
     return files.flatMap((f) => phrasesUsed(readFileSync(join(root, f), 'utf8')).map((phrase) => [phrase, f]));
   });
   for (const text of [...sections.flatMap((s) => [s.label, ...s.pages.flatMap((p) => [p.label, p.description])]), ...Object.values(countLabels)]) used.push([text, 'lib/nav.ts']);
-  const missing = new Map(used.filter(([phrase]) => /\p{L}/u.test(phrase) && !listed.has(phrase)));
+  const missing = new Map(used.filter(([phrase, file]) => /\p{L}/u.test(phrase) && !(file.endsWith('.astro') ? built : listed).has(phrase)));
   report('the pages', [...missing].map(([phrase, file]) => `"${phrase}" (${file}) is in no English list: add it to one in translations/en/`), `${new Set(used.map(([p]) => p)).size} phrases, all listed`);
 }
 process.exit(failed ? 1 : 0);

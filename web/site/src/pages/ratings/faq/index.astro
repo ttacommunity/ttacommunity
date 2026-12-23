@@ -5,20 +5,23 @@ import SiteLayout from '../../../layouts/SiteLayout.astro';
 import '../../../components/FaqPage.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panels from '../../../components/Panels';
+import Lang from '../../../components/Lang.astro';
+import { languageOf } from '../../../lib/languages';
+import { translatorFor } from '../../../lib/phrases';
 
 const tabs = (await getCollection('faq')).sort((a, b) => a.data.order - b.data.order);
 if (tabs.length === 0) throw new Error('src/content/faq/ has no tabs');
 const sections = await Promise.all(tabs.map(async (t) => ({ ...t.data, Content: (await render(t)).Content })));
-// Upstream picks out its two GlickoD tabs in gold.
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
-<SiteLayout translated={false} title="FAQ & Model Guide - Through the Ages Rating Engine" description="How the Through the Ages rating engines work: GlickoD, Glicko-2, conservative ratings, formats, titles and season resets." width="narrow">
+<SiteLayout title="FAQ & Model Guide - Through the Ages Rating Engine" description="How the Through the Ages rating engines work: GlickoD, Glicko-2, conservative ratings, formats, titles and season resets." width="narrow">
   <div class="faq-container" data-api-url={PUBLIC_API_URL}>
     <PageHeader
-      title="Frequently Asked Questions & Model Guide"
-      subtitle="Complete mathematical documentation of the Rating Models, multiplayer adjustments, and leaderboard mechanics."
+      title={tr('Frequently Asked Questions & Model Guide')}
+      subtitle={tr('Complete mathematical documentation of the Rating Models, multiplayer adjustments, and leaderboard mechanics.')}
     />
 
-    <div class="ach-tabs faq-nav" role="tablist" aria-label="FAQ topics">
+    <div class="ach-tabs faq-nav" role="tablist" aria-label={tr('FAQ topics')}>
       {sections.map((s, i) => (
         <button
           type="button"
@@ -29,7 +32,7 @@ const sections = await Promise.all(tabs.map(async (t) => ({ ...t.data, Content: 
           aria-controls={`faq-${s.tab}`}
           aria-selected={i === 0 ? 'true' : 'false'}
         >
-          {s.label}
+          {tr(s.label)}
         </button>
       ))}
     </div>
@@ -37,7 +40,7 @@ const sections = await Promise.all(tabs.map(async (t) => ({ ...t.data, Content: 
     {sections.map(({ tab, Content }, i) => (
       <div id={`faq-${tab}`} class:list={['faq-section', { active: i === 0 }]} role="tabpanel" aria-labelledby={`faq-tab-${tab}`}>
         <Panels>
-          <Content />
+          <Content tr={tr} components={{ Lang }} />
         </Panels>
       </div>
     ))}

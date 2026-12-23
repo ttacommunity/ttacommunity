@@ -3,18 +3,22 @@ import { getEntry, render } from 'astro:content';
 import SiteLayout from '../../../layouts/SiteLayout.astro';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from '../../../components/Panel';
+import Lang from '../../../components/Lang.astro';
+import { languageOf } from '../../../lib/languages';
+import { translatorFor } from '../../../lib/phrases';
 
 const page = await getEntry('pages', 'methodology');
 if (page === undefined) throw new Error('src/content/methodology.mdx is missing');
 const { Content } = await render(page);
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
-<SiteLayout translated={false} title="Methodology | Through the Ages" description="The mathematics behind the Through the Ages rating engines: Glicko-2, multiplayer weighting, season resets and GlickoD." width="narrow">
+<SiteLayout title="Methodology | Through the Ages" description="The mathematics behind the Through the Ages rating engines: Glicko-2, multiplayer weighting, season resets and GlickoD." width="narrow">
   <PageHeader
-    title={page.data.title}
-    subtitle={`The formal derivations behind the rating engines, written by DANeo for the original ratings site. Last edited: ${page.data.updated}.`}
+    title={tr(page.data.title)}
+    subtitle={tr('The formal derivations behind the rating engines, written by DANeo for the original ratings site. Last edited: {updated}.', { updated: page.data.updated })}
   />
 
-  <Panel label={page.data.title} holds="text">
-    <Content />
+  <Panel label={tr(page.data.title)} holds="text">
+    <Content tr={tr} components={{ Lang }} />
   </Panel>
 </SiteLayout>

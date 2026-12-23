@@ -1048,3 +1048,5 @@
 "Career by year","In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) with a seasonal peak rating of <5>{peak}</5> (Composite Performance Index: <4>{score} pts</4>).",""
 "Career by year","In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) competing in the <6>{title}</6> division (Composite Performance Index: <4>{score} pts</4>).",""
 "Account","Signed in with your CGE account as {username}",""
+"Tournaments and Hall of Fame","Loading these groups…",""
+"Tournaments and Hall of Fame","Could not load these groups: {reason}",""

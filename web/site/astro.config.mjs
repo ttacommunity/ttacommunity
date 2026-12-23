@@ -5,6 +5,7 @@ import mdx from '@astrojs/mdx';
 import { unified } from '@astrojs/markdown-remark';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import translateDocuments from './scripts/translate-documents.mjs';
 
 // Stylesheets are files, never inlined, so the CSP needs no 'unsafe-inline'.
 export default defineConfig({
@@ -25,7 +26,7 @@ export default defineConfig({
     syntaxHighlight: false,
     processor: unified({
       smartypants: false,
-      remarkPlugins: [remarkMath],
+      remarkPlugins: [remarkMath, translateDocuments],
       rehypePlugins: [[rehypeKatex, { output: 'mathml' }]],
     }),
   },

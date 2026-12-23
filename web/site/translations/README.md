@@ -84,6 +84,13 @@ English until it is shown.
 Write links with their English address: `lib/language-links.ts` keeps a
 reader in their language. Code that goes to a page itself uses `herePath`.
 
+The documents (5 and 6: `src/content/faq/`, `src/content/pulse/` and
+`methodology.mdx`) have no `tr`: write plain MDX. The build looks each
+paragraph, heading and table cell up in the lists (`src/lib/translate-mdx.ts`).
+After a change to the English, that paragraph shows in English and the build
+prints `not translated: "…"`: put that text in `en/`, and its translation in
+each language's file, in place of the old one.
+
 To add a language: a folder here, a line in `src/lib/languages.ts`, one in
 `astro.config.mjs`, and its folder in the layout's script (whose hash is in
 `public/_headers`).

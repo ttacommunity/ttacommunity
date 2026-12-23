@@ -99,7 +99,7 @@ export type CgePart = { name: string; url: string; years: string; state: string 
 const cgePart = (c: CGETournament): CgePart => ({
   name: c.name,
   url: c.url,
-  years: c.finished === null && c.started !== null ? `since ${c.started.slice(0, 4)}` : cgeYears(c.started, c.finished),
+  years: c.finished === null && c.started !== null ? tr('since {year}', { year: c.started.slice(0, 4) }) : cgeYears(c.started, c.finished),
   state: c.state,
   stage: c.state === null ? '' : stageAt(c.state, c.current_stage, c.stages_total),
 });
