@@ -7,6 +7,8 @@
   },
   "exports": {
     "./time": "./src/time.ts",
+    "./i18n": "./src/i18n.ts",
+    "./Tr": "./src/Tr.tsx",
     "./countries": "./src/countries.ts",
     "./numbers": "./src/numbers.ts",
     "./load": "./src/load.ts",

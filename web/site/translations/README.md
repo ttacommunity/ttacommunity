@@ -59,8 +59,27 @@ cd web/site
 node scripts/translations.mjs ~/Downloads/2-ui-basic.csv
 ```
 
-It names every phrase that is missing, changed or has lost a `{…}`, a `<1>` or
-a formula. Run
-without a file, it checks every file here, as CI does. The English lists are
+It names every phrase that is changed or has lost a `{…}`, a `<1>` or a
+formula, and counts those not translated yet. Run without a file, it checks
+every file here, and that every phrase the pages use is listed, as CI does. The English lists are
 in `en/`. Arrows, emoji and other symbols around a phrase are not in them: a
 spreadsheet reads a cell that starts with `+`, `-` or `=` as a formula.
+
+The site shows a phrase's `correction`, else its `automatic` translation, else
+the English. So new text can go live before it is translated.
+
+To add text to a page, write the English in the code and add it to a list in
+`en/` (2 for buttons, labels and headings, 3 for sentences):
+
+| In | Write |
+|---|---|
+| React, and `lib/` | `tr('Page {page} of {pages}', { page, pages })` |
+| React, with a link or bold text inside | `<Tr text="See the <1>guide</1>" parts={[(words) => <a href="/ratings/faq/">{words}</a>]} />` |
+| An `.astro` file | the same `tr`, from `translatorFor(languageOf(Astro.currentLocale).code)` |
+
+Write links with their English address: `lib/language-links.ts` keeps a
+reader in their language. Code that goes to a page itself uses `herePath`.
+
+To add a language: a folder here, a line in `src/lib/languages.ts`, one in
+`astro.config.mjs`, and its folder in the layout's script (whose hash is in
+`public/_headers`).

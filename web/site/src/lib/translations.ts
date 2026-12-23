@@ -47,6 +47,11 @@ export function renderCsv(columns: readonly string[], rows: readonly Row[]): str
   return `﻿${[line(columns), ...rows.map((r) => line(columns.map((c) => r[c] ?? '')))].join('\n')}\n`;
 }
 
+/** phrasesIn are a language's translations by their English, from its files: a translator's correction, else the automatic one. */
+export function phrasesIn(files: readonly string[]): Record<string, string> {
+  return Object.fromEntries(files.flatMap(parseCsv).map((r) => [r.english ?? '', r.correction?.trim() || (r.automatic ?? '')]));
+}
+
 /** checkSource lists what is wrong with an English list: a phrase twice, a cell a spreadsheet would calculate, an unnamed placeholder. */
 export function checkSource(rows: readonly Row[]): string[] {
   const seen = new Set<string>();
@@ -60,7 +65,16 @@ export function checkSource(rows: readonly Row[]): string[] {
   });
 }
 
-/** checkReturned lists what stops a translator's file being used: phrases missing or changed, broken placeholders, unclear marks. */
+/** phrasesUsed lists the phrases a source file writes out: in tr('…'), either side of a choice in it, and in a Tr's text. */
+export function phrasesUsed(source: string): string[] {
+  const string = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"`;
+  const calls = new RegExp(String.raw`\btr\(\s*(?:[^'"\`;]*?(?:'[^'\n]*'\s*)?\?\s*)?(${string})(?:\s*:\s*(${string}))?\s*[,)]`, 'g');
+  const texts = /<Tr\s+text="([^"]*)"/g;
+  const plain = (s: string) => s.slice(1, -1).replace(/\\(.)/g, '$1');
+  return [...[...source.matchAll(calls)].flatMap((m) => [m[1], m[2]].flatMap((s) => (s === undefined ? [] : [plain(s)]))), ...[...source.matchAll(texts)].map((m) => m[1] ?? '')];
+}
+
+/** checkReturned lists what stops a translator's file being used: phrases changed, broken placeholders, unclear marks. One it lacks is no problem: it shows in English. */
 export function checkReturned(source: readonly Row[], returned: readonly Row[]): string[] {
   const lost = READ.filter((column) => !(column in (returned[0] ?? {})));
   if (lost.length > 0) return [`the columns ${lost.join(', ')} are missing`];
@@ -82,7 +96,7 @@ export function checkReturned(source: readonly Row[], returned: readonly Row[]):
     if (mark === 'yes' && automatic.trim() === '' && correction.trim() === '') found.push(`"${english}" is checked but has no translation`);
     return found;
   });
-  return [...problems, ...[...wanted].filter((english) => !seen.has(english)).map((english) => `"${english}" is missing`)];
+  return problems;
 }
 
 /** placeholders lists what a translation keeps as it is: formulas in $…$, marks around words (<1>…</1>) and {names}. */

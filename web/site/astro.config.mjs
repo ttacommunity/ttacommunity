@@ -11,6 +11,14 @@ export default defineConfig({
   // 127.0.0.1, as scripts/dev.sh asks: "localhost" can be IPv6 only.
   server: { port: 4321, host: '127.0.0.1' },
   integrations: [react(), mdx()],
+  // Every page is built once more for each language, at /zh-hans/… and /fr/…, from the same file: a page has no copy
+  // of its own there, so Astro falls back to the English page with the language set. src/lib/languages.ts lists them too.
+  i18n: {
+    defaultLocale: 'en',
+    locales: ['en', { path: 'zh-hans', codes: ['zh-Hans'] }, 'fr'],
+    fallback: { 'zh-hans': 'en', fr: 'en' },
+    routing: { prefixDefaultLocale: false, fallbackType: 'rewrite' },
+  },
   // Maths in Markdown is rendered at build, as MathML: no script, no inline styles for the CSP to allow.
   // Straight quotes, as upstream's Markdown renderer leaves them. No code highlighting: it colours with inline styles.
   markdown: {

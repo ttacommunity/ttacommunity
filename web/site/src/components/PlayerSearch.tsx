@@ -1,4 +1,5 @@
 /** The site's one player search: a field with suggestions as you type, for one name or a comma list. Its options are what it does, never how it looks or what it says, so every player search is the same. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LeaderboardRow } from '@ttac/shared/ratings';
 import { suggest } from '../lib/leaderboard-view';
@@ -117,9 +118,9 @@ export default function PlayerSearch({
         id={id}
         name={name}
         className="input-antique"
-        placeholder="Search player ..."
-        title={fill ? undefined : 'Separate multiple names with commas.'}
-        aria-label={id === undefined ? 'Search player' : undefined}
+        placeholder={tr('Search player ...')}
+        title={fill ? undefined : tr('Separate multiple names with commas.')}
+        aria-label={id === undefined ? tr('Search player') : undefined}
         autoComplete="off"
         enterKeyHint="search"
         role="combobox"
@@ -145,13 +146,13 @@ export default function PlayerSearch({
           🔍
         </span>
       ) : (
-        <button type="submit" className="btn-icon search-submit" title="Search" aria-label="Search">
+        <button type="submit" className="btn-icon search-submit" title={tr('Search')} aria-label={tr('Search')}>
           🔍
         </button>
       )}
       {found.length > 0 && (
         <div className="suggestions">
-          <div id={listId} role="listbox" aria-label="Players">
+          <div id={listId} role="listbox" aria-label={tr('Players')}>
           {found.map((p, i) => (
             <div
               key={p.name}
@@ -177,9 +178,9 @@ export default function PlayerSearch({
           ))}
           </div>
           <div className="suggestions-hint" aria-hidden="true">
-            <span>&uarr;&darr; navigate</span>
-            <span>&crarr; select</span>
-            <span>ESC close</span>
+            <span>&uarr;&darr; {tr('navigate')}</span>
+            <span>&crarr; {tr('select')}</span>
+            <span>ESC {tr('close')}</span>
           </div>
         </div>
       )}
@@ -198,7 +199,7 @@ export default function PlayerSearch({
     >
       {box}
       {value !== '' && (
-        <button type="button" className="btn-icon" title="Clear search" onClick={() => onSearch?.('')}>
+        <button type="button" className="btn-icon" title={tr('Clear search')} onClick={() => onSearch?.('')}>
           ✕
         </button>
       )}

@@ -1,4 +1,5 @@
 /** Text with a note: the site's tooltip shows the note on hover and keyboard focus, and screen readers read it as the text's description. */
+import { tr } from './i18n';
 import { useId, type ReactNode } from 'react';
 
 interface TipAttributes {
@@ -30,7 +31,7 @@ export default function Tip({ note, children }: { note: string | undefined; chil
  * ColumnNote is the ⓘ beside a column's name that opens the column's note on a tap, hover or keyboard focus; with
  * no note, nothing. label names the button for screen readers when what it follows is not a column.
  */
-export function ColumnNote({ note, label = 'About this column' }: { note: string | undefined; label?: string }) {
+export function ColumnNote({ note, label = tr('About this column') }: { note: string | undefined; label?: string }) {
   const id = useId();
   if (note === undefined) return null;
   // The ⓘ is text after a no-break space, so it stays on the line of the name it follows; the button lies over it.

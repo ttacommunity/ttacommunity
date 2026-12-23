@@ -1,4 +1,5 @@
 /** SideDrawer is a page's options drawer: in the free space right of the page's card, or a sheet over the page on a phone, the page behind held still and a tap on the dim closing it; Escape closes it too. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Link } from '../lib/navigate';
@@ -46,7 +47,7 @@ export default function SideDrawer({ onClose, children }: { onClose: () => void;
     <span ref={anchor} hidden>
       {createPortal(
         <aside ref={ref} className="side-drawer">
-          <button type="button" className="sidebar-backdrop" aria-label="Close options" tabIndex={-1} onClick={onClose} />
+          <button type="button" className="sidebar-backdrop" aria-label={tr('Close options')} tabIndex={-1} onClick={onClose} />
           {children}
         </aside>,
         document.body,
@@ -59,8 +60,8 @@ export default function SideDrawer({ onClose, children }: { onClose: () => void;
 export function OptionsToggle({ title, active, open, onClick }: { title: string; active: boolean; open: boolean; onClick: () => void }) {
   return (
     <button type="button" className="btn-antique options-toggle" title={title} aria-expanded={open} onClick={onClick}>
-      <span>⚙️ Options</span>
-      {active && <span className="status status-gold">Active</span>}
+      <span>⚙️ {tr('Options')}</span>
+      {active && <span className="status status-gold">{tr('Active')}</span>}
       <span className="options-toggle-arrow">{open ? '✕' : '▶'}</span>
     </button>
   );
@@ -83,8 +84,8 @@ export function OptionsPanel({ label, onClose, reset, summary, children }: Panel
     <SideDrawer onClose={onClose}>
       <div className="options-panel" role="dialog" aria-label={label}>
         <div className="options-header">
-          <span className="options-header-title">⚙️ Options &amp; Filters</span>
-          <button type="button" className="btn-close" aria-label="Close options" onClick={onClose}>
+          <span className="options-header-title">⚙️ {tr('Options & Filters')}</span>
+          <button type="button" className="btn-close" aria-label={tr('Close options')} onClick={onClose}>
             ×
           </button>
         </div>
@@ -94,17 +95,17 @@ export function OptionsPanel({ label, onClose, reset, summary, children }: Panel
           <div className="options-footer-actions">
             {typeof reset === 'function' ? (
               <button type="button" className="btn-quiet options-reset" onClick={reset}>
-                Reset All
+                {tr('Reset All')}
               </button>
             ) : (
               reset !== undefined && (
                 <a {...reset} className="btn-quiet options-reset">
-                  Reset All
+                  {tr('Reset All')}
                 </a>
               )
             )}
-            <button type="button" className="btn-quiet" title="Close options panel" onClick={onClose}>
-              ✕ Close
+            <button type="button" className="btn-quiet" title={tr('Close options panel')} onClick={onClose}>
+              ✕ {tr('Close')}
             </button>
           </div>
         </div>

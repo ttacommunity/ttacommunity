@@ -1,4 +1,5 @@
 /** Upstream's leaderboard view: its options and filters, ranking, search, sort and paging, all in the browser. */
+import { dateLocale, tr } from '@ttac/shared/i18n';
 import type { Load } from '@ttac/shared/load';
 import type { DeltaWindow as PastWindow, Format, History, Leaderboard, LeaderboardRow, Model, TitleCode, YearLeaderboard } from '@ttac/shared/ratings';
 import { TRACKS, type Track } from '@ttac/shared/tracks';
@@ -122,9 +123,9 @@ export function boardRows(rows: readonly LeaderboardRow[], list: RatingList, liv
 
 /** monthName names a month ('YYYY-MM') in full: "December 2026". */
 export const monthName = (month: string) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayName = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  new Date(`${day}T00:00:00Z`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** nextMonth is the month after a 'YYYY-MM' one. */
 function nextMonth(month: string): string {
@@ -135,7 +136,7 @@ function nextMonth(month: string): string {
 
 /** shortDay is the day an instant falls on in a zone, as "1 Dec". */
 function shortDay(at: string, zone: string): string {
-  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: zone });
+  return new Date(at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', timeZone: zone });
 }
 
 /**
@@ -144,10 +145,10 @@ function shortDay(at: string, zone: string): string {
  */
 export function listLine(list: RatingList, live: boolean, zone = 'UTC'): string {
   if (list === null) return '';
-  if (live) return `Live · unofficial until the ${monthName(nextMonth(list.month))} ratings`;
-  const published = list.published_at === null ? '' : ` · published ${shortDay(list.published_at, zone)}`;
-  const corrected = list.corrected_at === null ? '' : ` · corrected ${shortDay(list.corrected_at, zone)}`;
-  return `${monthName(list.month)} ratings · games to ${dayName(list.through)}${published}${corrected}`;
+  if (live) return tr('Live · unofficial until the {month} ratings', { month: monthName(nextMonth(list.month)) });
+  const published = list.published_at === null ? '' : ` · ${tr('published {date}', { date: shortDay(list.published_at, zone) })}`;
+  const corrected = list.corrected_at === null ? '' : ` · ${tr('corrected {date}', { date: shortDay(list.corrected_at, zone) })}`;
+  return `${tr('{month} ratings · games to {date}', { month: monthName(list.month), date: dayName(list.through) })}${published}${corrected}`;
 }
 
 /**
@@ -158,13 +159,18 @@ export function ratedInLists(first: string | null, last: string | null): string 
   if (first === null || last === null) return '';
   const from = nextMonth(first.slice(0, 7));
   const to = nextMonth(last.slice(0, 7));
-  return from === to ? `count in the ${monthName(from)} ratings` : `count in the ratings of ${monthName(from)} to ${monthName(to)}`;
+  return from === to ? tr('count in the {month} ratings', { month: monthName(from) }) : tr('count in the ratings of {first} to {last}', { first: monthName(from), last: monthName(to) });
 }
 
 /** ratingNote is a rating column's note, saying on the list what the figure and the bracketed Live one beside it are. */
 export function ratingNote(note: string, list: RatingList, live: boolean): string {
   if (list === null || live) return note;
-  return `${note} Official: the ${monthName(list.month)} ratings, games to ${dayName(list.through)}. In brackets, Live: with this month\u2019s games so far, official in the ${monthName(nextMonth(list.month))} ratings.`;
+  const said = tr('Official: the {month} ratings, games to {date}. In brackets, Live: with this month’s games so far, official in the {next} ratings.', {
+    month: monthName(list.month),
+    date: dayName(list.through),
+    next: monthName(nextMonth(list.month)),
+  });
+  return `${note} ${said}`;
 }
 
 function oneOf<T>(values: readonly T[], value: unknown): T | undefined {
@@ -412,12 +418,13 @@ export function hiddenMatches(
 /** hiddenNote says who a search found behind the filters, and which filters hide them. */
 export function hiddenNote(h: Hidden, view: View, term: string): string {
   const why = h.reasons.map((r) =>
-    r === 'opponents' ? `the minimum of ${view.minOpps} opponents` : r === 'activity' ? `the ${view.status === 'active' ? 'Active' : 'Inactive'} only filter` : `the ${view.title} title filter`,
+    r === 'opponents' ? tr('the minimum of {count} opponents', { count: view.minOpps }) : r === 'activity' ? tr(view.status === 'active' ? 'the Active only filter' : 'the Inactive only filter') : tr('the {title} title filter', { title: view.title ?? '' }),
   );
-  const filters = why.join(' and ');
-  if (h.names.length > 1) return `${h.names.length} players matching "${term}" are hidden by ${filters}.`;
-  const played = h.reasons.includes('opponents') ? ` (${h.show.minOpps} played)` : '';
-  return `${h.names[0]} is hidden by ${filters}${played}.`;
+  const filters = why.join(tr(' and '));
+  if (h.names.length > 1) return tr('{count} players matching "{search}" are hidden by {filters}.', { count: h.names.length, search: term, filters });
+  return h.reasons.includes('opponents')
+    ? tr('{name} is hidden by {filters} ({played} played).', { name: h.names[0], filters, played: h.show.minOpps })
+    : tr('{name} is hidden by {filters}.', { name: h.names[0], filters });
 }
 
 const sortValue: Record<Exclude<SortKey, 'name' | 'last_played'>, (p: RankedRow) => number> = {
@@ -503,20 +510,20 @@ export function chosenFilters(view: View): ChosenFilter[] {
   const { positive, negative } = parseSearch(view.search);
   for (const name of new Set(positive)) {
     const rest = [...positive.filter((p) => p !== name), ...negative.map((n) => `-${n}`)];
-    add(`search:${name}`, `Search: "${name}"`, `Remove ${name} from search`, { ...view, search: rest.join(', ') });
+    add(`search:${name}`, tr('Search: "{name}"', { name }), tr('Remove {name} from search', { name }), { ...view, search: rest.join(', ') });
   }
   for (const name of new Set(negative)) {
-    add(`out:${name}`, `Excluded: "${name}"`, `Remove exclusion for ${name}`, { ...view, search: includePlayer(view.search, name) }, true);
+    add(`out:${name}`, tr('Excluded: "{name}"', { name }), tr('Remove exclusion for {name}', { name }), { ...view, search: includePlayer(view.search, name) }, true);
   }
-  if (view.live) add('live', 'Ranked by: Live (unofficial)', 'Rank by the monthly ratings', { ...view, live: false });
-  if (view.title !== null) add('title', `Title: ${view.title}`, 'Clear title filter', { ...view, title: null });
+  if (view.live) add('live', tr('Ranked by: Live (unofficial)'), tr('Rank by the monthly ratings'), { ...view, live: false });
+  if (view.title !== null) add('title', tr('Title: {title}', { title: view.title }), tr('Clear title filter'), { ...view, title: null });
   if (view.status !== DEFAULT_VIEW.status) {
-    add('status', `Status: ${view.status === 'all' ? 'All' : 'Inactive'}`, 'Clear status filter', { ...view, status: DEFAULT_VIEW.status });
+    add('status', tr('Status: {status}', { status: tr(view.status === 'all' ? 'All' : 'Inactive') }), tr('Clear status filter'), { ...view, status: DEFAULT_VIEW.status });
   }
-  if (view.delta !== DEFAULT_VIEW.delta) add('delta', `Δ: ${deltaNames[view.delta]}`, 'Turn off deltas', { ...view, delta: DEFAULT_VIEW.delta });
-  if (view.ranking !== DEFAULT_VIEW.ranking) add('track', `Track: ${trackNames[view.ranking]}`, 'Reset rating track', withRanking(view, DEFAULT_VIEW.ranking));
+  if (view.delta !== DEFAULT_VIEW.delta) add('delta', `Δ: ${tr(deltaNames[view.delta])}`, tr('Turn off deltas'), { ...view, delta: DEFAULT_VIEW.delta });
+  if (view.ranking !== DEFAULT_VIEW.ranking) add('track', tr('Track: {track}', { track: tr(trackNames[view.ranking]) }), tr('Reset rating track'), withRanking(view, DEFAULT_VIEW.ranking));
   const minOpps = defaultMinOpps(view.year, view.ranking);
-  if (view.minOpps !== minOpps) add('minOpps', `Min Opponents: ≥${view.minOpps}`, 'Clear minimum opponents', { ...view, minOpps });
+  if (view.minOpps !== minOpps) add('minOpps', tr('Min Opponents: ≥{count}', { count: view.minOpps }), tr('Clear minimum opponents'), { ...view, minOpps });
   return out;
 }
 

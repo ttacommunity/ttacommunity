@@ -437,6 +437,8 @@ describe('backPath', () => {
     ['a fragment', '/ratings/#top', null],
     ['the account page itself', '/account/', null],
     ['the account page with a query', '/account/?x=1', null],
+    ['the account page in another language', '/fr/account/?x=1', null],
+    ['a page in another language', '/fr/blitz/', '/fr/blitz/'],
     ['something too long', '/' + 'a'.repeat(300), null],
   ])('%s', (_name, value, want) => {
     expect(backPath(value)).toBe(want);

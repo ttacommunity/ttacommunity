@@ -1,4 +1,6 @@
 /** Paging through a long table, as upstream's leaderboard does: where you are, First/Prev, a page box, Next/Last. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useState } from 'react';
 import { count } from '@ttac/shared/numbers';
 import { typedPage } from '../lib/pager';
@@ -21,19 +23,19 @@ export default function Pager({ page, pages, total, link, go }: Props) {
   useEffect(() => setTyped(String(page)), [page]);
   if (pages <= 1) return null;
   return (
-    <nav className="pagination" aria-label="Pages">
+    <nav className="pagination" aria-label={tr('Pages')}>
       <div>
-        Showing page <strong>{page}</strong> of <strong>{pages}</strong>
-        {total !== undefined && ` (${count(total.count)} ${total.noun})`}
+        <Tr text="Showing page <1>{page}</1> of <2>{pages}</2>" parts={[(c) => <strong>{c}</strong>, (c) => <strong>{c}</strong>]} values={{ page, pages }} />
+        {total !== undefined && ` (${tr(`{count} ${total.noun}`, { count: count(total.count) })})`}
       </div>
       <div className="pagination-links">
         {page > 1 && (
           <>
-            <a {...link(1)} title="Jump to First Page" className="btn-quiet">
-              &laquo; First
+            <a {...link(1)} title={tr('Jump to First Page')} className="btn-quiet">
+              &laquo; {tr('First')}
             </a>
-            <a {...link(page - 1)} title="Previous Page" className="btn-quiet">
-              &lsaquo; Prev
+            <a {...link(page - 1)} title={tr('Previous Page')} className="btn-quiet">
+              &lsaquo; {tr('Prev')}
             </a>
           </>
         )}
@@ -44,20 +46,20 @@ export default function Pager({ page, pages, total, link, go }: Props) {
             go(typedPage(typed, pages));
           }}
         >
-          <span>Page</span>
-          <input type="number" className="input-antique" min={1} max={pages} aria-label="Page number" enterKeyHint="go" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <span>{tr('Page')}</span>
+          <input type="number" className="input-antique" min={1} max={pages} aria-label={tr('Page number')} enterKeyHint="go" value={typed} onChange={(e) => setTyped(e.target.value)} />
           <span>/ {pages}</span>
-          <button type="submit" className="btn-quiet" title="Go to page">
-            Go
+          <button type="submit" className="btn-quiet" title={tr('Go to page')}>
+            {tr('Go')}
           </button>
         </form>
         {page < pages && (
           <>
-            <a {...link(page + 1)} title="Next Page" className="btn-quiet">
-              Next &rsaquo;
+            <a {...link(page + 1)} title={tr('Next Page')} className="btn-quiet">
+              {tr('Next')} &rsaquo;
             </a>
-            <a {...link(pages)} title="Jump to Last Page" className="btn-quiet">
-              Last &raquo;
+            <a {...link(pages)} title={tr('Jump to Last Page')} className="btn-quiet">
+              {tr('Last')} &raquo;
             </a>
           </>
         )}

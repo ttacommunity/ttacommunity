@@ -4,6 +4,7 @@ import type { components } from '@ttac/shared/api';
 import type { Question } from '@ttac/shared/Dialog';
 import { hasOwnName, isOpenID, PROVIDER_NAMES, type Provider } from '@ttac/shared/providers';
 import { errorFields } from '@ttac/shared/ratings';
+import { englishPath } from './languages';
 import { playerHref } from './player-view';
 import { ZONE_COUNTRIES } from './zone-countries';
 
@@ -125,7 +126,8 @@ const ACCOUNT = '/account/';
 /** backPath is a page on the site to go back to after signing in, with any query, or null for anything else: another site, a fragment, the account page itself. The api applies the same rules. */
 export function backPath(value: string | null): string | null {
   if (value === null || value.length > 300 || !value.startsWith('/') || value.startsWith('//') || /[\\#]/.test(value)) return null;
-  if (!/^[\x21-\x7e]+$/.test(value) || value === ACCOUNT || value.startsWith(ACCOUNT + '?')) return null;
+  const page = englishPath(value);
+  if (!/^[\x21-\x7e]+$/.test(value) || page === ACCOUNT || page.startsWith(ACCOUNT + '?')) return null;
   return value;
 }
 

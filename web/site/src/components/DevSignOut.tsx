@@ -1,4 +1,5 @@
 /** The dev site's sign-out from Cloudflare Access, in the header; nothing on any other host. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import { devSignOutHref } from '../lib/nav';
 
@@ -6,5 +7,5 @@ import { devSignOutHref } from '../lib/nav';
 export default function DevSignOut() {
   const [href, setHref] = useState<string | null>(null);
   useEffect(() => setHref(devSignOutHref(window.location.hostname)), []);
-  return href === null ? null : <a href={href}>Sign out of dev</a>;
+  return href === null ? null : <a href={href}>{tr('Sign out of dev')}</a>;
 }

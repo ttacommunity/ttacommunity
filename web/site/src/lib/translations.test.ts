@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkReturned, checkSource, parseCsv, renderCsv } from './translations';
+import { checkReturned, checkSource, parseCsv, phrasesIn, phrasesUsed, renderCsv } from './translations';
 
 describe('parseCsv', () => {
   it.each([
@@ -43,7 +43,6 @@ describe('checkReturned', () => {
   });
 
   it.each([
-    ['a missing phrase', [save], '"{player} won" is missing'],
     ['changed English', [save, { ...won, english: '{player} wins' }], '"{player} wins" is not in the English list'],
     ['a phrase twice', [save, won, won], '"{player} won" is there twice'],
     ['a translated placeholder', [save, { ...won, correction: '{spieler} hat gewonnen' }], '"{player} won": the correction must keep {player}'],
@@ -69,5 +68,36 @@ describe('checkReturned', () => {
 
   it('refuses a file whose columns were renamed or removed', () => {
     expect(checkReturned(source, [{ english: 'Save', deutsch: 'Speichern' }])).toEqual(['the columns automatic, correction, checked are missing']);
+  });
+});
+
+describe('checkReturned, on a file without a newer phrase', () => {
+  it('accepts it: the phrase shows in English', () => {
+    const rows = [{ english: 'Save', automatic: 'Speichern', correction: '', checked: '' }];
+    expect(checkReturned([{ english: 'Save' }, { english: 'Close' }], rows)).toEqual([]);
+  });
+});
+
+describe('phrasesIn', () => {
+  it.each([
+    ["a translator's correction", 'Ferme,Fermer', 'Fermer'],
+    ['the automatic translation when there is no correction', 'Fermer,', 'Fermer'],
+  ])('takes %s', (_, cells, want) => {
+    expect(phrasesIn([`english,automatic,correction\nClose,${cells}\n`])).toEqual({ Close: want });
+  });
+});
+
+describe('phrasesUsed', () => {
+  it.each([
+    ['a call', "<b>{tr('Close')}</b>", ['Close']],
+    ['a call with values', "tr('Page {page}', { page })", ['Page {page}']],
+    ['a quote inside', `tr("a player's name") + tr('it\\'s')`, ["a player's name", "it's"]],
+    ['both sides of a choice', "tr(shown ? 'Hide' : 'Reveal')", ['Hide', 'Reveal']],
+    ['a choice made by comparing words', "tr(way === 'up' ? 'Up' : 'Down', { n })", ['Up', 'Down']],
+    ['a sentence with marks', '<Tr\n  text="See the <1>guide</1>"\n/>', ['See the <1>guide</1>']],
+    ['nothing in a phrase made as it runs', 'tr(name) + tr(`Loading ${what}`)', []],
+    ['nothing in another function', "str('Close')", []],
+  ])('finds %s', (_, source, want) => {
+    expect(phrasesUsed(source)).toEqual(want);
   });
 });

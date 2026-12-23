@@ -8,13 +8,15 @@ import TitleSelect from './TitleSelect';
 import { OptionsPanel, OptionsSection } from './SideDrawer';
 import type { Link } from '../lib/navigate';
 import { TRACKS } from '@ttac/shared/tracks';
-import { counted } from '@ttac/shared/numbers';
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
+import { count } from '@ttac/shared/numbers';
 
 /** A link to a view: a real address, followed in place. */
 export type LinkTo = (view: View) => Link;
 
 const engineTips: Record<Engine, string> = {
-  glicko2_daneo: '👑 GlickoD: φ^(N-2) multiplayer decomposition and 15-game emergent prior re-calibration.',
+  glicko2_daneo: 'GlickoD: φ^(N-2) multiplayer decomposition and 15-game emergent prior re-calibration.',
   glicko2_std: 'Standard naive 1v1 pairwise baseline without multiplayer calibration.',
 };
 
@@ -49,30 +51,30 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
 
   return (
     <OptionsPanel
-      label="Options and filters"
+      label={tr('Options and filters')}
       onClose={onClose}
       reset={linkTo({ ...DEFAULT_VIEW, format: view.format })}
       summary={
         <>
-          Active: <strong>{engineName(view.engine)}</strong> &bull; <strong>{shownReset}</strong>
+          <Tr text="Active: <1>{engine}</1> • <2>{mode}</2>" parts={[(c) => <strong>{c}</strong>, (c) => <strong>{c}</strong>]} values={{ engine: engineName(view.engine), mode: shownReset }} />
         </>
       }
     >
-      <OptionsSection icon="📅" title="Season Archive">
+      <OptionsSection icon="📅" title={tr('Season Archive')}>
         <div className="archive-pills">
           <a
             {...linkTo(view.year === null ? { ...view, page: 1 } : archiveView(view, null))}
             className={view.year === null ? 'year-pill archive-live active' : 'year-pill archive-live'}
-            title="Current live ratings across all competitive tournament history"
+            title={tr('Current live ratings across all competitive tournament history')}
           >
-            Live / All-Time
+            {tr('Live / All-Time')}
           </a>
           {(years ?? []).map((y, i) => (
             <a
               key={y.year}
               {...linkTo(archiveView(view, y.year))}
               className={view.year === y.year ? 'year-pill archive-year active' : 'year-pill archive-year'}
-              title={`Historical standings at end of Season ${y.year}`}
+              title={tr('Historical standings at end of Season {year}', { year: y.year })}
             >
               {y.year}
               {i === 0 ? (
@@ -85,38 +87,38 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
         </div>
       </OptionsSection>
 
-      <OptionsSection icon="🎯" title="Rating Track">
+      <OptionsSection icon="🎯" title={tr('Rating Track')}>
         <Segmented
-          label="Rating track"
+          label={tr('Rating track')}
           stacked
           options={TRACKS.map((t) => ({
             value: t.value,
             label: (
               <>
-                <span>{t.name}</span>
-                {t.value === DEFAULT_VIEW.ranking && <span className="status">Default</span>}
+                <span>{tr(t.name)}</span>
+                {t.value === DEFAULT_VIEW.ranking && <span className="status">{tr('Default')}</span>}
               </>
             ),
-            tooltip: defaultMinOpps(null, t.value) === 0 ? `${t.desc} (sets min opponents to 0)` : t.desc,
+            tooltip: defaultMinOpps(null, t.value) === 0 ? tr('{track} (sets min opponents to 0)', { track: tr(t.desc) }) : tr(t.desc),
           }))}
           value={view.ranking}
           link={(ranking) => linkTo(withRanking(view, ranking))}
         />
       </OptionsSection>
 
-      <OptionsSection icon="⚡" title="Rating Engine">
+      <OptionsSection icon="⚡" title={tr('Rating Engine')}>
         <Segmented
-          label="Rating engine"
+          label={tr('Rating engine')}
           stacked
           options={ENGINES.map((e) => ({
             value: e,
             label: (
               <>
                 <span>{engineName(e)}</span>
-                {e === DEFAULT_VIEW.engine && <span className="status">Default</span>}
+                {e === DEFAULT_VIEW.engine && <span className="status">{tr('Default')}</span>}
               </>
             ),
-            tooltip: engineTips[e],
+            tooltip: `${e === DEFAULT_VIEW.engine ? '👑 ' : ''}${tr(engineTips[e])}`,
           }))}
           value={view.engine}
           link={(engine) => linkTo(at({ engine }))}
@@ -124,48 +126,48 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
       </OptionsSection>
 
       {resetApplies(view.engine) && (
-        <OptionsSection icon="⚙️" title="Season Reset Mode">
+        <OptionsSection icon="⚙️" title={tr('Season Reset Mode')}>
           <Segmented
-            label="Season reset mode"
-            options={RESET_MODES.map((m) => ({ value: m.value, label: m.name, tooltip: m.desc }))}
+            label={tr('Season reset mode')}
+            options={RESET_MODES.map((m) => ({ value: m.value, label: tr(m.name), tooltip: tr(m.desc) }))}
             value={view.reset}
             link={(reset) => linkTo(at({ reset }))}
           />
         </OptionsSection>
       )}
 
-      <OptionsSection icon="👤" title="Activity Status" htmlFor="options-status">
+      <OptionsSection icon="👤" title={tr('Activity Status')} htmlFor="options-status">
         <select
           id="options-status"
           className="input-antique"
           value={view.status}
           onChange={(e) => go(at({ status: e.target.value as Status }))}
         >
-          <option value="active">Active Only (Standard)</option>
-          <option value="all">Include Inactive (All)</option>
-          <option value="inactive">Inactive Only (Retired)</option>
+          <option value="active">{tr('Active Only (Standard)')}</option>
+          <option value="all">{tr('Include Inactive (All)')}</option>
+          <option value="inactive">{tr('Inactive Only (Retired)')}</option>
         </select>
       </OptionsSection>
 
       {view.year === null && (
-        <OptionsSection icon="📅" title="Ranked By" htmlFor="options-live">
+        <OptionsSection icon="📅" title={tr('Ranked By')} htmlFor="options-live">
           <select
             id="options-live"
             className="input-antique"
             value={view.live ? 'live' : 'list'}
             onChange={(e) => go(at({ live: e.target.value === 'live', delta: view.delta === 'last_update' ? 'none' : view.delta }))}
           >
-            <option value="list">Monthly (official)</option>
-            <option value="live">Live (unofficial)</option>
+            <option value="list">{tr('Monthly (official)')}</option>
+            <option value="live">{tr('Live (unofficial)')}</option>
           </select>
         </OptionsSection>
       )}
 
-      <OptionsSection icon="🏅" title="Titles Filter" htmlFor="options-title">
+      <OptionsSection icon="🏅" title={tr('Titles Filter')} htmlFor="options-title">
         <TitleSelect id="options-title" titles={titles} value={view.title} onChange={(title) => go(at({ title }))} />
       </OptionsSection>
 
-      <OptionsSection icon="⏱️" title="Rating Deltas" htmlFor="options-delta">
+      <OptionsSection icon="⏱️" title={tr('Rating Deltas')} htmlFor="options-delta">
         <select
           id="options-delta"
           className="input-antique"
@@ -176,15 +178,15 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
             else go(at({ delta }));
           }}
         >
-          <option value="none">Deltas: Off</option>
-          {view.live && <option value="last_update">&Delta; Last Update</option>}
-          <option value="month">&Delta; 1M</option>
-          <option value="quarter">&Delta; 3M</option>
-          <option value="year">&Delta; 1Y</option>
+          <option value="none">{tr('Deltas: Off')}</option>
+          {view.live && <option value="last_update">{tr('Δ Last Update')}</option>}
+          <option value="month">{tr('Δ 1M')}</option>
+          <option value="quarter">{tr('Δ 3M')}</option>
+          <option value="year">{tr('Δ 1Y')}</option>
         </select>
       </OptionsSection>
 
-      <OptionsSection icon="🔢" title="Rating Decimals" htmlFor="options-decimals">
+      <OptionsSection icon="🔢" title={tr('Rating Decimals')} htmlFor="options-decimals">
         <select
           id="options-decimals"
           className="input-antique"
@@ -195,25 +197,25 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
             else go(at({ decimals }));
           }}
         >
-          <option value="0">Whole numbers</option>
-          <option value="1">1 decimal</option>
+          <option value="0">{tr('Whole numbers')}</option>
+          <option value="1">{tr('1 decimal')}</option>
         </select>
       </OptionsSection>
 
-      <OptionsSection icon="⚔️" title="Minimum Opponents" htmlFor="options-min">
+      <OptionsSection icon="⚔️" title={tr('Minimum Opponents')} htmlFor="options-min">
         <MinOppsField id="options-min" value={view.minOpps} onApply={(minOpps) => go(at({ minOpps }))} />
       </OptionsSection>
 
       {downloads && (
-        <OptionsSection icon="📥" title="Tournament Data Export" aside="CSV FILE">
-          <a href={downloads.shown} className="btn-antique download" download title="Download current filtered rating table as a CSV file">
-            <span>📥 Download currently selected ratings</span>
+        <OptionsSection icon="📥" title={tr('Tournament Data Export')} aside={tr('CSV FILE')}>
+          <a href={downloads.shown} className="btn-antique download" download title={tr('Download current filtered rating table as a CSV file')}>
+            <span>📥 {tr('Download currently selected ratings')}</span>
           </a>
           <div className="options-export-note">
-            <span>Includes active filters ({counted(downloads.count, 'player')})</span>
+            <span>{tr('Includes active filters ({count})', { count: tr(downloads.count === 1 ? '{count} player' : '{count} players', { count: count(downloads.count) }) })}</span>
             {view.status !== 'all' && (
-              <a href={downloads.everyone} download title="Download full rating database including inactive players">
-                Download all (incl. inactive) &raquo;
+              <a href={downloads.everyone} download title={tr('Download full rating database including inactive players')}>
+                {tr('Download all (incl. inactive)')} &raquo;
               </a>
             )}
           </div>

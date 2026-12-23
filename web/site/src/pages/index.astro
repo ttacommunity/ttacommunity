@@ -7,6 +7,10 @@ import RunFigures from '../components/RunFigures';
 import HomeHeader from '../components/HomeHeader.astro';
 import Tile, { TileLink } from '../components/Tile';
 import '../components/HomePage.css';
+import { translatorFor } from '../lib/phrases';
+import { languageOf } from '../lib/languages';
+
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
 <SiteLayout
   title="Through the Ages Community | Ratings, Tournaments & Matchmaking"
@@ -17,92 +21,72 @@ import '../components/HomePage.css';
       <RunFigures client:only="react" apiUrl={PUBLIC_API_URL} />
     </HomeHeader>
 
-    <section class="home-pillars" aria-label="Core Sections">
+    <section class="home-pillars" aria-label={tr('Core Sections')}>
       <Tile>
         <div class="pillar-card-header">
           <span class="pillar-icon">🏆</span>
-          <span class="tag">Glicko-D Engine</span>
+          <span class="tag">{tr('Glicko-D Engine')}</span>
         </div>
-        <h2 class="pillar-title"><TileLink href="/ratings/">Ratings &amp; Leaderboards</TileLink></h2>
-        <p class="pillar-desc">
-          The multi-paradigm community rating system tracking performance across all competitive player counts with
-          variance-calibrated priors and inactivity decay.
-        </p>
+        <h2 class="pillar-title"><TileLink href="/ratings/">{tr('Ratings & Leaderboards')}</TileLink></h2>
+        <p class="pillar-desc">{tr('The multi-paradigm community rating system tracking performance across all competitive player counts with variance-calibrated priors and inactivity decay.')}</p>
         <ul class="pillar-features">
-          <li>4-Player, 3-Player &amp; 2-Player duel rankings</li>
-          <li>In-depth player profiles &amp; historical career trajectories</li>
-          <li>Head-to-head match matrices &amp; predictive win rates</li>
+          <li>{tr('4-Player, 3-Player & 2-Player duel rankings')}</li>
+          <li>{tr('In-depth player profiles & historical career trajectories')}</li>
+          <li>{tr('Head-to-head match matrices & predictive win rates')}</li>
         </ul>
         <div class="pillar-action">
-          <a href="/ratings/" class="btn-antique pillar-btn">
-            Explore Leaderboards &rarr;
-          </a>
+          <a href="/ratings/" class="btn-antique pillar-btn">{tr('Explore Leaderboards')} &rarr;</a>
         </div>
       </Tile>
 
       <Tile>
         <div class="pillar-card-header">
           <span class="pillar-icon">🏛️</span>
-          <span class="tag">6 Major Circuits</span>
+          <span class="tag">{tr('6 Major Circuits')}</span>
         </div>
-        <h2 class="pillar-title"><TileLink href="/ratings/hall_of_fame/">Tournaments &amp; Hall of Fame</TileLink></h2>
-        <p class="pillar-desc">
-          The historical registry of competitive Through the Ages. Explore official championships, season stages, match replay
-          logs, and verified podium trophyboards.
-        </p>
+        <h2 class="pillar-title"><TileLink href="/ratings/hall_of_fame/">{tr('Tournaments & Hall of Fame')}</TileLink></h2>
+        <p class="pillar-desc">{tr('The historical registry of competitive Through the Ages. Explore official championships, season stages, match replay logs, and verified podium trophyboards.')}</p>
         <ul class="pillar-features">
-          <li>World Championship Hall of Fame &amp; annual podiums</li>
-          <li>Premier division records across 4 official major leagues</li>
-          <li>Grand Slams, knockout cups &amp; competitive ladders</li>
+          <li>{tr('World Championship Hall of Fame & annual podiums')}</li>
+          <li>{tr('Premier division records across 4 official major leagues')}</li>
+          <li>{tr('Grand Slams, knockout cups & competitive ladders')}</li>
         </ul>
         <div class="pillar-action">
-          <a href="/ratings/hall_of_fame/" class="btn-antique pillar-btn">
-            Explore Tournaments &rarr;
-          </a>
+          <a href="/ratings/hall_of_fame/" class="btn-antique pillar-btn">{tr('Explore Tournaments')} &rarr;</a>
         </div>
       </Tile>
 
       <Tile>
         <div class="pillar-card-header">
           <span class="pillar-icon">⏱️</span>
-          <span class="tag tag-special">In Development</span>
+          <span class="tag tag-special">{tr('In Development')}</span>
         </div>
-        <h2 class="pillar-title"><TileLink href="/blitz/">Blitz Tournaments</TileLink></h2>
-        <p class="pillar-desc">
-          Community-run blitz tournaments: weekly Swiss rounds paired by score and time zone, then a seeded knockout to
-          crown the champion.
-        </p>
+        <h2 class="pillar-title"><TileLink href="/blitz/">{tr('Blitz Tournaments')}</TileLink></h2>
+        <p class="pillar-desc">{tr('Community-run blitz tournaments: weekly Swiss rounds paired by score and time zone, then a seeded knockout to crown the champion.')}</p>
         <ul class="pillar-features">
-          <li>Entrants, weekly pairings &amp; results</li>
-          <li>Standings with tiebreaks</li>
-          <li>Knockout bracket &amp; champion</li>
+          <li>{tr('Entrants, weekly pairings & results')}</li>
+          <li>{tr('Standings with tiebreaks')}</li>
+          <li>{tr('Knockout bracket & champion')}</li>
         </ul>
         <div class="pillar-action">
-          <a href="/blitz/" class="btn-antique pillar-btn">
-            Explore Blitz &rarr;
-          </a>
+          <a href="/blitz/" class="btn-antique pillar-btn">{tr('Explore Blitz')} &rarr;</a>
         </div>
       </Tile>
 
       <Tile>
         <div class="pillar-card-header">
           <span class="pillar-icon">⚡</span>
-          <span class="tag">SuperBlitz Queue</span>
+          <span class="tag">{tr('SuperBlitz Queue')}</span>
         </div>
         <h2 class="pillar-title"><TileLink href="/pulse/">TTA Pulse</TileLink></h2>
-        <p class="pillar-desc">
-          Scheduled SuperBlitz matchmaking across 1v1, 3p, 4p, and 2v2 — paired by Glicko-D ratings and launched directly into
-          the Through the Ages app via CGE&apos;s API.
-        </p>
+        <p class="pillar-desc">{tr("Scheduled SuperBlitz matchmaking across 1v1, 3p, 4p, and 2v2 — paired by Glicko-D ratings and launched directly into the Through the Ages app via CGE's API.")}</p>
         <ul class="pillar-features">
-          <li>Scheduled SuperBlitz slots with ready-check alerts</li>
-          <li>1v1, 3p, 4p &amp; separate 2v2 (random or mutual fixed teams)</li>
-          <li>3-month seasonal Glicko-D ladders with calibration</li>
+          <li>{tr('Scheduled SuperBlitz slots with ready-check alerts')}</li>
+          <li>{tr('1v1, 3p, 4p & separate 2v2 (random or mutual fixed teams)')}</li>
+          <li>{tr('3-month seasonal Glicko-D ladders with calibration')}</li>
         </ul>
         <div class="pillar-action">
-          <a href="/pulse/" class="btn-antique pillar-btn">
-            Enter TTA Pulse &rarr;
-          </a>
+          <a href="/pulse/" class="btn-antique pillar-btn">{tr('Enter TTA Pulse')} &rarr;</a>
         </div>
       </Tile>
     </section>

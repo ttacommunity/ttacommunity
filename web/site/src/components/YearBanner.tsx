@@ -1,4 +1,6 @@
 /** Upstream's season archive banner: the year, its snapshot, game count, record view and World Champion. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { count } from '@ttac/shared/numbers';
 import type { YearLeaderboard } from '@ttac/shared/ratings';
 import type { View } from '../lib/leaderboard-view';
@@ -25,35 +27,38 @@ export default function YearBanner({ board, latest, ranked, view, linkTo }: Prop
       <Inset form="row">
         <div>
           <div className="archive-head">
-            <span className="tag">{latest ? `Active Season ${y} Standings` : `Season ${y} Final Archive`}</span>
+            <span className="tag">{tr(latest ? 'Active Season {year} Standings' : 'Season {year} Final Archive', { year: y })}</span>
             <span className="archive-snapshot">
-              Snapshot Date: <strong>{board.snapshot}</strong>
+              <Tr text="Snapshot Date: <1>{date}</1>" parts={[(c) => <strong>{c}</strong>]} values={{ date: board.snapshot }} />
             </span>
           </div>
           <p className="archive-facts">
-            Recorded Matches in {y}: <strong className="archive-games">{count(board.games)}</strong> • Ranked
-            Competitors: <strong className="archive-ranked">{count(ranked)}</strong>
+            <Tr
+              text="Recorded Matches in {year}: <1>{games}</1> • Ranked Competitors: <2>{players}</2>"
+              parts={[(c) => <strong className="archive-games">{c}</strong>, (c) => <strong className="archive-ranked">{c}</strong>]}
+              values={{ year: y, games: count(board.games), players: count(ranked) }}
+            />
             {board.previous !== null && (
               <>
                 {' '}
-                • <span className="archive-deltas">Deltas vs {y - 1} Year-End</span>
+                • <span className="archive-deltas">{tr('Deltas vs {year} Year-End', { year: y - 1 })}</span>
               </>
             )}
           </p>
           <div className="archive-stats">
-            <span className="archive-stats-label">📊 Match Stats Mode:</span>
+            <span className="archive-stats-label">📊 {tr('Match Stats Mode')}:</span>
             <Segmented
-              label="Match stats mode"
+              label={tr('Match stats mode')}
               options={[
                 {
                   value: 'season',
-                  label: `📅 Season ${y} Only`,
-                  tooltip: `Display wins, losses, and draws for Season ${y} only. Ratings are derived according to the selected engine and reset mode.`,
+                  label: `📅 ${tr('Season {year} Only', { year: y })}`,
+                  tooltip: tr('Display wins, losses, and draws for Season {year} only. Ratings are derived according to the selected engine and reset mode.', { year: y }),
                 },
                 {
                   value: 'career',
-                  label: '📈 Career to Date',
-                  tooltip: `Display cumulative career wins, losses, and draws up through Season ${y}. Ratings are derived according to the selected engine and reset mode.`,
+                  label: `📈 ${tr('Career to Date')}`,
+                  tooltip: tr('Display cumulative career wins, losses, and draws up through Season {year}. Ratings are derived according to the selected engine and reset mode.', { year: y }),
                 },
               ]}
               value={view.stats}
@@ -64,7 +69,7 @@ export default function YearBanner({ board, latest, ranked, view, linkTo }: Prop
         {champion !== undefined && (
           <Highlight>
             <div className="archive-champion">
-              <div className="archive-champion-title">🏆 {champion.reigning ? 'Reigning World Champion' : 'World Champion'}</div>
+              <div className="archive-champion-title">🏆 {tr(champion.reigning ? 'Reigning World Champion' : 'World Champion')}</div>
               <div className="archive-champion-name">
                 <PlayerLink name={champion.name} place={1} />
               </div>

@@ -1,0 +1,41 @@
+---
+/** A line above the page about its language: on a translated page, that a computer translated it and where to report a mistake; on an English one, the offer of the browser's own language, shown by the layout's script. */
+import Note from '@ttac/shared/Note';
+import { UncheckedText } from './ShellText';
+import { LANGUAGES, languageOf, localPath } from '../lib/languages';
+import { translatorFor } from '../lib/phrases';
+
+interface Props {
+  /** The page's address in English. */
+  path: string;
+  /** Whether the page's text is translated. */
+  translated: boolean;
+}
+const { path, translated } = Astro.props;
+const language = languageOf(Astro.currentLocale);
+const tr = translatorFor(language.code);
+const report = `mailto:support@ttacommunity.org?${new URLSearchParams({ subject: `Translation (${language.name}): ${path}` }).toString().replaceAll('+', '%20')}`;
+---
+{language.path !== 'en' ? (
+  <div class="language-note">
+    <Note>
+      {translated ? <UncheckedText tr={tr} report={report} /> : tr('This page is only in English for now.')}
+    </Note>
+  </div>
+) : (
+  LANGUAGES.filter((l) => l.path !== 'en').map((l) => (
+    <div class="language-note" data-offer={l.path} lang={l.code} hidden>
+      <Note>
+        <a href={localPath(l.path, path)} data-language={l.path}>{l.offer}</a>
+        {' · '}
+        <button type="button" class="btn-text" data-language-decline>{l.decline}</button>
+      </Note>
+    </div>
+  ))
+)}
+
+<style>
+  .language-note {
+    margin-bottom: 1rem;
+  }
+</style>

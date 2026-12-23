@@ -1,7 +1,14 @@
 // How the sites write numbers.
+import { pageLanguage } from './i18n';
 
-/** count writes a whole number with the locale's thousands separators; locale defaults to the browser's. */
-export function count(n: number, locale?: string): string {
+/** numberLocale is how a page writes numbers: as the browser does in English, else as its language does. */
+function numberLocale(): string | undefined {
+  const language = pageLanguage();
+  return language === 'en' ? undefined : language;
+}
+
+/** count writes a whole number with the locale's thousands separators; locale defaults to the page's. */
+export function count(n: number, locale = numberLocale()): string {
   return n.toLocaleString(locale);
 }
 

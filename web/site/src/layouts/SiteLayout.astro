@@ -7,23 +7,47 @@ import SiteHeader from '../components/SiteHeader.astro';
 import NewsBanner from '../components/NewsBanner';
 // The banner's CSS goes with the layout's stylesheet: imported by the island alone, it is inlined, which the CSP blocks.
 import '../components/NewsBanner.css';
+import LanguageNote from '../components/LanguageNote.astro';
+import { FooterText } from '../components/ShellText';
+import { englishPath, languageOf } from '../lib/languages';
+import { phrasesFile, translatorFor } from '../lib/phrases';
 
 interface Props {
+  /** The page's title and description, in English: they are written in the page's language here. */
   title: string;
   description: string;
   /** The page's width: full (the default), or narrow for a long document such as the FAQ. */
   width?: 'full' | 'narrow';
+  /** False for a page whose text is in English on every language's address, such as the terms. */
+  translated?: boolean;
 }
 
-const { title, description, width = 'full' } = Astro.props;
-const crumbs = breadcrumb(Astro.url.pathname);
+const { title, description, width = 'full', translated = true } = Astro.props;
+const language = languageOf(Astro.currentLocale);
+const tr = translatorFor(language.code);
+const path = englishPath(Astro.url.pathname);
+const phrases = `/i18n/${await phrasesFile(language.code)}`;
+const crumbs = breadcrumb(path);
 ---
-<html lang="en">
+<html lang={language.code}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
+    <title>{tr(title)}</title>
+    <meta name="description" content={tr(description)} />
+    {/* A translation nobody has checked stays out of search engines. */}
+    {language.path !== 'en' && <meta name="robots" content="noindex" />}
+    {/* Before the islands, which read their phrases as they load. */}
+    {language.path !== 'en' && <script is:inline src={phrases} />}
+    {/* A reader who picked a language gets it on every English address, before anything is drawn. */}
+    {language.path === 'en' && (
+      <script is:inline>
+        try {
+          const picked = localStorage.getItem('ttac.language');
+          if (/^(zh-hans|fr)$/.test(picked)) location.replace(`/${picked}${location.pathname}${location.search}${location.hash}`);
+        } catch {}
+      </script>
+    )}
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
@@ -35,25 +59,21 @@ const crumbs = breadcrumb(Astro.url.pathname);
 
     <main class:list={[{ 'main-narrow': width === 'narrow' }]}>
       {crumbs.length > 0 && (
-        <nav class="breadcrumb" aria-label="Breadcrumb">
+        <nav class="breadcrumb" aria-label={tr('Breadcrumb')}>
           <ol>
             {crumbs.map((c) => (
-              <li>{c.href !== undefined ? <a href={c.href}>{c.label}</a> : <span aria-current={c.current ? 'page' : undefined}>{c.label}</span>}</li>
+              <li>{c.href !== undefined ? <a href={c.href}>{tr(c.label)}</a> : <span aria-current={c.current ? 'page' : undefined}>{tr(c.label)}</span>}</li>
             ))}
           </ol>
         </nav>
       )}
+      <LanguageNote path={path} translated={translated} />
       <slot />
     </main>
 
     <footer class="site-footer">
       <div class="footer-container">
-        <p><strong>Through the Ages Rating Engine</strong> -- Powered by GlickoD, DANeo's Glicko-2.</p>
-        <p class="footer-small">
-          Data from competitive online TTA tournaments<span class="run-facts"></span>. &bull;
-          Designed and built by DANeo and UnstableUnicorn
-        </p>
-        <p class="footer-small"><a href="/privacy/">Privacy</a> &middot; <a href="/terms/">Terms</a> &middot; <a href="mailto:support@ttacommunity.org">Contact</a> &middot; <a href="https://github.com/ttacommunity/ttacommunity">Source code</a></p>
+        <FooterText tr={tr} />
       </div>
     </footer>
 
@@ -66,6 +86,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
       import { runFacts } from '../lib/run-facts';
       import { startTooltips } from '@ttac/shared/tooltip';
       import { keepInstallPrompt } from '../lib/install';
+      import { startLanguage } from '../lib/language-links';
 
       // Without an answer the footer keeps its plain wording; without a visit count it leaves the visits out.
       const facts = document.querySelector('.run-facts');
@@ -83,6 +104,7 @@ const crumbs = breadcrumb(Astro.url.pathname);
         new ResizeObserver(setHeight).observe(header);
       }
 
+      startLanguage();
       startTooltips();
       keepInstallPrompt();
     </script>
@@ -121,20 +143,20 @@ const crumbs = breadcrumb(Astro.url.pathname);
     line-height: 1.6;
   }
 
-  .footer-small {
+  .footer-container :global(.footer-small) {
     margin-top: 0.5rem;
     color: var(--text-muted);
     font-size: 0.8rem;
   }
 
-  .footer-small a {
+  .footer-container :global(.footer-small) a {
     color: var(--text-muted);
     /* Underlined, as the same colour as the text would not show they are links. */
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
-  .footer-small a:hover {
+  .footer-container :global(.footer-small) a:hover {
     color: var(--text-accent);
   }
 

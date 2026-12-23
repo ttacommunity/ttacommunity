@@ -1,4 +1,5 @@
 /** How the leaderboard shows models, formats and numbers, in upstream's wording and precision. */
+import { tr } from '@ttac/shared/i18n';
 import { titleName, type Format, type Model, type TitleCode } from '@ttac/shared/ratings';
 import type { ResetMode } from './leaderboard-view';
 
@@ -8,7 +9,7 @@ const engineNames: Record<string, string> = { glicko2_daneo: 'GlickoD', glicko2_
 
 /** formatName returns upstream's name for a format. */
 export function formatName(format: Format): string {
-  return formatNames[format];
+  return tr(formatNames[format]);
 }
 
 /** engineName returns upstream's name for a model's engine, without its reset mode. */
@@ -21,7 +22,7 @@ const engineNotes: Record<string, string> = { glicko2_std: 'Standard 1v1 naive b
 
 /** engineNote returns upstream's short description of a model's engine, or '' for GlickoD. */
 export function engineNote(model: Model): string {
-  return engineNotes[model.replace(/_softer$/, '')] ?? '';
+  return tr(engineNotes[model.replace(/_softer$/, '')] ?? '');
 }
 
 /** RESET_MODES are the season reset modes in upstream's order, with its names (a shorter one for a phone where it is long) and descriptions. */
@@ -32,7 +33,7 @@ export const RESET_MODES: readonly { value: ResetMode; name: string; short?: str
 
 /** resetName returns upstream's name for a reset mode. */
 export function resetName(mode: ResetMode): string {
-  return RESET_MODES.find((m) => m.value === mode)?.name ?? '';
+  return tr(RESET_MODES.find((m) => m.value === mode)?.name ?? '');
 }
 
 /** resetModeName returns upstream's name for a model's season reset mode. */
@@ -43,7 +44,7 @@ export function resetModeName(model: Model): string {
 /** modelLabel names a model by its engine, then its reset mode when it is not the default. */
 export function modelLabel(model: Model): string {
   const parts = [engineName(model)];
-  if (model.includes('_softer')) parts.push('Season Reset');
+  if (model.includes('_softer')) parts.push(tr('Season Reset'));
   return parts.join(' · ');
 }
 

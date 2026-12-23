@@ -1,0 +1,31 @@
+/** The page shell's sentences that hold links or bold text, drawn when the site is built, in the language of tr. */
+import type { Translate } from '@ttac/shared/i18n';
+import { Rich } from '@ttac/shared/Tr';
+
+/** FooterText is what the footer says: the engine, the data (the layout's script fills in the run's facts) and the site's links. */
+export function FooterText({ tr }: { tr: Translate }) {
+  const links = ['/privacy/', '/terms/', 'mailto:support@ttacommunity.org', 'https://github.com/ttacommunity/ttacommunity'];
+  return (
+    <>
+      <p>
+        <Rich text={tr("<1>Through the Ages Rating Engine</1> -- Powered by GlickoD, DANeo's Glicko-2.")} parts={[(words) => <strong>{words}</strong>]} />
+      </p>
+      <p className="footer-small">
+        <Rich
+          text={tr('Data from competitive online TTA tournaments<1></1>. • Designed and built by DANeo and UnstableUnicorn')}
+          parts={[() => <span className="run-facts" />]}
+        />
+      </p>
+      <p className="footer-small">
+        <Rich text={tr('<1>Privacy</1> · <2>Terms</2> · <3>Contact</3> · <4>Source code</4>')} parts={links.map((href) => (words) => <a href={href}>{words}</a>)} />
+      </p>
+    </>
+  );
+}
+
+/** UncheckedText says a computer translated the page, with the link that reports a mistake. */
+export function UncheckedText({ tr, report }: { tr: Translate; report: string }) {
+  return (
+    <Rich text={tr('This page was translated by a computer and nobody has checked it yet. <1>Report a mistake</1>')} parts={[(words) => <a href={report}>{words}</a>]} />
+  );
+}

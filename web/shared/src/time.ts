@@ -1,4 +1,5 @@
 /** Time display: every time is shown in the viewer's zone, labelled with that zone. */
+import { dateLocale } from './i18n';
 
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
 
@@ -16,7 +17,7 @@ export function formatTime(instant: string, timeZone: string): string {
   if (!UTC_INSTANT.test(instant) || Number.isNaN(date.getTime())) {
     throw new RangeError(`not a UTC instant: ${instant}`);
   }
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(dateLocale(), {
     timeZone,
     day: 'numeric',
     month: 'short',
@@ -29,7 +30,7 @@ export function formatTime(instant: string, timeZone: string): string {
 
 /** formatDay writes a calendar date (YYYY-MM-DD) as "24 Feb 2025", the same day in every time zone. */
 export function formatDay(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 /** viewerZone returns the browser's IANA time zone, the one a visitor's times are shown in. */
@@ -39,7 +40,7 @@ export function viewerZone(): string {
 
 /** formatDate writes the day an instant falls on in a time zone, such as "24 Feb 2025". */
 export function formatDate(instant: string, timeZone: string): string {
-  return new Date(instant).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone });
+  return new Date(instant).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone });
 }
 
 const CLOCK = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;

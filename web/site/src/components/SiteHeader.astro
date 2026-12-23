@@ -7,8 +7,13 @@ import { adminHref } from '../lib/account';
 import HeaderSearch from './HeaderSearch';
 import NavAccount from './NavAccount';
 import DevSignOut from './DevSignOut';
+import { englishPath, languageOf } from '../lib/languages';
+import LanguageMenu from './LanguageMenu.astro';
+import { translatorFor } from '../lib/phrases';
 
-const path = Astro.url.pathname;
+const path = englishPath(Astro.url.pathname);
+const language = languageOf(Astro.currentLocale);
+const tr = translatorFor(language.code);
 const here = placeOf(path);
 const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === href;
 ---
@@ -18,14 +23,17 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
       <img src={homeButton.src} alt="" width="42" height="42" />
       <div>
         <span class="brand-title">Through the Ages</span>
-        <span class="brand-subtitle">Competitive Community Hub</span>
+        <span class="brand-subtitle">{tr('Competitive Community Hub')}</span>
       </div>
     </a>
+    <ul class="section-list language-bar">
+      <LanguageMenu id="languages-bar" path={path} />
+    </ul>
     <div class="header-controls header-controls-bar">
       <NavAccount client:only="react" apiUrl={PUBLIC_API_URL} adminUrl={adminHref(PUBLIC_ADMIN_URL, path)} current={path.startsWith('/account/')} />
       <DevSignOut client:only="react" />
     </div>
-    <button type="button" class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-menu">
+    <button type="button" class="nav-toggle" aria-label={tr('Toggle navigation')} aria-expanded="false" aria-controls="site-menu">
       <span class="hamburger-bar"></span>
       <span class="hamburger-bar"></span>
       <span class="hamburger-bar"></span>
@@ -33,20 +41,20 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
     <div class="nav-backdrop"></div>
     <div id="site-menu" class="nav-drawer site-menu">
       <div class="nav-mobile-header">
-        <span class="nav-mobile-title">Menu</span>
-        <button type="button" class="btn-close nav-close-btn" aria-label="Close navigation">×</button>
+        <span class="nav-mobile-title">{tr('Menu')}</span>
+        <button type="button" class="btn-close nav-close-btn" aria-label={tr('Close navigation')}>×</button>
       </div>
       <div class="search">
         <HeaderSearch client:only="react" apiUrl={PUBLIC_API_URL} />
       </div>
-      <nav class="sections" aria-label="Sections">
+      <nav class="sections" aria-label={tr('Sections')}>
         <ul class="section-list">
           {sections.map((s, i) => (
             <li class="section">
               {s.href !== undefined ? (
                 <a href={s.href} class:list={['section-name', { current: here?.section === s }]} aria-current={here?.section === s ? 'page' : undefined}>
-                  {s.label}
-                  {s.count !== undefined && <span class="count" data-count={s.count} hidden aria-label={countLabels[s.count]}></span>}
+                  {tr(s.label)}
+                  {s.count !== undefined && <span class="count" data-count={s.count} hidden aria-label={tr(countLabels[s.count])}></span>}
                 </a>
               ) : (
                 <button
@@ -56,9 +64,9 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
                   aria-controls={`section-${i}`}
                   data-current={here?.section === s ? '' : undefined}
                 >
-                  {s.label}
-                  {s.count !== undefined && <span class="count" data-count={s.count} hidden aria-label={countLabels[s.count]}></span>}
-                  {here?.section === s && <span class="visually-hidden">(current section)</span>}
+                  {tr(s.label)}
+                  {s.count !== undefined && <span class="count" data-count={s.count} hidden aria-label={tr(countLabels[s.count])}></span>}
+                  {here?.section === s && <span class="visually-hidden">{tr('(current section)')}</span>}
                   <svg class="caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
                     <path d="M6 9l6 6 6-6"></path>
                   </svg>
@@ -70,10 +78,10 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
                     <li>
                       <a href={p.href} class:list={{ current: here?.page === p }} aria-current={here?.page === p ? (exact(p.href) ? 'page' : 'true') : undefined}>
                         <span class="page-label">
-                          {p.label}
-                          {p.count !== undefined && <span class="count" data-count={p.count} hidden aria-label={countLabels[p.count]}></span>}
+                          {tr(p.label)}
+                          {p.count !== undefined && <span class="count" data-count={p.count} hidden aria-label={tr(countLabels[p.count])}></span>}
                         </span>
-                        <span class="page-description">{p.description}</span>
+                        <span class="page-description">{tr(p.description)}</span>
                       </a>
                     </li>
                   ))}
@@ -81,6 +89,9 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
               )}
             </li>
           ))}
+        </ul>
+        <ul class="section-list language-drawer">
+          <LanguageMenu id="languages-drawer" path={path} />
         </ul>
       </nav>
       <div class="header-controls header-controls-drawer">
@@ -145,6 +156,26 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
 </script>
 
 <style>
+  .language-bar {
+    margin: 0 1rem 0 auto;
+  }
+
+  .language-bar + .header-controls-bar {
+    margin-left: 0;
+  }
+
+  @media (min-width: 821px) {
+    .language-drawer {
+      display: none;
+    }
+  }
+
+  @media (max-width: 820px) {
+    .language-bar {
+      display: none;
+    }
+  }
+
   @media (max-width: 820px) {
     .search {
       margin-bottom: 0.75rem;

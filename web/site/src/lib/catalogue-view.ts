@@ -1,4 +1,5 @@
 /** The Tournaments page: which tournament the address asks for, its links, how its figures are written, and its games as table rows. */
+import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 import { stageAt } from './progress';
 import type { CatalogueGame, CGETournament, GamesFilter } from '@ttac/shared/ratings';
@@ -54,7 +55,7 @@ export function stageName(label: string): string {
 
 /** seasonName names a season in the tournament's word: "Season 24", "Edition 1 (2024)"; a year ("2026") or a named one ("Grand Prix 2023") as it is. */
 export function seasonName(label: string, word = 'Season'): string {
-  return /^\d/.test(label) && !/^\d{4}\b/.test(label) ? `${word} ${label}` : label;
+  return /^\d/.test(label) && !/^\d{4}\b/.test(label) ? `${tr(word)} ${label}` : label;
 }
 
 /** placeLabel names a podium place as the Hall of Fame's cup honours do. */

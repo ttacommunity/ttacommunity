@@ -1,4 +1,5 @@
 /** Modal dialog allowing users to customize their community pulse feed tournaments, divisions, and players. */
+import { tr } from '@ttac/shared/i18n';
 import Chip from '@ttac/shared/Chip';
 import { useEffect, useRef, useState } from 'react';
 import type { Load } from '@ttac/shared/load';
@@ -125,41 +126,41 @@ export default function FeedOptionsModal({
       id="feed-modal"
       title={
         <>
-          <span>⚙️</span> Customize Community Feed
+          <span>⚙️</span> {tr('Customize Community Feed')}
         </>
       }
       opener={opener}
       onClose={onClose}
       resets={
         <>
-          <button type="button" className="btn-quiet" onClick={resetToPremier} title="Preselect top divisions of IM, IC and RL">
-            Reset to Premier
+          <button type="button" className="btn-quiet" onClick={resetToPremier} title={tr('Preselect top divisions of IM, IC and RL')}>
+            {tr('Reset to Premier')}
           </button>
-          <button type="button" className="btn-quiet" onClick={clearAll} title="Clear all filters">
-            Clear filters
+          <button type="button" className="btn-quiet" onClick={clearAll} title={tr('Clear all filters')}>
+            {tr('Clear filters')}
           </button>
         </>
       }
       actions={
         <>
           <button type="button" className="btn-quiet" onClick={() => dialogRef.current?.close()}>
-            Cancel
+            {tr('Cancel')}
           </button>
           <button type="button" className="btn-antique" onClick={handleApply}>
-            Apply &amp; Save
+            {tr('Apply & Save')}
           </button>
         </>
       }
     >
       <div className="sheet-body">
         <p className="sheet-intro">
-          Choose which tournaments and divisions appear in your Recent Matches feed, or highlight individual competitors.
+          {tr('Choose which tournaments and divisions appear in your Recent Matches feed, or highlight individual competitors.')}
         </p>
 
-        <SheetSection title="🏛️ Tournaments & Divisions" aside="Premier circuits preselected">
+        <SheetSection title={`🏛️ ${tr('Tournaments & Divisions')}`} aside={tr('Premier circuits preselected')}>
           <div className="feed-tournaments-list">
             {staged.tournaments.length === 0 ? (
-              <Inset form="line">No tournaments selected. Add one below or reset to premier.</Inset>
+              <Inset form="line">{tr('No tournaments selected. Add one below or reset to premier.')}</Inset>
             ) : (
               staged.tournaments.map((t, idx) => {
                 const divisions = divisionsMap[t.slug] || [];
@@ -176,9 +177,9 @@ export default function FeedOptionsModal({
                         className="input-antique feed-division-select"
                         value={t.division ?? ''}
                         onChange={(e) => changeDivision(idx, e.target.value)}
-                        aria-label={`Division for ${t.name}`}
+                        aria-label={tr('Division for {name}', { name: t.name })}
                       >
-                        <option value="">All Divisions</option>
+                        <option value="">{tr('All Divisions')}</option>
                         {divisions.map((d) => (
                           <option key={d} value={d}>
                             {d}
@@ -187,26 +188,26 @@ export default function FeedOptionsModal({
                         {t.division && !divisions.includes(t.division) && <option value={t.division}>{t.division}</option>}
                         {state === 'loading' && (
                           <option value="" disabled>
-                            Loading divisions…
+                            {tr('Loading divisions…')}
                           </option>
                         )}
                         {state === 'failed' && (
                           <option value="" disabled>
-                            Divisions could not be loaded
+                            {tr('Divisions could not be loaded')}
                           </option>
                         )}
                       </select>
 
-                      <button type="button" className="btn-antique" onClick={() => addDivision(t.slug)} title={`Add another division for ${t.name}`}>
-                        + Division
+                      <button type="button" className="btn-antique" onClick={() => addDivision(t.slug)} title={tr('Add another division for {name}', { name: t.name })}>
+                        + {tr('Division')}
                       </button>
 
                       <button
                         type="button"
                         className="btn-icon"
                         onClick={() => removeTournament(idx)}
-                        title={`Remove ${t.name}${t.division ? ` (${t.division})` : ''}`}
-                        aria-label={`Remove ${t.name}${t.division ? ` (${t.division})` : ''}`}
+                        title={tr('Remove {name}', { name: `${t.name}${t.division ? ` (${t.division})` : ''}` })}
+                        aria-label={tr('Remove {name}', { name: `${t.name}${t.division ? ` (${t.division})` : ''}` })}
                       >
                         ✕
                       </button>
@@ -229,10 +230,10 @@ export default function FeedOptionsModal({
                   addTournament(e.target.value);
                   e.target.value = '';
                 }}
-                aria-label="Add tournament to feed"
+                aria-label={tr('Add tournament to feed')}
               >
                 <option value="" disabled>
-                  + Add Tournament / Division to Feed…
+                  + {tr('Add Tournament / Division to Feed…')}
                 </option>
                 {tournamentList.map((item) => (
                   <option key={item.slug} value={item.slug}>
@@ -244,7 +245,7 @@ export default function FeedOptionsModal({
           </div>
         </SheetSection>
 
-        <SheetSection title="👤 Highlighted Competitors" aside="Optional player tracking">
+        <SheetSection title={`👤 ${tr('Highlighted Competitors')}`} aside={tr('Optional player tracking')}>
           <div className="feed-players">
             {playersWaiting !== null && (
               <Inset form="line" role="status">
@@ -253,12 +254,12 @@ export default function FeedOptionsModal({
             )}
             <PlayerSearch players={searchPlayers.kind === 'ready' ? searchPlayers.data : []} value="" onSearch={addPlayer} clearOnSearch />
 
-            <div className="player-tags-container" aria-label="Selected competitors">
+            <div className="player-tags-container" aria-label={tr('Selected competitors')}>
               {staged.players.length === 0 ? (
-                <Inset form="line">No specific players tracked.</Inset>
+                <Inset form="line">{tr('No specific players tracked.')}</Inset>
               ) : (
                 staged.players.map((name) => (
-                  <Chip key={name} removeLabel={`Remove ${name}`} onRemove={() => removePlayer(name)}>
+                  <Chip key={name} removeLabel={tr('Remove {name}', { name })} onRemove={() => removePlayer(name)}>
                     {name}
                   </Chip>
                 ))
