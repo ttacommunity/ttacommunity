@@ -241,6 +241,33 @@ func TestATournamentItsStagesAndGamesAreRead(t *testing.T) {
 	}
 }
 
+func TestTheNamesOfGroupsAndGamesLoseTheWhiteSpaceAroundThem(t *testing.T) {
+	answers := map[string]string{
+		"/api/v1/tournaments/42/stages/1": `{"number": 1, "state": "finished", "groups": [{"name": "Group 184\n", "type": "regular", "standings": []}, {"name": " ", "type": "regular", "standings": []}]}`,
+		"/api/v1/tournaments/42/stages/1/games": `{"groups": [{"name": "Group 184\n", "games": [
+			{"name": "Winter  Cup Group 184\n game 4 ", "state": "cancelled", "finished_at": null, "share_code": null, "players": []}]}]}`,
+	}
+	s := shared(t, func(_ int, w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(answers[r.URL.RequestURI()]))
+	})
+	a := app(t, s, nil)
+
+	stage, err := a.Stage(context.Background(), 42, 1)
+	if err != nil {
+		t.Fatalf("Stage: %v", err)
+	}
+	if len(stage.Groups) != 2 || stage.Groups[0].Name != "Group 184" || stage.Groups[1].Name != "" {
+		t.Errorf("the stage's groups = %+v, want them named \"Group 184\" and \"\"", stage.Groups)
+	}
+	games, err := a.StageGames(context.Background(), 42, 1)
+	if err != nil {
+		t.Fatalf("StageGames: %v", err)
+	}
+	if len(games) != 1 || games[0].Name != "Group 184" || games[0].Games[0].Name != "Winter  Cup Group 184\n game 4" {
+		t.Errorf("the games' group = %+v, want it named \"Group 184\" and its game's name trimmed at both ends only", games)
+	}
+}
+
 func TestRequestsAreASecondApart(t *testing.T) {
 	s := shared(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data": []}`))

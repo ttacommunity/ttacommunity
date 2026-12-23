@@ -554,10 +554,21 @@ as one shared with us since. `-since` stands in for both times. One sync runs
 at a time, and it refuses a database whose schema is behind the code.
 
 Fetching:
-It leaves out the seasons run on this site. A game of CGE's is one of
-ours by CGE's name for it in its group, else its share code, else its
-players in their seats and their scores; a game we lack is added, in its
-group, which is made with its stage as the extract load makes them. While
+It leaves out the seasons run on this site. A game of CGE's is our game of
+the same share code, wherever ours sits: the code is the game's id, and
+neither a name nor its players ever link a game. A game with no share code
+yet (prepared, running, or cancelled) is counted and left out until it has
+one. Names lose the white space CGE sends around them. A seat CGE lists as
+timed out is left out of its game when the stage lists the player nowhere
+(in no group's standings, and not among the players of a bye or dropped
+group): they were taken out before the game started. A player who abandons
+a tournament is moved to its dropped group, and their time-outs stay. A group of ours keeps our name and holds CGE's name
+for it beside it (`cge_name`), which is how a CGE group is found, with its
+CGE tournament and stage number, until CGE's API gives groups an id. The
+sync takes CGE's name for a group of ours from the games it links: when
+every linked game of a CGE group sits in one group of ours, and that group
+holds no other CGE group's, that is its group. A game we lack is added, in
+its group, which is made with its stage as the extract load makes them. While
 a game of ours is prepared or running it takes CGE's state and result; a
 played game keeps its result, and each stage takes CGE's settings and
 times. CGE's id for each player is learned from
@@ -565,7 +576,11 @@ the seats, and a login no player has is added as a player with the game
 it played. A game is held back, never guessed, when a player cannot be
 told (a login several players have, a deleted account we never met), or
 when it may be a copy of a game of ours. It writes only with
-`-apply`; `-names` lists the games held back and the logins we lack. It
+`-apply`. The summary counts the matched games that sit in another group
+of ours than CGE's, the games left out for having no share code, the
+timed-out seats left out, and our played games that hold another result
+than CGE's (ours is kept); `-names` lists those games, the games held back
+and the logins we lack. It
 asks one request a second, half of what CGE allows:
 
 ```bash

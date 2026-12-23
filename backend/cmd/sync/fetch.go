@@ -53,13 +53,25 @@ type cgeStage struct {
 // fetchTournaments reads from src the tournaments changed since since (every one for the zero time), each with
 // the stages not finished before it was last loaded (loaded, by its id; every stage of one not in it), or before
 // asked when that is a time. It lists every tournament's stages first, so it knows how many it will read, and
-// calls read (when not nil) with how many it has read of them as it goes.
-func fetchTournaments(ctx context.Context, src cgeSource, since, asked time.Time, loaded map[int]time.Time, read func(done, total int)) (cgeFetched, error) {
+// calls read (when not nil) with how many it has read of them as it goes. To say (when not nil) it writes, as it
+// goes, the tournaments it found and how many of them it reads whole, the stages it will read, and each
+// tournament as its stages are read.
+func fetchTournaments(ctx context.Context, src cgeSource, since, asked time.Time, loaded map[int]time.Time, read func(done, total int), say io.Writer) (cgeFetched, error) {
+	if say == nil {
+		say = io.Discard
+	}
 	got := cgeFetched{Since: since, Asked: asked}
 	list, err := src.Tournaments(ctx, since)
 	if err != nil {
 		return cgeFetched{}, err
 	}
+	first := 0
+	for _, ref := range list {
+		if _, before := loaded[ref.ID]; !before && asked.IsZero() {
+			first++
+		}
+	}
+	fmt.Fprintf(say, "found %d tournaments to read, %d of them not loaded before: every stage of those is read\nlisting their stages\n", len(list), first)
 	toRead := make([][]cge.StageRef, len(list))
 	total := 0
 	for i, ref := range list {
@@ -85,22 +97,30 @@ func fetchTournaments(ctx context.Context, src cgeSource, since, asked time.Time
 		total += len(toRead[i])
 		got.Tournaments = append(got.Tournaments, cgeTournament{Tournament: detail})
 	}
+	fmt.Fprintf(say, "reading %d stages and their games; %d stages are left out, finished before their tournament was last loaded\n", total, got.StagesLeftOut)
 	done := 0
 	for i, ref := range list {
+		games := 0
 		for _, s := range toRead[i] {
 			stage, err := src.Stage(ctx, ref.ID, s.Number)
 			if err != nil {
 				return cgeFetched{}, err
 			}
-			games, err := src.StageGames(ctx, ref.ID, s.Number)
+			groups, err := src.StageGames(ctx, ref.ID, s.Number)
 			if err != nil {
 				return cgeFetched{}, err
 			}
-			got.Tournaments[i].Stages = append(got.Tournaments[i].Stages, cgeStage{Stage: stage, Games: games})
+			for _, g := range groups {
+				games += len(g.Games)
+			}
+			got.Tournaments[i].Stages = append(got.Tournaments[i].Stages, cgeStage{Stage: stage, Games: groups})
 			done++
 			if read != nil {
 				read(done, total)
 			}
+		}
+		if len(toRead[i]) > 0 {
+			fmt.Fprintf(say, "  read %s: %d stages, %d games\n", ref.Name, len(toRead[i]), games)
 		}
 	}
 	got.Requests = src.Requests()
@@ -223,15 +243,16 @@ func loadInput(f cgeFetched) []store.CGEAPITournament {
 	for _, t := range f.Tournaments {
 		loaded := store.CGEAPITournament{Tournament: t.Tournament}
 		for _, s := range t.Stages {
-			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games})
+			loaded.Stages = append(loaded.Stages, store.CGEAPIStage{StageRef: s.StageRef, Settings: s.Settings, Groups: s.Games, Standings: s.Groups})
 		}
 		in = append(in, loaded)
 	}
 	return in
 }
 
-// writeCGELoad writes what a load of the answer wrote, or with a dry run would write. The games held back are
-// listed, by tournament, stage, group and name, only with names.
+// writeCGELoad writes what a load of the answer wrote, or with a dry run would write: how the matched games were
+// linked, and those of ours that hold another result than CGE's. The games held back, those of ours in another
+// group and those that differ are listed, by tournament, stage, group and name, only with names.
 func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, apply, names bool) {
 	if apply {
 		fmt.Fprintf(w, "\nloaded as import batch %d\n", got.BatchID)
@@ -239,6 +260,30 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 		fmt.Fprint(w, "\na load would write (nothing is written without -apply)\n")
 	}
 	fmt.Fprintf(w, "  matched      %d games of ours: %d took CGE's state or result\n", got.Matched, got.Updated)
+	var elsewhere, differs int
+	for _, g := range plan.Games {
+		if g.Held != "" || g.OurGame == 0 {
+			continue
+		}
+		if g.Elsewhere {
+			elsewhere++
+		}
+		if g.Differs {
+			differs++
+		}
+	}
+	fmt.Fprintf(w, "  linked       every matched game by its share code; %d of them sit in another group of ours than CGE's\n", elsewhere)
+	fmt.Fprintf(w, "  groups       %d of ours took CGE's name for them, told by the games linked; %d of CGE's have their linked games in several of ours or share one\n",
+		got.GroupsNamed, len(plan.GroupClashes))
+	skipped := 0
+	var states []string
+	for _, state := range slices.Sorted(maps.Keys(plan.Skipped)) {
+		skipped += plan.Skipped[state]
+		states = append(states, fmt.Sprintf("%d %s", plan.Skipped[state], state))
+	}
+	fmt.Fprintf(w, "  left out     %d games with no share code yet: %s\n", skipped, cmp.Or(strings.Join(states, ", "), "none"))
+	fmt.Fprintf(w, "  seats        %d timed-out seats left out: the stage lists the player nowhere, who was taken out before the game started\n", plan.Dropped)
+	fmt.Fprintf(w, "  differing    %d played games of ours hold another result than CGE's (ours is kept)\n", differs)
 	fmt.Fprintf(w, "  added        %d games, in %d new groups, %d new hidden series; %d tournaments new to the catalogue\n",
 		got.Added, got.GroupsAdded, got.SeriesAdded, got.TournamentsAdded)
 	held := 0
@@ -259,6 +304,22 @@ func writeCGELoad(w io.Writer, plan store.CGEAPIPlan, got store.CGEAPIApplied, a
 	for _, g := range plan.Games {
 		if g.Held != "" {
 			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s: %s\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Held)
+		}
+	}
+	fmt.Fprint(w, "\ngames of ours with another result than CGE's:\n")
+	for _, g := range plan.Games {
+		if g.Held == "" && g.Differs {
+			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s (%s)\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Game.ShareCode)
+		}
+	}
+	fmt.Fprint(w, "\nCGE's groups whose linked games sit in several of ours, or share one (tournament/stage/name):\n")
+	for _, key := range plan.GroupClashes {
+		fmt.Fprintf(w, "  %s\n", key)
+	}
+	fmt.Fprint(w, "\ngames of ours in another group than CGE's:\n")
+	for _, g := range plan.Games {
+		if g.Held == "" && g.Elsewhere {
+			fmt.Fprintf(w, "  tournament %d, stage %d, %s, %s (%s): our group %d\n", g.Tournament, g.Stage, g.Group, g.Game.Name, g.Game.ShareCode, g.OurGroup)
 		}
 	}
 }
@@ -302,7 +363,7 @@ func loadTournaments(ctx context.Context, w *progress, src cgeSource, pool *pgxp
 		return store.CGEAPIApplied{}, nil, err
 	}
 	w.start(ctx, stepFetch)
-	fetched, err := fetchTournaments(ctx, src, since, asked, loaded, func(done, total int) { w.at(ctx, done, total) })
+	fetched, err := fetchTournaments(ctx, src, since, asked, loaded, func(done, total int) { w.at(ctx, done, total) }, w)
 	if err != nil {
 		return store.CGEAPIApplied{}, nil, fmt.Errorf("after %d requests: %w", src.Requests(), err)
 	}

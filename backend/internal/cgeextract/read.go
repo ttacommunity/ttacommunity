@@ -254,7 +254,7 @@ func parse(rec []string) (Seat, Tournament, Stage, Reason) {
 	seat := Seat{
 		TournamentID: ids["tournament_id"], StageID: ids["stage_id"], StageNumber: ids["stage_number"],
 		GroupID: ids["group_id"], SessionID: ids["session_id"], TournamentName: f("tournament_name"),
-		GroupName: f("group_name"), ShareCode: strings.ToUpper(f("share_code")), State: f("session_state"),
+		GroupName: strings.TrimSpace(f("group_name")), ShareCode: strings.ToUpper(f("share_code")), State: f("session_state"),
 		StartedAt: times["started_at"], FinishedAt: times["finished_at"], Speed: f("speed"), Timer: f("timer"),
 		PlayerID: ids["player_id"], PlayerName: name, Banned: banned, StartingPosition: ids["starting_position"],
 		PlayersInGame: ids["players_in_game"], Standing: standing, Score: score, FinishStatus: status,

@@ -49,7 +49,12 @@ export default function SyncCard() {
               <span>{stepLine(step)}</span>
             </div>
           )}
-          {state.last !== null && state.last.log !== '' && <pre className="sync-log">{state.last.log}</pre>}
+          {state.last !== null && state.last.log !== '' && (
+            <details open={running}>
+              <summary>{running ? 'What the sync has written so far' : 'What the last sync wrote'}</summary>
+              <pre className="sync-log">{state.last.log}</pre>
+            </details>
+          )}
           <SaveBar save={saving}>
             <button type="button" className="btn-antique" disabled={running} onClick={() => void start()}>
               {running ? 'A sync with CGE is running…' : 'Sync with CGE now'}
