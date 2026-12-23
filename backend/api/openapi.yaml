@@ -16092,6 +16092,14 @@ components:
           nullable: true
         auto_requeue:
           type: boolean
+        sitout_priority:
+          type: integer
+          description: Number of recent slots where the member was ready and left unmatched while games launched.
+        last_sitout_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the member was last left unmatched in a launched slot, if sitout_priority > 0.
         latest_match:
           description: The member's newest Pulse match, whatever its state; absent when they have played none.
           allOf:

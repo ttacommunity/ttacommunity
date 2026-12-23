@@ -9,6 +9,7 @@ import Note from '@ttac/shared/Note';
 import { sharedMe, type Me } from '../lib/account';
 import {
   confirmPulseReady,
+  dismissSitoutNotice,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
   fetchPulseMatches,
@@ -18,6 +19,7 @@ import {
   matchesAreStale,
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
+  shouldShowSitoutNotice,
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
@@ -60,6 +62,7 @@ import PulseSoundButton from './PulseSoundButton';
 import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
 import PulseQueueBanner from './PulseQueueBanner';
+import PulseSitoutSheet from './PulseSitoutSheet';
 import Waiting from './Waiting';
 import './PulsePage.css';
 
@@ -89,6 +92,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const preferences = useRef<Promise<MyPulsePreferences | null> | null>(null);
   const [devicesWanted, setDevicesWanted] = useState(false);
   const [askFrom, setAskFrom] = useState<HTMLElement | null>(null);
+  const [sitoutNotice, setSitoutNotice] = useState<{ count: number; at: string } | null>(null);
   const joinButton = useRef<HTMLButtonElement>(null);
   const notifiedSlotRef = useRef<string | null>(null);
   const refreshing = useRef(false);
@@ -128,6 +132,9 @@ export default function PulsePage({ apiUrl }: Props) {
       lastState.current = pub;
       if (mine.kind === 'ok') {
         void myPreferences().then((p) => setDevicesWanted(Boolean(p?.notify_push)));
+        if (shouldShowSitoutNotice(mine.queue, typeof window !== 'undefined' ? window.localStorage : null) && mine.queue.last_sitout_at) {
+          setSitoutNotice({ count: mine.queue.sitout_priority ?? 1, at: mine.queue.last_sitout_at });
+        }
         if (mine.queue.queued) {
           setModes(mine.queue.modes);
           setFallbackModes(mine.queue.fallback_modes);
@@ -515,6 +522,17 @@ export default function PulsePage({ apiUrl }: Props) {
             }}
             devicesWanted={devicesWanted}
             onDevicesWanted={(on) => void saveDevicesWanted(on)}
+          />
+        )}
+
+        {sitoutNotice !== null && (
+          <PulseSitoutSheet
+            missedCount={sitoutNotice.count}
+            opener={joinButton.current ?? document.body}
+            onClose={(dontShowAgain) => {
+              dismissSitoutNotice(sitoutNotice.at, dontShowAgain, typeof window !== 'undefined' ? window.localStorage : null);
+              setSitoutNotice(null);
+            }}
           />
         )}
 

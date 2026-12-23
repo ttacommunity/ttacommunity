@@ -9605,6 +9605,13 @@ export interface components {
             /** Format: date-time */
             ready_at?: string | null;
             auto_requeue?: boolean;
+            /** @description Number of recent slots where the member was ready and left unmatched while games launched. */
+            sitout_priority?: number;
+            /**
+             * Format: date-time
+             * @description When the member was last left unmatched in a launched slot, if sitout_priority > 0.
+             */
+            last_sitout_at?: string | null;
             /** @description The member's newest Pulse match, whatever its state; absent when they have played none. */
             latest_match?: components["schemas"]["PulseMatch"];
             /** @description The member's seats in their hundred newest matches, newest first. */

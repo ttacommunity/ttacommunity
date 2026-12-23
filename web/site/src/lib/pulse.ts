@@ -703,3 +703,32 @@ export function pulseQueueStatus(input: {
     active: true,
   };
 }
+
+export const SITOUT_NOTICE_MUTED_KEY = 'pulse.sitoutNotice.muted';
+export const SITOUT_NOTICE_SEEN_KEY = 'pulse.sitoutNotice.seenAt';
+
+/** Minimal key-value storage subset used for persisting sit-out modal dismissal. */
+export interface NoticeStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** shouldShowSitoutNotice returns true when a member has recent sit-out priority not yet dismissed or muted. */
+export function shouldShowSitoutNotice(
+  mine: Pick<MyPulseQueue, 'sitout_priority' | 'last_sitout_at'> | null,
+  storage: NoticeStorage | null,
+): boolean {
+  if (mine === null || (mine.sitout_priority ?? 0) <= 0 || !mine.last_sitout_at) return false;
+  if (storage === null) return true;
+  if (storage.getItem(SITOUT_NOTICE_MUTED_KEY) === '1') return false;
+  return storage.getItem(SITOUT_NOTICE_SEEN_KEY) !== mine.last_sitout_at;
+}
+
+/** dismissSitoutNotice marks the sit-out timestamp seen and optionally mutes future notices. */
+export function dismissSitoutNotice(lastSitoutAt: string, dontShowAgain: boolean, storage: NoticeStorage | null): void {
+  if (storage === null) return;
+  storage.setItem(SITOUT_NOTICE_SEEN_KEY, lastSitoutAt);
+  if (dontShowAgain) {
+    storage.setItem(SITOUT_NOTICE_MUTED_KEY, '1');
+  }
+}

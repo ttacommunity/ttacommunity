@@ -438,3 +438,34 @@ describe('pulseQueueStatus', () => {
     expect(pulseQueueStatus(input)).toEqual(want);
   });
 });
+
+describe('sit-out condolence notice', () => {
+  const makeStorage = () => {
+    const map = new Map<string, string>();
+    return {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+  };
+
+  it('shows when sitout_priority > 0 and not yet seen or muted', async () => {
+    const { shouldShowSitoutNotice, dismissSitoutNotice, SITOUT_NOTICE_MUTED_KEY, SITOUT_NOTICE_SEEN_KEY } = await import('./pulse');
+    const storage = makeStorage();
+    const mine = { sitout_priority: 1, last_sitout_at: '2026-12-23T18:00:00Z' };
+    expect(shouldShowSitoutNotice(mine, storage)).toBe(true);
+    expect(shouldShowSitoutNotice({ sitout_priority: 0, last_sitout_at: null }, storage)).toBe(false);
+
+    dismissSitoutNotice('2026-12-23T18:00:00Z', false, storage);
+    expect(storage.getItem(SITOUT_NOTICE_SEEN_KEY)).toBe('2026-12-23T18:00:00Z');
+    expect(storage.getItem(SITOUT_NOTICE_MUTED_KEY)).toBeNull();
+    expect(shouldShowSitoutNotice(mine, storage)).toBe(false);
+    // A newer sit-out shows again when only dismissed, not muted.
+    expect(shouldShowSitoutNotice({ sitout_priority: 2, last_sitout_at: '2026-12-23T18:30:00Z' }, storage)).toBe(true);
+
+    dismissSitoutNotice('2026-12-23T18:30:00Z', true, storage);
+    expect(storage.getItem(SITOUT_NOTICE_MUTED_KEY)).toBe('1');
+    expect(shouldShowSitoutNotice({ sitout_priority: 3, last_sitout_at: '2026-12-23T19:00:00Z' }, storage)).toBe(false);
+  });
+});
