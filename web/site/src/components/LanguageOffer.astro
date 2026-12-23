@@ -1,0 +1,27 @@
+---
+/** On an English page, the offer of the browser's own language, shown by the layout's script. */
+import Note from '@ttac/shared/Note';
+import { LANGUAGES, languageOf, localPath } from '../lib/languages';
+
+interface Props {
+  /** The page's address in English. */
+  path: string;
+}
+const { path } = Astro.props;
+const offers = languageOf(Astro.currentLocale).path === 'en' ? LANGUAGES.filter((l) => l.path !== 'en') : [];
+---
+{offers.map((l) => (
+  <div class="language-offer" data-offer={l.path} lang={l.code} hidden>
+    <Note>
+      <a href={localPath(l.path, path)} data-language={l.path}>{l.offer}</a>
+      {' · '}
+      <button type="button" class="btn-text" data-language-decline>{l.decline}</button>
+    </Note>
+  </div>
+))}
+
+<style>
+  .language-offer {
+    margin-bottom: 1rem;
+  }
+</style>

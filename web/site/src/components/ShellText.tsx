@@ -24,10 +24,16 @@ export function FooterText({ tr }: { tr: Translate }) {
   );
 }
 
-/** UncheckedText says a computer translated the page, with the link that reports a mistake. */
-export function UncheckedText({ tr, report }: { tr: Translate; report: string }) {
+/** LanguageText is the footer's line about a translated page: a computer translated it, with the link (report) that reports a mistake, or it is only in English. */
+export function LanguageText({ tr, translated, report }: { tr: Translate; translated: boolean; report: string }) {
   return (
-    <Rich text={tr('This page was translated by a computer and nobody has checked it yet. <1>Report a mistake</1>')} parts={[(words) => <a href={report}>{words}</a>]} />
+    <p className="footer-small">
+      {translated ? (
+        <Rich text={tr('This page was translated by a computer and nobody has checked it yet. <1>Report a mistake</1>')} parts={[(words) => <a href={report}>{words}</a>]} />
+      ) : (
+        tr('This page is only in English for now.')
+      )}
+    </p>
   );
 }
 

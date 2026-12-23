@@ -7,8 +7,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 import NewsBanner from '../components/NewsBanner';
 // The banner's CSS goes with the layout's stylesheet: imported by the island alone, it is inlined, which the CSP blocks.
 import '../components/NewsBanner.css';
-import LanguageNote from '../components/LanguageNote.astro';
-import { FooterText } from '../components/ShellText';
+import LanguageOffer from '../components/LanguageOffer.astro';
+import { FooterText, LanguageText } from '../components/ShellText';
 import { englishPath, languageOf } from '../lib/languages';
 import { phrasesFile, translatorFor } from '../lib/phrases';
 
@@ -27,6 +27,7 @@ const language = languageOf(Astro.currentLocale);
 const tr = translatorFor(language.code);
 const path = englishPath(Astro.url.pathname);
 const phrases = `/i18n/${await phrasesFile(language.code)}`;
+const report = `mailto:support@ttacommunity.org?subject=${encodeURIComponent(`Translation (${language.name}): ${path}`)}`;
 const crumbs = breadcrumb(path);
 ---
 <html lang={language.code}>
@@ -67,13 +68,14 @@ const crumbs = breadcrumb(path);
           </ol>
         </nav>
       )}
-      <LanguageNote path={path} translated={translated} />
+      <LanguageOffer path={path} />
       <slot />
     </main>
 
     <footer class="site-footer">
       <div class="footer-container">
         <FooterText tr={tr} />
+        {language.path !== 'en' && <LanguageText tr={tr} translated={translated} report={report} />}
       </div>
     </footer>
 
