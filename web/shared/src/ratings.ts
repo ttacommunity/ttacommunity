@@ -33,6 +33,27 @@ export type Agreement = components['schemas']['Agreement'];
 export type ModelPair = components['schemas']['ModelPair'];
 export type WinChance = components['schemas']['WinChance'];
 export type Activity = components['schemas']['Activity'];
+export type GameCards = components['schemas']['GameCards'];
+export type GameSeatCards = components['schemas']['GameSeatCards'];
+export type SeatCardsInput = components['schemas']['SeatCardsInput'];
+export type SaveGameCardsRequest = components['schemas']['SaveGameCardsRequest'];
+export type ParseGameCardsResponse = components['schemas']['ParseGameCardsResponse'];
+export type DetectedIcon = components['schemas']['DetectedIcon'];
+export type CardSpriteInput = components['schemas']['CardSpriteInput'];
+export type CardSpriteItem = components['schemas']['CardSpriteItem'];
+export type CardSpritesListResponse = components['schemas']['CardSpritesListResponse'];
+export type SaveCardSpritesResponse = components['schemas']['SaveCardSpritesResponse'];
+export type UpdateCardSpriteResponse = components['schemas']['UpdateCardSpriteResponse'];
+export type DeleteCardSpriteResponse = components['schemas']['DeleteCardSpriteResponse'];
+export type CardStats = components['schemas']['CardStats'];
+export type CardStat = components['schemas']['CardStat'];
+export type CardRef = components['schemas']['CardRef'];
+export type CardFormatStat = components['schemas']['CardFormatStat'];
+export type CardGameSeat = components['schemas']['CardGameSeat'];
+export type CardGameHolder = components['schemas']['CardGameHolder'];
+export type CardGameRow = components['schemas']['CardGameRow'];
+export type CardGamesPage = components['schemas']['CardGamesPage'];
+export type CardDetail = components['schemas']['CardDetail'];
 export type CountryRatings = components['schemas']['CountryRatings'];
 export type SeatAnalysis = components['schemas']['SeatAnalysis'];
 export type RatingPercentiles = components['schemas']['RatingPercentiles'];
@@ -238,7 +259,7 @@ export async function playerHistory(
   return get<PlayerHistory>(fetchFn, base, playerPath(run, name, `/history?format=${format}`));
 }
 
-/** Returns one page of a player's games in a format, with each rated game's estimated rating change in model; rated and unrated choose which games count. */
+/** Returns one page of a player's games in a format, with each rated game's estimated rating change in model; rated, unrated and optional card choose which games count. */
 export async function playerMatches(
   base: string,
   run: number,
@@ -249,10 +270,12 @@ export async function playerMatches(
   unrated: boolean = false,
   rated: boolean = true,
   fetchFn: typeof fetch = fetch,
+  card?: string,
 ): Promise<PlayerMatches> {
   const query = new URLSearchParams({ format: String(format), model, page: String(page) });
   if (unrated) query.set('unrated', 'true');
   if (!rated) query.set('rated', 'false');
+  if (card) query.set('card', card);
   return get<PlayerMatches>(fetchFn, base, playerPath(run, name, `/matches?${query}`));
 }
 
@@ -590,4 +613,189 @@ export async function communityEditions(
   fetchFn: typeof fetch = fetch,
 ): Promise<CommunityEditionItem[]> {
   return get<CommunityEditionItem[]>(fetchFn, base, '/v1/community/editions');
+}
+
+/** Returns a played game's seats and any logged leaders and wonders. */
+export async function gameCards(base: string, gameId: number, fetchFn: typeof fetch = fetch): Promise<GameCards> {
+  return get<GameCards>(fetchFn, base, `/v1/games/${gameId}/cards`);
+}
+
+export type CardStatsQuery = {
+  player?: string;
+  players?: 2 | 3 | 4;
+  format?: '2p' | '3p' | '4p' | '4p_ffa' | '2v2';
+  series?: string;
+  year?: number;
+  tier?: 'top_15' | 'top_45' | 'top_100' | 'top_250' | 'top_500' | 'top_1000' | 'below_1000';
+  matchup?: 'favorite' | 'even' | 'underdog';
+  time?: 'all' | 'superblitz' | 'rest';
+  seat?: 1 | 2 | 3 | 4;
+  rated?: 'all' | 'rated' | 'unrated';
+  kind?: 'leader' | 'wonder';
+  age?: 'A' | 'I' | 'II' | 'III';
+};
+
+/** Returns aggregated leader and wonder appearances and normalized scores. */
+export async function cardStats(base: string, q: CardStatsQuery = {}, fetchFn: typeof fetch = fetch): Promise<CardStats> {
+  const params = new URLSearchParams();
+  if (q.player) params.set('player', q.player);
+  if (q.players) params.set('players', String(q.players));
+  if (q.format) params.set('format', q.format);
+  if (q.series) params.set('series', q.series);
+  if (q.year) params.set('year', String(q.year));
+  if (q.tier) params.set('tier', q.tier);
+  if (q.matchup) params.set('matchup', q.matchup);
+  if (q.time && q.time !== 'all') params.set('time', q.time);
+  if (q.seat) params.set('seat', String(q.seat));
+  if (q.rated && q.rated !== 'all') params.set('rated', q.rated);
+  if (q.kind) params.set('kind', q.kind);
+  if (q.age) params.set('age', q.age);
+  const qs = params.toString();
+  return get<CardStats>(fetchFn, base, qs ? `/v1/cards/stats?${qs}` : '/v1/cards/stats');
+}
+
+export type CardDetailQuery = Omit<CardStatsQuery, 'players' | 'kind' | 'age'> & {
+  with?: string[];
+  page?: number;
+};
+
+/** Returns detailed stats, 2P/3P/4P breakdown, and paginated games for a single card or combination. */
+export async function cardDetail(
+  base: string,
+  cardId: string,
+  q: CardDetailQuery = {},
+  fetchFn: typeof fetch = fetch,
+): Promise<CardDetail> {
+  const params = new URLSearchParams();
+  if (q.with && q.with.length > 0) params.set('with', q.with.join(','));
+  if (q.player) params.set('player', q.player);
+  if (q.format) params.set('format', q.format);
+  if (q.series) params.set('series', q.series);
+  if (q.year) params.set('year', String(q.year));
+  if (q.tier) params.set('tier', q.tier);
+  if (q.matchup) params.set('matchup', q.matchup);
+  if (q.time && q.time !== 'all') params.set('time', q.time);
+  if (q.seat) params.set('seat', String(q.seat));
+  if (q.rated && q.rated !== 'all') params.set('rated', q.rated);
+  if (q.page && q.page > 1) params.set('page', String(q.page));
+  const qs = params.toString();
+  const path = `/v1/cards/${encodeURIComponent(cardId)}`;
+  return get<CardDetail>(fetchFn, base, qs ? `${path}?${qs}` : path);
+}
+
+/** Saves shared leader and wonder logs for one or more seats of a played game. */
+export async function saveGameCards(
+  base: string,
+  gameId: number,
+  seats: readonly SeatCardsInput[],
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/games/${gameId}/cards`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seats }),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+}
+
+/** Parses an Online Game Results screenshot into per-seat leader and wonder IDs (admin only). */
+export async function parseGameCards(
+  base: string,
+  gameId: number,
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
+  data: string,
+  apiKey?: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<ParseGameCardsResponse> {
+  const payload = apiKey ? { mime_type: mimeType, data, api_key: apiKey } : { mime_type: mimeType, data };
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/games/${gameId}/cards/parse`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as ParseGameCardsResponse;
+}
+
+/** Saves confirmed leader and wonder sprite signatures for deterministic local screenshot matching (admin only). */
+export async function saveCardSprites(
+  base: string,
+  sprites: readonly CardSpriteInput[],
+  fetchFn: typeof fetch = fetch,
+): Promise<SaveCardSpritesResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sprites }),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as SaveCardSpritesResponse;
+}
+
+/** Lists all learned card sprites with thumbnails (admin only). */
+export async function listCardSprites(base: string, fetchFn: typeof fetch = fetch): Promise<CardSpritesListResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as CardSpritesListResponse;
+}
+
+/** Reassigns a learned card sprite to another canonical card ID (admin only). */
+export async function updateCardSprite(
+  base: string,
+  spriteId: number,
+  cardId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<UpdateCardSpriteResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites/${spriteId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ card_id: cardId }),
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as UpdateCardSpriteResponse;
+}
+
+/** Deletes a learned card sprite (admin only). */
+export async function deleteCardSprite(
+  base: string,
+  spriteId: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<DeleteCardSpriteResponse> {
+  const res = await fetchFn(base.replace(/\/+$/, '') + `/v1/me/cards/sprites/${spriteId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const { error, requestId } = errorFields(await res.json().catch(() => null));
+    const ref = requestId === undefined ? '' : ` (ref ${requestId})`;
+    throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
+  }
+  return (await res.json()) as DeleteCardSpriteResponse;
 }

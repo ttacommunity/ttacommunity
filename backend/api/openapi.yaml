@@ -345,6 +345,12 @@ paths:
         - $ref: "#/components/parameters/Model"
         - $ref: "#/components/parameters/Unrated"
         - $ref: "#/components/parameters/Rated"
+        - name: card
+          in: query
+          required: false
+          description: Filter to games where this player held the given canonical leader or wonder id.
+          schema:
+            type: string
         - name: page
           in: query
           required: false
@@ -2358,6 +2364,397 @@ paths:
       responses:
         "204":
           description: Dismissed
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/games/{game_id}/cards:
+    get:
+      operationId: getGameCards
+      tags: [players]
+      summary: Leaders and wonders logged for a played game
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: The game's seats and their logged leaders and wonders
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameCards"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/cards/stats:
+    get:
+      operationId: getCardStats
+      tags: [players]
+      summary: Leader and wonder appearances and normalized scores across logged games
+      parameters:
+        - name: player
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: players
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2
+            maximum: 4
+        - name: seat
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+        - name: rated
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, rated, unrated]
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [leader, wonder]
+        - name: age
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [A, I, II, III]
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+        - name: series
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2015
+            maximum: 2099
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [top_15, top_45, top_100, top_250, top_500, top_1000, below_1000]
+        - name: matchup
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [favorite, even, underdog]
+        - name: time
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, superblitz, rest]
+      responses:
+        "200":
+          description: Aggregated leader and wonder statistics
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /v1/cards/{card_id}:
+    get:
+      operationId: getCardDetail
+      tags: [players]
+      summary: Detailed statistics, format breakdown, and games for a single card or combination
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: with
+          in: query
+          required: false
+          description: Comma-separated additional canonical card ids played by the same seat.
+          schema:
+            type: string
+        - name: player
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: seat
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+        - name: rated
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, rated, unrated]
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+        - name: series
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 2015
+            maximum: 2099
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [top_15, top_45, top_100, top_250, top_500, top_1000, below_1000]
+        - name: matchup
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [favorite, even, underdog]
+        - name: time
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, superblitz, rest]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: Card or combination statistics, format breakdown, and games
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/me/games/{game_id}/cards:
+    put:
+      operationId: putMyGameCards
+      tags: [players]
+      summary: Save shared leader and wonder logs for a played game
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGameCardsRequest"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/me/games/{game_id}/cards/parse:
+    post:
+      operationId: postMyGameCardsParse
+      tags: [players]
+      summary: Parse an Online Game Results screenshot into leader and wonder IDs per seat (admin only)
+      parameters:
+        - name: game_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParseGameCardsRequest"
+      responses:
+        "200":
+          description: Extracted leaders and wonders per seat
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseGameCardsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/me/cards/sprites:
+    get:
+      operationId: getMyCardSprites
+      tags: [players]
+      summary: List all learned leader and wonder sprites with thumbnails (admin only)
+      responses:
+        "200":
+          description: Learned sprites and progress counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardSpritesListResponse"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postMyCardSprites
+      tags: [players]
+      summary: Save confirmed leader and wonder sprite signatures for local screenshot matching (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCardSpritesRequest"
+      responses:
+        "200":
+          description: Sprites saved and updated counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveCardSpritesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/me/cards/sprites/{sprite_id}:
+    patch:
+      operationId: patchMyCardSprite
+      tags: [players]
+      summary: Reassign a learned sprite to another canonical card ID (admin only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCardSpriteRequest"
+      responses:
+        "200":
+          description: Updated sprite and counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteMyCardSprite
+      tags: [players]
+      summary: Delete a learned card sprite (admin only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Updated sprite counts
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/SignedOut"
         "403":
@@ -4853,6 +5250,193 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DataSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/card-sprites:
+    get:
+      operationId: getAdminCardSprites
+      tags: [admin]
+      summary: Built-in and learned leader/wonder icon sprites (admins only)
+      responses:
+        "200":
+          description: Built-in and DB-learned card sprites
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCardSpritesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/card-sprites/{sprite_id}:
+    patch:
+      operationId: patchAdminCardSprite
+      tags: [admin]
+      summary: Reassign a learned card sprite to another card (admins only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCardSpriteRequest"
+      responses:
+        "200":
+          description: Updated sprite
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteAdminCardSprite
+      tags: [admin]
+      summary: Delete a learned card sprite (admins only)
+      parameters:
+        - name: sprite_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Deleted
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteCardSpriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/game-cards/import:
+    post:
+      operationId: postAdminGameCardsImport
+      tags: [admin]
+      summary: Bulk import leader and wonder logs matched by replay share code (admins only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminGameCardsImportRequest"
+      responses:
+        "200":
+          description: Dry-run preview or committed import summary
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGameCardsImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: Request body too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/admin/replay-codes:
+    get:
+      operationId: getAdminReplayCodes
+      tags: [admin]
+      summary: Preview played games matching replay code export filters (admins only)
+      parameters:
+        - $ref: "#/components/parameters/ReplayCodesCardsLogged"
+        - $ref: "#/components/parameters/ReplayCodesFormat"
+        - $ref: "#/components/parameters/ReplayCodesSeries"
+        - $ref: "#/components/parameters/ReplayCodesYear"
+        - $ref: "#/components/parameters/ReplayCodesFrom"
+        - $ref: "#/components/parameters/ReplayCodesTo"
+        - $ref: "#/components/parameters/ReplayCodesRated"
+        - $ref: "#/components/parameters/ReplayCodesTier"
+        - $ref: "#/components/parameters/ReplayCodesPlayer"
+        - $ref: "#/components/parameters/ReplayCodesOrder"
+        - $ref: "#/components/parameters/ReplayCodesLimit"
+      responses:
+        "200":
+          description: Matching replay code count, sample rows, and filter options
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminReplayCodesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/replay-codes.txt:
+    get:
+      operationId: getAdminReplayCodesText
+      tags: [admin]
+      summary: Download filtered replay codes as a plain text file for tta-replay-capture (admins only)
+      parameters:
+        - $ref: "#/components/parameters/ReplayCodesCardsLogged"
+        - $ref: "#/components/parameters/ReplayCodesFormat"
+        - $ref: "#/components/parameters/ReplayCodesSeries"
+        - $ref: "#/components/parameters/ReplayCodesYear"
+        - $ref: "#/components/parameters/ReplayCodesFrom"
+        - $ref: "#/components/parameters/ReplayCodesTo"
+        - $ref: "#/components/parameters/ReplayCodesRated"
+        - $ref: "#/components/parameters/ReplayCodesTier"
+        - $ref: "#/components/parameters/ReplayCodesPlayer"
+        - $ref: "#/components/parameters/ReplayCodesOrder"
+        - $ref: "#/components/parameters/ReplayCodesLimit"
+      responses:
+        "200":
+          description: One replay code per line with # header comments
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -7741,6 +8325,87 @@ components:
         type: integer
         format: int64
         minimum: 1
+    ReplayCodesCardsLogged:
+      name: cards_logged
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [unlogged, all, logged]
+        default: unlogged
+    ReplayCodesFormat:
+      name: format
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [2p, 3p, 4p, 4p_ffa, 2v2]
+    ReplayCodesSeries:
+      name: series
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 100
+    ReplayCodesYear:
+      name: year
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 2015
+        maximum: 2099
+    ReplayCodesFrom:
+      name: from
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+    ReplayCodesTo:
+      name: to
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date
+    ReplayCodesRated:
+      name: rated
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [all, rated, unrated]
+    ReplayCodesTier:
+      name: tier
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [top_15, top_45, top_100, top_250, top_500, top_1000, below_1000]
+    ReplayCodesPlayer:
+      name: player
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+    ReplayCodesOrder:
+      name: order
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [newest, oldest]
+        default: newest
+    ReplayCodesLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50000
     BlitzMatchId:
       name: match
       in: path
@@ -12200,6 +12865,9 @@ components:
           nullable: true
         rated:
           description: Whether the run rated the game
+          type: boolean
+        cards_logged:
+          description: Whether leaders or wonders have been logged for this game
           type: boolean
         seats:
           description: Seat order
@@ -16675,3 +17343,706 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PulsePairStandingRow"
+    GameSeatCards:
+      type: object
+      additionalProperties: false
+      required: [seat, player, placement, culture, leaders, wonders]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        placement:
+          type: integer
+        culture:
+          type: number
+        leaders:
+          type: array
+          items:
+            type: string
+        wonders:
+          type: array
+          items:
+            type: string
+    GameCards:
+      type: object
+      additionalProperties: false
+      required: [game_id, name, date, player_count, rated, seats]
+      properties:
+        game_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        date:
+          type: string
+          format: date
+        player_count:
+          type: integer
+        rated:
+          type: boolean
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/GameSeatCards"
+    SeatCardsInput:
+      type: object
+      additionalProperties: false
+      required: [seat, leaders, wonders]
+      properties:
+        seat:
+          type: integer
+        leaders:
+          type: array
+          items:
+            type: string
+        wonders:
+          type: array
+          items:
+            type: string
+    SaveGameCardsRequest:
+      type: object
+      additionalProperties: false
+      required: [seats]
+      properties:
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatCardsInput"
+    ParseGameCardsRequest:
+      type: object
+      additionalProperties: false
+      required: [mime_type, data]
+      properties:
+        mime_type:
+          type: string
+          enum: [image/png, image/jpeg, image/webp]
+        data:
+          type: string
+        api_key:
+          type: string
+    DetectedIcon:
+      type: object
+      additionalProperties: false
+      required: [seat, kind, index, card_id, confidence, source, thumbnail, signature]
+      properties:
+        seat:
+          type: integer
+        kind:
+          type: string
+          enum: [leader, wonder]
+        index:
+          type: integer
+        card_id:
+          type: string
+        confidence:
+          type: number
+          format: float
+        source:
+          type: string
+          enum: [sprite, ai, unknown]
+        thumbnail:
+          type: string
+        signature:
+          type: array
+          items:
+            type: number
+            format: float
+    ParseGameCardsResponse:
+      type: object
+      additionalProperties: false
+      required: [seats, detected_icons, learned_leaders, learned_wonders, used_ai]
+      properties:
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatCardsInput"
+        detected_icons:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectedIcon"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+        used_ai:
+          type: boolean
+    CardSpriteInput:
+      type: object
+      additionalProperties: false
+      required: [card_id, kind, signature]
+      properties:
+        card_id:
+          type: string
+        kind:
+          type: string
+          enum: [leader, wonder]
+        signature:
+          type: array
+          items:
+            type: number
+            format: float
+        thumbnail:
+          type: string
+    CardSpriteItem:
+      type: object
+      additionalProperties: false
+      required: [sprite_id, card_id, kind, thumbnail, created_at]
+      properties:
+        sprite_id:
+          type: integer
+          format: int64
+        card_id:
+          type: string
+        kind:
+          type: string
+          enum: [leader, wonder]
+        thumbnail:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    CardSpritesListResponse:
+      type: object
+      additionalProperties: false
+      required: [sprites, learned_leaders, learned_wonders]
+      properties:
+        sprites:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSpriteItem"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    BakedCardSpriteItem:
+      type: object
+      additionalProperties: false
+      required: [card_id, kind, thumbnail]
+      properties:
+        card_id:
+          type: string
+        kind:
+          type: string
+          enum: [leader, wonder]
+        thumbnail:
+          type: string
+    AdminCardSpritesResponse:
+      type: object
+      additionalProperties: false
+      required: [baked, sprites, learned_leaders, learned_wonders]
+      properties:
+        baked:
+          type: array
+          items:
+            $ref: "#/components/schemas/BakedCardSpriteItem"
+        sprites:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSpriteItem"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    UpdateCardSpriteRequest:
+      type: object
+      additionalProperties: false
+      required: [card_id]
+      properties:
+        card_id:
+          type: string
+    UpdateCardSpriteResponse:
+      type: object
+      additionalProperties: false
+      required: [sprite, learned_leaders, learned_wonders]
+      properties:
+        sprite:
+          $ref: "#/components/schemas/CardSpriteItem"
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    DeleteCardSpriteResponse:
+      type: object
+      additionalProperties: false
+      required: [learned_leaders, learned_wonders]
+      properties:
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    SaveCardSpritesRequest:
+      type: object
+      additionalProperties: false
+      required: [sprites]
+      properties:
+        sprites:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSpriteInput"
+    SaveCardSpritesResponse:
+      type: object
+      additionalProperties: false
+      required: [saved, learned_leaders, learned_wonders]
+      properties:
+        saved:
+          type: integer
+        learned_leaders:
+          type: integer
+        learned_wonders:
+          type: integer
+    CardStat:
+      type: object
+      additionalProperties: false
+      required: [id, name, age, kind, appearances, wins, avg_score]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        age:
+          type: string
+          enum: [A, I, II, III]
+        kind:
+          type: string
+          enum: [leader, wonder]
+        appearances:
+          type: integer
+        wins:
+          type: integer
+        avg_score:
+          type: number
+        win_rate_delta:
+          type: number
+          nullable: true
+        avg_score_delta:
+          type: number
+          nullable: true
+        glicko_delta:
+          type: number
+          nullable: true
+        glicko_appearances:
+          type: integer
+    CardStatsTierOption:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        min_rating:
+          type: number
+          nullable: true
+        max_rating:
+          type: number
+          nullable: true
+    CardStatsBaseline:
+      type: object
+      additionalProperties: false
+      required: [logged_seats, win_rate, avg_score, glicko_seats]
+      properties:
+        logged_seats:
+          type: integer
+        win_rate:
+          type: number
+        avg_score:
+          type: number
+        glicko_delta:
+          type: number
+          nullable: true
+        glicko_seats:
+          type: integer
+    CardStatsSeriesOption:
+      type: object
+      additionalProperties: false
+      required: [slug, name, games]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        games:
+          type: integer
+    CardStats:
+      type: object
+      additionalProperties: false
+      required: [logged_games, cards]
+      properties:
+        logged_games:
+          type: integer
+        cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStat"
+        available_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsSeriesOption"
+        available_years:
+          type: array
+          items:
+            type: integer
+        baseline:
+          $ref: "#/components/schemas/CardStatsBaseline"
+        available_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsTierOption"
+    CardRef:
+      type: object
+      additionalProperties: false
+      required: [id, name, age, kind]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        age:
+          type: string
+          enum: [A, I, II, III]
+        kind:
+          type: string
+          enum: [leader, wonder]
+    CardFormatStat:
+      type: object
+      additionalProperties: false
+      required: [format, appearances, wins, avg_score]
+      properties:
+        format:
+          type: string
+          enum: [2p, 3p, 4p]
+        appearances:
+          type: integer
+        wins:
+          type: integer
+        avg_score:
+          type: number
+        win_rate_delta:
+          type: number
+          nullable: true
+        avg_score_delta:
+          type: number
+          nullable: true
+        glicko_delta:
+          type: number
+          nullable: true
+        glicko_appearances:
+          type: integer
+    CardGameSeat:
+      type: object
+      additionalProperties: false
+      required: [seat, player, place, culture]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        place:
+          type: integer
+        culture:
+          type: number
+    CardGameHolder:
+      type: object
+      additionalProperties: false
+      required: [seat, player, place, culture, norm_score]
+      properties:
+        seat:
+          type: integer
+        player:
+          type: string
+        place:
+          type: integer
+        culture:
+          type: number
+        norm_score:
+          type: number
+        glicko_delta:
+          type: number
+          nullable: true
+    CardGameRow:
+      type: object
+      additionalProperties: false
+      required: [game_id, date, tournament, player_count, rated, superblitz, holder, seats]
+      properties:
+        game_id:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+        tournament:
+          type: string
+        player_count:
+          type: integer
+        rated:
+          type: boolean
+        superblitz:
+          type: boolean
+        replay_code:
+          type: string
+          nullable: true
+        holder:
+          $ref: "#/components/schemas/CardGameHolder"
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardGameSeat"
+    CardGamesPage:
+      type: object
+      additionalProperties: false
+      required: [page, pages, total, items]
+      properties:
+        page:
+          type: integer
+        pages:
+          type: integer
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardGameRow"
+    CardDetail:
+      type: object
+      additionalProperties: false
+      required: [card, with_cards, logged_games, baseline, stats, by_format, games]
+      properties:
+        card:
+          $ref: "#/components/schemas/CardRef"
+        with_cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardRef"
+        logged_games:
+          type: integer
+        baseline:
+          $ref: "#/components/schemas/CardStatsBaseline"
+        stats:
+          $ref: "#/components/schemas/CardStat"
+        by_format:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardFormatStat"
+        games:
+          $ref: "#/components/schemas/CardGamesPage"
+        available_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsSeriesOption"
+        available_years:
+          type: array
+          items:
+            type: integer
+        available_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsTierOption"
+    AdminImportPlacement:
+      type: object
+      additionalProperties: false
+      required: [placement, leaders, wonders]
+      properties:
+        placement:
+          type: integer
+          minimum: 1
+          maximum: 4
+        seat:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 4
+        player_name:
+          type: string
+          nullable: true
+        ocr_name:
+          type: string
+          nullable: true
+        leaders:
+          type: array
+          items:
+            type: string
+        wonders:
+          type: array
+          items:
+            type: string
+    AdminImportGameCards:
+      type: object
+      additionalProperties: false
+      required: [share_code, seat_count, placements]
+      properties:
+        share_code:
+          type: string
+        seat_count:
+          type: integer
+          minimum: 2
+          maximum: 4
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportPlacement"
+    AdminGameCardsImportRequest:
+      type: object
+      additionalProperties: false
+      required: [games]
+      properties:
+        dry_run:
+          type: boolean
+        overwrite:
+          type: boolean
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportGameCards"
+    AdminImportSeatPreview:
+      type: object
+      additionalProperties: false
+      required: [placement, seat, player, ocr_name, method, leaders_count, wonders_count]
+      properties:
+        placement:
+          type: integer
+        seat:
+          type: integer
+        player:
+          type: string
+        ocr_name:
+          type: string
+        method:
+          type: string
+          enum: [seat, name, rank]
+        leaders_count:
+          type: integer
+        wonders_count:
+          type: integer
+    AdminImportGamePreview:
+      type: object
+      additionalProperties: false
+      required: [share_code, game_id, game_name, date, rated, already_logged, action, seats]
+      properties:
+        share_code:
+          type: string
+        game_id:
+          type: integer
+          format: int64
+        game_name:
+          type: string
+        date:
+          type: string
+          format: date
+        rated:
+          type: boolean
+        already_logged:
+          type: boolean
+        action:
+          type: string
+          enum: [import, update, skip_existing]
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportSeatPreview"
+    AdminGameCardsImportResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - dry_run
+        - total_games
+        - matched_games
+        - imported_games
+        - skipped_existing
+        - unmatched_games
+        - mismatched_seat_count
+        - seats_imported
+        - by_seat
+        - by_name
+        - by_rank
+        - unmatched_codes
+        - mismatched_codes
+        - mappings
+      properties:
+        dry_run:
+          type: boolean
+        total_games:
+          type: integer
+        matched_games:
+          type: integer
+        imported_games:
+          type: integer
+        skipped_existing:
+          type: integer
+        unmatched_games:
+          type: integer
+        mismatched_seat_count:
+          type: integer
+        seats_imported:
+          type: integer
+        by_seat:
+          type: integer
+        by_name:
+          type: integer
+        by_rank:
+          type: integer
+        unmatched_codes:
+          type: array
+          items:
+            type: string
+        mismatched_codes:
+          type: array
+          items:
+            type: string
+        mappings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminImportGamePreview"
+    AdminReplayCodeSample:
+      type: object
+      additionalProperties: false
+      required: [share_code, date, game_name, player_count, rated, cards_logged, series_name]
+      properties:
+        share_code:
+          type: string
+        date:
+          type: string
+          format: date
+        game_name:
+          type: string
+        player_count:
+          type: integer
+        rated:
+          type: boolean
+        cards_logged:
+          type: boolean
+        series_name:
+          type: string
+          nullable: true
+    AdminReplayCodesResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - total_matching
+        - returned_count
+        - sample
+        - available_series
+        - available_years
+        - available_tiers
+      properties:
+        total_matching:
+          type: integer
+        returned_count:
+          type: integer
+        sample:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminReplayCodeSample"
+        available_series:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsSeriesOption"
+        available_years:
+          type: array
+          items:
+            type: integer
+        available_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardStatsTierOption"

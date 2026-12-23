@@ -46,6 +46,13 @@ export const sections: readonly NavSection[] = [
     ],
   },
   {
+    label: 'Leaders & Wonders',
+    pages: [
+      { label: 'Card Statistics', href: '/ratings/cards/', description: 'Appearances, format-adjusted deltas, and Glicko-D strength by card' },
+      { label: 'Card Combos', href: '/ratings/cards/combos/', description: 'Combine multiple leaders and wonders to inspect shared stats and games' },
+    ],
+  },
+  {
     label: 'Bread & Circuses',
     count: 'news',
     pages: [

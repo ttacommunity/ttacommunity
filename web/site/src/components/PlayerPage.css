@@ -390,3 +390,9 @@
 .profile-list-line {
   margin: 0 0 0.5rem;
 }
+
+.cards-logged {
+  border-color: var(--win);
+  color: var(--win);
+  background: var(--win-tint);
+}

@@ -1,0 +1,258 @@
+.csp-wrap {
+  display: grid;
+  gap: 1rem;
+}
+
+.csp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.csp-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+}
+
+.csp-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.csp-notice {
+  color: var(--text-accent-bright);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.csp-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.csp-group-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  color: var(--text-accent);
+}
+
+.csp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.65rem;
+}
+
+.csp-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-inset);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.csp-card.drop-over {
+  border-color: var(--edge-accent);
+  background: var(--accent-wash);
+}
+
+.csp-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+  color: var(--text-main);
+}
+
+.csp-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.csp-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.csp-thumb-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  display: grid;
+  place-items: center;
+}
+
+.csp-thumb-wrap.learned {
+  cursor: grab;
+  border-color: var(--edge-accent);
+}
+
+.csp-thumb-wrap.learned:active {
+  cursor: grabbing;
+}
+
+.csp-thumb-wrap.dragging {
+  opacity: 0.45;
+}
+
+.csp-thumb {
+  max-width: 40px;
+  max-height: 40px;
+  border-radius: 3px;
+  object-fit: contain;
+  display: block;
+}
+
+.csp-thumb-placeholder {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.csp-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-main);
+  font-size: 0.75rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.csp-del:hover {
+  border-color: var(--edge-accent);
+  color: var(--text-accent-bright);
+}
+
+.csp-import {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-inset);
+}
+
+.csp-import-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.csp-import-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  max-width: 68ch;
+}
+
+.csp-import-actions {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.csp-upload {
+  cursor: pointer;
+}
+
+.csp-import-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  color: var(--text-main);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.csp-import-file {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.csp-import-result {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.csp-import-warn {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-accent);
+  overflow-wrap: anywhere;
+}
+
+.csp-import-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.csp-import-table-wrap {
+  overflow-x: auto;
+}
+
+.csp-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.csp-import-table th,
+.csp-import-table td {
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.csp-import-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.csp-seat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.csp-seat-pill {
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  white-space: nowrap;
+}
+
+.csp-seat-pill.method-name {
+  border-color: var(--edge-accent-soft);
+}
+
+.csp-seat-pill.method-rank {
+  border-color: var(--edge-accent);
+  background: var(--accent-wash);
+}

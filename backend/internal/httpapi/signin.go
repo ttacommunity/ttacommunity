@@ -38,6 +38,10 @@ type SignIns interface {
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
 	// DismissNews an item they took off their account page, or store.ErrNoNews; DismissedNews lists those items.
 	MarkNewsSeen(ctx context.Context, account int64, now time.Time) error
+	SaveGameCards(ctx context.Context, accountID, playerID int64, isAdmin bool, gameID int64, seats []store.SeatCardsInput) error
+	SaveCardSprites(ctx context.Context, accountID int64, items []store.CardSpriteInput) (int, error)
+	UpdateCardSprite(ctx context.Context, spriteID int64, cardID string) (store.CardSprite, error)
+	DeleteCardSprite(ctx context.Context, spriteID int64) error
 	DismissBanner(ctx context.Context, account, news int64) error
 	DismissNews(ctx context.Context, account, news int64) error
 	DismissedNews(ctx context.Context, account int64) ([]int64, error)
