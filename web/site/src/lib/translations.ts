@@ -74,7 +74,7 @@ export function checkReturned(source: readonly Row[], returned: readonly Row[]):
     const keep = placeholders(english);
     for (const [name, text] of [['automatic translation', automatic], ['correction', correction]] as const) {
       if (text.trim() !== '' && placeholders(text).join() !== keep.join()) {
-        found.push(`"${english}": the ${name} must keep ${keep.join(' ') || 'to words, with no {…}'}`);
+        found.push(`"${english}": the ${name} must keep ${keep.join(' ') || 'to words, with no {…}, <1> or $…$'}`);
       }
     }
     const mark = checked.trim().toLowerCase();
@@ -85,6 +85,7 @@ export function checkReturned(source: readonly Row[], returned: readonly Row[]):
   return [...problems, ...[...wanted].filter((english) => !seen.has(english)).map((english) => `"${english}" is missing`)];
 }
 
+/** placeholders lists what a translation keeps as it is: formulas in $…$, marks around words (<1>…</1>) and {names}. */
 function placeholders(text: string): string[] {
-  return (text.match(/\{[^}]*\}/g) ?? []).sort();
+  return (text.match(/\$[^$]+\$|<\/?\d+>|\{[^}]*\}/g) ?? []).sort();
 }

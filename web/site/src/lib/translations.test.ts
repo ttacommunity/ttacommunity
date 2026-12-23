@@ -54,6 +54,19 @@ describe('checkReturned', () => {
     expect(checkReturned(source, returned).join('\n')).toContain(problem);
   });
 
+  it.each([
+    ['a lost mark around words', 'See the <1>guide</1>', 'Siehe den Leitfaden', '</1> <1>'],
+    ['a changed formula', 'It starts at $\\mu = 1500$', 'Er beginnt bei $\\mu = 1.500$', '$\\mu = 1500$'],
+  ])('refuses %s', (_, english, automatic, kept) => {
+    const problems = checkReturned([{ english }], [{ english, automatic, correction: '', checked: '' }]);
+    expect(problems).toEqual([`"${english}": the automatic translation must keep ${kept}`]);
+  });
+
+  it('accepts formulas and marks moved within the sentence', () => {
+    const row = { english: 'At $\\frac{a}{b}$, see <1>this</1>', automatic: '<1>Dies</1> bei $\\frac{a}{b}$', correction: '', checked: 'yes' };
+    expect(checkReturned([{ english: row.english }], [row])).toEqual([]);
+  });
+
   it('refuses a file whose columns were renamed or removed', () => {
     expect(checkReturned(source, [{ english: 'Save', deutsch: 'Speichern' }])).toEqual(['the columns automatic, correction, checked are missing']);
   });

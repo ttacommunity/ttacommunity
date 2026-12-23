@@ -1,12 +1,19 @@
 # Translating the site
 
-Each language has a folder, with one file per group of text. The first two
-groups are ready:
+Each language has a folder, with one file per group of text. Do them in this
+order; each is useful without the ones after it:
 
 | File | What is in it |
 |---|---|
 | `1-game-terms.csv` | Words that must be the same everywhere. **Please do this one first** |
 | `2-ui-basic.csv` | Buttons, labels, menus and table headings |
+| `3-ui-info.csv` | Descriptions, hints and messages |
+| `4-server-messages.csv` | What the site says when something is refused |
+| `5-faq.csv` | The FAQ, and TTA Pulse's guide and FAQ |
+| `6-methodology.csv` | The mathematics of the ratings. For someone at ease with statistics |
+| `7-privacy-and-terms.csv` | The privacy page and the terms of use. Exact meaning matters most here |
+
+News, emails and Discord messages stay in English.
 
 The languages so far: `zh-Hans` (Simplified Chinese) and `fr` (French).
 
@@ -27,6 +34,11 @@ Open the file in Google Sheets, Excel or LibreOffice. Each row is one phrase.
 - **Keep words in curly brackets exactly as they are**: `{player} won`
   becomes `{player} hat gewonnen`. The site puts a name or number there. You
   may move them within the sentence
+- **Keep marks such as `<1>` and `</1>`**, around the words that mean the same:
+  `See the <1>guide</1>` becomes `Siehe den <1>Leitfaden</1>`. They make a
+  link or bold text
+- **Leave formulas alone**: everything from one `$` to the next, such as
+  `$\mu = 1500$`
 - Use the words the game itself uses in your language
 - Keep buttons and table headings short: they have little room
 - Names of players and tournaments stay as they are
@@ -44,7 +56,8 @@ cd web/site
 node scripts/translations.mjs ~/Downloads/2-ui-basic.csv
 ```
 
-It names every phrase that is missing, changed or has lost a `{…}`. Run
+It names every phrase that is missing, changed or has lost a `{…}`, a `<1>` or
+a formula. Run
 without a file, it checks every file here, as CI does. The English lists are
 in `en/`. Arrows, emoji and other symbols around a phrase are not in them: a
 spreadsheet reads a cell that starts with `+`, `-` or `=` as a formula.
