@@ -41,7 +41,10 @@ Open the file in Google Sheets, Excel or LibreOffice. Each row is one phrase.
   `$\mu = 1500$`
 - Use the words the game itself uses in your language
 - Keep buttons and table headings short: they have little room
-- Names of players and tournaments stay as they are
+- **These stay in English**, inside a sentence too: player titles and divisions
+  (World Champion, Grandmaster, Gold, Emperor…), and the names of tournaments
+  (World Championship, Grand Slam…), groups, games and players. Medals and
+  colours are translated
 - Do not add, remove or rename columns. The order of the rows does not matter
 - Not sure? Leave `checked` empty and write a comment
 
