@@ -122,7 +122,7 @@ export function SeriesSections({
           <p className="records-intro">
             All-time highest cumulative league points achieved in a single premier division season (4P: 6/3/1/0 pts; 3P: 5/2/0
             pts; 2P: 2/1/0 pts; ties split points equally). 9 Seasons have been played prior to the CGE official tournament page
-            tracking, so to find the coressponding season there you need to subtract 9.
+            tracking, so to find the corresponding season there you need to subtract 9.
           </p>
           <ScrollTable label="Season records">
             <table className="leaderboard-table trophy-table">

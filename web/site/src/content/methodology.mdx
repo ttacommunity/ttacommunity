@@ -1,13 +1,14 @@
 ---
 title: 'Mathematical Foundations & Rating Formulations'
-updated: '2026-09-25'
+updated: '2026-12-23'
 ---
 
 {/* From docs/mathematics.md in DANeo's repository (a02bb58), written for the original ratings site. */}
-This document provides the formal mathematical derivations for the three rating models implemented in **Through the Ages (TTA) Rating Engine**:
+This document provides the formal mathematical derivations for the rating models behind the **Through the Ages (TTA) Rating Engine**. The site publishes GlickoD, with Glicko-2 Standard as its benchmark; the other two are described for comparison:
 1. **Glicko-2 Standard** (Naive Pairwise 1v1)
 2. **Glicko-2 MP-Weighted** (Coulom-Weighted Fractional Pairwise)
 3. **Whole-History Rating (WHR)** (Continuous Brownian Motion MAP)
+4. **GlickoD** (Golden Ratio Pairwise with Dual-Criterion Recalibration)
 
 ---
 
@@ -169,7 +170,7 @@ where:
 - $A_i = H_{\text{lik}} + \Sigma_{\text{prior}}^{-1}$
 - $\mathrm{rhs}_i = g_{\text{lik}} - \Sigma_{\text{prior}}^{-1} r_i$
 
-This system is solved in linear time $\mathcal{O}(K)$ per player using the **Thomas algorithm** (forward elimination and back substitution). By cycling through all players iteratively, the system converges in 5--7 Newton-Raphson iterations across all 9 years of history.
+This system is solved in linear time $\mathcal{O}(K)$ per player using the **Thomas algorithm** (forward elimination and back substitution). By cycling through all players iteratively, the system converges in 5–7 Newton-Raphson iterations across the full history.
 
 ---
 
@@ -196,7 +197,7 @@ Each annual reset operates on a 2D parameter vector $(\alpha, \lambda) \in [1.0,
 
 ### 4.2 Derivation of Reset Tiers
 
-The rating engine supports four distinct reset configurations:
+The rating engine supports two reset configurations, Continuous and Softer. The Soft and Hard resets were tested and retired; they are described here for comparison:
 
 1. **Continuous (Standard Lifetime Baseline)**:
    - $(\alpha = 1.000, \; \lambda = 0.000)$
@@ -231,7 +232,7 @@ The rating engine supports four distinct reset configurations:
      \alpha_{\mathrm{hard}} = \phi^2 \approx 2.618034, \quad \lambda_{\mathrm{hard}} = \phi^{-1} \approx 0.618034
      $$
 
-   - *Kept strictly for illustrative and diagnostic purposes* to demonstrate the hazards of excessive seasonal compression.
+   - *Described only for comparison*, to demonstrate the hazards of excessive seasonal compression.
 
 ### 4.3 Empirical Walk-Forward Out-of-Sample Benchmark (308,000+ Matches)
 
@@ -256,8 +257,8 @@ All Formats:
    Softer Reset achieves the lowest overall Brier score across all formats, outperforming continuous while prioritizing recent form alongside career skill.
 2. **Excessive Tier Compression degrades skill separation**:
    Aggressive tier pull ($\lambda = 0.618$) forces top competitors artificially closer to tier boundaries, causing Brier error to surge.
-3. **Status of the Hard Reset Mode**:
-   The **Hard Season Reset** is retained in the engine and web portal **strictly for illustrative and diagnostic purposes** to give researchers and players a clear visual contrast against calibrated seasonal models.
+3. **Status of the Soft and Hard Resets**:
+   The **Soft** and **Hard Season Resets** have been retired from the engine and web portal. They are described here only as a contrast to the calibrated Softer Reset.
 
 ---
 
@@ -324,7 +325,7 @@ With the walk-forward evaluation strictly reading only the past, a player's thre
 Standard Glicko exhibited consistent overconfidence in high probability bins: games predicted at $\ge 90\%$ were won in only $\approx 89\%$ of cases. We initially hypothesized an entropic ceiling on skill expression in *Through the Ages* and formulated Adaptive Temperature Scaling $T(P, N) > 1.0$ to compress probabilities toward $50\%$.
 
 #### Diagnostic Ablation on Elite Players (Top 3%)
-A targeted audit of games played by top-3% elite competitors ($\ge 1850$ rating) disproved the entropy hypothesis:
+A targeted audit of games played by top-3% elite competitors (rating $\ge 1850$, before the deduction for uncertainty) disproved the entropy hypothesis:
 1. **Skill Expression Is Profound**: In matches between established elite players and lower-tier opponents, top players genuinely win $\ge 95\%$ and up to $98\%$ of games. The 99% certainty does exist when rating disparity is authentic.
 2. **Root Cause Identified**: The apparent overconfidence was caused by uncalibrated newcomers (future masters playing their first 5 games) competing against veterans under uninformative 1500 priors.
 3. **Retirement of Temperature Scaling**: Once the 15-Game Recalibration Breakthrough resolved newcomer noise at the root, overconfidence vanished entirely. Adding temperature scaling on top of calibrated priors caused artificial underconfidence (+2% to +3% error). Consequently, **temperature scaling was retired from GlickoD** ($T \equiv 1.0$).

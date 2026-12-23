@@ -18,7 +18,7 @@ import ScrollTable from '../../components/ScrollTable';
     In competitive Through the Ages, matches are routinely contested with 2, 3, or 4 players. When a 4-player game finishes, decomposing it into pairwise outcomes generates $\binom{4}{2} = 6$ pairwise comparisons ($A\gt B, A\gt C, A\gt D, B\gt C, B\gt D, C\gt D$).
   </p>
   <p>
-    In naive pairwise rating systems (like Standard Glicko), each of these 6 pairs is treated as an <strong>independent 1v1 duel with full weight $w = 1.0$</strong>. This creates an artificial <strong>information explosion</strong>: each player receives $N-1$ updates per match ($3$ full games' worth of statistical evidence for a 4-player game, and $2$ for a 3-player game). But given the TTA context, a four player game is clearly not the same as 6 independant 1vs1 games. The result of A vs B and A vs C are correlated events. Thus we implement:
+    In naive pairwise rating systems (like Standard Glicko), each of these 6 pairs is treated as an <strong>independent 1v1 duel with full weight $w = 1.0$</strong>. This creates an artificial <strong>information explosion</strong>: each player receives $N-1$ updates per match ($3$ full games' worth of statistical evidence for a 4-player game, and $2$ for a 3-player game). But given the TTA context, a four player game is clearly not the same as 6 independent 1vs1 games. The result of A vs B and A vs C are correlated events. Thus we implement:
   </p>
 
   <h4 class="faq-subhead">

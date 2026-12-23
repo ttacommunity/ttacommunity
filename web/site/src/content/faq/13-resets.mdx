@@ -30,7 +30,7 @@ import ScrollTable from '../../components/ScrollTable';
 
   <h4 class="faq-subhead">1. Why We Retired Experimental Hard and Soft Resets</h4>
   <p>
-    Across 388,493 tournament encounters, we tested continuous career play alongside different reset intensities. The gentler Golden reset achieved both the highest forecast accuracy (Brier $0.2082$) and lowest calibration error (ECE $0.30\%$). Aggressive resets proved too disruptive, compressing authentic skill differences without improving predictive validity.
+    Across 388,493 tournament encounters, we tested continuous career play alongside different reset intensities. The gentler Golden reset achieved both the highest forecast accuracy (Brier $0.2081$) and lowest calibration error (ECE $0.24\%$). Aggressive resets proved too disruptive, compressing authentic skill differences without improving predictive validity.
   </p>
   <p>
     We have therefore retired the experimental &ldquo;Hard&rdquo; and &ldquo;Soft&rdquo; variants across the entire portal in favor of this single, mathematically verified <strong>Season Reset</strong>.
@@ -43,13 +43,13 @@ import ScrollTable from '../../components/ScrollTable';
   <ul class="faq-list">
     <li>
       <strong>The Uncertainty ($\mathrm{RD}$) Boost &mdash; Governed by Certainty:</strong><br />
-      If you have played hundreds of games and your rating deviation has narrowed to $\mathrm{RD} \approx 30–40$, your rating is practically locked in stone and barely reacts to new matches. The Season Reset gives you a healthy boost in uncertainty ($\alpha \approx 1.445\times$) so you have meaningful mobility in the new season.<br />
+      If you have played hundreds of games and your rating deviation has narrowed to $\mathrm{RD} \approx 30–40$, your rating is practically locked in stone and barely reacts to new matches. The Season Reset gives you a healthy boost in uncertainty (up to $\alpha \approx 1.445\times$) so you have meaningful mobility in the new season.<br />
       <em>However</em>, if your uncertainty is already average or high ($\mathrm{RD} \ge 75$, as is typical for newer or less active competitors), you receive <strong>virtually no inflation</strong> ($\alpha \approx 1.0\times$). We do not add uncertainty to players whose ratings are already uncertain!
     </li>
     <li>
       <strong>The Rating Pull &mdash; Deflation-Only &amp; Governed by Skill Deviation ($\mu$):</strong><br />
       If your rating is at or below the population average ($\mu \le 1500$), your rating is <strong>strictly preserved</strong> ($\lambda = 0$). We never pull below-average players upward, as that would award inactive accounts &ldquo;free phantom points&rdquo; and distort competitive matchmaking.<br />
-      If you sit in the upper elite bracket ($1900+$), you receive a modest deflationary pull toward your division's lower anchor ($\lambda \approx 11.8\%$). This prevents inactive &ldquo;graveyard champions&rdquo; from camping at the top of the leaderboard without competing in current season tournaments.
+      If you sit in the upper elite bracket ($1900+$), you receive a modest deflationary pull toward your division's lower anchor (up to $\lambda \approx 11.8\%$). This prevents inactive &ldquo;graveyard champions&rdquo; from camping at the top of the leaderboard without competing in current season tournaments.
     </li>
   </ul>
 
@@ -138,7 +138,7 @@ $$
 </li>
   </ul>
   <p>
-    <strong>The Flaw in Standard Glicko:</strong> In naive Glicko-2, extreme bins (e.g. $B_{10} = [95\%, 100\%]$) suffer from apparent tail drooping: the model expects $\bar{P}_{10} \approx 97.5\%$, but in uncalibrated tournament reality, the favorite only won $\approx 88.5\%$ of the time (a massive $-9.0\%$ gap). As discovered through our ablation study, this was an artifact of uncalibrated newcomers entering at 1500 and facing Grandmasters. GlickoD resolves this at the root through 15-game emergent prior recalibration and bilateral composite variance $g(c)$, aligning match forecasts directly with true player skill and reducing ECE from $3.8\%$ down to an unprecedented <strong>$0.24\%$</strong> without requiring any artificial temperature damping.
+    <strong>The Flaw in Standard Glicko:</strong> In naive Glicko-2, extreme bins (e.g. $B_{10} = [95\%, 100\%]$) suffer from apparent tail drooping: the model expects $\bar{P}_{10} \approx 97.5\%$, but in uncalibrated tournament reality, the favorite only won $\approx 88.5\%$ of the time (a massive $-9.0\%$ gap). As discovered through our ablation study, this was an artifact of uncalibrated newcomers entering at 1500 and facing Grandmasters. GlickoD resolves this at the root through 15-game emergent prior recalibration and bilateral composite variance $g(c)$, aligning match forecasts directly with true player skill and reducing ECE from $2.01\%$ down to an unprecedented <strong>$0.24\%$</strong> without requiring any artificial temperature damping.
   </p>
 
   <h4 class="faq-subhead-amber">
@@ -168,11 +168,27 @@ $$
 $$
 
 $$
-\alpha(z) = 1.0 + (\phi - 1) \cdot \tau(z) \cdot 0.5
+\lambda(z) = \lambda_{\max} \left(\phi^{-2} + (1 - \phi^{-2}) \cdot \tau(z)\right), \quad z \gt 0
 $$
 
 $$
-\lambda(z) = 1.0 + \phi^{-1} \cdot \tau(z) \cdot 0.5
+\lambda(z) = 0, \quad z \le 0
+$$
+
+$$
+\lambda_{\max} = \frac{\phi^{-3}}{2} \approx 0.118
+$$
+
+$$
+\rho = \frac{75 - \mathrm{RD}}{75 - 30}, \quad \text{kept within } [0, 1]
+$$
+
+$$
+\alpha(\mathrm{RD}) = 1.0 + (\alpha_{\max} - 1.0) \cdot \rho
+$$
+
+$$
+\alpha_{\max} = \frac{\phi + \sqrt{\phi}}{2} \approx 1.445
 $$
 
 </div>
@@ -180,8 +196,8 @@ $$
     <strong>Mathematical Properties of the Gaussian $\phi$-Curve:</strong>
   </p>
   <ul class="faq-list">
-    <li><strong>Near the Median ($z \approx 0 \implies \mu \approx 1500$):</strong> $\tau(0) = 0 \implies \alpha(0) = 1.0$ and $\lambda(0) = 1.0$. Active players in Gold and Platinum experience minimal artificial dislocation, maintaining flawless day-to-day matchmaking stability.</li>
-    <li><strong>In the Elite Tails ($|z| \ge 2.5 \implies \mu \ge 1950$):</strong> $\tau(z) \to 1.0 \implies \alpha$ expands by $(\phi - 1)/2 \approx +30.9\%$ while regression $\lambda$ increases by $\phi^{-1}/2 \approx +30.9\%$. This gently taxes legacy camping, ensuring that active form and current tournament campaigns contest the highest podiums.</li>
+    <li><strong>Near the Median ($z \approx 0 \implies \mu \approx 1500$):</strong> At or below the average, $\lambda = 0$ and the rating is preserved. Just above it, $\lambda \approx 4.5\%$. Active players in Gold and Platinum experience minimal artificial dislocation, maintaining flawless day-to-day matchmaking stability.</li>
+    <li><strong>In the Elite Tails ($|z| \ge 2.5 \implies \mu \ge 1950$):</strong> $\tau(z) \to 1.0$, so the pull $\lambda$ approaches its full $11.8\%$. The boost $\alpha$ depends on the player's $\mathrm{RD}$ alone, wherever they stand. This gently taxes legacy camping, ensuring that active form and current tournament campaigns contest the highest podiums.</li>
   </ul>
 </Panel>
 
