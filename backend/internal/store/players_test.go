@@ -381,6 +381,58 @@ func TestALinkedPlayerSetsTheirOwnCountryAndZone(t *testing.T) {
 	})
 }
 
+func TestDisplayPreferences(t *testing.T) {
+	pool, _, p, b := playersFixture(t)
+	ctx := context.Background()
+	l := signedIn(t, p, discordID(b.id("100000000000000009"), b.n("prefs_player"), ""), b.n("prefs_token"))
+	if l.RatingDecimals != 0 || l.RatingDelta != "none" {
+		t.Fatalf("defaults = (%d, %q), want (0, none)", l.RatingDecimals, l.RatingDelta)
+	}
+	one := 1
+	if err := p.SetDisplayPreferences(ctx, l.ID, &one, nil); err != nil {
+		t.Fatalf("SetDisplayPreferences(decimals): %v", err)
+	}
+	got, err := p.Session(ctx, tokenHash(b.n("prefs_token")), signInAt)
+	if err != nil {
+		t.Fatalf("Session: %v", err)
+	}
+	if got.RatingDecimals != 1 || got.RatingDelta != "none" {
+		t.Errorf("after decimals=1: got (%d, %q), want (1, none)", got.RatingDecimals, got.RatingDelta)
+	}
+	month := "month"
+	if err := p.SetDisplayPreferences(ctx, l.ID, nil, &month); err != nil {
+		t.Fatalf("SetDisplayPreferences(delta): %v", err)
+	}
+	got, err = p.Session(ctx, tokenHash(b.n("prefs_token")), signInAt)
+	if err != nil {
+		t.Fatalf("Session: %v", err)
+	}
+	if got.RatingDecimals != 1 || got.RatingDelta != "month" {
+		t.Errorf("after delta=month: got (%d, %q), want (1, month)", got.RatingDecimals, got.RatingDelta)
+	}
+	two := 2
+	bad := "century"
+	for _, tc := range []struct {
+		name string
+		dec  *int
+		del  *string
+	}{
+		{"empty", nil, nil},
+		{"bad decimals", &two, nil},
+		{"bad delta", nil, &bad},
+	} {
+		if err := p.SetDisplayPreferences(ctx, l.ID, tc.dec, tc.del); !errors.Is(err, ErrBadPreference) {
+			t.Errorf("%s: got %v, want ErrBadPreference", tc.name, err)
+		}
+	}
+	if _, err := pool.Exec(ctx, "UPDATE accounts SET rating_decimals = 2 WHERE account_id = $1", l.ID); err == nil {
+		t.Errorf("CHECK constraint allowed rating_decimals = 2")
+	}
+	if _, err := pool.Exec(ctx, "UPDATE accounts SET rating_delta = 'century' WHERE account_id = $1", l.ID); err == nil {
+		t.Errorf("CHECK constraint allowed rating_delta = 'century'")
+	}
+}
+
 func TestEveryPlayerFunctionRefusesAnEndedSession(t *testing.T) {
 	t.Parallel()
 	t.Run("linking own account by email needs a live session", func(t *testing.T) {

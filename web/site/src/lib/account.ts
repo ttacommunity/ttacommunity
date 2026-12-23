@@ -333,6 +333,16 @@ export function changeMyDetails(base: string, details: { country: string; zone: 
   return change(fetchFn, base, 'PATCH', '/v1/me/details', details);
 }
 
+/** DisplayPreferences are the leaderboard display settings stored on a signed-in account. */
+export type DisplayPreferences = components['schemas']['MyPreferencesChange'];
+
+/** saveDisplayPreferences saves rating decimals and/or rating delta on the signed-in player's account and refreshes cached account state. */
+export async function saveDisplayPreferences(base: string, prefs: DisplayPreferences, fetchFn: typeof fetch = fetch): Promise<Done> {
+  const done = await change(fetchFn, base, 'PATCH', '/v1/me/preferences', prefs);
+  if (done.ok) shared.get(fetchFn)?.delete(base);
+  return done;
+}
+
 /** Draft is the account form: the country ('' for none) and the zone. */
 export type Draft = { country: string; zone: string };
 

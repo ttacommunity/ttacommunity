@@ -21,7 +21,7 @@ const member: NonNullable<MyData['member']> = {
 };
 
 const data: MyData = {
-  account: { created_at: '2026-10-18T12:00:00Z', country: null, zone: null, linked_how: 'approved', linked_at: '2026-10-18T13:00:00Z', auto_link: true },
+  account: { created_at: '2026-10-18T12:00:00Z', country: null, zone: null, linked_how: 'approved', linked_at: '2026-10-18T13:00:00Z', auto_link: true, rating_decimals: 0, rating_delta: 'none' },
   logins: [
     { provider: 'discord', id: '100000000000000001', username: 'player_one', display_name: 'Player One', email: '', created_at: '2026-10-18T12:00:00Z', signed_in_at: '2026-10-20T12:00:00Z' },
     { provider: 'email', id: 'ann@example.test', username: 'ann@example.test', display_name: '', email: '', created_at: '2026-10-19T12:00:00Z', signed_in_at: '2026-10-19T12:00:00Z' },

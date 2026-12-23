@@ -2493,6 +2493,30 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "403":
           $ref: "#/components/responses/NotFromSite"
+  /v1/me/preferences:
+    patch:
+      operationId: patchMyPreferences
+      tags: [players]
+      summary: Change your own rating display preferences
+      description: |
+        Saves the rating delta window and the number of decimal places shown on
+        ratings (deltas always stay at one decimal). A field left out stays as
+        it is; at least one is required. The Origin must be the site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyPreferencesChange"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotFromSite"
   /v1/me/logins/email:
     post:
       operationId: postMyEmailLogin
@@ -14318,7 +14342,7 @@ components:
         The signed-in player: where this session signed in and their names there, every way into their account, the
         member they are linked to (null until linked), and their role in admin (null if none)
       type: object
-      required: [provider, username, display_name, logins, member, admin_role, country, zone, cge_ready]
+      required: [provider, username, display_name, logins, member, admin_role, country, zone, cge_ready, rating_decimals, rating_delta]
       properties:
         provider:
           $ref: "#/components/schemas/LoginProvider"
@@ -14353,6 +14377,12 @@ components:
         cge_ready:
           description: Whether a CGE account can be connected here; false where CGE is not set up
           type: boolean
+        rating_decimals:
+          description: Decimal places shown on ratings (0 whole numbers, or 1); rating deltas stay at 1 decimal
+          $ref: "#/components/schemas/RatingDecimals"
+        rating_delta:
+          description: Saved rating delta window for the leaderboard
+          $ref: "#/components/schemas/RatingDeltaPreference"
         member:
           allOf:
             - $ref: "#/components/schemas/MyMember"
@@ -14733,7 +14763,7 @@ components:
     MyDataAccount:
       description: The account itself
       type: object
-      required: [created_at, country, zone, linked_how, linked_at, auto_link]
+      required: [created_at, country, zone, linked_how, linked_at, auto_link, rating_decimals, rating_delta]
       properties:
         created_at:
           type: string
@@ -14758,6 +14788,12 @@ components:
         auto_link:
           description: Whether a sign-in may link the account by a matching Discord name or email; off once an admin unlinked it
           type: boolean
+        rating_decimals:
+          description: Decimal places shown on ratings (0 whole numbers, or 1)
+          $ref: "#/components/schemas/RatingDecimals"
+        rating_delta:
+          description: Saved rating delta window for the leaderboard
+          $ref: "#/components/schemas/RatingDeltaPreference"
     MyDataLogin:
       description: A way into the account, with everything kept about it
       type: object
@@ -14977,6 +15013,23 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+    RatingDecimals:
+      description: Decimal places shown on ratings (0 whole numbers, or 1)
+      type: integer
+      minimum: 0
+      maximum: 1
+    RatingDeltaPreference:
+      description: Leaderboard rating delta window saved on an account
+      type: string
+      enum: [none, last_update, month, quarter, year]
+    MyPreferencesChange:
+      type: object
+      additionalProperties: false
+      properties:
+        rating_decimals:
+          $ref: "#/components/schemas/RatingDecimals"
+        rating_delta:
+          $ref: "#/components/schemas/RatingDeltaPreference"
     AdminAccount:
       description: A player's account, as admin sees it
       type: object

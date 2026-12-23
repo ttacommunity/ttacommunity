@@ -30,8 +30,10 @@ export type Status = 'active' | 'all' | 'inactive';
 export type SortKey = 'rank' | 'name' | 'c_rating' | 'rating' | 'opps' | 'win_rate' | 'last_played';
 export type Order = 'asc' | 'desc';
 export type DeltaWindow = 'none' | PastWindow;
+export type RatingDecimals = 0 | 1;
 export type StatsView = 'season' | 'career';
 const DELTAS: readonly DeltaWindow[] = ['none', 'last_update', 'month', 'quarter', 'year'];
+const DECIMALS: readonly RatingDecimals[] = [0, 1];
 
 /** FORMATS are the formats a view can show, all first. */
 export const FORMATS: readonly Format[] = [0, 2, 3, 4];
@@ -50,6 +52,7 @@ export interface View {
   title: TitleCode | null;
   minOpps: number;
   delta: DeltaWindow;
+  decimals: RatingDecimals;
   search: string;
   sort: SortKey;
   order: Order;
@@ -63,7 +66,7 @@ export interface View {
 }
 
 /** The choices remembered between visits, as upstream's session remembers them. */
-export type Remembered = Partial<Pick<View, 'engine' | 'reset' | 'format'>>;
+export type Remembered = Partial<Pick<View, 'engine' | 'reset' | 'format' | 'delta' | 'decimals'>>;
 
 export const DEFAULT_VIEW: View = {
   ranking: 'community',
@@ -74,6 +77,7 @@ export const DEFAULT_VIEW: View = {
   title: null,
   minOpps: MIN_OPPONENTS,
   delta: 'none',
+  decimals: 0,
   search: '',
   sort: 'rank',
   order: 'asc',
@@ -181,7 +185,8 @@ export function parseView(params: URLSearchParams, remembered: Remembered): View
   const year = /^\d{4}$/.test(y) && Number(y) >= 2000 && Number(y) <= 2100 ? Number(y) : null;
   const ranking = oneOf(TRACK_SLUGS, get('ranking')) ?? DEFAULT_VIEW.ranking;
   const live = get('live') === '1';
-  const delta = oneOf(DELTAS, get('delta')) ?? DEFAULT_VIEW.delta;
+  const delta = oneOf(DELTAS, get('delta')) ?? remembered.delta ?? DEFAULT_VIEW.delta;
+  const decimals = oneOf(DECIMALS, get('decimals')) ?? remembered.decimals ?? DEFAULT_VIEW.decimals;
   return {
     ranking,
     engine: oneOf(ENGINES, get('model')) ?? remembered.engine ?? DEFAULT_VIEW.engine,
@@ -192,6 +197,7 @@ export function parseView(params: URLSearchParams, remembered: Remembered): View
     minOpps: whole(get('min_opps'), 0) ?? defaultMinOpps(year, ranking),
     // The list does not change between updates, so only Live compares with the last one.
     delta: delta === 'last_update' && !live ? DEFAULT_VIEW.delta : delta,
+    decimals,
     search: (get('search') ?? '').trim(),
     sort: oneOf(SORTS, get('sort')) ?? DEFAULT_VIEW.sort,
     order: order ?? DEFAULT_VIEW.order,
@@ -218,6 +224,7 @@ export function viewParams(view: View, explicit = false): URLSearchParams {
   put('title', view.title ?? '', '');
   put('min_opps', String(view.minOpps), String(defaultMinOpps(view.year, view.ranking)));
   put('delta', view.delta, DEFAULT_VIEW.delta);
+  put('decimals', String(view.decimals), String(DEFAULT_VIEW.decimals));
   put('search', view.search, '');
   put('sort', view.sort, DEFAULT_VIEW.sort);
   put('order', view.order, DEFAULT_VIEW.order);
@@ -455,7 +462,13 @@ export function page(rows: RankedRow[], asked: number, jumpTo: string | null) {
 
 /** hasOptions reports whether any option differs from upstream's defaults (the Options button's "Active"). */
 export function hasOptions(view: View): boolean {
-  return view.ranking !== DEFAULT_VIEW.ranking || view.engine !== DEFAULT_VIEW.engine || view.reset !== DEFAULT_VIEW.reset || hasFilters({ ...view, search: '' });
+  return (
+    view.ranking !== DEFAULT_VIEW.ranking ||
+    view.engine !== DEFAULT_VIEW.engine ||
+    view.reset !== DEFAULT_VIEW.reset ||
+    view.decimals !== DEFAULT_VIEW.decimals ||
+    hasFilters({ ...view, search: '' })
+  );
 }
 
 /** A chosen filter as a chip: what it says, what removing it says, whether it leaves a player out, and the view without it. */

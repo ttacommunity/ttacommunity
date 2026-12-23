@@ -57,19 +57,22 @@ export function isTopThree(n: number | null): boolean {
   return n !== null && n <= 3;
 }
 
-/** cRating shows a conservative rating to two places. */
-export function cRating(value: number): string {
-  return value.toFixed(2);
+/** Decimal places shown on ratings: whole numbers by default, or one decimal. */
+export type RatingDecimals = 0 | 1;
+
+/** cRating shows a conservative rating rounded to decimals (whole numbers by default). */
+export function cRating(value: number, decimals: RatingDecimals = 0): string {
+  return value.toFixed(decimals);
 }
 
-/** rating shows a rating to one place. */
-export function rating(value: number): string {
-  return value.toFixed(1);
+/** rating shows a rating rounded to decimals (whole numbers by default). */
+export function rating(value: number, decimals: RatingDecimals = 0): string {
+  return value.toFixed(decimals);
 }
 
-/** rd shows a rating deviation as "±n.n". */
-export function rd(value: number): string {
-  return `±${value.toFixed(1)}`;
+/** rd shows a rating deviation as "±n" or "±n.n". */
+export function rd(value: number, decimals: RatingDecimals = 0): string {
+  return `±${value.toFixed(decimals)}`;
 }
 
 /** winRate shows a percentage to one place. */

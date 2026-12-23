@@ -1,7 +1,7 @@
 /** Upstream's Options & Filters drawer: engine, reset mode, prior, and the status, title and opponent filters. */
 import type { TitleCode, YearEntry } from '@ttac/shared/ratings';
 import { RESET_MODES, engineName, resetName } from '../lib/leaderboard-display';
-import { DEFAULT_VIEW, ENGINES, defaultMinOpps, resetApplies, withRanking, type DeltaWindow, type Engine, type Status, type View } from '../lib/leaderboard-view';
+import { DEFAULT_VIEW, ENGINES, defaultMinOpps, resetApplies, withRanking, type DeltaWindow, type Engine, type RatingDecimals, type Status, type View } from '../lib/leaderboard-view';
 import Segmented from '@ttac/shared/Segmented';
 import MinOppsField from './MinOppsField';
 import TitleSelect from './TitleSelect';
@@ -32,6 +32,8 @@ interface Props {
   downloads: Downloads | null;
   linkTo: LinkTo;
   go: (view: View) => void;
+  onDeltaChange?: (delta: DeltaWindow) => void;
+  onDecimalsChange?: (decimals: RatingDecimals) => void;
   onClose: () => void;
 }
 
@@ -41,7 +43,7 @@ function archiveView(view: View, year: number | null): View {
 }
 
 /** OptionsDrawer shows every option; choosing one goes to that view at page 1. */
-export default function OptionsDrawer({ view, titles, years, downloads, linkTo, go, onClose }: Props) {
+export default function OptionsDrawer({ view, titles, years, downloads, linkTo, go, onDeltaChange, onDecimalsChange, onClose }: Props) {
   const at = (change: Partial<View>) => ({ ...view, ...change, page: 1 });
   const shownReset = resetName(view.reset);
 
@@ -168,13 +170,33 @@ export default function OptionsDrawer({ view, titles, years, downloads, linkTo, 
           id="options-delta"
           className="input-antique"
           value={view.delta}
-          onChange={(e) => go(at({ delta: e.target.value as DeltaWindow }))}
+          onChange={(e) => {
+            const delta = e.target.value as DeltaWindow;
+            if (onDeltaChange) onDeltaChange(delta);
+            else go(at({ delta }));
+          }}
         >
           <option value="none">Deltas: Off</option>
           {view.live && <option value="last_update">&Delta; Last Update</option>}
           <option value="month">&Delta; 1M</option>
           <option value="quarter">&Delta; 3M</option>
           <option value="year">&Delta; 1Y</option>
+        </select>
+      </OptionsSection>
+
+      <OptionsSection icon="🔢" title="Rating Decimals" htmlFor="options-decimals">
+        <select
+          id="options-decimals"
+          className="input-antique"
+          value={String(view.decimals)}
+          onChange={(e) => {
+            const decimals = Number(e.target.value) as RatingDecimals;
+            if (onDecimalsChange) onDecimalsChange(decimals);
+            else go(at({ decimals }));
+          }}
+        >
+          <option value="0">Whole numbers</option>
+          <option value="1">1 decimal</option>
         </select>
       </OptionsSection>
 

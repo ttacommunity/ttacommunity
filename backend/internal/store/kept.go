@@ -38,11 +38,13 @@ type KeptPulse struct {
 // when they move to the member), how and when it was linked, and whether a sign-in may still link it by a matching
 // name or email.
 type KeptAccount struct {
-	CreatedAt     time.Time
-	Country, Zone string
-	LinkedHow     string
-	LinkedAt      *time.Time
-	AutoLink      bool
+	CreatedAt      time.Time
+	Country, Zone  string
+	LinkedHow      string
+	LinkedAt       *time.Time
+	AutoLink       bool
+	RatingDecimals int
+	RatingDelta    string
 }
 
 // KeptLogin is a way in: its provider, its id for the player there (an email login's is the address), its names,
@@ -86,10 +88,12 @@ func (s *PlayerStore) KeptData(ctx context.Context, tokenHash []byte, now time.T
 		var account int64
 		var country, zone, linkedHow *string
 		err := tx.QueryRow(ctx, `
-			SELECT a.account_id, a.created_at, a.country_code, a.zone, a.linked_how, a.linked_at, a.auto_link
+			SELECT a.account_id, a.created_at, a.country_code, a.zone, a.linked_how, a.linked_at, a.auto_link,
+				a.rating_decimals, a.rating_delta
 			FROM player_sessions s JOIN logins l USING (login_id) JOIN accounts a USING (account_id)
 			WHERE s.token_hash = $1 AND s.expires_at > $2`, tokenHash, now).
-			Scan(&account, &k.Account.CreatedAt, &country, &zone, &linkedHow, &k.Account.LinkedAt, &k.Account.AutoLink)
+			Scan(&account, &k.Account.CreatedAt, &country, &zone, &linkedHow, &k.Account.LinkedAt, &k.Account.AutoLink,
+				&k.Account.RatingDecimals, &k.Account.RatingDelta)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoSession
 		}

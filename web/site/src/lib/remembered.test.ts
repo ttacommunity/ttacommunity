@@ -19,10 +19,17 @@ function memory(): Storage {
 const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } } as unknown as Storage;
 
 describe('remember and recall', () => {
-  it('keeps the engine, reset mode, and format, and nothing else', () => {
+  it('keeps the engine, reset mode, format, delta window, and decimals, and nothing else', () => {
     const store = memory();
-    remember(store, { ...DEFAULT_VIEW, engine: 'glicko2_std', reset: 'softer', format: 3, search: 'ann', page: 4 });
-    expect(recall(store)).toEqual({ engine: 'glicko2_std', reset: 'softer', format: 3 });
+    remember(store, { ...DEFAULT_VIEW, engine: 'glicko2_std', reset: 'softer', format: 3, delta: 'month', decimals: 1, search: 'ann', page: 4 });
+    expect(recall(store)).toEqual({ engine: 'glicko2_std', reset: 'softer', format: 3, delta: 'month', decimals: 1 });
+  });
+
+  it('drops delta and decimals when set back to defaults', () => {
+    const store = memory();
+    remember(store, { ...DEFAULT_VIEW, delta: 'month', decimals: 1 });
+    remember(store, { ...DEFAULT_VIEW, delta: 'none', decimals: 0 });
+    expect(recall(store)).toEqual({ engine: 'glicko2_daneo', reset: 'continuous', format: 0 });
   });
 
   it('recalls nothing from an empty or unreadable store, or a value it does not understand', () => {

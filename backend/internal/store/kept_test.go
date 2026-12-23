@@ -27,6 +27,8 @@ var keptColumns = map[string]string{
 	"accounts.movies_seen_at":    "omitted: when the player last checked the Movies page",
 	"accounts.news_seen_at":      "omitted: when the player last opened the news page",
 	"accounts.banner_dismissed":  "omitted: the news banner the player last closed",
+	"accounts.rating_decimals":   "shown: leaderboard rating decimals chosen by the player",
+	"accounts.rating_delta":      "shown: leaderboard rating delta window chosen by the player",
 	"news_dismissals.account_id": "omitted: the account that dismissed the item, theirs",
 	"news_dismissals.news_id":    "omitted: the item dismissed, news for everyone",
 	"logins.login_id":            "omitted: our own number for the way in",
@@ -209,7 +211,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 
 		k := keptBy(t, p, b.n("discord"))
 		linked := signInAt
-		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true}, k.Account); diff != "" {
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, LinkedHow: "approved", LinkedAt: &linked, AutoLink: true, RatingDelta: "none"}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		wantLogins := []KeptLogin{
@@ -242,7 +244,7 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 			t.Fatalf("SetOwnDetails: %v", err)
 		}
 		k := keptBy(t, p, b.n("discord"))
-		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true}, k.Account); diff != "" {
+		if diff := cmp.Diff(KeptAccount{CreatedAt: signInAt, Country: "NZ", Zone: "Pacific/Auckland", AutoLink: true, RatingDelta: "none"}, k.Account); diff != "" {
 			t.Errorf("account (-want +got):\n%s", diff)
 		}
 		if k.Member != nil {

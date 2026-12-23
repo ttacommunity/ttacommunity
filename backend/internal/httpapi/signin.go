@@ -34,6 +34,7 @@ type SignIns interface {
 	// DeleteAccount deletes the account whose session hashes to tokenHash; an ended session is store.ErrNoSession.
 	DeleteAccount(ctx context.Context, tokenHash []byte, now time.Time) error
 	SetOwnDetails(ctx context.Context, login int64, country, zone *string) error
+	SetDisplayPreferences(ctx context.Context, account int64, decimals *int, delta *string) error
 	MarkMoviesSeen(ctx context.Context, account int64, now time.Time) error
 	// MarkNewsSeen records now as the player's last visit to the news page; DismissBanner the banner they closed and
 	// DismissNews an item they took off their account page, or store.ErrNoNews; DismissedNews lists those items.
