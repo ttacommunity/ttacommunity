@@ -1,4 +1,5 @@
 /** Upstream's Hall of Fame series pages: the series tabs, the majors and circuits, and how their figures are written. */
+import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 import { isCircuit } from '@ttac/shared/circuits';
 import type { Legend, Series, SeriesMember } from '@ttac/shared/ratings';
@@ -15,13 +16,13 @@ export interface SeriesTab {
 
 /** The series bar's tabs, in upstream's order. */
 export const SERIES_NAV: SeriesTab[] = [
-  { slug: 'overview', icon: '🏆', label: 'Overview' },
+  { slug: 'overview', icon: '🏆', label: tr('Overview') },
   { slug: 'international', icon: '🌐', label: 'International (3/4P)' },
   { slug: 'intermezzo', icon: '⚔️', label: 'Intermezzo (3P)' },
   { slug: 'royal_league', icon: '👑', label: 'Royal League (2P)' },
   { slug: 'worlds', icon: '🏆', label: 'World Championship' },
   { slug: 'grand_slams', icon: '🎾', label: 'Grand Slams' },
-  { slug: 'ladders', icon: '🪜', label: 'Competitive Ladders' },
+  { slug: 'ladders', icon: '🪜', label: tr('Competitive Ladders') },
 ];
 
 /** The tabs whose page exists yet; the others show without a link. */
@@ -63,7 +64,7 @@ export function majorName(slug: string): string | undefined {
 
 /** circuitEra writes a circuit's "Historical Era" from the day of its first game, or says it has none. */
 export function circuitEra(firstGame: string | null): string {
-  return firstGame === null ? 'No games yet' : `${firstGame.slice(0, 4)} – Present`;
+  return firstGame === null ? tr('No games yet') : tr('{year} – Present', { year: firstGame.slice(0, 4) });
 }
 
 /** circuitBox lists a circuit's tournaments that have a format in brief, each after its name, as its format and regulations; null for none. */
@@ -74,7 +75,7 @@ export function circuitBox(members: readonly SeriesMember[]): RegulationsBox | n
 
 /** circuitTitle is a circuit page's document title, by the circuit's name. */
 export function circuitTitle(name: string): string {
-  return `${name} | Tournaments Circuit`;
+  return tr('{name} | Tournaments Circuit', { name });
 }
 
 /** medalCells returns a board row's gold, silver, bronze and total cells; a board without medals leaves them empty, as upstream. */
@@ -89,18 +90,18 @@ type BoardRow = { gold: number | null; silver: number | null; bronze: number | n
 /** boardCells returns a trophyboard's column headings, their classes and cells: medals, a ladder's games, wins and win rate, or its top-tier wins alone. */
 export function boardCells(rows: readonly BoardRow[]): { headings: string[]; classes: string[]; rows: string[][] } {
   if (rows.length > 0 && rows.every((r) => r.gold === null && r.games === null && r.wins !== null)) {
-    return { headings: ['🏆 Top-tier wins'], classes: ['medal-gold'], rows: rows.map((r) => [String(r.wins)]) };
+    return { headings: [`🏆 ${tr('Top-tier wins')}`], classes: ['medal-gold'], rows: rows.map((r) => [String(r.wins)]) };
   }
   if (rows.some((r) => r.gold === null && r.wins !== null)) {
     const n = (x: number | null) => (x === null ? '' : count(x));
     return {
-      headings: ['Games', 'Wins', 'Win %'],
+      headings: [tr('Games'), tr('Wins'), tr('Win %')],
       classes: ['', '', ''],
       rows: rows.map((r) => [n(r.games), n(r.wins), r.win_rate === null ? '' : `${r.win_rate.toFixed(1)}%`]),
     };
   }
   return {
-    headings: ['🥇 Gold', '🥈 Silver', '🥉 Bronze', 'Total'],
+    headings: [tr('🥇 Gold'), tr('🥈 Silver'), tr('🥉 Bronze'), tr('Total')],
     classes: ['medal-gold', 'medal-silver', 'medal-bronze', 'medal-total'],
     rows: rows.map(medalCells),
   };
@@ -108,18 +109,18 @@ export function boardCells(rows: readonly BoardRow[]): { headings: string[]; cla
 
 /** leaguePoints writes a season's points with one decimal, as upstream's "%.1f pts". */
 export function leaguePoints(points: number): string {
-  return `${points.toFixed(1)} pts`;
+  return tr('{points} pts', { points: points.toFixed(1) });
 }
 
 /** cultureScore writes a game's winning score whole, as upstream's "%.0f pts". */
 export function cultureScore(score: number): string {
-  return `${score.toFixed(0)} pts`;
+  return tr('{points} pts', { points: score.toFixed(0) });
 }
 
 /** opponentsLine lists a game's other players, a whole score without its decimal, as upstream does. */
 export function opponentsLine(opponents: { name: string; score: number }[]): string {
   if (opponents.length === 0) return '';
-  return `vs ${opponents.map((o) => `${o.name} (${o.score} pts)`).join(', ')}`;
+  return tr('vs {opponents}', { opponents: opponents.map((o) => tr('{name} ({score} pts)', { name: o.name, score: o.score })).join(', ') });
 }
 
 /** seriesRecord writes a season's places, or a Royal League season's wins/losses (wins/draws/losses with draws), as upstream. */

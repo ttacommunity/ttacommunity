@@ -1,3 +1,4 @@
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import SortHeader from '@ttac/shared/SortHeader';
 import Segmented from '@ttac/shared/Segmented';
@@ -46,18 +47,18 @@ import Honours from './Honours';
 
 type Sort = { col: number; dir: Direction } | null;
 
-const SEASON_HEADS = ['Date of Finish', 'Tournament', 'Season', 'Division / Tier', 'Result'];
-const TOURNAMENT_HEADS = ['Tournament', 'Seasons Played', 'Highest Division Result', 'Career Record (W - L - D)'];
-const DRILLDOWN_HEADS = ['Date of Finish', 'Season', 'Division / Tier', 'Result'];
-const CAREER_HEADS = ['Tournament', 'Career Scope', 'Division', 'Result'];
-const BEST_HEADS = ['Tournament', 'Best Season', 'Division / Tier', 'Best Result', 'Career Details'];
+const SEASON_HEADS = [tr('Date of Finish'), tr('Tournament'), tr('Season'), tr('Division / Tier'), tr('Result')];
+const TOURNAMENT_HEADS = [tr('Tournament'), tr('Seasons Played'), tr('Highest Division Result'), tr('Career Record (W - L - D)')];
+const DRILLDOWN_HEADS = [tr('Date of Finish'), tr('Season'), tr('Division / Tier'), tr('Result')];
+const CAREER_HEADS = [tr('Tournament'), tr('Career Scope'), tr('Division'), tr('Result')];
+const BEST_HEADS = [tr('Tournament'), tr('Best Season'), tr('Division / Tier'), tr('Best Result'), tr('Career Details')];
 
 const CATEGORY_OPTIONS: { id: TournamentCategoryFilter; label: string }[] = [
-  { id: 'all', label: 'All Tournaments' },
-  { id: 'major', label: 'Major Circuits' },
-  { id: 'slam', label: 'Grand Slams & Cups' },
-  { id: 'ladder', label: 'Ladders & Leagues' },
-  { id: 'community', label: 'Community Events' },
+  { id: 'all', label: tr('All Tournaments') },
+  { id: 'major', label: tr('Major Circuits') },
+  { id: 'slam', label: tr('Grand Slams & Cups') },
+  { id: 'ladder', label: tr('Ladders & Leagues') },
+  { id: 'community', label: tr('Community Events') },
 ];
 
 /** shownSort is a table's sort as its headers show it: the one chosen, else the order the table starts in (fallback). */
@@ -74,7 +75,7 @@ function TournamentName({ r }: { r: TournamentRecord }) {
   const url = cgeTournamentUrl(r.tournament, r.season);
   if (url === null) return <>{displayName}</>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="tournament-cge-link" title="Open official CGE Tournament page">
+    <a href={url} target="_blank" rel="noopener noreferrer" className="tournament-cge-link" title={tr('Open official CGE Tournament page')}>
       {displayName} <span className="external-link-icon">↗</span>
     </a>
   );
@@ -84,7 +85,7 @@ function Header({ player }: { player: Player }) {
   return (
     <PlayerHeader
       player={player}
-      back={{ href: playerHref(player.name), label: 'Player Profile' }}
+      back={{ href: playerHref(player.name), label: tr('Player Profile') }}
       page="achievements"
       hrefs={{ profile: playerHref(player.name), achievements: achievementsHref(player.name), years: matrixHref(player.name) }}
     />
@@ -207,22 +208,22 @@ function Records({ records }: { records: TournamentRecord[] }) {
   return (
     <Panel
       id="ach-records"
-      title="Historical Tournament Records"
+      title={tr('Historical Tournament Records')}
       aside={
         <FilterInput
-          label="Filter tournaments, seasons"
-          placeholder="Filter tournaments ..."
+          label={tr('Filter tournaments, seasons')}
+          placeholder={tr('Filter tournaments ...')}
           value={filter}
           onChange={setFilter}
         />
       }
     >
       <Segmented
-        label="Records"
+        label={tr('Records')}
         look="tabs"
         options={[
-          { value: 'seasons', label: `🏆 Tournaments (${activeTournaments.length})` },
-          { value: 'highlights', label: `🎖️ Career Highlights (${activeHighlights.length})` },
+          { value: 'seasons', label: `🏆 ${tr('Tournaments ({count})', { count: activeTournaments.length })}` },
+          { value: 'highlights', label: `🎖️ ${tr('Career Highlights ({count})', { count: activeHighlights.length })}` },
         ]}
         value={tab}
         onChange={handleTabChange}
@@ -230,7 +231,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
 
       <div className="ach-category-filters">
         <Segmented
-          label="Tournament category"
+          label={tr('Tournament category')}
           look="filter"
           options={CATEGORY_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
           value={category}
@@ -241,9 +242,9 @@ function Records({ records }: { records: TournamentRecord[] }) {
       {tab === 'seasons' ? (
         selectedTournament === null ? (
           <div>
-            <ScrollTable label="Tournaments">
+            <ScrollTable label={tr('Tournaments')}>
               <table className="leaderboard-table records-table">
-                <caption className="visually-hidden">Tournaments the player has played, with their results</caption>
+                <caption className="visually-hidden">{tr('Tournaments the player has played, with their results')}</caption>
                 <thead>
                   <tr>
                     {TOURNAMENT_HEADS.map((head, col) => (
@@ -251,14 +252,14 @@ function Records({ records }: { records: TournamentRecord[] }) {
                         {head}
                       </SortHeader>
                     ))}
-                    <th className="ach-action-head">Action</th>
+                    <th className="ach-action-head">{tr('Action')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activeTournaments.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="ach-empty">
-                        No tournaments found for this category.
+                        {tr('No tournaments found for this category.')}
                       </td>
                     </tr>
                   ) : (
@@ -285,7 +286,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="tournament-cge-link"
-                                  title="Open official CGE Tournament page"
+                                  title={tr('Open official CGE Tournament page')}
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <span className="external-link-icon">↗</span>
@@ -318,13 +319,13 @@ function Records({ records }: { records: TournamentRecord[] }) {
                             <button
                               type="button"
                               className="btn-antique btn-compact"
-                              title="View all seasons of this tournament"
+                              title={tr('View all seasons of this tournament')}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setSelectedTournament(t.tournament);
                               }}
                             >
-                              Explore ➔
+                              {tr('Explore')} ➔
                             </button>
                           </td>
                         </tr>
@@ -343,7 +344,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
                 className="btn-antique"
                 onClick={() => setSelectedTournament(null)}
               >
-                « Back to all tournaments
+                « {tr('Back to all tournaments')}
               </button>
               {selectedOverview && (
                 <div className="ach-drilldown-info">
@@ -360,7 +361,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
                         target="_blank"
                         rel="noopener noreferrer"
                         className="tournament-cge-link"
-                        title="Open official CGE Tournament page"
+                        title={tr('Open official CGE Tournament page')}
                       >
                         <span className="external-link-icon">↗</span>
                       </a>
@@ -371,17 +372,22 @@ function Records({ records }: { records: TournamentRecord[] }) {
                       {counted(selectedOverview.seasonsCount, 'edition')}
                     </span>
                     <span className="record-stat">
-                      {counted(selectedOverview.totalMatches, 'match', 'matches')}: {selectedOverview.wins}W - {selectedOverview.losses}L
-                      {selectedOverview.draws > 0 ? ` - ${selectedOverview.draws}D` : ''} ({selectedOverview.winRate.toFixed(1)}% win rate)
+                      {tr(selectedOverview.draws > 0 ? '{total}: {wins}W - {losses}L - {draws}D ({percent}% win rate)' : '{total}: {wins}W - {losses}L ({percent}% win rate)', {
+                        total: counted(selectedOverview.totalMatches, 'match', 'matches'),
+                        wins: selectedOverview.wins,
+                        losses: selectedOverview.losses,
+                        draws: selectedOverview.draws,
+                        percent: selectedOverview.winRate.toFixed(1),
+                      })}
                     </span>
                   </div>
                 </div>
               )}
             </div>
 
-            <ScrollTable label="Seasons">
+            <ScrollTable label={tr('Seasons')}>
               <table className="leaderboard-table records-table">
-                <caption className="visually-hidden">The player's editions of the chosen tournament</caption>
+                <caption className="visually-hidden">{tr("The player's editions of the chosen tournament")}</caption>
                 <thead>
                   <tr>
                     {DRILLDOWN_HEADS.map((head, col) => (
@@ -389,14 +395,14 @@ function Records({ records }: { records: TournamentRecord[] }) {
                         {head}
                       </SortHeader>
                     ))}
-                    <th>Details</th>
+                    <th>{tr('Details')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shownDrilldownSeasons.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="ach-empty">
-                        No seasons found.
+                        {tr('No seasons found.')}
                       </td>
                     </tr>
                   ) : (
@@ -424,23 +430,23 @@ function Records({ records }: { records: TournamentRecord[] }) {
         <div>
           <div className="ach-sub-tabs">
             <Segmented
-              label="Career highlights view"
+              label={tr('Career highlights view')}
               look="tabs"
               options={[
-                { value: 'medals', label: `🥇 Major Medals (${activeMedals.length})` },
-                { value: 'promotions', label: `🚀 Promotions & Group Wins (${activePromotions.length})` },
-                { value: 'best', label: `⭐ Best per Tournament (${activeBest.length})` },
-                { value: 'hof', label: `📜 All-Time Career Totals (${activeHof.length})` },
+                { value: 'medals', label: `🥇 ${tr('Major Medals ({count})', { count: activeMedals.length })}` },
+                { value: 'promotions', label: `🚀 ${tr('Promotions & Group Wins ({count})', { count: activePromotions.length })}` },
+                { value: 'best', label: `⭐ ${tr('Best per Tournament ({count})', { count: activeBest.length })}` },
+                { value: 'hof', label: `📜 ${tr('All-Time Career Totals ({count})', { count: activeHof.length })}` },
               ]}
               value={highlightMode}
               onChange={setHighlightMode}
             />
           </div>
 
-          <ScrollTable label="Highlights">
+          <ScrollTable label={tr('Highlights')}>
             {highlightMode === 'hof' ? (
               <table className="leaderboard-table records-table">
-                <caption className="visually-hidden">The player's all-time career totals by tournament</caption>
+                <caption className="visually-hidden">{tr("The player's all-time career totals by tournament")}</caption>
                 <thead>
                   <tr>
                     {CAREER_HEADS.map((head, col) => (
@@ -448,14 +454,14 @@ function Records({ records }: { records: TournamentRecord[] }) {
                         {head}
                       </SortHeader>
                     ))}
-                    <th>Career Details</th>
+                    <th>{tr('Career Details')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activeHof.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="ach-empty">
-                        No career totals found for this category or filter.
+                        {tr('No career totals found for this category or filter.')}
                       </td>
                     </tr>
                   ) : (
@@ -475,22 +481,22 @@ function Records({ records }: { records: TournamentRecord[] }) {
               </table>
             ) : highlightMode === 'promotions' ? (
               <table className="leaderboard-table records-table">
-                <caption className="visually-hidden">The player's promotions and group wins</caption>
+                <caption className="visually-hidden">{tr("The player's promotions and group wins")}</caption>
                 <thead>
                   <tr>
-                    <th>Date of Finish</th>
-                    <th>Tournament</th>
-                    <th>Season</th>
-                    <th>Division / Tier</th>
-                    <th>Status</th>
-                    <th>Details</th>
+                    <th>{tr('Date of Finish')}</th>
+                    <th>{tr('Tournament')}</th>
+                    <th>{tr('Season')}</th>
+                    <th>{tr('Division / Tier')}</th>
+                    <th>{tr('Status')}</th>
+                    <th>{tr('Details')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activePromotions.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="ach-empty">
-                        No division promotions or lower-tier group wins registered for this category.
+                        {tr('No division promotions or lower-tier group wins registered for this category.')}
                       </td>
                     </tr>
                   ) : (
@@ -505,7 +511,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
                           <td className="ach-strong">{r.season}</td>
                           <td>{r.division}</td>
                           <td>
-                            <span className="status status-good">🚀 Promoted ({r.placement})</span>
+                            <span className="status status-good">🚀 {tr('Promoted ({placement})', { placement: r.placement })}</span>
                           </td>
                           <td className="ach-details">{r.details}</td>
                         </tr>
@@ -516,7 +522,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
               </table>
             ) : highlightMode === 'best' ? (
               <table className="leaderboard-table records-table">
-                <caption className="visually-hidden">The player's best result in each tournament</caption>
+                <caption className="visually-hidden">{tr("The player's best result in each tournament")}</caption>
                 <thead>
                   <tr>
                     {BEST_HEADS.map((head) => (
@@ -528,7 +534,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
                   {activeBest.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="ach-empty">
-                        No tournament records found for this category.
+                        {tr('No tournament records found for this category.')}
                       </td>
                     </tr>
                   ) : (
@@ -553,7 +559,7 @@ function Records({ records }: { records: TournamentRecord[] }) {
               </table>
             ) : (
               <table className="leaderboard-table records-table">
-                <caption className="visually-hidden">The player's major medals</caption>
+                <caption className="visually-hidden">{tr("The player's major medals")}</caption>
                 <thead>
                   <tr>
                     {SEASON_HEADS.map((head) => (
@@ -561,14 +567,14 @@ function Records({ records }: { records: TournamentRecord[] }) {
                         {head}
                       </th>
                     ))}
-                    <th>Details</th>
+                    <th>{tr('Details')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activeMedals.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="ach-empty">
-                        No major medal finishes recorded for this category. Check out Promotions &amp; Group Wins or Best per Tournament!
+                        {tr('No major medal finishes recorded for this category. Check out Promotions & Group Wins or Best per Tournament!')}
                       </td>
                     </tr>
                   ) : (
@@ -604,10 +610,10 @@ function Records({ records }: { records: TournamentRecord[] }) {
 export default function AchievementsPage({ apiUrl }: { apiUrl: string }) {
   const state = useLoad('achievements', async () => {
     const name = new URLSearchParams(window.location.search).get('name') ?? '';
-    if (name === '') throw new Error('No player named in the address.');
+    if (name === '') throw new Error(tr('No player named in the address.'));
     const run = await currentRun(apiUrl);
     const [player, ach] = await Promise.all([fetchPlayer(apiUrl, run.run_id, name), playerAchievements(apiUrl, run.run_id, name)]);
-    document.title = `${player.name} - Tournament Achievements & Records | Through the Ages`;
+    document.title = tr('{name} - Tournament Achievements & Records | Through the Ages', { name: player.name });
     return { player, ach };
   });
 
@@ -624,64 +630,64 @@ export default function AchievementsPage({ apiUrl }: { apiUrl: string }) {
         {totalMedals > 0 ? (
           <MetricGrid>
             {s?.world_titles && s.world_titles > 0 ? (
-              <MetricCard icon="👑" label="World Championships" value={s.world_titles} tone="gold" hint="World Championship titles in Through the Ages" />
+              <MetricCard icon="👑" label="World Championships" value={s.world_titles} tone="gold" hint={tr('World Championship titles in Through the Ages')} />
             ) : null}
-            <MetricCard icon="🥇" label="Major Gold Medals" value={s?.gold ?? 0} tone="gold" hint="1st place gold medals in major circuits (World Championship, International Championship, Intermezzo, Royal League Emperor)" />
-            <MetricCard icon="🥈" label="Major Silver Medals" value={s?.silver ?? 0} tone="silver" hint="2nd place silver medals in major circuits (World Championship, International Championship, Intermezzo, Royal League Emperor)" />
-            <MetricCard icon="🥉" label="Major Bronze Medals" value={s?.bronze ?? 0} tone="bronze" hint="3rd place bronze medals in major circuits (World Championship, International Championship, Intermezzo, Royal League Emperor)" />
+            <MetricCard icon="🥇" label={tr('Major Gold Medals')} value={s?.gold ?? 0} tone="gold" hint={tr('1st place gold medals in major circuits (World Championship, International Championship, Intermezzo, Royal League Emperor)')} />
+            <MetricCard icon="🥈" label={tr('Major Silver Medals')} value={s?.silver ?? 0} tone="silver" hint={tr('2nd place silver medals in major circuits (World Championship, International Championship, Intermezzo, Royal League Emperor)')} />
+            <MetricCard icon="🥉" label={tr('Major Bronze Medals')} value={s?.bronze ?? 0} tone="bronze" hint={tr('3rd place bronze medals in major circuits (World Championship, International Championship, Intermezzo, Royal League Emperor)')} />
           </MetricGrid>
         ) : (
           <MetricGrid>
             <MetricCard
               icon="🏰"
-              label="Royal League Peak"
+              label={tr('Royal League Peak')}
               value={best.rl ? best.rl.division : '—'}
-              note={best.rl ? `Best: ${best.rl.placement} (${best.rl.season})` : 'Not entered yet'}
+              note={best.rl ? tr('Best: {placement} ({season})', { placement: best.rl.placement, season: best.rl.season }) : tr('Not entered yet')}
               tone="gold"
               words
-              hint="Highest division reached in Royal League"
+              hint={tr('Highest division reached in Royal League')}
             />
             <MetricCard
               icon="🌍"
-              label="International Peak"
+              label={tr('International Peak')}
               value={best.ic ? best.ic.division : '—'}
-              note={best.ic ? `Best: ${best.ic.placement} (${best.ic.season})` : 'Not entered yet'}
+              note={best.ic ? tr('Best: {placement} ({season})', { placement: best.ic.placement, season: best.ic.season }) : tr('Not entered yet')}
               tone="gold"
               words
-              hint="Highest tier reached in International Championship (4P)"
+              hint={tr('Highest tier reached in International Championship (4P)')}
             />
             <MetricCard
               icon="⚔️"
-              label="Intermezzo Peak"
+              label={tr('Intermezzo Peak')}
               value={best.im ? best.im.division : '—'}
-              note={best.im ? `Best: ${best.im.placement} (${best.im.season})` : 'Not entered yet'}
+              note={best.im ? tr('Best: {placement} ({season})', { placement: best.im.placement, season: best.im.season }) : tr('Not entered yet')}
               tone="gold"
               words
-              hint="Highest tier reached in Intermezzo (3P)"
+              hint={tr('Highest tier reached in Intermezzo (3P)')}
             />
             <MetricCard
               icon="📊"
-              label="Tournament Record"
-              value={best.totalMatches > 0 ? `${best.totalMatches} Matches` : '—'}
-              note={best.totalMatches > 0 ? `${best.winRate.toFixed(1)}% Victory Rate` : 'No matches on record'}
+              label={tr('Tournament Record')}
+              value={best.totalMatches > 0 ? tr('{count} Matches', { count: best.totalMatches }) : '—'}
+              note={best.totalMatches > 0 ? tr('{percent}% Victory Rate', { percent: best.winRate.toFixed(1) }) : tr('No matches on record')}
               tone="gold"
               words
-              hint="Career competitive tournament matches and victory rate"
+              hint={tr('Career competitive tournament matches and victory rate')}
             />
           </MetricGrid>
         )}
 
         {s && (
-          <Panel id="ach-honor-roll" icon="🏅" title="Career Tournament Honor Roll" stripe="gold">
+          <Panel id="ach-honor-roll" icon="🏅" title={tr('Career Tournament Honor Roll')} stripe="gold">
             <p className="ach-honor-roll">
               {totalMedals > 0
                 ? honorRoll(ach.name, s)
-                : `${ach.name} has competed in ${ach.records.filter((r) => !r.career).length} tournament seasons with ${best.totalMatches} competitive matches played (${best.winRate.toFixed(1)}% win rate).`}
+                : tr('{name} has competed in {seasons} tournament seasons with {matches} competitive matches played ({percent}% win rate).', { name: ach.name, seasons: ach.records.filter((r) => !r.career).length, matches: best.totalMatches, percent: best.winRate.toFixed(1) })}
             </p>
           </Panel>
         )}
         {s && s.accolades.length > 0 && (
-          <Panel id="ach-accolades" title="Featured Career Accolades" stripe="gold">
+          <Panel id="ach-accolades" title={tr('Featured Career Accolades')} stripe="gold">
             <Honours accolades={s.accolades} />
           </Panel>
         )}

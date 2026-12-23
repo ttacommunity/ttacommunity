@@ -1,4 +1,6 @@
 /** The sheet a player sees after their first join: how to be told their ready check is open, each way with its switch. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useRef } from 'react';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import CheckOption from './CheckOption';
@@ -26,31 +28,27 @@ export default function PulseNoticesSheet({ apiUrl, opener, onClose, sound, onSo
     <Sheet
       dialog={dialog}
       id="pulse-notices"
-      title="Hear when your game is ready"
+      title={tr('Hear when your game is ready')}
       opener={opener}
       onClose={onClose}
       actions={
         <button type="button" className="btn-antique" onClick={() => dialog.current?.close()}>
-          Done
+          {tr('Done')}
         </button>
       }
     >
       <div className="sheet-body">
         <p>
-          Your ready check opens two minutes before the slot, and you confirm you are there. Choose how you hear about it. You can
-          change these any time in your Pulse settings.
+          {tr('Your ready check opens two minutes before the slot, and you confirm you are there. Choose how you hear about it. You can change these any time in your Pulse settings.')}
         </p>
-        <SheetSection title="In this tab">
+        <SheetSection title={tr('In this tab')}>
           <PulseSoundOption enabled={sound} onChange={onSound} />
         </SheetSection>
-        <SheetSection title="On this device">
+        <SheetSection title={tr('On this device')}>
           <ReadyChecksHere apiUrl={apiUrl} wanted={devicesWanted} onWanted={onDevicesWanted} />
         </SheetSection>
-        <SheetSection title="On Discord">
-          <p>
-            A message from our bot needs a Discord sign-in and a place in the TTA Discord. Set it up in your{' '}
-            <a href="/account/?back=/pulse/#pulse">Pulse settings</a>.
-          </p>
+        <SheetSection title={tr('On Discord')}>
+          <p><Tr text="A message from our bot needs a Discord sign-in and a place in the TTA Discord. Set it up in your <1>Pulse settings</1>." parts={[(words) => <a href="/account/?back=/pulse/#pulse">{words}</a>]} /></p>
         </SheetSection>
       </div>
     </Sheet>
@@ -67,7 +65,7 @@ function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted:
   if (d.kind === 'none') {
     return (
       <>
-        <p>This browser cannot show notifications.</p>
+        <p>{tr('This browser cannot show notifications.')}</p>
         <InstallSite />
       </>
     );
@@ -76,11 +74,11 @@ function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted:
   return (
     <>
       <CheckOption
-        label="Tell this device when my ready check opens"
+        label={tr('Tell this device when my ready check opens')}
         help={
           d.kind === 'push'
-            ? 'Even when the site is closed.'
-            : 'While the site is open in a tab.'
+            ? tr('Even when the site is closed.')
+            : tr('While the site is open in a tab.')
         }
         checked={on}
         disabled={d.busy}
@@ -94,7 +92,7 @@ function ReadyChecksHere({ apiUrl, wanted, onWanted }: { apiUrl: string; wanted:
       />
       {on && (
         <button type="button" className="btn-quiet" disabled={d.busy} onClick={d.test}>
-          Test notification
+          {tr('Test notification')}
         </button>
       )}
       <InstallSite />

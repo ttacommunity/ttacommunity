@@ -1,4 +1,5 @@
 /** This device's one notification switch for the whole site: push where the browser and the site can, else a pop-up while the site is open in a tab. */
+import { tr } from '@ttac/shared/i18n';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import CheckOption from './CheckOption';
 import InstallSite from './InstallSite';
@@ -12,11 +13,11 @@ export default function PushDevice({ apiUrl }: { apiUrl: string }) {
   return (
     <>
       <CheckOption
-        label="Notifications on this device"
+        label={tr('Notifications on this device')}
         help={
           d.kind === 'push'
-            ? 'Lets the site notify this phone or computer, even when the site is closed. What you are told about is chosen where each thing is, such as Ready checks to my devices in your Pulse settings.'
-            : 'This browser can only show them while the site is open in a tab. What you are told about is chosen where each thing is, such as Ready checks to my devices in your Pulse settings.'
+            ? tr('Lets the site notify this phone or computer, even when the site is closed. What you are told about is chosen where each thing is, such as Ready checks to my devices in your Pulse settings.')
+            : tr('This browser can only show them while the site is open in a tab. What you are told about is chosen where each thing is, such as Ready checks to my devices in your Pulse settings.')
         }
         checked={d.on}
         disabled={d.busy}
@@ -24,7 +25,7 @@ export default function PushDevice({ apiUrl }: { apiUrl: string }) {
       />
       {d.on && (
         <button type="button" className="btn-quiet" disabled={d.busy} onClick={d.test}>
-          Test notification
+          {tr('Test notification')}
         </button>
       )}
       <InstallSite />

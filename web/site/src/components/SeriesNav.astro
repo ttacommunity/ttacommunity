@@ -9,7 +9,8 @@ interface Props {
 
 const { current } = Astro.props;
 const tabs = SERIES_NAV.map((s) => ({
-  label: `${s.icon} ${s.label}`,
+  icon: s.icon,
+  label: s.label,
   href: BUILT.has(s.slug) ? seriesHref(s.slug) : undefined,
   current: s.slug === current,
 }));

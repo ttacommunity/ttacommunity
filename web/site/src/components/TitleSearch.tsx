@@ -2,6 +2,7 @@
  * TitleSearch is a search box answered by the API: it searches when submitted, never per keystroke, and emptying it, or the ✕ beside it,
  * clears the search. With help, an ⓘ before it opens a sheet saying what it finds.
  */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState, type ReactNode } from 'react';
 import HelpButton from './HelpButton';
 import './TitleSearch.css';
@@ -29,7 +30,7 @@ export default function TitleSearch({ label, value, onSearch, help }: Props) {
       }}
     >
       {help !== undefined && (
-        <HelpButton label="What the search finds" title="Searching" id="search-help">
+        <HelpButton label={tr('What the search finds')} title={tr('Searching')} id="search-help">
           {help}
         </HelpButton>
       )}
@@ -49,8 +50,8 @@ export default function TitleSearch({ label, value, onSearch, help }: Props) {
         <button
           type="button"
           className="btn-icon"
-          title="Clear the search"
-          aria-label="Clear the search"
+          title={tr('Clear the search')}
+          aria-label={tr('Clear the search')}
           onClick={() => {
             setTyped('');
             if (value !== '') onSearch('');
@@ -60,7 +61,7 @@ export default function TitleSearch({ label, value, onSearch, help }: Props) {
         </button>
       )}
       <button type="submit" className="btn-antique">
-        Search
+        {tr('Search')}
       </button>
     </form>
   );

@@ -1,4 +1,5 @@
 /** The percentiles page in the browser: its address, the query it sends, and how it names bins, marks and standings. */
+import { tr } from '@ttac/shared/i18n';
 import type { PercentileQuery, PlayerPercentile, RatingBasis, RatingPercentiles } from '@ttac/shared/ratings';
 import { ordinal } from '@ttac/shared/numbers';
 import { DEFAULT_VIEW, modelOf, parseView, viewParams, type Remembered, type View } from './leaderboard-view';
@@ -84,17 +85,17 @@ export function chartBins(r: RatingPercentiles): { labels: string[]; counts: num
 /** topShare writes the player's rank as a share of the players, themself counted in: one place below 10%, whole above. */
 export function topShare(p: Pick<PlayerPercentile, 'rank' | 'counted'>, players: number): string {
   const share = (100 * p.rank) / (players + (p.counted ? 0 : 1));
-  return `Top ${share < 10 ? share.toFixed(1) : Math.round(share)}%`;
+  return tr('Top {percent}%', { percent: share < 10 ? share.toFixed(1) : Math.round(share) });
 }
 
 /** markLabel names a marked percentile: the 50th is the median. */
 export function markLabel(percentile: number): string {
-  return percentile === 50 ? 'Median' : `${ordinal(percentile)} percentile`;
+  return percentile === 50 ? tr('Median') : tr('{percentile} percentile', { percentile: ordinal(percentile) });
 }
 
 /** ratingLabel names the rating counted, as the leaderboard heads its columns. */
 export function ratingLabel(basis: RatingBasis): string {
-  return basis === 'rating' ? 'Rating' : 'C-Rating';
+  return basis === 'rating' ? tr('Rating') : tr('C-Rating');
 }
 
 /** tierOf is the rating tier, as the player's rating chart bands them, that a rating falls in. */

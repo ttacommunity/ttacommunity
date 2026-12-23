@@ -16,11 +16,13 @@
   position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 /* Room at the right for the search icon inside the field. */
 .search-input-wrapper .input-antique {
   width: 200px;
+  max-width: 100%;
   padding-right: calc(var(--control-height) + 0.25rem);
 }
 

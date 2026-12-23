@@ -1,4 +1,5 @@
 /** A games table, the same wherever games are listed: date, what each game belongs to, where it was played and its videos, the players and scores, a replay code to copy, and pages; a blitz edition marks the signed-in player's game. */
+import { tr } from '@ttac/shared/i18n';
 import type { ReactNode } from 'react';
 import { score } from '@ttac/shared/numbers';
 import SortHeader, { alignClass, type Align } from '@ttac/shared/SortHeader';
@@ -38,16 +39,16 @@ export default function GamesTable({
       </SortHeader>
     );
   return (
-    <ScrollTable label="Games">
+    <ScrollTable label={tr('Games')}>
       <table className="leaderboard-table trophy-table">
         <caption className="records-intro">{caption}</caption>
         <thead>
           <tr>
-            {head('date', 'Date', 'center')}
+            {head('date', tr('Date'), 'center')}
             {head('context', context)}
-            {head('game', 'Game')}
-            {head('players', <>Players &amp; scores</>)}
-            {head('code', 'Replay code')}
+            {head('game', tr('Game'))}
+            {head('players', <>{tr('Players & scores')}</>)}
+            {head('code', tr('Replay code'))}
           </tr>
         </thead>
         <tbody>

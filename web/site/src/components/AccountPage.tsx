@@ -1,4 +1,6 @@
 /** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab, shownTab } from '@ttac/shared/tabs';
@@ -30,9 +32,9 @@ type Props = { apiUrl: string; turnstileSitekey: string };
 
 /** SIGNER_LOOKS is how each provider's button looks, and what adding it says (Google's wording follows its branding rules). */
 const SIGNER_LOOKS: Record<Signer, { className: string; logo?: { src: string; size: number }; add: string }> = {
-  discord: { className: 'btn-antique', add: 'Add Discord' },
-  microsoft: { className: 'btn-antique', logo: { src: '/img/microsoft-logo.svg', size: 21 }, add: 'Add Microsoft' },
-  google: { className: 'btn-google', logo: { src: '/img/google-logo.svg', size: 20 }, add: 'Add sign-in with Google' },
+  discord: { className: 'btn-antique', add: tr('Add Discord') },
+  microsoft: { className: 'btn-antique', logo: { src: '/img/microsoft-logo.svg', size: 21 }, add: tr('Add Microsoft') },
+  google: { className: 'btn-google', logo: { src: '/img/google-logo.svg', size: 20 }, add: tr('Add sign-in with Google') },
 };
 
 /** SignerLink is a provider's button: its look and logo, going to href. */
@@ -75,10 +77,10 @@ export default function AccountPage({ apiUrl, turnstileSitekey }: Props) {
 
   return (
     <>
-      <PageHeader title="Your account" subtitle="Sign in to take part in what the community runs, as the player you are on CGE." />
+      <PageHeader title={tr('Your account')} subtitle={tr('Sign in to take part in what the community runs, as the player you are on CGE.')} />
       <Panels>
         {notice !== null && (
-          <Panel label="Sign-in result" size="reading">
+          <Panel label={tr('Sign-in result')} size="reading">
             <OutcomeNotice kind={notice.kind} text={notice.text} onClose={() => setNotice(null)} />
           </Panel>
         )}
@@ -121,7 +123,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
   const tabs = [
     {
       value: 'stats' as const,
-      label: 'Your stats',
+      label: tr('Your stats'),
       panel: statsOpened && (
         <AccountStats
           apiUrl={apiUrl}
@@ -134,7 +136,7 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
       value: 'notifications' as const,
       label: (
         <>
-          Notifications
+          {tr('Notifications')}
           <Count n={unread} what="unread" />
         </>
       ),
@@ -147,17 +149,15 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
         state.kind === 'linked' ? (
           pulseOpened && <AccountPulsePreferences apiUrl={apiUrl} back={back} />
         ) : (
-          <Inset form="line">
-            Your TTA Pulse queue options show once your sign-in is linked to your TTA username: connect your CGE account in <a href="#sign-in">Sign-in &amp; details</a>.
-          </Inset>
+          <Inset form="line"><Tr text="Your TTA Pulse queue options show once your sign-in is linked to your TTA username: connect your CGE account in <1>Sign-in &amp; details</1>." parts={[(words) => <a href="#sign-in">{words}</a>]} /></Inset>
         ),
     },
     {
       value: 'sign-in' as const,
-      label: 'Sign-in & details',
+      label: tr('Sign-in & details'),
       panel: (
-        <Panel label="Sign-in and details" size="reading">
-          {state.kind === 'linked' ? <Linked state={state} /> : <p>Connect your CGE account below to link your sign-in to your TTA username, so the site knows which player you are.</p>}
+        <Panel label={tr('Sign-in and details')} size="reading">
+          {state.kind === 'linked' ? <Linked state={state} /> : <p>{tr('Connect your CGE account below to link your sign-in to your TTA username, so the site knows which player you are.')}</p>}
           <CGEConnection apiUrl={apiUrl} me={me} linked={state.kind === 'linked'} />
           <Details apiUrl={apiUrl} me={me} back={back} refresh={refresh} />
           <WaysIn apiUrl={apiUrl} me={me} refresh={refresh} />
@@ -167,9 +167,9 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
     },
     {
       value: 'data' as const,
-      label: 'Your data',
+      label: tr('Your data'),
       panel: dataOpened && (
-        <Panel label="Your data" size="reading">
+        <Panel label={tr('Your data')} size="reading">
           <KeptData apiUrl={apiUrl} savedZone={me.zone} />
           <DeleteAccount apiUrl={apiUrl} state={state} />
         </Panel>
@@ -179,18 +179,18 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
   return (
     <Panel
       id="account-who"
-      title={first ? `Welcome, ${me.display_name || me.username}` : who.heading}
+      title={first ? tr('Welcome, {name}', { name: me.display_name || me.username }) : who.heading}
       aside={
         state.kind === 'linked' && state.playerHref !== null && (
           <a className="btn-antique" href={state.playerHref}>
-            Your player page
+            {tr('Your player page')}
           </a>
         )
       }
     >
       {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
-      {first && <p>You are signed in. Add your details now, or go back and add them any time from this page.</p>}
-      <SubTabs label="Your account" tabs={tabs} chosen={shown} onChoose={setHash} />
+      {first && <p>{tr('You are signed in. Add your details now, or go back and add them any time from this page.')}</p>}
+      <SubTabs label={tr('Your account')} tabs={tabs} chosen={shown} onChoose={setHash} />
     </Panel>
   );
 }
@@ -208,32 +208,27 @@ function BackLink({ back, changed, saved }: { back: string | null; changed: bool
 function SignIn({ apiUrl, turnstileSitekey, returnTo }: { apiUrl: string; turnstileSitekey: string; returnTo: string }) {
   const [emailOpen, setEmailOpen] = useState(false);
   return (
-    <Panel id="account-sign-in" title="Sign in or create an account" size="reading">
+    <Panel id="account-sign-in" title={tr('Sign in or create an account')} size="reading">
       <ul className="account-ways">
         <li>
-          <p className="account-muted account-before">
-            The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start games for
-            you for <a href="/pulse/">TTA Pulse</a> and tournaments like <a href="/blitz/">US Open</a>.
-          </p>
+          <p className="account-muted account-before"><Tr text="The account you play Through the Ages with. It proves your TTA username, so you are linked to your player at once, and lets us start games for you for <1>TTA Pulse</1> and tournaments like <2>US Open</2>." parts={[(words) => <a href="/pulse/">{words}</a>, (words) => <a href="/blitz/">{words}</a>]} /></p>
           <a className="btn-antique" href={signInHref(apiUrl, 'cge', returnTo)}>
-            Sign in with a CGE account
+            {tr('Sign in with a CGE account')}
           </a>
         </li>
         <li>
           <p className="account-muted account-before">
-            Where the TTA community, its events and its tournaments are organised. It lets organisers reach you there about the events you enter.
+            {tr('Where the TTA community, its events and its tournaments are organised. It lets organisers reach you there about the events you enter.')}
           </p>
           <SignerLink signer="discord" href={signInHref(apiUrl, 'discord', returnTo)}>
-            {`Sign in with ${PROVIDER_NAMES.discord}`}
+            {tr('Sign in with {provider}', { provider: PROVIDER_NAMES.discord })}
           </SignerLink>
         </li>
         <li>
-          <p className="account-muted account-before">
-            However you sign in, you can connect your CGE account afterwards on this page. <a href="/pulse/">TTA Pulse</a> needs it.
-          </p>
+          <p className="account-muted account-before"><Tr text="However you sign in, you can connect your CGE account afterwards on this page. <1>TTA Pulse</1> needs it." parts={[(words) => <a href="/pulse/">{words}</a>]} /></p>
         </li>
         <li>
-          <h3 className="account-other-heading">Other sign-in options</h3>
+          <h3 className="account-other-heading">{tr('Other sign-in options')}</h3>
           <div className="account-options">
             <button
               type="button"
@@ -242,32 +237,23 @@ function SignIn({ apiUrl, turnstileSitekey, returnTo }: { apiUrl: string; turnst
               aria-controls="account-email-panel"
               onClick={() => setEmailOpen((o) => !o)}
             >
-              Sign in with email
+              {tr('Sign in with email')}
             </button>
             {(['microsoft', 'google'] as const).map((p) => (
               <SignerLink key={p} signer={p} href={signInHref(apiUrl, p, returnTo)}>
-                {`Sign in with ${PROVIDER_NAMES[p]}`}
+                {tr('Sign in with {provider}', { provider: PROVIDER_NAMES[p] })}
               </SignerLink>
             ))}
           </div>
           <p className="account-muted">
-            Email needs only an inbox: we send a link each time. Microsoft takes any personal, work or school account, and Google any Google account.
+            {tr('Email needs only an inbox: we send a link each time. Microsoft takes any personal, work or school account, and Google any Google account.')}
           </p>
           {emailOpen && <EmailSignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} back={returnTo} />}
         </li>
       </ul>
-      <p className="account-note">
-        New here? Your account is created the first time you sign in, however you do it. Signing in means you accept our{' '}
-        <a href="/terms/">terms of use</a>.
-      </p>
-      <p className="account-note account-muted">
-        Trouble signing in, or lost access to your sign-in methods? Write to <a href="mailto:support@ttacommunity.org">support@ttacommunity.org</a> and
-        we&apos;ll help you back in.
-      </p>
-      <p className="account-note account-muted">
-        We only keep the minimal information needed for signing in and linking your account. For more about what we keep, see our{' '}
-        <a href="/privacy/">privacy page</a>.
-      </p>
+      <p className="account-note"><Tr text="New here? Your account is created the first time you sign in, however you do it. Signing in means you accept our <1>terms of use</1>." parts={[(words) => <a href="/terms/">{words}</a>]} /></p>
+      <p className="account-note account-muted"><Tr text="Trouble signing in, or lost access to your sign-in methods? Write to <1>support@ttacommunity.org</1> and we'll help you back in." parts={[(words) => <a href="mailto:support@ttacommunity.org">{words}</a>]} /></p>
+      <p className="account-note account-muted"><Tr text="We only keep the minimal information needed for signing in and linking your account. For more about what we keep, see our <1>privacy page</1>." parts={[(words) => <a href="/privacy/">{words}</a>]} /></p>
     </Panel>
   );
 }
@@ -293,18 +279,16 @@ function EmailSignIn({ apiUrl, turnstileSitekey, back }: { apiUrl: string; turns
   if (sentTo !== '') {
     return (
       <div id="account-email-panel" className="account-email-panel" role="status">
-        <p>
-          Check your inbox: a sign-in link is on its way to <strong className="account-address">{sentTo}</strong>. It works once, within the hour.
-        </p>
+        <p><Tr text="Check your inbox: a sign-in link is on its way to <1>{email}</1>. It works once, within the hour." parts={[(words) => <strong className="account-address">{words}</strong>]} values={{ email: sentTo }} /></p>
         <button type="button" className="btn-antique" onClick={() => setSentTo('')}>
-          Send another
+          {tr('Send another')}
         </button>
       </div>
     );
   }
   return (
     <div id="account-email-panel" className="account-email-panel">
-      <p className="account-muted">We email you a link that signs you in.</p>
+      <p className="account-muted">{tr('We email you a link that signs you in.')}</p>
       <EmailForm
         address={address}
         setAddress={setAddress}
@@ -338,7 +322,7 @@ type EmailFormProps = {
 function EmailForm({ address, setAddress, token, setToken, round, busy, problem, clearProblem, turnstileSitekey, send }: EmailFormProps) {
   return (
     <form className="account-form" onSubmit={(e) => void send(e)}>
-      <label htmlFor="account-email">Your email address</label>
+      <label htmlFor="account-email">{tr('Your email address')}</label>
       <input
         id="account-email"
         className="input-antique"
@@ -352,7 +336,7 @@ function EmailForm({ address, setAddress, token, setToken, round, busy, problem,
       <Turnstile sitekey={turnstileSitekey} round={round} onToken={setToken} />
       <div className="account-row">
         <button type="submit" className="btn-antique" disabled={busy || token === '' || address.trim() === ''}>
-          {busy ? 'Sending…' : 'Email me a sign-in link'}
+          {busy ? tr('Sending…') : tr('Email me a sign-in link')}
         </button>
       </div>
       {problem !== '' && <OutcomeNotice kind="refused" text={problem} onClose={clearProblem} />}
@@ -365,11 +349,11 @@ function Linked({ state }: { state: Extract<AccountState, { kind: 'linked' }> })
   return (
     <>
       <p>
-        Linked to <strong>{state.member.name}</strong>
+        <Tr text="Linked to <1>{name}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ name: state.member.name }} />
         {state.playerHref !== null && (
           <>
             {' '}
-            · <a href={state.playerHref}>your player page</a>
+            · <a href={state.playerHref}>{tr('your player page')}</a>
           </>
         )}
       </p>
@@ -383,9 +367,9 @@ function Banned({ state }: { state: AccountState }) {
   const ban = banNotice(state);
   if (ban === null) return null;
   return (
-    <Note title="Banned" tone="warning">
-      <p>You cannot be entered in the events we host. If you think that is a mistake, message the organisers.</p>
-      {ban.reason !== '' && <p>Reason: {ban.reason}</p>}
+    <Note title={tr('Banned')} tone="warning">
+      <p>{tr('You cannot be entered in the events we host. If you think that is a mistake, message the organisers.')}</p>
+      {ban.reason !== '' && <p>{tr('Reason: {reason}', { reason: ban.reason })}</p>}
     </Note>
   );
 }
@@ -396,17 +380,19 @@ function CGEConnection({ apiUrl, me, linked }: { apiUrl: string; me: Me; linked:
   if (cge.kind !== 'connect') return null;
   return (
     <div className="account-form">
-      <h3 className="account-subheading">Your CGE account</h3>
+      <h3 className="account-subheading">{tr('Your CGE account')}</h3>
       <p className="account-muted">
         {linked
-          ? 'Connect the CGE account you play Through the Ages with, to confirm your TTA username and sign in with it.'
-          : 'Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once.'}{' '}
-        You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <a href="/pulse/">TTA Pulse</a> needs
-        that to start your games for you.
+          ? tr('Connect the CGE account you play Through the Ages with, to confirm your TTA username and sign in with it.')
+          : tr('Connect the CGE account you play Through the Ages with: it proves your TTA username, so you are linked at once.')}{' '}
+        <Tr
+          text="You sign in at CGE, which tells us only your username there, and asks whether we may put you into games: <1>TTA Pulse</1> needs that to start your games for you."
+          parts={[(words) => <a href="/pulse/">{words}</a>]}
+        />
       </p>
       <div className="account-row">
         <a className="btn-antique" href={cge.href}>
-          Connect CGE account
+          {tr('Connect CGE account')}
         </a>
       </div>
     </div>
@@ -445,11 +431,11 @@ function Details({ apiUrl, me, back, refresh }: DetailsProps) {
   const suggestionName = countries.find((c) => c.code === suggestion)?.name ?? suggestion;
   return (
     <form className="account-form" onSubmit={(e) => void save(e)}>
-      <h3 className="account-subheading">Your details</h3>
-      <label htmlFor="account-country">Country, for the flag beside your name</label>
+      <h3 className="account-subheading">{tr('Your details')}</h3>
+      <label htmlFor="account-country">{tr('Country, for the flag beside your name')}</label>
       <div className="account-row">
         <select id="account-country" className="input-antique" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })}>
-          <option value="">None</option>
+          <option value="">{tr('None')}</option>
           {countries.length === 0 && draft.country !== '' && <option value={draft.country}>{draft.country}</option>}
           {countries.map((c) => (
             <option key={c.code} value={c.code}>
@@ -458,29 +444,25 @@ function Details({ apiUrl, me, back, refresh }: DetailsProps) {
           ))}
         </select>
         {suggestion !== null && suggestion !== draft.country && (
-          <button type="button" className="btn-antique" onClick={() => setDraft((d) => ({ ...d, country: suggestion }))}>
-            Use {suggestionName}
-          </button>
+          <button type="button" className="btn-antique" onClick={() => setDraft((d) => ({ ...d, country: suggestion }))}>{tr('Use {country}', { country: suggestionName ?? '' })}</button>
         )}
       </div>
-      <label htmlFor="account-zone">Time zone, for pairing and the times shown to you</label>
+      <label htmlFor="account-zone">{tr('Time zone, for pairing and the times shown to you')}</label>
       <div className="account-row">
         <select id="account-zone" className="input-antique" value={draft.zone} onChange={(e) => setDraft({ ...draft, zone: e.target.value })}>
           {zoneOptions(knownZones(), draft.zone).map((z) => (
             <option key={z} value={z}>
-              {z}
+              {z === 'Unknown' ? tr('Unknown') : z}
             </option>
           ))}
         </select>
         {browserZone !== draft.zone && (
-          <button type="button" className="btn-antique" onClick={() => setDraft({ ...draft, zone: browserZone })}>
-            Use {browserZone}
-          </button>
+          <button type="button" className="btn-antique" onClick={() => setDraft({ ...draft, zone: browserZone })}>{tr('Use {country}', { country: browserZone })}</button>
         )}
       </div>
       <div className="account-row">
         <button type="submit" className="btn-antique" disabled={busy || !changed}>
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? tr('Saving…') : tr('Save')}
         </button>
         <BackLink back={back} changed={changed} saved={outcome?.kind === 'done' && !changed} />
       </div>
@@ -503,7 +485,7 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
     const sure = await dialog.confirm(removeQuestion(provider, label), opener);
     if (!sure) return;
     const done = await removeWayIn(apiUrl, provider);
-    setSaid(done.ok ? { ok: true, text: `Removed ${label}.` } : { ok: false, text: done.message });
+    setSaid(done.ok ? { ok: true, text: tr('Removed {name}.', { name: label }) } : { ok: false, text: done.message });
     if (done.ok) refresh();
   };
   const add = async (e: SubmitEvent) => {
@@ -521,19 +503,19 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
   return (
     <div className="account-form">
       {dialog.element}
-      <h3 className="account-subheading">Ways you sign in</h3>
+      <h3 className="account-subheading">{tr('Ways you sign in')}</h3>
       <ul className="account-ways">
         {ways.map((w) => (
           <li key={w.provider} className="account-row">
             <span className="account-way">{w.label}</span>
             {w.changeable && !changing && (
               <button type="button" className="btn-antique" onClick={() => setChanging(true)}>
-                Change
+                {tr('Change')}
               </button>
             )}
             {w.removable && (
               <button type="button" className="btn-antique" onClick={(e) => void remove(w.provider, w.label, e.currentTarget)}>
-                Remove
+                {tr('Remove')}
               </button>
             )}
           </li>
@@ -550,19 +532,18 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
       )}
       {needsContact(me) && !changing && (
         <Note>
-          We have no way to reach you: you don&apos;t use Discord here, and we have no email address for you. Add one below, so organisers can contact you
-          about events you sign up for.
+          {tr("We have no way to reach you: you don't use Discord here, and we have no email address for you. Add one below, so organisers can contact you about events you sign up for.")}
         </Note>
       )}
       {(canAdd.email || changing) && (
         <form className="account-form" onSubmit={(e) => void add(e)}>
           {changing ? (
-            <label htmlFor="account-add-email">Your new email address. We email it a link: opening it changes your address, and the old one stops signing you in.</label>
+            <label htmlFor="account-add-email">{tr('Your new email address. We email it a link: opening it changes your address, and the old one stops signing you in.')}</label>
           ) : (
             <>
-              <label htmlFor="account-add-email">Add an email address to enable signing in using email.</label>
+              <label htmlFor="account-add-email">{tr('Add an email address to enable signing in using email.')}</label>
               {!needsContact(me) && (
-                <p className="account-muted">It also enables Admins and Organisers to contact you for events you sign up for if you don't have Discord.</p>
+                <p className="account-muted">{tr("It also enables Admins and Organisers to contact you for events you sign up for if you don't have Discord.")}</p>
               )}
             </>
           )}
@@ -578,11 +559,11 @@ function WaysIn({ apiUrl, me, refresh }: { apiUrl: string; me: Me; refresh: () =
               onChange={(e) => setAddress(e.target.value)}
             />
             <button type="submit" className="btn-antique" disabled={busy || address.trim() === ''}>
-              {busy ? 'Sending…' : changing ? 'Email me a link to change it' : 'Email me a link to add it'}
+              {busy ? tr('Sending…') : changing ? tr('Email me a link to change it') : tr('Email me a link to add it')}
             </button>
             {changing && (
               <button type="button" className="btn-antique" onClick={() => setChanging(false)}>
-                Cancel
+                {tr('Cancel')}
               </button>
             )}
           </div>
@@ -610,7 +591,7 @@ function SignOut({ apiUrl }: { apiUrl: string }) {
   return (
     <div className="account-sign-out account-row">
       <button type="button" className="btn-antique" onClick={() => void leave(() => signOut(apiUrl), '/account/', setProblem)}>
-        Sign out
+        {tr('Sign out')}
       </button>
       {problem !== '' && <OutcomeNotice kind="refused" text={problem} onClose={() => setProblem('')} />}
     </div>
@@ -628,7 +609,7 @@ function DeleteAccount({ apiUrl, state }: { apiUrl: string; state: AccountState 
     <div className="account-sign-out account-row">
       {dialog.element}
       <button type="button" className="btn-antique btn-danger" onClick={(e) => void remove(e.currentTarget)}>
-        Delete account
+        {tr('Delete account')}
       </button>
       {problem !== '' && <OutcomeNotice kind="refused" text={problem} onClose={() => setProblem('')} />}
     </div>

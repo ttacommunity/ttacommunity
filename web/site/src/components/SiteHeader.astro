@@ -168,6 +168,13 @@ const exact = (href: string) => (path.endsWith('/') ? path : `${path}/`) === hre
     .language-drawer {
       display: none;
     }
+
+    /* It narrows before it takes a row of its own. */
+    .search {
+      flex: 1 1 9rem;
+      min-width: 0;
+      max-width: 200px;
+    }
   }
 
   @media (max-width: 820px) {

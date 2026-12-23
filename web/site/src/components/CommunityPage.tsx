@@ -1,4 +1,6 @@
 /** The community leaderboard page: standings, dynamic best-N highlights, and tournament or event columns. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useState, type ReactNode } from 'react';
 import {
   communityEditions,
@@ -75,7 +77,7 @@ function Hero({
   const info = data.info;
 
   return (
-    <Panel label="Leaderboard edition">
+    <Panel label={tr('Leaderboard edition')}>
       <div className="comm-edition">
         <div className="comm-maintainer">
           <Note>
@@ -83,29 +85,29 @@ function Hero({
               <span className="tag">{info.badge || '🛡️ Circuit Maintainer'}</span>
             </p>
             <p>
-              This official leaderboard is curated and maintained by{' '}
-              <strong>
-                <PlayerLink name={info.maintainer}>{info.maintainer}</PlayerLink>
-              </strong>{' '}
-              • {info.maintainer_note}
+              <Tr
+                text="This official leaderboard is curated and maintained by <1>{maintainer}</1> • {note}"
+                parts={[(words) => <strong>{words}</strong>]}
+                values={{ maintainer: <PlayerLink name={info.maintainer}>{info.maintainer}</PlayerLink>, note: info.maintainer_note }}
+              />
             </p>
           </Note>
         </div>
         <div className="edition-selector-bar">
-          <span className="edition-label">📅 Leaderboard Edition:</span>
+          <span className="edition-label">📅 {tr('Leaderboard Edition:')}</span>
           <Segmented
-            label="Leaderboard edition"
+            label={tr('Leaderboard edition')}
             options={editions.map((e) => ({ value: e.slug, label: editionLabel(e), title: e.title }))}
             value={view.edition}
             link={(edition) => ({ href: href(view, { edition }) })}
           />
         </div>
         <MetricGrid>
-          <MetricCard label="Ranked Competitors" value={count(data.rows.length)} tone="gold" />
-          <MetricCard label={`Tracked Events (${data.categories.length} Tiers)`} value={events} tone="gold" />
-          <MetricCard label={`#1 Rank (${whole(top?.points ?? 0)} pts)`} value={<PlayerLink name={top?.name ?? '—'} />} tone="gold" />
+          <MetricCard label={tr('Ranked Competitors')} value={count(data.rows.length)} tone="gold" />
+          <MetricCard label={tr('Tracked Events ({count} Tiers)', { count: data.categories.length })} value={events} tone="gold" />
+          <MetricCard label={tr('#1 Rank ({points} pts)', { points: whole(top?.points ?? 0) })} value={<PlayerLink name={top?.name ?? '—'} />} tone="gold" />
           <MetricCard
-            label={info.wc_desc || 'Reigning World Champion'}
+            label={info.wc_desc || tr('Reigning World Champion')}
             value={
               info.wc ? (
                 <PlayerLink name={info.wc}>
@@ -128,28 +130,16 @@ function Explainers({ data }: { data: LeaderboardData }) {
   const count = facts.counting;
   return (
     <div className="explainer-cards">
-      <Panel id="best-rule" icon="📜" title={`The Best-${count} Point System`} stripe="gold" holds="text">
-        <p>
-          The Community Leaderboard ranks players by cumulative performance across the circuit. To reward
-          peak mastery while preventing burnout, rankings operate on a strict <strong>Best-{count} Rule</strong>:
-        </p>
+      <Panel id="best-rule" icon="📜" title={tr('The Best-{count} Point System', { count })} stripe="gold" holds="text">
+        <p><Tr text="The Community Leaderboard ranks players by cumulative performance across the circuit. To reward peak mastery while preventing burnout, rankings operate on a strict <1>Best-{count} Rule</1>:" parts={[(words) => <strong>{words}</strong>]} values={{ count }} /></p>
         <ul>
-          <li>
-            <strong>Top {count} Scores Count</strong>: A player&apos;s total is the sum of their {count} highest-scoring tournament finishes
-            across all {facts.slots} active event slots.
-          </li>
-          <li>
-            <strong>Participation Protected</strong>: If a competitor has played in {count} or fewer events, all scores sum normally.
-            Any scores beyond the {count}th are dropped—ensuring players can freely compete without risking their placement.
-          </li>
-          <li>
-            <strong>Visual Cues</strong>: In the table, counting scores are highlighted in{' '}
-            <span className="score-counting">gold boxes</span>, while dropped scores are faded.
-          </li>
+          <li><Tr text="<1>Top {count} Scores Count</1>: A player's total is the sum of their {count} highest-scoring tournament finishes across all {slots} active event slots." parts={[(words) => <strong>{words}</strong>]} values={{ count, slots: facts.slots }} /></li>
+          <li><Tr text="<1>Participation Protected</1>: If a competitor has played in {count} or fewer events, all scores sum normally. Any scores beyond the {count}th are dropped—ensuring players can freely compete without risking their placement." parts={[(words) => <strong>{words}</strong>]} values={{ count }} /></li>
+          <li><Tr text="<1>Visual Cues</1>: In the table, counting scores are highlighted in <2>gold boxes</2>, while dropped scores are faded." parts={[(words) => <strong>{words}</strong>, (words) => <span className="score-counting">{words}</span>]} /></li>
         </ul>
       </Panel>
-      <Panel id="event-slots" icon="🏆" title="Tracked Event Slots & Point Tiers" stripe="gold" holds="text">
-        <p>This edition covers {facts.slots} event slots in {facts.tiers} tiers:</p>
+      <Panel id="event-slots" icon="🏆" title={tr('Tracked Event Slots & Point Tiers')} stripe="gold" holds="text">
+        <p>{tr('This edition covers {slots} event slots in {tiers} tiers:', { slots: facts.slots, tiers: facts.tiers })}</p>
         <ul>
           {facts.lines.map((t) => (
             <li key={t.name}>
@@ -173,15 +163,15 @@ function Controls({ view, slots, names }: { view: CommunityView; slots: number; 
         <PlayerSearch players={names} value={view.search} name="q" />
         {view.search && (
           <a href={href(view, { search: '' })} className="btn-quiet">
-            Clear
+            {tr('Clear')}
           </a>
         )}
       </form>
       <Segmented
-        label="View"
+        label={tr('View')}
         options={[
-          { value: 'standard', label: '📊 Standard View (Tournament Summary)', title: 'Standard View: Shows the sum of each tournament for optimal visibility' },
-          { value: 'expanded', label: '📑 Expanded View (All Periods)', title: `Expanded View: Expands to the sides showing all ${slots} individual periods` },
+          { value: 'standard', label: `📊 ${tr('Standard View (Tournament Summary)')}`, title: tr('Standard View: Shows the sum of each tournament for optimal visibility') },
+          { value: 'expanded', label: `📑 ${tr('Expanded View (All Periods)')}`, title: tr('Expanded View: Expands to the sides showing all {slots} individual periods', { slots }) },
         ]}
         value={view.view}
         link={(v) => ({ href: href(view, { view: v }) })}
@@ -198,17 +188,17 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
   const wcName = data.info.wc;
 
   return (
-    <Panel label="Community leaderboard" size={standard ? 'full' : 'screen'}>
-      <ScrollTable label="Community leaderboard">
+    <Panel label={tr('Community leaderboard')} size={standard ? 'full' : 'screen'}>
+      <ScrollTable label={tr('Community leaderboard')}>
         <table className="leaderboard-table comm-table">
-          <caption className="visually-hidden">Community leaderboard: each player's points by tournament category</caption>
+          <caption className="visually-hidden">{tr("Community leaderboard: each player's points by tournament category")}</caption>
           <thead>
             <tr className="super-header">
               <th colSpan={5} className="comm-super-left">
-                Leaderboard Standings
+                {tr('Leaderboard Standings')}
               </th>
               {standard ? (
-                <th colSpan={data.summary.length}>Tournament Categories (Sum of Events)</th>
+                <th colSpan={data.summary.length}>{tr('Tournament Categories (Sum of Events)')}</th>
               ) : (
                 data.categories.map((c) => (
                   <th key={c.category} colSpan={c.columns.length}>
@@ -219,10 +209,10 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
             </tr>
             <tr className="col-header">
               <th className="col-pinned comm-pinned-rank">#</th>
-              <th className="col-pinned comm-pinned-name text-left">Competitor</th>
-              <th>Title</th>
-              <th>Total Pts</th>
-              <th>Tourneys</th>
+              <th className="col-pinned comm-pinned-name text-left">{tr('Competitor')}</th>
+              <th>{tr('Title')}</th>
+              <th>{tr('Total Pts')}</th>
+              <th>{tr('Tourneys')}</th>
               {standard
                 ? data.summary.map((t) => (
                     <th key={t.id}>
@@ -241,9 +231,7 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={25} className="comm-empty">
-                  No competitors found matching &quot;<strong>{view.search}</strong>&quot;.
-                </td>
+                <td colSpan={25} className="comm-empty"><Tr text={'No competitors found matching "<1>{search}</1>".'} parts={[(words) => <strong>{words}</strong>]} values={{ search: view.search }} /></td>
               </tr>
             ) : (
               rows.map((r) => {
@@ -268,7 +256,7 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
                       ? data.summary.map((t) => {
                           const s = sums[t.id];
                           const tip = s
-                            ? `${t.name} Sum: ${whole(s.sum)} pts (${s.counting ? `contributes to Top-${count} total` : `dropped beyond Top-${count}`})`
+                            ? tr(s.counting ? '{name} Sum: {points} pts (contributes to Top-{count} total)' : '{name} Sum: {points} pts (dropped beyond Top-{count})', { name: t.name, points: whole(s.sum), count })
                             : '';
                           return (
                             <td key={t.id}>
@@ -283,8 +271,8 @@ function Table({ data, view, rows, children }: { data: LeaderboardData; view: Co
                             v === undefined
                               ? ''
                               : on
-                                ? `Counts toward Top-${count} total: ${whole(v)} pts in ${c.name}`
-                                : `Dropped (beyond Top-${count}): ${whole(v)} pts in ${c.name}`;
+                                ? tr('Counts toward Top-{count} total: {points} pts in {name}', { count, points: whole(v), name: c.name })
+                                : tr('Dropped (beyond Top-{count}): {points} pts in {name}', { count, points: whole(v), name: c.name });
                           return (
                             <td key={c.id}>
                               <Score value={v} counting={on} tip={tip} />
@@ -309,7 +297,7 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
   const state = useLoad(String(view.edition), async () => {
     const [editions, run] = await Promise.all([communityEditions(apiUrl), currentRun(apiUrl)]);
     const edition = editionToShow(view.edition, editions);
-    if (edition === null) throw new Error('no community edition is shown');
+    if (edition === null) throw new Error(tr('no community edition is shown'));
     return { board: await communityLeaderboard(apiUrl, run.run_id, edition), editions };
   });
 
@@ -322,7 +310,7 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
 
   return (
     <>
-      <PageHeader title="Community Standard Leaderboard" subtitle={data.info.title || data.info.name} />
+      <PageHeader title={tr('Community Standard Leaderboard')} subtitle={data.info.title || data.info.name} />
       <Panels>
         <Hero data={data} editions={state.data.editions} view={onPage} />
         <Explainers data={data} />
@@ -333,18 +321,16 @@ export default function CommunityPage({ apiUrl }: { apiUrl: string }) {
         />
         <Inset form="figures">
           <div>
-            Showing <strong className="comm-count-shown">{shown.length}</strong> of{' '}
-            <strong className="comm-count-total">{found.length}</strong> competitors
-            {view.search && <span className="comm-count-filter"> (filtered by &quot;{view.search}&quot;)</span>}
+            <Tr
+              text="Showing <1>{shown}</1> of <2>{total}</2> competitors"
+              parts={[(words) => <strong className="comm-count-shown">{words}</strong>, (words) => <strong className="comm-count-total">{words}</strong>]}
+              values={{ shown: shown.length, total: found.length }}
+            />
+            {view.search && <span className="comm-count-filter">{' '}{tr('(filtered by "{search}")', { search: view.search })}</span>}
           </div>
-          <div className="comm-results-mode">
-            Mode:{' '}
-            <strong className="comm-mode">
-              {view.view === 'standard'
-                ? `Tournament Sums (${editionFacts(data).tournaments} Tournaments)`
-                : `All ${editionFacts(data).slots} Period Columns`}
-            </strong>
-          </div>
+          <div className="comm-results-mode"><Tr text="Mode: <1>{mode}</1>" parts={[(words) => <strong className="comm-mode">{words}</strong>]} values={{ mode: view.view === 'standard'
+                ? tr('Tournament Sums ({count} Tournaments)', { count: editionFacts(data).tournaments })
+                : tr('All {count} Period Columns', { count: editionFacts(data).slots }) }} /></div>
         </Inset>
         <Table data={data} view={onPage} rows={shown}>
           {total > 1 && (

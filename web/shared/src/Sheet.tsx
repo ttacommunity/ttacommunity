@@ -1,4 +1,5 @@
 /** A modal sheet: a framed dialog with its heading and a large close, for anything to read, choose or fill in above the page; and its titled sections. */
+import { tr } from './i18n';
 import { useId, type ReactNode, type RefObject } from 'react';
 import { useModal } from './modal';
 
@@ -27,7 +28,7 @@ export default function Sheet({ dialog, id, title, opener, onClose, holds, actio
     <dialog ref={dialog} className={holds === undefined ? 'sheet' : 'sheet sheet-wide'} aria-labelledby={`${id}-title`} onClose={closed}>
       <div className="sheet-head">
         <h2 id={`${id}-title`}>{title}</h2>
-        <button type="button" className="btn-close" aria-label="Close" onClick={() => dialog.current?.close()}>
+        <button type="button" className="btn-close" aria-label={tr('Close')} onClick={() => dialog.current?.close()}>
           ×
         </button>
       </div>

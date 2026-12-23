@@ -1,4 +1,5 @@
 /** Upstream's rating trajectory chart: models, continuous or season reset, expected or conservative. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 import {
   CategoryScale,
@@ -115,9 +116,9 @@ function summary(data: ChartData): string {
     const at = line.data.flatMap((v, i) => (v === null ? [] : [{ v, d: data.labels[i] }]));
     const first = at[0];
     const last = at[at.length - 1];
-    return first && last ? [`${line.label}: ${first.v} on ${first.d}, ${last.v} on ${last.d}`] : [];
+    return first && last ? [tr('{line}: {first} on {start}, {last} on {end}', { line: line.label, first: first.v, start: first.d, last: last.v, end: last.d })] : [];
   });
-  return `Rating history. ${lines.join('. ')}.`;
+  return tr('Rating history: {summary}', { summary: lines.join('. ') });
 }
 
 /** RatingChart draws a player's history, with perspective/linear time scaling and ambient rating tier bands. */
@@ -366,17 +367,17 @@ export default function RatingChart({
   return (
     <Panel
       id="rating-chart"
-      title={`Historical Rating Trajectory${years ? ` (${years[0]} - ${years[1]})` : ''}`}
-      subtitle="Click legend items or use the top Options panel to customize display"
+      title={[tr('Historical Rating Trajectory'), ...(years ? [`(${years[0]} - ${years[1]})`] : [])].join(' ')}
+      subtitle={tr('Click legend items or use the top Options panel to customize display')}
     >
-      <div className="chart-container-inner" role={empty ? undefined : 'img'} aria-label={empty ? undefined : 'Rating history by model'}>
+      <div className="chart-container-inner" role={empty ? undefined : 'img'} aria-label={empty ? undefined : tr('Rating history by model')}>
         {empty ? (
           <div className="chart-empty">
             <span className="chart-empty-icon" aria-hidden="true">
               📈
             </span>
-            <span className="chart-empty-title">No Historical Rating Trajectory</span>
-            <span className="chart-empty-text">This player does not have recorded match history in the selected format.</span>
+            <span className="chart-empty-title">{tr('No Historical Rating Trajectory')}</span>
+            <span className="chart-empty-text">{tr('This player does not have recorded match history in the selected format.')}</span>
           </div>
         ) : (
           <canvas ref={canvas} />

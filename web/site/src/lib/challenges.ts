@@ -1,11 +1,13 @@
 /** The Challenges section's decisions: how the challenges are grouped and ordered, and what their groups are called. */
+import { tr } from '@ttac/shared/i18n';
+
 
 export type SetId = 'original' | 'expansion' | 'mix';
 
 const SETS: { id: SetId; label: string }[] = [
-  { id: 'original', label: 'Original' },
-  { id: 'expansion', label: 'Expansion' },
-  { id: 'mix', label: 'Random Mix' },
+  { id: 'original', label: tr('Original') },
+  { id: 'expansion', label: tr('Expansion') },
+  { id: 'mix', label: tr('Random Mix') },
 ];
 
 const GROUP_LABELS: Record<string, string> = {
@@ -19,7 +21,7 @@ const GROUP_LABELS: Record<string, string> = {
   gods: 'Gods',
   wonders: 'Wonders',
   kidnappers: 'Kidnappers',
-  mix: 'Mix',
+  mix: tr('Mix'),
 };
 
 export interface ChallengeGroup<C> {

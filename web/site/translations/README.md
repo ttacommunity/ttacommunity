@@ -8,7 +8,7 @@ order; each is useful without the ones after it:
 | `1-game-terms.csv` | Words that must be the same everywhere. **Please do this one first** |
 | `2-ui-basic.csv` | Buttons, labels, menus and table headings |
 | `3-ui-info.csv` | Descriptions, hints and messages |
-| `4-server-messages.csv` | What the site says when something is refused |
+| `4-server-messages.csv` | What the server says when something is refused. **Not used yet**: these show in English |
 | `5-faq.csv` | The FAQ, and TTA Pulse's guide and FAQ |
 | `6-methodology.csv` | The mathematics of the ratings. For someone at ease with statistics |
 | `7-privacy-and-terms.csv` | The privacy page and the terms of use. Exact meaning matters most here |
@@ -76,6 +76,10 @@ To add text to a page, write the English in the code and add it to a list in
 | React, and `lib/` | `tr('Page {page} of {pages}', { page, pages })` |
 | React, with a link or bold text inside | `<Tr text="See the <1>guide</1>" parts={[(words) => <a href="/ratings/faq/">{words}</a>]} />` |
 | An `.astro` file | the same `tr`, from `translatorFor(languageOf(Astro.currentLocale).code)` |
+
+A counted word is two phrases, `{count} game` and `{count} games`: write
+`counted(n, 'game')`. A word the code compares (`unit === 'Seed'`) stays in
+English until it is shown.
 
 Write links with their English address: `lib/language-links.ts` keeps a
 reader in their language. Code that goes to a page itself uses `herePath`.

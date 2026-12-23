@@ -1,4 +1,5 @@
 /** Browser sound alert and persisted mute preference for the TTA Pulse ready-check window. */
+import { tr } from '@ttac/shared/i18n';
 import type { PulseSlotSummary } from './pulse';
 
 export const READY_SOUND_STORAGE_KEY = 'ttac:pulse:ready-sound';
@@ -159,8 +160,8 @@ export async function sendReadyCheckBrowserNotification(slotTime: string): Promi
   if (!supportsBrowserNotifications() || window.Notification.permission !== 'granted') return false;
   const title = '⚡ TTA Pulse Ready-Check Open';
   const body = slotTime
-    ? `Click to confirm you're ready for the ${slotTime} TTA Pulse slot.`
-    : "Click to confirm you're ready for the upcoming TTA Pulse slot.";
+    ? tr("Click to confirm you're ready for the {time} TTA Pulse slot.", { time: slotTime })
+    : tr("Click to confirm you're ready for the upcoming TTA Pulse slot.");
   const opts: NotificationOptions = {
     body,
     icon: '/favicon.png',

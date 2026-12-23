@@ -1,4 +1,5 @@
 /** DANeo's Dynastic Milestones & Champion Chronicles panel, for any tournament: its stories, as admin writes them. */
+import { tr } from '@ttac/shared/i18n';
 import PlayerLink from './PlayerLink';
 import Panel from './Panel';
 import Highlight from './Highlight';
@@ -10,7 +11,7 @@ export type StoryView = { player: string; badge: string; title: string; text: st
 export default function StoriesPanel({ stories }: { stories: readonly StoryView[] }) {
   if (stories.length === 0) return null;
   return (
-    <Panel id="stories" icon="⚡" title="Master+ Dynastic Milestones & Champion Chronicles">
+    <Panel id="stories" icon="⚡" title={tr('Master+ Dynastic Milestones & Champion Chronicles')}>
       <div className="stories-grid">
         {stories.map((s, i) => (
           <Highlight key={`${i} ${s.player}`}>

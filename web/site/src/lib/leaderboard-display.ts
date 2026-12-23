@@ -27,8 +27,8 @@ export function engineNote(model: Model): string {
 
 /** RESET_MODES are the season reset modes in upstream's order, with its names (a shorter one for a phone where it is long) and descriptions. */
 export const RESET_MODES: readonly { value: ResetMode; name: string; short?: string; desc: string }[] = [
-  { value: 'continuous', name: 'Continuous (Career)', short: 'Continuous', desc: 'Standard uninterrupted career rating trajectory across all tournament history' },
-  { value: 'softer', name: 'Season Reset', desc: 'Gentle annual reset balancing career achievement with current season form' },
+  { value: 'continuous', name: tr('Continuous (Career)'), short: tr('Continuous'), desc: tr('Standard uninterrupted career rating trajectory across all tournament history') },
+  { value: 'softer', name: tr('Season Reset'), desc: tr('Gentle annual reset balancing career achievement with current season form') },
 ];
 
 /** resetName returns upstream's name for a reset mode. */

@@ -1,4 +1,5 @@
 /** The site's own dialog for a warning or a question, opened as a modal: the page behind is inert, Escape cancels, and focus goes back to what opened it. */
+import { tr } from './i18n';
 import { useCallback, useEffect, useId, useRef, useState, type RefObject, type SubmitEvent } from 'react';
 import { useModal, type Opener } from './modal';
 import { answerOf, firstFocus, hasField, type Focus, type Question, type TextQuestion } from './question';
@@ -56,7 +57,7 @@ function Dialog({ question: q, opener, box, onDone }: { question: Question | Tex
           <label className="site-dialog-field">
             <span>
               {q.field}
-              {!q.required && <span className="site-dialog-optional"> (optional)</span>}
+              {!q.required && <span className="site-dialog-optional"> {tr('(optional)')}</span>}
             </span>
             <input
               ref={controls.field}
@@ -76,12 +77,12 @@ function Dialog({ question: q, opener, box, onDone }: { question: Question | Tex
         )}
         {blank && (
           <p id={`${id}-blank`} className="site-dialog-blank" role="alert">
-            This cannot be empty.
+            {tr('This cannot be empty.')}
           </p>
         )}
         <div className="site-dialog-buttons">
           <button ref={controls.cancel} type="button" className="btn-quiet" onClick={() => box.current?.close()}>
-            Cancel
+            {tr('Cancel')}
           </button>
           <button ref={controls.action} type="submit" className={q.final === true ? 'btn-antique btn-danger' : 'btn-antique'}>
             {q.action}

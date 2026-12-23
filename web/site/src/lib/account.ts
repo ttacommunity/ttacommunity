@@ -1,4 +1,5 @@
 /** A player's account on the site: who is signed in, what the account page and nav show for them, and their requests to the api, made with the session cookie. */
+import { tr } from '@ttac/shared/i18n';
 import { hashTab } from '@ttac/shared/tabs';
 import type { components } from '@ttac/shared/api';
 import type { Question } from '@ttac/shared/Dialog';
@@ -32,20 +33,20 @@ export function banNotice(state: AccountState): { reason: string } | null {
 export function deleteQuestion(state: AccountState): Question {
   const text =
     state.kind === 'linked'
-      ? `Every way you sign in goes, with every session, and the Discord name, country and time zone on ${state.member.name}, and an email address your sign-ins gave it, are cleared. ${state.member.name}'s games and ratings stay. This cannot be undone.`
-      : 'Every way you sign in goes, with every session and the details you gave. This cannot be undone.';
-  return { heading: 'Delete your account?', text, action: 'Delete account', final: true };
+      ? tr("Every way you sign in goes, with every session, and the Discord name, country and time zone on {name}, and an email address your sign-ins gave it, are cleared. {name}'s games and ratings stay. This cannot be undone.", { name: state.member.name })
+      : tr('Every way you sign in goes, with every session and the details you gave. This cannot be undone.');
+  return { heading: tr('Delete your account?'), text, action: tr('Delete account'), final: true };
 }
 
 /** navLabel is the nav's account link: Sign in, a member's TTA username, their Discord name, or their Microsoft or Google account's name; never an email address, which the page would show to anyone looking. */
 export function navLabel(me: Me | null): string {
-  if (me === null) return 'Sign in';
+  if (me === null) return tr('Sign in');
   if (me.member !== null) return me.member.name;
   if (me.provider === 'discord') return me.display_name || me.username;
   const discord = me.logins.find((l) => l.provider === 'discord');
   if (discord !== undefined) return discord.display_name || discord.username;
   const named = me.logins.find((l) => isOpenID(l.provider) && hasOwnName(l.provider, l.username));
-  return named === undefined ? 'Your account' : named.username;
+  return named === undefined ? tr('Your account') : named.username;
 }
 
 /** showsAdminLink says whether the nav offers the way to admin: to admins and organisers, a convenience only, as admin itself is behind Access. */
@@ -61,10 +62,10 @@ export function adminHref(adminUrl: string, path: string): string {
 
 /** signedInAs heads the account page: how this browser signed in and as whom, with the Discord username under a display name. */
 export function signedInAs(me: Me): { heading: string; detail: string } {
-  if (me.provider === 'email') return { heading: `Signed in by email as ${me.username}`, detail: '' };
-  if (isOpenID(me.provider)) return { heading: `Signed in with ${PROVIDER_NAMES[me.provider]} as ${me.username}`, detail: '' };
-  if (me.provider === 'cge') return { heading: `Signed in with your CGE account as ${me.username}`, detail: '' };
-  return { heading: `Signed in with Discord as ${me.display_name || me.username}`, detail: me.display_name === '' ? '' : `Discord username: ${me.username}` };
+  if (me.provider === 'email') return { heading: tr('Signed in by email as {username}', { username: me.username }), detail: '' };
+  if (isOpenID(me.provider)) return { heading: tr('Signed in with {provider} as {username}', { provider: PROVIDER_NAMES[me.provider], username: me.username }), detail: '' };
+  if (me.provider === 'cge') return { heading: tr('Signed in with your CGE account as {username}', { username: me.username }), detail: '' };
+  return { heading: tr('Signed in with Discord as {username}', { username: me.display_name || me.username }), detail: me.display_name === '' ? '' : tr('Discord username: {username}', { username: me.username }) };
 }
 
 
@@ -85,8 +86,8 @@ export function waysIn(me: Me): { ways: WayIn[]; canAdd: Record<Exclude<Provider
 
 /** removeQuestion asks before removing the way in listed as label; for a CGE account it says where to withdraw CGE's leave to put the player into games. */
 export function removeQuestion(provider: Provider, label: string): Question {
-  const cge = provider === 'cge' ? ' To stop us putting you into games, also remove TTA Community under Connected applications in your CGE profile.' : '';
-  return { heading: `Remove ${label}?`, text: `You will no longer sign in that way. You can add it again later.${cge}`, action: 'Remove' };
+  const cge = provider === 'cge' ? tr('To stop us putting you into games, also remove TTA Community under Connected applications in your CGE profile.') : '';
+  return { heading: tr('Remove {name}?', { name: label }), text: [tr('You will no longer sign in that way. You can add it again later.'), cge].filter((s) => s !== '').join(' '), action: tr('Remove') };
 }
 
 /** CGEAccount is what the account page shows of the player's CGE account: nothing where CGE is not set up, the way to connect one, or the login of the one connected. */
@@ -152,8 +153,8 @@ export function isFirstSignIn(params: URLSearchParams): boolean {
 
 /** backLabel names the way back from the account page: plain when nothing changed, a warning when changes would be lost, and an invitation once saved. */
 export function backLabel(changed: boolean, saved: boolean): string {
-  if (saved) return 'Back to where you were';
-  return changed ? 'Back without saving' : 'Back';
+  if (saved) return tr('Back to where you were');
+  return changed ? tr('Back without saving') : tr('Back');
 }
 
 /** SignInNotice is what the account page says on arriving: done (a way in added, an account deleted), or refused (a sign-in or an addition that did not finish). */
@@ -174,25 +175,25 @@ export function accountTab(hash: string, params: URLSearchParams): AccountTab {
 /** signInNotice reads the address the browser arrived at: a sign-in that did not finish, a way in added or refused (naming it), an account just deleted, or nothing to say. */
 export function signInNotice(params: URLSearchParams): SignInNotice | null {
   const named = params.get('way');
-  if (params.get('signin') === 'busy') return { kind: 'refused', text: 'Too many sign-ins just now. Wait a minute, then try again.' };
+  if (params.get('signin') === 'busy') return { kind: 'refused', text: tr('Too many sign-ins just now. Wait a minute, then try again.') };
   if (named === 'cge') return cgeNotice(params.get('signin'));
   const way = named === 'microsoft' || named === 'google' ? PROVIDER_NAMES[named] : 'Discord';
   switch (params.get('signin')) {
     case 'failed':
-      return { kind: 'refused', text: 'Signing in did not finish. Try again.' };
+      return { kind: 'refused', text: tr('Signing in did not finish. Try again.') };
     case 'deleted':
-      return { kind: 'done', text: 'Your account is deleted, and this browser is signed out. Sign in again any time to start a new one.' };
+      return { kind: 'done', text: tr('Your account is deleted, and this browser is signed out. Sign in again any time to start a new one.') };
     case 'added':
-      return { kind: 'done', text: `${way} is added: you can sign in with it from now on.` };
+      return { kind: 'done', text: tr('{way} is added: you can sign in with it from now on.', { way }) };
     case 'email-added':
-      return { kind: 'done', text: 'Your email address is saved: you can sign in with a link sent to it from now on.' };
+      return { kind: 'done', text: tr('Your email address is saved: you can sign in with a link sent to it from now on.') };
     case 'taken':
       return {
         kind: 'refused',
-        text: `That ${way} account has an account of its own here. To add it, sign in with it and delete that account, then sign in here again and add it.`,
+        text: tr('That {way} account has an account of its own here. To add it, sign in with it and delete that account, then sign in here again and add it.', { way }),
       };
     case 'has-kind':
-      return { kind: 'refused', text: `Your account has a ${way} account already. Remove it first to add another.` };
+      return { kind: 'refused', text: tr('Your account has a {way} account already. Remove it first to add another.', { way }) };
   }
   return null;
 }
@@ -201,20 +202,20 @@ export function signInNotice(params: URLSearchParams): SignInNotice | null {
 function cgeNotice(outcome: string | null): SignInNotice | null {
   switch (outcome) {
     case 'added':
-      return { kind: 'done', text: 'Your CGE account is connected: your account is linked to its TTA username, and you can sign in with it from now on.' };
+      return { kind: 'done', text: tr('Your CGE account is connected: your account is linked to its TTA username, and you can sign in with it from now on.') };
     case 'failed':
-      return { kind: 'refused', text: 'Connecting your CGE account did not finish. Try again.' };
+      return { kind: 'refused', text: tr('Connecting your CGE account did not finish. Try again.') };
     case 'taken':
-      return { kind: 'refused', text: 'That CGE account is connected to another account here. Sign in with that account instead, or delete it there and connect it here.' };
+      return { kind: 'refused', text: tr('That CGE account is connected to another account here. Sign in with that account instead, or delete it there and connect it here.') };
     case 'has-kind':
-      return { kind: 'refused', text: 'Your account has a CGE account connected already. Remove it first to connect another.' };
+      return { kind: 'refused', text: tr('Your account has a CGE account connected already. Remove it first to connect another.') };
     case 'name-linked':
       return {
         kind: 'refused',
-        text: "That CGE account's TTA username is linked to another account here. If that is you, sign in with that account and connect your CGE account there.",
+        text: tr("That CGE account's TTA username is linked to another account here. If that is you, sign in with that account and connect your CGE account there."),
       };
     case 'other-member':
-      return { kind: 'refused', text: 'Your account is linked to a different TTA username than that CGE account. If the link is wrong, ask an admin to undo it, then connect again.' };
+      return { kind: 'refused', text: tr('Your account is linked to a different TTA username than that CGE account. If the link is wrong, ask an admin to undo it, then connect again.') };
   }
   return null;
 }
@@ -325,7 +326,7 @@ export async function change(fetchFn: typeof fetch, base: string, method: string
       ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
-    return { ok: false, message: 'The site could not reach its server. Check your connection and try again.' };
+    return { ok: false, message: tr('The site could not reach its server. Check your connection and try again.') };
   }
   return res.ok ? { ok: true } : { ok: false, message: await failureMessage(res) };
 }
@@ -358,8 +359,8 @@ export type SaveOutcome = { kind: 'done' | 'refused'; text: string };
 
 /** saveOutcome says what a save did from the details change, null when nothing was sent. */
 export function saveOutcome(details: Done | null): SaveOutcome {
-  if (details === null) return { kind: 'refused', text: 'Nothing to save.' };
-  return details.ok ? { kind: 'done', text: 'Saved your country and time zone.' } : { kind: 'refused', text: details.message };
+  if (details === null) return { kind: 'refused', text: tr('Nothing to save.') };
+  return details.ok ? { kind: 'done', text: tr('Saved your country and time zone.') } : { kind: 'refused', text: details.message };
 }
 
 /** addEmail emails a link that adds the address to the signed-in player's account, in place of any it has. */

@@ -1,4 +1,6 @@
 /** The public Movies page: YouTube thumbnail cards a page at a time, loading the next as you reach the bottom; a title search, a sort, filters in an options drawer, each video's game and tags, and a nocookie player in a sheet. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserStorage } from '@ttac/shared/storage';
 import { count, counted } from '@ttac/shared/numbers';
@@ -43,7 +45,7 @@ type ListState =
   | { kind: 'ready'; creators: MovieCreator[]; tournaments: MovieTournament[]; pages: number; total: number; videos: MovieVideo[]; first: number; last: number; more: 'idle' | 'loading' | 'error' };
 
 function MoviesHero() {
-  return <PageHeader title="Movies" subtitle="Through the Ages videos from community creators." />;
+  return <PageHeader title={tr('Movies')} subtitle={tr('Through the Ages videos from community creators.')} />;
 }
 
 /** address is the page's own address for a view. */
@@ -56,8 +58,8 @@ function address(view: MoviesView): string {
 async function getMovies(apiUrl: string, view: MoviesView): Promise<MoviesFeed> {
   const q = moviesParams(view).toString();
   const r = await fetch(`${apiUrl}/v1/movies${q === '' ? '' : `?${q}`}`);
-  if (r.status === 404) throw new Error('Nothing to show: no such creator, tournament, game or player.');
-  if (!r.ok) throw new Error(`Failed to load videos (${r.status})`);
+  if (r.status === 404) throw new Error(tr('Nothing to show: no such creator, tournament, game or player.'));
+  if (!r.ok) throw new Error(tr('Failed to load videos ({status})', { status: r.status }));
   return (await r.json()) as MoviesFeed;
 }
 
@@ -78,7 +80,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
         setList({ kind: 'ready', creators: feed.creators, tournaments: feed.tournaments, pages: feed.pages, total: feed.total, videos: feed.videos, first: feed.page, last: feed.page, more: 'idle' });
       })
       .catch((err: unknown) => {
-        if (id === request.current) setList({ kind: 'error', message: err instanceof Error ? err.message : 'Could not load videos' });
+        if (id === request.current) setList({ kind: 'error', message: err instanceof Error ? err.message : tr('Could not load videos') });
       });
   }, [apiUrl, view]);
 
@@ -126,7 +128,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
     return (
       <div className="movies-page">
         <MoviesHero />
-        <Message role="status">Loading videos…</Message>
+        <Message role="status">{tr('Loading videos…')}</Message>
       </div>
     );
   }
@@ -149,7 +151,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
 
       <ViewBar
         actions={
-          <OptionsToggle title="Filter the videos" active={filtersChosen(view) > 0} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
+          <OptionsToggle title={tr('Filter the videos')} active={filtersChosen(view) > 0} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
         }
         chosen={
           chosen.length === 0 ? undefined : (
@@ -160,14 +162,14 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                 </Chip>
               ))}
               <button type="button" className="btn-quiet btn-compact" onClick={() => show(withoutFilters(view))}>
-                Clear filters
+                {tr('Clear filters')}
               </button>
             </>
           )
         }
       >
-        <TitleSearch label="Search video titles and game codes" value={view.search} onSearch={(text) => show(withSearch(view, text))} help={<MoviesSearchHelp />} />
-        <Segmented label="Sort videos" prefix={<span className="view-bar-label">Sort:</span>} options={[...movieSorts]} value={view.sort} onChange={(sort) => show({ ...view, sort, page: 1 })} />
+        <TitleSearch label={tr('Search video titles and game codes')} value={view.search} onSearch={(text) => show(withSearch(view, text))} help={<MoviesSearchHelp />} />
+        <Segmented label={tr('Sort videos')} prefix={<span className="view-bar-label">{tr('Sort:')}</span>} options={[...movieSorts]} value={view.sort} onChange={(sort) => show({ ...view, sort, page: 1 })} />
       </ViewBar>
       {optionsOpen && (
         <MoviesOptionsDrawer
@@ -185,7 +187,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
 
       {list.first > 1 && (
         <p className="movies-earlier">
-          <a href={address({ ...view, page: list.first - 1 })}>‹ Page {count(list.first - 1)}</a>
+          <a href={address({ ...view, page: list.first - 1 })}>‹ {tr('Page')} {count(list.first - 1)}</a>
         </p>
       )}
 
@@ -205,7 +207,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
             >
               <div className="movie-card-body">
                 <h2 className="movie-title">
-                  <TileLink onClick={(opener) => setActive({ video: v, opener })} label={`Play ${v.title} by ${v.creator_name}`}>
+                  <TileLink onClick={(opener) => setActive({ video: v, opener })} label={tr('Play {title} by {creator}', { title: v.title, creator: v.creator_name })}>
                     {v.title}
                   </TileLink>
                 </h2>
@@ -233,7 +235,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
                   <p className="movie-tags">
                     {v.tags.map((t) => (
                       <span key={t} className="tag">
-                        {t}
+                        {tr(t)}
                       </span>
                     ))}
                   </p>
@@ -245,8 +247,8 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
       )}
 
       <p className="movies-more" role="status">
-        {list.total > 0 && `Showing ${count(videos.length)} of ${counted(list.total, 'video')}`}
-        {list.more === 'loading' && ' · Loading more…'}
+        {list.total > 0 && tr('Showing {count} of {total}', { count: count(videos.length), total: counted(list.total, 'video') })}
+        {list.more === 'loading' && ` · ${tr('Loading more…')}`}
       </p>
       {list.last < list.pages && (
         <p className="movies-more">
@@ -259,7 +261,7 @@ export default function MoviesPage({ apiUrl }: { apiUrl: string }) {
               loadMore();
             }}
           >
-            {list.more === 'error' ? 'Could not load more videos: try again' : 'More videos'}
+            {list.more === 'error' ? tr('Could not load more videos: try again') : tr('More videos')}
           </a>
         </p>
       )}
@@ -288,7 +290,7 @@ function MoviePlayer({ video, opener, onClose }: { video: MovieVideo; opener: HT
         </div>
         <p className="movie-player-link">
           <a href={youtubeWatchUrl(video.video_id)} target="_blank" rel="noopener noreferrer">
-            Watch on YouTube
+            {tr('Watch on YouTube')}
           </a>
         </p>
       </div>
@@ -301,19 +303,12 @@ function MoviesSearchHelp() {
   return (
     <>
       <p className="sheet-intro">
-        The search finds videos whose title holds every word you type, in any order and any case. A word can also be a game&apos;s share code, which
-        finds the video of that game. Options narrow it further, by tag, tournament, player or creator.
+        {tr("The search finds videos whose title holds every word you type, in any order and any case. A word can also be a game's share code, which finds the video of that game. Options narrow it further, by tag, tournament, player or creator.")}
       </p>
-      <SheetSection title="Examples">
-        <p>
-          <code>us open round 6</code>: titles holding all four words
-        </p>
-        <p>
-          <code>BAKODEMIRA</code>: the video of the game with that code
-        </p>
-        <p>
-          <code>final cast</code>: titles holding both words
-        </p>
+      <SheetSection title={tr('Examples')}>
+        <p><Tr text="<1>us open round 6</1>: titles holding all four words" parts={[(words) => <code>{words}</code>]} /></p>
+        <p><Tr text="<1>BAKODEMIRA</1>: the video of the game with that code" parts={[(words) => <code>{words}</code>]} /></p>
+        <p><Tr text="<1>final cast</1>: titles holding both words" parts={[(words) => <code>{words}</code>]} /></p>
       </SheetSection>
     </>
   );

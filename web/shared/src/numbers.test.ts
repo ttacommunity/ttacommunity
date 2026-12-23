@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { count, score, signed, counted, ordinal, plural, sizeText } from './numbers';
 
 describe('count', () => {
@@ -89,6 +89,27 @@ describe('ordinal', () => {
     [111, '111th'],
   ])('writes %i as %s', (n, want) => {
     expect(ordinal(n)).toBe(want);
+  });
+});
+
+describe("in the page's language", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['fr', 1, '1er'],
+    ['fr', 3, '3e'],
+    ['zh-Hans', 3, '第 3'],
+  ])('a place in %s: %i', (lang, n, want) => {
+    vi.stubGlobal('document', { documentElement: { lang } });
+    expect(ordinal(n)).toBe(want);
+  });
+
+  it.each([
+    [1, '1 partie'],
+    [2, '2 parties'],
+  ])('a count of %i takes its own translation', (n, want) => {
+    vi.stubGlobal('ttacPhrases', { '{count} game': '{count} partie', '{count} games': '{count} parties' });
+    expect(counted(n, 'game')).toBe(want);
   });
 });
 

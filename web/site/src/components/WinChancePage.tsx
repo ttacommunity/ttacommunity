@@ -1,4 +1,5 @@
 /** Interactive Win Chance calculator: pick 2–4 players, toggle seat order and recent-form weighting, and view finishing-place odds with ±1 SD uncertainty bands. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
@@ -37,8 +38,8 @@ import './WinChancePage.css';
 type SeatMode = 'unknown' | 'ordered';
 
 const SEAT_OPTIONS: { value: SeatMode; label: string }[] = [
-  { value: 'unknown', label: 'Seats unknown' },
-  { value: 'ordered', label: 'Seats in order' },
+  { value: 'unknown', label: tr('Seats unknown') },
+  { value: 'ordered', label: tr('Seats in order') },
 ];
 
 export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
@@ -77,42 +78,38 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
   return (
     <div className="winchance-page">
       <PageHeader
-        title="Win Chance"
-        subtitle="Predicted finishing-place odds for a 2- to 4-player table, from the Glicko-D ratings."
+        title={tr('Win Chance')}
+        subtitle={tr('Predicted finishing-place odds for a 2- to 4-player table, from the Glicko-D ratings.')}
       />
 
       <ViewBar
         actions={
           <>
             <button type="button" className="btn-antique" aria-pressed={recentForm} onClick={() => setRecentForm(!recentForm)}>
-              Weight recent form
+              {tr('Weight recent form')}
             </button>
-            <HelpButton label="What weighting recent form does" title="Weight recent form" id="recent-form-help">
+            <HelpButton label={tr('What weighting recent form does')} title={tr('Weight recent form')} id="recent-form-help">
               <p>
-                On by default. Adds each player&apos;s recent 60-day form — how well they have performed in recent rated
-                games compared with what their monthly Glicko-D ratings expected, weighted with a 60-day half-life and
-                shrunk so a handful of games does not over-swing the odds.
+                {tr("On by default. Adds each player's recent 60-day form — how well they have performed in recent rated games compared with what their monthly Glicko-D ratings expected, weighted with a 60-day half-life and shrunk so a handful of games does not over-swing the odds.")}
               </p>
               <p>
-                Turn it off to predict purely from the monthly Glicko-D ratings.
+                {tr('Turn it off to predict purely from the monthly Glicko-D ratings.')}
               </p>
             </HelpButton>
             <button type="button" className="btn-antique" aria-pressed={h2h} onClick={() => setH2h(!h2h)}>
-              Include head-to-head
+              {tr('Include head-to-head')}
             </button>
-            <HelpButton label="What including head-to-head does" title="Include head-to-head" id="h2h-help">
+            <HelpButton label={tr('What including head-to-head does')} title={tr('Include head-to-head')} id="h2h-help">
               <p>
-                Adjusts each player&apos;s strength using their past pairwise head-to-head record against the others at the
-                table relative to what Glicko-D expected.
+                {tr("Adjusts each player's strength using their past pairwise head-to-head record against the others at the table relative to what Glicko-D expected.")}
               </p>
               <p>
-                Residuals are shrunk toward Glicko-D with a 20-game prior and capped at ±100 rating points per pair, so a
-                handful of games will not override the ratings while long-term matchup patterns still show.
+                {tr('Residuals are shrunk toward Glicko-D with a 20-game prior and capped at ±100 rating points per pair, so a handful of games will not override the ratings while long-term matchup patterns still show.')}
               </p>
             </HelpButton>
             {players.length > 0 && (
               <button type="button" className="btn-quiet btn-compact" onClick={() => setPlayers([])}>
-                Clear
+                {tr('Clear')}
               </button>
             )}
           </>
@@ -130,14 +127,14 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
           onFocus={() => setSearchOpen(true)}
           onSearch={(term) => setPlayers((prev) => addPlayer(prev, term))}
         />
-        <Segmented label="Seating" options={SEAT_OPTIONS} value={seatMode} onChange={setSeatMode} />
+        <Segmented label={tr('Seating')} options={SEAT_OPTIONS} value={seatMode} onChange={setSeatMode} />
       </ViewBar>
 
       {players.length < 2 && (
         <Message>
           {players.length === 0
-            ? 'Search and add 2 to 4 players to see their predicted finishing odds.'
-            : `Added ${players[0]}. Add 1 to 3 more players to calculate table odds.`}
+            ? tr('Search and add 2 to 4 players to see their predicted finishing odds.')
+            : tr('Added {players}. Add 1 to 3 more players to calculate table odds.', { players: players[0] })}
         </Message>
       )}
 
@@ -145,23 +142,21 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
 
       {result?.kind === 'ready' && (
         <Panel
-          title={`${result.data.format}-player predicted odds`}
-          subtitle={`${
-            seatMode === 'ordered' ? "In the turn order set above, with each seat's advantage" : 'Averaged equally across all possible seat orders'
-          }. Players in their most likely finishing order, which happens exactly ${formatChance(
+          title={tr('{count}-player predicted odds', { count: result.data.format })}
+          subtitle={tr('{players}. Players in their most likely finishing order, which happens exactly {chance} of the time.', { players: seatMode === 'ordered' ? tr("In the turn order set above, with each seat's advantage") : tr('Averaged equally across all possible seat orders'), chance: formatChance(
             (seatMode === 'ordered' ? result.data.most_likely_order.seats_ordered : result.data.most_likely_order.seats_unknown).chance,
-          )} of the time.`}
-          aside={<span className="tag">{result.data.model === 'glicko2_daneo_softer' ? 'Season Reset' : 'Glicko-D'}</span>}
+          ) })}
+          aside={<span className="tag">{result.data.model === 'glicko2_daneo_softer' ? tr('Season Reset') : 'Glicko-D'}</span>}
         >
-          <ScrollTable label="Predicted odds">
+          <ScrollTable label={tr('Predicted odds')}>
             <table className="leaderboard-table">
-              <caption>Predicted finishing-place probabilities and ±1 SD uncertainty bands</caption>
+              <caption>{tr('Predicted finishing-place probabilities and ±1 SD uncertainty bands')}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Predicted</th>
-                  {seatMode === 'ordered' && <th scope="col">Seat</th>}
-                  <th scope="col">Player</th>
-                  <th scope="col" className="num">Rating ± RD</th>
+                  <th scope="col">{tr('Predicted')}</th>
+                  {seatMode === 'ordered' && <th scope="col">{tr('Seat')}</th>}
+                  <th scope="col">{tr('Player')}</th>
+                  <th scope="col" className="num">{tr('Rating ± RD')}</th>
                   {Array.from({ length: result.data.format }, (_, idx) => (
                     <th key={idx} scope="col" className="num">
                       {placeLabel(idx + 1)}
@@ -184,7 +179,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                       <td className="num">
                         <span className="rating-primary">{rating(p.rating)}</span> <span className="rating-rd">{rd(p.rd)}</span>
                         {form !== null && (
-                          <span className="winchance-band muted" title="Recent form, in rating points">
+                          <span className="winchance-band muted" title={tr('Recent form, in rating points')}>
                             {form}
                           </span>
                         )}
@@ -195,7 +190,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                           <td key={pl.place} className="num">
                             {formatChance(pl.chance)}
                             {band !== null && (
-                              <span className="winchance-band muted" title={`±1 SD uncertainty band from players' RDs (±${(pl.sd * 100).toFixed(1)}%)`}>
+                              <span className="winchance-band muted" title={tr("±1 SD uncertainty band from players' RDs (±{percent}%)", { percent: (pl.sd * 100).toFixed(1) })}>
                                 {band}
                               </span>
                             )}
@@ -210,31 +205,20 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
           </ScrollTable>
 
           <p className="muted">
-            Main percentages are expected finishing probabilities with each player’s rating uncertainty (RD) folded in.
-            The smaller range below each number shows the ±1 SD band from rating uncertainty.
+            {tr('Main percentages are expected finishing probabilities with each player’s rating uncertainty (RD) folded in. The smaller range below each number shows the ±1 SD band from rating uncertainty.')}
             {seatMode === 'ordered' && result.data.seat_offsets.length === result.data.format && (
-              <>
-                {' '}
-                Seat offsets applied:{' '}
-                {result.data.seat_offsets.map((o, idx) => `Seat ${idx + 1} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`).join(', ')} rating
-                points.
-              </>
+              <>{' '}{tr('Seat offsets applied: {points} rating points.', { points: result.data.seat_offsets.map((o, idx) => `${tr('Seat {seat}', { seat: idx + 1 })} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`).join(', ') })}</>
             )}
             {result.data.players.some((_, idx) => formNote(result.data, idx) !== null) && (
-              <> The smaller figure under a rating is the player&apos;s recent form, in rating points.</>
+              <> {tr("The smaller figure under a rating is the player's recent form, in rating points.")}</>
             )}
             {result.data.h2h && result.data.h2h_offsets.some((o) => o !== 0) && (
-              <>
-                {' '}
-                Head-to-head adjustments:{' '}
-                {result.data.players
+              <>{' '}{tr('Head-to-head adjustments: {points} rating points.', { points: result.data.players
                   .map((p, idx) => {
                     const o = result.data.h2h_offsets[idx] ?? 0;
                     return `${p.name} ${o >= 0 ? '+' : ''}${o.toFixed(1)}`;
                   })
-                  .join(', ')}{' '}
-                rating points.
-              </>
+                  .join(', ') })}</>
             )}
           </p>
         </Panel>
@@ -242,28 +226,24 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
 
       {result?.kind === 'ready' && (
         <Panel
-          title="Actual shared games"
+          title={tr('Actual shared games')}
           subtitle={
             result.data.history.format_games === 0
               ? result.data.history.total_games > 0
-                ? `No rated ${result.data.format}-player games with only these players, though all met in ${counted(result.data.history.total_games, 'larger-table rated game')}.`
-                : 'No rated games on record where all selected players met together.'
-              : `${counted(result.data.history.format_games, `rated ${result.data.format}-player game`)} with all selected players${
-                  result.data.history.total_games > result.data.history.format_games
-                    ? ` (+ ${result.data.history.total_games - result.data.history.format_games} in larger tables)`
-                    : ''
-                }.`
+                ? tr('No rated {format}-player games with only these players, though all met in {games}.', { format: result.data.format, games: counted(result.data.history.total_games, 'larger-table rated game') })
+                : tr('No rated games on record where all selected players met together.')
+              : sharedGames(result.data)
           }
           aside={<span className="tag">{counted(result.data.history.format_games, 'game')}</span>}
         >
           {result.data.history.format_games > 0 && (
-            <ScrollTable label="Actual shared games">
+            <ScrollTable label={tr('Actual shared games')}>
               <table className="leaderboard-table">
-                <caption>Actual finishing places across played {result.data.format}-player games with all selected players</caption>
+                <caption>{tr('Actual finishing places across played {format}-player games with all selected players', { format: result.data.format })}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Player</th>
-                    <th scope="col" className="num">Games</th>
+                    <th scope="col">{tr('Player')}</th>
+                    <th scope="col" className="num">{tr('Games')}</th>
                     {Array.from({ length: result.data.format }, (_, idx) => (
                       <th key={idx} scope="col" className="num">
                         {placeLabel(idx + 1)}
@@ -299,4 +279,14 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
       )}
     </div>
   );
+}
+
+/** sharedGames counts the rated games the chosen players met in: at this table size, and at larger ones. */
+function sharedGames({ format, history }: Pick<WinChance, 'format' | 'history'>): string {
+  const count = history.format_games;
+  const more = history.total_games - count;
+  if (more > 0) {
+    return tr(count === 1 ? '{count} rated {format}-player game with all selected players (+ {more} in larger tables).' : '{count} rated {format}-player games with all selected players (+ {more} in larger tables).', { count, format, more });
+  }
+  return tr(count === 1 ? '{count} rated {format}-player game with all selected players.' : '{count} rated {format}-player games with all selected players.', { count, format });
 }

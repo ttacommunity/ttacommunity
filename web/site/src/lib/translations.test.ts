@@ -95,6 +95,13 @@ describe('phrasesUsed', () => {
     ['both sides of a choice', "tr(shown ? 'Hide' : 'Reveal')", ['Hide', 'Reveal']],
     ['a choice made by comparing words', "tr(way === 'up' ? 'Up' : 'Down', { n })", ['Up', 'Down']],
     ['a sentence with marks', '<Tr\n  text="See the <1>guide</1>"\n/>', ['See the <1>guide</1>']],
+    ['an & as JSX writes it', '<Tr text="Sign-in &amp; details" />', ['Sign-in & details']],
+    ['title and description of a page', '<SiteLayout title="News | Ages" description="What is new.">', ['News | Ages', 'What is new.']],
+    ['no title of a page kept in English', '<SiteLayout translated={false} title="Terms">', []],
+    ['both sides of a choice of sentences', "<Tr\n  text={n === 1 ? 'One <1>game</1>' : 'Many <1>games</1>'}\n  parts={p}\n/>", ['One <1>game</1>', 'Many <1>games</1>']],
+    ['a word counted', "counted(n, 'game')", ['{count} game', '{count} games']],
+    ['a word counted, its plural given', "counted(n, 'entry', 'entries')", ['{count} entry', '{count} entries']],
+    ['what is loading', '<Waiting load={load} what="the games" />', ['Loading the games…', 'Could not load the games: {reason}']],
     ['nothing in a phrase made as it runs', 'tr(name) + tr(`Loading ${what}`)', []],
     ['nothing in another function', "str('Close')", []],
   ])('finds %s', (_, source, want) => {

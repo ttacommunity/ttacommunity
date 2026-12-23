@@ -1,4 +1,6 @@
 /** The Pulse guide's line about the season now running: its slot interval, speed, card set and rules; nothing between seasons. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useState } from 'react';
 import { cardSetName, fetchPulseState, rulesName, speedName, type PulseState } from '../lib/pulse';
 
@@ -29,12 +31,10 @@ export default function PulseGuideSchedule({ apiUrl }: Props) {
   const rules = rulesName(season.rules);
   const intervalText =
     season.slot_interval_minutes === 60
-      ? 'every hour'
-      : `every ${season.slot_interval_minutes} minutes`;
+      ? tr('every hour')
+      : tr('every {minutes} minutes', { minutes: season.slot_interval_minutes });
 
   return (
-    <p>
-      This season, <strong>{season.name}</strong>, launches games <strong>{intervalText}</strong> ({speed} · {cardSet} · {rules}).
-    </p>
+    <p><Tr text="This season, <1>{name}</1>, launches games <2>{interval}</2> ({speed} · {cards} · {rules})." parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]} values={{ name: season.name, interval: intervalText, speed, cards: cardSet, rules }} /></p>
   );
 }

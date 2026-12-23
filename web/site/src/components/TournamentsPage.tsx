@@ -1,4 +1,6 @@
 /** The Tournaments page: every tournament with games, or one tournament's champions, stages and games. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useState } from 'react';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueGroup, type CatalogueSeason } from '@ttac/shared/ratings';
@@ -63,7 +65,7 @@ function TournamentOrGroup({ apiUrl, slug }: { apiUrl: string; slug: string }) {
 function Trail({ path }: { path: readonly CatalogueGroup[] }) {
   return (
     <>
-      <a href={catalogueHref()}>Every tournament</a>
+      <a href={catalogueHref()}>{tr('Every tournament')}</a>
       {path.map((g) => (
         <span key={g.slug}>
           {' › '}
@@ -86,7 +88,7 @@ function TreeCards({ cards }: { cards: readonly TreeCard[] }) {
             name={cardTitle(c)}
             card={cardView(c.group.card)}
             rows={groupRows(c.group, c.tournaments)}
-            cta="View Tournaments"
+            cta={tr('View Tournaments')}
           />
         ) : (
           <TournamentCard
@@ -95,7 +97,7 @@ function TreeCards({ cards }: { cards: readonly TreeCard[] }) {
             name={cardTitle(c)}
             card={cardView(c.entry.card)}
             rows={entryRows(c.entry)}
-            cta={majorName(c.entry.slug) !== undefined ? 'View Champions, Rules & Games' : 'View Champions & Games'}
+            cta={majorName(c.entry.slug) !== undefined ? tr('View Champions, Rules & Games') : tr('View Champions & Games')}
           />
         ),
       )}
@@ -115,12 +117,12 @@ function GroupDetail({ tree, group }: { tree: Tree; group: CatalogueGroup }) {
         subtitle={
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
-            <Trail path={groupPath(tree, group.parent)} /> · <a href="/ratings/hall_of_fame/">Hall of Fame</a>
+            <Trail path={groupPath(tree, group.parent)} /> · <a href="/ratings/hall_of_fame/">{tr('Hall of Fame')}</a>
           </>
         }
         facts={[
           ...rows.map(([label, value]) => ({ label, value })),
-          ...(card.cadence !== null ? [{ label: 'Cadence & Schedule', value: card.cadence, words: true }] : []),
+          ...(card.cadence !== null ? [{ label: tr('Cadence & Schedule'), value: card.cadence, words: true }] : []),
         ]}
       />
       <Panels>
@@ -133,9 +135,7 @@ function GroupDetail({ tree, group }: { tree: Tree; group: CatalogueGroup }) {
 
 function Missing() {
   return (
-    <Message>
-      No tournament has that name. <a href={catalogueHref()}>See every tournament</a>.
-    </Message>
+    <Message><Tr text="No tournament has that name. <1>See every tournament</1>." parts={[(words) => <a href={catalogueHref()}>{words}</a>]} /></Message>
   );
 }
 
@@ -145,8 +145,8 @@ function TournamentList({ apiUrl }: { apiUrl: string }) {
     <>
       <PageHeader
         icon="📜"
-        title="Every Tournament"
-        subtitle="Every tournament in the record, with its seasons, games and players. The Hall of Fame's series pages hold the trophyboards; here is each tournament's history, season by season."
+        title={tr('Every Tournament')}
+        subtitle={tr("Every tournament in the record, with its seasons, games and players. The Hall of Fame's series pages hold the trophyboards; here is each tournament's history, season by season.")}
       />
       {load.kind !== 'ready' ? (
         load.kind === 'missing' ? <Missing /> : <Waiting load={load} what="the tournaments" />
@@ -165,24 +165,23 @@ function CgeList({ data }: { data: Catalogue }) {
   const [expanded, setExpanded] = useState(false);
   const [rows, sort, onSort] = useSort(cgeRows(data.tournaments, data.cge_tournaments), CGE_COLUMNS, { col: 'name', desc: false });
   return (
-    <Panel id="cge-tournaments" title="Tournaments on CGE" aside={<span className="tag">{count(rows.length)} tournaments</span>}>
+    <Panel id="cge-tournaments" title={tr('Tournaments on CGE')} aside={<span className="tag">{tr('{count} tournaments', { count: count(rows.length) })}</span>}>
       <p className="records-intro">
-        The tournaments on CGE&apos;s site that count towards the ratings, each of ours once: its page lists its seasons
-        and their tournaments on CGE. One marked (Not Rated) is shown but does not count.
+        {tr("The tournaments on CGE's site that count towards the ratings, each of ours once: its page lists its seasons and their tournaments on CGE. One marked (Not Rated) is shown but does not count.")}
       </p>
-      <ScrollTable label="Tournaments">
+      <ScrollTable label={tr('Tournaments')}>
         <table className="leaderboard-table trophy-table">
-          <caption className="records-intro">Tournaments on CGE; each column sorts</caption>
+          <caption className="records-intro">{tr('Tournaments on CGE; each column sorts')}</caption>
           <thead>
             <tr>
               <SortHeader col="name" sort={sort} onSort={onSort}>
-                Tournament
+                {tr('Tournament')}
               </SortHeader>
               <SortHeader col="organiser" sort={sort} onSort={onSort}>
-                Organiser
+                {tr('Organiser')}
               </SortHeader>
               <SortHeader col="years" sort={sort} onSort={onSort} align="center">
-                Years
+                {tr('Years')}
               </SortHeader>
               <th>Status</th>
             </tr>
@@ -250,26 +249,26 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
           <>
             {card.subtitle !== null && <>{card.subtitle} · </>}
             <Trail path={path} /> ·{' '}
-            <a href="/ratings/hall_of_fame/">Hall of Fame</a>
+            <a href="/ratings/hall_of_fame/">{tr('Hall of Fame')}</a>
             {t.bracket && (
               <>
                 {' · '}
-                <a href={bracketHref(t.slug)}>See the bracket</a>
+                <a href={bracketHref(t.slug)}>{tr('See the bracket')}</a>
               </>
             )}
           </>
         }
         facts={[
-          { label: 'Active History', value: activeYears(t.seasons) },
-          { label: plural(t.seasons.length, t.season_name), value: count(t.seasons.length) },
-          { label: 'Recorded Database Matches', value: count(games) },
-          ...(card.cadence !== null ? [{ label: 'Cadence & Schedule', value: card.cadence, words: true }] : []),
+          { label: tr('Active History'), value: activeYears(t.seasons) },
+          { label: tr(plural(t.seasons.length, t.season_name)), value: count(t.seasons.length) },
+          { label: tr('Recorded Database Matches'), value: count(games) },
+          ...(card.cadence !== null ? [{ label: tr('Cadence & Schedule'), value: card.cadence, words: true }] : []),
         ]}
       />
       {t.seasons.length === 0 ? (
         <Panels>
-          <Note title="No games yet">
-            Its seasons, games and players appear here once its first games are played and counted.
+          <Note title={tr('No games yet')}>
+            {tr('Its seasons, games and players appear here once its first games are played and counted.')}
           </Note>
           {regulations}
           <StoriesPanel stories={t.stories} />
@@ -289,16 +288,16 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
           {content === undefined && (
             <div className="content-two-col">
               {regulations}
-              <TrophyboardPanel rows={t.ladder ? ladderBoard(t.top_tier_wins) : podiumBoard(t.seasons)} waiting="Loading the records…" />
+              <TrophyboardPanel rows={t.ladder ? ladderBoard(t.top_tier_wins) : podiumBoard(t.seasons)} waiting={tr('Loading the records…')} />
             </div>
           )}
           {content === undefined && <StoriesPanel stories={t.stories} />}
           {content === undefined && (
             <GameRecordsPanel
               records={t.game_records}
-              waiting="Loading the records…"
-              title={`Highest Single-Match Scores (${t.name})`}
-              intro="Historic single-match cultural scoring peaks achieved in this tournament, from its official match logs with full opponent matchups."
+              waiting={tr('Loading the records…')}
+              title={tr('Highest Single-Match Scores ({name})', { name: t.name })}
+              intro={tr('Historic single-match cultural scoring peaks achieved in this tournament, from its official match logs with full opponent matchups.')}
               slug={t.slug}
             />
           )}
@@ -330,6 +329,7 @@ function Champions({
 }) {
   const [expanded, setExpanded] = useState(false);
   const lower = word.toLowerCase();
+  const a = /^[aeiou]/.test(lower) ? 'an' : 'a';
   const place = (s: CatalogueSeason, n: number) => {
     const got = placeNames(s.podium, n);
     if (got.length === 0) return <span className="cell-muted">—</span>;
@@ -344,21 +344,21 @@ function Champions({
   return (
     <Panel
       id="champions"
-      title={`Champions & ${plural(seasons.length, word)}`}
+      title={tr('Champions & {seasons}', { seasons: tr(plural(seasons.length, word)) })}
       aside={
         <span className="tag">
           {counted(seasons.length, lower)}
         </span>
       }
     >
-      <ScrollTable label="Champions">
+      <ScrollTable label={tr('Champions')}>
         <table className="leaderboard-table trophy-table">
           <caption className="records-intro">
-            {podium ? `Each ${lower}'s top three, newest first; choose a ${lower} to see its games` : `Newest first; choose a ${lower} to see its games`}
+            {tr(podium ? `Each ${lower}'s top three, newest first; choose ${a} ${lower} to see its games` : `Newest first; choose ${a} ${lower} to see its games`)}
           </caption>
           <thead>
             <tr>
-              <th>{word}</th>
+              <th>{tr(word)}</th>
               <th>Status</th>
               {podium && (
                 <>
@@ -376,7 +376,7 @@ function Champions({
             {shownRows([...seasons].reverse(), expanded).map((s) => (
               <tr key={s.label}>
                 <td>
-                  <button type="button" className="btn-text" onClick={() => onPick(s.label)} title={`Show the games of ${seasonName(s.label, word)}`}>
+                  <button type="button" className="btn-text" onClick={() => onPick(s.label)} title={tr('Show the games of {label}', { label: seasonName(s.label, word) })}>
                     {seasonName(s.label, word)}
                   </button>
                 </td>
@@ -420,7 +420,7 @@ function Champions({
       </ScrollTable>
       <ShowAll total={seasons.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
       {podium && (
-        <p className="records-intro champions-note">A league's podium is its top division; a cup's is its final. A dash means we have not recorded it yet.</p>
+        <p className="records-intro champions-note">{tr("A league's podium is its top division; a cup's is its final. A dash means we have not recorded it yet.")}</p>
       )}
     </Panel>
   );
@@ -450,21 +450,21 @@ function Stages({
   const s = seasons.find((x) => x.label === label) ?? seasons[seasons.length - 1];
   if (s === undefined) return null;
   return (
-    <Panel id="stages" title={plural(s.stages.length, stageWord)} aside={<SeasonPick id="stages-season" seasons={seasons} value={s.label} word={seasonWord} onChange={setLabel} />}>
+    <Panel id="stages" title={tr(plural(s.stages.length, stageWord))} aside={<SeasonPick id="stages-season" seasons={seasons} value={s.label} word={seasonWord} onChange={setLabel} />}>
       <p className="records-intro">
         {seasonName(s.label, seasonWord)}: {seasonDates(s)} · {counted(s.games, 'game')} · {counted(s.players, 'player')}
-        {s.organiser !== null && ` · organised by ${s.organiser}`}
+        {s.organiser !== null && ` · ${tr('organised by {organiser}', { organiser: s.organiser })}`}
         {rated && ratedInLists(s.first_game, s.last_game) !== '' && ` · games ${ratedInLists(s.first_game, s.last_game)}`}
       </p>
       {s.note !== null && <Note>{s.note}</Note>}
-      <ScrollTable label="Results">
+      <ScrollTable label={tr('Results')}>
         <table className="leaderboard-table trophy-table">
           <caption className="records-intro">
-            {plural(s.stages.length, stageWord)} of {seasonName(s.label, seasonWord)}
+            {tr('{stages} of {season}', { stages: tr(plural(s.stages.length, stageWord)), season: seasonName(s.label, seasonWord) })}
           </caption>
           <thead>
             <tr>
-              <th>{stageWord}</th>
+              <th>{tr(stageWord)}</th>
               <th>Status</th>
               <th className="col-num">Games</th>
               <th className="col-num">Players</th>

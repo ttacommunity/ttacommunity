@@ -1,4 +1,5 @@
 /** The news page: every item posted, newest first, signed-in players' items too for a signed-in reader, whose unread count it then clears. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import PageHeader from '@ttac/shared/PageHeader';
 import { browserStorage } from '@ttac/shared/storage';
@@ -43,10 +44,10 @@ export default function NewsPage({ apiUrl }: { apiUrl: string }) {
   }, [apiUrl]);
   return (
     <>
-      <PageHeader title="News" subtitle="Announcements from the maintainers, newest first." />
-      {load.state === 'loading' && <Message role="status">Loading the news…</Message>}
-      {load.state === 'failed' && <Message role="alert">The news could not be loaded. Try again in a moment.</Message>}
-      {load.state === 'ready' && (load.items.length === 0 ? <Message>No news yet.</Message> : <NewsList items={load.items} />)}
+      <PageHeader title={tr('News')} subtitle={tr('Announcements from the maintainers, newest first.')} />
+      {load.state === 'loading' && <Message role="status">{tr('Loading the news…')}</Message>}
+      {load.state === 'failed' && <Message role="alert">{tr('The news could not be loaded. Try again in a moment.')}</Message>}
+      {load.state === 'ready' && (load.items.length === 0 ? <Message>{tr('No news yet.')}</Message> : <NewsList items={load.items} />)}
     </>
   );
 }

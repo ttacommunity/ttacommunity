@@ -183,8 +183,10 @@
   .site-menu {
     display: flex;
     flex: 1 0 100%;
+    /* In a narrow window, or a language of longer words, the search takes a row of its own. */
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    gap: 0.5rem 1rem;
   }
 
   .header-controls-drawer {
@@ -285,6 +287,12 @@
   .site-header {
     padding: 0.5rem 1rem;
     padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+
+  /* A long name wraps, so the menu's button stays beside it. */
+  .brand {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .brand img {

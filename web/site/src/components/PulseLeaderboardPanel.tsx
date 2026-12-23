@@ -1,4 +1,5 @@
 /** Per-mode seasonal TTA Pulse leaderboard with options menu (Ranked vs All, Conservative vs Raw, calibration range, Activity tiers). */
+import { tr } from '@ttac/shared/i18n';
 import { statusClass } from '@ttac/shared/status';
 import Message from './Message';
 import ScrollTable from './ScrollTable';
@@ -24,7 +25,7 @@ import PlayerLink from './PlayerLink';
 import Waiting from './Waiting';
 
 const FFA_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
-  { value: 'overall', label: 'Overall' },
+  { value: 'overall', label: tr('Overall') },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
@@ -34,15 +35,15 @@ const TEAM_MODE_OPTIONS: Option<PulseLeaderboardMode>[] = [
   {
     value: '2v2',
     label: '2v2',
-    tooltip: '2v2 is tracked separately and is not included in Overall standings.',
+    tooltip: tr('2v2 is tracked separately and is not included in Overall standings.'),
   },
 ];
 
 type TeamView = 'individual' | 'pairs';
 
 const TEAM_VIEW_OPTIONS: Option<TeamView>[] = [
-  { value: 'individual', label: 'Individual' },
-  { value: 'pairs', label: 'Fixed Pairs' },
+  { value: 'individual', label: tr('Individual') },
+  { value: 'pairs', label: tr('Fixed Pairs') },
 ];
 
 interface Props {
@@ -52,11 +53,9 @@ interface Props {
 }
 
 function InactivityBadge({ tier, penalty }: { tier: number; penalty: number }) {
-  if (tier <= 0) return <span className={statusClass('good')}>Active</span>;
+  if (tier <= 0) return <span className={statusClass('good')}>{tr('Active')}</span>;
   return (
-    <span className={statusClass(tier >= 3 ? 'bad' : 'warn')}>
-      Tier {tier} (−{penalty})
-    </span>
+    <span className={statusClass(tier >= 3 ? 'bad' : 'warn')}>{tr('Tier {tier} (−{penalty})', { tier, penalty })}</span>
   );
 }
 
@@ -64,10 +63,10 @@ function CalibrationRangeBand({ lo, hi, score }: { lo: number; hi: number; score
   const place = bandPlace(score, lo, hi);
   const said =
     place.outside === 'below'
-      ? 'The ranking score is below this band.'
+      ? tr('The ranking score is below this band.')
       : place.outside === 'above'
-        ? 'The ranking score is above this band.'
-        : `The ranking score is ${place.at}% of the way along it.`;
+        ? tr('The ranking score is above this band.')
+        : tr('The ranking score is {percent}% of the way along it.', { percent: place.at });
   return (
     <div className={`${statusClass('calibration')} pulse-range-band`}>
       <span className="pulse-range-bound">{lo.toFixed(0)}</span>
@@ -124,7 +123,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       })
       .catch((err) => {
         if (!active) return;
-        setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+        setLoad({ kind: 'error', message: err instanceof Error ? err.message : tr('Unknown error') });
       });
     return () => {
       active = false;
@@ -133,8 +132,8 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
 
   const calTarget = board?.calibration_target ?? 5;
   const scopeOptions: Option<StandingsScope>[] = [
-    { value: 'all', label: 'All players' },
-    { value: 'ranked', label: `Ranked (${calTarget}+)` },
+    { value: 'all', label: tr('All players') },
+    { value: 'ranked', label: tr('Ranked ({count}+)', { count: calTarget }) },
   ];
 
   const scope: StandingsScope = scopeOverride ?? defaultStandingsScope(board?.calibrated_count ?? 0);
@@ -149,18 +148,18 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
     <Panel
       id="pulse-leaderboard"
       icon="🏆"
-      title="Seasonal Standings"
+      title={tr('Seasonal Standings')}
       subtitle={
         mode === 'overall'
-          ? 'Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).'
-          : `GlickoD with ${calTarget}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.`
+          ? tr('Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).')
+          : tr('GlickoD with {count}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.', { count: calTarget })
       }
     >
       <ViewBar
         actions={
           seasons.length > 0 && (
             <label className="pulse-season-pick">
-              <span className="visually-hidden">Season</span>
+              <span className="visually-hidden">{tr('Season')}</span>
               <select className="input-antique" value={season} onChange={(e) => setSeason(e.target.value)}>
                 {seasons.map((s) => (
                   <option key={s.slug} value={s.slug}>
@@ -173,27 +172,27 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
         }
       >
         <Segmented
-          label="Mode"
-          prefix={<span className="view-bar-label pulse-mode-word">Mode:</span>}
+          label={tr('Mode')}
+          prefix={<span className="view-bar-label pulse-mode-word">{tr('Mode:')}</span>}
           options={FFA_MODE_OPTIONS}
           value={mode}
           onChange={setMode}
         />
         <span className="pulse-mode-divider" aria-hidden="true" />
-        <Segmented label="2v2 mode" options={TEAM_MODE_OPTIONS} value={mode} onChange={setMode} />
+        <Segmented label={tr('2v2 mode')} options={TEAM_MODE_OPTIONS} value={mode} onChange={setMode} />
         {mode === '2v2' && (
-          <Segmented label="2v2 standings" options={TEAM_VIEW_OPTIONS} value={teamView} onChange={setTeamView} />
+          <Segmented label={tr('2v2 standings')} options={TEAM_VIEW_OPTIONS} value={teamView} onChange={setTeamView} />
         )}
       </ViewBar>
       <ViewBar>
         <Segmented
-          label="Players shown"
+          label={tr('Players shown')}
           look="filter"
           options={scopeOptions}
           value={scope}
           onChange={setScopeOverride}
         />
-        <CheckOption label="Show raw rating (r ± RD)" checked={showRaw} onChange={setShowRaw} />
+        <CheckOption label={tr('Show raw rating (r ± RD)')} checked={showRaw} onChange={setShowRaw} />
       </ViewBar>
 
       {load.kind !== 'ready' && <Waiting load={load} what="the seasonal leaderboard" form="inline" />}
@@ -201,47 +200,47 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       {load.kind === 'ready' && !hasRows && (
         <Message form="inline">
           {totalCount > 0 && scope === 'ranked'
-            ? `No players have finished ${board?.calibration_target ?? 5} calibration games in ${mode} yet. Choose "All players" to see provisional entries.`
-            : `No finished ${mode} matches in this season yet.`}
+            ? tr('No players have finished {count} calibration games in {mode} yet. Choose "All players" to see provisional entries.', { count: board?.calibration_target ?? 5, mode })
+            : tr('No finished {mode} matches in this season yet.', { mode })}
         </Message>
       )}
 
       {load.kind === 'ready' && board !== null && hasRows && (
-        <ScrollTable label="Seasonal standings">
+        <ScrollTable label={tr('Seasonal Standings')}>
         <table className="leaderboard-table pulse-standings-table">
-          <caption className="visually-hidden">Seasonal standings, {mode}</caption>
+          <caption className="visually-hidden">{tr('Seasonal standings, {mode}', { mode })}</caption>
           <thead>
             <tr>
               <th className="rank-col">#</th>
               <th className="col-start">
-                {showPairs ? 'Fixed Pair' : 'Player'}
+                {showPairs ? tr('Fixed Pair') : tr('Player')}
                 <ColumnNote
-                  note={`A figure such as 2/${calTarget} beside a name is calibration games played of the ${calTarget} needed; unranked until then.`}
+                  note={tr('A figure such as 2/{count} beside a name is calibration games played of the {count} needed; unranked until then.', { count: calTarget })}
                 />
               </th>
               <th className="num cell-nowrap">
-                Conservative
-                <ColumnNote note="Ranking score: r − 3·RD − Inactivity Penalty" />
+                {tr('Conservative')}
+                <ColumnNote note={tr('Ranking score: r − 3·RD − Inactivity Penalty')} />
               </th>
               {!showPairs && (
                 <th className="col-center cell-nowrap">
-                  Rating Band
+                  {tr('Rating Band')}
                   <ColumnNote
-                    note={`Estimated range the score can move to once past opponents finish their ${calTarget}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.`}
+                    note={tr("Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.", { count: calTarget })}
                   />
                 </th>
               )}
               {showRaw && (
                 <th className="num cell-nowrap">
-                  Raw (r ± RD)
-                  <ColumnNote note="Raw Glicko-2 skill estimate and rating deviation (r ± RD)" />
+                  {tr('Raw (r ± RD)')}
+                  <ColumnNote note={tr('Raw Glicko-2 skill estimate and rating deviation (r ± RD)')} />
                 </th>
               )}
               <th className="col-center cell-nowrap">
-                Activity
-                <ColumnNote note={`Inactivity Penalty tier (0–${board.max_inactivity_tier}): +1 per idle week, −1 per game played.`} />
+                {tr('Activity')}
+                <ColumnNote note={tr('Inactivity Penalty tier (0–{count}): +1 per idle week, −1 per game played.', { count: board.max_inactivity_tier })} />
               </th>
-              <th className="num cell-nowrap">Games</th>
+              <th className="num cell-nowrap">{tr('Games')}</th>
               <th className="num cell-nowrap">W–D–L</th>
             </tr>
           </thead>

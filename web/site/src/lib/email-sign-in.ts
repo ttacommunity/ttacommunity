@@ -1,4 +1,5 @@
 /** Signing in with an emailed link: asking for one behind Turnstile, and the page the link opens, which posts its token to the api when the player asks. */
+import { tr } from '@ttac/shared/i18n';
 import { change, failureMessage, type Done } from './account';
 
 /** TURNSTILE_SCRIPT is Turnstile's script, loaded from Cloudflare as it must be, to render the widget when the form asks. */
@@ -35,7 +36,7 @@ export async function finishEmailLink(base: string, token: string, fetchFn: type
       body: JSON.stringify({ token }),
     });
   } catch {
-    return { kind: 'refused', message: 'The site could not reach its server. Check your connection and try again.' };
+    return { kind: 'refused', message: tr('The site could not reach its server. Check your connection and try again.') };
   }
   if (res.ok) {
     const body = (await res.json()) as { outcome: Outcome; back: string };

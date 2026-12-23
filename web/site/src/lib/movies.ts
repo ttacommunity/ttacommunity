@@ -1,6 +1,7 @@
+import { tr } from '@ttac/shared/i18n';
 import { videoTagValues, type components } from '@ttac/shared/api';
 import { videoTagGroups } from '@ttac/shared/video-tags';
-import { count } from '@ttac/shared/numbers';
+import { count, numberLocale } from '@ttac/shared/numbers';
 
 export { videoTagGroups };
 
@@ -37,10 +38,10 @@ export const maxPlayers = 4;
 
 /** The sorts the Movies page offers, in the order it shows them. */
 export const movieSorts: readonly { value: MovieSort; label: string }[] = [
-  { value: 'newest', label: 'Newest' },
-  { value: 'oldest', label: 'Oldest' },
-  { value: 'title', label: 'Title' },
-  { value: 'creator', label: 'Creator' },
+  { value: 'newest', label: tr('Newest') },
+  { value: 'oldest', label: tr('Oldest') },
+  { value: 'title', label: tr('Title') },
+  { value: 'creator', label: tr('Creator') },
 ];
 
 /** Reads a view from the page's address; an unknown sort or a bad page gives the default. */
@@ -156,7 +157,7 @@ export interface ChosenFilter {
 /** Each chosen filter of a view, in the drawer's order, the game last; the search and sort are not filters. */
 export function chosenFilters(view: MoviesView, creators: readonly MovieCreator[], tournaments: readonly MovieTournament[], game: MovieGame | null): ChosenFilter[] {
   const out: ChosenFilter[] = [];
-  const add = (key: string, label: string, name: string, next: MoviesView) => out.push({ key, label, removeLabel: `Remove ${name}`, next });
+  const add = (key: string, label: string, name: string, next: MoviesView) => out.push({ key, label, removeLabel: tr('Remove {name}', { name }), next });
   for (const t of view.tags) add(`tag:${t}`, `🏷️ ${t}`, t, { ...view, tags: view.tags.filter((x) => x !== t), page: 1 });
   if (view.tournament !== '') {
     const name = tournaments.find((t) => t.tournament === view.tournament)?.name ?? view.tournament;
@@ -207,17 +208,20 @@ export function placeChoices(tournaments: readonly MovieTournament[], view: Movi
 
 /** Names the players, in starting order, of a video's game we do not hold yet; "" when none are known. */
 export function waitingLine(players: readonly string[]): string {
-  return players.length === 0 ? '' : `Players: ${players.join(', ')}`;
+  return players.length === 0 ? '' : tr('Players: {players}', { players: players.join(', ') });
 }
 
 /** What the page says when a view finds no video. */
 export function nothingFound(view: MoviesView): string {
   const filtered = view.tags.length > 0 || view.tournament !== '' || view.players.length > 0 || view.game !== null;
   const some = view.creators.length > 0 || view.player !== '';
-  const which = filtered ? ' that match the chosen filters' : some ? ' from the chosen creators' : '';
-  if (view.search !== '') return `No video titles${which} hold “${view.search}”.`;
-  if (filtered) return 'No videos match the chosen filters.';
-  return some ? 'No videos from the chosen creators yet.' : 'No videos yet.';
+  if (view.search !== '') {
+    const search = view.search;
+    if (filtered) return tr('No video titles that match the chosen filters hold “{search}”.', { search });
+    return some ? tr('No video titles from the chosen creators hold “{search}”.', { search }) : tr('No video titles hold “{search}”.', { search });
+  }
+  if (filtered) return tr('No videos match the chosen filters.');
+  return some ? tr('No videos from the chosen creators yet.') : tr('No videos yet.');
 }
 
 /** How many videos the page shows from every creator. */
@@ -245,7 +249,7 @@ export function youtubeEmbedUrl(videoId: string): string {
 export function formatMovieDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(d);
+  return new Intl.DateTimeFormat(numberLocale(), { dateStyle: 'medium' }).format(d);
 }
 
 /** The Movies page filtered to a player's channels. */
@@ -255,7 +259,7 @@ export function moviesHref(player: string): string {
 
 /** Names a game's videos, by count, for its link to Movies: "Video", or "3 videos". */
 export function gameVideosLabel(n: number): string {
-  return n === 1 ? 'Video' : `${count(n)} videos`;
+  return n === 1 ? tr('Video') : tr('{count} videos', { count: count(n) });
 }
 
 /** The Movies page showing the videos of one game. */

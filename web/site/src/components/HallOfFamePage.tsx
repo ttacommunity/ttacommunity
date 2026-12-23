@@ -35,8 +35,8 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
     <>
       <PageHeader
         icon="🏛️"
-        title="Official Through the Ages Hall of Fame"
-        subtitle="The definitive historical registry of competitive Through the Ages achievements. Explore verified trophyboards, matchdata-derived season champions, World Championship playoff bracket analytics, and career milestones of Master+ competitors."
+        title={tr('Official Through the Ages Hall of Fame')}
+        subtitle={tr('The definitive historical registry of competitive Through the Ages achievements. Explore verified trophyboards, matchdata-derived season champions, World Championship playoff bracket analytics, and career milestones of Master+ competitors.')}
       >
         <div className="tournaments-stats-bar">
           <div className="pill">
@@ -86,8 +86,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
 
         <Panel id="hof-world-championship" icon="👑" title="World Championship Hall of Fame & Annual Podiums" aside={<ContentsLink />}>
           <p className="podium-intro">
-            The official annual World Championship crowns the definitive global Through the Ages champion. Below are the verified
-            podiums (Gold 🥇, Silver 🥈, Bronze 🥉) across each contested edition.
+            {tr('The official annual World Championship crowns the definitive global Through the Ages champion. Below are the verified podiums (Gold 🥇, Silver 🥈, Bronze 🥉) across each contested edition.')}
           </p>
           <div className="champions-highlight-grid">
             {(worlds?.podiums ?? [])
@@ -133,17 +132,17 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
             </>
           }
         >
-          <ScrollTable label="Titles and medals">
+          <ScrollTable label={tr('Titles and medals')}>
             <table className="leaderboard-table wcs-table">
-              <caption className="visually-hidden">Titles and podium medals across the four major circuits</caption>
+              <caption className="visually-hidden">{tr('Titles and podium medals across the four major circuits')}</caption>
               <thead>
                 <tr>
                   <th scope="col" className="col-rank-wide">
-                    Rank
+                    {tr('Rank')}
                   </th>
-                  <th scope="col">Competitor</th>
+                  <th scope="col">{tr('Competitor')}</th>
                   <th scope="col" className="col-center">
-                    Major Titles 🏆
+                    {tr('Major Titles')} 🏆
                   </th>
                   <th scope="col" className="col-center">
                     World (WCS) 👑
@@ -158,7 +157,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                     Royal League (2P) 👑
                   </th>
                   <th scope="col" className="col-right">
-                    Major Medals (🥇 / 🥈 / 🥉)
+                    {tr('Major Medals (🥇 / 🥈 / 🥉)')}
                   </th>
                 </tr>
               </thead>
@@ -210,20 +209,20 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
           >
             <ScrollTable label="Cup medallists">
               <table className="leaderboard-table wcs-table">
-                <caption className="visually-hidden">The cups&apos; leading medallists</caption>
+                <caption className="visually-hidden">{tr("The cups' leading medallists")}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="col-rank-narrow">
-                      Rank
+                      {tr('Rank')}
                     </th>
-                    <th scope="col">Competitor</th>
+                    <th scope="col">{tr('Competitor')}</th>
                     <th scope="col" className="col-center">
-                      🥇 Gold
+                      {tr('🥇 Gold')}
                     </th>
                     <th scope="col" className="col-center">
-                      🥈 Silver
+                      {tr('🥈 Silver')}
                     </th>
-                    <th scope="col">Notable Cup Titles</th>
+                    <th scope="col">{tr('Notable Cup Titles')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -265,21 +264,21 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
           >
             <ScrollTable label="Ladder winners">
               <table className="leaderboard-table wcs-table">
-                <caption className="visually-hidden">The ladders&apos; most winning players</caption>
+                <caption className="visually-hidden">{tr("The ladders' most winning players")}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="col-rank-narrow">
-                      Rank
+                      {tr('Rank')}
                     </th>
-                    <th scope="col">Competitor</th>
+                    <th scope="col">{tr('Competitor')}</th>
                     <th scope="col" className="col-right">
-                      Ladder Wins
+                      {tr('Ladder Wins')}
                     </th>
                     <th scope="col" className="col-right">
-                      Matches
+                      {tr('Matches')}
                     </th>
                     <th scope="col" className="col-center">
-                      Win Rate
+                      {tr('Win Rate')}
                     </th>
                   </tr>
                 </thead>

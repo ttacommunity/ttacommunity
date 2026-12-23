@@ -1,4 +1,5 @@
 /** Reusable tiered TTA Pulse mode selector (Off / Preferred / Fallback) with hover tooltips and fixed 2v2 partner search. */
+import { tr } from '@ttac/shared/i18n';
 import { ColumnNote } from '@ttac/shared/Tip';
 import { useId, useState } from 'react';
 import Inset from '@ttac/shared/Inset';
@@ -21,19 +22,19 @@ import './PulsePage.css';
 const TIER_OPTIONS: Option<PulseModeTier>[] = [
   {
     value: 'off',
-    label: 'Off',
-    tooltip: 'Do not match me into this mode.',
+    label: tr('Off'),
+    tooltip: tr('Do not match me into this mode.'),
   },
   {
     value: 'preferred',
-    label: 'Preferred',
+    label: tr('Preferred'),
     tooltip:
-      'Top-choice mode. Multiple Preferred modes are treated equally — the matchmaker chooses randomly among them based on pool fit and ratings.',
+      tr('Top-choice mode. Multiple Preferred modes are treated equally — the matchmaker chooses randomly among them based on pool fit and ratings.'),
   },
   {
     value: 'fallback',
-    label: 'Fallback',
-    tooltip: 'Backup mode used only when none of your Preferred modes can form a good match.',
+    label: tr('Fallback'),
+    tooltip: tr('Backup mode used only when none of your Preferred modes can form a good match.'),
   },
 ];
 
@@ -99,12 +100,12 @@ export default function PulseModePicker({
                 <div className="pulse-mode-text">
                   <strong>
                     {m.label}
-                    <ColumnNote note={m.tooltip} label={`About ${m.label}`} />
+                    <ColumnNote note={m.tooltip} label={tr('About {mode}', { mode: m.label })} />
                   </strong>
                   <span className="pulse-mode-detail">{m.detail}</span>
                 </div>
                 <Segmented
-                  label={`${m.label} preference`}
+                  label={tr('{mode} preference', { mode: m.label })}
                   look="choice"
                   options={TIER_OPTIONS}
                   value={tier}
@@ -121,9 +122,7 @@ export default function PulseModePicker({
 
       {hasFixed && (
         <div className="pulse-partner-field">
-          <label htmlFor={`${baseId}-partner`}>
-            Preferred 2v2 partners (up to {MAX_PREFERRED_PARTNERS}, in priority order — must be mutual)
-          </label>
+          <label htmlFor={`${baseId}-partner`}>{tr('Preferred 2v2 partners (up to {count}, in priority order — must be mutual)', { count: MAX_PREFERRED_PARTNERS })}</label>
           {partners.length > 0 && (
             <ol className="pulse-partner-list">
               {partners.map((p, idx) => (
@@ -137,7 +136,7 @@ export default function PulseModePicker({
                       type="button"
                       className="btn-icon btn-compact"
                       disabled={disabled}
-                      aria-label={`Remove ${p}`}
+                      aria-label={tr('Remove {name}', { name: p })}
                       onClick={() => removePartner(idx)}
                     >
                       ×
@@ -162,7 +161,7 @@ export default function PulseModePicker({
                 disabled={disabled || draftPartner.trim() === ''}
                 onClick={() => addPartner(draftPartner)}
               >
-                Add partner
+                {tr('Add partner')}
               </button>
             </div>
           )}

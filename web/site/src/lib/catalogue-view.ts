@@ -1,6 +1,6 @@
 /** The Tournaments page: which tournament the address asks for, its links, how its figures are written, and its games as table rows. */
 import { tr } from '@ttac/shared/i18n';
-import { count } from '@ttac/shared/numbers';
+import { count, ordinal } from '@ttac/shared/numbers';
 import { stageAt } from './progress';
 import type { CatalogueGame, CGETournament, GamesFilter } from '@ttac/shared/ratings';
 import { majorName } from './tournament-series';
@@ -36,7 +36,7 @@ type Dated = { first_game: string | null; last_game: string | null };
 
 /** seasonDates shows a season's first and last game, or that it has none (a season added for its note). */
 export function seasonDates(s: Dated): string {
-  return s.first_game === null || s.last_game === null ? 'No games recorded' : `${s.first_game} – ${s.last_game}`;
+  return s.first_game === null || s.last_game === null ? tr('No games recorded') : `${s.first_game} – ${s.last_game}`;
 }
 
 /** activeYears gives the years from the first to the last game of the seasons that have games, or a dash. */
@@ -50,17 +50,17 @@ export function activeYears(seasons: readonly Dated[]): string {
 
 /** stageName names a stage; "" is a season's only or main stage. */
 export function stageName(label: string): string {
-  return label === '' ? 'Main stage' : label;
+  return label === '' ? tr('Main stage') : label;
 }
 
 /** seasonName names a season in the tournament's word: "Season 24", "Edition 1 (2024)"; a year ("2026") or a named one ("Grand Prix 2023") as it is. */
-export function seasonName(label: string, word = 'Season'): string {
+export function seasonName(label: string, word = tr('Season')): string {
   return /^\d/.test(label) && !/^\d{4}\b/.test(label) ? `${tr(word)} ${label}` : label;
 }
 
 /** placeLabel names a podium place as the Hall of Fame's cup honours do. */
 export function placeLabel(place: number): string {
-  return ['🥇 Champion', '🥈 Runner-Up', '🥉 3rd Place'][place - 1] ?? `${place}th`;
+  return [`🥇 ${tr('Champion')}`, `🥈 ${tr('Runner-Up')}`, `🥉 ${tr('3rd Place')}`][place - 1] ?? ordinal(place);
 }
 
 /** cgeYears writes the years a CGE tournament ran: "2024 – 2025", "2023", "2026 –" while running, or "". */
@@ -158,7 +158,7 @@ export function cgeRows(listed: readonly { slug: string; name: string; rankings:
 
 /** shownName writes a tournament's name, marked "(Not Rated)" when it is shown without being rated. */
 export function shownName(name: string, rated: boolean): string {
-  return rated ? name : `${name} (Not Rated)`;
+  return rated ? name : tr('{name} (Not Rated)', { name });
 }
 
 /** gameWhere writes where a game sits in its season: "Stage 2 · Lower 17 · game 5", leaving out what the game's name lacks. */
@@ -183,7 +183,7 @@ export function catalogueGameRow(g: CatalogueGame, seasonWord: string, chosen: n
 }
 
 /** OUTCOME_NOTES mark a seat that did not finish, or whose game recorded only the order of finish. */
-const OUTCOME_NOTES: Record<string, string> = { resigned: 'resigned', timed_out: 'timed out', placing_only: 'placing only' };
+const OUTCOME_NOTES: Record<string, string> = { resigned: tr('resigned'), timed_out: tr('timed out'), placing_only: tr('placing only') };
 
 /** outcomeNote marks a seat that did not finish ("resigned", "timed out") or has no culture recorded ("placing only"); "" otherwise. */
 export function outcomeNote(outcome: string | null): string {
@@ -233,21 +233,21 @@ export function podiumCard(p: {
 /** entryRows gives a tournament card's figures: its years, seasons, games and players. */
 export function entryRows(t: Dated & { seasons: number; games: number; players: number }): [string, string][] {
   return [
-    ['Active History', activeYears([t])],
-    ['Seasons', count(t.seasons)],
-    ['Recorded Database Matches', count(t.games)],
-    ['Players', count(t.players)],
+    [tr('Active History'), activeYears([t])],
+    [tr('Seasons'), count(t.seasons)],
+    [tr('Recorded Database Matches'), count(t.games)],
+    [tr('Players'), count(t.players)],
   ];
 }
 
 /** gameStateLabel marks a game left out of the ratings: never played, an unconfirmed result, replaced, removed, or a
  * played game its tournament, season or player count leaves out (not rated); "" for a rated game. */
 export function gameStateLabel(state: string, rated: boolean): string {
-  if (state === 'never_played') return 'Never played';
-  if (state === 'unconfirmed') return 'Unconfirmed result, not rated';
-  if (state === 'replaced') return 'Replaced, not rated';
-  if (state === 'removed') return 'Removed, not rated';
-  return rated ? '' : 'Not rated';
+  if (state === 'never_played') return tr('Never played');
+  if (state === 'unconfirmed') return tr('Unconfirmed result, not rated');
+  if (state === 'replaced') return tr('Replaced, not rated');
+  if (state === 'removed') return tr('Removed, not rated');
+  return rated ? '' : tr('Not rated');
 }
 
 /** hasPodiums says whether any season has a podium, so the champions table shows its 1st–3rd columns. */

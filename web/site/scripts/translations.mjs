@@ -36,8 +36,8 @@ for (const file of process.argv.length > 2 ? process.argv.slice(2) : ours) {
 }
 
 if (process.argv.length === 2) {
-  // The documents' lists (5 to 7) are not given to the pages.
-  const listed = new Set([...groups].filter(([name]) => /^[1-4]-/.test(name)).flatMap(([, rows]) => rows.map((r) => r.english)));
+  // The server's messages and the documents (4 to 7) are not given to the pages.
+  const listed = new Set([...groups].filter(([name]) => /^[1-3]-/.test(name)).flatMap(([, rows]) => rows.map((r) => r.english)));
   const used = ['../src/', '../../shared/src/'].flatMap((folder) => {
     const root = fileURLToPath(new URL(folder, import.meta.url));
     const files = readdirSync(root, { recursive: true }).filter((f) => /\.(tsx?|astro)$/.test(f) && !f.includes('.test.'));

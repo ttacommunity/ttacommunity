@@ -7,15 +7,17 @@ import ChallengeBoardPanel from '../../../components/ChallengeBoardPanel';
 import { CHALLENGE_LIST, opponentLabel, previewText, type ChallengeInfo } from '../../../lib/challenge-list';
 import { challengePicture, groupLabel, setLabel } from '../../../lib/challenges';
 import '../../../components/Challenges.css';
+import { languageOf } from '../../../lib/languages';
+import { translatorFor } from '../../../lib/phrases';
 import PageHeader from '@ttac/shared/PageHeader';
-import { counted } from '@ttac/shared/numbers';
 
 export function getStaticPaths() {
   return CHALLENGE_LIST.map((c) => ({ params: { challenge: c.id }, props: { c } }));
 }
 
 const { c } = Astro.props as { c: ChallengeInfo };
-const title = `${c.name} | Challenges`;
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
+const title = tr('{name} | Challenges', { name: c.name });
 const preview = previewText(c);
 // An opponent's level as a status tone: an easy AI green, a top AI red.
 const LEVEL_TONES = { easy: 'status-good', medium: 'status-warn', hard: 'status-bad' } as const;
@@ -24,10 +26,10 @@ const LEVEL_TONES = { easy: 'status-good', medium: 'status-warn', hard: 'status-
   <ChallengesNav />
   <PageHeader title={c.name}>
     <img slot="media" class="challenges-head-img" src={challengePicture(c.id)} alt="" width="340" height="284" />
-    <p slot="above" class="challenges-crumbs"><a href="/challenges/">Highscores</a> / {setLabel(c.set)} / {groupLabel(c.group)}</p>
+    <p slot="above" class="challenges-crumbs"><a href="/challenges/">{tr('Highscores')}</a> / {tr(setLabel(c.set))} / {groupLabel(c.group)}</p>
       <p class="challenges-tile-meta">
-        {setLabel(c.set)} · {counted(c.players, 'player')}
-        <span class="challenge-difficulty" role="img" aria-label={`Difficulty ${c.difficulty} of 6`} title={`Difficulty ${c.difficulty} of 6`}>
+        {tr(setLabel(c.set))} · {tr('{count} players', { count: c.players })}
+        <span class="challenge-difficulty" role="img" aria-label={tr('Difficulty {difficulty} of 6', { difficulty: c.difficulty })} title={tr('Difficulty {difficulty} of 6', { difficulty: c.difficulty })}>
           {Array.from({ length: 6 }, (_, i) => <span class={i < c.difficulty ? 'pip on' : 'pip'} />)}
         </span>
       </p>
@@ -36,8 +38,8 @@ const LEVEL_TONES = { easy: 'status-good', medium: 'status-warn', hard: 'status-
         {c.rules.map((r) => <li>{r}</li>)}
       </ul>
       <p class="challenges-opponents">
-        Opponents:
-        {c.opponents.map((o) => <span class:list={['status', LEVEL_TONES[o.level]]}>{opponentLabel(o)}</span>)}
+        {tr('Opponents:')}
+        {c.opponents.map((o) => <span class:list={['status', LEVEL_TONES[o.level]]}>{tr(opponentLabel(o))}</span>)}
       </p>
   </PageHeader>
   <ChallengeBoardPanel client:only="react" apiUrl={PUBLIC_API_URL} id={c.id} />

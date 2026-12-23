@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EDITION_COLUMNS, ENTRANT_COLUMNS, STANDING_COLUMNS, TIE_BREAKS, drawLabel, fixedByLabel, roundsPlayed, roundsNote, pointsNote, resultsLabel, offsetMinutes, formatLabel, knockoutStage, matchTitle, needsOrder, offsetLabel, methodText, pairingSummary, ranksFixedBy, roundLine, startLabel, pointsList, pointsText, reachedLabel, resultSummary, resultTag, roundShown, roundSummary, roundTitle, scoringLine, scoringSentence, seededName, turnMark, turnOrder, zoneLabel, type BlitzPlayedGame } from './blitz';
 import { sortRows } from './sort';
 import { bestOfScore, editionHref, editionParams } from './blitz';
@@ -125,6 +125,13 @@ describe('matchTitle', () => {
     ['a knockout match without its place', top4, 7, null, false, 'Round 7 · Semi-finals'],
   ] as const)('names %s', (_, format, round, slot, thirdPlace, want) => {
     expect(matchTitle(round, format, { slot, third_place: thirdPlace })).toBe(want);
+  });
+
+  it('names a semi-final and the final where the stages are translated', () => {
+    vi.stubGlobal('ttacPhrases', { 'Semi-finals': 'Demi-finales', 'Semi-final': 'Demi-finale', Final: 'Finale' });
+    const name = (round: number) => matchTitle(round, top4, { slot: 0, third_place: false });
+    expect([name(7), name(8)]).toEqual(['Round 7 · Demi-finale 1', 'Round 8 · Finale']);
+    vi.unstubAllGlobals();
   });
 });
 

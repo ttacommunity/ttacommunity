@@ -1,4 +1,6 @@
 /** Upstream's rating distribution chart for the format chosen on the page. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BarController, BarElement, CategoryScale, Chart, Legend, LinearScale, Tooltip } from 'chart.js';
 import { currentRun, distribution, type Distribution } from '@ttac/shared/ratings';
@@ -62,15 +64,15 @@ export default function EngineSpread({ apiUrl }: { apiUrl: string }) {
         animation: false,
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { title: theme.axisTitle('Rating Score Bins (100-pt intervals)'), grid, ticks },
-          y: { title: theme.axisTitle('Number of Players'), grid, ticks },
+          x: { title: theme.axisTitle(tr('Rating Score Bins (100-pt intervals)')), grid, ticks },
+          y: { title: theme.axisTitle(tr('Number of Players')), grid, ticks },
         },
         plugins: {
           legend: { position: 'top', labels: theme.legend },
           tooltip: {
             ...theme.tooltip,
             callbacks: {
-              title: (items) => (items[0] && distRef.current ? `Rating Bracket: ${distRef.current.labels[items[0].dataIndex] ?? ''}` : ''),
+              title: (items) => (items[0] && distRef.current ? tr('Rating Bracket: {range}', { range: distRef.current.labels[items[0].dataIndex] ?? '' }) : ''),
               label: (ctx) => {
                 const counts = ctx.dataset.data as number[];
                 const val = ctx.parsed.y ?? 0;
@@ -79,12 +81,12 @@ export default function EngineSpread({ apiUrl }: { apiUrl: string }) {
                 const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
                 const cumPct = total > 0 ? ((cum / total) * 100).toFixed(1) : '0.0';
                 const topPct = total > 0 ? (((total - cum) / total) * 100).toFixed(1) : '0.0';
-                return ` ${ctx.dataset.label ?? ''}: ${val} (${pct}%) • Percentile: ${cumPct}% (Top ${topPct}%)`;
+                return ` ${tr('{engine}: {count} ({percent}%) • Percentile: {percentile}% (Top {top}%)', { engine: ctx.dataset.label ?? '', count: val, percent: pct, percentile: cumPct, top: topPct })}`;
               },
               footer: () => {
                 if (!distRef.current) return '';
                 const currentBars = means(distRef.current);
-                return `\nExact Means (All Players):\n  ${currentBars.map((b) => `${b.short}: ${b.mean}`).join(' | ')}\n\nActive Player Means (>10 games in last yr):\n  ${currentBars.map((b) => `${b.short}: ${b.active}`).join(' | ')}`;
+                return `\n${tr('Exact Means (All Players):')}\n  ${currentBars.map((b) => `${b.short}: ${b.mean}`).join(' | ')}\n\n${tr('Active Player Means (>10 games in last yr):')}\n  ${currentBars.map((b) => `${b.short}: ${b.active}`).join(' | ')}`;
               },
             },
           },
@@ -112,11 +114,9 @@ export default function EngineSpread({ apiUrl }: { apiUrl: string }) {
   return (
     <Panel
       id="engine-spread"
-      title="Rating Distribution Density Curves"
+      title={tr('Rating Distribution Density Curves')}
       subtitle={
-        <>
-          Player rating distribution across 100-point skill bins for active format (<strong>{formatName(format)}</strong>)
-        </>
+        <><Tr text="Player rating distribution across 100-point skill bins for active format (<1>{format}</1>)" parts={[(words) => <strong>{words}</strong>]} values={{ format: formatName(format) }} /></>
       }
       aside={
         <MeanBadges>
@@ -132,7 +132,9 @@ export default function EngineSpread({ apiUrl }: { apiUrl: string }) {
         ) : (
           <canvas
             ref={canvas}
-            aria-label={`Number of players in each 100-point rating bin, per engine. ${bars.map((b) => `${b.label}: ${distData?.labels.map((l, i) => `${l} ${b.counts[i] ?? 0}`).join(', ')}`).join('. ')}.`}
+            aria-label={tr('Number of players in each 100-point rating bin, per engine: {summary}', {
+              summary: bars.map((b) => `${b.label}: ${distData?.labels.map((l, i) => `${l} ${b.counts[i] ?? 0}`).join(', ')}`).join('. '),
+            })}
           />
         )}
       </div>

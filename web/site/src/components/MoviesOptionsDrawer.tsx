@@ -1,4 +1,6 @@
 /** Options & filters drawer for the Movies page: creators, tags by kind, the game's tournament, season and stage, and up to four players. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { count } from '@ttac/shared/numbers';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import {
@@ -39,31 +41,29 @@ export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournament
   const places = placeChoices(tournaments, view);
   return (
     <OptionsPanel
-      label="Movies options"
+      label={tr('Movies options')}
       onClose={onClose}
       reset={onReset}
       summary={
-        <>
-          Videos: <strong>{count(total)}</strong>
-        </>
+        <><Tr text="Videos: <1>{total}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ total: count(total) }} /></>
       }
     >
-      <OptionsSection icon="🏷️" title="Tags">
+      <OptionsSection icon="🏷️" title={tr('Tags')}>
         {videoTagGroups.map((g) => (
           <ToggleGroup
             key={g.kind}
-            label={g.kind}
-            all={`Any ${g.kind.toLowerCase()}`}
+            label={tr(g.kind)}
+            all={tr(`Any ${g.kind.toLowerCase()}`)}
             noneMeansAll
-            options={g.tags.map((t) => ({ value: t, label: t }))}
+            options={g.tags.map((t) => ({ value: t, label: tr(t) }))}
             chosen={new Set<string>(view.tags.filter((t) => g.tags.includes(t)))}
             onChange={(chosen) => show(withKindTags(view, g.tags, chosen))}
           />
         ))}
       </OptionsSection>
-      <OptionsSection icon="🏆" title="Tournament" htmlFor="movies-tournament">
+      <OptionsSection icon="🏆" title={tr('Tournament')} htmlFor="movies-tournament">
         <select className="input-antique" id="movies-tournament" value={view.tournament} onChange={(e) => show(withPlace(view, { tournament: e.target.value }))}>
-          <option value="">All tournaments</option>
+          <option value="">{tr('All tournaments')}</option>
           {places.tournaments.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label} ({count(t.videos)})
@@ -72,9 +72,9 @@ export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournament
         </select>
       </OptionsSection>
       {places.seasons.length > 0 && (
-        <OptionsSection icon="📅" title="Season" htmlFor="movies-season">
+        <OptionsSection icon="📅" title={tr('Season')} htmlFor="movies-season">
           <select className="input-antique" id="movies-season" value={view.season} onChange={(e) => show(withPlace(view, { season: e.target.value }))}>
-            <option value="">All seasons</option>
+            <option value="">{tr('All seasons')}</option>
             {places.seasons.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label} ({count(s.videos)})
@@ -84,9 +84,9 @@ export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournament
         </OptionsSection>
       )}
       {places.stages.length > 0 && (
-        <OptionsSection icon="🎯" title="Stage" htmlFor="movies-stage">
+        <OptionsSection icon="🎯" title={tr('Stage')} htmlFor="movies-stage">
           <select className="input-antique" id="movies-stage" value={view.stage} onChange={(e) => show(withPlace(view, { stage: e.target.value }))}>
-            <option value="">All stages</option>
+            <option value="">{tr('All stages')}</option>
             {places.stages.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label} ({count(s.videos)})
@@ -95,20 +95,20 @@ export default function MoviesOptionsDrawer({ apiUrl, view, creators, tournament
           </select>
         </OptionsSection>
       )}
-      <OptionsSection icon="👤" title={`Players (up to ${maxPlayers}, all in the game)`}>
+      <OptionsSection icon="👤" title={tr('Players (up to {count}, all in the game)', { count: maxPlayers })}>
         {view.players.length < maxPlayers && (
           <PlayerSearch players={players} value="" onSearch={(name) => show(withPlayer(view, name))} clearOnSearch id="movies-players" />
         )}
         {view.players.map((name) => (
-          <Chip key={name} removeLabel={`Remove ${name}`} onRemove={() => show(withoutPlayer(view, name))}>
+          <Chip key={name} removeLabel={tr('Remove {name}', { name })} onRemove={() => show(withoutPlayer(view, name))}>
             👤 {name}
           </Chip>
         ))}
       </OptionsSection>
-      <OptionsSection icon="🎬" title="Creator">
+      <OptionsSection icon="🎬" title={tr('Creator')}>
         <ToggleGroup
-          label="Creator"
-          all={`All creators (${count(everyVideo(creators))})`}
+          label={tr('Creator')}
+          all={tr('All creators ({count})', { count: count(everyVideo(creators)) })}
           noneMeansAll
           options={creators.map((c) => ({ value: c.channel_id, label: `${c.name} (${count(c.videos)})` }))}
           chosen={chosenCreators(view, creators)}

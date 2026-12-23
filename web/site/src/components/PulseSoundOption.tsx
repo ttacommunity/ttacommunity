@@ -1,4 +1,5 @@
 /** Shared toggle and preview button for the TTA Pulse ready-check sound notification. */
+import { tr } from '@ttac/shared/i18n';
 import CheckOption from './CheckOption';
 import { playReadyCheckSound, unlockReadySound } from '../lib/pulse-sound';
 
@@ -11,8 +12,8 @@ export default function PulseSoundOption({ enabled, onChange }: Props) {
   return (
     <div className="pulse-sound-option">
       <CheckOption
-        label="Ready-check sound notification"
-        help="Repeat a short chime while the ready-check window is open until you click I'm Ready or leave the queue. Saved in this browser."
+        label={tr('Ready-check sound notification')}
+        help={tr("Repeat a short chime while the ready-check window is open until you click I'm Ready or leave the queue. Saved in this browser.")}
         checked={enabled}
         onChange={(next) => {
           if (next) unlockReadySound();
@@ -28,7 +29,7 @@ export default function PulseSoundOption({ enabled, onChange }: Props) {
             playReadyCheckSound();
           }}
         >
-          Test sound
+          {tr('Test sound')}
         </button>
       )}
     </div>

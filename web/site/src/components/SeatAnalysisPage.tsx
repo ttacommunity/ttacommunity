@@ -1,4 +1,5 @@
 /** Turn order and starting seat advantage page: win rates and placement rates by player count and skill tier. */
+import { tr } from '@ttac/shared/i18n';
 import { useState } from 'react';
 import { currentRun, seatAnalysis, type Format, type SeatAnalysisTier, type SeatStatsGroup, type SeatWinrateRow } from '@ttac/shared/ratings';
 import Segmented from '@ttac/shared/Segmented';
@@ -16,10 +17,10 @@ import { seatDeltaClass } from '../lib/player-view';
 import { seatPlace } from '../lib/seat-tables';
 
 const SEAT_NAMES: Record<number, string> = {
-  1: 'Seat 1 (Starting Player)',
-  2: 'Seat 2 (Second Player)',
-  3: 'Seat 3 (Third Player)',
-  4: 'Seat 4 (Fourth Player)',
+  1: tr('Seat 1 (Starting Player)'),
+  2: tr('Seat 2 (Second Player)'),
+  3: tr('Seat 3 (Third Player)'),
+  4: tr('Seat 4 (Fourth Player)'),
 };
 
 /** SeatAnalysisPage displays empirical win rates and finishing placements by turn order. */
@@ -33,13 +34,13 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
 
   const bar = (
     <>
-      <ViewBar actions={<OptionsToggle title="Skill tier" active={tier !== 'all'} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />}>
+      <ViewBar actions={<OptionsToggle title={tr('Skill Tier')} active={tier !== 'all'} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />}>
         <FormatPick value={format} onChange={setFormat} what="seat win rates" />
       </ViewBar>
       {optionsOpen && (
-        <OptionsPanel label="Seat analysis options" onClose={() => setOptionsOpen(false)} reset={() => setTier('all')}>
-          <OptionsSection icon="⚔️" title="Skill Tier" tip="Glicko-D average of the table">
-            <Segmented label="Skill tier" options={tierOptions} value={tier} onChange={setTier} />
+        <OptionsPanel label={tr('Seat analysis options')} onClose={() => setOptionsOpen(false)} reset={() => setTier('all')}>
+          <OptionsSection icon="⚔️" title={tr('Skill Tier')} tip={tr('Glicko-D average of the table')}>
+            <Segmented label={tr('Skill Tier')} options={tierOptions} value={tier} onChange={setTier} />
           </OptionsSection>
         </OptionsPanel>
       )}
@@ -50,7 +51,7 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
     return (
       <>
         {bar}
-        <Waiting load={load} what="seat win rates" />
+        <Waiting load={load} what="the seat win rates" />
       </>
     );
   }
@@ -71,10 +72,10 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
       {bar}
       <Panels>
         <MetricGrid>
-          <MetricCard label="Analyzed Matches" value={count(totalGames)} note="Full corpus sample" tone="win" />
-          <MetricCard label="4-Player Seat 1 vs 4" value={delta4P !== null ? seatDeltaText(delta4P) : '—'} note="First vs fourth player spread" />
-          <MetricCard label="3-Player Seat 1 vs 3" value={delta3P !== null ? seatDeltaText(delta3P) : '—'} note="First vs third player spread" />
-          <MetricCard label="2-Player Seat 1 vs 2" value={delta2P !== null ? seatDeltaText(delta2P) : '—'} note="Starting duel advantage" />
+          <MetricCard label={tr('Analyzed Matches')} value={count(totalGames)} note={tr('Full corpus sample')} tone="win" />
+          <MetricCard label={tr('4-Player Seat 1 vs 4')} value={delta4P !== null ? seatDeltaText(delta4P) : '—'} note={tr('First vs fourth player spread')} />
+          <MetricCard label={tr('3-Player Seat 1 vs 3')} value={delta3P !== null ? seatDeltaText(delta3P) : '—'} note={tr('First vs third player spread')} />
+          <MetricCard label={tr('2-Player Seat 1 vs 2')} value={delta2P !== null ? seatDeltaText(delta2P) : '—'} note={tr('Starting duel advantage')} />
         </MetricGrid>
 
         {data.groups.map((group: SeatStatsGroup) => {
@@ -84,25 +85,23 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
             <Panel
               key={pc}
               id={`seats-${pc}p`}
-              title={`${pc}-Player Matches • ${counted(group.total_games, 'game')}`}
-              aside={<span className="tag">Expected Parity: {parity}% per seat</span>}
+              title={`${tr('{count}-Player Matches', { count: pc })} • ${counted(group.total_games, 'game')}`}
+              aside={<span className="tag">{tr('Expected Parity: {percent}% per seat', { percent: parity })}</span>}
             >
-              <ScrollTable label="Placement by seat">
+              <ScrollTable label={tr('Placement by seat')}>
                 <table className="leaderboard-table">
-                  <caption className="visually-hidden">
-                    {pc}-Player Turn Order Win Rates and Placement Distribution
-                  </caption>
+                  <caption className="visually-hidden">{tr('{count}-Player Turn Order Win Rates and Placement Distribution', { count: pc })}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="seat-col-order">Turn Order</th>
-                      <th scope="col" className="seat-col-num">Matches</th>
-                      <th scope="col" className="seat-col-num">Wins</th>
-                      <th scope="col" className="seat-col-num">Draws</th>
-                      <th scope="col" className="seat-col-num">Win Rate</th>
-                      <th scope="col" className="seat-col-num">Delta vs Parity</th>
+                      <th scope="col" className="seat-col-order">{tr('Turn Order')}</th>
+                      <th scope="col" className="seat-col-num">{tr('Matches')}</th>
+                      <th scope="col" className="seat-col-num">{tr('Wins')}</th>
+                      <th scope="col" className="seat-col-num">{tr('Draws')}</th>
+                      <th scope="col" className="seat-col-num">{tr('Win Rate')}</th>
+                      <th scope="col" className="seat-col-num">{tr('Delta vs Parity')}</th>
                       {Array.from({ length: pc }, (_, idx) => (
                         <th key={idx + 1} scope="col" className="seat-col-num">
-                          {idx + 1 === 1 ? '1st Place' : idx + 1 === 2 ? '2nd Place' : idx + 1 === 3 ? '3rd Place' : '4th Place'}
+                          {[tr('1st Place'), tr('2nd Place'), tr('3rd Place'), tr('4th Place')][idx]}
                         </th>
                       ))}
                     </tr>
@@ -113,7 +112,7 @@ export default function SeatAnalysisPage({ apiUrl }: { apiUrl: string }) {
                       const deltaClass = seatDeltaClass(delta);
                       return (
                         <tr key={s.seat}>
-                          <td className="seat-cell-order">{SEAT_NAMES[s.seat] ?? `Seat ${s.seat}`}</td>
+                          <td className="seat-cell-order">{SEAT_NAMES[s.seat] ?? tr('Seat {seat}', { seat: s.seat })}</td>
                           <td className="seat-col-num">{count(s.games)}</td>
                           <td className="seat-cell-wins">{count(s.wins)}</td>
                           <td className="seat-col-num">{count(s.draws)}</td>

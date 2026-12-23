@@ -1,4 +1,6 @@
 /** The account page's stats: the signed-in player's own figures from their games in a format, some seen only by them. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useState } from 'react';
 import { currentRun, player, playerCareer, type Format, type Player, type PlayerCareer } from '@ttac/shared/ratings';
 import Inset from '@ttac/shared/Inset';
@@ -71,13 +73,11 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
 
   if (!linked) {
     return (
-      <Inset form="line">
-        Your stats show once your sign-in is linked to your TTA username: ask for it in <a href="#sign-in">Sign-in &amp; details</a>.
-      </Inset>
+      <Inset form="line"><Tr text="Your stats show once your sign-in is linked to your TTA username: ask for it in <1>Sign-in &amp; details</1>." parts={[(words) => <a href="#sign-in">{words}</a>]} /></Inset>
     );
   }
   if (load.kind !== 'ready') return <Waiting load={load} what="your stats" form="inline" />;
-  if (load.data === null) return <Inset form="line">You have no games in the ratings yet.</Inset>;
+  if (load.data === null) return <Inset form="line">{tr('You have no games in the ratings yet.')}</Inset>;
   const shown = figuresFor(load.data, ratedOnly, format);
   const rating = rated === null || year !== null ? undefined : ratingIn(rated, model, format);
   const sections =
@@ -90,22 +90,21 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
         <FormatPick value={format} onChange={setFormat} />
         <YearPick years={years} value={year} onChange={setYear} />
         <Segmented
-          label="Games"
-          prefix={<span className="view-bar-label">Games:</span>}
+          label={tr('Games')}
+          prefix={<span className="view-bar-label">{tr('Games:')}</span>}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'rated', label: 'Rated only' },
+            { value: 'all', label: tr('All') },
+            { value: 'rated', label: tr('Rated only') },
           ]}
           value={ratedOnly ? 'rated' : 'all'}
           onChange={(v) => setRatedOnly(v === 'rated')}
         />
       </ViewBar>
       <p className="account-muted">
-        {ratedOnly ? 'The games the ratings count' : 'Every game you played, rated or not'}
-        {year === null ? '.' : `, in ${year}.`} Only you see this tab: your resignations and
-        time-outs are on no public page.
+        {ratedOnly ? tr('The games the ratings count') : tr('Every game you played, rated or not')}
+        {year === null ? '.' : tr(', in {year}.', { year })} {tr('Only you see this tab: your resignations and time-outs are on no public page.')}
       </p>
-      {sections.length === 0 && <Inset form="line">No {formatName(format)} games.</Inset>}
+      {sections.length === 0 && <Inset form="line">{tr('No {format} games.', { format: formatName(format) })}</Inset>}
       {sections.map((s) => (
         <section key={s.title} aria-labelledby={`account-stats-${s.title}`}>
           <h3 id={`account-stats-${s.title}`} className="account-subheading">

@@ -5,14 +5,19 @@ import AnalysisNav from '../../../../components/AnalysisNav.astro';
 import SeatAnalysisPage from '../../../../components/SeatAnalysisPage';
 import '../../../../components/AnalysisPage.css';
 import '../../../../components/SeatAnalysisPage.css';
+import { BoldText } from '../../../../components/ShellText';
+import { languageOf } from '../../../../lib/languages';
+import { translatorFor } from '../../../../lib/phrases';
 import PageHeader from '@ttac/shared/PageHeader';
+
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
 <SiteLayout title="Turn Order & Seat Advantage | Through the Ages" description="Empirical win rates and placement distributions per starting turn position across 2-player, 3-player, and 4-player games, filterable by skill tier.">
   <AnalysisNav page="seats" />
 
-  <PageHeader title="Turn Order & Starting Seat Advantage">
+  <PageHeader title={tr('Turn Order & Starting Seat Advantage')}>
     <Fragment slot="subtitle">
-      Empirical win rates and finishing placement distributions per starting seat across <strong>2-Player</strong>, <strong>3-Player</strong>, and <strong>4-Player</strong> matches, filterable across Glicko-D skill tiers.
+      <BoldText tr={tr} text="Empirical win rates and finishing placement distributions per starting seat across <1>2-Player</1>, <2>3-Player</2>, and <3>4-Player</3> matches, filterable across Glicko-D skill tiers." />
     </Fragment>
   </PageHeader>
 

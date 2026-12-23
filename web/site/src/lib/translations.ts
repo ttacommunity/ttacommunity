@@ -65,13 +65,28 @@ export function checkSource(rows: readonly Row[]): string[] {
   });
 }
 
-/** phrasesUsed lists the phrases a source file writes out: in tr('…'), either side of a choice in it, and in a Tr's text. */
+/** phrasesUsed lists the phrases a source file writes out: in tr('…'), either side of a choice in it, in a Tr's text, and the ones counted(n, 'game') and Waiting's what make. */
 export function phrasesUsed(source: string): string[] {
   const string = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"`;
   const calls = new RegExp(String.raw`\btr\(\s*(?:[^'"\`;]*?(?:'[^'\n]*'\s*)?\?\s*)?(${string})(?:\s*:\s*(${string}))?\s*[,)]`, 'g');
-  const texts = /<Tr\s+text="([^"]*)"/g;
+  const texts = /<(?:Tr|SignInNote)\s+(?:lead=\{[^}]*\}\s+)?text="([^"]*)"/g;
+  const choices = /<Tr\s+text=\{([\s\S]*?)\}\s+parts=/g;
+  const sides = new RegExp(String.raw`[?:]\s*(${string})`, 'g');
+  const words = new RegExp(String.raw`\bcounted\((?:[^(),]|\([^()]*\))+,\s*(${string})(?:,\s*(${string}))?\)`, 'g');
+  const loading = /<Waiting\b[^>]*?\bwhat="([^"]*)"/g;
+  const pages = /<SiteLayout\b[^>]*>/g;
   const plain = (s: string) => s.slice(1, -1).replace(/\\(.)/g, '$1');
-  return [...[...source.matchAll(calls)].flatMap((m) => [m[1], m[2]].flatMap((s) => (s === undefined ? [] : [plain(s)]))), ...[...source.matchAll(texts)].map((m) => m[1] ?? '')];
+  return [
+    ...[...source.matchAll(calls)].flatMap((m) => [m[1], m[2]].flatMap((s) => (s === undefined ? [] : [plain(s)]))),
+    ...[...source.matchAll(texts)].map((m) => (m[1] ?? '').replaceAll('&amp;', '&')),
+    ...[...source.matchAll(choices)].flatMap((m) => [...(m[1] ?? '').matchAll(sides)].map((side) => plain(side[1] ?? ''))),
+    ...[...source.matchAll(words)].flatMap((m) => {
+      const one = plain(m[1] ?? '');
+      return [`{count} ${one}`, `{count} ${m[2] === undefined ? `${one}s` : plain(m[2])}`];
+    }),
+    ...[...source.matchAll(pages)].filter((m) => !m[0].includes('translated={false}')).flatMap((m) => [...m[0].matchAll(/\b(?:title|description)="([^"]*)"/g)].map((a) => (a[1] ?? '').replaceAll('&amp;', '&'))),
+    ...[...source.matchAll(loading)].flatMap((m) => [`Loading ${m[1]}…`, `Could not load ${m[1]}: {reason}`]),
+  ];
 }
 
 /** checkReturned lists what stops a translator's file being used: phrases changed, broken placeholders, unclear marks. One it lacks is no problem: it shows in English. */

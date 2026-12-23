@@ -1,4 +1,6 @@
 /** The challenge players: everyone with a counted entry, searchable and sortable, by rating or total. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useMemo, useState } from 'react';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import type { SortColumns } from '@ttac/shared/sort';
@@ -43,12 +45,9 @@ export default function ChallengePlayersPage({ apiUrl }: { apiUrl: string }) {
   return (
     <>
       <PageHeader
-        title="Players"
+        title={tr('Players')}
         subtitle={
-          <>
-            Switch between <strong>Rating</strong>: each best domination as a percentage of the record (holding the record = 100%), averaged over every
-            challenge, so unplayed ones count as 0%; and <strong>Total</strong>: the plain sum of each player&apos;s best dominations. Click a column to sort.
-          </>
+          <><Tr text="Switch between <1>Rating</1>: each best domination as a percentage of the record (holding the record = 100%), averaged over every challenge, so unplayed ones count as 0%; and <2>Total</2>: the plain sum of each player's best dominations. Click a column to sort." parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]} /></>
         }
       />
       <div className="view-bar challenges-bar">
@@ -61,38 +60,38 @@ export default function ChallengePlayersPage({ apiUrl }: { apiUrl: string }) {
       {load.kind !== 'ready' ? (
         <Waiting load={load} what="the players" />
       ) : (
-        <Panel label="Players">
-          <ScrollTable label="Players">
+        <Panel label={tr('Players')}>
+          <ScrollTable label={tr('Players')}>
             <table className="leaderboard-table">
-              <caption className="visually-hidden">Every player with a challenge entry, with their figures</caption>
+              <caption className="visually-hidden">{tr('Every player with a challenge entry, with their figures')}</caption>
               <thead>
                 <tr>
                   <SortHeader col="player" sort={sort} onSort={onSort}>
-                    Player
+                    {tr('Player')}
                   </SortHeader>
                   <SortHeader col="overall" sort={sort} onSort={onSort} align="end">
-                    {measure === 'rating' ? 'Rating' : 'Total'}
+                    {measure === 'rating' ? tr('Rating') : tr('Total')}
                   </SortHeader>
                   <SortHeader col="records" sort={sort} onSort={onSort} align="end">
-                    Records
+                    {tr('Records')}
                   </SortHeader>
                   <SortHeader col="played" sort={sort} onSort={onSort} align="end">
-                    Played
+                    {tr('Played')}
                   </SortHeader>
                   <SortHeader col="verified" sort={sort} onSort={onSort} align="end">
-                    Verified
+                    {tr('Verified')}
                   </SortHeader>
                   <SortHeader col="original" sort={sort} onSort={onSort} align="end">
-                    Original
+                    {tr('Original')}
                   </SortHeader>
                   <SortHeader col="expansion" sort={sort} onSort={onSort} align="end">
-                    Expansion
+                    {tr('Expansion')}
                   </SortHeader>
                   <SortHeader col="mix" sort={sort} onSort={onSort} align="end">
-                    Mix
+                    {tr('Mix')}
                   </SortHeader>
                   <SortHeader col="last" sort={sort} onSort={onSort}>
-                    Last entry
+                    {tr('Last entry')}
                   </SortHeader>
                 </tr>
               </thead>

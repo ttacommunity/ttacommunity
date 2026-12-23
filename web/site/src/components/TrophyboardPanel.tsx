@@ -1,4 +1,5 @@
 /** DANeo's Official Trophyboard & Hall of Fame panel, for any tournament: each medallist's podiums, or a ladder's wins. */
+import { tr } from '@ttac/shared/i18n';
 import { useState, type ReactNode } from 'react';
 import { boardCells } from '../lib/tournament-series';
 import type { BoardEntry } from '../lib/trophyboard';
@@ -26,31 +27,31 @@ export default function TrophyboardPanel<R extends BoardEntry & { details?: stri
   const shown = shownRows(rows ?? [], expanded);
   const span = 2 + board.headings.length + (honours ? 1 : 0);
   return (
-    <Panel id="trophyboard" icon="🏅" title="Official Trophyboard & Hall of Fame" aside={<span className="tag">{rows !== null ? `${rows.length} Competitors` : '…'}</span>}>
+    <Panel id="trophyboard" icon="🏅" title={tr('Official Trophyboard & Hall of Fame')} aside={<span className="tag">{rows !== null ? tr('{count} Competitors', { count: rows.length }) : '…'}</span>}>
       <div className="trophy-sub">
-        <span>Verified podium &amp; title records</span>
+        <span>{tr('Verified podium & title records')}</span>
       </div>
-      <ScrollTable label="Trophyboard">
+      <ScrollTable label={tr('Trophyboard')}>
         <table className="leaderboard-table trophy-table">
-          <caption className="visually-hidden">Each medallist's podiums</caption>
+          <caption className="visually-hidden">{tr("Each medallist's podiums")}</caption>
           <thead>
             <tr>
               <th scope="col" className="col-num">
                 #
               </th>
-              <th scope="col">Competitor</th>
+              <th scope="col">{tr('Competitor')}</th>
               {board.headings.map((h) => (
                 <th key={h} scope="col" className="col-center">
                   {h}
                 </th>
               ))}
-              {honours && <th scope="col">Honors &amp; Titles</th>}
+              {honours && <th scope="col">{tr('Honors & Titles')}</th>}
             </tr>
           </thead>
           <tbody>
             {rows === null || rows.length === 0 ? (
               <Message form="row" colSpan={span}>
-                {rows === null ? waiting : 'No podiums recorded yet.'}
+                {rows === null ? waiting : tr('No podiums recorded yet.')}
               </Message>
             ) : (
               shown.map((b, i) => (

@@ -1,4 +1,6 @@
 /** An engine's mean rating as a small label in its chart colour, beside a distribution chart's title. */
+import Tr from '@ttac/shared/Tr';
+import { tr } from '@ttac/shared/i18n';
 import type { ReactNode } from 'react';
 import { engineName } from '../lib/leaderboard-display';
 import type { Engine } from '../lib/leaderboard-view';
@@ -13,8 +15,8 @@ export function MeanBadges({ children }: { children: ReactNode }) {
 export default function MeanBadge({ engine, mean, active }: { engine: Engine; mean: number; active?: number }) {
   return (
     <span className={`mean-badge mean-${engine}`}>
-      {engineName(engine)} Mean: <strong>{mean.toFixed(1)}</strong>
-      {active !== undefined && <small> (Active: {active.toFixed(1)})</small>}
+      <Tr text="{engine} Mean: <1>{rating}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ engine: engineName(engine), rating: mean.toFixed(1) }} />
+      {active !== undefined && <small>{' '}{tr('(Active: {engine})', { engine: active.toFixed(1) })}</small>}
     </span>
   );
 }

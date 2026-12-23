@@ -2,8 +2,8 @@
 import { translator, type Phrases, type Translate } from '@ttac/shared/i18n';
 import { phrasesIn } from './translations';
 
-/** The groups the pages' own text is in; the documents (FAQ, methodology, privacy and terms) are not here. */
-const files = import.meta.glob<string>('../../translations/*/[1-4]-*.csv', { query: '?raw', import: 'default', eager: true });
+/** The groups the pages' own text is in; the server's messages and the documents (FAQ, methodology, privacy and terms) are not here. */
+const files = import.meta.glob<string>('../../translations/*/[1-3]-*.csv', { query: '?raw', import: 'default', eager: true });
 
 const read = new Map<string, Phrases>();
 

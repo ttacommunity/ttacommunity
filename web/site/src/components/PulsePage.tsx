@@ -1,4 +1,6 @@
 /** The TTA Pulse half-hour superblitz lobby: countdown, pool counts, preference-ordered queue and ready-check. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { viewerZone } from '@ttac/shared/time';
 import CheckOption from './CheckOption';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
@@ -156,7 +158,7 @@ export default function PulsePage({ apiUrl }: Props) {
       }
       setLoad({ kind: 'ready' });
     } catch (err) {
-      setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+      setLoad({ kind: 'error', message: err instanceof Error ? err.message : tr('Unknown error') });
     } finally {
       refreshing.current = false;
     }
@@ -221,7 +223,7 @@ export default function PulsePage({ apiUrl }: Props) {
       if (isQueued) setMyPulse({ kind: 'ok', queue: await saveMyPulseQueue(apiUrl, modes, fallbackModes, partners, on) });
     } catch (err) {
       setAutoRequeue(!on);
-      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save staying in the queue.' });
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save staying in the queue.') });
     } finally {
       setBusy(false);
     }
@@ -237,10 +239,10 @@ export default function PulsePage({ apiUrl }: Props) {
       if (countdown?.phase === 'ready_check' && saved.ready_at == null) {
         saved = await confirmPulseReady(apiUrl);
         setMyPulse({ kind: 'ok', queue: saved });
-        setFeedback({ kind: 'done', text: 'Joined and marked ready! Stay tuned for your game to launch in the TTA app.' });
+        setFeedback({ kind: 'done', text: tr('Joined and marked ready! Stay tuned for your game to launch in the TTA app.') });
       } else {
         setMyPulse({ kind: 'ok', queue: saved });
-        setFeedback({ kind: 'done', text: 'Queue preferences saved for the next slot.' });
+        setFeedback({ kind: 'done', text: tr('Queue preferences saved for the next slot.') });
       }
       if (askAboutNotices() && joinButton.current !== null) {
         markAskedAboutNotices();
@@ -248,7 +250,7 @@ export default function PulsePage({ apiUrl }: Props) {
       }
       void refresh();
     } catch (err) {
-      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save queue preferences.' });
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save queue preferences.') });
     } finally {
       setBusy(false);
     }
@@ -259,10 +261,10 @@ export default function PulsePage({ apiUrl }: Props) {
     setFeedback(null);
     try {
       await leaveMyPulseQueue(apiUrl);
-      setFeedback({ kind: 'done', text: 'Left the upcoming slot.' });
+      setFeedback({ kind: 'done', text: tr('Left the upcoming slot.') });
       await refresh();
     } catch (err) {
-      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not leave the queue.' });
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not leave the queue.') });
     } finally {
       setBusy(false);
     }
@@ -274,10 +276,10 @@ export default function PulsePage({ apiUrl }: Props) {
     try {
       const saved = await confirmPulseReady(apiUrl);
       setMyPulse({ kind: 'ok', queue: saved });
-      setFeedback({ kind: 'done', text: 'Ready confirmed! Stay tuned for your game to launch in the TTA app.' });
+      setFeedback({ kind: 'done', text: tr('Ready confirmed! Stay tuned for your game to launch in the TTA app.') });
       void refresh();
     } catch (err) {
-      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not confirm ready.' });
+      setFeedback({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not confirm ready.') });
     } finally {
       setBusy(false);
     }
@@ -362,7 +364,7 @@ export default function PulsePage({ apiUrl }: Props) {
       <PageHeader
         icon="⚡"
         title="TTA Pulse"
-        subtitle="Half-hour Superblitz matchmaking — pick your preferred modes, ready up, and launch straight into Through the Ages."
+        subtitle={tr('Half-hour Superblitz matchmaking — pick your preferred modes, ready up, and launch straight into Through the Ages.')}
         tag={state?.season ? state.season.name : undefined}
       />
 
@@ -370,9 +372,9 @@ export default function PulsePage({ apiUrl }: Props) {
         {load.kind !== 'ready' && <Waiting load={load} what="the TTA Pulse lobby" />}
 
         {load.kind === 'ready' && state !== null && !state.active && (
-          <Panel id="pulse-offseason" title="No active Pulse season" size="reading">
-            <Note title="Off-season">
-              TTA Pulse is currently between seasons. Check back when the next 3-month season opens.
+          <Panel id="pulse-offseason" title={tr('No active Pulse season')} size="reading">
+            <Note title={tr('Off-season')}>
+              {tr('TTA Pulse is currently between seasons. Check back when the next 3-month season opens.')}
             </Note>
           </Panel>
         )}
@@ -382,8 +384,8 @@ export default function PulsePage({ apiUrl }: Props) {
             <Panel
               id="pulse-next-slot"
               icon="⏱"
-              title={slotTime === '' ? 'Next launch' : `Next launch: ${slotTime} (${zone})`}
-              subtitle={`${seasonTerms(state.season)} · Every ${state.season.slot_interval_minutes} min · No pacts in 2v2`}
+              title={slotTime === '' ? tr('Next launch') : tr('Next launch: {time} ({zone})', { time: slotTime, zone })}
+              subtitle={tr('{season} · Every {minutes} min · No pacts in 2v2', { season: seasonTerms(state.season), minutes: state.season.slot_interval_minutes })}
               aside={
                 countdown && (
                   <span className="pill">
@@ -396,24 +398,22 @@ export default function PulsePage({ apiUrl }: Props) {
               <section id="pulse-queue" className="pulse-queue" aria-labelledby="pulse-queue-heading">
                 <h3 id="pulse-queue-heading">
                   <span aria-hidden="true">🎯</span>{' '}
-                  {onboarding.needsOnboarding ? 'Get Started with TTA Pulse' : isQueued ? "You're in the Queue" : 'Join the Next Slot'}
+                  {onboarding.needsOnboarding ? tr('Get Started with TTA Pulse') : isQueued ? tr("You're in the Queue") : tr('Join the Next Slot')}
                 </h3>
                 {failedMatch !== null && currentMatch === null && (
-                  <Note title="Your last game did not start">
-                    CGE could not start your {failedMatch.mode} game, so it does not count for anyone. You can join the next slot.
-                  </Note>
+                  <Note title={tr('Your last game did not start')}>{tr('CGE could not start your {mode} game, so it does not count for anyone. You can join the next slot.', { mode: failedMatch.mode })}</Note>
                 )}
                 <div role="status">
                   {countdown?.phase === 'ready_check' && isQueued && (
                     <div className="pulse-ready-bar">
                       <span>
                         {isReady
-                          ? 'You are locked in for this slot. Your game will start automatically in the TTA app.'
-                          : 'Ready check open: confirm you are at your keyboard before the window closes.'}
+                          ? tr('You are locked in for this slot. Your game will start automatically in the TTA app.')
+                          : tr('Ready check open: confirm you are at your keyboard before the window closes.')}
                       </span>
                       {!isReady && (
                         <button type="button" className="btn-antique" disabled={busy} onClick={handleReady}>
-                          I&apos;m Ready
+                          {tr("I'm Ready")}
                         </button>
                       )}
                     </div>
@@ -428,16 +428,13 @@ export default function PulsePage({ apiUrl }: Props) {
                       {summarizePulseOptions(modes, fallbackModes, partners)}
                     </p>
                     {!onboarding.prefsReady && (
-                      <p className="pulse-mode-detail">
-                        First time here? You can customize your modes (1v1, 3p, 4p, 2v2) and ready-check sound in{' '}
-                        <a href="/account/?back=/pulse/#pulse">Queue options</a>, or jump straight into 1v1 below.
-                      </p>
+                      <p className="pulse-mode-detail"><Tr text="First time here? You can customize your modes (1v1, 3p, 4p, 2v2) and ready-check sound in <1>Queue options</1>, or jump straight into 1v1 below." parts={[(words) => <a href="/account/?back=/pulse/#pulse">{words}</a>]} /></p>
                     )}
                     {isQueued && (myPulse.queue.partners?.length || myPulse.queue.partner) && (
                       <p className="pulse-mode-detail">
                         {myPulse.queue.partner_mutual
-                          ? 'Mutual 2v2 partner confirmed in this slot.'
-                          : `Waiting for a mutual 2v2 partner (${normalizePartners(myPulse.queue.partners?.length ? myPulse.queue.partners : myPulse.queue.partner).join(', ')}).`}
+                          ? tr('Mutual 2v2 partner confirmed in this slot.')
+                          : tr('Waiting for a mutual 2v2 partner ({partner}).', { partner: normalizePartners(myPulse.queue.partners?.length ? myPulse.queue.partners : myPulse.queue.partner).join(', ') })}
                       </p>
                     )}
 
@@ -450,7 +447,7 @@ export default function PulsePage({ apiUrl }: Props) {
                           disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
                           onClick={handleSave}
                         >
-                          {countdown?.phase === 'ready_check' ? 'Join & Ready Up' : 'Join Next Slot'}
+                          {countdown?.phase === 'ready_check' ? tr('Join & Ready Up') : tr('Join Next Slot')}
                         </button>
                       ) : (
                         <button
@@ -459,17 +456,17 @@ export default function PulsePage({ apiUrl }: Props) {
                           disabled={busy || countdown?.phase === 'launching'}
                           onClick={handleLeave}
                         >
-                          Leave Queue
+                          {tr('Leave Queue')}
                         </button>
                       )}
                       <a className="btn-antique" href="/account/?back=/pulse/#pulse">
-                        Queue options
+                        {tr('Queue options')}
                       </a>
                       <PulseSoundButton enabled={readySound} onChange={setReadySound} />
                     </div>
                     <div className="pulse-sound-option">
                       <CheckOption
-                        label="Stay in queue if no opponent was found"
+                        label={tr('Stay in queue if no opponent was found')}
                         help={STAY_QUEUED_HELP}
                         checked={autoRequeue}
                         disabled={busy || blockReason !== null}
@@ -479,7 +476,7 @@ export default function PulsePage({ apiUrl }: Props) {
 
                     {!isQueued && countdown?.phase === 'launching' && (
                       <p className="pulse-mode-detail">
-                        This slot is launching games now — the next slot opens in a few seconds.
+                        {tr('This slot is launching games now — the next slot opens in a few seconds.')}
                       </p>
                     )}
                     {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
@@ -491,8 +488,7 @@ export default function PulsePage({ apiUrl }: Props) {
                 )
               )}
                 <p className="pulse-mode-detail">
-                  2v2 rules: pacts are forbidden, and team score is the sum of both teammates&apos; culture (ties draw; a timeout forfeits
-                  the team).
+                  {tr("2v2 rules: pacts are forbidden, and team score is the sum of both teammates' culture (ties draw; a timeout forfeits the team).")}
                 </p>
               </section>
             </Panel>

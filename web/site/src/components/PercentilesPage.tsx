@@ -1,10 +1,12 @@
 /** The rating percentiles page: how the leaderboard's players spread over the chosen rating, and where a chosen player stands. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BarController, BarElement, CategoryScale, Chart, LinearScale, Tooltip, type Plugin } from 'chart.js';
 import { currentRun, leaderboard, ratingPercentiles, type RatingPercentiles, type TitleCode } from '@ttac/shared/ratings';
 import { count, counted, ordinal } from '@ttac/shared/numbers';
 import * as show from '../lib/leaderboard-display';
-import { DEFAULT_VIEW, modelOf, titlesInOrder, type Status } from '../lib/leaderboard-view';
+import { DEFAULT_VIEW, modelOf, titlesInOrder } from '../lib/leaderboard-view';
 import {
   chartBins,
   leaderboardHref,
@@ -46,7 +48,11 @@ const ADDRESS: Address<PercentileView> = {
   remembers: (v) => ({ ...DEFAULT_VIEW, ...recall(browserStorage()), engine: v.board.engine, reset: v.board.reset, format: v.board.format }),
 };
 
-const statusWord: Record<Status, string> = { active: 'active ', all: '', inactive: 'inactive ' };
+/** playersShown names the players the figures count, by their activity, title and fewest opponents. */
+function playersShown(data: RatingPercentiles): string {
+  const text = { active: 'active {title}players with {count}+ opponents', all: '{title}players with {count}+ opponents', inactive: 'inactive {title}players with {count}+ opponents' }[data.status];
+  return tr(text, { title: data.title === null ? '' : `${data.title} `, count: data.min_opps });
+}
 
 /**
  * PercentilesPage loads the spread for the view in the address, and the rated players' names once the search box is
@@ -83,7 +89,7 @@ export default function PercentilesPage({ apiUrl }: { apiUrl: string }) {
         actions={
           <>
             <PlayerPicker players={names.kind === 'ready' ? names.data : []} value={view.player} onPick={pick} onFocus={() => setUsed(true)} inline />
-            <OptionsToggle title="Engine, population, and binning options" active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
+            <OptionsToggle title={tr('Engine, population, and binning options')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
           </>
         }
       >
@@ -94,9 +100,7 @@ export default function PercentilesPage({ apiUrl }: { apiUrl: string }) {
       {run.kind === 'error' ? (
         <Waiting load={run} what="the ratings" />
       ) : spread.kind === 'missing' ? (
-        <Message>
-          No rated player is named {view.player}. <a {...linkTo({ ...view, player: '' })}>Show everyone</a>
-        </Message>
+        <Message><Tr text="No rated player is named {player}. <1>Show everyone</1>" parts={[(words) => <a {...linkTo({ ...view, player: '' })}>{words}</a>]} values={{ player: view.player }} /></Message>
       ) : spread.kind !== 'ready' ? (
         <Waiting load={spread} what="the rating spread" />
       ) : (
@@ -108,7 +112,7 @@ export default function PercentilesPage({ apiUrl }: { apiUrl: string }) {
 
 /** Spread shows the player's standing, the chart and the marked percentiles. */
 function Spread({ data, view }: { data: RatingPercentiles; view: PercentileView }) {
-  const who = `${statusWord[data.status]}${data.title === null ? '' : `${data.title} `}players with ${data.min_opps}+ opponents`;
+  const who = playersShown(data);
   const p = data.player;
   const rating = ratingLabel(data.rating);
   return (
@@ -119,13 +123,13 @@ function Spread({ data, view }: { data: RatingPercentiles; view: PercentileView 
             <MetricCard
               label={<a href={profileHref(p.name, view.board)}>{p.name}</a>}
               value={ordinal(Math.floor(p.percentile))}
-              note={`percentile: rated above ${p.percentile.toFixed(1)}% of ${who}`}
+              note={tr('percentile: rated above {percent}% of {players}', { percent: p.percentile.toFixed(1), players: who })}
               tone="gold"
             />
             <MetricCard
-              label="Standing"
+              label={tr('Standing')}
               value={topShare(p, data.players)}
-              note={`#${count(p.rank)} of ${count(data.players + (p.counted ? 0 : 1))}${p.counted ? '' : ` (${p.name} is outside these filters)`}`}
+              note={[tr('#{rank} of {total}', { rank: count(p.rank), total: count(data.players + (p.counted ? 0 : 1)) }), ...(p.counted ? [] : [tr('({name} is outside these filters)', { name: p.name })])].join(' ')}
             />
             <MetricCard label={rating} value={p.value.toFixed(1)} note={`${show.engineName(percentileQuery(view).model)}, ${show.formatName(data.format)}`} />
           </MetricGrid>
@@ -133,19 +137,18 @@ function Spread({ data, view }: { data: RatingPercentiles; view: PercentileView 
 
         <Panel
           id="percentiles-chart"
-          title={data.rating === 'rating' ? 'Rating Distribution' : 'Conservative Rating Distribution'}
+          title={data.rating === 'rating' ? tr('Rating Distribution') : tr('Conservative Rating Distribution')}
           subtitle={
             <>
-              {counted(data.players, 'player')} ({who}) in {data.bin_width}-point bins of {rating}
-              {data.rating === 'c_rating' ? (
-                <>
-                  , the rating the <a href={leaderboardHref(view)}>leaderboard</a> ranks by
-                </>
-              ) : (
-                <>
-                  ; the <a href={leaderboardHref(view)}>leaderboard</a> ranks by C-Rating
-                </>
-              )}
+              <Tr
+                text={
+                  data.rating === 'c_rating'
+                    ? '{players} ({who}) in {width}-point bins of {rating}, the rating the <1>leaderboard</1> ranks by'
+                    : '{players} ({who}) in {width}-point bins of {rating}; the <1>leaderboard</1> ranks by C-Rating'
+                }
+                parts={[(words) => <a href={leaderboardHref(view)}>{words}</a>]}
+                values={{ players: counted(data.players, 'player'), who, width: data.bin_width, rating }}
+              />
             </>
           }
           aside={
@@ -156,19 +159,19 @@ function Spread({ data, view }: { data: RatingPercentiles; view: PercentileView 
             )
           }
         >
-          {data.players === 0 ? <Message form="inline">No players match these filters.</Message> : <SpreadChart data={data} />}
+          {data.players === 0 ? <Message form="inline">{tr('No players match these filters.')}</Message> : <SpreadChart data={data} />}
         </Panel>
 
         {data.marks.length > 0 && (
-          <Panel id="percentiles-marks" title="Percentile Marks" subtitle={`The ${rating} a share of the players are rated at or below`}>
-            <ScrollTable label="Percentiles">
+          <Panel id="percentiles-marks" title={tr('Percentile Marks')} subtitle={tr('The {rating} a share of the players are rated at or below', { rating })}>
+            <ScrollTable label={tr('Percentiles')}>
               <table className="leaderboard-table">
-                <caption className="visually-hidden">{rating} at each marked percentile</caption>
+                <caption className="visually-hidden">{tr('{rating} at each marked percentile', { rating })}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Percentile</th>
+                    <th scope="col">{tr('Percentile')}</th>
                     <th scope="col">{rating}</th>
-                    <th scope="col">Players at or above</th>
+                    <th scope="col">{tr('Players at or above')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -176,7 +179,7 @@ function Spread({ data, view }: { data: RatingPercentiles; view: PercentileView 
                     <tr key={m.percentile}>
                       <th scope="row">{markLabel(m.percentile)}</th>
                       <td>{m.value.toFixed(1)}</td>
-                      <td>Top {100 - m.percentile}%</td>
+                      <td>{tr('Top {percent}%', { percent: 100 - m.percentile })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -223,7 +226,7 @@ function SpreadChart({ data }: { data: RatingPercentiles }) {
         labels: bins.labels,
         datasets: [
           {
-            label: 'Players',
+            label: tr('Players'),
             data: bins.counts,
             backgroundColor: bins.counts.map((_, i) => (highlight(i) ? token('--win') : token('--accent-wash-strong'))),
             borderColor: bins.counts.map((_, i) => (highlight(i) ? token('--win-edge') : gold)),
@@ -237,7 +240,7 @@ function SpreadChart({ data }: { data: RatingPercentiles }) {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
-        scales: { x: { title: title(rating), grid, ticks }, y: { title: title('Players'), grid, ticks, beginAtZero: true, grace: '15%' } },
+        scales: { x: { title: title(rating), grid, ticks }, y: { title: title(tr('Players')), grid, ticks, beginAtZero: true, grace: '15%' } },
         plugins: {
           tooltip: {
             ...theme.tooltip,
@@ -250,9 +253,9 @@ function SpreadChart({ data }: { data: RatingPercentiles }) {
               label: (ctx) => {
                 const n = bins.counts[ctx.dataIndex] ?? 0;
                 const below = bins.below[ctx.dataIndex] ?? 0;
-                return [` ${counted(n, 'player')} (${((100 * n) / data.players).toFixed(1)}%)`, ` Rated above ${below.toFixed(1)}% of players`];
+                return [` ${counted(n, 'player')} (${((100 * n) / data.players).toFixed(1)}%)`, ` ${tr('Rated above {percent}% of players', { percent: below.toFixed(1) })}`];
               },
-              footer: (items) => (items[0]?.dataIndex === bins.playerBin && data.player ? `${data.player.name} is here` : ''),
+              footer: (items) => (items[0]?.dataIndex === bins.playerBin && data.player ? tr('{name} is here', { name: data.player.name }) : ''),
             },
           },
         },
@@ -265,7 +268,7 @@ function SpreadChart({ data }: { data: RatingPercentiles }) {
   const tiers = spans.map((s) => s.tier.name).join(', ');
   return (
     <div className="percentiles-chart">
-      <canvas ref={canvas} aria-label={`Players in each ${data.bin_width}-point ${rating} bin, shaded by rating tier (${tiers}). ${summary}.`} />
+      <canvas ref={canvas} aria-label={tr('Players in each {width}-point {rating} bin, shaded by rating tier ({tiers}). {summary}.', { width: data.bin_width, rating, tiers, summary })} />
     </div>
   );
 }

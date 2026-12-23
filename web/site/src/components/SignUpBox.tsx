@@ -1,4 +1,6 @@
 /** The sign-up box any tournament page places: how many have signed up and when sign-ups close, then signing in, signing up (with a TTA username when the account is not linked) or withdrawing. It shows itself only while sign-ups take entries, or to a player whose sign-up waits for a link. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { viewerZone } from '@ttac/shared/time';
 import { browserStorage } from '@ttac/shared/storage';
@@ -84,31 +86,31 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
     void act(() => onGiveName(name));
   };
   return (
-    <Panel icon="✍️" title="Sign up" subtitle={count}>
+    <Panel icon="✍️" title={tr('Sign up')} subtitle={count}>
       {closes !== null && <p className="sign-up-closes">{closes}</p>}
-      {box.kind === 'sign-in' && <SignInNote lead="Want to play?" to="sign up." />}
+      {box.kind === 'sign-in' && <SignInNote lead={tr('Want to play?')} text="<1>Sign in</1> to sign up." />}
       {box.kind === 'enter' && (
         <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onEnter)}>
-          Sign up
+          {tr('Sign up')}
         </button>
       )}
       {box.kind === 'give-name' && (
         <form className="sign-up-form" onSubmit={submit}>
-          <label htmlFor="sign-up-name">Your TTA username, as in the app</label>
+          <label htmlFor="sign-up-name">{tr('Your TTA username, as in the app')}</label>
           <div className="sign-up-row">
             <PlayerSearch id="sign-up-name" players={players} value={name} onChange={setName} onFocus={onSearch} />
             <button type="submit" className="btn-antique" disabled={busy}>
-              Sign up
+              {tr('Sign up')}
             </button>
           </div>
-          <Note>Your account is not linked to a TTA username yet: connect your CGE account on <a href="/account/#sign-in">your account page</a>, and you are entered once it is linked.</Note>
+          <Note><Tr text="Your account is not linked to a TTA username yet: connect your CGE account on <1>your account page</1>, and you are entered once it is linked." parts={[(words) => <a href="/account/#sign-in">{words}</a>]} /></Note>
         </form>
       )}
       {box.kind === 'entered' && (
         <p className="sign-up-row">
-          <span>You are signed up.</span>
+          <span>{tr('You are signed up.')}</span>
           <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onWithdraw)}>
-            Withdraw
+            {tr('Withdraw')}
           </button>
         </p>
       )}
@@ -116,12 +118,12 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
         <p className="sign-up-row">
           <span>
             {box.canWithdraw
-              ? `You signed up as ${box.name}. You are entered once your account is linked: connect your CGE account on your account page.`
-              : `Sign-ups have closed. You signed up as ${box.name}, and the organisers decide whether you are entered once your account is linked.`}
+              ? tr('You signed up as {name}. You are entered once your account is linked: connect your CGE account on your account page.', { name: box.name })
+              : tr('Sign-ups have closed. You signed up as {name}, and the organisers decide whether you are entered once your account is linked.', { name: box.name })}
           </span>
           {box.canWithdraw && (
             <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onWithdraw)}>
-              Withdraw
+              {tr('Withdraw')}
             </button>
           )}
         </p>

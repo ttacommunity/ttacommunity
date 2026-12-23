@@ -1,4 +1,5 @@
 /** The page shell's sentences that hold links or bold text, drawn when the site is built, in the language of tr. */
+import type { ReactNode } from 'react';
 import type { Translate } from '@ttac/shared/i18n';
 import { Rich } from '@ttac/shared/Tr';
 
@@ -28,4 +29,11 @@ export function UncheckedText({ tr, report }: { tr: Translate; report: string })
   return (
     <Rich text={tr('This page was translated by a computer and nobody has checked it yet. <1>Report a mistake</1>')} parts={[(words) => <a href={report}>{words}</a>]} />
   );
+}
+
+const strong = (words: ReactNode) => <strong>{words}</strong>;
+
+/** BoldText draws a phrase, given in English, whose marks are words in bold. */
+export function BoldText({ tr, text }: { tr: Translate; text: string }) {
+  return <Rich text={tr(text)} parts={[strong, strong, strong]} />;
 }

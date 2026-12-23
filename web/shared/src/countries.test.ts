@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { countryName, countryNames } from './countries';
 
 describe('countryNames', () => {
@@ -25,5 +25,11 @@ describe('countryName', () => {
     ['the code where there is no name', 'ZZZ', 'ZZZ'],
   ])('%s', (_name, code, want) => {
     expect(countryName(code)).toBe(want);
+  });
+
+  it("names it in the page's language", () => {
+    vi.stubGlobal('document', { documentElement: { lang: 'fr' } });
+    expect(countryName('DE')).toBe('Allemagne');
+    vi.unstubAllGlobals();
   });
 });
