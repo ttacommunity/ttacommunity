@@ -12,7 +12,7 @@ import Panel from '../../components/Panel';
       The &Delta;R (delta rating) shown in a player&rsquo;s game history is an <strong>estimated standalone impact</strong>. It simulates what that single match would be worth in isolation under Glicko-2 with Golden Ratio multiplayer scaling, evaluated against both players&rsquo; historical pre-month ratings entering the month of the match:
     </p>
     <ul>
-      <li>Fixed initial uncertainty parameter: $\sigma = 0.03$.</li>
+      <li>Fixed rating volatility: $\sigma = 0.03$.</li>
       <li>System constant: $\tau = 0.3$.</li>
       <li>Evaluated pairwise against pre-month ratings from <code>rating_history</code> (or unrated $1500 \pm 350$ for newcomers prior to their first month).</li>
       <li>Scaled by Golden Ratio multiplayer game weights ($\phi/2 \approx 0.809$ in 3-player, $\phi^2/3 \approx 0.873$ in 4-player).</li>
