@@ -78,7 +78,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  color: var(--text-primary);
+  color: var(--text-main);
   text-decoration: none;
 }
 
