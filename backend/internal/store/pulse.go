@@ -92,16 +92,18 @@ type PulsePublicState struct {
 
 // PulseMyQueue describes the signed-in player's queue entry for the upcoming slot.
 type PulseMyQueue struct {
-	CGELogin      string
-	SlotStartsAt  time.Time
-	Queued        bool
-	Modes         []string
-	FallbackModes []string
-	PartnerName   *string
-	PartnerNames  []string
-	PartnerMutual bool
-	ReadyAt       *time.Time
-	AutoRequeue   bool
+	CGELogin       string
+	SlotStartsAt   time.Time
+	Queued         bool
+	Modes          []string
+	FallbackModes  []string
+	PartnerName    *string
+	PartnerNames   []string
+	PartnerMutual  bool
+	ReadyAt        *time.Time
+	AutoRequeue    bool
+	SitoutPriority int
+	LastSitoutAt   *time.Time
 }
 
 // PulseState returns the active season and aggregate queue counts for the next :00/:30 slot.
@@ -153,6 +155,13 @@ func (s *PlayerStore) MyPulseQueue(ctx context.Context, sessionHash []byte, at t
 	}
 	if cgeLogin != nil {
 		out.CGELogin = *cgeLogin
+	}
+	err = s.pool.QueryRow(ctx, `
+		SELECT missed_count, last_missed_at
+		FROM pulse_my_sitout_priority($1, $2)`, sessionHash, at.UTC(),
+	).Scan(&out.SitoutPriority, &out.LastSitoutAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return PulseMyQueue{}, fmt.Errorf("pulse_my_sitout_priority: %w", err)
 	}
 	return out, nil
 }

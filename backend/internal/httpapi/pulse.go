@@ -221,7 +221,7 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 	if partners == nil {
 		partners = []string{}
 	}
-	return MyPulseQueue{
+	body := MyPulseQueue{
 		CgeLogin:      q.CGELogin,
 		SlotStartsAt:  q.SlotStartsAt,
 		Queued:        q.Queued,
@@ -232,7 +232,13 @@ func toMyPulseQueue(q store.PulseMyQueue) MyPulseQueue {
 		PartnerMutual: q.PartnerMutual,
 		ReadyAt:       q.ReadyAt,
 		AutoRequeue:   &ar,
+		LastSitoutAt:  q.LastSitoutAt,
 	}
+	if q.SitoutPriority > 0 {
+		p := q.SitoutPriority
+		body.SitoutPriority = &p
+	}
+	return body
 }
 
 func toMyPulsePreferences(p store.PulsePreferences) MyPulsePreferences {

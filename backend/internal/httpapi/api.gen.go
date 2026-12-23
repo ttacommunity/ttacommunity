@@ -5727,6 +5727,9 @@ type MyPulseQueue struct {
 	CgeLogin      string                `json:"cge_login"`
 	FallbackModes []PulsePreferenceMode `json:"fallback_modes"`
 
+	// LastSitoutAt When the member was last left unmatched in a launched slot, if sitout_priority > 0.
+	LastSitoutAt *time.Time `json:"last_sitout_at,omitempty"`
+
 	// LatestMatch The member's newest Pulse match, whatever its state; absent when they have played none.
 	LatestMatch *PulseMatch           `json:"latest_match,omitempty"`
 	Modes       []PulsePreferenceMode `json:"modes"`
@@ -5738,7 +5741,10 @@ type MyPulseQueue struct {
 	Partners      *[]string    `json:"partners,omitempty"`
 	Queued        bool         `json:"queued"`
 	ReadyAt       *time.Time   `json:"ready_at,omitempty"`
-	SlotStartsAt  time.Time    `json:"slot_starts_at"`
+
+	// SitoutPriority Number of recent slots where the member was ready and left unmatched while games launched.
+	SitoutPriority *int      `json:"sitout_priority,omitempty"`
+	SlotStartsAt   time.Time `json:"slot_starts_at"`
 }
 
 // MyPulseTeam defines model for MyPulseTeam.

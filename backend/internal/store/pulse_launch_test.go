@@ -326,6 +326,13 @@ func TestLaunchingAnOddSlotGivesTheLeftOutPlayerPriorityNextTime(t *testing.T) {
 	if want := []string{s.b.n("cora") + " 1"}; !slices.Equal(waiting, want) {
 		t.Fatalf("sitout priority after first slot = %v, want %v", waiting, want)
 	}
+	coraQueue, err := s.p.MyPulseQueue(context.Background(), s.sessions["cora"], s.atLaunch.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("MyPulseQueue(cora): %v", err)
+	}
+	if coraQueue.SitoutPriority != 1 || coraQueue.LastSitoutAt == nil {
+		t.Errorf("cora MyPulseQueue sitout = (%d, %v), want (1, non-nil)", coraQueue.SitoutPriority, coraQueue.LastSitoutAt)
+	}
 
 	// All three re-queue for the next slot 30 minutes later: cora must play, ann sits out.
 	ctx := context.Background()
