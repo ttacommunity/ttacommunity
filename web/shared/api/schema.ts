@@ -601,8 +601,10 @@ export interface paths {
          *     and medals across the four major circuits (World Championship,
          *     International, Intermezzo, Royal League), and the first ten rows of
          *     the Grand Slams and Ladders boards, as the original site's overview
-         *     shows them. Players whose CGE accounts are deleted or banned are left
-         *     out. Cached for five minutes.
+         *     shows them; and every tournament the site shows with its podiums or
+         *     season champions. Players whose CGE accounts are deleted or banned are
+         *     left out of the tables, and named "Deleted player" on a podium.
+         *     Cached for five minutes.
          */
         get: operations["getHallOfFame"];
         put?: never;
@@ -5740,7 +5742,7 @@ export interface components {
             points_3p: components["schemas"]["PlacePoints"];
             points_4p: components["schemas"]["PlacePoints"];
             kind: components["schemas"]["TournamentKind"];
-            /** @description How its podium is chosen: top_divisions, final_stage, recorded, or none */
+            /** @description How its podium is chosen: top_divisions, final_stage, top_group, all_stages, recorded, or none */
             podium_source?: components["schemas"]["PodiumSource"] | null;
             /** @description A league's divisions whose final standings make its podium; empty for none */
             top_divisions: string[];
@@ -5800,6 +5802,11 @@ export interface components {
              * @description The points a player loses in its standings for each game they time out of, 0 or below
              */
             timeout_penalty: number;
+            /**
+             * Format: double
+             * @description The points a player who joins late is given in its standings for each stage before their first game, 0 or more
+             */
+            missed_round_points: number;
             /** @description The label it came in with, kept when it is renamed */
             original_name: string;
             /** @description Its games count towards ratings, from the next run */
@@ -5987,6 +5994,11 @@ export interface components {
              * @description The points a player loses in its standings for each game they time out of, from the next run
              */
             timeout_penalty?: number;
+            /**
+             * Format: double
+             * @description The points a player who joins late is given in its standings for each stage before their first game, from the next run
+             */
+            missed_round_points?: number;
             /** @description Its own note; empty removes it */
             note?: string;
             /** @description Notes by stage label; an empty note removes one */
@@ -6048,7 +6060,7 @@ export interface components {
             name?: string;
             description?: string;
             kind?: components["schemas"]["TournamentKind"];
-            /** @description How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none */
+            /** @description How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), all_stages (its points over every stage), recorded (organisers' placements), or none */
             podium_source?: components["schemas"]["PodiumSource"] | null;
             /** @description A league's divisions whose final standings make its podium on the site; empty for none */
             top_divisions?: string[];
@@ -7342,7 +7354,7 @@ export interface components {
          * @description How a tournament's podium is chosen
          * @enum {string}
          */
-        PodiumSource: "top_divisions" | "final_stage" | "recorded" | "none";
+        PodiumSource: "top_divisions" | "final_stage" | "top_group" | "all_stages" | "recorded" | "none";
         /**
          * @description A game's state. Removed and replaced games are kept in admin and never rated
          * @enum {string}
@@ -8634,6 +8646,8 @@ export interface components {
         HallOfFame: {
             /** Format: int64 */
             run_id: number;
+            /** @description Every tournament the site shows, the rated ones first: the four major circuits, then those in a group by group and name, then the others by name, then the ladders, then those played by teams; the tournaments not rated after them, by name */
+            tournaments: components["schemas"]["HallTournament"][];
             series: components["schemas"]["SeriesCount"][];
             /** @description Up to 25 players, most titles first */
             legends: components["schemas"]["Legend"][];
@@ -8643,6 +8657,75 @@ export interface components {
             ladders: components["schemas"]["TrophyRow"][];
             /** @description The Grand Slams and the Competitive Ladders, in that order */
             circuits: components["schemas"]["Circuit"][];
+        };
+        /** @description A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; one with no games yet has no dates */
+        HallTournament: components["schemas"]["SeasonSpan"] & {
+            /** @description Its slug in the catalogue */
+            slug: string;
+            name: string;
+            /** @description Whether it is in a ranking, so its games move ratings */
+            rated: boolean;
+            /** @description Whether it is played by teams of two, so a place names both players */
+            teams: boolean;
+            card: components["schemas"]["TournamentCard"];
+            /** @description Its seasons; its editions when it is played by teams or run in editions; or its stages when its one season crowns a champion a stage */
+            seasons: number;
+            /** @description What one of those is called, such as "Season", "Edition" or "Round" */
+            season_name: string;
+            /** @description Its podiums, the first finished first */
+            podiums: components["schemas"]["HallPodium"][];
+            /** @description The five with most podiums in it (golds, then silvers, then bronzes, then name), without deleted players */
+            most_podiums: components["schemas"]["HallMedals"][];
+            /** @description Its season champions, the first decided first; empty unless it crowns a champion a season */
+            champions: components["schemas"]["HallChampion"][];
+            /** @description The five with most seasons won, a shared season split evenly, without deleted players */
+            most_wins: components["schemas"]["HallWins"][];
+        };
+        /** @description One season's or edition's podium */
+        HallPodium: {
+            /** @description The season's label; an edition's number; or, played by teams, the edition's name */
+            season: string;
+            /** @description False for a season whose winner admin leaves out of the champions */
+            in_champions: boolean;
+            /** Format: date */
+            finished: string;
+            /** @description By place; players sharing a place each have their own entry */
+            places: components["schemas"]["HallPlace"][];
+        };
+        HallPlace: {
+            place: number;
+            /** @description The player, or a team's two players by name */
+            players: string[];
+            /** @description The name a team played under in this edition, empty for a player or a team with no recorded name */
+            team: string;
+        };
+        /** @description A player's or team's podiums in one tournament */
+        HallMedals: {
+            /** @description The player, or a team's two players by name */
+            players: string[];
+            /** @description The name a team took its latest podium under, empty for a player or a team with no recorded name */
+            team: string;
+            /** @description The other names the team took a podium under, latest first */
+            earlier_teams: string[];
+            gold: number;
+            silver: number;
+            bronze: number;
+        };
+        /** @description The champion of one season, or those sharing it */
+        HallChampion: {
+            /** @description The season's label, with its stage's when a season crowns one a stage */
+            season: string;
+            /** Format: date */
+            decided: string;
+            players: string[];
+        };
+        HallWins: {
+            name: string;
+            /**
+             * Format: double
+             * @description Seasons won; a season shared by n counts 1/n
+             */
+            wins: number;
         };
         SeriesCount: {
             series: components["schemas"]["Series"];
@@ -17600,7 +17683,7 @@ export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schema
 export const entrantStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EntrantStatus"]> = ["active", "dropped"];
 export const roundKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RoundKind"]> = ["swiss", "knockout"];
 export const ranksFixedByValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RanksFixedBy"]> = ["rating", "lot"];
-export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "recorded", "none"];
+export const podiumSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PodiumSource"]> = ["top_divisions", "final_stage", "top_group", "all_stages", "recorded", "none"];
 export const gameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameState"]> = ["played", "never_played", "unconfirmed", "running", "prepared", "replaced", "removed"];
 export const matchSideValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MatchSide"]> = ["a", "b"];
 export const linkedHowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LinkedHow"]> = ["match", "approved", "cge"];

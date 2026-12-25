@@ -88,6 +88,7 @@ func (s *server) GetHallOfFame(ctx context.Context, req GetHallOfFameRequestObje
 	for _, c := range h.Series {
 		body.Series = append(body.Series, SeriesCount{Series: Series(c.Series), Games: c.Games, Seasons: c.Seasons})
 	}
+	body.Tournaments = hallTournaments(h.Tournaments)
 	for _, l := range h.Legends {
 		body.Legends = append(body.Legends, Legend{
 			Name: l.Name, WorldChampion: l.WorldChampion, WorldTitles: l.WorldTitles,
@@ -287,4 +288,40 @@ func gamePlace(p store.GamePlace) GamePlace {
 	}
 	return GamePlace{Tournament: p.Tournament, TournamentName: p.TournamentName, Season: p.Season, Stage: p.Stage,
 		Group: p.Group, Game: number, Name: p.Name()}
+}
+
+// hallTournaments turns the Hall of Fame's tournaments into the API's.
+func hallTournaments(tournaments []store.HallTournament) []HallTournament {
+	out := make([]HallTournament, 0, len(tournaments))
+	for _, t := range tournaments {
+		item := HallTournament{
+			Slug: t.Slug, Name: t.Name, Rated: t.Rated, Teams: t.Teams, Card: tournamentCard(t.Card), Seasons: t.Seasons, SeasonName: t.SeasonName,
+			Games: t.Span.Games, Players: t.Span.Players,
+			Podiums: make([]HallPodium, 0, len(t.Podiums)), MostPodiums: make([]HallMedals, 0, len(t.MostPodiums)),
+			Champions: make([]HallChampion, 0, len(t.Champions)), MostWins: make([]HallWins, 0, len(t.MostWins)),
+		}
+		if t.Span.Games > 0 {
+			item.FirstGame = &openapi_types.Date{Time: t.Span.First}
+			item.LastGame = &openapi_types.Date{Time: t.Span.Last}
+		}
+		for _, p := range t.Podiums {
+			podium := HallPodium{Season: p.Season, InChampions: p.InChampions, Finished: openapi_types.Date{Time: p.Finished}, Places: make([]HallPlace, 0, len(p.Places))}
+			for _, place := range p.Places {
+				podium.Places = append(podium.Places, HallPlace{Place: place.Place, Players: append([]string{}, place.Players...), Team: place.Team})
+			}
+			item.Podiums = append(item.Podiums, podium)
+		}
+		for _, m := range t.MostPodiums {
+			item.MostPodiums = append(item.MostPodiums, HallMedals{Players: append([]string{}, m.Players...), Team: m.Team, EarlierTeams: append([]string{}, m.Earlier...),
+				Gold: m.Gold, Silver: m.Silver, Bronze: m.Bronze})
+		}
+		for _, c := range t.Champions {
+			item.Champions = append(item.Champions, HallChampion{Season: c.Season, Decided: openapi_types.Date{Time: c.Decided}, Players: append([]string{}, c.Players...)})
+		}
+		for _, w := range t.MostWins {
+			item.MostWins = append(item.MostWins, HallWins{Name: w.Name, Wins: w.Wins})
+		}
+		out = append(out, item)
+	}
+	return out
 }

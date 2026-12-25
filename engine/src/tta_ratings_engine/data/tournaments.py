@@ -26,6 +26,7 @@ from tta_ratings_engine.data.seats import (
 )
 from tta_ratings_engine.data.series_pages import (
     circuit_figures,
+    cup_podiums,
     grand_slams_board,
     ladders_board,
     legends,
@@ -764,8 +765,8 @@ class Facts:
     """Everything derive_tournaments reads: the series' rules and the World Championship final's (series_rules),
     the played and unplayed games, the recorded divisions, season corrections, official placements, finish dates
     and career honours, the slug of the series holding the worlds rules and its seasons' finals (worlds_finals),
-    the podiums set in admin for the leagues and for the World Championship, the cups' podiums, each series'
-    name, and the catalogue's tournaments and groups (slug, kind, is_group, parent) and seasons (series, season)."""
+    the podiums set in admin for the leagues and for the World Championship, the cups' podiums (admin's, else
+    recorded, else the run's worked-out ones: cup_podiums), each series' name, and the catalogue's tournaments and groups (slug, kind, is_group, parent) and seasons (series, season)."""
 
     rules: dict[str, Series]
     final: Series
@@ -788,8 +789,9 @@ class Facts:
     final_days: dict[int, str] = field(default_factory=dict)
 
 
-def load_facts(conn: DictConnection) -> Facts:
-    """Reads everything derive_tournaments reads (Facts). Raises SeriesRulesMissing as series_rules does."""
+def load_facts(conn: DictConnection, run_id: int) -> Facts:
+    """Reads everything derive_tournaments reads (Facts), with run_id's worked-out podiums. Raises
+    SeriesRulesMissing as series_rules does."""
     rules, final = series_rules(conn)
     worlds = holder(conn, "worlds")
     rows = conn.execute(
@@ -861,12 +863,27 @@ def load_facts(conn: DictConnection) -> Facts:
         "JOIN players p USING (player_id) WHERE o.tournament = %s AND o.season ~ '^[0-9]+$' ORDER BY o.place",
         (worlds,),
     ).fetchall()
-    cup_podiums = conn.execute(
+    recorded_cups = conn.execute(
         "SELECT c.cup, c.season, c.final, c.finished, c.place, c.player_id, p.name FROM tournament_cup_podiums c "
         "JOIN players p USING (player_id)"
     ).fetchall()
-    for r in cup_podiums:
+    worked_cups = conn.execute(
+        "SELECT d.series AS cup, d.season, '' AS final, d.finished, d.place, d.player_id, p.name "
+        "FROM tournament_derived_podiums d JOIN players p USING (player_id) WHERE d.run_id = %s",
+        (run_id,),
+    ).fetchall()
+    # A cup's podium set in admin finished on its season's last game.
+    admin_cups = conn.execute(
+        "SELECT o.tournament AS cup, o.season, '' AS final, f.finished, o.place, o.player_id, p.name "
+        "FROM tournament_podium_overrides o JOIN players p USING (player_id) "
+        "JOIN series se ON se.slug = o.tournament AND se.results_rules IS NULL "
+        "JOIN LATERAL (SELECT max(g.date) AS finished FROM tournaments t JOIN stages x USING (tournament_id) "
+        "JOIN groups gr USING (stage_id) JOIN games g USING (group_id) "
+        "WHERE t.series_id = se.series_id AND t.label = o.season AND g.state = 'played') f ON f.finished IS NOT NULL"
+    ).fetchall()
+    for r in [*recorded_cups, *worked_cups, *admin_cups]:
         r["player"] = Player(r.pop("name"), r.pop("player_id"))
+    cup_podiums_held = cup_podiums(recorded_cups, worked_cups, admin_cups)
     series_names = {
         r["slug"]: r["name"]
         for r in conn.execute("SELECT slug, name FROM series").fetchall()
@@ -880,7 +897,7 @@ def load_facts(conn: DictConnection) -> Facts:
     ).fetchall()
     return Facts(
         rules, final, rows, unplayed, recorded, corrections, official, dates, honours,
-        worlds, worlds_finals(conn), league_podiums, worlds_podiums, cup_podiums, series_names,
+        worlds, worlds_finals(conn), league_podiums, worlds_podiums, cup_podiums_held, series_names,
         catalogue, seasons, worlds_final_days(conn),
     )  # fmt: skip
 
@@ -1088,7 +1105,7 @@ def derive_tournaments(
     """
     with conn.transaction():
         require_running(conn, run_id)
-        r = tournament_results(load_facts(conn), run_id, log)
+        r = tournament_results(load_facts(conn, run_id), run_id, log)
         _write(
             conn,
             run_id,

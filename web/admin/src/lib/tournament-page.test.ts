@@ -4,18 +4,18 @@ import {
   divisionsChanged,
   divisionText,
   fieldId,
-  hasPenalty,
   levelNamesPatch,
   noteAction,
   patchReady,
-  penaltySavable,
-  penaltyValue,
+  pointsSavable,
   pointsList,
   pointsText,
   renamedFrom,
   renameCheck,
   scoringPatch,
   seasonBox,
+  seasonPointsShown,
+  seasonPointsValue,
   settingBox,
   settingPatch,
   opensSettings,
@@ -85,28 +85,34 @@ describe('scoringPatch', () => {
   });
 });
 
-describe('hasPenalty', () => {
+describe('seasonPointsShown', () => {
   it.each([
-    ['a numbered league season', 'league', '6', true],
-    ['a named league season', 'league', '2023 Play Off', false],
-    ['a cup season', 'cup', '2024', false],
-  ])('offers a time-out penalty only for a league season with a number: %s', (_name, kind, season, want) => {
-    expect(hasPenalty(kind, season)).toBe(want);
+    ['a numbered league season', { kind: 'league', podium_source: null }, '6', ['timeout_penalty']],
+    ['a named league season', { kind: 'league', podium_source: null }, '2023 Play Off', []],
+    ['a cup season', { kind: 'cup', podium_source: 'final_stage' }, '2024', []],
+    ['a season whose podium adds up every stage', { kind: 'cup', podium_source: 'all_stages' }, '2026', ['missed_round_points']],
+  ])('offers a time-out penalty for a numbered league season, and points for a missed round where every stage counts: %s', (_name, t, season, want) => {
+    expect(seasonPointsShown(t, season)).toEqual(want);
   });
 });
 
-describe('penaltyValue', () => {
+describe('seasonPointsValue', () => {
   it.each([
-    ['-1', -1],
-    [' 0 ', 0],
-    ['-0.5', -0.5],
-  ])('reads a time-out penalty of "%s" as %d', (box, want) => {
-    expect(penaltyValue(box)).toBe(want);
+    ['timeout_penalty', '-1', -1],
+    ['timeout_penalty', ' 0 ', 0],
+    ['timeout_penalty', '-0.5', -0.5],
+    ['missed_round_points', '4', 4],
+    ['missed_round_points', '2.5', 2.5],
+  ] as const)('reads %s "%s" as %d', (setting, box, want) => {
+    expect(seasonPointsValue(setting, box)).toBe(want);
   });
 
-  it('refuses a positive or unreadable penalty', () => {
+  it('refuses a positive penalty, and anything that is not a number', () => {
     for (const text of ['1', '', 'minus one', '-']) {
-      expect(penaltyValue(text)).toBeNull();
+      expect(seasonPointsValue('timeout_penalty', text)).toBeNull();
+    }
+    for (const text of ['', 'four', '-']) {
+      expect(seasonPointsValue('missed_round_points', text)).toBeNull();
     }
   });
 });
@@ -232,13 +238,13 @@ describe('patchReady', () => {
   });
 });
 
-describe('penaltySavable', () => {
+describe('pointsSavable', () => {
   it.each([
     ['a new penalty', -2, -1, true],
     ['the saved one', -1, -1, false],
     ['an unreadable box', null, -1, false],
   ])('lets a penalty be saved with %s', (_name, value, saved, want) => {
-    expect(penaltySavable(value, saved)).toBe(want);
+    expect(pointsSavable(value, saved)).toBe(want);
   });
 });
 

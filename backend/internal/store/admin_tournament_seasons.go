@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ErrBadPodium means a podium has nobody, a place outside 1-3, a player twice, a blank name, or a place taken
@@ -173,20 +174,22 @@ func (a *AdminStore) RemoveSeason(ctx context.Context, slug, label string) error
 
 // SeasonChange is a change to one season: each part that is not nil, true or empty is set.
 type SeasonChange struct {
-	Podium           *[]PodiumEntry
-	PodiumNote       string
-	ClearPodium      bool
-	Rated            *bool
-	InChampions      *bool
-	InCommunity      *bool
-	RunHere          *bool
-	Organiser        *string
-	TimeoutPenalty   *float64
-	Note             *string
-	StageNotes       map[string]string
-	StageLabels      map[string]string
-	MoveToTournament *string
-	NewSeason        *string
+	Podium         *[]PodiumEntry
+	PodiumNote     string
+	ClearPodium    bool
+	Rated          *bool
+	InChampions    *bool
+	InCommunity    *bool
+	RunHere        *bool
+	Organiser      *string
+	TimeoutPenalty *float64
+	// MissedRoundPoints is the points a player who joins late is given for each stage before their first game.
+	MissedRoundPoints *float64
+	Note              *string
+	StageNotes        map[string]string
+	StageLabels       map[string]string
+	MoveToTournament  *string
+	NewSeason         *string
 }
 
 // ChangeSeason sets every part of c on a tournament's season in one transaction, so a refused part changes
@@ -206,6 +209,7 @@ func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c Se
 			{c.RunHere != nil, func() error { return tx.SetSeasonRunHere(ctx, slug, season, *c.RunHere) }},
 			{c.Organiser != nil, func() error { return tx.SetSeasonOrganiser(ctx, slug, season, *c.Organiser) }},
 			{c.TimeoutPenalty != nil, func() error { return tx.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},
+			{c.MissedRoundPoints != nil, func() error { return tx.SetSeasonMissedRoundPoints(ctx, slug, season, *c.MissedRoundPoints) }},
 			{c.Note != nil, func() error { return tx.SetNote(ctx, slug, season, "", *c.Note) }},
 		}
 		for _, st := range steps {
@@ -312,6 +316,31 @@ func (a *AdminStore) SetSeasonPenalty(ctx context.Context, slug, season string, 
 		slug, number, penalty)
 	if err != nil {
 		return fmt.Errorf("setting %s %s's time-out penalty: %w", slug, season, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoTournament
+	}
+	return nil
+}
+
+// ErrBadMissedRoundPoints means points for a missed round below 0.
+var ErrBadMissedRoundPoints = errors.New("the points for a missed round are 0 or more")
+
+// SetSeasonMissedRoundPoints sets the points a player who joins a season late is given in its standings for each
+// stage before their first game, from the next run. It returns ErrBadMissedRoundPoints for points below 0, or
+// ErrNoTournament for a season that does not exist.
+func (a *AdminStore) SetSeasonMissedRoundPoints(ctx context.Context, slug, season string, points float64) error {
+	tag, err := a.pool.Exec(ctx, `
+		INSERT INTO settings (tournament_id, missed_round_points, source)
+		SELECT se.tournament_id, $3, 'admin' FROM series t JOIN tournaments se USING (series_id)
+		WHERE t.slug = $1 AND se.label = $2
+		ON CONFLICT (tournament_id) DO UPDATE SET missed_round_points = excluded.missed_round_points, source = excluded.source`,
+		slug, season, points)
+	if pg := (*pgconn.PgError)(nil); errors.As(err, &pg) && pg.ConstraintName == "settings_missed_round_points_check" {
+		return ErrBadMissedRoundPoints
+	}
+	if err != nil {
+		return fmt.Errorf("setting %s %s's points for a missed round: %w", slug, season, err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNoTournament

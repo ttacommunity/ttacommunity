@@ -68,6 +68,8 @@ type AdminSeason struct {
 	InChampions bool
 	// TimeoutPenalty is the points a player loses for each game they time out of, 0 or below.
 	TimeoutPenalty float64
+	// MissedRoundPoints is the points a player who joins late is given for each stage before their first game.
+	MissedRoundPoints float64
 	// InCommunity is whether the season counts in the community leaderboard.
 	InCommunity bool
 	// RunHere is whether it is run on this site: its CGE tournament gives its page, never its stages or games.
@@ -141,6 +143,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 		       t.rated_player_counts, t.kind, coalesce(t.podium_source, ''), t.top_divisions, t.original_name,
 		       coalesce(sp.points_2p, '{}'), coalesce(sp.points_3p, '{}'), coalesce(sp.points_4p, '{}'), t.tournament_noun, t.stage_noun,
 		       coalesce((SELECT r.timeout_penalty FROM settings r WHERE r.tournament_id = se.tournament_id), 0),
+		       coalesce((SELECT r.missed_round_points FROM settings r WHERE r.tournament_id = se.tournament_id), 0),
 		       coalesce((SELECT p.slug FROM series p WHERE p.series_id = t.parent_id), ''), t.description, t.is_group,
 		       t.format_summary, t.divisions, t.division_tiers, t.super_gm, t.record_min_games
 		FROM series t
@@ -170,7 +173,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	var top []string
 	var p2, p3, p4 []float64
 	var seasonName, stageName string
-	var penalty float64
+	var penalty, missed float64
 	var parent, description, formatSummary string
 	var isGroup, superGM bool
 	var divisionNames []string
@@ -178,7 +181,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 	var recordMinGames int16
 	_, err = pgx.ForEachRow(rows, []any{&rowSlug, &name, &visible, &community, &blitz, &bracket, &cardShown, &rated, &superBlitzRated, &regulations,
 		&card.Icon, &card.Tagline, &card.Summary, &card.Subtitle, &card.Cadence, &cgeRegulations, &season, &stage, &seasonOriginal, &stageOriginal, &seasonNote, &stageNote, &hasGames,
-		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &counts, &kind, &podiumSource, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &parent, &description, &isGroup,
+		&seasonRated, &inChampions, &inCommunity, &runHere, &organiser, &cgeOrganiserName, &counts, &kind, &podiumSource, &top, &original, &p2, &p3, &p4, &seasonName, &stageName, &penalty, &missed, &parent, &description, &isGroup,
 		&formatSummary, &divisionNames, &divisionTiers, &superGM, &recordMinGames}, func() error {
 		head := AdminTournament{Slug: rowSlug, Name: name, Visible: visible, Rated: rated, SuperBlitzRated: superBlitzRated, Community: community, Blitz: blitz, Bracket: bracket, CardShown: cardShown,
 			Regulations: regulations, CGERegulations: cgeRegulations, FormatSummary: formatSummary, Card: card, RatedPlayerCounts: counts,
@@ -189,7 +192,7 @@ func (a *AdminStore) tournament(ctx context.Context, slug string) ([]AdminTourna
 		var se *AdminSeason
 		var st *AdminStage
 		if season != nil {
-			se = &AdminSeason{Label: *season, OriginalName: seasonOriginal, Note: *seasonNote, HasGames: hasGames, Rated: seasonRated, InChampions: inChampions, InCommunity: inCommunity, RunHere: runHere, Organiser: organiser, CGEOrganiser: cgeOrganiserName, TimeoutPenalty: penalty, Stages: []AdminStage{}}
+			se = &AdminSeason{Label: *season, OriginalName: seasonOriginal, Note: *seasonNote, HasGames: hasGames, Rated: seasonRated, InChampions: inChampions, InCommunity: inCommunity, RunHere: runHere, Organiser: organiser, CGEOrganiser: cgeOrganiserName, TimeoutPenalty: penalty, MissedRoundPoints: missed, Stages: []AdminStage{}}
 			if *stage != "" {
 				st = &AdminStage{Label: *stage, OriginalName: stageOriginal, Note: *stageNote}
 			}

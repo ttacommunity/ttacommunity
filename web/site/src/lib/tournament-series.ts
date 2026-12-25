@@ -1,7 +1,7 @@
 /** Upstream's Hall of Fame series pages: the series tabs, the majors and circuits, and how their figures are written. */
 import { count } from '@ttac/shared/numbers';
 import { isCircuit } from '@ttac/shared/circuits';
-import type { Legend, Series, SeriesCount, SeriesMember } from '@ttac/shared/ratings';
+import type { Legend, Series, SeriesMember } from '@ttac/shared/ratings';
 import type { RegulationsBox } from './catalogue-view';
 
 export { CIRCUITS, type Circuit } from '@ttac/shared/circuits';
@@ -143,32 +143,6 @@ export function legendMark(l: Legend): 'WC' | 'GM' | null {
   return majorTitles(l) >= 3 ? 'GM' : null;
 }
 
-/** A World Champion as the Hall of Fame overview shows them. */
-export type WorldChampion = { name: string; season: string; icon: string; text: string };
-
-/** worldChampions lists the winner of each final admin keeps among the champions, latest first, with the titles the legends table credits them in the other majors. */
-export function worldChampions(
-  seasons: { label: string; in_champions: boolean; podium: { place: number; name: string }[] }[],
-  legends: Legend[],
-): WorldChampion[] {
-  const winners = seasons
-    .filter((s) => s.in_champions)
-    .flatMap((s) => s.podium.filter((p) => p.place === 1).map((p) => ({ name: p.name, season: s.label })));
-  return winners.reverse().map((w, i) => {
-    const l = legends.find((x) => x.name === w.name);
-    const titles: [number, string][] = l
-      ? [
-          [l.international_titles, 'International Champion'],
-          [l.intermezzo_titles, 'Intermezzo Champion'],
-          [l.royal_league_titles, 'Royal League Champion'],
-        ]
-      : [];
-    const honours = titles.filter(([n]) => n > 0).map(([n, t]) => (n === 1 ? t : `${n}x ${t}`));
-    const crown = `${w.season} ${i === 0 ? 'Reigning ' : ''}World Champion`;
-    return { ...w, icon: i === 0 ? '👑' : '🏆', text: [crown, ...honours].join(' • ') };
-  });
-}
-
 /** majorTitles returns a legend's titles across the four circuits. */
 export function majorTitles(l: Legend): number {
   return l.world_titles + l.international_titles + l.intermezzo_titles + l.royal_league_titles;
@@ -177,18 +151,6 @@ export function majorTitles(l: Legend): number {
 /** majorMedals writes a legend's medals and their total as upstream's overview. */
 export function majorMedals(l: Legend): string {
   return `🥇${l.gold}  🥈${l.silver}  🥉${l.bronze} (${l.gold + l.silver + l.bronze})`;
-}
-
-/** derivedMatches writes the overview's match count: the four major circuits' games, as upstream sums them. */
-export function derivedMatches(counts: SeriesCount[]): string {
-  const major = new Set(['international', 'intermezzo', 'royal_league', 'worlds']);
-  const total = counts.filter((c) => major.has(c.series)).reduce((n, c) => n + c.games, 0);
-  return `${count(total)}+ Matches`;
-}
-
-/** seriesGames writes a series card's games and editions. */
-export function seriesGames(c: SeriesCount): string {
-  return `${count(c.games)} games (${c.seasons} editions)`;
 }
 
 /** showsWorldChampion says whether a World Champion's WC mark shows: only on the World Championship's own page. */

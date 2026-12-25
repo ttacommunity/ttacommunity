@@ -12,10 +12,14 @@ from builders import (
 from tta_ratings_engine.data.analysis_counts import derive_analysis_counts
 from tta_ratings_engine.data.badges import derive_tournament_badges
 from tta_ratings_engine.data.catalogue import derive_catalogue
+from tta_ratings_engine.data.champions import derive_season_champions
 from tta_ratings_engine.data.community import derive_community
 from tta_ratings_engine.data.db import RunNotRunning
+from tta_ratings_engine.data.editions import derive_edition_podiums
 from tta_ratings_engine.data.pairwise import expand_pairwise
+from tta_ratings_engine.data.podiums import derive_podiums
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
+from tta_ratings_engine.data.teams import derive_teams
 from tta_ratings_engine.data.tournaments import derive_tournaments
 from tta_ratings_engine.data.winchance import (
     derive_winchance_form,
@@ -59,10 +63,14 @@ STEPS = {
     "ratings": (ratings, ["player_ratings", "rating_history", "rating_windows"]),
     "calibration": (calibration, ["standard_calibration"]),
     "walk-forward": (walk_forward, ["walk_forward_calibration"]),
+    "podiums": (on_run(derive_podiums), ["tournament_derived_podiums"]),
+    "edition podiums": (on_run(derive_edition_podiums), ["tournament_derived_podiums"]),
     "tournaments": (on_run(derive_tournaments), ["tournament_games", "tournament_standings", "tournament_records"]),
     "community": (on_run(derive_community), ["community_event_points", "community_edition_points", "community_rankings"]),
     "catalogue": (on_run(derive_catalogue), ["catalogue_spans", "catalogue_players"]),
     "year records": (on_run(derive_year_records), ["player_year_records"]),
+    "season champions": (on_run(derive_season_champions), ["tournament_season_champions"]),
+    "teams": (on_run(derive_teams), ["tournament_teams"]),
     "titles": (on_run(derive_tournament_badges), ["player_titles", "player_peak_titles", "player_yearly_titles"]),
     "analysis counts": (on_run(derive_analysis_counts), ["seat_tier_stats", "run_format_counts"]),
     "win chance seats": (on_run(derive_winchance_seats), ["winchance_seats"]),

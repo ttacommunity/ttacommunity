@@ -17,7 +17,7 @@ import (
 // refused are the store's answers to a change it will not make, each a request the admin can correct.
 var refused = []error{store.ErrBadScoring, store.ErrBadLevelName, store.ErrBadPlayerCounts, store.ErrTwoRatedTracks, store.ErrBadKind, store.ErrBadPodiumSource, store.ErrGroupCycle,
 	store.ErrBadLeagueRules,
-	store.ErrBadGroup, store.ErrNotAGroup, store.ErrBadPenalty, store.ErrBadPodium, store.ErrBadCard, store.ErrBadStory,
+	store.ErrBadGroup, store.ErrNotAGroup, store.ErrBadPenalty, store.ErrBadMissedRoundPoints, store.ErrBadPodium, store.ErrBadCard, store.ErrBadStory,
 	store.ErrSeasonHasGames, store.ErrSeasonExists, store.ErrNoPlayer, store.ErrStageExists, store.ErrBadStageLabel, store.ErrMoveChangesRatings}
 
 // refusal returns the status and message for a store error a change can meet: 400 for a refused change, 404 for no
@@ -65,7 +65,7 @@ func (s *server) GetAdminTournament(ctx context.Context, req GetAdminTournamentR
 		}
 		seasons[j] = AdminSeason{Label: se.Label, OriginalName: se.OriginalName, Note: se.Note, HasGames: se.HasGames, Rated: se.Rated,
 			InChampions: se.InChampions, InCommunity: se.InCommunity, RunHere: se.RunHere, Organiser: se.Organiser, CgeOrganiser: se.CGEOrganiser,
-			TimeoutPenalty: se.TimeoutPenalty, Stages: stages,
+			TimeoutPenalty: se.TimeoutPenalty, MissedRoundPoints: se.MissedRoundPoints, Stages: stages,
 			Podium: podiumEntries(se.Podium), PodiumNote: se.PodiumNote, SuggestedPodium: podiumEntries(se.Suggested),
 			SuggestedFrom: AdminSeasonSuggestedFrom(se.SuggestedFrom), Games: se.Games, Finished: se.Finished, Players: se.Players}
 	}
@@ -223,7 +223,7 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		}
 	}
 	c := store.SeasonChange{Rated: b.Rated, InChampions: b.InChampions, InCommunity: b.InCommunity, RunHere: b.RunHere,
-		TimeoutPenalty: b.TimeoutPenalty, Note: b.Note, ClearPodium: b.ClearPodium != nil && *b.ClearPodium}
+		TimeoutPenalty: b.TimeoutPenalty, MissedRoundPoints: b.MissedRoundPoints, Note: b.Note, ClearPodium: b.ClearPodium != nil && *b.ClearPodium}
 	if p := b.Podium; p != nil {
 		podium := make([]store.PodiumEntry, len(p.Podium))
 		for i, e := range p.Podium {
@@ -258,7 +258,7 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		c.StageLabels = *b.StageLabels
 	}
 	if c.Podium == nil && !c.ClearPodium && c.Rated == nil && c.InChampions == nil && c.InCommunity == nil && c.RunHere == nil &&
-		c.Organiser == nil && c.TimeoutPenalty == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
+		c.Organiser == nil && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
 		c.NewSeason == nil && len(c.StageLabels) == 0 {
 		return store.SeasonChange{}, "nothing to change"
 	}
