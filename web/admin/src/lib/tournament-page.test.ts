@@ -22,6 +22,7 @@ import {
   settingsHref,
   toggledCounts,
   tournamentLoad,
+  seasonResultsFileName,
 } from './tournament-page';
 import type { AdminResult } from './admin-api';
 
@@ -286,5 +287,14 @@ describe('tournamentLoad', () => {
 
   it('is ready when both answers are', () => {
     expect(tournamentLoad('royal_league', ok(T), ok([]))).toEqual({ kind: 'ready', data: T });
+  });
+});
+
+describe('seasonResultsFileName', () => {
+  it.each([
+    ['a plain label', '2025', 'worlds-2025-results.csv'],
+    ['other characters in a row as one dash', '2023 (B)', 'worlds-2023-B--results.csv'],
+  ])('names %s', (_, season, want) => {
+    expect(seasonResultsFileName('worlds', season)).toBe(want);
   });
 });

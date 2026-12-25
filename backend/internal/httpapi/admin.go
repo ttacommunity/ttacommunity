@@ -164,6 +164,7 @@ type TeamAdmin interface {
 type TournamentAdmin interface {
 	TournamentRows(ctx context.Context) ([]store.AdminTournamentRow, error)
 	Tournament(ctx context.Context, slug string) (store.AdminTournament, error)
+	SeasonResults(ctx context.Context, slug, season string) (store.SeasonResults, error)
 	// ChangeTournament sets every part of a change in one transaction: a refused part changes nothing.
 	ChangeTournament(ctx context.Context, slug string, c store.TournamentChange) error
 	// ChangeSeason sets every part of a season change in one transaction: a refused part changes nothing.

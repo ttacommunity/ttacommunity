@@ -4217,6 +4217,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/tournaments/{tournament}/seasons/{season}/results.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A season's played games as a CSV file (admins and organisers)
+         * @description One row for each played game: tournament, season, stage, group, game
+         *     number and players in the game, then each player in finishing order
+         *     with their starting position (from 1) and score, which is their
+         *     culture, "resigned" or "timed out". What is not known is empty: a
+         *     game's number, a starting position, or the score of a player only
+         *     placed. Stages go by when they were played, a stage's groups by
+         *     division and number, a group's games by number. Players whose CGE
+         *     accounts are deleted or banned are "Deleted player".
+         */
+        get: operations["getAdminSeasonResultsCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/tournaments/{tournament}/seasons": {
         parameters: {
             query?: never;
@@ -16373,6 +16400,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeasonStage"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminSeasonResultsCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The season's label, as admin lists it */
+                season: components["parameters"]["AdminSeasonLabel"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file, UTF-8 with a byte-order mark */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    "Content-Disposition": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             401: components["responses"]["Unauthorized"];

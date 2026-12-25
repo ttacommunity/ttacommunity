@@ -1,11 +1,13 @@
 /** A tournament's seasons: counts, settings, notes and podiums. */
 import { useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
+import { adminDownload } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
+import { saveFile } from '../lib/save-file';
 import type { AdminTournament, AdminTournamentRow } from '../lib/admin-api';
 import { seasonSummary, stageRows } from '../lib/season-counts';
 import { toggled } from '@ttac/shared/toggle';
-import { fieldId, renamedFrom, seasonBox, seasonPointsShown } from '../lib/tournament-page';
+import { fieldId, renamedFrom, seasonBox, seasonPointsShown, seasonResultsFileName } from '../lib/tournament-page';
 import MoveSeasonButton from './MoveSeasonButton';
 import NoteBox from './NoteBox';
 import OrganiserBox from './OrganiserBox';
@@ -47,6 +49,11 @@ export default function SeasonsCard({
   const setFlag = async (label: string, flag: req.SeasonFlag, on: boolean) => {
     const r = await saving.run(() => req.send(req.setSeasonFlag(t.slug, label, flag, on)), { done: 'Saved', at: `season ${label} ${flag}` });
     if (r?.ok) await onReload();
+  };
+  const takeResults = async (label: string) => {
+    const words = { done: 'Downloaded', working: 'Preparing the download…', at: `season ${label} results` };
+    const r = await saving.run(() => adminDownload(req.seasonResultsPath(t.slug, label)), words);
+    if (r?.ok) saveFile(r.data, seasonResultsFileName(t.slug, label));
   };
   const removeSeason = async (label: string, opener: HTMLElement) => {
     const sure = await dialog.confirm({ heading: `Remove ${t.name} season ${label}?`, text: 'Its notes go with it.', action: 'Remove season', final: true }, opener);
@@ -90,11 +97,18 @@ export default function SeasonsCard({
                   {shown.includes(se.label) ? 'Hide stages' : 'Show stages'}
                 </button>
               )}{' '}
+              {sum.games > 0 && (
+                <button type="button" className="btn-antique" onClick={() => void takeResults(se.label)}>
+                  Download results (CSV)
+                </button>
+              )}{' '}
               <button type="button" className="btn-antique" aria-expanded={renaming === se.label} onClick={() => setRenaming(renaming === se.label ? null : se.label)}>
                 Rename season
               </button>{' '}
-              <MoveSeasonButton fromSlug={t.slug} season={se.label} all={all} onReload={onReload} />
+              <MoveSeasonButton fromSlug={t.slug} season={se.label} all={all} onReload={onReload} />{' '}
+              <SaveWord save={saving} at={`season ${se.label} results`} />
             </p>
+            <PlacedRefusal save={saving} at={`season ${se.label} results`} />
             {renaming === se.label && (
               <RenameForm
                 kind="season"

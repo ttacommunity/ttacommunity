@@ -180,6 +180,12 @@ describe('blitzThreadsPath', () => {
   });
 });
 
+describe('seasonResultsPath', () => {
+  it("is a season's results, under a label to escape", () => {
+    expect(req.seasonResultsPath('worlds', '2023 Play/Off')).toBe('/api/tournaments/worlds/seasons/2023%20Play%2FOff/results.csv');
+  });
+});
+
 describe('uploadImage', () => {
   const file = new File(['x'], '26669.png', { type: 'image/png' });
   it.each([

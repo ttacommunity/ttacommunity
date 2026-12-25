@@ -5,6 +5,7 @@ import { count, counted } from '@ttac/shared/numbers';
 import { formatDay, formatInstant, viewerZone } from '@ttac/shared/time';
 import { adminDownload, exportFileName } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
+import { saveFile } from '../lib/save-file';
 import { sizeText } from '@ttac/shared/numbers';
 import { LoadNotice } from './Notice';
 import SaveBar from './SaveBar';
@@ -21,13 +22,7 @@ export default function DataCard() {
   const takeExport = async () => {
     const done = 'Downloaded. The load job restores it: load restore <folder> (unzipped).';
     const r = await saving.run(() => adminDownload(req.exportPath), { done, working: 'Preparing the download…' });
-    if (!r?.ok) return;
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = exportFileName(new Date());
-    a.click();
-    URL.revokeObjectURL(url);
+    if (r?.ok) saveFile(r.data, exportFileName(new Date()));
   };
   const load = () => req.send<DataSummary>(req.dataSummary).then((r) => (r.ok ? setD(r.data) : setMessage(r.message)));
   useEffect(() => {
