@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Ask each registry whether every pinned image digest in the repo exists.
-# A fabricated digest looks exactly like a real one; only the registry knows.
-# Private GHCR images use GITHUB_TOKEN when it is set (CI), and otherwise the
-# local gh login, if there is one.
+# Ask each registry whether every pinned image digest in the repo exists, and is its tag's image when it is ours.
+# The cluster pulls by digest, so a digest left behind by its tag runs old code, and an invented one looks real.
+# Private GHCR images use GITHUB_TOKEN when it is set (CI), and otherwise the local gh login, if there is one.
 # A reference its registry confirmed in the last week is not asked for again
 # on this machine; CI keeps no such record and asks every time.
 # Usage: checks/verify-digests.sh [--skip-own]   (--skip-own lists our own GHCR images as not checked)
@@ -27,17 +26,24 @@ command -v jq >/dev/null 2>&1 || { echo "verify-digests: jq is required" >&2; ex
 ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json'
 ACCEPT="$ACCEPT,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json"
 
-# status prints the HTTP status a registry gives for image reference $1.
-status() {
-  local ref=$1 name digest registry repo host url headers realm service token
+# own_tag reports whether reference $1 is an image of ours pinned with a tag.
+own_tag() {
+  [[ $1 == ghcr.io/ttacommunity/*:*@* ]]
+}
+
+# answer prints the HTTP status a registry gives for image reference $1 (by its tag when own_tag), and the digest it names.
+answer() {
+  local ref=$1 name manifest registry repo host url headers realm service token
   local auth=()
-  name=${ref%@*}; digest=${ref#*@}; name=${name%:*}
+  name=${ref%@*}; manifest=${ref#*@}
+  if own_tag "$ref"; then manifest=${name##*:}; fi
+  name=${name%:*}
   case ${name%%/*} in
     *.*|*:*|localhost) registry=${name%%/*}; repo=${name#*/} ;;
     *) registry=docker.io; repo=$name; [[ $repo == */* ]] || repo="library/$repo" ;;
   esac
   host=$registry; [ "$registry" = docker.io ] && host="registry-1.docker.io"
-  url="https://$host/v2/$repo/manifests/$digest"
+  url="https://$host/v2/$repo/manifests/$manifest"
 
   headers=$(curl -sSI --max-time 25 -H "Accept: $ACCEPT" "$url")
   if printf '%s' "$headers" | grep -qi '^HTTP/[0-9.]* 401'; then
@@ -50,7 +56,7 @@ status() {
       jq -r '.token // .access_token // empty')
     [ -n "$token" ] && headers=$(curl -sSI --max-time 25 -H "Accept: $ACCEPT" -H "Authorization: Bearer $token" "$url")
   fi
-  printf '%s' "$headers" | head -1 | tr -d '\r' | awk '{print $2}'
+  printf '%s' "$headers" | tr -d '\r' | awk 'NR == 1 { code = $2 } tolower($1) == "docker-content-digest:" { digest = $2 } END { print code, digest }'
 }
 
 mapfile -t sources < <(git ls-files -co --exclude-standard |
@@ -93,11 +99,17 @@ while IFS= read -r ref; do
     known=$((known + 1))
     continue
   fi
-  code=$(status "$ref")
+  read -r code digest <<<"$(answer "$ref")"
   # A rate limit, a server error or no answer is asked again once, a few seconds later.
   if [[ -z $code || $code == 429 || $code == 5?? ]]; then
     sleep 5
-    code=$(status "$ref")
+    read -r code digest <<<"$(answer "$ref")"
+  fi
+  if [ "$code" = 200 ] && own_tag "$ref" && [ "$digest" != "${ref#*@}" ]; then
+    tag=${ref%@*}; tag=${tag##*:}
+    printf '  WRONG    %s\n           %s is %s: pin that digest, or the tag this one was built as\n' "$ref" "$tag" "${digest:-an image the registry gave no digest for}"
+    problems=$((problems + 1))
+    continue
   fi
   case $code in
     200) printf '  ok       %s\n' "$ref"
@@ -113,7 +125,7 @@ while IFS= read -r ref; do
 done <<<"$refs"
 
 if [ "$problems" -gt 0 ]; then
-  echo "verify-digests: $problems of $checked reference(s) did not resolve" >&2
+  echo "verify-digests: $problems of $checked reference(s) did not resolve, or not to their tag's image" >&2
   exit 1
 fi
 # The record keeps only what this run saw confirmed, so it never grows.

@@ -88,4 +88,42 @@ if [ "$got" -ne 0 ] || ! grep -qF "ok       $want_ref" <<<"$out"; then
   fail "kustomization-pin: exit = $got, want 0 with $want_ref checked; output: $out"
 fi
 
+# Our own image's tag names the commit it was built from, so the pinned digest must be that tag's image. Another
+# registry's tag may move on. case: name, the image pinned, the digest its tag names now ("" for none given),
+# the status, the exit wanted, text the output must hold.
+pinned=$(printf '%064d' 0)
+other=$(printf '%064d' 1)
+own=ghcr.io/ttacommunity/ttacommunity/api:sha-1234abcd
+cat >"$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+url=${*: -1}
+case $url in
+  *@sha256:* | */sha256:*) digest=sha256:${url##*sha256:} ;;
+  *) digest=${TAG_DIGEST:+sha256:$TAG_DIGEST} ;;
+esac
+printf 'HTTP/2 %s\r\n' "$CODE"
+[ -z "$digest" ] || printf 'docker-content-digest: %s\r\n' "$digest"
+printf '\r\n'
+EOF
+tag_cases=(
+  "own-tag-is-the-pinned-image|$own|$pinned|200|0|ok       $own@sha256:$pinned"
+  "own-tag-is-another-image|$own|$other|200|1|sha-1234abcd is sha256:$other"
+  "own-tag-gives-no-digest|$own||200|1|WRONG"
+  "own-tag-does-not-exist|$own|$pinned|404|1|MISSING"
+  "another-registrys-tag-moved|registry.example.invalid/team/app:v1|$other|200|0|ok       registry.example.invalid/team/app:v1"
+)
+dir=$work/repo
+for c in "${tag_cases[@]}"; do
+  IFS='|' read -r name image digest code want text <<<"$c"
+  rm -f "$VERIFIED_DIGESTS"
+  echo "image: $image@sha256:$pinned" >"$dir/deploy/app.yaml"
+  out=$(cd "$dir" && PATH="$work/bin:$PATH" TAG_DIGEST=$digest CODE=$code GITHUB_TOKEN=unused bash checks/verify-digests.sh 2>&1)
+  got=$?
+  if [ "$got" -ne "$want" ]; then
+    fail "$name: exit = $got, want $want; output: $out"
+  elif ! grep -qF "$text" <<<"$out"; then
+    fail "$name: output lacks '$text'; output: $out"
+  fi
+done
+
 testlib_finish
