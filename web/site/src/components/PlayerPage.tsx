@@ -286,7 +286,7 @@ function Header({
   gamesInFormat: number;
 }) {
   const board = new URLSearchParams({ model: view.engine, format: String(view.format) });
-  const tip = useTip(provisional ? tr('Provisional / Calibrating Prior: {count}/15 opponents faced', { count: gamesInFormat }) : undefined);
+  const tip = useTip(provisional ? tr('Provisional / Calibrating Prior: {count}/15 games played', { count: gamesInFormat }) : undefined);
   return (
     <PlayerHeader
       player={player}

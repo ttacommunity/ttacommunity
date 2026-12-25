@@ -323,7 +323,7 @@ const headers: [SortKey | null, string, string | undefined][] = [
   [null, 'Title', 'Official TTA Titles: WC (World Champion), GM (Grandmaster), M (Master), P (Platinum), G (Gold), S (Silver), B (Bronze), W (Wood).'],
   ['c_rating', 'C-Rating', 'Conservative Rating: C = Rating - 3 × RD (99.7% confidence lower bound). Prevents unearned top spots with high uncertainty.'],
   ['rating', 'Rating ± RD', 'Glicko-2 Skill Rating (mean μ) and Rating Deviation (RD / σ). Default starting rating is 1500 ± 350.'],
-  ['opps', 'Opps', 'Total competitive opponents faced across all recorded tournament games in this format.'],
+  ['opps', 'Opps', 'Total competitive opponents faced across all recorded tournament games in this format. A 4-player game counts as 3 opponents, and someone met again counts again.'],
   [null, 'W-L-D', undefined],
   ['win_rate', 'Win %', 'Effective win percentage: (Wins + 0.5 × Draws) / Opponents × 100.'],
   ['last_played', 'Last Played', "Date of player's most recent competitive match. Players without games in > 12 months are retired."],
