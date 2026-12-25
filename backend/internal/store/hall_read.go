@@ -19,6 +19,8 @@ type HallTournament struct {
 	Rated      bool
 	// Teams is whether it is played by teams of two.
 	Teams bool
+	// Group is whether it is a group shown as one panel: each season is named with its tournament.
+	Group bool
 	Card  Card
 	// Seasons counts its seasons; its editions when it is played by teams or run in editions; or its stages when
 	// its one season crowns a champion a stage. SeasonName is what one of them is called.
@@ -82,7 +84,8 @@ type hallEntry struct {
 // hallTournaments returns every shown tournament of a published run with its podiums or season champions: the
 // rated ones first (the four major circuits, then those in a group by group and name, then the others by name,
 // then the ladders, then those played by teams), then those not rated, by name. A tournament under a group played by teams is an edition of
-// that group's entry. A player with a deleted or banned CGE account is named DeletedPlayer on a podium and left
+// that group's entry, and a group marked hall_panel is one entry, where the first of its tournaments would be.
+// A player with a deleted or banned CGE account is named DeletedPlayer on a podium and left
 // out of the most-podiums and most-wins tables.
 func (r *RatingsReader) hallTournaments(ctx context.Context, run int64) ([]HallTournament, error) {
 	entries, err := r.hallEntries(ctx, run)
@@ -123,6 +126,13 @@ func (r *RatingsReader) hallTournaments(ctx context.Context, run int64) ([]HallT
 		got = append(got, t)
 	}
 	got = append(got, teams...)
+	panels, err := r.hallPanels(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range panels {
+		got = asOnePanel(got, p)
+	}
 	slices.SortStableFunc(got, func(a, b HallTournament) int {
 		if a.Rated != b.Rated {
 			return cmp.Compare(btoi(b.Rated), btoi(a.Rated))
@@ -158,7 +168,7 @@ func (r *RatingsReader) hallTournaments(ctx context.Context, run int64) ([]HallT
 		if t.Champions == nil {
 			t.Champions = []HallChampion{}
 		}
-		t.MostPodiums, t.MostWins = mostPodiums(t.Podiums, hallShown), mostWins(t.Champions, hallShown)
+		t.MostPodiums, t.MostWins = mostPodiums(t.Podiums, hallShown), mostWins(seasonsWon(*t), hallShown)
 	}
 	return got, nil
 }
@@ -171,21 +181,101 @@ func btoi(b bool) int {
 	return 0
 }
 
-// inTeams is true for a series t with a group played by teams above it, at any depth.
-const inTeams = `EXISTS (
+// underGroup is the SQL that is true for a series t with a group above it, at any depth, whose column mark is true.
+func underGroup(mark string) string {
+	return `EXISTS (
 	WITH RECURSIVE up AS (
-		SELECT g.series_id, g.parent_id, g.teams FROM series g WHERE g.series_id = t.parent_id
+		SELECT g.parent_id, g.` + mark + ` AS marked FROM series g WHERE g.series_id = t.parent_id
 		UNION ALL
-		SELECT g.series_id, g.parent_id, g.teams FROM series g JOIN up ON g.series_id = up.parent_id)
-	SELECT 1 FROM up WHERE up.teams)`
+		SELECT g.parent_id, g.` + mark + ` FROM series g JOIN up ON g.series_id = up.parent_id)
+	SELECT 1 FROM up WHERE up.marked)`
+}
+
+// inTeams is true for a series t with a group played by teams above it.
+var inTeams = underGroup("teams")
 
 // inEditions is true for a series t whose stages run in editions: it, or a group above it, is marked so.
-const inEditions = `(t.stage_editions OR EXISTS (
-	WITH RECURSIVE up AS (
-		SELECT g.series_id, g.parent_id, g.stage_editions FROM series g WHERE g.series_id = t.parent_id
-		UNION ALL
-		SELECT g.series_id, g.parent_id, g.stage_editions FROM series g JOIN up ON g.series_id = up.parent_id)
-	SELECT 1 FROM up WHERE up.stage_editions))`
+var inEditions = `(t.stage_editions OR ` + underGroup("stage_editions") + `)`
+
+// hallPanel is a group shown as one panel, with the slugs of the tournaments in it.
+type hallPanel struct {
+	HallTournament
+	tournaments []string
+}
+
+// hallPanels returns each group marked hall_panel, but for one inside another, with the shown tournaments under
+// it and the players of their games, each counted once. Those played by teams, and the World Championship, which
+// has a panel of its own on the page, stay out.
+func (r *RatingsReader) hallPanels(ctx context.Context, run int64) ([]hallPanel, error) {
+	rows, err := r.pool.Query(ctx, `
+		WITH RECURSIVE part AS (
+			SELECT t.series_id AS top, t.series_id FROM series t WHERE t.is_group AND t.hall_panel AND NOT `+underGroup("hall_panel")+`
+			UNION ALL
+			SELECT part.top, c.series_id FROM part JOIN series c ON c.parent_id = part.series_id),
+		shown AS (
+			SELECT part.top, t.series_id, t.slug FROM part JOIN series t ON t.series_id = part.series_id
+			WHERE NOT t.is_group AND t.slug <> 'worlds' AND `+shownSeries+` AND NOT `+inTeams+`)
+		SELECT g.slug, g.name, coalesce(c.icon, ''), coalesce(c.tagline, ''), coalesce(c.summary, ''), coalesce(c.subtitle, ''), coalesce(c.cadence, ''),
+		       (SELECT array_agg(x.slug) FROM shown x WHERE x.top = g.series_id),
+		       (SELECT count(DISTINCT cp.player_id) FROM shown x JOIN catalogue_players cp ON cp.run_id = $1 AND cp.series_id = x.series_id
+		        WHERE x.top = g.series_id)
+		FROM series g LEFT JOIN tournament_cards c ON c.tournament = g.slug
+		WHERE g.series_id IN (SELECT top FROM shown)
+		ORDER BY g.name, g.slug`, run)
+	if err != nil {
+		return nil, fmt.Errorf("reading the groups shown as one panel: %w", err)
+	}
+	got, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (hallPanel, error) {
+		p := hallPanel{HallTournament: HallTournament{Group: true}}
+		return p, row.Scan(&p.Slug, &p.Name, &p.Card.Icon, &p.Card.Tagline, &p.Card.Summary, &p.Card.Subtitle, &p.Card.Cadence, &p.tournaments, &p.Span.Players)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading the groups shown as one panel: %w", err)
+	}
+	return got, nil
+}
+
+// asOnePanel returns tournaments with those in p as one entry, where the first of them was: their podiums and
+// champions in the order finished, each season named with its tournament, their seasons and games added up, and
+// rated when one of them is. Its seasons keep their word when all share it.
+func asOnePanel(tournaments []HallTournament, p hallPanel) []HallTournament {
+	one, at := p.HallTournament, -1
+	var got []HallTournament
+	for _, t := range tournaments {
+		if !slices.Contains(p.tournaments, t.Slug) {
+			got = append(got, t)
+			continue
+		}
+		if at < 0 {
+			at, one.SeasonName = len(got), t.SeasonName
+		} else if one.SeasonName != t.SeasonName {
+			one.SeasonName = "Season"
+		}
+		one.Rated = one.Rated || t.Rated
+		one.Seasons += t.Seasons
+		one.Span.Games += t.Span.Games
+		if !t.Span.First.IsZero() && (one.Span.First.IsZero() || t.Span.First.Before(one.Span.First)) {
+			one.Span.First = t.Span.First
+		}
+		if t.Span.Last.After(one.Span.Last) {
+			one.Span.Last = t.Span.Last
+		}
+		for _, podium := range t.Podiums {
+			podium.Season = t.Name + " " + podium.Season
+			one.Podiums = append(one.Podiums, podium)
+		}
+		for _, champion := range t.Champions {
+			champion.Season = t.Name + " " + champion.Season
+			one.Champions = append(one.Champions, champion)
+		}
+	}
+	if at < 0 {
+		return got
+	}
+	slices.SortStableFunc(one.Podiums, func(a, b HallPodium) int { return a.Finished.Compare(b.Finished) })
+	slices.SortStableFunc(one.Champions, func(a, b HallChampion) int { return a.Decided.Compare(b.Decided) })
+	return slices.Insert(got, at, one)
+}
 
 // hallEntries returns the shown tournaments not played by teams, in the Hall of Fame's order for the rated ones,
 // each with its card, seasons and games as run counted them. One that crowns a champion a stage of its only
@@ -488,6 +578,28 @@ func mostPodiums(podiums []HallPodium, shown int) []HallMedals {
 			cmp.Compare(strings.ToLower(strings.Join(a.Players, " ")), strings.ToLower(strings.Join(b.Players, " "))))
 	})
 	return got[:min(shown, len(got))]
+}
+
+// seasonsWon returns the seasons a tournament's most wins count: its champions and, for a group that has some, the
+// golds of its podiums too, but for a season whose winner admin leaves out of the champions.
+func seasonsWon(t HallTournament) []HallChampion {
+	if !t.Group || len(t.Champions) == 0 {
+		return t.Champions
+	}
+	got := slices.Clone(t.Champions)
+	for _, p := range t.Podiums {
+		if !p.InChampions {
+			continue
+		}
+		won := HallChampion{Season: p.Season, Decided: p.Finished}
+		for _, place := range p.Places {
+			if place.Place == 1 {
+				won.Players = append(won.Players, place.Players...)
+			}
+		}
+		got = append(got, won)
+	}
+	return got
 }
 
 // mostWins returns the shown players with most seasons won, a season shared by n counting 1/n each, level ones by

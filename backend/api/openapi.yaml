@@ -9231,7 +9231,7 @@ components:
           $ref: "#/components/schemas/Role"
     AdminTournament:
       type: object
-      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
+      required: [slug, name, original_name, kind, top_divisions, points_2p, points_3p, points_4p, season_name, stage_name, visible, rated, superblitz_rated, community, blitz, bracket, card_shown, hall_panel, card, stories, regulations, cge_regulations, format_summary, rated_player_counts, seasons, parent, description, is_group, games, first_game, last_game, divisions, super_gm, record_min_games]
       properties:
         original_name:
           description: The name it came in with, kept when it is renamed
@@ -9337,6 +9337,9 @@ components:
           type: boolean
         card_shown:
           description: A card on Every Tournament, for a tournament or group at the top level
+          type: boolean
+        hall_panel:
+          description: For a group, one panel in the Hall of Fame for all its tournaments
           type: boolean
         seasons:
           type: array
@@ -9867,6 +9870,9 @@ components:
           type: boolean
         card_shown:
           description: A card on Every Tournament, for a tournament or group at the top level
+          type: boolean
+        hall_panel:
+          description: For a group, one panel in the Hall of Fame for all its tournaments
           type: boolean
         points_2p:
           $ref: "#/components/schemas/PlacePoints"
@@ -14383,11 +14389,12 @@ components:
     HallTournament:
       description: >-
         A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a
-        season. One played by teams is its group, each tournament in it an edition; one with no games yet has no dates
+        season. One played by teams is its group, each tournament in it an edition; a group shown as one panel
+        holds the podiums and champions of its tournaments; one with no games yet has no dates
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [slug, name, rated, teams, card, seasons, season_name, podiums, most_podiums, champions, most_wins]
+          required: [slug, name, rated, teams, group, card, seasons, season_name, podiums, most_podiums, champions, most_wins]
           properties:
             slug:
               description: Its slug in the catalogue
@@ -14399,6 +14406,9 @@ components:
               type: boolean
             teams:
               description: Whether it is played by teams of two, so a place names both players
+              type: boolean
+            group:
+              description: Whether it is a group shown as one panel, so each season is named with its tournament
               type: boolean
             card:
               $ref: "#/components/schemas/TournamentCard"
@@ -14426,7 +14436,9 @@ components:
               items:
                 $ref: "#/components/schemas/HallChampion"
             most_wins:
-              description: The five with most seasons won, a shared season split evenly, without deleted players
+              description: >-
+                The five with most seasons won, a shared season split evenly, without deleted players; in a group
+                that has season champions, the golds of its podiums count too
               type: array
               items:
                 $ref: "#/components/schemas/HallWins"
@@ -14436,7 +14448,7 @@ components:
       required: [season, in_champions, finished, places]
       properties:
         season:
-          description: The season's label; an edition's number; or, played by teams, the edition's name
+          description: The season's label, after its tournament's name in a group; an edition's number; or, played by teams, the edition's name
           type: string
         in_champions:
           description: False for a season whose winner admin leaves out of the champions

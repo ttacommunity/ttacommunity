@@ -1,7 +1,7 @@
 /** A group's page: its name, type and description, then what it holds, chosen with Modify. */
 import { useState } from 'react';
 import * as req from '../lib/admin-requests';
-import type { AdminTournamentRow, TournamentBrief } from '../lib/admin-api';
+import type { AdminTournament, AdminTournamentRow, TournamentBrief } from '../lib/admin-api';
 import { toggled } from '@ttac/shared/toggle';
 import { candidatesFor, groupChange, membersOf } from '../lib/tournament-groups';
 import { opensSettings, settingsHref } from '../lib/tournament-page';
@@ -15,13 +15,14 @@ import AdminCard from './AdminCard';
 
 type Kind = AdminTournamentRow['kind'];
 
-/** GroupSettings edits a group's name, type and description and moves it, open when the address asks for it. */
-function GroupSettings({ g, all, saving, onReload }: { g: TournamentBrief; all: readonly AdminTournamentRow[]; saving: Save; onReload: () => Promise<void> }) {
+/** GroupSettings edits a group's name, type, description and Hall of Fame panel and moves it, open when the address asks for it. */
+function GroupSettings({ g, all, saving, onReload }: { g: AdminTournament; all: readonly AdminTournamentRow[]; saving: Save; onReload: () => Promise<void> }) {
   const [shown, setShown] = useState(() => opensSettings(new URLSearchParams(window.location.search)));
   const [name, setName] = useState(g.name);
   const [kind, setKind] = useState<Kind>(g.kind);
   const [description, setDescription] = useState(g.description);
-  const change = groupChange(g, { name, kind, description });
+  const [hallPanel, setHallPanel] = useState(g.hall_panel);
+  const change = groupChange(g, { name, kind, description, hall_panel: hallPanel });
   const save = async () => {
     const r = await saving.run(change === null ? null : () => req.send(req.setTournament(g.slug, change)), { done: 'Saved' });
     if (r?.ok) await onReload();
@@ -41,6 +42,13 @@ function GroupSettings({ g, all, saving, onReload }: { g: TournamentBrief; all: 
           <div className="note-box">
             <label htmlFor="group-description">Description</label>
             <textarea className="input-antique" id="group-description" value={description} maxLength={2000} rows={2} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+          <div className="setting">
+            <input id="group-hall-panel" type="checkbox" checked={hallPanel} onChange={(e) => setHallPanel(e.target.checked)} />
+            <label htmlFor="group-hall-panel">
+              <strong>Show as one panel in the Hall of Fame</strong>
+              <span className="muted"> · Its tournaments share one panel, with their podiums and wins counted together; a gold counts as a win beside season champions</span>
+            </label>
           </div>
           <SaveBar save={saving}>
             <button type="button" className="btn-antique" onClick={save} disabled={change === null}>
@@ -139,12 +147,12 @@ function Members({ g, all, onReload }: { g: TournamentBrief; all: readonly Admin
 }
 
 /** GroupPage shows a group's settings at the top, then what it holds. */
-export default function GroupPage({ g, all, onReload }: { g: TournamentBrief; all: readonly AdminTournamentRow[]; onReload: () => Promise<void> }) {
+export default function GroupPage({ g, all, onReload }: { g: AdminTournament; all: readonly AdminTournamentRow[]; onReload: () => Promise<void> }) {
   // Held here, so the settings' Saved outlives the remount their new values cause.
   const saving = useSave();
   return (
     <>
-      <GroupSettings key={`${g.name}-${g.kind}-${g.description}-${g.parent}`} g={g} all={all} saving={saving} onReload={onReload} />
+      <GroupSettings key={`${g.name}-${g.kind}-${g.description}-${g.parent}-${g.hall_panel}`} g={g} all={all} saving={saving} onReload={onReload} />
       <Members g={g} all={all} onReload={onReload} />
     </>
   );

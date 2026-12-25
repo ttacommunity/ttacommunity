@@ -5805,6 +5805,8 @@ export interface components {
             bracket: boolean;
             /** @description A card on Every Tournament, for a tournament or group at the top level */
             card_shown: boolean;
+            /** @description For a group, one panel in the Hall of Fame for all its tournaments */
+            hall_panel: boolean;
             seasons: components["schemas"]["AdminSeason"][];
         };
         AdminSeason: {
@@ -6103,6 +6105,8 @@ export interface components {
             bracket?: boolean;
             /** @description A card on Every Tournament, for a tournament or group at the top level */
             card_shown?: boolean;
+            /** @description For a group, one panel in the Hall of Fame for all its tournaments */
+            hall_panel?: boolean;
             points_2p?: components["schemas"]["PlacePoints"];
             points_3p?: components["schemas"]["PlacePoints"];
             points_4p?: components["schemas"]["PlacePoints"];
@@ -8685,7 +8689,7 @@ export interface components {
             /** @description The Grand Slams and the Competitive Ladders, in that order */
             circuits: components["schemas"]["Circuit"][];
         };
-        /** @description A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; one with no games yet has no dates */
+        /** @description A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; a group shown as one panel holds the podiums and champions of its tournaments; one with no games yet has no dates */
         HallTournament: components["schemas"]["SeasonSpan"] & {
             /** @description Its slug in the catalogue */
             slug: string;
@@ -8694,6 +8698,8 @@ export interface components {
             rated: boolean;
             /** @description Whether it is played by teams of two, so a place names both players */
             teams: boolean;
+            /** @description Whether it is a group shown as one panel, so each season is named with its tournament */
+            group: boolean;
             card: components["schemas"]["TournamentCard"];
             /** @description Its seasons; its editions when it is played by teams or run in editions; or its stages when its one season crowns a champion a stage */
             seasons: number;
@@ -8705,12 +8711,12 @@ export interface components {
             most_podiums: components["schemas"]["HallMedals"][];
             /** @description Its season champions, the first decided first; empty unless it crowns a champion a season */
             champions: components["schemas"]["HallChampion"][];
-            /** @description The five with most seasons won, a shared season split evenly, without deleted players */
+            /** @description The five with most seasons won, a shared season split evenly, without deleted players; in a group that has season champions, the golds of its podiums count too */
             most_wins: components["schemas"]["HallWins"][];
         };
         /** @description One season's or edition's podium */
         HallPodium: {
-            /** @description The season's label; an edition's number; or, played by teams, the edition's name */
+            /** @description The season's label, after its tournament's name in a group; an edition's number; or, played by teams, the edition's name */
             season: string;
             /** @description False for a season whose winner admin leaves out of the champions */
             in_champions: boolean;

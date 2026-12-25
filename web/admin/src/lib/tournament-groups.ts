@@ -168,13 +168,14 @@ export function seasonDestinations<T extends Grouped>(list: readonly T[], curren
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-type GroupForm<K extends string> = { name: string; kind: K; description: string };
+type GroupForm<K extends string> = { name: string; kind: K; description: string; hall_panel: boolean };
 
 /** groupChange returns what saving a group's settings sends, trimmed, or null when nothing changed or it has no name. */
 export function groupChange<K extends string>(saved: GroupForm<K>, form: GroupForm<K>): GroupForm<K> | null {
-  const next = { name: form.name.trim(), kind: form.kind, description: form.description.trim() };
+  const next = { name: form.name.trim(), kind: form.kind, description: form.description.trim(), hall_panel: form.hall_panel };
   if (next.name === '') return null;
-  return next.name === saved.name && next.kind === saved.kind && next.description === saved.description ? null : next;
+  const same = next.name === saved.name && next.kind === saved.kind && next.description === saved.description && next.hall_panel === saved.hall_panel;
+  return same ? null : next;
 }
 
 /** newGroupBody returns what making a group, or a tournament, sends, or null without a name. */

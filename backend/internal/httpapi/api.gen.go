@@ -2991,6 +2991,9 @@ type AdminTournament struct {
 	// Games How many games it holds
 	Games int `json:"games"`
 
+	// HallPanel For a group, one panel in the Hall of Fame for all its tournaments
+	HallPanel bool `json:"hall_panel"`
+
 	// IsGroup Whether it is a group made in admin, holding tournaments and groups and no games of its own
 	IsGroup bool `json:"is_group"`
 
@@ -5027,11 +5030,11 @@ type HallPodium struct {
 	// Places By place; players sharing a place each have their own entry
 	Places []HallPlace `json:"places"`
 
-	// Season The season's label; an edition's number; or, played by teams, the edition's name
+	// Season The season's label, after its tournament's name in a group; an edition's number; or, played by teams, the edition's name
 	Season string `json:"season"`
 }
 
-// HallTournament A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; one with no games yet has no dates
+// HallTournament A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; a group shown as one panel holds the podiums and champions of its tournaments; one with no games yet has no dates
 type HallTournament struct {
 	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
 	Card TournamentCard `json:"card"`
@@ -5040,12 +5043,15 @@ type HallTournament struct {
 	Champions []HallChampion      `json:"champions"`
 	FirstGame *openapi_types.Date `json:"first_game"`
 	Games     int                 `json:"games"`
-	LastGame  *openapi_types.Date `json:"last_game"`
+
+	// Group Whether it is a group shown as one panel, so each season is named with its tournament
+	Group    bool                `json:"group"`
+	LastGame *openapi_types.Date `json:"last_game"`
 
 	// MostPodiums The five with most podiums in it (golds, then silvers, then bronzes, then name), without deleted players
 	MostPodiums []HallMedals `json:"most_podiums"`
 
-	// MostWins The five with most seasons won, a shared season split evenly, without deleted players
+	// MostWins The five with most seasons won, a shared season split evenly, without deleted players; in a group that has season champions, the golds of its podiums count too
 	MostWins []HallWins `json:"most_wins"`
 	Name     string     `json:"name"`
 	Players  int        `json:"players"`
@@ -7812,6 +7818,9 @@ type TournamentSettings struct {
 
 	// FormatSummary Its format in brief, in plain text; empty for none
 	FormatSummary *string `json:"format_summary,omitempty"`
+
+	// HallPanel For a group, one panel in the Hall of Fame for all its tournaments
+	HallPanel *bool `json:"hall_panel,omitempty"`
 
 	// Kind A league ranks divisions over a season, a cup plays stages to a final, a ladder has no podium; only a group is also a series (editions of one event) or a group (of groups)
 	Kind *TournamentKind `json:"kind,omitempty"`

@@ -23,7 +23,9 @@ type TournamentSettings struct {
 	// Bracket shows each season as a bracket: its stages as rounds of groups, up to the final.
 	Bracket *bool
 	// CardShown gives it a card on Every Tournament.
-	CardShown         *bool
+	CardShown *bool
+	// HallPanel shows a group's tournaments as one panel in the Hall of Fame.
+	HallPanel         *bool
 	RatedPlayerCounts []int
 	// Kind is league, cup or ladder ("" unchanged); TopDivisions give a league's podium (nil unchanged).
 	Kind         string
@@ -169,6 +171,11 @@ func (a *AdminStore) SetTournament(ctx context.Context, slug string, s Tournamen
 		}
 		if s.CardShown != nil {
 			if _, err := tx.Exec(ctx, "UPDATE series SET card_shown = $2 WHERE series_id = $1", id, *s.CardShown); err != nil {
+				return fmt.Errorf("setting %s: %w", slug, err)
+			}
+		}
+		if s.HallPanel != nil {
+			if _, err := tx.Exec(ctx, "UPDATE series SET hall_panel = $2 WHERE series_id = $1", id, *s.HallPanel); err != nil {
 				return fmt.Errorf("setting %s: %w", slug, err)
 			}
 		}

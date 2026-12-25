@@ -13,9 +13,9 @@ export function latestPodiums(podiums: readonly HallPodium[]): HallPodium[] {
   return sorted.filter((p) => p.finished > from);
 }
 
-/** podiumTitle names a podium: its season after its tournament's name; an edition played by teams carries its own name. */
-export function podiumTitle(t: { name: string; teams: boolean }, p: { season: string }): string {
-  return t.teams ? p.season : `${t.name} ${p.season}`;
+/** podiumTitle names a podium: its season after its tournament's name; an edition played by teams, or a season in a group's panel, is named in full already. */
+export function podiumTitle(t: { name: string; teams: boolean; group: boolean }, p: { season: string }): string {
+  return t.teams || t.group ? p.season : `${t.name} ${p.season}`;
 }
 
 /** placeHolders returns who holds a place on a podium: one entry a player or team, several when it is shared. */
