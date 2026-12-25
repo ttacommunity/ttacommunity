@@ -749,6 +749,9 @@ deploys both together:
 built from older code than the branch's, or one of ours without a pin, so a late
 code change needs a new image and pin. A push to `dev` checks only `deploy/dev/`,
 so a trial there pins its images in `deploy/dev/kustomization.yaml` alone.
+It reads only a pin's tag, and the cluster pulls by digest, so
+`checks/verify-digests.sh` asks GHCR for each tag of ours and fails if the
+pinned digest is another image's. Change `newTag` and `digest` together.
 
 Both sites run the manifests in `deploy/base/`, written as production runs them.
 `deploy/` adds production's database and backups; `deploy/dev/` adds `-dev` to
