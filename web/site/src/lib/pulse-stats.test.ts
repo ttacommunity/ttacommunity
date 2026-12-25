@@ -1,10 +1,23 @@
-import { describe, expect, it } from 'vitest';
-import { busyTimes, clockLabel, clockOf, dayProfile, durationLabel, minutesUntil, playersLabel, soonestFirst, weekGrid, type PulseSlotCount } from './pulse-stats';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { busyTimes, clockLabel, clockOf, dayProfile, durationLabel, minutesUntil, playersLabel, soonestFirst, weekdayNames, weekGrid, type PulseSlotCount } from './pulse-stats';
 
 const slot = (starts_at: string, players: number): PulseSlotCount => ({ starts_at, games: 1, players });
 
 /** profile makes a day's hourly profile with the given hours' players and every other hour empty. */
 const profile = (hours: Record<number, number>) => Array.from({ length: 24 }, (_, h) => hours[h] ?? 0);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('weekdayNames', () => {
+  it.each([
+    ['en', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
+    ['fr', ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.']],
+    ['zh-Hans', ['周一', '周二', '周三', '周四', '周五', '周六', '周日']],
+  ])('in %s, Monday first', (lang, want) => {
+    vi.stubGlobal('document', { documentElement: { lang } });
+    expect(weekdayNames()).toEqual(want);
+  });
+});
 
 describe('clockOf', () => {
   it.each([
@@ -128,6 +141,11 @@ describe('labels', () => {
     [75, '1 h 15 min'],
   ])('%i minutes read %s', (minutes, want) => {
     expect(durationLabel(minutes)).toBe(want);
+  });
+
+  it('a length of time follows the page’s language', () => {
+    vi.stubGlobal('ttacPhrases', { '{hours} h {minutes} min': '{hours} 小时 {minutes} 分钟' });
+    expect(durationLabel(75)).toBe('1 小时 15 分钟');
   });
 
   it.each([

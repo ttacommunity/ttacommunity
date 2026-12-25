@@ -1,4 +1,5 @@
 /** The day's busy times on Pulse, on the viewer's clock, the next first: when each is, its spread, and how long until it starts. */
+import { tr } from '@ttac/shared/i18n';
 import { busyTimes, clockLabel, durationLabel, soonestFirst } from '../lib/pulse-stats';
 import MetricCard, { MetricGrid } from './MetricCard';
 import Message from './Message';
@@ -12,7 +13,7 @@ interface Props {
 
 export default function PulseBusyTimes({ profile, now }: Props) {
   const busy = busyTimes(profile);
-  if (busy.length === 0) return <Message form="inline">No games yet to tell the busy times from.</Message>;
+  if (busy.length === 0) return <Message form="inline">{tr('No games yet to tell the busy times from.')}</Message>;
   return (
     <MetricGrid>
       {soonestFirst(busy, now).map(({ busy: b, wait }) => {
@@ -22,7 +23,7 @@ export default function PulseBusyTimes({ profile, now }: Props) {
             label={`${clockLabel(b.centre - b.spread)}–${clockLabel(b.centre + b.spread)}`}
             value={clockLabel(b.centre)}
             tone={wait === 0 ? 'win' : undefined}
-            note={`± ${durationLabel(b.spread)} · ${wait === 0 ? 'on now' : `starts in ${durationLabel(wait)}`}`}
+            note={`± ${durationLabel(b.spread)} · ${wait === 0 ? tr('on now') : tr('starts in {time}', { time: durationLabel(wait) })}`}
           />
         );
       })}

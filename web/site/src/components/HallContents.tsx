@@ -1,4 +1,5 @@
 /** The Hall of Fame's contents: a folded list of links to each panel of the page, and the link on a panel that leads back to it. */
+import { tr } from '@ttac/shared/i18n';
 import './HallContents.css';
 
 /** hallAnchor is the id of a tournament's panel on the Hall of Fame. */
@@ -16,8 +17,8 @@ export interface ContentsGroup {
 export default function HallContents({ groups }: { groups: ContentsGroup[] }) {
   return (
     <details id="hof-contents" className="hof-contents">
-      <summary>Contents: jump to a tournament</summary>
-      <nav aria-label="Hall of Fame contents">
+      <summary>{tr('Contents: jump to a tournament')}</summary>
+      <nav aria-label={tr('Hall of Fame contents')}>
         {groups
           .filter((g) => g.links.length > 0)
           .map((g) => (
@@ -41,7 +42,7 @@ export default function HallContents({ groups }: { groups: ContentsGroup[] }) {
 export function ContentsLink() {
   return (
     <a className="btn-quiet btn-compact hof-contents-link" href="#hof-contents">
-      ↑ Contents
+      ↑ {tr('Contents')}
     </a>
   );
 }
