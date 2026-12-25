@@ -7,7 +7,7 @@ export type NewsSetting = components['schemas']['NewsSetting'];
 export type NewsAudience = components['schemas']['NewsAudience'];
 
 /** NewsDraft is the form: published and bannerUntil as a datetime-local input holds them (YYYY-MM-DDTHH:MM), bannerUntil '' for none. */
-export type NewsDraft = { title: string; body: string; link: string; audience: NewsAudience; published: string; bannerUntil: string };
+export type NewsDraft = { title: string; body: string; link: string; linkText: string; audience: NewsAudience; published: string; bannerUntil: string };
 
 /** AUDIENCES are the audiences in the form's order, each with its name and what choosing it does. */
 export const AUDIENCES: { value: NewsAudience; label: string; detail: string }[] = [
@@ -29,22 +29,23 @@ export function localInput(instant: string, zone: string): string {
 
 /** emptyDraft is a new item's form, for the news page only, published at the time given. */
 export function emptyDraft(published: string): NewsDraft {
-  return { title: '', body: '', link: '', audience: 'news_page', published, bannerUntil: '' };
+  return { title: '', body: '', link: '', linkText: '', audience: 'news_page', published, bannerUntil: '' };
 }
 
 /** draftOf fills the form from an item, its times on zone's clocks. */
 export function draftOf(n: AdminNewsItem, zone: string): NewsDraft {
   return {
-    title: n.title, body: n.body, link: n.link ?? '', audience: n.audience, published: localInput(n.published_at, zone),
+    title: n.title, body: n.body, link: n.link ?? '', linkText: n.link_text ?? '', audience: n.audience, published: localInput(n.published_at, zone),
     bannerUntil: n.banner_until === null ? '' : localInput(n.banner_until, zone),
   };
 }
 
-/** settingOf is what the form sends: trimmed, an empty link none, a banner end only for a whole-site item; toInstant reads a form's time as an instant. */
+/** settingOf is what the form sends: trimmed, an empty link or link text none, a banner end only for a whole-site item; toInstant reads a form's time as an instant. */
 export function settingOf(d: NewsDraft, toInstant: (local: string) => string): NewsSetting {
   const link = d.link.trim();
+  const linkText = d.linkText.trim();
   return {
-    title: d.title.trim(), body: d.body.trim(), link: link === '' ? null : link, audience: d.audience, published_at: toInstant(d.published),
+    title: d.title.trim(), body: d.body.trim(), link: link === '' ? null : link, link_text: linkText === '' ? null : linkText, audience: d.audience, published_at: toInstant(d.published),
     banner_until: d.audience === 'site' && d.bannerUntil !== '' ? toInstant(d.bannerUntil) : null,
   };
 }
@@ -53,7 +54,8 @@ export function settingOf(d: NewsDraft, toInstant: (local: string) => string): N
 export function draftChanged(d: NewsDraft, n: AdminNewsItem, zone: string): boolean {
   const saved = draftOf(n, zone);
   return (
-    d.title.trim() !== saved.title || d.body.trim() !== saved.body || d.link.trim() !== saved.link || d.audience !== saved.audience ||
+    d.title.trim() !== saved.title || d.body.trim() !== saved.body || d.link.trim() !== saved.link ||
+    d.linkText.trim() !== saved.linkText || d.audience !== saved.audience ||
     d.published !== saved.published || (d.audience === 'site' && d.bannerUntil !== saved.bannerUntil)
   );
 }

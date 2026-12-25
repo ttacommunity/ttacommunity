@@ -8579,6 +8579,10 @@ components:
           description: An https address or a path on the site starting with /, at most 500 characters
           type: string
           nullable: true
+        link_text:
+          description: The words the link shows, 1 to 100 characters, only with a link; none shows the link itself
+          type: string
+          nullable: true
         audience:
           $ref: "#/components/schemas/NewsAudience"
         published_at:
@@ -8592,7 +8596,7 @@ components:
           nullable: true
     NewsItem:
       type: object
-      required: [id, title, body, link, audience, published_at, banner_until]
+      required: [id, title, body, link, link_text, audience, published_at, banner_until]
       properties:
         id:
           type: integer
@@ -8602,6 +8606,10 @@ components:
         body:
           type: string
         link:
+          type: string
+          nullable: true
+        link_text:
+          description: The words the link shows; none shows the link itself
           type: string
           nullable: true
         audience:

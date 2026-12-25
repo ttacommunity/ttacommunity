@@ -30,7 +30,7 @@ const onlyAdminsNews = "only admins manage news"
 
 // newsItem is the API's form of an item.
 func newsItem(n store.NewsItem) NewsItem {
-	return NewsItem{Id: n.ID, Title: n.Title, Body: n.Body, Link: n.Link, Audience: NewsAudience(n.Audience),
+	return NewsItem{Id: n.ID, Title: n.Title, Body: n.Body, Link: n.Link, LinkText: n.LinkText, Audience: NewsAudience(n.Audience),
 		PublishedAt: n.PublishedAt, BannerUntil: n.BannerUntil}
 }
 
@@ -74,7 +74,7 @@ func (s *server) GetMyNews(ctx context.Context, _ GetMyNewsRequestObject) (GetMy
 	for i, n := range list {
 		gone := slices.Contains(dismissed, n.ID)
 		closed := l.DismissedBanner != nil && *l.DismissedBanner == n.ID
-		out[i] = MyNewsItem{Id: n.ID, Title: n.Title, Body: n.Body, Link: n.Link, Audience: NewsAudience(n.Audience),
+		out[i] = MyNewsItem{Id: n.ID, Title: n.Title, Body: n.Body, Link: n.Link, LinkText: n.LinkText, Audience: NewsAudience(n.Audience),
 			PublishedAt: n.PublishedAt, BannerUntil: n.BannerUntil, Unread: n.PublishedAt.After(l.NewsSeenAt) && !gone && !closed,
 			Dismissed: gone}
 	}
@@ -141,13 +141,13 @@ func (s *server) GetAdminNews(ctx context.Context, _ GetAdminNewsRequestObject) 
 
 // adminNewsItem is the API's form of an item in admin.
 func adminNewsItem(n store.AdminNewsItem) AdminNewsItem {
-	return AdminNewsItem{Id: n.ID, Title: n.Title, Body: n.Body, Link: n.Link, Audience: NewsAudience(n.Audience),
+	return AdminNewsItem{Id: n.ID, Title: n.Title, Body: n.Body, Link: n.Link, LinkText: n.LinkText, Audience: NewsAudience(n.Audience),
 		PublishedAt: n.PublishedAt, BannerUntil: n.BannerUntil, Seen: n.Seen}
 }
 
 // newsSetting is an item as admin sent it; the database checks its rules.
 func newsSetting(b *NewsSetting) store.NewsItem {
-	return store.NewsItem{Title: b.Title, Body: b.Body, Link: b.Link, Audience: string(b.Audience), PublishedAt: b.PublishedAt,
+	return store.NewsItem{Title: b.Title, Body: b.Body, Link: b.Link, LinkText: b.LinkText, Audience: string(b.Audience), PublishedAt: b.PublishedAt,
 		BannerUntil: b.BannerUntil}
 }
 

@@ -46,6 +46,11 @@ export function externalLink(link: string): boolean {
   return !link.startsWith('/');
 }
 
+/** linkWords is what an item's link shows: its link text, or with none the link itself. */
+export function linkWords(n: { link: string; link_text: string | null }): string {
+  return n.link_text ?? n.link;
+}
+
 /** dismissesBanner reports whether opening path puts the banner's news in front of the reader, so it is dismissed: the news page, or the account page signed in. */
 export function dismissesBanner(path: string, signedIn: boolean): boolean {
   return /^\/news(\/|$|#)/.test(path) || (signedIn && /^\/account(\/|$|#)/.test(path));

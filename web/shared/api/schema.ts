@@ -5355,6 +5355,8 @@ export interface components {
             body: string;
             /** @description An https address or a path on the site starting with /, at most 500 characters */
             link?: string | null;
+            /** @description The words the link shows, 1 to 100 characters, only with a link; none shows the link itself */
+            link_text?: string | null;
             audience: components["schemas"]["NewsAudience"];
             /**
              * Format: date-time
@@ -5373,6 +5375,8 @@ export interface components {
             title: string;
             body: string;
             link: string | null;
+            /** @description The words the link shows; none shows the link itself */
+            link_text: string | null;
             audience: components["schemas"]["NewsAudience"];
             /** Format: date-time */
             published_at: string;
