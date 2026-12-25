@@ -36,3 +36,29 @@ func TestAddSeasonAddsAnEmptySeasonAndRemoveSeasonOnlyAnEmptyOne(t *testing.T) {
 		t.Errorf("RemoveSeason(1) twice = %v, want ErrNoTournament", err)
 	}
 }
+
+func TestASeasonKeepsThePointsForEachRoundMissedBeforeJoining(t *testing.T) {
+	pool, b := catalogue(t)
+	ctx := context.Background()
+	addSampleGames(t, pool, game{b.n("French S2 g1"), b.n("international"), "2", "", "g1", 0, day("2017-10-06")})
+	a := NewAdminStore(asAdminLogin(t, pool))
+
+	if err := a.SetSeasonMissedRoundPoints(ctx, b.n("international"), "2", 4); err != nil {
+		t.Fatalf("SetSeasonMissedRoundPoints(4): %v", err)
+	}
+	if err := a.SetSeasonMissedRoundPoints(ctx, b.n("international"), "2", -1); !errors.Is(err, ErrBadMissedRoundPoints) {
+		t.Errorf("SetSeasonMissedRoundPoints(-1) = %v, want ErrBadMissedRoundPoints", err)
+	}
+	if err := a.SetSeasonMissedRoundPoints(ctx, b.n("international"), "9", 4); !errors.Is(err, ErrNoTournament) {
+		t.Errorf("SetSeasonMissedRoundPoints(season 9) = %v, want ErrNoTournament", err)
+	}
+	got, err := a.Tournament(ctx, b.n("international"))
+	if err != nil {
+		t.Fatalf("Tournament: %v", err)
+	}
+	for _, se := range got.Seasons {
+		if se.Label == "2" && se.MissedRoundPoints != 4 {
+			t.Errorf("season 2's points for a missed round = %g, want 4, the refused -1 changing nothing", se.MissedRoundPoints)
+		}
+	}
+}

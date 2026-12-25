@@ -30,14 +30,10 @@ func withPeople(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
 		`INSERT INTO player_sessions (token_hash, login_id, created_at, expires_at) SELECT sha256('session'), login_id, now(), now() FROM logins`,
 		`INSERT INTO email_links (token_hash, address, return_path, created_at, expires_at)
 		 VALUES (sha256('link'), 'ann@example.test', '/', now(), now())`,
-		`INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size) SELECT tournament_id, 8, 8 FROM tournaments LIMIT 1`,
-		`INSERT INTO blitz_entries (tournament_id, member_id) SELECT tournament_id, member_id FROM blitz_editions, members`,
-		`INSERT INTO blitz_organisers (tournament_id, member_id) SELECT tournament_id, min(member_id) FROM blitz_entries GROUP BY 1`,
-		`INSERT INTO blitz_thread_texts (tournament_id, message, no_discord) SELECT tournament_id, 'Welcome {players}.', 'none' FROM blitz_editions`,
-		`INSERT INTO blitz_rounds (tournament_id, number, method, pairing_order, seed) SELECT tournament_id, 1, 'dutch', 'rating', 7 FROM blitz_editions`,
+		`INSERT INTO blitz_entries (tournament_id, member_id) SELECT tournament_id, member_id FROM blitz_editions, members
+		 WHERE member_id NOT IN (SELECT member_id FROM blitz_entries)`,
 		`INSERT INTO blitz_matches (round_id, entry_a, entry_b)
 		 SELECT round_id, min(entry_id), max(entry_id) FROM blitz_rounds, blitz_entries GROUP BY round_id`,
-		`INSERT INTO blitz_skips (entry_id, number) SELECT min(entry_id), 2 FROM blitz_entries`,
 		`INSERT INTO nostradamus_editions (slug, name, tournament_id) SELECT 'wc', 'Nostradamus', min(tournament_id) FROM tournaments`,
 		`INSERT INTO nostradamus_rounds (edition_id, position, label, name, tokens_max, token_points, closes_at)
 		 SELECT edition_id, 0, 'S1', 'Stage 1', 3, 10, now() FROM nostradamus_editions`,

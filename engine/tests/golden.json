@@ -101,5 +101,10 @@
     "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
     "derived": "955d0bc752fc25cbfe1a7cc174b5693c34f0ddf079abeb1fcb9828099bd70f86",
     "note": "a World Championship's podium is given once CGE has finished its final, and a league season's waits for the groups CGE has not finished; the invented season holds no CGE state, so no result of it moved"
+  },
+  "1.30.0": {
+    "ratings": "3534013c8b907699d173f18f30f8ecc4fc4a0c3eb7dab00e876a917325d2fa57",
+    "derived": "92cb7f64ad1dd02212f1e5d7f7c93d550c9dc118aa198dea7fffb56ee2db179b",
+    "note": "a run names each season's champions from its top group (CGE's lowest group) in the series that keep them, and works out a finished tournament's podium from its games (a cup's one-group final, a blitz knockout's final and third-place match, a top_group league's top group, an all_stages season's points over every stage with its points for each stage a late entrant missed); the run's input fingerprint holds CGE's groups and blitz knockouts; a run keeps the teams of the tournaments played by teams of two, with their records and podium places; the golden season gains a ladder round, a finished cup and a team game; no rating moved"
   }
 }

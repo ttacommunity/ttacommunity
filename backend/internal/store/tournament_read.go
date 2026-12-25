@@ -260,6 +260,8 @@ type HallOfFame struct {
 	Legends             []Legend
 	GrandSlams, Ladders []TrophyRow
 	Circuits            []Circuit
+	// Tournaments are the shown tournaments with their podiums or season champions, the rated ones first.
+	Tournaments []HallTournament
 }
 
 // circuits are the series of several tournaments the overview shows a card for, in its order.
@@ -271,7 +273,8 @@ const hubBoardRows = 10
 // HallOfFame returns a published run's Hall of Fame overview: every series'
 // counts, the all-time major circuits table in the engine's order, and the
 // first ten rows of the Grand Slams and Ladders boards, all without players
-// who have a deleted or banned CGE account, and how each circuit presents itself.
+// who have a deleted or banned CGE account, how each circuit presents itself,
+// and every shown tournament with its podiums or season champions.
 func (r *RatingsReader) HallOfFame(ctx context.Context, run int64) (HallOfFame, error) {
 	if err := r.requirePublished(ctx, run); err != nil {
 		return HallOfFame{}, err
@@ -323,6 +326,9 @@ func (r *RatingsReader) HallOfFame(ctx context.Context, run int64) (HallOfFame, 
 			return fail(slug+" card", err)
 		}
 		got.Circuits = append(got.Circuits, c)
+	}
+	if got.Tournaments, err = r.hallTournaments(ctx, run); err != nil {
+		return fail("tournaments", err)
 	}
 	return got, nil
 }

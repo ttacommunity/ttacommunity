@@ -5,13 +5,13 @@ import * as req from '../lib/admin-requests';
 import type { AdminTournament, AdminTournamentRow } from '../lib/admin-api';
 import { seasonSummary, stageRows } from '../lib/season-counts';
 import { toggled } from '@ttac/shared/toggle';
-import { fieldId, hasPenalty, renamedFrom, seasonBox } from '../lib/tournament-page';
+import { fieldId, renamedFrom, seasonBox, seasonPointsShown } from '../lib/tournament-page';
 import MoveSeasonButton from './MoveSeasonButton';
 import NoteBox from './NoteBox';
 import OrganiserBox from './OrganiserBox';
-import PenaltyBox from './PenaltyBox';
 import PodiumBox from './PodiumBox';
 import RenameForm from './RenameForm';
+import SeasonPointsBox from './SeasonPointsBox';
 import StagesTable from './StagesTable';
 import { counted } from '@ttac/shared/numbers';
 import { PlacedRefusal, SaveWord } from './SaveBar';
@@ -175,7 +175,9 @@ export default function SeasonsCard({
             <PlacedRefusal save={saving} at={`season ${se.label} here`} />
             <SaveWord save={saving} at={`season ${se.label}`} />
             <PlacedRefusal save={saving} at={`season ${se.label}`} />
-            {hasPenalty(t.kind, se.label) && <PenaltyBox slug={t.slug} season={se.label} initial={se.timeout_penalty} />}
+            {seasonPointsShown(t, se.label).map((setting) => (
+              <SeasonPointsBox key={setting} slug={t.slug} season={se.label} setting={setting} initial={se[setting]} />
+            ))}
             <OrganiserBox slug={t.slug} season={se.label} initial={se.organiser} cge={se.cge_organiser} />
             <NoteBox slug={t.slug} season={se.label} stage="" initial={se.note} />
             <PodiumBox

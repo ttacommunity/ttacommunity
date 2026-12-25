@@ -1,24 +1,13 @@
-/** Upstream's Hall of Fame overview: the World Champions, each series' card, and the all-time, cups and ladders tables. */
-import { catalogue, catalogueTournament, currentRun, hallOfFame } from '@ttac/shared/ratings';
-import TournamentCard from './TournamentCard';
-import { cardView } from '../lib/tournament-card';
-import { catalogueHref, entryRows } from '../lib/catalogue-view';
+/** The Hall of Fame: the World Champions, every rated tournament's podiums or season champions, the all-time tables, and the community's unrated tournaments apart. */
+import { count } from '@ttac/shared/numbers';
+import { currentRun, hallOfFame } from '@ttac/shared/ratings';
+import { catalogueHref } from '../lib/catalogue-view';
+import { hallFigures } from '../lib/hall-of-fame';
 import PlayerLink from './PlayerLink';
 import { TitleBadge } from './PlayerMarks';
-import {
-  derivedMatches,
-  legendMark,
-  majorMedals,
-  majorTitles,
-  CIRCUITS,
-  circuitEra,
-  MAJORS,
-  SERIES_NAV,
-  seriesGames,
-  seriesHref,
-  titleCell,
-  worldChampions,
-} from '../lib/tournament-series';
+import { legendMark, majorMedals, majorTitles, seriesHref, titleCell } from '../lib/tournament-series';
+import HallContents, { ContentsLink, hallAnchor } from './HallContents';
+import HallTournamentPanel from './HallTournamentPanel';
 import ScrollTable from './ScrollTable';
 import { waitingText } from '../lib/waiting';
 import Message from './Message';
@@ -28,19 +17,19 @@ import Panel from './Panel';
 import Panels from './Panels';
 import Highlight from './Highlight';
 
-/** HallOfFamePage loads the current run's overview and shows it as upstream's page does. */
+const WORLD_BADGES = ['WC', 'WCS', 'WCB'] as const;
+
+/** HallOfFamePage loads the current run's Hall of Fame, in one request, and shows it. */
 export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
   const load = useLoad('hall', () => currentRun(apiUrl).then((r) => hallOfFame(apiUrl, r.run_id)));
-  // Without these the page still shows, its links and finals left out.
-  const catalogueLoad = useLoad('catalogue', () => currentRun(apiUrl).then((r) => catalogue(apiUrl, r.run_id)));
-  const worldsLoad = useLoad('worlds', () => currentRun(apiUrl).then((r) => catalogueTournament(apiUrl, r.run_id, 'worlds')));
-  const tournaments = catalogueLoad.kind === 'ready' ? catalogueLoad.data.tournaments : [];
-  const finals = worldsLoad.kind === 'ready' ? worldsLoad.data.seasons : [];
 
   const data = load.kind === 'ready' ? load.data : null;
   const waiting = waitingText(load, 'the Hall of Fame') ?? '';
-  const count = (slug: string) => data?.series.find((s) => s.series === slug);
-  const champions = worldChampions(finals, data?.legends ?? []);
+  const tournaments = data?.tournaments ?? [];
+  const worlds = tournaments.find((t) => t.slug === 'worlds');
+  const rated = tournaments.filter((t) => t.rated && t.slug !== 'worlds');
+  const community = tournaments.filter((t) => !t.rated);
+  const figures = data === null ? null : hallFigures(tournaments);
 
   return (
     <>
@@ -51,116 +40,98 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
       >
         <div className="tournaments-stats-bar">
           <div className="pill">
-            Series Active: <strong>6 Major Circuits</strong>
+            Rated tournaments: <strong>{figures?.rated ?? '…'}</strong>
           </div>
           <div className="pill">
-            Derived Matches: <strong>{data ? derivedMatches(data.series) : '…'}</strong>
+            Podiums: <strong>{figures?.podiums ?? '…'}</strong>
           </div>
           <div className="pill">
-            Historical Span: <strong>2016 – Present</strong>
+            Season champions: <strong>{figures?.champions ?? '…'}</strong>
           </div>
           <div className="pill">
-            World Champions: <strong>{new Set(champions.map((c) => c.name)).size} Crowned Titleholders</strong>
+            Games: <strong>{figures ? count(figures.games) : '…'}</strong>
           </div>
+          <div className="pill">
+            Since: <strong>{figures?.since ?? '…'}</strong>
+          </div>
+          <a className="btn-antique" href={catalogueHref()}>
+            Every Tournament →
+          </a>
+          {community.length > 0 && (
+            <a className="btn-quiet" href="#hof-community">
+              Community tournaments ↓
+            </a>
+          )}
         </div>
       </PageHeader>
 
       <Panels>
-        <Panel id="hof-world-championship" icon="👑" title="World Championship Hall of Fame & Annual Podiums">
+        <Panel label="Contents">
+          <HallContents
+            groups={[
+              { title: 'World Championship', links: [{ id: 'hof-world-championship', name: 'World Champions & annual podiums' }] },
+              { title: 'Rated tournaments', links: rated.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
+              {
+                title: 'All-time tables',
+                links: [
+                  { id: 'hof-majors', name: 'Major circuits' },
+                  { id: 'hof-cups', name: 'Grand Slams & cups' },
+                  { id: 'hof-ladders', name: 'Ladders' },
+                ],
+              },
+              { title: 'Community tournaments', links: community.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
+            ]}
+          />
+        </Panel>
+
+        <Panel id="hof-world-championship" icon="👑" title="World Championship Hall of Fame & Annual Podiums" aside={<ContentsLink />}>
           <p className="podium-intro">
             The official annual World Championship crowns the definitive global Through the Ages champion. Below are the verified
             podiums (Gold 🥇, Silver 🥈, Bronze 🥉) across each contested edition.
           </p>
           <div className="champions-highlight-grid">
-            {finals
-              .filter((s) => s.in_champions && s.podium.length > 0)
+            {(worlds?.podiums ?? [])
+              .filter((p) => p.in_champions)
               .slice()
               .reverse()
-              .map((s) => {
-                const gold = s.podium.find((p) => p.place === 1);
-                const silver = s.podium.find((p) => p.place === 2);
-                const bronze = s.podium.find((p) => p.place === 3);
-                return (
-                  <Highlight key={s.label}>
-                    <div className="wcs-podium-card">
-                      <div className="champ-highlight-avatar">🏆</div>
-                      <div className="champ-highlight-info">
-                        <div className="wcs-edition-title">World Championship {s.label}</div>
-                        <div className="wcs-podium-places">
-                          {gold && (
-                            <div className="wcs-place-row">
-                              <TitleBadge title={{ code: 'WC' }} />
-                              <PlayerLink name={gold.name} />
+              .map((p) => (
+                <Highlight key={p.season}>
+                  <div className="wcs-podium-card">
+                    <div className="champ-highlight-avatar">🏆</div>
+                    <div className="champ-highlight-info">
+                      <div className="wcs-edition-title">World Championship {p.season}</div>
+                      <div className="wcs-podium-places">
+                        {p.places
+                          .filter((x) => x.place >= 1 && x.place <= 3)
+                          .map((x) => (
+                            <div key={`${x.place} ${x.players.join(' ')}`} className="wcs-place-row">
+                              <TitleBadge title={{ code: WORLD_BADGES[x.place - 1] ?? 'WCB' }} />
+                              <PlayerLink name={x.players[0] ?? ''} />
                             </div>
-                          )}
-                          {silver && (
-                            <div className="wcs-place-row">
-                              <TitleBadge title={{ code: 'WCS' }} />
-                              <PlayerLink name={silver.name} />
-                            </div>
-                          )}
-                          {bronze && (
-                            <div className="wcs-place-row">
-                              <TitleBadge title={{ code: 'WCB' }} />
-                              <PlayerLink name={bronze.name} />
-                            </div>
-                          )}
-                        </div>
+                          ))}
                       </div>
                     </div>
-                  </Highlight>
-                );
-              })}
+                  </div>
+                </Highlight>
+              ))}
           </div>
         </Panel>
 
-        <div className="series-grid">
-          {MAJORS.map((m) => {
-            const entry = tournaments.find((t) => t.slug === m.slug);
-            return (
-              <TournamentCard
-                key={m.slug}
-                href={seriesHref(m.slug)}
-                name={m.name}
-                card={cardView(entry?.card)}
-                rows={entry !== undefined ? entryRows(entry) : [['Recorded Database Matches', '…']]}
-                cta="View Champions, Rules & Games"
-              />
-            );
-          })}
-          {CIRCUITS.map((slug) => {
-            const c = count(slug);
-            const circuit = data?.circuits.find((x) => x.series === slug);
-            return (
-              <TournamentCard
-                key={slug}
-                href={seriesHref(slug)}
-                name={circuit?.name ?? SERIES_NAV.find((t) => t.slug === slug)?.label ?? slug}
-                card={cardView(circuit?.card)}
-                rows={[
-                  ['Structure & Cadence', circuit ? circuit.card.cadence : '…'],
-                  ['Active History', circuit ? circuitEra(circuit.first_game) : '…'],
-                  ['Recorded Database Matches', c ? seriesGames(c) : '…'],
-                ]}
-                cta="View Board & Tournaments"
-              />
-            );
-          })}
-          <TournamentCard
-            href={catalogueHref()}
-            name="Every Tournament"
-            card={cardView({ icon: '📜', tagline: '', subtitle: '', cadence: '', summary: 'Every tournament in the record, beyond the six circuits: its champions, seasons, stages and games.' })}
-            rows={[]}
-            cta="View Every Tournament"
-          />
-        </div>
+        {rated.map((t) => (
+          <HallTournamentPanel key={t.slug} t={t} />
+        ))}
 
         <Panel
           id="hof-majors"
           icon="👑"
           title="All-Time Major Circuits Hall of Fame"
           subtitle="Verified Premier Division titles and podium medals won strictly in the 4 official major circuits: World Championship, International Championship (3/4P), Intermezzo Championship (3P), and Royal League (2P)."
-          aside={<span className="tag">Major League Titles Only</span>}
+          aside={
+            <>
+              <span className="tag">Major League Titles Only</span>
+              <ContentsLink />
+            </>
+          }
         >
           <ScrollTable label="Titles and medals">
             <table className="leaderboard-table wcs-table">
@@ -223,7 +194,20 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
         </Panel>
 
         <div className="hof-two-col">
-          <Panel id="hof-cups" icon="🎾" title="All-Time Grand Slams & Cups Hall of Fame" subtitle="Survivors Cup, Wimbledon TTA, Eiffel Tower, Slow Burn & Major Opens">
+          <Panel
+            id="hof-cups"
+            icon="🎾"
+            title="All-Time Grand Slams & Cups Hall of Fame"
+            subtitle="Survivors Cup, Wimbledon TTA, Eiffel Tower, Slow Burn & Major Opens"
+            aside={
+              <>
+                <a className="btn-quiet btn-compact" href={seriesHref('grand_slams')}>
+                  Full trophyboard →
+                </a>
+                <ContentsLink />
+              </>
+            }
+          >
             <ScrollTable label="Cup medallists">
               <table className="leaderboard-table wcs-table">
                 <caption className="visually-hidden">The cups&apos; leading medallists</caption>
@@ -265,7 +249,20 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
             </ScrollTable>
           </Panel>
 
-          <Panel id="hof-ladders" icon="🪜" title="All-Time Competitive Ladders Hall of Fame" subtitle="Top competitors on the Mercurial, Sodium, and Transcontinental (TCL) challenge ladders">
+          <Panel
+            id="hof-ladders"
+            icon="🪜"
+            title="All-Time Competitive Ladders Hall of Fame"
+            subtitle="Top competitors on the Mercurial, Sodium, and Transcontinental (TCL) challenge ladders"
+            aside={
+              <>
+                <a className="btn-quiet btn-compact" href={seriesHref('ladders')}>
+                  Full trophyboard →
+                </a>
+                <ContentsLink />
+              </>
+            }
+          >
             <ScrollTable label="Ladder winners">
               <table className="leaderboard-table wcs-table">
                 <caption className="visually-hidden">The ladders&apos; most winning players</caption>
@@ -309,6 +306,26 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
             </ScrollTable>
           </Panel>
         </div>
+
+        {community.length > 0 && (
+          <>
+            <Panel
+              id="hof-community"
+              icon="🤝"
+              title="Community tournaments"
+              subtitle="Long-running tournaments the site shows but does not rate. Their results count for no rating or title."
+              aside={
+                <>
+                  <span className="tag">Unrated</span>
+                  <ContentsLink />
+                </>
+              }
+            />
+            {community.map((t) => (
+              <HallTournamentPanel key={t.slug} t={t} />
+            ))}
+          </>
+        )}
       </Panels>
     </>
   );

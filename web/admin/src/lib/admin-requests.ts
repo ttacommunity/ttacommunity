@@ -75,8 +75,9 @@ export function setNote(slug: string, label: string, stage: string, note: string
 }
 /** setOrganiser saves who organised a season, trimmed; an empty name removes it. */
 export const setOrganiser = (slug: string, label: string, name: string) => to(season(slug, label), 'PATCH', { organiser: name.trim() });
-/** setPenalty sets a season's time-out penalty. */
-export const setPenalty = (slug: string, label: string, penalty: number) => to(season(slug, label), 'PATCH', { timeout_penalty: penalty });
+/** setSeasonPoints sets a season's time-out penalty or its points for each round a late entrant missed. */
+export const setSeasonPoints = (slug: string, label: string, setting: 'timeout_penalty' | 'missed_round_points', points: number) =>
+  to(season(slug, label), 'PATCH', { [setting]: points });
 /** setPodium sets a season's podium by hand. */
 export const setPodium = (slug: string, label: string, podium: Schemas['PodiumSetting']) => to(season(slug, label), 'PATCH', { podium });
 /** clearPodium removes the podium set by hand from a season. */

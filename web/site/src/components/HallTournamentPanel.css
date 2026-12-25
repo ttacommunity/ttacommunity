@@ -1,0 +1,66 @@
+/* A tournament's panel on the Hall of Fame: its podiums on the left, what it is about on the right, every podium in a fold below. */
+
+.hof-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.hof-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+@media (max-width: 900px) {
+  .hof-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hof-sub {
+  margin: 1.25rem 0 0.6rem;
+  font-size: 1.05rem;
+  color: var(--text-bright);
+}
+
+.hof-about {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.hof-about-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 100%;
+}
+
+.hof-about-text {
+  margin: 0;
+  color: var(--text-accent-bright);
+  line-height: 1.55;
+}
+
+.hof-holders,
+.hof-team {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+}
+
+.hof-team-name {
+  flex-basis: 100%;
+}
+
+.hof-fold {
+  margin-top: 0.75rem;
+}
+
+.hof-fold > .scroll-table {
+  margin-top: 0.75rem;
+}

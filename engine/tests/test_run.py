@@ -555,6 +555,21 @@ INPUTS = [
         "WHERE stage_id = (SELECT min(stage_id) FROM stages)"
     ),
     "UPDATE tournaments SET label = 'relabelled' WHERE label = 'moved'",
+    "UPDATE groups SET cge_group = 9_000_001 WHERE group_id = (SELECT min(group_id) FROM groups)",
+    (
+        "WITH e AS (INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size) "
+        "SELECT max(tournament_id), 1, 2 FROM tournaments RETURNING tournament_id), "
+        "mm AS (INSERT INTO members (player_id, tta_name) SELECT player_id, name FROM players "
+        "WHERE name IN ('Eve', 'Fay') RETURNING member_id), "
+        "en AS (INSERT INTO blitz_entries (tournament_id, member_id) SELECT e.tournament_id, mm.member_id FROM e, mm "
+        "RETURNING entry_id, tournament_id), "
+        "r AS (INSERT INTO blitz_rounds (tournament_id, number, kind, seed) "
+        "SELECT DISTINCT tournament_id, 1, 'knockout', 1 FROM en RETURNING round_id) "
+        "INSERT INTO blitz_matches (round_id, entry_a, entry_b, slot, seed_a, seed_b, result, decided_at) "
+        "SELECT r.round_id, min(en.entry_id), max(en.entry_id), 0, 1, 2, 'a', now() FROM r, en GROUP BY r.round_id"
+    ),
+    "UPDATE blitz_matches SET result = 'b'",
+    "UPDATE members SET player_id = NULL WHERE tta_name = 'Eve'",
 ]
 
 

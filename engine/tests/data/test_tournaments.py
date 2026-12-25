@@ -1358,7 +1358,7 @@ def test_the_facts_count_as_unplayed_a_group_cge_has_not_finished_in_a_stage_it_
 
     waiting = [
         (u["catalogue_slug"], u["catalogue_season"], u["group_label"])
-        for u in load_facts(conn).unplayed
+        for u in load_facts(conn, run_id=0).unplayed
     ]
 
     assert waiting == [("international", "30", "Grandmaster")]
@@ -1484,3 +1484,40 @@ def test_a_run_derives_its_tournament_results_and_titles_from_the_database(
     assert stored == sorted(stored)
     # The tables are analysed, or the titles' query plans for an empty run.
     assert conn.execute("SELECT reltuples FROM pg_class WHERE relname = 'tournament_games'").fetchone()["reltuples"] >= 1  # fmt: skip
+
+
+def test_the_grand_slams_board_counts_this_runs_worked_out_podiums_and_admins(
+    conn, add_match
+):
+    results_series(conn)
+    conn.execute(
+        "INSERT INTO series (slug, name, kind, is_group) VALUES ('grand_slams', 'Slams', 'series', true)"
+    )
+    for slug in ("worked_cup", "admin_cup"):
+        add_match(("Ann", 90), ("Bob", 80), day=date(2024, 1, 1), placed=slug)
+        conn.execute(
+            "UPDATE series SET kind = 'cup', parent_id = (SELECT series_id FROM series WHERE slug = 'grand_slams') "
+            "WHERE slug = %s",
+            (slug,),
+        )
+    run_id, other = new_run(conn), new_run(conn)
+    for run, name in ((run_id, "Ann"), (other, "Bob")):
+        conn.execute(
+            "INSERT INTO tournament_derived_podiums (run_id, series, season, place, player_id, finished, source) "
+            "SELECT %s, 'worked_cup', '1', 1, player_id, '2024-01-01', 'final' FROM players WHERE name = %s",
+            (run, name),
+        )
+    conn.execute(
+        "INSERT INTO tournament_podium_overrides (tournament, season, place, player_id) "
+        "SELECT 'admin_cup', '1', 1, player_id FROM players WHERE name = 'Bob'"
+    )
+    conn.commit()
+
+    derive_tournaments(conn=conn, run_id=run_id)
+
+    golds = conn.execute(
+        "SELECT p.name, b.gold FROM tournament_boards b JOIN players p USING (player_id) "
+        "WHERE b.run_id = %s AND b.series = 'grand_slams' ORDER BY p.name",
+        (run_id,),
+    ).fetchall()
+    assert [tuple(r.values()) for r in golds] == [("Ann", 1), ("Bob", 1)]

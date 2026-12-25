@@ -1,0 +1,41 @@
+/* The Hall of Fame's contents: its links in columns, and room above each panel a link lands on for the site's header. */
+
+.hof-contents nav {
+  margin-top: 0.75rem;
+}
+
+.hof-contents-list {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  columns: 16rem;
+  column-gap: 2rem;
+}
+
+.hof-contents-list li {
+  padding: 0.2rem 0;
+  break-inside: avoid;
+}
+
+.hof-contents,
+[id^='hof-'] {
+  scroll-margin-top: 5rem;
+}
+
+@media (min-width: 821px) {
+  .hof-contents,
+  [id^='hof-'] {
+    scroll-margin-top: 9rem;
+  }
+}
+
+/* On a narrow screen a panel's tags wrap under its title: the way back stays on the right, under the thumb. */
+@media (max-width: 820px) {
+  .panel-header-aside:has(.hof-contents-link) {
+    flex: 1 1 100%;
+  }
+
+  .hof-contents-link {
+    margin-left: auto;
+  }
+}

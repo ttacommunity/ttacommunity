@@ -661,8 +661,8 @@ tournament catalogue and every recorded fact) as one CSV each, with a
 `manifest.json` of the schema version, row counts and SHA-256s. Ratings are
 not in it: the engine computes them again. **An export holds no personal
 data, so it can be shared:** who the admins are, the audit of what they did,
-players' sign-ins, the blitz tables and the rows a load refused are left
-out, and of a member only the name, its ids and the country (what the site
+players' sign-ins, blitz tournaments' Discord threads and the rows a load
+refused are left out, and of a member only the name, its ids and the country (what the site
 shows beside the name; the manifest names the columns). Keep exports
 outside the repo.
 

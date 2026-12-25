@@ -1221,15 +1221,19 @@ func (e PercentileStatus) Valid() bool {
 
 // Defines values for PodiumSource.
 const (
+	PodiumSourceAllStages    PodiumSource = "all_stages"
 	PodiumSourceFinalStage   PodiumSource = "final_stage"
 	PodiumSourceNone         PodiumSource = "none"
 	PodiumSourceRecorded     PodiumSource = "recorded"
 	PodiumSourceTopDivisions PodiumSource = "top_divisions"
+	PodiumSourceTopGroup     PodiumSource = "top_group"
 )
 
 // Valid indicates whether the value is a known member of the PodiumSource enum.
 func (e PodiumSource) Valid() bool {
 	switch e {
+	case PodiumSourceAllStages:
+		return true
 	case PodiumSourceFinalStage:
 		return true
 	case PodiumSourceNone:
@@ -1237,6 +1241,8 @@ func (e PodiumSource) Valid() bool {
 	case PodiumSourceRecorded:
 		return true
 	case PodiumSourceTopDivisions:
+		return true
+	case PodiumSourceTopGroup:
 		return true
 	default:
 		return false
@@ -2879,7 +2885,10 @@ type AdminSeason struct {
 	// InCommunity It counts in the community leaderboard (when its tournament does)
 	InCommunity bool   `json:"in_community"`
 	Label       string `json:"label"`
-	Note        string `json:"note"`
+
+	// MissedRoundPoints The points a player who joins late is given in its standings for each stage before their first game, 0 or more
+	MissedRoundPoints float64 `json:"missed_round_points"`
+	Note              string  `json:"note"`
 
 	// Organiser Who organised it, as admin set it; empty for none
 	Organiser string `json:"organiser"`
@@ -2995,7 +3004,7 @@ type AdminTournament struct {
 	// Parent The slug of the group it is in; empty for none
 	Parent string `json:"parent"`
 
-	// PodiumSource How its podium is chosen: top_divisions, final_stage, recorded, or none
+	// PodiumSource How its podium is chosen: top_divisions, final_stage, top_group, all_stages, recorded, or none
 	PodiumSource *PodiumSource `json:"podium_source,omitempty"`
 
 	// Points2p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place
@@ -4949,6 +4958,31 @@ type GameSeat struct {
 // GameState A game's state. Removed and replaced games are kept in admin and never rated
 type GameState string
 
+// HallChampion The champion of one season, or those sharing it
+type HallChampion struct {
+	Decided openapi_types.Date `json:"decided"`
+	Players []string           `json:"players"`
+
+	// Season The season's label, with its stage's when a season crowns one a stage
+	Season string `json:"season"`
+}
+
+// HallMedals A player's or team's podiums in one tournament
+type HallMedals struct {
+	Bronze int `json:"bronze"`
+
+	// EarlierTeams The other names the team took a podium under, latest first
+	EarlierTeams []string `json:"earlier_teams"`
+	Gold         int      `json:"gold"`
+
+	// Players The player, or a team's two players by name
+	Players []string `json:"players"`
+	Silver  int      `json:"silver"`
+
+	// Team The name a team took its latest podium under, empty for a player or a team with no recorded name
+	Team string `json:"team"`
+}
+
 // HallOfFame defines model for HallOfFame.
 type HallOfFame struct {
 	// Circuits The Grand Slams and the Competitive Ladders, in that order
@@ -4964,6 +4998,80 @@ type HallOfFame struct {
 	Legends []Legend      `json:"legends"`
 	RunId   int64         `json:"run_id"`
 	Series  []SeriesCount `json:"series"`
+
+	// Tournaments Every tournament the site shows, the rated ones first: the four major circuits, then those in a group by group and name, then the others by name, then the ladders, then those played by teams; the tournaments not rated after them, by name
+	Tournaments []HallTournament `json:"tournaments"`
+}
+
+// HallPlace defines model for HallPlace.
+type HallPlace struct {
+	Place int `json:"place"`
+
+	// Players The player, or a team's two players by name
+	Players []string `json:"players"`
+
+	// Team The name a team played under in this edition, empty for a player or a team with no recorded name
+	Team string `json:"team"`
+}
+
+// HallPodium One season's or edition's podium
+type HallPodium struct {
+	Finished openapi_types.Date `json:"finished"`
+
+	// InChampions False for a season whose winner admin leaves out of the champions
+	InChampions bool `json:"in_champions"`
+
+	// Places By place; players sharing a place each have their own entry
+	Places []HallPlace `json:"places"`
+
+	// Season The season's label; an edition's number; or, played by teams, the edition's name
+	Season string `json:"season"`
+}
+
+// HallTournament A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a season. One played by teams is its group, each tournament in it an edition; one with no games yet has no dates
+type HallTournament struct {
+	// Card How a tournament presents itself on its card and its page's header; an empty field is unset
+	Card TournamentCard `json:"card"`
+
+	// Champions Its season champions, the first decided first; empty unless it crowns a champion a season
+	Champions []HallChampion      `json:"champions"`
+	FirstGame *openapi_types.Date `json:"first_game"`
+	Games     int                 `json:"games"`
+	LastGame  *openapi_types.Date `json:"last_game"`
+
+	// MostPodiums The five with most podiums in it (golds, then silvers, then bronzes, then name), without deleted players
+	MostPodiums []HallMedals `json:"most_podiums"`
+
+	// MostWins The five with most seasons won, a shared season split evenly, without deleted players
+	MostWins []HallWins `json:"most_wins"`
+	Name     string     `json:"name"`
+	Players  int        `json:"players"`
+
+	// Podiums Its podiums, the first finished first
+	Podiums []HallPodium `json:"podiums"`
+
+	// Rated Whether it is in a ranking, so its games move ratings
+	Rated bool `json:"rated"`
+
+	// SeasonName What one of those is called, such as "Season", "Edition" or "Round"
+	SeasonName string `json:"season_name"`
+
+	// Seasons Its seasons; its editions when it is played by teams or run in editions; or its stages when its one season crowns a champion a stage
+	Seasons int `json:"seasons"`
+
+	// Slug Its slug in the catalogue
+	Slug string `json:"slug"`
+
+	// Teams Whether it is played by teams of two, so a place names both players
+	Teams bool `json:"teams"`
+}
+
+// HallWins defines model for HallWins.
+type HallWins struct {
+	Name string `json:"name"`
+
+	// Wins Seasons won; a season shared by n counts 1/n
+	Wins float64 `json:"wins"`
 }
 
 // Health defines model for Health.
@@ -7130,6 +7238,9 @@ type SeasonChange struct {
 	// InCommunity It counts in the community leaderboard, from the next run
 	InCommunity *bool `json:"in_community,omitempty"`
 
+	// MissedRoundPoints The points a player who joins late is given in its standings for each stage before their first game, from the next run
+	MissedRoundPoints *float64 `json:"missed_round_points,omitempty"`
+
 	// MoveToTournament Move the season into another tournament (its slug)
 	MoveToTournament *string `json:"move_to_tournament,omitempty"`
 
@@ -7658,7 +7769,7 @@ type TournamentSettings struct {
 	// Parent The slug of the group to put it in; empty takes it out of any
 	Parent *string `json:"parent,omitempty"`
 
-	// PodiumSource How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none
+	// PodiumSource How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), all_stages (its points over every stage), recorded (organisers' placements), or none
 	PodiumSource *PodiumSource `json:"podium_source,omitempty"`
 
 	// Points2p Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place

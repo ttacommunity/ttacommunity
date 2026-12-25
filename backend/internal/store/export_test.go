@@ -55,6 +55,14 @@ func filled(t *testing.T) *pgxpool.Pool {
 		 VALUES ('worlds', '2023 Play Off', '', 'A line
 		 and another', 's')`,
 		`INSERT INTO challenge_weeks (week, week_of, challenge_id) VALUES (1, '2024-09-22', '2ai')`,
+		`INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size) SELECT min(tournament_id), 8, 8 FROM tournaments`,
+		`INSERT INTO blitz_entries (tournament_id, member_id) SELECT tournament_id, member_id FROM blitz_editions, members`,
+		`INSERT INTO blitz_organisers (tournament_id, member_id) SELECT tournament_id, member_id FROM blitz_entries`,
+		`INSERT INTO blitz_rounds (tournament_id, number, method, pairing_order, seed) SELECT tournament_id, 1, 'dutch', 'rating', 7 FROM blitz_editions`,
+		`INSERT INTO blitz_matches (round_id, entry_a) SELECT round_id, entry_id FROM blitz_rounds, blitz_entries`,
+		`INSERT INTO blitz_match_games (match_id, number, game_id, result) SELECT match_id, 1, (SELECT min(game_id) FROM games), 'a' FROM blitz_matches`,
+		`INSERT INTO blitz_skips (entry_id, number) SELECT entry_id, 2 FROM blitz_entries`,
+		`INSERT INTO blitz_thread_texts (tournament_id, message, no_discord) SELECT tournament_id, 'Welcome {players}.', 'none' FROM blitz_editions`,
 		`INSERT INTO challenge_week_places (week, place, position, name, domination) VALUES (1, 'winner', 0, 'swift', 90), (1, 'runner_up', 0, 'Old', 70)`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
@@ -300,7 +308,6 @@ func TestExportHoldsNoPersonalDataOrLoadHistory(t *testing.T) {
 		`INSERT INTO admin_audit (discord_id, action, target) VALUES ('111111111111111111', 'run.start', 'community')`,
 		`INSERT INTO refused_rows (batch_id, source_file, source_line, reason, fields)
 		 SELECT batch_id, 'm.csv', 9, 'standings_row', '{"a refused line"}' FROM import_batches LIMIT 1`,
-		`INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size) SELECT tournament_id, 8, 8 FROM tournaments LIMIT 1`,
 		`INSERT INTO blitz_entries (tournament_id, member_id) SELECT tournament_id, (SELECT member_id FROM members WHERE tta_name = 'Ann') FROM blitz_editions`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
@@ -318,8 +325,13 @@ func TestExportHoldsNoPersonalDataOrLoadHistory(t *testing.T) {
 	if header := strings.SplitN(string(files["challenge_entries.csv"]), "\n", 2)[0]; header != entryPublicColumns {
 		t.Errorf("the export's challenge_entries.csv has the columns %q, want %q: not the account that submitted it or an admin's reason", header, entryPublicColumns)
 	}
+	for _, held := range []string{"blitz_editions.csv", "blitz_entries.csv", "blitz_organisers.csv", "blitz_rounds.csv", "blitz_matches.csv", "blitz_match_games.csv", "blitz_skips.csv"} {
+		if strings.Count(string(files[held]), "\n") < 2 {
+			t.Errorf("the export's %s = %q, want the blitz tournament's rows", held, files[held])
+		}
+	}
 	for name, body := range files {
-		for _, left := range []string{"admins.csv", "admin_audit.csv", "refused_rows.csv", "blitz_editions.csv", "blitz_entries.csv", "blitz_rounds.csv", "blitz_matches.csv"} {
+		for _, left := range []string{"admins.csv", "admin_audit.csv", "refused_rows.csv", "blitz_thread_texts.csv", "blitz_discord_threads.csv", "blitz_round_posts.csv", "blitz_reminders.csv"} {
 			if name == left {
 				t.Errorf("the export holds %s", name)
 			}

@@ -743,8 +743,8 @@ func newSeason(label string, span GameSpan) CatalogueSeason {
 }
 
 // addPodiums gives each season in got its podium: the recorded cup podium, else its league's recorded
-// top-division placements, else the run's top-division standings of a finished season; a podium set in admin
-// replaces any of them.
+// top-division placements, else the run's top-division standings of a finished season, else the one the run
+// worked out from its games; a podium set in admin replaces any of them.
 // A player with a deleted or banned CGE account is named DeletedPlayer.
 func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []string, got map[string]*CatalogueTournament) error {
 	rows, err := r.pool.Query(ctx, `
@@ -800,7 +800,22 @@ func (r *RatingsReader) addPodiums(ctx context.Context, run int64, slugs []strin
 	if err != nil {
 		return fmt.Errorf("reading admin podiums: %w", err)
 	}
-	applyPodiums(got, cups, placements, set)
+	rows, err = r.pool.Query(ctx, `
+		SELECT d.series, d.season, d.place, p.name, d.finished, CASE d.source WHEN 'knockout' THEN 'Final and third-place match'
+		       WHEN 'top_group' THEN 'Top group''s standings' WHEN 'all_stages' THEN 'Points over every stage' ELSE 'Final''s standings' END
+		FROM tournament_derived_podiums d JOIN players p USING (player_id)
+		WHERE d.run_id = $2 AND d.series = ANY($1) AND d.source <> 'edition' ORDER BY d.series, d.season, d.place`, slugs, run)
+	if err != nil {
+		return fmt.Errorf("reading worked-out podiums: %w", err)
+	}
+	worked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (seasonPodium, error) {
+		var x seasonPodium
+		return x, row.Scan(&x.slug, &x.label, &x.place.Place, &x.place.Name, &x.place.Finished, &x.place.Source)
+	})
+	if err != nil {
+		return fmt.Errorf("reading worked-out podiums: %w", err)
+	}
+	applyPodiums(got, cups, placements, worked, set)
 	var names []*string
 	for _, t := range got {
 		for i := range t.Seasons {
@@ -872,8 +887,8 @@ type seasonPodium struct {
 
 // applyPodiums gives the seasons in got their podiums: each cups place on its season; a league's placements by
 // season number (so "2022 (Age A)" is season 2022 and "2023 Play Off" none) where no cup podium is, finished on
-// the season's last game; and a podium set in admin over any other.
-func applyPodiums(got map[string]*CatalogueTournament, cups, placements, set []seasonPodium) {
+// the season's last game; the worked podium where a season has neither; and a podium set in admin over any other.
+func applyPodiums(got map[string]*CatalogueTournament, cups, placements, worked, set []seasonPodium) {
 	byLabel := map[string]map[string]int{}
 	byNumber := map[string]map[string]int{}
 	for slug, t := range got {
@@ -901,6 +916,17 @@ func applyPodiums(got map[string]*CatalogueTournament, cups, placements, set []s
 	for _, x := range placements {
 		if s := season(byNumber, x.slug, x.label); s != nil && !cup[s] {
 			x.place.Final, x.place.Finished = "", s.Span.Last
+			s.Podium = append(s.Podium, x.place)
+		}
+	}
+	recorded := map[*CatalogueSeason]bool{}
+	for _, t := range got {
+		for i := range t.Seasons {
+			recorded[&t.Seasons[i]] = len(t.Seasons[i].Podium) > 0
+		}
+	}
+	for _, x := range worked {
+		if s := season(byLabel, x.slug, x.label); s != nil && !recorded[s] {
 			s.Podium = append(s.Podium, x.place)
 		}
 	}

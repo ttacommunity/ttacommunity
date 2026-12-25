@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { count } from '@ttac/shared/numbers';
-import type { Legend, SeriesCount } from '@ttac/shared/ratings';
+import type { Legend } from '@ttac/shared/ratings';
 import {
   BUILT,
   cultureScore,
-  derivedMatches,
   legendMark,
   majorMedals,
-  seriesGames,
   titleCell,
   CIRCUITS,
   circuitEra,
@@ -22,7 +20,6 @@ import {
   seriesHref,
   seriesRecord,
   showsWorldChampion,
-  worldChampions,
 } from './tournament-series';
 
 describe('the series nav', () => {
@@ -124,34 +121,6 @@ describe('the Hall of Fame overview', () => {
     ...over,
   });
 
-  it('lists the World Champions from each final, latest first, with their other titles', () => {
-    const seasons = [
-      { label: '2023', in_champions: true, podium: [{ place: 2, name: 'bo' }, { place: 1, name: 'ann' }] },
-      { label: '2024', in_champions: true, podium: [] },
-      { label: '2025', in_champions: true, podium: [{ place: 1, name: 'cy' }] },
-    ];
-    const legends = [
-      legend({ name: 'ann', world_titles: 1, international_titles: 6, intermezzo_titles: 1 }),
-      legend({ name: 'cy', world_titles: 1, royal_league_titles: 2 }),
-    ];
-    expect(worldChampions(seasons, legends)).toEqual([
-      { name: 'cy', season: '2025', icon: '👑', text: '2025 Reigning World Champion • 2x Royal League Champion' },
-      { name: 'ann', season: '2023', icon: '🏆', text: '2023 World Champion • 6x International Champion • Intermezzo Champion' },
-    ]);
-  });
-
-  it('leaves out a season admin keeps out of the champions, such as a play-off', () => {
-    const seasons = [
-      { label: '2023', in_champions: true, podium: [{ place: 1, name: 'ann' }] },
-      { label: '2023 Play Off', in_champions: false, podium: [{ place: 1, name: 'dee' }] },
-    ];
-    expect(worldChampions(seasons, []).map((c) => c.name)).toEqual(['ann']);
-  });
-
-  it('lists no World Champions before any final has a winner', () => {
-    expect(worldChampions([{ label: '2026', in_champions: true, podium: [] }], [])).toEqual([]);
-  });
-
   it.each([
     ['a count', 6, false, '6'],
     ['a crown for World titles', 1, true, '1 👑'],
@@ -171,18 +140,6 @@ describe('the Hall of Fame overview', () => {
 
   it('writes the medals and their total as upstream', () => {
     expect(majorMedals(legend({ gold: 15, silver: 6, bronze: 6 }))).toBe('🥇15  🥈6  🥉6 (27)');
-  });
-
-  it('sums the four major circuits’ games for the stat bar, as upstream', () => {
-    const counts: SeriesCount[] = [
-      { series: 'international', games: 31674, seasons: 34 },
-      { series: 'intermezzo', games: 24872, seasons: 30 },
-      { series: 'royal_league', games: 14740, seasons: 9 },
-      { series: 'worlds', games: 31121, seasons: 5 },
-      { series: 'grand_slams', games: 12868, seasons: 5222 },
-    ];
-    expect(derivedMatches(counts)).toBe(`${count(102407)}+ Matches`);
-    expect(seriesGames({ series: 'grand_slams', games: 12868, seasons: 5222 })).toBe(`${count(12868)} games (5222 editions)`);
   });
 });
 

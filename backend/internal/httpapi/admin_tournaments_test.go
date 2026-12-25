@@ -330,7 +330,11 @@ func TestAnOrganiserSetsScoringAndTimeoutPenalties(t *testing.T) {
 	if rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", site, `{"timeout_penalty": -1}`); rec.Code != http.StatusNoContent {
 		t.Fatalf("PATCH season penalty = %d %s, want 204", rec.Code, rec.Body)
 	}
-	if strings.Join(f.notes, "|") != "season 2025 penalty -1" || strings.Join(f.audits, "|") != org+" tournament.settings worlds|"+org+" tournament.season worlds" {
+	if rec := adminDo(t, f, http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", site, `{"missed_round_points": 4}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("PATCH season points for a missed round = %d %s, want 204", rec.Code, rec.Body)
+	}
+	if strings.Join(f.notes, "|") != "season 2025 penalty -1|season 2025 missed round points 4" ||
+		strings.Join(f.audits, "|") != org+" tournament.settings worlds|"+org+" tournament.season worlds|"+org+" tournament.season worlds" {
 		t.Errorf("changes %q, audits %q", f.notes, f.audits)
 	}
 	for _, tt := range []struct {
@@ -339,6 +343,7 @@ func TestAnOrganiserSetsScoringAndTimeoutPenalties(t *testing.T) {
 	}{
 		{"points not one per place", http.MethodPatch, "/v1/admin/tournaments/worlds", site, `{"points_3p": [5, 2]}`, http.StatusBadRequest},
 		{"a positive penalty", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", site, `{"timeout_penalty": 1}`, http.StatusBadRequest},
+		{"negative points for a missed round", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/2025", site, `{"missed_round_points": -1}`, http.StatusBadRequest},
 		{"a season that does not exist", http.MethodPatch, "/v1/admin/tournaments/worlds/seasons/1999", site, `{"timeout_penalty": -1}`, http.StatusNotFound},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -354,6 +359,7 @@ func TestAnOrganiserSetsScoringAndTimeoutPenalties(t *testing.T) {
 	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/worlds", "", "")
 	wantJSON(t, rec.Body.Bytes(), "", `{"points_2p": [], "points_3p": [5, 2, 0], "points_4p": [6, 3, 1, 0]}`)
 	wantJSON(t, rec.Body.Bytes(), "seasons.0.timeout_penalty", `-1`)
+	wantJSON(t, rec.Body.Bytes(), "seasons.0.missed_round_points", `4`)
 }
 
 func TestAnOrganiserWritesATournamentsFormatInBrief(t *testing.T) {

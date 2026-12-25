@@ -38,6 +38,8 @@ func TestCleanTournamentSettings(t *testing.T) {
 		{name: "negative games", s: TournamentSettings{RecordMinGames: new(-1)}, want: ErrBadLeagueRules},
 		{name: "too many games", s: TournamentSettings{RecordMinGames: new(101)}, want: ErrBadLeagueRules},
 		{name: "a podium source", s: TournamentSettings{PodiumSource: ptr("recorded")}},
+		{name: "the top group as podium source", s: TournamentSettings{PodiumSource: ptr("top_group")}},
+		{name: "every stage as podium source", s: TournamentSettings{PodiumSource: ptr("all_stages")}},
 		{name: "the podium source cleared", s: TournamentSettings{PodiumSource: ptr("")}},
 		{name: "an unknown podium source", s: TournamentSettings{PodiumSource: ptr("vote")}, want: ErrBadPodiumSource},
 	}

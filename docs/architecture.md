@@ -351,8 +351,9 @@ only the edition, the status and a `member_id`.
 
 **Personal data never leaves admin**: the public role has no `SELECT` on a
 member's Discord name, email or ban, so no public route can read them, and
-the export holds only a member's name, ids and country, and leaves the blitz
-tables out.
+the export holds only a member's name, ids and country. A blitz tournament's
+entrants, organisers, rounds and results are in it; its Discord threads are
+not.
 
 ### Challenges
 

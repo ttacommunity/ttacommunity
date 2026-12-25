@@ -912,8 +912,10 @@ paths:
         and medals across the four major circuits (World Championship,
         International, Intermezzo, Royal League), and the first ten rows of
         the Grand Slams and Ladders boards, as the original site's overview
-        shows them. Players whose CGE accounts are deleted or banned are left
-        out. Cached for five minutes.
+        shows them; and every tournament the site shows with its podiums or
+        season champions. Players whose CGE accounts are deleted or banned are
+        left out of the tables, and named "Deleted player" on a podium.
+        Cached for five minutes.
       parameters:
         - $ref: "#/components/parameters/RunId"
       responses:
@@ -9243,7 +9245,7 @@ components:
         kind:
           $ref: "#/components/schemas/TournamentKind"
         podium_source:
-          description: "How its podium is chosen: top_divisions, final_stage, recorded, or none"
+          description: "How its podium is chosen: top_divisions, final_stage, top_group, all_stages, recorded, or none"
           allOf:
             - $ref: "#/components/schemas/PodiumSource"
           nullable: true
@@ -9314,7 +9316,7 @@ components:
             $ref: "#/components/schemas/AdminSeason"
     AdminSeason:
       type: object
-      required: [label, original_name, note, has_games, rated, in_champions, in_community, run_here, organiser, cge_organiser, timeout_penalty, stages, podium, podium_note, suggested_podium, suggested_from, games, finished, players]
+      required: [label, original_name, note, has_games, rated, in_champions, in_community, run_here, organiser, cge_organiser, timeout_penalty, missed_round_points, stages, podium, podium_note, suggested_podium, suggested_from, games, finished, players]
       properties:
         games:
           description: Its games, across its stages (a season without stages keeps them in one, unnamed, that stages leaves out)
@@ -9342,6 +9344,10 @@ components:
           type: string
         timeout_penalty:
           description: The points a player loses in its standings for each game they time out of, 0 or below
+          type: number
+          format: double
+        missed_round_points:
+          description: The points a player who joins late is given in its standings for each stage before their first game, 0 or more
           type: number
           format: double
         original_name:
@@ -9667,6 +9673,11 @@ components:
           type: number
           format: double
           maximum: 0
+        missed_round_points:
+          description: The points a player who joins late is given in its standings for each stage before their first game, from the next run
+          type: number
+          format: double
+          minimum: 0
         note:
           description: Its own note; empty removes it
           type: string
@@ -9792,7 +9803,7 @@ components:
         kind:
           $ref: "#/components/schemas/TournamentKind"
         podium_source:
-          description: "How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), recorded (organisers' placements), or none"
+          description: "How its podium is chosen: top_divisions (final standings), final_stage (games in final stage), top_group (its top group's points), all_stages (its points over every stage), recorded (organisers' placements), or none"
           allOf:
             - $ref: "#/components/schemas/PodiumSource"
           nullable: true
@@ -12019,7 +12030,7 @@ components:
     PodiumSource:
       description: How a tournament's podium is chosen
       type: string
-      enum: [top_divisions, final_stage, recorded, none]
+      enum: [top_divisions, final_stage, top_group, all_stages, recorded, none]
     GameState:
       description: A game's state. Removed and replaced games are kept in admin and never rated
       type: string
@@ -14304,11 +14315,19 @@ components:
           format: date
     HallOfFame:
       type: object
-      required: [run_id, series, legends, grand_slams, ladders, circuits]
+      required: [run_id, series, legends, grand_slams, ladders, circuits, tournaments]
       properties:
         run_id:
           type: integer
           format: int64
+        tournaments:
+          description: >-
+            Every tournament the site shows, the rated ones first: the four major circuits, then those in a group
+            by group and name, then the others by name, then the ladders, then those played by teams; the
+            tournaments not rated after them, by name
+          type: array
+          items:
+            $ref: "#/components/schemas/HallTournament"
         series:
           type: array
           items:
@@ -14333,6 +14352,138 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Circuit"
+    HallTournament:
+      description: >-
+        A tournament's place in the Hall of Fame: its podiums, or its season champions when it crowns one a
+        season. One played by teams is its group, each tournament in it an edition; one with no games yet has no dates
+      allOf:
+        - $ref: "#/components/schemas/SeasonSpan"
+        - type: object
+          required: [slug, name, rated, teams, card, seasons, season_name, podiums, most_podiums, champions, most_wins]
+          properties:
+            slug:
+              description: Its slug in the catalogue
+              type: string
+            name:
+              type: string
+            rated:
+              description: Whether it is in a ranking, so its games move ratings
+              type: boolean
+            teams:
+              description: Whether it is played by teams of two, so a place names both players
+              type: boolean
+            card:
+              $ref: "#/components/schemas/TournamentCard"
+            seasons:
+              description: >-
+                Its seasons; its editions when it is played by teams or run in editions; or its stages when its one
+                season crowns a champion a stage
+              type: integer
+            season_name:
+              description: What one of those is called, such as "Season", "Edition" or "Round"
+              type: string
+            podiums:
+              description: Its podiums, the first finished first
+              type: array
+              items:
+                $ref: "#/components/schemas/HallPodium"
+            most_podiums:
+              description: The five with most podiums in it (golds, then silvers, then bronzes, then name), without deleted players
+              type: array
+              items:
+                $ref: "#/components/schemas/HallMedals"
+            champions:
+              description: Its season champions, the first decided first; empty unless it crowns a champion a season
+              type: array
+              items:
+                $ref: "#/components/schemas/HallChampion"
+            most_wins:
+              description: The five with most seasons won, a shared season split evenly, without deleted players
+              type: array
+              items:
+                $ref: "#/components/schemas/HallWins"
+    HallPodium:
+      description: One season's or edition's podium
+      type: object
+      required: [season, in_champions, finished, places]
+      properties:
+        season:
+          description: The season's label; an edition's number; or, played by teams, the edition's name
+          type: string
+        in_champions:
+          description: False for a season whose winner admin leaves out of the champions
+          type: boolean
+        finished:
+          type: string
+          format: date
+        places:
+          description: By place; players sharing a place each have their own entry
+          type: array
+          items:
+            $ref: "#/components/schemas/HallPlace"
+    HallPlace:
+      type: object
+      required: [place, players, team]
+      properties:
+        place:
+          type: integer
+        players:
+          description: The player, or a team's two players by name
+          type: array
+          items:
+            type: string
+        team:
+          description: The name a team played under in this edition, empty for a player or a team with no recorded name
+          type: string
+    HallMedals:
+      description: A player's or team's podiums in one tournament
+      type: object
+      required: [players, team, earlier_teams, gold, silver, bronze]
+      properties:
+        players:
+          description: The player, or a team's two players by name
+          type: array
+          items:
+            type: string
+        team:
+          description: The name a team took its latest podium under, empty for a player or a team with no recorded name
+          type: string
+        earlier_teams:
+          description: The other names the team took a podium under, latest first
+          type: array
+          items:
+            type: string
+        gold:
+          type: integer
+        silver:
+          type: integer
+        bronze:
+          type: integer
+    HallChampion:
+      description: The champion of one season, or those sharing it
+      type: object
+      required: [season, decided, players]
+      properties:
+        season:
+          description: The season's label, with its stage's when a season crowns one a stage
+          type: string
+        decided:
+          type: string
+          format: date
+        players:
+          type: array
+          items:
+            type: string
+    HallWins:
+      type: object
+      required: [name, wins]
+      properties:
+        name:
+          type: string
+        wins:
+          description: Seasons won; a season shared by n counts 1/n
+          type: number
+          format: double
     SeriesCount:
       type: object
       required: [series, games, seasons]

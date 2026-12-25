@@ -53,6 +53,7 @@ func TestApplyPodiums(t *testing.T) {
 		newSeason("2023", GameSpan{Last: last}),
 		newSeason("2024", GameSpan{Last: last}),
 		newSeason("2025", GameSpan{Last: last}),
+		newSeason("2026", GameSpan{Last: last}),
 	}}}
 	place := func(label string, n int, name string) seasonPodium {
 		return seasonPodium{slug: "league", label: label, place: PodiumPlace{Place: n, Name: name, Final: "Final", Source: "s"}}
@@ -60,6 +61,7 @@ func TestApplyPodiums(t *testing.T) {
 	applyPodiums(got,
 		[]seasonPodium{place("2024", 1, "cup")},
 		[]seasonPodium{place("2022", 1, "aged"), place("2023", 1, "placed"), place("2024", 1, "placed too")},
+		[]seasonPodium{place("2023", 1, "worked out too"), place("2026", 1, "worked out"), place("2025", 1, "worked out, replaced")},
 		[]seasonPodium{place("2025", 1, "admin"), place("2025", 2, "admin second")})
 	names := map[string][]string{}
 	for _, s := range got["league"].Seasons {
@@ -72,9 +74,10 @@ func TestApplyPodiums(t *testing.T) {
 		"2023":         {"placed"},
 		"2024":         {"cup"},
 		"2025":         {"admin", "admin second"},
+		"2026":         {"worked out"},
 	}
 	if diff := cmp.Diff(want, names); diff != "" {
-		t.Errorf("podiums: a cup's own, else placements by season number (not a play-off), admin's over any (-want +got):\n%s", diff)
+		t.Errorf("podiums: a cup's own, else placements by season number (not a play-off), else the one worked out, admin's over any (-want +got):\n%s", diff)
 	}
 	if p := got["league"].Seasons[2].Podium[0]; p.Final != "" || !p.Finished.Equal(last) {
 		t.Errorf("a placement's podium = %+v, want no final and the season's last game as finished", p)

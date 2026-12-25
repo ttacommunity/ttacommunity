@@ -104,17 +104,26 @@ export function scoringPatch(boxes: Record<2 | 3 | 4, string>, saved: Scoring): 
   return patch;
 }
 
-/** hasPenalty reports whether a season can have a time-out penalty: a league's, numbered. */
-export function hasPenalty(kind: string, season: string): boolean {
-  return kind === 'league' && /^\d+$/.test(season);
+/** A season's setting in points: the time-out penalty, or the points for each round a late entrant missed. */
+export type SeasonPoints = 'timeout_penalty' | 'missed_round_points';
+
+/**
+ * seasonPointsShown lists the settings in points a season can have: a time-out penalty for a league's numbered
+ * season, and points for each round missed before joining where the podium adds up the points of every stage.
+ */
+export function seasonPointsShown(t: { kind: string; podium_source?: string | null }, season: string): SeasonPoints[] {
+  return [
+    ...(t.kind === 'league' && /^\d+$/.test(season) ? (['timeout_penalty'] as const) : []),
+    ...(t.podium_source === 'all_stages' ? (['missed_round_points'] as const) : []),
+  ];
 }
 
-/** penaltyValue reads a season's time-out penalty, 0 or below, or null for anything else. */
-export function penaltyValue(text: string): number | null {
+/** seasonPointsValue reads a season's setting in points: a number, and for a time-out penalty 0 or below; null for anything else. */
+export function seasonPointsValue(setting: SeasonPoints, text: string): number | null {
   const t = text.trim();
   if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
   const n = Number(t);
-  return n > 0 ? null : n;
+  return setting === 'timeout_penalty' && n > 0 ? null : n;
 }
 
 /** renamedFrom returns the name something came in with, or null when it has not been renamed. */
@@ -143,8 +152,8 @@ export function patchReady(patch: object | null): boolean {
   return patch !== null && Object.keys(patch).length > 0;
 }
 
-/** penaltySavable says whether a time-out penalty can be saved: readable, and not the one saved. */
-export function penaltySavable(value: number | null, saved: number): boolean {
+/** pointsSavable says whether a season's setting in points can be saved: readable, and not the one saved. */
+export function pointsSavable(value: number | null, saved: number): boolean {
   return value !== null && value !== saved;
 }
 

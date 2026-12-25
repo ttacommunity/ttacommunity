@@ -118,8 +118,20 @@ def _players(r):
     return [(s.player, s.culture) for s in by_place(seats_of(r)) if s.player]
 
 
+def cup_podiums(recorded, worked, admin) -> list[dict]:
+    """Returns each cup season's podium rows: admin's where it set one, else the recorded one, else the one the run
+    worked out. Each row holds its cup, season, final, finished, place and player, as grand_slams_board reads."""
+    set_in_admin = {(r["cup"], r["season"]) for r in admin}
+    held = set_in_admin | {(r["cup"], r["season"]) for r in recorded}
+    return [
+        *admin,
+        *(r for r in recorded if (r["cup"], r["season"]) not in set_in_admin),
+        *(r for r in worked if (r["cup"], r["season"]) not in held),
+    ]
+
+
 def grand_slams_board(podiums, names, cups) -> list[dict]:
-    """Returns the Grand Slams & Cups board from every recorded year's podium of the cups whose slugs are cups.
+    """Returns the Grand Slams & Cups board from every year's podium (cup_podiums) of the cups whose slugs are cups.
 
     podiums are rows of cup, season, final, finished, place and player; names map a
     cup's slug to its name. Ordered by golds, silvers, bronzes, then name. Each
