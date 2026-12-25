@@ -9,17 +9,13 @@ packages:
 # have no fixed release; css-select 7 brings the fixed domutils.
 # katex: one version for the build's rehype-katex (which asks for ^0.16) and
 # the browser's <Tex>, so a formula renders the same in both.
+# …:peer: wider peer ranges. eslint-plugin-jsx-a11y is aliased to its fork,
+# eslint-plugin-jsx-a11y-x, which supports ESLint 10 and restarts at 0.x.
+# openapi-typescript only prints generated types, and its output is checked by
+# `astro check` on TypeScript 6. Its peer range predates 6.
 overrides:
-  katex: 0.18.11
+  katex: 0.19.1
   svgo>css-select: ^7.0.0
   svgo>css-what: ^8.1.0
-
-
-# eslint-plugin-jsx-a11y is aliased to its fork, eslint-plugin-jsx-a11y-x, which
-# supports ESLint 10. The fork's own version numbers restart at 0.x.
-peerDependencyRules:
-  allowedVersions:
-    eslint-plugin-astro>eslint-plugin-jsx-a11y: '0.2'
-    # openapi-typescript only prints generated types, and its output is
-    # checked by `astro check` on TypeScript 6. Its peer range predates 6.
-    openapi-typescript>typescript: '6'
+  eslint-plugin-astro>eslint-plugin-jsx-a11y:peer: '0.2'
+  openapi-typescript>typescript:peer: '6'
