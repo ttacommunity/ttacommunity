@@ -631,7 +631,7 @@
 "Ratings leaderboard","Date of player's most recent competitive match. Players without games in > 12 months are retired.",""
 "Ratings leaderboard","(Ratings are calculated based on the chosen reset mode).",""
 "Ratings leaderboard","Live: with this month’s games so far",""
-"Ratings leaderboard","Provisional / Prior Calibration ({opponents}/15 opponents faced)",""
+"Ratings leaderboard","Provisional / Prior Calibration ({count}/15 games played)",""
 "Ratings leaderboard","Inactive / Retired (no competitive match in > 12 months)",""
 "Ratings leaderboard","No players found matching your criteria.",""
 "Ratings leaderboard","GlickoD: φ^(N-2) multiplayer decomposition and 15-game emergent prior re-calibration.",""

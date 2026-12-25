@@ -1,5 +1,7 @@
 import pytest
+from builders import new_run
 
+from tta_ratings_engine.data.pairwise import expand_pairwise
 from tta_ratings_engine.models.glicko2.calculator import (
     PlayerThresholds,
     compute_player_thresholds,
@@ -363,6 +365,28 @@ def test_a_window_with_no_period_before_it_has_no_board():
     _, _, windows = rate_pairs(season(idle=True), "2024-03-25")
 
     assert set(boards(windows)) == {"list", "month"}
+
+
+@pytest.mark.parametrize(
+    ("player_count", "games", "opponents"), [(0, 3, 5), (2, 2, 2), (4, 1, 3)]
+)
+def test_a_players_games_and_opponents_are_counted_apart(
+    conn, add_match, player_count, games, opponents
+):
+    add_match(("Ivy", 200), ("Jon", 150), ("Kim", 140), ("Lee", 130))
+    add_match(("Ivy", 200), ("Jon", 150))
+    add_match(("Ivy", 200), ("Jon", 150))
+    run_id = new_run(conn)
+    expand_pairwise(conn, run_id)
+
+    compute_glicko2_ratings(player_count=player_count, conn=conn, run_id=run_id)
+
+    ivy = conn.execute(
+        "SELECT games_played, opponents_count FROM player_ratings JOIN players USING (player_id) "
+        "WHERE run_id = %s AND player_count = %s AND name = 'Ivy'",
+        (run_id, player_count),
+    ).fetchone()
+    assert (ivy["games_played"], ivy["opponents_count"]) == (games, opponents)
 
 
 def test_a_models_ratings_are_stored_ranked_with_each_players_record(rated):

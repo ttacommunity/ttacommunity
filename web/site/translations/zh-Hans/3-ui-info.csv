@@ -631,7 +631,7 @@
 "Ratings leaderboard","Date of player's most recent competitive match. Players without games in > 12 months are retired.","","玩家最近一场竞技比赛的日期。超过 12 个月没有对局的玩家视为已退役。","","",""
 "Ratings leaderboard","(Ratings are calculated based on the chosen reset mode).","","（等级分根据所选重置模式计算）。","","",""
 "Ratings leaderboard","Live: with this month’s games so far","","实时：包含本月至今的对局","","",""
-"Ratings leaderboard","Provisional / Prior Calibration ({opponents}/15 opponents faced)","","暂定 / 先验校准（已遇到 {opponents}/15 名对手）","","",""
+"Ratings leaderboard","Provisional / Prior Calibration ({count}/15 games played)","","暂定 / 先验校准（已进行 {count}/15 局）","","",""
 "Ratings leaderboard","Inactive / Retired (no competitive match in > 12 months)","","不活跃 / 已退役（超过 12 个月没有竞技比赛）","","",""
 "Ratings leaderboard","No players found matching your criteria.","","没有找到符合条件的玩家。","","",""
 "Ratings leaderboard","GlickoD: φ^(N-2) multiplayer decomposition and 15-game emergent prior re-calibration.","","GlickoD：φ^(N-2) 多人对局分解与 15 局涌现先验重新校准。","","",""

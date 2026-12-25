@@ -135,9 +135,11 @@ describe('rankPool', () => {
   });
 
   it('marks retired and provisional players', () => {
-    const got = rankPool([row('new', 1500, 14), row('old', 1400, 50, '2020-01-01')], view({ status: 'all', minOpps: 0 }));
+    const rows = [row('new', 1500, 42, '2026-01-01', { games: 14 }), row('settled', 1450, 42, '2026-01-01', { games: 15 }), row('old', 1400, 9, '2020-01-01')];
+    const got = rankPool(rows, view({ status: 'all', minOpps: 0 }));
     expect(got.map((p) => [p.name, p.active, p.provisional])).toEqual([
       ['new', true, true],
+      ['settled', true, false],
       ['old', false, false],
     ]);
   });
@@ -512,10 +514,10 @@ describe('year view', () => {
     expect(season.rows.map((r) => r.has_videos)).toEqual([true, false]);
   });
 
-  it('ranks the year view by who played that year, not by the live cutoff date', () => {
+  it('ranks the year view by who played that year, not by the live cutoff date, with nobody provisional', () => {
     const { rows, played } = yearRows(board, 'career');
     const active = rankPool(rows, view({ year: 2024, minOpps: 0 }), played);
-    expect(active.map((p) => [p.name, p.displayRank, p.active, p.provisional])).toEqual([['ann', 1, true, true]]);
+    expect(active.map((p) => [p.name, p.displayRank, p.active, p.provisional])).toEqual([['ann', 1, true, false]]);
     const all = rankPool(rows, view({ year: 2024, minOpps: 0, status: 'all' }), played);
     expect(all.map((p) => [p.name, p.active])).toEqual([
       ['bob', false],

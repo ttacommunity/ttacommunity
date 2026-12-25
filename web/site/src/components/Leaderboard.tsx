@@ -402,9 +402,9 @@ function LiveFigure({ value }: { value: string }) {
   );
 }
 
-/** Calibrating marks a player still calibrating, with how many opponents they have faced. */
-function Calibrating({ opponents }: { opponents: number }) {
-  const tip = useTip(tr('Provisional / Prior Calibration ({opponents}/15 opponents faced)', { opponents }));
+/** Calibrating marks a player still calibrating, with how many games they have played. */
+function Calibrating({ games }: { games: number }) {
+  const tip = useTip(tr('Provisional / Prior Calibration ({count}/15 games played)', { count: games }));
   return (
     <span className="calibrating-badge" {...tip.props}>
       ⏳{tip.note}
@@ -469,7 +469,7 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
                     <PlayerLink name={p.name} ranking={view.ranking} />
                     <VideosLink name={p.name} hasVideos={p.has_videos} />
                     {p.provisional && (
-                      <Calibrating opponents={p.opponents} />
+                      <Calibrating games={p.games} />
                     )}
                     {!p.active && view.status === 'all' && (
                       <Retired />

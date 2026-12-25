@@ -704,12 +704,13 @@ def compute_glicko2_ratings(
 def _player_stats(
     conn: DictConnection, run_id: int, player_count: int
 ) -> dict[str, Any]:
-    """Returns each player's pairs, wins, losses, draws and last game in the run's format, by player id."""
+    """Returns each player's games, pairs, wins, losses, draws and last game in the run's format, by player id."""
     if player_count and player_count > 0:
         stats_rows = conn.execute(
             """
             SELECT
                 p.player_id,
+                COUNT(DISTINCT pm.match_id) as games,
                 COUNT(pm.pairwise_id) as opps_count,
                 SUM(CASE WHEN pm.player_a = p.player_id AND pm.outcome_a = 1.0 THEN 1
                          WHEN pm.player_b = p.player_id AND pm.outcome_a = 0.0 THEN 1 ELSE 0 END) as wins,
@@ -728,6 +729,7 @@ def _player_stats(
             """
             SELECT
                 p.player_id,
+                COUNT(DISTINCT pm.match_id) as games,
                 COUNT(pm.pairwise_id) as opps_count,
                 SUM(CASE WHEN pm.player_a = p.player_id AND pm.outcome_a = 1.0 THEN 1
                          WHEN pm.player_b = p.player_id AND pm.outcome_a = 0.0 THEN 1 ELSE 0 END) as wins,
@@ -794,6 +796,7 @@ def _rating_rows(
                 "rd": round(r_obj.rd, 2),
                 "sigma": round(r_obj.sigma, 4),
                 "c_rating": round(r_obj.conservative_rating, 2),
+                "games": st["games"] if st else 0,
                 "opps": opps,
                 "wins": w_cnt,
                 "losses": l_cnt,
@@ -818,7 +821,7 @@ def _rating_rows(
                 p_data["c_rating"],
                 rank,
                 0,
-                p_data["opps"],
+                p_data["games"],
                 p_data["opps"],
                 p_data["wins"],
                 p_data["losses"],
