@@ -1,4 +1,5 @@
 /** This device's notifications: the kind it can have (push, a pop-up in the open tab, or none), whether they are on, and turning them on, off or testing them. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import type { OutcomeKind } from '@ttac/shared/outcome';
 import {
@@ -19,7 +20,7 @@ import {
   type DeviceNotice,
 } from '../lib/push';
 
-const DENIED = 'This browser was told not to show notifications from this site. Allow them in its site settings.';
+const DENIED = tr('This browser was told not to show notifications from this site. Allow them in its site settings.');
 
 /** DeviceNotices is what useDeviceNotices gives a page: kind is null until known. */
 export interface DeviceNotices {
@@ -66,10 +67,10 @@ export default function useDeviceNotices(apiUrl: string): DeviceNotices {
       if (kind === 'push') await (next ? subscribePush(apiUrl, key) : unsubscribePush(apiUrl));
       else setBrowserNotifEnabled(next);
       setOn(next);
-      setOutcome({ kind: 'done', text: next ? 'Notifications are on for this device.' : 'Notifications are off for this device.' });
+      setOutcome({ kind: 'done', text: next ? tr('Notifications are on for this device.') : tr('Notifications are off for this device.') });
       return true;
     } catch (err) {
-      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not change notifications.' });
+      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not change notifications.') });
       return false;
     } finally {
       setBusy(false);
@@ -85,8 +86,8 @@ export default function useDeviceNotices(apiUrl: string): DeviceNotices {
             if (!ok) throw new Error(DENIED);
           });
     void sent
-      .then(() => setOutcome({ kind: 'done', text: 'Test notification sent. It can take a few seconds to arrive.' }))
-      .catch((err) => setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not send a test.' }));
+      .then(() => setOutcome({ kind: 'done', text: tr('Test notification sent. It can take a few seconds to arrive.') }))
+      .catch((err) => setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not send a test.') }));
   };
 
   return { kind, on, busy, outcome, clearOutcome: () => setOutcome(null), change, test };

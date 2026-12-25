@@ -1,4 +1,5 @@
 /** A player's title badge, admin's badges, country flag and link to their videos, and a game's link to its videos, as every page draws them. */
+import { tr } from '@ttac/shared/i18n';
 import type { LeaderboardRow, TitleCode } from '@ttac/shared/ratings';
 import { useTip } from '@ttac/shared/Tip';
 import { badgeHover, flagSrc, titleBadge } from '../lib/leaderboard-display';
@@ -65,7 +66,7 @@ export function VideosLink(props: { name: string; hasVideos: boolean } | { game:
   }
   if (!props.hasVideos) return null;
   return (
-    <a className="videos-link" href={moviesHref(props.name)} title={`Videos by ${props.name}`} aria-label={`Videos by ${props.name}`}>
+    <a className="videos-link" href={moviesHref(props.name)} title={tr('Videos by {name}', { name: props.name })} aria-label={tr('Videos by {name}', { name: props.name })}>
       <PlayIcon />
     </a>
   );
@@ -75,8 +76,8 @@ export function VideosLink(props: { name: string; hasVideos: boolean } | { game:
 export function VideosButton({ name, hasVideos }: { name: string; hasVideos: boolean }) {
   if (!hasVideos) return null;
   return (
-    <a className="btn-antique videos-button" href={moviesHref(name)} title={`Videos by ${name}`}>
-      <PlayIcon /> Movies »
+    <a className="btn-antique videos-button" href={moviesHref(name)} title={tr('Videos by {name}', { name })}>
+      <PlayIcon /> {tr('Movies')} »
     </a>
   );
 }
@@ -85,13 +86,13 @@ export function VideosButton({ name, hasVideos }: { name: string; hasVideos: boo
 export function Flag({ country }: { country: string | null }) {
   if (country === null) {
     return (
-      <span className="flag-icon flag-none" title="Country: Unknown" role="img" aria-label="Country unknown">
+      <span className="flag-icon flag-none" title={tr('Country: Unknown')} role="img" aria-label={tr('Country unknown')}>
         🌐
       </span>
     );
   }
   return (
-    <span className="flag-icon" title={`Country: ${country}`}>
+    <span className="flag-icon" title={tr('Country: {country}', { country })}>
       <img className="flag-icon-img" src={flagSrc(country)} alt={country} width={22} height={15} loading="lazy" />
     </span>
   );

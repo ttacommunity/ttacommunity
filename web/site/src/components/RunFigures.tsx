@@ -1,4 +1,5 @@
 /** The home page's live figures from the current run: its players, its matches and when it was updated. */
+import Tr from '@ttac/shared/Tr';
 import { currentRun } from '@ttac/shared/ratings';
 import { count } from '@ttac/shared/numbers';
 import { formatInstant, viewerZone } from '@ttac/shared/time';
@@ -12,17 +13,17 @@ export default function RunFigures({ apiUrl }: { apiUrl: string }) {
     <div className="home-stats-bar">
       {run.players !== null && (
         <div className="pill">
-          Active Players: <strong>{count(run.players)}</strong>
+          <Tr text="Active Players: <1>{players}</1>" parts={[(c) => <strong>{c}</strong>]} values={{ players: count(run.players) }} />
         </div>
       )}
       {run.games !== null && (
         <div className="pill">
-          Recorded Matches: <strong>{count(run.games)}</strong>
+          <Tr text="Recorded Matches: <1>{games}</1>" parts={[(c) => <strong>{c}</strong>]} values={{ games: count(run.games) }} />
         </div>
       )}
       {run.finished_at && (
         <div className="pill">
-          Updated: <strong>{formatInstant(run.finished_at, viewerZone())}</strong>
+          <Tr text="Updated: <1>{date}</1>" parts={[(c) => <strong>{c}</strong>]} values={{ date: formatInstant(run.finished_at, viewerZone()) }} />
         </div>
       )}
     </div>

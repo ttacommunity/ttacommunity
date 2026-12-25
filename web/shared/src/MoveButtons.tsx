@@ -1,4 +1,5 @@
 /** MoveButtons move an item of a list a place up or down: an arrow each way it can go, none at the ends, each keeping its place. */
+import { tr } from './i18n';
 import { moveArrows } from './move';
 
 interface Props {
@@ -15,12 +16,12 @@ export default function MoveButtons({ index, count, what, onMove }: Props) {
   return (
     <span className="move-buttons">
       {up && (
-        <button type="button" className="btn-icon btn-compact move-up" onClick={() => onMove(-1)} aria-label={`Move ${what} up`} title="Move up">
+        <button type="button" className="btn-icon btn-compact move-up" onClick={() => onMove(-1)} aria-label={tr('Move {name} up', { name: what })} title={tr('Move up')}>
           ↑
         </button>
       )}
       {down && (
-        <button type="button" className="btn-icon btn-compact move-down" onClick={() => onMove(1)} aria-label={`Move ${what} down`} title="Move down">
+        <button type="button" className="btn-icon btn-compact move-down" onClick={() => onMove(1)} aria-label={tr('Move {name} down', { name: what })} title={tr('Move down')}>
           ↓
         </button>
       )}

@@ -1,4 +1,5 @@
 /** A games table's rows, the same for any tournament's games, and how a list of them is paged and counted. */
+import { tr } from '@ttac/shared/i18n';
 import { count } from '@ttac/shared/numbers';
 
 /** GameSeat is one player in a row: the name shown, the player to link (null for none), a muted detail after the name, the score (null with no game) and how the seat ended. */
@@ -34,5 +35,5 @@ export function pageOf<T>(rows: readonly T[], page: number, size = GAMES_PER_PAG
 
 /** gamesTag counts a games table's games for its header: all of them and those with a replay code, or only the coded ones. */
 export function gamesTag(total: number, coded: number, onlyCoded: boolean): string {
-  return onlyCoded ? `${count(total)} games with a replay code` : `${count(total)} games · ${count(coded)} with a replay code`;
+  return onlyCoded ? tr('{total} games with a replay code', { total: count(total) }) : tr('{total} games · {coded} with a replay code', { total: count(total), coded: count(coded) });
 }

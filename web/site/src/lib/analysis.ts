@@ -1,4 +1,5 @@
 /** Upstream's model analysis in the browser: its model list, composite score, ranking and curve filters. */
+import { tr } from '@ttac/shared/i18n';
 import { count, signed } from '@ttac/shared/numbers';
 import { titleName } from './leaderboard-display';
 import type { SortColumns } from '@ttac/shared/sort';
@@ -30,9 +31,9 @@ const m = (
 
 /** MODELS is upstream's MODEL_METADATA, in its order (ties in the ranking keep it). */
 export const MODELS: readonly ModelInfo[] = [
-  m('glicko2_daneo', 'GlickoD (Continuous)', 'glicko2_daneo', 'continuous', '--model-daneo', '★ The Premier Flagship — Golden ratio multiplayer information decomposition (φ^(N-2)), 15-game re-calibration, and bilateral composite variance.'),
-  m('glicko2_daneo_softer', 'GlickoD (Season Reset)', 'glicko2_daneo', 'softer', '--model-daneo-reset', '★ Peak Statistical & Competitive Harmony — Golden Ratio decomposition with Season Reset (α ≈ 1.45, λ ≈ 0.12), 15-game re-calibration, and all-time record 0.24% ECE.'),
-  m('glicko2_std', 'Glicko-2 Standard (Continuous)', 'glicko2_std', 'continuous', '--model-std', '★ High Forward Responsiveness — Standard pairwise Elo dynamics; classical odometer benchmark.'),
+  m('glicko2_daneo', 'GlickoD (Continuous)', 'glicko2_daneo', 'continuous', '--model-daneo', tr('★ The Premier Flagship — Golden ratio multiplayer information decomposition (φ^(N-2)), 15-game re-calibration, and bilateral composite variance.')),
+  m('glicko2_daneo_softer', 'GlickoD (Season Reset)', 'glicko2_daneo', 'softer', '--model-daneo-reset', tr('★ Peak Statistical & Competitive Harmony — Golden Ratio decomposition with Season Reset (α ≈ 1.45, λ ≈ 0.12), 15-game re-calibration, and all-time record 0.24% ECE.')),
+  m('glicko2_std', tr('Glicko-2 Standard (Continuous)'), 'glicko2_std', 'continuous', '--model-std', tr('★ High Forward Responsiveness — Standard pairwise Elo dynamics; classical odometer benchmark.')),
 ];
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -115,7 +116,7 @@ export function eceClass(pct: number): 'good' | 'fair' | 'poor' {
   return pct < 1.5 ? 'good' : pct < 2.5 ? 'fair' : 'poor';
 }
 
-export const MODE_NAMES: Record<EvalMode, string> = { standard: 'Standard (Match-Time)', walk_forward: 'Walk-Forward (Out-of-Sample)' };
+export const MODE_NAMES: Record<EvalMode, string> = { standard: tr('Standard (Match-Time)'), walk_forward: tr('Walk-Forward (Out-of-Sample)') };
 
 /** parseAnalysisParams reads the address's eval_mode and format, falling back to the remembered format, as upstream's session. */
 export function parseAnalysisParams(params: URLSearchParams, remembered: { format?: Format }): { mode: EvalMode; format: Format } {
@@ -132,8 +133,8 @@ export function agreementName(key: ModelInfo['key']): string {
   const info = MODELS.find((i) => i.key === key);
   if (info === undefined) return key;
   const family = AGREEMENT_FAMILY[info.family];
-  if (info.reset === 'softer') return `${family} (Season Reset)`;
-  return info.family === 'glicko2_daneo' ? family : `${family} (Career)`;
+  if (info.reset === 'softer') return tr('{family} (Season Reset)', { family });
+  return info.family === 'glicko2_daneo' ? family : tr('{family} (Career)', { family });
 }
 
 
@@ -149,9 +150,9 @@ export function formatCards(formats: Activity['formats']) {
   return {
     total: formats.reduce((sum, f) => sum + f.games, 0),
     cards: [
-      card(3, '3-Player Games', (p) => `Most popular tournament format (${p} pairwise duels)`),
-      card(2, '2-Player (Duels)', (p) => `Pure 1v1 heads-up duels (${p} pairwise games)`),
-      card(4, '4-Player Games', (p) => `Full table political strategy (${p} pairwise duels)`),
+      card(3, tr('3-Player Games'), (p) => tr('Most popular tournament format ({count} pairwise duels)', { count: p })),
+      card(2, tr('2-Player (Duels)'), (p) => tr('Pure 1v1 heads-up duels ({count} pairwise games)', { count: p })),
+      card(4, tr('4-Player Games'), (p) => tr('Full table political strategy ({count} pairwise duels)', { count: p })),
     ],
   };
 }
@@ -197,8 +198,8 @@ export interface SeatTierOption {
 /** seatTierOptions is the seat analysis' tier choice: every skill level, then each of tiers in the order given, named with its icon and the table averages it holds. */
 export function seatTierOptions(tiers: readonly SeatTierBand[]): SeatTierOption[] {
   return [
-    { value: 'all', label: 'All Skill Levels', tooltip: 'All matches regardless of rating' },
-    ...tiers.map((t) => ({ value: t.tier, label: `${t.icon} ${t.name}`, tooltip: `${t.name} tables (Table Glicko-D avg ${tierRange(t)})` })),
+    { value: 'all', label: tr('All Skill Levels'), tooltip: tr('All matches regardless of rating') },
+    ...tiers.map((t) => ({ value: t.tier, label: `${t.icon} ${t.name}`, tooltip: tr('{name} tables (Table Glicko-D avg {rating})', { name: t.name, rating: tierRange(t) }) })),
   ];
 }
 

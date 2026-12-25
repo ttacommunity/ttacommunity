@@ -1,4 +1,6 @@
 /** Two players' challenge results side by side: wins and ties, totals by set, and each challenge's difference. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useState, type ReactNode } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import { challengePlayer, challengePlayers, RatingsApiError, type ChallengePlayer, type ChallengePlayerSummary } from '@ttac/shared/ratings';
@@ -17,9 +19,9 @@ import MetricCard, { MetricGrid } from './MetricCard';
 import ScrollTable from './ScrollTable';
 
 const SETS: { value: SetId; label: string }[] = [
-  { value: 'original', label: 'Original' },
-  { value: 'expansion', label: 'Expansion' },
-  { value: 'mix', label: 'Random Mix' },
+  { value: 'original', label: tr('Original') },
+  { value: 'expansion', label: tr('Expansion') },
+  { value: 'mix', label: tr('Random Mix') },
 ];
 
 /** ChallengeComparePage compares the players the address names (?a= and ?b=), keeping the address in step as they are chosen. */
@@ -54,26 +56,24 @@ export default function ChallengeComparePage({ apiUrl, list }: { apiUrl: string;
 
   return (
     <>
-      <PageHeader title="Compare players">
+      <PageHeader title={tr('Compare players')}>
         <div className="challenges-pickers">
           <div>
-            <label htmlFor="cmp-a">Player A</label>
+            <label htmlFor="cmp-a">{tr('Player A')}</label>
             <PlayerSearch id="cmp-a" players={names} value={a} onChange={(v) => choose('a', v)} />
           </div>
-          <span className="muted">vs</span>
+          <span className="muted">{tr('vs')}</span>
           <div>
-            <label htmlFor="cmp-b">Player B</label>
+            <label htmlFor="cmp-b">{tr('Player B')}</label>
             <PlayerSearch id="cmp-b" players={names} value={b} onChange={(v) => choose('b', v)} />
           </div>
         </div>
       </PageHeader>
       <div className="view-bar challenges-bar">
         <div className="challenges-bar-group">
-          {pa && pb && <Segmented label="Set" value={set} onChange={setSet} options={SETS} />}
+          {pa && pb && <Segmented label={tr('Set')} value={set} onChange={setSet} options={SETS} />}
           {pa && pb && (
-            <span className="muted">
-              <span className="challenges-ahead">■</span> ahead · <span className="challenges-tied">■</span> tied
-            </span>
+            <span className="muted"><Tr text="<1>■</1> ahead · <2>■</2> tied" parts={[(words) => <span className="challenges-ahead">{words}</span>, (words) => <span className="challenges-tied">{words}</span>]} /></span>
           )}
         </div>
         <div className="challenges-bar-group">
@@ -88,7 +88,7 @@ export default function ChallengeComparePage({ apiUrl, list }: { apiUrl: string;
             name.trim() !== '' &&
             !find(name) && (
               <Message key={i}>
-                No {v ? 'verified ' : ''}entries for “{name}”.
+                {v ? tr('No verified entries for “{name}”.', { name }) : tr('No entries for “{name}”.', { name })}
               </Message>
             ),
         )}
@@ -124,21 +124,21 @@ function Comparison({ a, b, sideA, sideB, list, set, measure }: Props) {
     <>
       <div className="challenges-stats">
         <MetricGrid>
-          <MetricCard label={`${a.player} wins`} value={score.winsA} tone={STANDING_TONE[standing(score.winsA, score.winsB) ?? 'none']} />
-          <MetricCard label={`${b.player} wins`} value={score.winsB} tone={STANDING_TONE[standing(score.winsB, score.winsA) ?? 'none']} />
-          <MetricCard label="Ties" value={score.ties} tone={score.ties > 0 ? 'draw' : undefined} />
-          <MetricCard label="Played by both" value={score.both} />
+          <MetricCard label={tr('{player} wins', { player: a.player })} value={score.winsA} tone={STANDING_TONE[standing(score.winsA, score.winsB) ?? 'none']} />
+          <MetricCard label={tr('{player} wins', { player: b.player })} value={score.winsB} tone={STANDING_TONE[standing(score.winsB, score.winsA) ?? 'none']} />
+          <MetricCard label={tr('Ties')} value={score.ties} tone={score.ties > 0 ? 'draw' : undefined} />
+          <MetricCard label={tr('Played by both')} value={score.both} />
         </MetricGrid>
       </div>
       <Panels>
-        <Panel label="Totals">
-          <ScrollTable label="Totals">
+        <Panel label={tr('Totals')}>
+          <ScrollTable label={tr('Totals')}>
             <table className="leaderboard-table">
-              <caption className="visually-hidden">The two players' totals, by set and all together</caption>
+              <caption className="visually-hidden">{tr("The two players' totals, by set and all together")}</caption>
               <thead>
                 <tr>
                   <th scope="col">
-                    <span className="visually-hidden">Player</span>
+                    <span className="visually-hidden">{tr('Player')}</span>
                   </th>
                   {SETS.map((s) => (
                     <th key={s.value} scope="col" className="num">
@@ -146,10 +146,10 @@ function Comparison({ a, b, sideA, sideB, list, set, measure }: Props) {
                     </th>
                   ))}
                   <th scope="col" className="num">
-                    {measure === 'rating' ? 'Rating' : 'Total'}
+                    {measure === 'rating' ? tr('Rating') : tr('Total')}
                   </th>
                   <th scope="col" className="num">
-                    Records
+                    {tr('Records')}
                   </th>
                 </tr>
               </thead>
@@ -182,7 +182,7 @@ function Comparison({ a, b, sideA, sideB, list, set, measure }: Props) {
                   </tr>
                 ))}
                 <tr>
-                  <th scope="row">Difference</th>
+                  <th scope="row">{tr('Difference')}</th>
                   {SETS.map((s) => (
                     <td key={s.value} className="num">
                       <Diff value={diff(measureOf(a, measure, s.value), measureOf(b, measure, s.value))} decimals={measure === 'rating' ? 1 : 0} suffix={measure === 'rating' ? '%' : ''} />
@@ -199,7 +199,7 @@ function Comparison({ a, b, sideA, sideB, list, set, measure }: Props) {
             </table>
           </ScrollTable>
         </Panel>
-        <Panel id="per-challenge" title="Per challenge">
+        <Panel id="per-challenge" title={tr('Per challenge')}>
           <SetGrid
             groups={groups}
             cell={(c) => {

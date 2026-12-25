@@ -1,12 +1,14 @@
 /** Options & filters drawer for the model calibration page: the evaluation mode and which engines' and reset modes' curves are drawn. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import type { EvalMode, Family, Reset } from '../lib/analysis';
 import { OptionsPanel, OptionsSection } from './SideDrawer';
 
 const MODE_OPTIONS: Option<EvalMode>[] = [
-  { value: 'standard', label: 'Standard', tooltip: 'Standard match-time in-sample evaluation' },
-  { value: 'walk_forward', label: 'Walk-Forward', tooltip: 'Strict out-of-sample monthly freeze testing' },
+  { value: 'standard', label: tr('Standard'), tooltip: tr('Standard match-time in-sample evaluation') },
+  { value: 'walk_forward', label: tr('Walk-Forward'), tooltip: tr('Strict out-of-sample monthly freeze testing') },
 ];
 
 const ENGINE_OPTIONS: Option<Family>[] = [
@@ -15,8 +17,8 @@ const ENGINE_OPTIONS: Option<Family>[] = [
 ];
 
 const RESET_OPTIONS: Option<Reset>[] = [
-  { value: 'continuous', label: 'Continuous' },
-  { value: 'softer', label: 'Season Reset' },
+  { value: 'continuous', label: tr('Continuous') },
+  { value: 'softer', label: tr('Season Reset') },
 ];
 
 interface Props {
@@ -36,25 +38,23 @@ interface Props {
 export default function CalibrationOptionsDrawer({ mode, engines, resets, curves, setMode, setEngines, setResets, onReset, onClose }: Props) {
   return (
     <OptionsPanel
-      label="Calibration options"
+      label={tr('Calibration options')}
       onClose={onClose}
       reset={onReset}
       summary={
-        <>
-          Active Curves: <strong>{curves}</strong>
-        </>
+        <><Tr text="Active Curves: <1>{curves}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ curves }} /></>
       }
     >
-      <OptionsSection icon="🔮" title="Evaluation Mode">
-        <Segmented label="Evaluation mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+      <OptionsSection icon="🔮" title={tr('Evaluation Mode')}>
+        <Segmented label={tr('Evaluation Mode')} options={MODE_OPTIONS} value={mode} onChange={setMode} />
       </OptionsSection>
 
-      <OptionsSection icon="🏅" title="Rating Engine Family">
-        <ToggleGroup label="Rating engine family" all="All Engines" options={ENGINE_OPTIONS} chosen={engines} onChange={setEngines} />
+      <OptionsSection icon="🏅" title={tr('Rating Engine Family')}>
+        <ToggleGroup label={tr('Rating Engine Family')} all={tr('All Engines')} options={ENGINE_OPTIONS} chosen={engines} onChange={setEngines} />
       </OptionsSection>
 
-      <OptionsSection icon="↻" title="Season Reset Mode">
-        <ToggleGroup label="Season reset mode" all="All Resets" options={RESET_OPTIONS} chosen={resets} onChange={setResets} />
+      <OptionsSection icon="↻" title={tr('Season Reset Mode')}>
+        <ToggleGroup label={tr('Season reset mode')} all={tr('All Resets')} options={RESET_OPTIONS} chosen={resets} onChange={setResets} />
       </OptionsSection>
     </OptionsPanel>
   );

@@ -109,6 +109,9 @@ description: Web rules: pnpm checks, static pages, plain CSS, shared components 
   pair there
 - Content pages are **MDX** in `src/content/`. Maths is TeX (`$…$`, `$$…$$`),
   rendered by KaTeX as MathML
+- **Text a page shows goes through `tr('…')`**, or `Tr` when a link or bold
+  text sits inside it, and is listed in `site/translations/en/`; the README
+  there says how. Never join a sentence from pieces: word order differs
 - Times are shown in the viewer's zone, labelled. The API sends UTC
 - `web/shared/api/` is generated: never edit it by hand
 - The CSP has no `'unsafe-inline'` for scripts; our scripts and styles are

@@ -1,4 +1,5 @@
 /** An action's outcome: its word and text on a dark panel edged green when done, red when not, with a close button when onClose is given. Spans throughout, so it fits inside a paragraph too. */
+import { tr } from './i18n';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { noticeHeading, type OutcomeKind } from './outcome';
 
@@ -15,7 +16,7 @@ export default function OutcomeNotice({ kind, text, onClose, scroll = true }: { 
         <span className="notice-text">{text}</span>
       </span>
       {onClose !== undefined && (
-        <button type="button" className="btn-icon btn-compact" aria-label="Close" onClick={onClose}>
+        <button type="button" className="btn-icon btn-compact" aria-label={tr('Close')} onClick={onClose}>
           ×
         </button>
       )}

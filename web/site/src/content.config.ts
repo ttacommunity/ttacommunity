@@ -22,4 +22,10 @@ const faq = defineCollection({
   }),
 });
 
-export const collections = { pages, faq };
+/** TTA Pulse's guide and FAQ. */
+const pulse = defineCollection({
+  loader: glob({ pattern: '*.mdx', base: './src/content/pulse' }),
+  schema: z.object({ title: z.string(), subtitle: z.string() }),
+});
+
+export const collections = { pages, faq, pulse };

@@ -1,4 +1,6 @@
 /** Modal condolence notice shown when a player was left unmatched and holds priority for their next queue. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useRef, useState } from 'react';
 import Sheet from '@ttac/shared/Sheet';
 import CheckOption from './CheckOption';
@@ -25,29 +27,32 @@ export default function PulseSitoutSheet({ missedCount, opener, onClose }: Props
     <Sheet
       dialog={dialog}
       id="pulse-sitout-notice"
-      title="Sorry you missed out on the last slot"
+      title={tr('Sorry you missed out on the last slot')}
       opener={opener}
       onClose={() => {
         if (!closedByButton.current) onClose(dontShowAgain);
       }}
       actions={
         <button type="button" className="btn-antique" onClick={() => finish(dontShowAgain)}>
-          Got it
+          {tr('Got it')}
         </button>
       }
     >
       <div className="sheet-body">
         <p>
-          We couldn&apos;t fit everyone into a game this time{missedCount > 1 ? ` (${missedCount} slots in a row)` : ''} due to
-          the queue numbers and mode preferences.
+          {missedCount > 1
+            ? tr("We couldn't fit everyone into a game this time ({count} slots in a row) due to the queue numbers and mode preferences.", { count: missedCount })
+            : tr("We couldn't fit everyone into a game this time due to the queue numbers and mode preferences.")}
         </p>
         <p>
-          <strong>Good news:</strong> you automatically have <strong>priority</strong> the next time you queue and confirm
-          ready, so you&apos;ll be seated ahead of others if a slot needs to leave someone out again.
+          <Tr
+            text="<1>Good news:</1> you automatically have <2>priority</2> the next time you queue and confirm ready, so you'll be seated ahead of others if a slot needs to leave someone out again."
+            parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]}
+          />
         </p>
         <CheckOption
-          label="Don't show this message again"
-          help="You will still keep your queue priority automatically."
+          label={tr("Don't show this message again")}
+          help={tr('You will still keep your queue priority automatically.')}
           checked={dontShowAgain}
           onChange={setDontShowAgain}
         />

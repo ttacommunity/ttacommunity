@@ -1,4 +1,5 @@
 /** A minimum-opponents box with its Apply button: the number goes through only when applied. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import './MinOppsField.css';
 
@@ -27,12 +28,12 @@ export default function MinOppsField({ id, value, onApply }: Props) {
         min={0}
         max={1000}
         className="input-antique"
-        placeholder="Min opponents"
+        placeholder={tr('Min opponents')}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
       />
       <button type="submit" className="btn-antique">
-        Apply
+        {tr('Apply')}
       </button>
     </form>
   );

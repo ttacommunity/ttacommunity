@@ -4,14 +4,18 @@ import SiteLayout from '../../../../layouts/SiteLayout.astro';
 import AnalysisNav from '../../../../components/AnalysisNav.astro';
 import PercentilesPage from '../../../../components/PercentilesPage';
 import '../../../../components/AnalysisPage.css';
+import { languageOf } from '../../../../lib/languages';
+import { translatorFor } from '../../../../lib/phrases';
 import PageHeader from '@ttac/shared/PageHeader';
+
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
 <SiteLayout title="Rating Percentiles | Through the Ages" description="How Through the Ages players spread over conservative ratings, and in which percentile a player stands.">
   <AnalysisNav page="percentiles" />
 
   <PageHeader
-    title="Rating Percentiles & Distribution"
-    subtitle="How the leaderboard's players spread over their ratings, and where a player stands among them."
+    title={tr('Rating Percentiles & Distribution')}
+    subtitle={tr("How the leaderboard's players spread over their ratings, and where a player stands among them.")}
   />
 
   <PercentilesPage client:only="react" apiUrl={PUBLIC_API_URL} />

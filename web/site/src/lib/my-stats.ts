@@ -1,6 +1,7 @@
 /** The account page's stats: the signed-in player's own figures from their games, as figure boxes. */
+import { dateLocale, tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
-import { count, score, signed } from '@ttac/shared/numbers';
+import { count, score, signed, ordinal } from '@ttac/shared/numbers';
 import type { Format, Player, PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
 import { AccountApiError, failureMessage } from './account';
 import { tournamentGameHref } from './catalogue-view';
@@ -39,20 +40,20 @@ export function figuresFor(stats: MyStats, ratedOnly: boolean, format: Format): 
 function ratingCards(rating: PlayerRating | undefined, list: Player['list']): StatCard[] {
   const shown = shownRating(rating, list);
   if (shown === undefined) return [];
-  const rank = shown.rank === null ? 'Unranked' : `#${shown.rank}`;
+  const rank = shown.rank === null ? tr('Unranked') : `#${shown.rank}`;
   const spread = `±${shown.rd.toFixed(1)}`;
-  if (list === null) return [{ label: 'Rating', value: shown.rating.toFixed(1), note: spread }, { label: 'Rank', value: rank, note: unrankedReason(shown) ?? '' }];
+  if (list === null) return [{ label: tr('Rating'), value: shown.rating.toFixed(1), note: spread }, { label: tr('Rank'), value: rank, note: unrankedReason(shown) ?? '' }];
   if (shown.unlisted) {
     return [
-      { label: 'Rating', value: shown.rating.toFixed(1), note: 'Live · first rated this month' },
-      { label: 'Rank', value: rank, note: 'ranked from next month\u2019s ratings' },
+      { label: tr('Rating'), value: shown.rating.toFixed(1), note: tr('Live · first rated this month') },
+      { label: tr('Rank'), value: rank, note: tr('ranked from next month’s ratings') },
     ];
   }
   const month = monthName(list.month);
   return [
-    { label: 'Rating', value: shown.rating.toFixed(1), note: `${month} · ${spread}` },
-    { label: 'Live rating', value: (shown.liveNow?.rating ?? shown.rating).toFixed(1), note: shown.liveNow === null ? 'unchanged this month' : 'with this month\u2019s games so far' },
-    { label: 'Rank', value: rank, note: unrankedReason(shown) ?? month },
+    { label: tr('Rating'), value: shown.rating.toFixed(1), note: `${month} · ${spread}` },
+    { label: tr('Live rating'), value: (shown.liveNow?.rating ?? shown.rating).toFixed(1), note: shown.liveNow === null ? tr('unchanged this month') : tr('with this month’s games so far') },
+    { label: tr('Rank'), value: rank, note: unrankedReason(shown) ?? month },
   ];
 }
 
@@ -89,27 +90,25 @@ export function bestAndWorstYears(years: readonly MyRatingYear[], format: Format
 
 /** yearCards returns one year's rating, with its change, and its highest. */
 function yearCards(y: MyRatingYear): StatCard[] {
-  const change = y.first ? `${signed(y.change, 1)} from 1500` : `${signed(y.change, 1)} over the year`;
+  const change = y.first ? tr('{change} from 1500', { change: signed(y.change, 1) }) : tr('{change} over the year', { change: signed(y.change, 1) });
   return [
-    { label: 'Rating', value: y.rating.toFixed(1), note: `±${y.rd.toFixed(1)} · ${change}` },
-    { label: 'Highest', value: y.highest.toFixed(1), note: month(y.highest_on) },
+    { label: tr('Rating'), value: y.rating.toFixed(1), note: `±${y.rd.toFixed(1)} · ${change}` },
+    { label: tr('Highest'), value: y.highest.toFixed(1), note: month(y.highest_on) },
   ];
 }
 
 /** extremeCards returns the boxes for the best and worst years. */
 function extremeCards(b: BestAndWorst): StatCard[] {
   return [
-    ...(b.best === undefined ? [] : [{ label: 'Best year', value: signed(b.best.change, 1), note: `in ${b.best.year}` }]),
-    ...(b.worst === undefined ? [] : [{ label: 'Worst year', value: signed(b.worst.change, 1), note: `in ${b.worst.year}` }]),
+    ...(b.best === undefined ? [] : [{ label: tr('Best year'), value: signed(b.best.change, 1), note: tr('in {year}', { year: b.best.year }) }]),
+    ...(b.worst === undefined ? [] : [{ label: tr('Worst year'), value: signed(b.worst.change, 1), note: tr('in {year}', { year: b.worst.year }) }]),
   ];
 }
 
 /** loneFirstCard returns the box for a first year that is the player's only one. */
 function loneFirstCard(y: MyRatingYear): StatCard {
-  return { label: 'First year', value: signed(y.change, 1), note: `from 1500 in ${y.year}` };
+  return { label: tr('First year'), value: signed(y.change, 1), note: tr('from 1500 in {year}', { year: y.year }) };
 }
-
-const PLACES = ['2nd', '3rd', '4th'] as const;
 
 /**
  * statSections returns one format's figures in sections, none with no games: Rating (under a year, that year's rating,
@@ -129,57 +128,57 @@ export function statSections(
   if (f.games === 0) return [];
   const share = (n: number) => {
     const percent = Math.round((n / f.games) * 100);
-    return percent === 0 && n > 0 ? 'under 1%' : `${percent}%`;
+    return percent === 0 && n > 0 ? tr('under 1%') : `${percent}%`;
   };
   const places = [f.second, f.third, f.fourth].slice(0, f.format === 0 ? 0 : f.format - 1);
   const results: StatCard[] = [
-    { label: 'Games', value: count(f.games), note: period(f.first_played, f.last_played) },
-    { label: 'Won', value: count(f.won), note: share(f.won), win: true },
-    { label: 'Tied', value: count(f.tied), note: share(f.tied) },
-    ...places.map((n, i) => ({ label: PLACES[i], value: count(n), note: share(n) })),
+    { label: tr('Games'), value: count(f.games), note: period(f.first_played, f.last_played) },
+    { label: tr('Won'), value: count(f.won), note: share(f.won), win: true },
+    { label: tr('Tied'), value: count(f.tied), note: share(f.tied) },
+    ...places.map((n, i) => ({ label: ordinal(i + 2), value: count(n), note: share(n) })),
   ];
   const culture: StatCard[] = [];
-  if (f.highest !== null) culture.push({ label: 'Highest', value: score(f.highest.culture), note: f.highest.tournament, href: gameHref(f.highest) });
+  if (f.highest !== null) culture.push({ label: tr('Highest'), value: score(f.highest.culture), note: f.highest.tournament, href: gameHref(f.highest) });
   if (f.lowest_finished !== null) {
-    culture.push({ label: 'Lowest, finished', value: score(f.lowest_finished.culture), note: f.lowest_finished.tournament, href: gameHref(f.lowest_finished) });
+    culture.push({ label: tr('Lowest, finished'), value: score(f.lowest_finished.culture), note: f.lowest_finished.tournament, href: gameHref(f.lowest_finished) });
   }
-  if (f.average_finished !== null) culture.push({ label: 'Average, finished', value: score(f.average_finished), note: '' });
+  if (f.average_finished !== null) culture.push({ label: tr('Average, finished'), value: score(f.average_finished), note: '' });
   const other: StatCard[] = [
-    { label: 'Resigned', value: count(f.resigned), note: share(f.resigned) },
-    { label: 'Timed out', value: count(f.timed_out), note: f.last_timed_out === null ? 'Never' : `Last ${month(f.last_timed_out)}` },
-    { label: 'Opponent resigned', value: count(f.opponent_resigned), note: share(f.opponent_resigned) },
-    { label: 'Opponent timed out', value: count(f.opponent_timed_out), note: share(f.opponent_timed_out) },
+    { label: tr('Resigned'), value: count(f.resigned), note: share(f.resigned) },
+    { label: tr('Timed out'), value: count(f.timed_out), note: f.last_timed_out === null ? tr('Never') : tr('Last {date}', { date: month(f.last_timed_out) }) },
+    { label: tr('Opponent resigned'), value: count(f.opponent_resigned), note: share(f.opponent_resigned) },
+    { label: tr('Opponent timed out'), value: count(f.opponent_timed_out), note: share(f.opponent_timed_out) },
   ];
   const margins = (
     [
-      ['Biggest win', f.biggest_win],
-      ['Closest win', f.closest_win],
-      ['Closest loss', f.closest_loss],
-      ['Biggest loss', f.heaviest_loss],
+      [tr('Biggest win'), f.biggest_win],
+      [tr('Closest win'), f.closest_win],
+      [tr('Closest loss'), f.closest_loss],
+      [tr('Biggest loss'), f.heaviest_loss],
     ] as const
   ).flatMap(([label, m]) => (m === null ? [] : [{ label, value: score(m.by), note: m.tournament, href: gameHref(m) }]));
   const streaks: StatCard[] = [
-    { label: 'Most wins in a row', value: count(f.longest_wins), note: '' },
-    { label: 'Most games without a win', value: count(f.longest_winless), note: '' },
-    { label: 'Current run', value: count(f.current_run), note: f.current_run_won ? 'wins in a row' : 'without a win' },
+    { label: tr('Most wins in a row'), value: count(f.longest_wins), note: '' },
+    { label: tr('Most games without a win'), value: count(f.longest_winless), note: '' },
+    { label: tr('Current run'), value: count(f.current_run), note: f.current_run_won ? tr('wins in a row') : tr('without a win') },
   ];
   const rated = ratingCards(rating, list);
-  if (rating !== undefined && peak !== null) rated.push({ label: 'Highest', value: peak.rating.toFixed(1), note: `Rank ${peak.rank} · ${month(peak.date)}` });
+  if (rating !== undefined && peak !== null) rated.push({ label: tr('Highest'), value: peak.rating.toFixed(1), note: tr('Rank {rank} · {date}', { rank: peak.rank, date: month(peak.date) }) });
   const extremes = 'years' in byYear ? bestAndWorstYears(byYear.years, f.format) : {};
   const shown = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year)) : rated;
   const lone = extremes.onlyFirst === undefined ? [] : [loneFirstCard(extremes.onlyFirst)];
   return [
-    { title: 'Rating', cards: [...shown, ...lone] },
+    { title: tr('Rating'), cards: [...shown, ...lone] },
     {
-      title: 'Best and worst years',
+      title: tr('Best and worst years'),
       cards: extremeCards(extremes),
-      note: 'Best and worst years leave out your first year, which starts from 1500.',
+      note: tr('Best and worst years leave out your first year, which starts from 1500.'),
     },
-    { title: 'Results', cards: results },
-    { title: 'Culture', cards: culture },
-    { title: 'Margins', cards: margins },
-    { title: 'Streaks', cards: streaks },
-    { title: 'Other', cards: other },
+    { title: tr('Results'), cards: results },
+    { title: tr('Culture'), cards: culture },
+    { title: tr('Margins'), cards: margins },
+    { title: tr('Streaks'), cards: streaks },
+    { title: tr('Other'), cards: other },
   ].filter((s) => s.cards.length > 0);
 }
 
@@ -187,10 +186,10 @@ export function statSections(
 function period(first: string | null, last: string | null): string {
   if (first === null || last === null) return '';
   const [from, to] = [month(first), month(last)];
-  return from === to ? from : `${from} to ${to}`;
+  return from === to ? from : tr('{first} to {last}', { first: from, last: to });
 }
 
 /** month writes a calendar date's month as "May 2019", the same in every time zone. */
 function month(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(dateLocale(), { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }

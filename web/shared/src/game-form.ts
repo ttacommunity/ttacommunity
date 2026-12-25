@@ -1,4 +1,5 @@
 /** The game form's decisions, for organisers and players alike: turning what was typed into the game the API records, or the reason it cannot. */
+import { tr } from './i18n';
 import type { components } from '@ttac/shared/api';
 
 type Schemas = components['schemas'];
@@ -55,16 +56,16 @@ function culture(text: string, outcome: SeatOutcome): number | null {
 /** gameRecordFrom turns the form into the request body (the share code may be left empty unless codeRequired, as for a player's report), or says what is missing: a culture for each finished player, each player's turn, the day, time and zone it finished, and at least one player who finished. */
 export function gameRecordFrom(f: GameForm, { codeRequired = false } = {}): { ok: true; body: BlitzGameRecord } | { ok: false; message: string } {
   const share_code = f.share_code.trim();
-  if (codeRequired && share_code === '') return { ok: false, message: "The game's share code is needed." };
+  if (codeRequired && share_code === '') return { ok: false, message: tr("The game's share code is needed.") };
   const a = culture(f.a_culture, f.a_outcome);
   const b = culture(f.b_culture, f.b_outcome);
-  if (a === null || b === null) return { ok: false, message: 'A finished player needs a culture of 0 or more.' };
+  if (a === null || b === null) return { ok: false, message: tr('A finished player needs a culture of 0 or more.') };
   const turns = [f.a_turn, f.b_turn];
-  if (f.a_turn === null || f.b_turn === null || !TURNS.every((t) => turns.includes(t))) return { ok: false, message: "Each player's turn is needed: who was P1, who P2." };
-  if (f.finished_on === '') return { ok: false, message: 'The day it finished is needed.' };
-  if (f.finished_time === '') return { ok: false, message: 'The time it finished is needed.' };
-  if (f.zone.trim() === '') return { ok: false, message: 'The time zone of that time is needed.' };
-  if (f.a_outcome !== 'finished' && f.b_outcome !== 'finished') return { ok: false, message: 'At least one player finished; record a ruling otherwise.' };
+  if (f.a_turn === null || f.b_turn === null || !TURNS.every((t) => turns.includes(t))) return { ok: false, message: tr("Each player's turn is needed: who was P1, who P2.") };
+  if (f.finished_on === '') return { ok: false, message: tr('The day it finished is needed.') };
+  if (f.finished_time === '') return { ok: false, message: tr('The time it finished is needed.') };
+  if (f.zone.trim() === '') return { ok: false, message: tr('The time zone of that time is needed.') };
+  if (f.a_outcome !== 'finished' && f.b_outcome !== 'finished') return { ok: false, message: tr('At least one player finished; record a ruling otherwise.') };
   return {
     ok: true,
     body: { share_code, a: { culture: a, outcome: f.a_outcome, turn: f.a_turn }, b: { culture: b, outcome: f.b_outcome, turn: f.b_turn }, finished_on: f.finished_on, finished_time: f.finished_time, zone: f.zone.trim() },

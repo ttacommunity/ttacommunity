@@ -1,4 +1,5 @@
 /** The achievements page's logic, as upstream's template and script: the honour roll, title badge, cells, filter and sorting. */
+import { tr } from '@ttac/shared/i18n';
 import type { AchievementSummary, TournamentRecord } from '@ttac/shared/ratings';
 
 export type Direction = 'asc' | 'desc';
@@ -16,17 +17,17 @@ export function totalTitles(s: AchievementSummary | null): number {
 /** honorRoll returns upstream's one-line career summary. */
 export function honorRoll(name: string, s: AchievementSummary): string {
   const parts = [
-    [s.world_titles, 'World Champion'],
-    [s.international_titles, 'International Champion'],
-    [s.intermezzo_titles, 'Intermezzo Champion'],
-    [s.royal_league_titles, 'Royal League Champion'],
+    [s.world_titles, tr('World Champion')],
+    [s.international_titles, tr('International Champion')],
+    [s.intermezzo_titles, tr('Intermezzo Champion')],
+    [s.royal_league_titles, tr('Royal League Champion')],
   ]
     .filter(([n]) => n)
     .map(([n, title]) => `${n}x ${title}`);
   const medals = `${s.gold}G / ${s.silver}S / ${s.bronze}B`;
   return parts.length
-    ? `${name} is a decorated competitor with ${parts.join(', ')} (Total Career Medals: ${medals}).`
-    : `${name} has achieved ${medals} podium medals.`;
+    ? tr('{name} is a decorated competitor with {titles} (Total Career Medals: {medals}).', { name, titles: parts.join(', '), medals })
+    : tr('{name} has achieved {medals} podium medals.', { name, medals });
 }
 
 /** RecordCategory is upstream's medal style for a tournament: World Championship, major league, ladder, slam or other. */
@@ -248,19 +249,19 @@ export function seasonDisplay(r: TournamentRecord): string {
     const edMatch = /\b(?:championship|worlds)\s+(\d+)\b/i.exec(t);
     if (edMatch) {
       return r.season && r.season !== 'Championship'
-        ? `Edition ${edMatch[1]} (${r.season})`
-        : `Edition ${edMatch[1]}`;
+        ? tr('Edition {edition} ({season})', { edition: edMatch[1], season: r.season })
+        : tr('Edition {edition}', { edition: edMatch[1] });
     }
   }
   const rlTb = /^RL_(?:3w_|2w_)?tb_s0*(\d+)/i.exec(t);
   if (rlTb) {
-    return `Season ${Number(rlTb[1])} Tiebreaks`;
+    return tr('Season {season} Tiebreaks', { season: Number(rlTb[1]) });
   }
   const qndStage = /stage\s*(\d+)/i.exec(`${t} ${r.season} ${r.division}`);
   if (isQnD(t) && qndStage) {
-    return r.season ? `${r.season} (Stage ${qndStage[1]})` : `Stage ${qndStage[1]}`;
+    return r.season ? tr('{season} (Stage {stage})', { season: r.season, stage: qndStage[1] }) : tr('Stage {stage}', { stage: qndStage[1] });
   }
-  return r.season || 'Tournament';
+  return r.season || tr('Tournament');
 }
 
 export type TournamentCategoryFilter = 'all' | 'major' | 'slam' | 'ladder' | 'community';
@@ -396,7 +397,7 @@ export function careerResult(r: TournamentRecord): string {
 
   if (r.medal) {
     const icon = { gold: '🥇', silver: '🥈', bronze: '🥉' }[r.medal];
-    return `${icon} ${r.placement || 'Medalist'}`;
+    return `${icon} ${r.placement || tr('Medalist')}`;
   }
 
   return r.placement || '-';

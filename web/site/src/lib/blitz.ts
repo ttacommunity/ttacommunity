@@ -1,4 +1,5 @@
 /** The Blitz section's decisions: how a rating reads, which rounds are the pairings and which the bracket, an edition's tabs, its games as table rows, who sat a round out, and when results last changed. */
+import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { pointsText, matchTitle, resultTag, roundTitle, seededName, turnMark, type BlitzFormat, type PairingMethod, type PairingMethods, methodText, orderLabel, ranksFixedBy, roundLine, type PairingOrder } from '@ttac/shared/blitz';
 import { formatInstant } from '@ttac/shared/time';
@@ -43,15 +44,15 @@ export function openingView(rounds: readonly { kind: 'swiss' | 'knockout' }[], c
 
 /** standingsTitle names the standings tab and captions its table: the Swiss standings where a knockout follows, final once it has begun. */
 export function standingsTitle(format: BlitzFormat, knockoutBegun: boolean): { label: string; caption: string } {
-  if (format.knockout_size === 0) return { label: 'Standings', caption: 'The standings after the results recorded so far' };
-  if (knockoutBegun) return { label: 'Swiss standings', caption: `Final Swiss standings, after ${format.swiss_rounds} rounds` };
-  return { label: 'Swiss standings', caption: `The Swiss standings after the results recorded so far: the top ${format.knockout_size} go through to the knockout` };
+  if (format.knockout_size === 0) return { label: tr('Standings'), caption: tr('The standings after the results recorded so far') };
+  if (knockoutBegun) return { label: tr('Swiss standings'), caption: tr('Final Swiss standings, after {count} rounds', { count: format.swiss_rounds }) };
+  return { label: tr('Swiss standings'), caption: tr('The Swiss standings after the results recorded so far: the top {players} go through to the knockout', { players: format.knockout_size }) };
 }
 
 /** placingNote says what a placing's row notes under the name: 'still playing' for a place, 'dropped' for a player who left the edition, else ''. */
 export function placingNote(p: { playing: boolean }, dropped: boolean): string {
-  if (p.playing) return 'still playing';
-  return dropped ? 'dropped' : '';
+  if (p.playing) return tr('still playing');
+  return dropped ? tr('dropped') : '';
 }
 
 /** placeLabel writes a place, or a range of places shared: "1", "3–4". */
@@ -100,15 +101,16 @@ export function blitzGames(rounds: readonly BlitzRound[], format: BlitzFormat, f
 /** reportTag says who reported a match's game, and whether the opponent confirmed it; '' for an organiser's entry or a viewer not told. */
 function reportTag(report: BlitzMatchReport | null): string {
   if (report === null) return '';
-  return report.confirmed ? `Reported by ${report.reported_by}, confirmed` : `Reported by ${report.reported_by}`;
+  return report.confirmed ? tr('Reported by {player}, confirmed', { player: report.reported_by }) : tr('Reported by {player}', { player: report.reported_by });
 }
 
 /** knockoutRule says how a knockout match is decided: a drawn game sends the higher seed through, and, once a round offers best of 3, how a best of 3 is won. */
 export function knockoutRule(rounds: readonly { best_of: number }[]): string {
-  if (!rounds.some((r) => r.best_of === 3)) return 'A drawn game sends the higher seed through.';
+  if (!rounds.some((r) => r.best_of === 3)) return tr('A drawn game sends the higher seed through.');
   return (
-    'A match is one game, or best of 3 where a round offers it and both players agree before game 1: a win is 1 and a draw ½, the first to 2 goes through. ' +
-    'A drawn one-game match, or one level after three games, sends the higher seed through.'
+    tr('A match is one game, or best of 3 where a round offers it and both players agree before game 1: a win is 1 and a draw ½, the first to 2 goes through.') +
+    ' ' +
+    tr('A drawn one-game match, or one level after three games, sends the higher seed through.')
   );
 }
 
@@ -127,12 +129,13 @@ function bestOfTag(m: BlitzMatch, game: BlitzGame): string {
   const so = m.games.filter((g) => g.number <= game.number);
   const points = (side: 'a' | 'b') => so.reduce((sum, g) => sum + (g.result === side ? 1 : g.result === 'draw' ? 0.5 : 0), 0);
   const [a, b] = [points('a'), points('b')];
-  const lead = a === b ? `level ${pointsText(a)}–${pointsText(b)}` : a > b ? `${m.a} leads ${pointsText(a)}–${pointsText(b)}` : `${m.b} leads ${pointsText(b)}–${pointsText(a)}`;
-  if (m.result === null || game.number !== m.games.length) return `Best of 3: ${lead}`;
+  const score = `${pointsText(Math.max(a, b))}–${pointsText(Math.min(a, b))}`;
+  const lead = a === b ? tr('level {score}', { score }) : tr('{player} leads {score}', { player: a > b ? m.a : (m.b ?? ''), score });
+  if (m.result === null || game.number !== m.games.length) return tr('Best of 3: {score}', { score: lead });
   const winner = m.result === 'a' ? m.a : m.result === 'b' ? m.b : null;
-  if (m.ruled || winner === null) return `Best of 3: ${lead}, ${resultTag({ ...m, game: game.game })}`;
-  if (a === b) return `Best of 3: ${lead}, ${winner} through as the higher seed`;
-  return `Best of 3: ${winner} wins ${pointsText(Math.max(a, b))}–${pointsText(Math.min(a, b))}`;
+  if (m.ruled || winner === null) return tr('Best of 3: {score}, {result}', { score: lead, result: resultTag({ ...m, game: game.game }) });
+  if (a === b) return tr('Best of 3: {score}, {result}', { score: lead, result: tr('{winner} through as the higher seed', { winner }) });
+  return tr('Best of 3: {player} wins {score}', { player: winner, score });
 }
 
 /** blitzRow is match number n of a round, or one of its games, as a games-table row: the match named by its round and place in the bracket, the game by its number in the match; rated players linked with their ratings, seeds in the knockout, each player's turn in a played game, and who reported the game (report null for nobody, or a viewer not told). */
@@ -152,7 +155,7 @@ function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | nul
     key: bestOf ? `${round}-${n}-${game.number}` : `${round}-${n}`,
     date: g === null ? '' : day.format(new Date(g.finished_at)),
     context: matchTitle(round, format, m),
-    where: `Game ${game?.number ?? 1}`,
+    where: tr('Game {number}', { number: game?.number ?? 1 }),
     tag: [bestOf ? bestOfTag(m, game) : resultTag({ ...m, game: g }), reportTag(report)].filter((t) => t !== '').join(' · '),
     unplayed: m.b === null || (m.result !== null && g === null),
     seats,
@@ -172,7 +175,7 @@ export function roundOptions(rounds: readonly { number: number }[], format: Blit
 
 /** resultsUpdated says when the edition's latest result was recorded, on the clocks of zone; '' before the first. */
 export function resultsUpdated(at: string | null, zone: string): string {
-  return at === null ? '' : `Results last updated ${formatInstant(at, zone)}.`;
+  return at === null ? '' : tr('Results last updated {time}.', { time: formatInstant(at, zone) });
 }
 
 /** PairingNotes is what the "How pairings work" dialog says: the edition's methods, the rules every method keeps, and the method each Swiss round so far was paired with. */
@@ -186,14 +189,14 @@ export function pairingNotes(ed: {
   format: BlitzFormat;
 }): PairingNotes {
   const method = (when: string, m: PairingMethod, round: 'first' | 'later', o: PairingOrder) => ({ when, label: roundLine(m, o), about: methodText(m, round, o) });
-  const methods = [method('Round 1', ed.pairing.first, 'first', ed.pairing.first_order)];
-  if (ed.format.swiss_rounds > 1) methods.push(method('Later rounds', ed.pairing.later, 'later', ed.pairing.later_order));
-  const bye = `${pointsText(ed.points.bye)} ${ed.points.bye > 0 && ed.points.bye <= 1 ? 'point' : 'points'}`;
+  const methods = [method(tr('Round 1'), ed.pairing.first, 'first', ed.pairing.first_order)];
+  if (ed.format.swiss_rounds > 1) methods.push(method(tr('Later rounds'), ed.pairing.later, 'later', ed.pairing.later_order));
+  const bye = ed.points.bye > 0 && ed.points.bye <= 1 ? tr('{count} point', { count: pointsText(ed.points.bye) }) : tr('{count} points', { count: pointsText(ed.points.bye) });
   const rules = [
-    'Nobody meets the same opponent twice.',
-    `With an odd number of players, one player gets a bye, worth ${bye}: from the lowest score, someone who has not had one.`,
+    tr('Nobody meets the same opponent twice.'),
+    tr('With an odd number of players, one player gets a bye, worth {bye}: from the lowest score, someone who has not had one.', { bye }),
   ];
-  if (ed.ranks_fixed_by !== null) rules.push(`Starting ranks were fixed for everyone when round 1 was paired, ${orderLabel(ed.ranks_fixed_by)}: the Players tab shows them.`);
-  else rules.push(`Starting ranks are fixed for everyone when round 1 is paired, ${orderLabel(ranksFixedBy(ed.pairing))}; a late entrant is slotted in the same way.`);
+  if (ed.ranks_fixed_by !== null) rules.push(tr('Starting ranks were fixed for everyone when round 1 was paired, {order}: the Players tab shows them.', { order: orderLabel(ed.ranks_fixed_by) }));
+  else rules.push(tr('Starting ranks are fixed for everyone when round 1 is paired, {order}; a late entrant is slotted in the same way.', { order: orderLabel(ranksFixedBy(ed.pairing)) }));
   return { methods, rules };
 }

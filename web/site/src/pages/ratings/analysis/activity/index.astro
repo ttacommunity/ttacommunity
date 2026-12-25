@@ -4,14 +4,18 @@ import SiteLayout from '../../../../layouts/SiteLayout.astro';
 import AnalysisNav from '../../../../components/AnalysisNav.astro';
 import ActivityPage from '../../../../components/ActivityPage';
 import '../../../../components/AnalysisPage.css';
+import { languageOf } from '../../../../lib/languages';
+import { translatorFor } from '../../../../lib/phrases';
 import PageHeader from '@ttac/shared/PageHeader';
+
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
 <SiteLayout title="Activity & Demographics | Through the Ages" description="Active and retired Through the Ages players, games per format, titles and countries.">
   <AnalysisNav page="activity" />
 
   <PageHeader
-    title="Player Activity & Community Demographics"
-    subtitle="Insights into active vs retired competitors, global distribution, match formats, and master title holders."
+    title={tr('Player Activity & Community Demographics')}
+    subtitle={tr('Insights into active vs retired competitors, global distribution, match formats, and master title holders.')}
   />
 
   <ActivityPage client:only="react" apiUrl={PUBLIC_API_URL} />

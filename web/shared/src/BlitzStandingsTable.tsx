@@ -1,4 +1,5 @@
 /** BlitzStandingsTable is the head and body of a blitz edition's standings, sortable by any column, for the site and admin alike; each puts its own table around it. */
+import { tr } from './i18n';
 import type { ReactNode } from 'react';
 import SortHeader, { useSort } from './SortHeader';
 import Tip from './Tip';
@@ -22,22 +23,22 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
       <thead>
         <tr>
           <SortHeader col="rank" sort={sort} onSort={sortBy} align="end">
-            Rank
+            {tr('Rank')}
           </SortHeader>
           <SortHeader col="player" sort={sort} onSort={sortBy}>
-            Player
+            {tr('Player')}
           </SortHeader>
           <SortHeader col="points" sort={sort} onSort={sortBy} align="end">
-            Points
+            {tr('Points')}
           </SortHeader>
-          <SortHeader col="played" sort={sort} onSort={sortBy} align="end" hint="Rounds played, forfeits included">
-            Rounds
+          <SortHeader col="played" sort={sort} onSort={sortBy} align="end" hint={tr('Rounds played, forfeits included')}>
+            {tr('Rounds')}
           </SortHeader>
           <SortHeader col="results" sort={sort} onSort={sortBy} align="end">
             W-L-T
           </SortHeader>
           <SortHeader col="byes" sort={sort} onSort={sortBy} align="end">
-            Byes
+            {tr('Byes')}
           </SortHeader>
           {tieBreaks && (
             <>
@@ -72,7 +73,7 @@ export default function BlitzStandingsTable({ standings, fixedBy, tieBreaks, mar
               <th scope="row">
                 {marks?.(s)}
                 {s.name}
-                {s.status === 'dropped' && <span className="blitz-note">dropped</span>}
+                {s.status === 'dropped' && <span className="blitz-note">{tr('dropped')}</span>}
               </th>
               <td className="num">
                 {note !== null ? (

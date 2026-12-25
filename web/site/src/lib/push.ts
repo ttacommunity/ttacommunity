@@ -1,4 +1,5 @@
 /** The site's push notifications on this device: whether they are set up, and subscribing or unsubscribing this browser. */
+import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { failureMessage } from './account';
 
@@ -49,7 +50,7 @@ export async function hasPushOnThisDevice(): Promise<boolean> {
 
 /** subscribePush registers /sw.js, subscribes this browser with vapidPublicKey, and registers the device on the API. */
 export async function subscribePush(apiUrl: string, vapidPublicKey: string): Promise<void> {
-  if (!supportsWebPush()) throw new Error('Web Push is not supported in this browser.');
+  if (!supportsWebPush()) throw new Error(tr('Web Push is not supported in this browser.'));
   const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
@@ -97,7 +98,7 @@ export async function unsubscribePush(apiUrl: string): Promise<void> {
 export async function sendTestPush(apiUrl: string): Promise<void> {
   const reg = supportsWebPush() ? await navigator.serviceWorker.getRegistration('/') : undefined;
   const sub = reg ? await reg.pushManager.getSubscription() : null;
-  if (sub === null) throw new Error('Notifications are not on for this device.');
+  if (sub === null) throw new Error(tr('Notifications are not on for this device.'));
   const res = await fetch(`${apiUrl}/v1/me/push/test`, {
     method: 'POST',
     credentials: 'include',

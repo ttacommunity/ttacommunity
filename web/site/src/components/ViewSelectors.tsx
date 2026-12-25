@@ -1,4 +1,5 @@
 /** The player and matrix pages' selector block: their reset mode and format bars, then any of the page's own. */
+import { tr } from '@ttac/shared/i18n';
 import type { ReactNode } from 'react';
 import type { Format } from '@ttac/shared/ratings';
 import Segmented from '@ttac/shared/Segmented';
@@ -34,8 +35,8 @@ export default function ViewSelectors({
       <ViewBar>
         <FormatPick value={format} link={linkFormat} what="rating and history" />
         <Segmented
-          label="Reset mode"
-          prefix={<span className="view-bar-label">Reset Mode:</span>}
+          label={tr('Reset Mode')}
+          prefix={<span className="view-bar-label">{tr('Reset Mode:')}</span>}
           fill
           options={show.RESET_MODES.map((m) => ({ value: m.value, label: m.name, short: m.short, tooltip: m.desc }))}
           value={reset}
@@ -45,8 +46,8 @@ export default function ViewSelectors({
       {ranking !== undefined && linkRanking !== undefined && (
         <ViewBar>
           <Segmented
-            label="Rating track"
-            prefix={<span className="view-bar-label">Track:</span>}
+            label={tr('Rating track')}
+            prefix={<span className="view-bar-label">{tr('Track:')}</span>}
             fill
             options={TRACKS.map((t) => ({ value: t.value, label: t.name, tooltip: t.desc }))}
             value={ranking}

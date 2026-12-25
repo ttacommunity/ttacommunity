@@ -1,4 +1,6 @@
 /** The Blitz section: every blitz edition, or one edition (?t=&e=) with its sign-up box while it takes entries, the signed-in player's own game, its knockout and champion, then tabs for its standings, its Swiss games (the games list's table) and the entrants still in. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { blitzEdition, blitzEditions, revalidating, type BlitzEdition, type BlitzEditions } from '@ttac/shared/ratings';
 import { viewerZone } from '@ttac/shared/time';
@@ -47,8 +49,8 @@ function Header() {
   return (
     <PageHeader
       icon="⚡"
-      title="Blitz"
-      subtitle="Blitz tournaments run by the community's organisers: Super Blitz games on CGE, a round a week. Who is in, who plays whom, the results and the standings, as the organisers record them."
+      title={tr('Blitz')}
+      subtitle={tr("Blitz tournaments run by the community's organisers: Super Blitz games on CGE, a round a week. Who is in, who plays whom, the results and the standings, as the organisers record them.")}
     />
   );
 }
@@ -61,8 +63,8 @@ function BlitzList({ apiUrl }: { apiUrl: string }) {
       {load.kind !== 'ready' ? (
         <Waiting load={load} what="the blitz tournaments" />
       ) : (
-        <Panel id="blitz-editions" title="Tournaments">
-          {load.data.editions.length === 0 && <p className="muted">No blitz tournament is running yet.</p>}
+        <Panel id="blitz-editions" title={tr('Tournaments')}>
+          {load.data.editions.length === 0 && <p className="muted">{tr('No blitz tournament is running yet.')}</p>}
           {load.data.editions.length > 0 && <EditionsTable editions={load.data.editions} />}
         </Panel>
       )}
@@ -74,25 +76,25 @@ function BlitzList({ apiUrl }: { apiUrl: string }) {
 function EditionsTable({ editions }: { editions: BlitzEditions['editions'] }) {
   const [rows, sort, sortBy] = useSort(editions, EDITION_COLUMNS);
   return (
-    <ScrollTable label="Blitz tournaments">
+    <ScrollTable label={tr('Blitz tournaments')}>
       <table className="leaderboard-table blitz-table">
-        <caption>Every blitz tournament, newest edition first</caption>
+        <caption>{tr('Every blitz tournament, newest edition first')}</caption>
         <thead>
           <tr>
             <SortHeader col="tournament" sort={sort} onSort={sortBy}>
-              Tournament
+              {tr('Tournament')}
             </SortHeader>
             <SortHeader col="edition" sort={sort} onSort={sortBy}>
-              Edition
+              {tr('Edition')}
             </SortHeader>
             <SortHeader col="format" sort={sort} onSort={sortBy}>
-              Format
+              {tr('Format')}
             </SortHeader>
             <SortHeader col="reached" sort={sort} onSort={sortBy}>
-              Reached
+              {tr('Reached')}
             </SortHeader>
             <SortHeader col="players" sort={sort} onSort={sortBy} align="end">
-              Players
+              {tr('Players')}
             </SortHeader>
           </tr>
         </thead>
@@ -128,9 +130,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
     return (
       <>
         <Header />
-        <Message>
-          No blitz tournament has that edition. <a href="/blitz/">See every blitz tournament</a>.
-        </Message>
+        <Message><Tr text="No blitz tournament has that edition. <1>See every blitz tournament</1>." parts={[(words) => <a href="/blitz/">{words}</a>]} /></Message>
       </>
     );
   }
@@ -149,25 +149,25 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
   const views = editionViews(ed.rounds);
   const swissTitle = standingsTitle(ed.format, knockout.length > 0);
   const panels: Record<EditionView, { label: string; panel: ReactNode }> = {
-    placings: { label: 'Placings', panel: <PlacingsPanel placings={ed.placings} countryOf={countryOf} dropped={new Set(ed.standings.filter((s) => s.status === 'dropped').map((s) => s.name))} /> },
+    placings: { label: tr('Placings'), panel: <PlacingsPanel placings={ed.placings} countryOf={countryOf} dropped={new Set(ed.standings.filter((s) => s.status === 'dropped').map((s) => s.name))} /> },
     standings: { label: swissTitle.label, panel: <StandingsPanel title={swissTitle} standings={ed.standings} scoring={scoringLine(ed.points, ed.fide_points)} fixedBy={ed.ranks_fixed_by} onHow={(e) => setHowPaired({ opener: e.currentTarget, at: 'ties' })} /> },
-    pairings: { label: 'Pairings', panel: <PairingsPanel ed={ed} rounds={newest} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} signIn={asksToSignIn(mine, ed.champion)} /> },
-    players: { label: 'Players', panel: <PlayersPanel entrants={ed.entrants} start={startLabel(ed.ranks_fixed_by)} /> },
+    pairings: { label: tr('Pairings'), panel: <PairingsPanel ed={ed} rounds={newest} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} signIn={asksToSignIn(mine, ed.champion)} /> },
+    players: { label: tr('Players'), panel: <PlayersPanel entrants={ed.entrants} start={startLabel(ed.ranks_fixed_by)} /> },
   };
   return (
     <>
       <PageHeader
-        back={{ href: '/blitz/', label: 'Every blitz tournament' }}
+        back={{ href: '/blitz/', label: tr('Every blitz tournament') }}
         icon="⚡"
         title={`${ed.name} ${ed.edition}`}
         subtitle={`${formatLabel(ed.format)}. ${reachedLabel(latest, ed.format, ed.champion)}. ${resultsUpdated(ed.results_updated_at, viewerZone())}`}
       >
         <ul className="blitz-pairing-lines">
-          <li>Round 1: {roundLine(ed.pairing.first, ed.pairing.first_order)}</li>
-          {ed.format.swiss_rounds > 1 && <li>Later rounds: {roundLine(ed.pairing.later, ed.pairing.later_order)}</li>}
+          <li>{tr('Round 1: {first}', { first: roundLine(ed.pairing.first, ed.pairing.first_order) })}</li>
+          {ed.format.swiss_rounds > 1 && <li>{tr('Later rounds: {later}', { later: roundLine(ed.pairing.later, ed.pairing.later_order) })}</li>}
         </ul>
         <button type="button" className="btn-antique blitz-how-paired" onClick={(e) => setHowPaired({ opener: e.currentTarget, at: 'top' })}>
-          How pairings and ties are calculated
+          {tr('How pairings and ties are calculated')}
         </button>
       </PageHeader>
       {howPaired !== null && <HowPairedDialog ed={ed} opener={howPaired.opener} at={howPaired.at} onClose={() => setHowPaired(null)} />}
@@ -175,15 +175,15 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
         <BlitzReport apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
         <SignUpBox apiUrl={apiUrl} tournament={slug} season={edition} signUps={ed.sign_ups} entered={ed.entrants.length} onChanged={() => setAsked((n) => n + 1)} />
         {ed.rounds.length === 0 && !ed.sign_ups.taking && (
-          <Panel id="blitz-not-started" title="Pairing not started">
-            <p className="blitz-intro">Round 1&apos;s pairings, the results and the standings appear here once the organisers publish them.</p>
+          <Panel id="blitz-not-started" title={tr('Pairing not started')}>
+            <p className="blitz-intro">{tr("Round 1's pairings, the results and the standings appear here once the organisers publish them.")}</p>
           </Panel>
         )}
         {knockout.length > 0 && (
-          <Panel id="blitz-knockout" title="Knockout">
+          <Panel id="blitz-knockout" title={tr('Knockout')}>
             {ed.champion !== null && (
               <p className="blitz-champion">
-                Champion:{' '}
+                {tr('Champion:')}{' '}
                 <span className="blitz-flag">
                   <Flag country={countryOf.get(ed.champion) ?? null} />
                 </span>
@@ -191,19 +191,20 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
               </p>
             )}
             <p className="blitz-intro">
-              The top {ed.format.knockout_size} after the Swiss rounds, seeded by the standings: the best seed meets the worst,
-              and the winners of neighbouring matches meet next, through to the final. {knockoutRule(knockout)} Its games are under
-              Pairings, with the Swiss rounds, and where everyone finished under Placings.
+              {tr('The top {players} after the Swiss rounds, seeded by the standings: the best seed meets the worst, and the winners of neighbouring matches meet next, through to the final. {rule} Its games are under Pairings, with the Swiss rounds, and where everyone finished under Placings.', {
+                players: ed.format.knockout_size,
+                rule: knockoutRule(knockout),
+              })}
             </p>
             {ed.bracket && (
               <p className="blitz-intro">
-                <a href={bracketHref(ed.tournament, ed.edition)}>Go to bracket view</a>
+                <a href={bracketHref(ed.tournament, ed.edition)}>{tr('Go to bracket view')}</a>
               </p>
             )}
           </Panel>
         )}
-          <Panel label="Placings, pairings, standings and players">
-            <SubTabs label="Show" tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
+          <Panel label={tr('Placings, pairings, standings and players')}>
+            <SubTabs label={tr('Show')} tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
           </Panel>
       </Panels>
     </>
@@ -222,7 +223,7 @@ function HowPairedDialog({ ed, opener, at, onClose }: { ed: BlitzEdition; opener
     }
   }, [at]);
   return (
-    <Sheet dialog={box} id="how-paired" title="How pairings and ties are calculated" opener={opener} onClose={onClose}>
+    <Sheet dialog={box} id="how-paired" title={tr('How pairings and ties are calculated')} opener={opener} onClose={onClose}>
       <div className="sheet-body">
         {notes.methods.map((m) => (
           <p key={m.when} className="site-dialog-text">
@@ -237,10 +238,7 @@ function HowPairedDialog({ ed, opener, at, onClose }: { ed: BlitzEdition; opener
             {r}
           </p>
         ))}
-        <p className="site-dialog-text" ref={ties} tabIndex={-1}>
-          <strong>How ties are broken.</strong> Players on the same points are separated by these steps, each only when the
-          ones before leave them level:
-        </p>
+        <p className="site-dialog-text" ref={ties} tabIndex={-1}><Tr text="<1>How ties are broken.</1> Players on the same points are separated by these steps, each only when the ones before leave them level:" parts={[(words) => <strong>{words}</strong>]} /></p>
         <ol className="site-dialog-text blitz-paired-list">
           {TIE_BREAKS.map((t) => (
             <li key={t.label}>
@@ -258,16 +256,16 @@ function HowPairedDialog({ ed, opener, at, onClose }: { ed: BlitzEdition; opener
 function PlacingsPanel({ placings, countryOf, dropped }: { placings: BlitzEdition['placings']; countryOf: Map<string, string | null>; dropped: Set<string> }) {
   return (
     <section aria-labelledby="blitz-placings">
-      <PanelHeader id="blitz-placings" title="Placings" />
-      <ScrollTable label="Placings">
+      <PanelHeader id="blitz-placings" title={tr('Placings')} />
+      <ScrollTable label={tr('Placings')}>
         <table className="leaderboard-table blitz-table">
-          <caption>Where everyone finished: the knockout decides its places, the Swiss standings the rest</caption>
+          <caption>{tr('Where everyone finished: the knockout decides its places, the Swiss standings the rest')}</caption>
           <thead>
             <tr>
               <th scope="col" className="num">
-                Place
+                {tr('Place')}
               </th>
-              <th scope="col">Player</th>
+              <th scope="col">{tr('Player')}</th>
             </tr>
           </thead>
           <tbody>
@@ -303,14 +301,14 @@ function StandingsPanel({ title, standings, scoring, fixedBy, onHow }: { title: 
         <span className="blitz-scoring">{scoring}</span>
         <span className="blitz-table-controls">
           <label className="blitz-toggle">
-            <input type="checkbox" checked={tieBreaks} onChange={(e) => setTieBreaks(e.target.checked)} /> Show tie-breaks
+            <input type="checkbox" checked={tieBreaks} onChange={(e) => setTieBreaks(e.target.checked)} /> {tr('Show tie-breaks')}
           </label>
           <button type="button" className="btn-text" onClick={onHow}>
-            How ties are broken
+            {tr('How ties are broken')}
           </button>
         </span>
       </div>
-      <ScrollTable label="Standings">
+      <ScrollTable label={tr('Standings')}>
         <table className="leaderboard-table blitz-table blitz-standings">
           <caption>{title.caption}</caption>
           <BlitzStandingsTable
@@ -327,7 +325,7 @@ function StandingsPanel({ title, standings, scoring, fixedBy, onHow }: { title: 
       </ScrollTable>
       {fixedBy !== null && standings.some((s) => s.place_from !== s.place_to) && (
         <p className="blitz-footnote">
-          <span className="blitz-draw">*</span> Equal on every tie-break; ordered by {lastTieBreak(fixedBy)}.
+          <span className="blitz-draw">*</span> {tr('Equal on every tie-break; ordered by {tie}.', { tie: lastTieBreak(fixedBy) })}
         </p>
       )}
     </section>
@@ -339,22 +337,22 @@ function PlayersPanel({ entrants, start }: { entrants: BlitzEdition['entrants'];
   const [rows, sort, sortBy] = useSort(entrants, ENTRANT_COLUMNS);
   return (
     <section aria-labelledby="blitz-entrants">
-      <PanelHeader id="blitz-entrants" title="Players" />
-      <p className="blitz-intro">{entrants.length} in. Ratings are the 2-player community rating of the current run; a dash means not rated yet.</p>
+      <PanelHeader id="blitz-entrants" title={tr('Players')} />
+      <p className="blitz-intro">{tr('{count} in. Ratings are the 2-player community rating of the current run; a dash means not rated yet.', { count: entrants.length })}</p>
       {entrants.length > 0 && (
-        <ScrollTable label="Players">
+        <ScrollTable label={tr('Players')}>
           <table className="leaderboard-table blitz-table">
-            <caption>The players still in, in sign-up order</caption>
+            <caption>{tr('The players still in, in sign-up order')}</caption>
             <thead>
               <tr>
                 <SortHeader col="player" sort={sort} onSort={sortBy}>
-                  Player
+                  {tr('Player')}
                 </SortHeader>
                 <SortHeader col="zone" sort={sort} onSort={sortBy}>
-                  Time zone
+                  {tr('Time zone')}
                 </SortHeader>
                 <SortHeader col="rating" sort={sort} onSort={sortBy} align="end">
-                  Rating
+                  {tr('Rating')}
                 </SortHeader>
                 {start !== null && (
                   <SortHeader col="start" sort={sort} onSort={sortBy} align="end">
@@ -398,15 +396,15 @@ function PairingsPanel({ ed, rounds, you, reports, signIn }: { ed: BlitzEdition;
   const games = blitzGames(rounds, ed.format, filter, zone, you, sort, reports);
   return (
     <section aria-labelledby="blitz-rounds">
-      <PanelHeader id="blitz-rounds" title="Pairings and results">
+      <PanelHeader id="blitz-rounds" title={tr('Pairings and results')}>
         <span className="tag">{gamesTag(games.games, games.coded, filter.coded)}</span>
       </PanelHeader>
-      {signIn && <SignInNote lead="Playing in this tournament?" to="report your game’s result." />}
+      {signIn && <SignInNote lead={tr('Playing in this tournament?')} text="<1>Sign in</1> to report your game’s result." />}
       <GamesFilterBar players={ed.entrants.map((e) => e.name)} player={filter.player} onPlayer={(player) => narrow({ player })} coded={filter.coded} onCoded={(coded) => narrow({ coded })}>
         <label>
-          <span>Round</span>
+          <span>{tr('Round')}</span>
           <select className="input-antique" id="games-round" value={filter.round ?? ''} onChange={(e) => narrow({ round: e.target.value === '' ? null : Number(e.target.value) })}>
-            <option value="">All rounds</option>
+            <option value="">{tr('All rounds')}</option>
             {roundOptions(rounds, ed.format).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -415,17 +413,11 @@ function PairingsPanel({ ed, rounds, you, reports, signIn }: { ed: BlitzEdition;
           </select>
         </label>
       </GamesFilterBar>
-      <p className="records-intro">
-        Who plays whom and how each game went, ratings beside the names. Opponents arrange their games through the official{' '}
-        <a href={TTA_DISCORD}>TTA Discord</a>. Dates are on your clocks ({zone}). Click a
-        code to copy it. A recorded game is on the <a href={catalogueHref(ed.tournament)}>tournament&apos;s page</a> too.
-      </p>
-      <GamesTable caption="The games these filters keep, latest round first" context="Round" rows={games.rows} empty="No games match these filters." sort={sort} onSort={sortBy} />
+      <p className="records-intro"><Tr text="Who plays whom and how each game went, ratings beside the names. Opponents arrange their games through the official <1>TTA Discord</1>. Dates are on your clocks ({zone}). Click a code to copy it. A recorded game is on the <2>tournament's page</2> too." parts={[(words) => <a href={TTA_DISCORD}>{words}</a>, (words) => <a href={catalogueHref(ed.tournament)}>{words}</a>]} values={{ zone }} /></p>
+      <GamesTable caption={tr('The games these filters keep, latest round first')} context={tr('Round')} rows={games.rows} empty={tr('No games match these filters.')} sort={sort} onSort={sortBy} />
       <NewerOlder page={games.page} pages={games.pages} onPage={(page) => narrow({ page })} />
       {notPlaying(rounds, filter.round, ed.format).map((r) => (
-        <p key={r.round} className="blitz-intro">
-          Not playing in {r.round}: {r.names.join(', ')}.
-        </p>
+        <p key={r.round} className="blitz-intro">{tr('Not playing in {round}: {players}.', { round: r.round, players: r.names.join(', ') })}</p>
       ))}
     </section>
   );

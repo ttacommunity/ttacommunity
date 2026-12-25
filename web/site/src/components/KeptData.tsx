@@ -1,4 +1,5 @@
 /** "Data we keep" on the account page: everything kept about the signed-in player, fetched when shown, in groups that are all open. */
+import { tr } from '@ttac/shared/i18n';
 import { shownZone, viewerZone } from '@ttac/shared/time';
 import { countryName } from '@ttac/shared/countries';
 import { fetchMyData, keptGroups, type KeptGroup } from '../lib/kept-data';
@@ -11,17 +12,14 @@ export default function KeptData({ apiUrl, savedZone }: { apiUrl: string; savedZ
   const zone = shownZone(savedZone, viewerZone());
   const load = useLoad('kept', () =>
     fetchMyData(apiUrl).then((data) => {
-      if (data === null) throw new Error('You are signed out. Sign in again to see what we keep.');
+      if (data === null) throw new Error(tr('You are signed out. Sign in again to see what we keep.'));
       return data;
     }),
   );
   const groups = load.kind === 'ready' ? keptGroups(load.data, zone, countryName) : [];
   return (
     <div id="kept">
-      <p className="account-muted">
-        Everything we keep about you, and when each is removed. Times are in {zone}. To have something corrected or removed sooner, write to
-        privacy@ttacommunity.org.
-      </p>
+      <p className="account-muted">{tr('Everything we keep about you, and when each is removed. Times are in {zone}. To have something corrected or removed sooner, write to privacy@ttacommunity.org.', { zone })}</p>
       <Waiting load={load} what="what we keep" form="inline" />
       {groups.map((g) => (
         <Group key={g.id} group={g} />

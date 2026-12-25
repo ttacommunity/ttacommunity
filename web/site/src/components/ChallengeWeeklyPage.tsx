@@ -1,4 +1,5 @@
 /** The weekly challenge's winners: a finished event, its champions and each week's winner and runner-up. */
+import { tr } from '@ttac/shared/i18n';
 import { formatDay } from '@ttac/shared/time';
 import { challengeWeeks, type ChallengePlacing } from '@ttac/shared/ratings';
 import type { ChallengeTile } from '../lib/challenge-list';
@@ -16,11 +17,10 @@ export default function ChallengeWeeklyPage({ apiUrl, list }: { apiUrl: string; 
   return (
     <>
       <PageHeader
-        title="Weekly Challenge winners"
+        title={tr('Weekly Challenge winners')}
         subtitle={
           <>
-            From September 2024 to July 2025, a Random Mix challenge was featured every week, and the best verified domination by Sunday 15:00 (European time)
-            won. The event has ended; here are its champions, for old times&apos; sake.
+            {tr("From September 2024 to July 2025, a Random Mix challenge was featured every week, and the best verified domination by Sunday 15:00 (European time) won. The event has ended; here are its champions, for old times' sake.")}
           </>
         }
       />
@@ -35,19 +35,19 @@ export default function ChallengeWeeklyPage({ apiUrl, list }: { apiUrl: string; 
               </span>
             ))}
           </p>
-          <Panel label="Weeks">
-            <ScrollTable label="Weekly challenges">
+          <Panel label={tr('Weeks')}>
+            <ScrollTable label={tr('Weekly challenges')}>
               <table className="leaderboard-table">
-                <caption className="visually-hidden">Each week of the weekly challenge, its challenge and who won</caption>
+                <caption className="visually-hidden">{tr('Each week of the weekly challenge, its challenge and who won')}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="num">
                       #
                     </th>
-                    <th scope="col">Week of</th>
-                    <th scope="col">Challenge</th>
-                    <th scope="col">Winner</th>
-                    <th scope="col">Runner-up</th>
+                    <th scope="col">{tr('Week of')}</th>
+                    <th scope="col">{tr('Challenge')}</th>
+                    <th scope="col">{tr('Winner')}</th>
+                    <th scope="col">{tr('Runner-up')}</th>
                   </tr>
                 </thead>
                 <tbody>

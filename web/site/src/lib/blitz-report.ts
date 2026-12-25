@@ -1,4 +1,5 @@
 /** A player's report of their own blitz match: reading it, what the report box says game by game and about best of 3, the flag's question, the form's start, its row in the pairings, and the requests that report, confirm, flag and answer best of 3. */
+import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { bestOfScore, resultSummary, type BlitzPlayedGame, type BlitzResult } from '@ttac/shared/blitz';
 import { emptyGameForm, type BlitzGameRecord, type GameForm } from '@ttac/shared/game-form';
@@ -73,28 +74,30 @@ function gameStatus(m: GameView): string {
   const { theirs } = sides(m);
   const result = resultSummary(m);
   const mineReported = m.reported_by === m.me;
-  if (m.b === null) return 'You have the bye this round.';
+  if (m.b === null) return tr('You have the bye this round.');
   if (m.result === null) {
     return m.actions.includes('report')
-      ? 'Not reported yet. Report your game once it is played: it counts at once, and your opponent can confirm or flag it.'
-      : 'The next round is paired: ask an organiser to record this game.';
+      ? tr('Not reported yet. Report your game once it is played: it counts at once, and your opponent can confirm or flag it.')
+      : tr('The next round is paired: ask an organiser to record this game.');
   }
   switch (m.report) {
     case 'reported':
       return mineReported
-        ? `You reported ${result}. ${theirs} can confirm or flag it; until then you can correct it.`
-        : `${theirs} reported ${result}. Confirm it if it is right, or flag it if not.`;
+        ? tr('You reported {result}. {opponent} can confirm or flag it; until then you can correct it.', { result, opponent: theirs })
+        : tr('{opponent} reported {result}. Confirm it if it is right, or flag it if not.', { opponent: theirs, result });
     case 'confirmed': {
       const reporter = m.reported_by === 'a' ? m.a : (m.b ?? '');
       const confirmer = m.reported_by === 'a' ? (m.b ?? '') : m.a;
-      return `${reporter} reported ${result}, and ${confirmer} confirmed it. Ask an organiser if anything is wrong.`;
+      return tr('{reporter} reported {result}, and {confirmer} confirmed it. Ask an organiser if anything is wrong.', { reporter, result, confirmer });
     }
     case 'flagged':
-      return `${mineReported ? `${theirs} flagged your report` : 'You flagged this report'}: “${m.flag_reason}”. An organiser will resolve it.`;
+      return mineReported
+        ? tr('{player} flagged your report: “{reason}”. An organiser will resolve it.', { player: theirs, reason: m.flag_reason })
+        : tr('You flagged this report: “{reason}”. An organiser will resolve it.', { reason: m.flag_reason });
     case 'resolved':
-      return `An organiser resolved this result: ${result}.`;
+      return tr('An organiser resolved this result: {result}.', { result });
   }
-  return `An organiser recorded this result: ${result}.`;
+  return tr('An organiser recorded this result: {result}.', { result });
 }
 
 /** ReportLine is one line of the report box: the game it is about (0 for the match), its heading ('' in a one-game match), what it says, what the player may do with it, and the game played (null for none yet). */
@@ -110,28 +113,28 @@ export function reportLines(m: MyBlitzMatch): ReportLine[] {
     const v = g === undefined ? { ...unplayed(m.next_game === 1 ? ['report'] : []), result: m.result, ruled: m.ruled } : { ...ofGame(g), result: m.result, ruled: m.ruled };
     return [line(1, '', v)];
   }
-  const lines = m.games.map((g) => line(g.number, `Game ${g.number}`, ofGame(g)));
-  if (m.next_game !== null) lines.push(line(m.next_game, `Game ${m.next_game}`, unplayed(['report'])));
-  else if (m.result === null) lines.push(line(m.games.length + 1, `Game ${m.games.length + 1}`, unplayed([])));
-  if (m.ruled) lines.push({ number: 0, heading: '', text: `An organiser decided the match: ${m.result === 'a' ? m.a : m.b} goes through.`, actions: [], game: null });
+  const lines = m.games.map((g) => line(g.number, tr('Game {number}', { number: g.number }), ofGame(g)));
+  if (m.next_game !== null) lines.push(line(m.next_game, tr('Game {number}', { number: m.next_game }), unplayed(['report'])));
+  else if (m.result === null) lines.push(line(m.games.length + 1, tr('Game {number}', { number: m.games.length + 1 }), unplayed([])));
+  if (m.ruled) lines.push({ number: 0, heading: '', text: tr('An organiser decided the match: {player} goes through.', { player: (m.result === 'a' ? m.a : m.b) ?? '' }), actions: [], game: null });
   return lines;
 }
 
 /** BEST_OF_LABELS name each best-of-3 answer's button. */
-export const BEST_OF_LABELS: Record<BestOfAction, string> = { propose: 'Propose best of 3', withdraw: 'Withdraw proposal', accept: 'Accept best of 3', decline: 'Decline' };
+export const BEST_OF_LABELS: Record<BestOfAction, string> = { propose: tr('Propose best of 3'), withdraw: tr('Withdraw proposal'), accept: tr('Accept best of 3'), decline: tr('Decline') };
 
 /** bestOfStatus says where best of 3 stands for the player's match: what they may propose or answer, or the score once agreed and who goes through; '' when it is not offered or settled as one game. */
 export function bestOfStatus(m: MyBlitzMatch): string {
   const { theirs } = sides(m);
-  const rule = 'a win is 1 and a draw ½, the first to 2 goes through, and the higher seed if level after three';
+  const rule = tr('a win is 1 and a draw ½, the first to 2 goes through, and the higher seed if level after three');
   if (m.b === null) return '';
   if (m.best_of === 3) {
-    const through = m.result !== null && !m.ruled ? ` ${m.result === 'a' ? m.a : m.b} goes through.` : '';
-    return `Best of 3: ${bestOfScore(m)}.${through}`;
+    const score = tr('Best of 3: {score}.', { score: bestOfScore(m) });
+    return m.result !== null && !m.ruled ? `${score} ${tr('{player} goes through.', { player: m.result === 'a' ? m.a : m.b })}` : score;
   }
-  if (m.best_of_actions.includes('propose')) return `This round's matches may be best of 3 if you and ${theirs} both agree before game 1: ${rule}.`;
-  if (m.best_of_actions.includes('withdraw')) return `You proposed best of 3. ${theirs} can accept it until game 1 is reported.`;
-  if (m.best_of_actions.includes('accept')) return `${theirs} proposes best of 3: ${rule}. Accept it before game 1, or decline to play one game.`;
+  if (m.best_of_actions.includes('propose')) return tr("This round's matches may be best of 3 if you and {opponent} both agree before game 1: {rule}.", { opponent: theirs, rule });
+  if (m.best_of_actions.includes('withdraw')) return tr('You proposed best of 3. {opponent} can accept it until game 1 is reported.', { opponent: theirs });
+  if (m.best_of_actions.includes('accept')) return tr('{opponent} proposes best of 3: {rule}. Accept it before game 1, or decline to play one game.', { opponent: theirs, rule });
   return '';
 }
 
@@ -139,10 +142,10 @@ export function bestOfStatus(m: MyBlitzMatch): string {
 export function flagQuestion(m: MyBlitzMatch): TextQuestion {
   const { theirs } = sides(m);
   return {
-    heading: `Flag ${theirs}'s report?`,
-    text: `If the result is wrong, ask ${theirs} on Discord to correct it first: they can until you confirm or flag it. A flag locks the result until an organiser resolves it.`,
-    action: 'Flag report',
-    field: 'What is wrong',
+    heading: tr("Flag {opponent}'s report?", { opponent: theirs }),
+    text: tr('If the result is wrong, ask {opponent} on Discord to correct it first: they can until you confirm or flag it. A flag locks the result until an organiser resolves it.', { opponent: theirs }),
+    action: tr('Flag report'),
+    field: tr('What is wrong'),
     required: true,
     maxLength: 500,
   };
@@ -171,13 +174,13 @@ export function yourRow(m: MyBlitzMatch | null): YourRow | null {
   if (m === null) return null;
   const actions = m.games.flatMap((g) => g.actions);
   const label = actions.includes('confirm')
-    ? 'Your game: confirm or flag it'
+    ? tr('Your game: confirm or flag it')
     : m.best_of_actions.includes('accept')
-      ? 'Your game: answer the best-of-3 proposal'
+      ? tr('Your game: answer the best-of-3 proposal')
       : m.next_game !== null
-        ? 'Your game: report it'
+        ? tr('Your game: report it')
         : actions.includes('report')
-          ? 'Your game: correct it'
-          : 'Your game';
+          ? tr('Your game: correct it')
+          : tr('Your game');
   return { round: m.round, sideA: m.a, label };
 }

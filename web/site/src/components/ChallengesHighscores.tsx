@@ -1,4 +1,6 @@
 /** The challenges' highscores: every challenge's record by set as cards or a compact grid, the totals of each scope, and the most records held. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useState } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import { challengeHighscores, type Challenge, type ChallengeScope } from '@ttac/shared/ratings';
@@ -16,9 +18,9 @@ import ScrollTable from './ScrollTable';
 import { counted } from '@ttac/shared/numbers';
 
 const SETS: { value: SetId; label: string }[] = [
-  { value: 'original', label: 'Original' },
-  { value: 'expansion', label: 'Expansion' },
-  { value: 'mix', label: 'Random Mix' },
+  { value: 'original', label: tr('Original') },
+  { value: 'expansion', label: tr('Expansion') },
+  { value: 'mix', label: tr('Random Mix') },
 ];
 
 /** ChallengesHighscores loads the highscores for the chosen entries and shows them. */
@@ -32,26 +34,26 @@ export default function ChallengesHighscores({ apiUrl }: { apiUrl: string }) {
   return (
     <>
       <PageHeader
-        title="Domination Highscores"
+        title={tr('Domination Highscores')}
         subtitle={
           <>
-            Domination is your final score minus the score of the second-place player.{' '}
-            {verified === 'verified' ? 'Official records: only entries with a linked Discord proof count.' : 'All entries, including ones without proof.'}{' '}
-            <a href="/challenges/submit/">Submit your domination →</a>
+            {tr('Domination is your final score minus the score of the second-place player.')}{' '}
+            {verified === 'verified' ? tr('Official records: only entries with a linked Discord proof count.') : tr('All entries, including ones without proof.')}{' '}
+            <a href="/challenges/submit/">{tr('Submit your domination')} →</a>
           </>
         }
       />
 
       <div className="view-bar challenges-bar">
         <div className="challenges-bar-group">
-          <Segmented label="Set" value={set} onChange={setSet} options={SETS} />
+          <Segmented label={tr('Set')} value={set} onChange={setSet} options={SETS} />
           <Segmented
-            label="View"
+            label={tr('View')}
             value={view}
             onChange={setView}
             options={[
-              { value: 'cards', label: 'Cards' },
-              { value: 'compact', label: 'Compact' },
+              { value: 'cards', label: tr('Cards') },
+              { value: 'compact', label: tr('Compact') },
             ]}
           />
         </div>
@@ -86,7 +88,7 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
   const scopeOf = (s: string, group = '') => scopes.find((x) => x.set === s && x.group === group);
   const groups = challengeSets(challenges).find((s) => s.id === set)?.groups ?? [];
   const setScope = scopeOf(set);
-  const totals = [...SETS.map((s) => ({ label: s.label, scope: scopeOf(s.value) })), { label: 'Everything', scope: scopeOf('all') }];
+  const totals = [...SETS.map((s) => ({ label: s.label, scope: scopeOf(s.value) })), { label: tr('Everything'), scope: scopeOf('all') }];
 
   return (
     <Panels>
@@ -97,7 +99,7 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
       )}
 
       {view === 'compact' ? (
-        <Panel label="Challenges by group">
+        <Panel label={tr('Challenges by group')}>
           <SetGrid
             groups={groups}
             label={(_cs, group) => {
@@ -106,7 +108,7 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
               return (
                 scope && (
                   <>
-                    <div className="muted">Pooled {scope.pooled}</div>
+                    <div className="muted">{tr('Pooled {score}', { score: scope.pooled })}</div>
                     {best && (
                       <div className="muted">
                         Best {formatMeasure(measure === 'rating' ? best.rating : best.total, measure)} {best.player}
@@ -159,26 +161,31 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
         })
       )}
 
-      <Panel id="challenges-totals" title="Totals">
+      <Panel id="challenges-totals" title={tr('Totals')}>
         <p className="challenges-lead">
-          <strong>Pooled</strong> adds up the record of every challenge, as if all players formed one team. <strong>Best single player</strong> ranks players
-          by{' '}
-          {measure === 'rating' ? 'rating: each best as a percentage of the record, averaged over the challenges in scope.' : 'the sum of their own best dominations.'}
+          <Tr
+            text={
+              measure === 'rating'
+                ? '<1>Pooled</1> adds up the record of every challenge, as if all players formed one team. <2>Best single player</2> ranks players by rating: each best as a percentage of the record, averaged over the challenges in scope.'
+                : '<1>Pooled</1> adds up the record of every challenge, as if all players formed one team. <2>Best single player</2> ranks players by the sum of their own best dominations.'
+            }
+            parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>]}
+          />
         </p>
-        <ScrollTable label="Highscores">
+        <ScrollTable label={tr('Highscores')}>
           <table className="leaderboard-table">
-            <caption className="visually-hidden">The pooled record and the best single player, for each set and all together</caption>
+            <caption className="visually-hidden">{tr('The pooled record and the best single player, for each set and all together')}</caption>
             <thead>
               <tr>
-                <th scope="col">Scope</th>
+                <th scope="col">{tr('Scope')}</th>
                 <th scope="col" className="num">
-                  Pooled
+                  {tr('Pooled')}
                 </th>
                 <th scope="col" className="num">
-                  Records set
+                  {tr('Records set')}
                 </th>
-                <th scope="col">Best single player</th>
-                <th scope="col">Runners-up</th>
+                <th scope="col">{tr('Best single player')}</th>
+                <th scope="col">{tr('Runners-up')}</th>
               </tr>
             </thead>
             <tbody>
@@ -213,14 +220,14 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
         </ScrollTable>
       </Panel>
 
-      <Panel id="challenges-holders" title="Most records held">
+      <Panel id="challenges-holders" title={tr('Most records held')}>
         {holders.length === 0 ? (
-          <p className="muted">No records yet.</p>
+          <p className="muted">{tr('No records yet.')}</p>
         ) : (
           <ol className="challenges-podium">
             {holders.map((h) => (
               <li key={h.player}>
-                <ChallengePlayerLink name={h.player} /> <span className="muted">— {h.records} records</span>
+                <ChallengePlayerLink name={h.player} /> <span className="muted">— {counted(h.records, 'record')}</span>
               </li>
             ))}
           </ol>
@@ -232,7 +239,7 @@ function Highscores({ challenges, scopes, holders, set, measure, view }: Props) 
 
 /** Holder is a challenge's record and who holds it. */
 function Holder({ challenge: c }: { challenge: Challenge }) {
-  if (c.record === null) return <span className="muted">No entry yet</span>;
+  if (c.record === null) return <span className="muted">{tr('No entry yet')}</span>;
   return (
     <span className="challenges-holder">
       <strong className="challenges-score">{c.record.domination}</strong> <ChallengePlayerLink name={c.record.player} /> <ProofMark url={c.record.proof_url} />
@@ -247,9 +254,7 @@ function Leader({ scope, measure }: { scope: ChallengeScope; measure: Measure })
   return (
     <>
       <strong>{formatMeasure(measure === 'rating' ? best.rating : best.total, measure)}</strong> <ChallengePlayerLink name={best.player} />{' '}
-      <span className="muted">
-        ({best.played}/{scope.size} played)
-      </span>
+      <span className="muted">{tr('({played}/{size} played)', { played: best.played, size: scope.size })}</span>
     </>
   );
 }
@@ -259,8 +264,8 @@ function TotalsLine({ scope, measure }: { scope: ChallengeScope; measure: Measur
   const best = scopeLeaders(scope, measure)[0];
   return (
     <span className="challenges-totals-line">
-      <span title="Every record here added up: what all players together have achieved">
-        Pooled <strong>{scope.pooled}</strong>
+      <span title={tr('Every record here added up: what all players together have achieved')}>
+        {tr('Pooled')} <strong>{scope.pooled}</strong>
         {scope.covered < scope.size && (
           <span className="muted">
             {' '}
@@ -269,8 +274,8 @@ function TotalsLine({ scope, measure }: { scope: ChallengeScope; measure: Measur
         )}
       </span>
       {best && (
-        <span title={measure === 'rating' ? 'Highest rating here' : "Highest sum of one player's own bests here"}>
-          Best player <strong>{formatMeasure(measure === 'rating' ? best.rating : best.total, measure)}</strong> <ChallengePlayerLink name={best.player} />
+        <span title={measure === 'rating' ? tr('Highest rating here') : tr("Highest sum of one player's own bests here")}>
+          {tr('Best player')} <strong>{formatMeasure(measure === 'rating' ? best.rating : best.total, measure)}</strong> <ChallengePlayerLink name={best.player} />
         </span>
       )}
     </span>
@@ -281,14 +286,6 @@ function TotalsLine({ scope, measure }: { scope: ChallengeScope; measure: Measur
 function Download({ apiUrl }: { apiUrl: string }) {
   const urls = downloadUrls(apiUrl);
   return (
-    <p className="challenges-download">
-      Download all data:{' '}
-      <a href={urls.csv} className="btn-antique download" download title="Download every entry as a CSV file">
-        CSV (Excel)
-      </a>{' '}
-      <a href={urls.json} className="btn-antique download" download title="Download every entry as JSON">
-        JSON
-      </a>
-    </p>
+    <p className="challenges-download"><Tr text="Download all data: <1>CSV (Excel)</1> <2>JSON</2>" parts={[(words) => <a href={urls.csv} className="btn-antique download" download title={tr('Download every entry as a CSV file')}>{words}</a>, (words) => <a href={urls.json} className="btn-antique download" download title={tr('Download every entry as JSON')}>{words}</a>]} /></p>
   );
 }

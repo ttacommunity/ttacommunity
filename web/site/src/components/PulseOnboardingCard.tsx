@@ -1,4 +1,6 @@
 /** Guided 3-step onboarding card shown on /pulse/ until the player is signed in and CGE-connected. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { signInHref } from '../lib/account';
 import { connectCGEHref, type PulseOnboardingState } from '../lib/pulse';
 
@@ -14,7 +16,7 @@ export default function PulseOnboardingCard({ apiUrl, onboarding, cgeReady }: Pr
   return (
     <div className="pulse-onboarding">
       <p className="pulse-mode-detail">
-        Get set up in under a minute so TTA Pulse can match you and launch games directly in the Through the Ages app.
+        {tr('Get set up in under a minute so TTA Pulse can match you and launch games directly in the Through the Ages app.')}
       </p>
 
       <ol className="pulse-onboarding-steps">
@@ -25,37 +27,37 @@ export default function PulseOnboardingCard({ apiUrl, onboarding, cgeReady }: Pr
           <div className="pulse-step-body">
             <strong>
               {onboarding.step === 'sign-in'
-                ? 'Sign in & connect your CGE account'
+                ? tr('Sign in & connect your CGE account')
                 : onboarding.step === 'connect-cge'
-                  ? 'Connect your CGE account'
-                  : 'Link your TTA username'}
+                  ? tr('Connect your CGE account')
+                  : tr('Link your TTA username')}
             </strong>
             <span className="pulse-mode-detail">
               {onboarding.step === 'sign-in'
-                ? 'One click signs you in and allows TTA Pulse to create and start your Superblitz games in the TTA app.'
+                ? tr('One click signs you in and allows TTA Pulse to create and start your Superblitz games in the TTA app.')
                 : onboarding.step === 'connect-cge'
-                  ? 'Your site account is signed in, but CGE game-launch permission is still needed so Pulse can put you into games.'
-                  : 'Finish linking your Through the Ages username on your account page to join Pulse.'}
+                  ? tr('Your site account is signed in, but CGE game-launch permission is still needed so Pulse can put you into games.')
+                  : tr('Finish linking your Through the Ages username on your account page to join Pulse.')}
             </span>
             <div className="pulse-actions">
               {onboarding.step === 'sign-in' && cgeReady && (
                 <a className="btn-antique" href={signInHref(apiUrl, 'cge', '/pulse/')}>
-                  Sign in with CGE Account
+                  {tr('Sign in with CGE Account')}
                 </a>
               )}
               {onboarding.step === 'sign-in' && (
                 <a className={cgeReady ? 'btn-quiet' : 'btn-antique'} href="/account/?back=/pulse/">
-                  {cgeReady ? 'Other sign-in (Discord / Email / Google)' : 'Sign in'}
+                  {cgeReady ? tr('Other sign-in (Discord / Email / Google)') : tr('Sign in')}
                 </a>
               )}
               {onboarding.step === 'connect-cge' && (
                 <a className="btn-antique" href={connectCGEHref(apiUrl, '/pulse/')}>
-                  Connect CGE Account
+                  {tr('Connect CGE Account')}
                 </a>
               )}
               {onboarding.step === 'link-member' && (
                 <a className="btn-antique" href="/account/?back=/pulse/">
-                  Link TTA Username
+                  {tr('Link TTA Username')}
                 </a>
               )}
             </div>
@@ -67,11 +69,8 @@ export default function PulseOnboardingCard({ apiUrl, onboarding, cgeReady }: Pr
             {onboarding.prefsReady ? '✓' : '2'}
           </span>
           <div className="pulse-step-body">
-            <strong>Choose your game modes &amp; ready-check alert</strong>
-            <span className="pulse-mode-detail">
-              Pick <em>Preferred</em> and <em>Fallback</em> modes (1v1, 3p, 4p, 2v2) and toggle the repeating ready-check sound in{' '}
-              <a href="/account/?back=/pulse/#pulse">Queue options</a>.
-            </span>
+            <strong>{tr('Choose your game modes & ready-check alert')}</strong>
+            <span className="pulse-mode-detail"><Tr text="Pick <1>Preferred</1> and <2>Fallback</2> modes (1v1, 3p, 4p, 2v2) and toggle the repeating ready-check sound in <3>Queue options</3>." parts={[(words) => <em>{words}</em>, (words) => <em>{words}</em>, (words) => <a href="/account/?back=/pulse/#pulse">{words}</a>]} /></span>
           </div>
         </li>
 
@@ -80,11 +79,8 @@ export default function PulseOnboardingCard({ apiUrl, onboarding, cgeReady }: Pr
             3
           </span>
           <div className="pulse-step-body">
-            <strong>Join a slot &amp; confirm ready</strong>
-            <span className="pulse-mode-detail">
-              Click <em>Join Next Slot</em>, confirm during the 2-minute ready-check, and your game starts automatically in the TTA app.{' '}
-              <a href="/pulse/info/">Read the Rules &amp; Rating Guide</a>.
-            </span>
+            <strong>{tr('Join a slot & confirm ready')}</strong>
+            <span className="pulse-mode-detail"><Tr text="Click <1>Join Next Slot</1>, confirm during the 2-minute ready-check, and your game starts automatically in the TTA app. <2>Read the Rules &amp; Rating Guide</2>." parts={[(words) => <em>{words}</em>, (words) => <a href="/pulse/info/">{words}</a>]} /></span>
           </div>
         </li>
       </ol>

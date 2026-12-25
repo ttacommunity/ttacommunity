@@ -108,7 +108,7 @@ const rows = [
   { rank: 4, country: 'CA', title: null, name: 'Sample Player Four', c: '1790.30', r: '1955.2', rd: '±55.0', opps: 95, w: 51, l: 42, d: 2, pct: '54.7%', last: '-' },
 ] as const;
 ---
-<SiteLayout title="Design system | ttacommunity" description="The ratings site's colours, fonts and components.">
+<SiteLayout translated={false} title="Design system | ttacommunity" description="The ratings site's colours, fonts and components.">
   <meta slot="head" name="robots" content="noindex" />
 
   <PageHeader title="Design system" subtitle="Upstream's look, taken from its CSS. Sample data only." />
@@ -538,7 +538,7 @@ const rows = [
         <Note title="Banned" tone="warning">
           <p>A warning: something that stops the reader, such as a ban.</p>
         </Note>
-        <SignInNote client:only="react" lead="Playing in this tournament?" to="report your game’s result." />
+        <SignInNote client:only="react" lead="Playing in this tournament?" text="<1>Sign in</1> to report your game’s result." />
       </DesignSection>
 
       <DesignSection title="Action outcomes">

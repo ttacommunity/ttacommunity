@@ -1,4 +1,5 @@
 /** The signed-in player's own match in an edition's latest round: where it stands, game by game, and reporting a game, correcting their report, confirming or flagging the opponent's, or agreeing best of 3. Nothing for a visitor or a player with no match there. */
+import { tr } from '@ttac/shared/i18n';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import { turnOrder } from '@ttac/shared/blitz';
@@ -58,21 +59,21 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
       return;
     }
     setBusy(true);
-    await done(await reportGame(apiUrl, slug, edition, match.id, number, r.body), 'Reported.');
+    await done(await reportGame(apiUrl, slug, edition, match.id, number, r.body), tr('Reported.'));
   };
   const confirm = async (n: number) => {
     setBusy(true);
-    await done(await confirmReport(apiUrl, slug, edition, match.id, n), 'Confirmed.');
+    await done(await confirmReport(apiUrl, slug, edition, match.id, n), tr('Confirmed.'));
   };
   const flag = async (n: number, opener: HTMLElement) => {
     const reason = await dialog.ask(flagQuestion(match), opener);
     if (reason === null) return;
     setBusy(true);
-    await done(await flagReport(apiUrl, slug, edition, match.id, n, reason), 'Flagged for the organisers.');
+    await done(await flagReport(apiUrl, slug, edition, match.id, n, reason), tr('Flagged for the organisers.'));
   };
   const answer = async (a: BestOfAction) => {
     setBusy(true);
-    await done(await answerBestOf(apiUrl, slug, edition, match.id, a), a === 'decline' ? 'Declined: one game.' : 'Saved.');
+    await done(await answerBestOf(apiUrl, slug, edition, match.id, a), a === 'decline' ? tr('Declined: one game.') : tr('Saved.'));
   };
   const open = (l: ReportLine) => {
     setNumber(l.number);
@@ -94,26 +95,26 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
       <div className="report-row">
         {l.actions.includes('report') && (
           <button type="button" className="btn-antique" disabled={busy} onClick={() => open(l)}>
-            {oneGame ? (l.game === null ? 'Report result' : 'Correct report') : l.game === null ? `Report game ${l.number}` : `Correct game ${l.number}`}
+            {oneGame ? (l.game === null ? tr('Report result') : tr('Correct report')) : l.game === null ? tr('Report game {number}', { number: l.number }) : tr('Correct game {number}', { number: l.number })}
           </button>
         )}
         {l.actions.includes('confirm') && (
           <button type="button" className="btn-antique" disabled={busy} onClick={() => void confirm(l.number)}>
-            Confirm
+            {tr('Confirm')}
           </button>
         )}
         {l.actions.includes('flag') && (
           <button type="button" className="btn-antique" disabled={busy} onClick={(e) => void flag(l.number, e.currentTarget)}>
-            Flag as wrong
+            {tr('Flag as wrong')}
           </button>
         )}
       </div>
     );
   const first = lines[0];
   return (
-    <Panel id="your-game" title={`Your game, round ${match.round}`}>
+    <Panel id="your-game" title={tr('Your game, round {round}', { round: match.round })}>
       <p className="blitz-intro">
-        {match.b === null ? `${names[match.me]}: bye` : `${match.a} v ${match.b}`}. {oneGame ? first.text : bestOf}
+        {match.b === null ? tr('{player}: bye', { player: names[match.me] }) : `${match.a} v ${match.b}`}. {oneGame ? first.text : bestOf}
         {oneGame && orderOf(first) !== '' && ` ${orderOf(first)}.`}
       </p>
       {oneGame && bestOf !== '' && <p className="blitz-intro">{bestOf}</p>}
@@ -141,13 +142,13 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
       {form !== null && (
         <form className="report-form" onSubmit={(e) => void submit(e)}>
           <div className="report-row">
-            <GameCodeField label="Share code" value={form.share_code} required onChange={(share_code) => setForm({ ...form, share_code })} />
+            <GameCodeField label={tr('Share code')} value={form.share_code} required onChange={(share_code) => setForm({ ...form, share_code })} />
             <label>
-              Finished on
+              {tr('Finished on')}
               <input className="input-antique" type="date" value={form.finished_on} onChange={(e) => setForm({ ...form, finished_on: e.target.value })} />
             </label>
             <label>
-              Time ({zone === 'Unknown' ? 'UTC' : zone})
+              {tr('Time ({zone})', { zone: zone === 'Unknown' ? 'UTC' : zone })}
               <input className="input-antique" type="time" value={form.finished_time} onChange={(e) => setForm({ ...form, finished_time: e.target.value })} />
             </label>
           </div>
@@ -155,10 +156,10 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
           {side('b')}
           <div className="report-row">
             <button type="submit" className="btn-antique" disabled={busy}>
-              Save
+              {tr('Save')}
             </button>
             <button type="button" className="btn-antique" disabled={busy} onClick={() => setForm(null)}>
-              Cancel
+              {tr('Cancel')}
             </button>
           </div>
         </form>

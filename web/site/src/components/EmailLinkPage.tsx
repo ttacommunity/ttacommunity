@@ -1,4 +1,6 @@
 /** The page an emailed sign-in link opens: the player presses to finish, so a mail scanner opening the link spends nothing, then goes back where they were. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useState } from 'react';
 import { rememberSignedIn } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
@@ -25,17 +27,15 @@ export default function EmailLinkPage({ apiUrl }: { apiUrl: string }) {
     window.location.replace(emailFinishTarget(got.outcome, got.back));
   };
   return (
-    <Panel id="email-finish" title="Finish signing in" size="reading">
+    <Panel id="email-finish" title={tr('Finish signing in')} size="reading">
       {token === null ? (
-        <p>
-          This page opens from the link in a sign-in email. <a href="/account/">Ask for a link on your account page</a>.
-        </p>
+        <p><Tr text="This page opens from the link in a sign-in email. <1>Ask for a link on your account page</1>." parts={[(words) => <a href="/account/">{words}</a>]} /></p>
       ) : (
         <>
-          <p>You opened the link from your sign-in email. It works once.</p>
+          <p>{tr('You opened the link from your sign-in email. It works once.')}</p>
           <div className="account-row">
             <button type="button" className="btn-antique" disabled={shown.kind === 'busy'} onClick={() => void finish()}>
-              {shown.kind === 'busy' ? 'Signing in…' : 'Sign in'}
+              {shown.kind === 'busy' ? tr('Signing in…') : tr('Sign in')}
             </button>
           </div>
         </>
@@ -45,8 +45,8 @@ export default function EmailLinkPage({ apiUrl }: { apiUrl: string }) {
           kind="refused"
           text={
             <>
-              {shown.kind === 'expired' ? 'This link has expired or has been used. ' : `${shown.text} `}
-              <a href="/account/">Ask for a new link</a>.
+              {shown.kind === 'expired' ? `${tr('This link has expired or has been used.')} ` : `${shown.text} `}
+              <a href="/account/">{tr('Ask for a new link')}</a>.
             </>
           }
           onClose={() => setShown({ kind: 'ready' })}

@@ -1,4 +1,5 @@
 /** A player's peak career season as a highlight, on the player page and the matrix. */
+import { tr } from '@ttac/shared/i18n';
 import type { ReactNode } from 'react';
 import type { ScoredYear } from '../lib/career';
 import Highlight from './Highlight';
@@ -28,7 +29,7 @@ export default function PeakSeason({ season, icon, kicker, link, children }: Pro
         <div className="peak-season-body">
           {kicker !== undefined && <div className="peak-season-kicker">{kicker}</div>}
           <div className="peak-season-title">
-            Peak Career Season: {season.year}
+            {tr('Peak Career Season: {year}', { year: season.year })}
             {season.title !== null && <TitleBadge title={{ code: season.title }} long />}
           </div>
           <div className="peak-season-text">{children}</div>

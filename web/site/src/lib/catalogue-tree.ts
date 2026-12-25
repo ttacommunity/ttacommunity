@@ -1,4 +1,5 @@
 /** Every Tournament's tree: tournaments in the groups admin arranges them in, a card for each group at the top. */
+import { tr } from '@ttac/shared/i18n';
 import type { CatalogueEntry, CatalogueGroup } from '@ttac/shared/ratings';
 import { count } from '@ttac/shared/numbers';
 import { activeYears, cardName } from './catalogue-view';
@@ -46,11 +47,11 @@ export function groupPath(tree: Tree, slug: string): CatalogueGroup[] {
 /** groupRows gives a group card's figures: sums over the shown tournaments under it, and its players counted once. */
 export function groupRows(group: CatalogueGroup, tournaments: readonly CatalogueEntry[]): [string, string][] {
   return [
-    ['Active History', activeYears(tournaments)],
-    ['Tournaments', count(tournaments.length)],
-    ['Seasons', count(tournaments.reduce((n, t) => n + t.seasons, 0))],
-    ['Recorded Database Matches', count(tournaments.reduce((n, t) => n + t.games, 0))],
-    ['Players', count(group.players)],
+    [tr('Active History'), activeYears(tournaments)],
+    [tr('Tournaments'), count(tournaments.length)],
+    [tr('Seasons'), count(tournaments.reduce((n, t) => n + t.seasons, 0))],
+    [tr('Recorded Database Matches'), count(tournaments.reduce((n, t) => n + t.games, 0))],
+    [tr('Players'), count(group.players)],
   ];
 }
 

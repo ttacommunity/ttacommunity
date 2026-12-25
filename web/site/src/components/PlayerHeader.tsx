@@ -1,4 +1,6 @@
 /** A player's header, the centred page header on each of their pages: the back link, the title they hold now, their name, a gold bar with flag and peak, the page's own line, then buttons to their other pages. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import type { ReactNode } from 'react';
 import { useTip } from '@ttac/shared/Tip';
 import PageHeader from '@ttac/shared/PageHeader';
@@ -21,9 +23,9 @@ interface Props {
 }
 
 const PAGE_LINKS: Record<PlayerPage, { icon: string; label: string }> = {
-  profile: { icon: '👤', label: 'Player Profile' },
-  achievements: { icon: '🏆', label: 'Tournament Achievements' },
-  years: { icon: '📊', label: 'Career Years' },
+  profile: { icon: '👤', label: tr('Player Profile') },
+  achievements: { icon: '🏆', label: tr('Tournament Achievements') },
+  years: { icon: '📊', label: tr('Career Years') },
 };
 
 /** PlayerHeader shows player in the centred page header, with buttons to their other pages; the title is the one held now, a past world title shows as the peak. */
@@ -59,9 +61,7 @@ export default function PlayerHeader({ player, back, page, hrefs, nameExtra, sub
           {peak !== null && (
             <>
               <span className="meta-separator">•</span>
-              <span>
-                Peak Rank: <span className={`badge badge-${peak.code.toLowerCase()}`}>{peak.text}</span>
-              </span>
+              <span><Tr text="Peak Rank: <1>{text}</1>" parts={[(words) => <span className={`badge badge-${peak.code.toLowerCase()}`}>{words}</span>]} values={{ text: peak.text }} /></span>
             </>
           )}
         </div>
@@ -73,7 +73,7 @@ export default function PlayerHeader({ player, back, page, hrefs, nameExtra, sub
             </a>
           ))}
           <a href={`/ratings/winchance/?player=${encodeURIComponent(player.name)}`} className="btn-antique">
-            <span aria-hidden="true">🎲</span> Win Chance »
+            <span aria-hidden="true">🎲</span> {tr('Win Chance')} »
           </a>
           <VideosButton name={player.name} hasVideos={player.has_videos} />
         </div>

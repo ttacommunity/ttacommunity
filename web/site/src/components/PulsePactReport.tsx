@@ -1,4 +1,5 @@
 /** Reporting an accepted pact in a 2v2 Pulse match: the button, and the sheet a player fills in for the moderators. */
+import { tr } from '@ttac/shared/i18n';
 import { useRef, useState } from 'react';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
@@ -27,9 +28,9 @@ export default function PulsePactReport({ apiUrl, match, mySeat }: Props) {
     try {
       await reportPulsePact(apiUrl, match.match_id, accused, note);
       dialog.current?.close();
-      setOutcome({ kind: 'done', text: 'Pact report submitted for moderator review.' });
+      setOutcome({ kind: 'done', text: tr('Pact report submitted for moderator review.') });
     } catch (err) {
-      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not submit pact report.' });
+      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not submit pact report.') });
     } finally {
       setBusy(false);
     }
@@ -47,22 +48,22 @@ export default function PulsePactReport({ apiUrl, match, mySeat }: Props) {
           setOpener(e.currentTarget);
         }}
       >
-        Report accepted pact
+        {tr('Report accepted pact')}
       </button>
       {opener !== null && (
         <Sheet
           dialog={dialog}
           id={id}
-          title="Report an accepted pact"
+          title={tr('Report an accepted pact')}
           opener={opener}
           onClose={() => setOpener(null)}
           actions={
             <>
               <button type="button" className="btn-quiet" disabled={busy} onClick={() => dialog.current?.close()}>
-                Cancel
+                {tr('Cancel')}
               </button>
               <button type="submit" form={`${id}-form`} className="btn-antique" disabled={busy}>
-                Submit report
+                {tr('Submit report')}
               </button>
             </>
           }
@@ -76,19 +77,20 @@ export default function PulsePactReport({ apiUrl, match, mySeat }: Props) {
             }}
           >
             <p>
-              Pacts are forbidden in 2v2. A moderator reads the report with the game&apos;s replay code
-              {match.game_code ? ` (${match.game_code})` : ''}, which is attached for you.
+              {match.game_code
+                ? tr("Pacts are forbidden in 2v2. A moderator reads the report with the game's replay code ({code}), which is attached for you.", { code: match.game_code })
+                : tr("Pacts are forbidden in 2v2. A moderator reads the report with the game's replay code, which is attached for you.")}
             </p>
-            <label htmlFor={`${id}-accused`}>Player who accepted a pact (optional)</label>
+            <label htmlFor={`${id}-accused`}>{tr('Player who accepted a pact (optional)')}</label>
             <select id={`${id}-accused`} className="input-antique" value={accused} onChange={(e) => setAccused(e.target.value)}>
-              <option value="">Not specified</option>
+              <option value="">{tr('Not specified')}</option>
               {pactSuspects(match, mySeat).map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
               ))}
             </select>
-            <label htmlFor={`${id}-note`}>Turn and details (optional)</label>
+            <label htmlFor={`${id}-note`}>{tr('Turn and details (optional)')}</label>
             <textarea
               id={`${id}-note`}
               className="input-antique"

@@ -1,4 +1,5 @@
 /** A season shown as a bracket: its rounds named, the rounds still to come, the tree, and a player's road. */
+import { tr } from '@ttac/shared/i18n';
 import { isSlug, type BlitzEditionRow, type BracketGroup, type BracketSeat, type SeasonBracket } from '@ttac/shared/ratings';
 import { editionHref } from '@ttac/shared/blitz';
 import { ordinal } from '@ttac/shared/numbers';
@@ -13,9 +14,9 @@ export type ViewRound = { name: string; short: string; state: 'finished' | 'in_p
 const TREE_MOST = 8;
 
 const LATE = [
-  { groups: 4, name: 'Quarter-finals', short: 'QF' },
-  { groups: 2, name: 'Semi-finals', short: 'SF' },
-  { groups: 1, name: 'Final', short: 'F' },
+  { groups: 4, name: tr('Quarter-finals'), short: 'QF' },
+  { groups: 2, name: tr('Semi-finals'), short: 'SF' },
+  { groups: 1, name: tr('Final'), short: 'F' },
 ];
 
 /**
@@ -36,7 +37,7 @@ export function bracketRounds(bracket: SeasonBracket): ViewRound[] {
   const unit = qualified === 1 ? 'Match' : 'Group';
   const toFinal = rounds[rounds.length - 1]?.length === 1;
   return rounds.map((groups, i) => {
-    if (i < qualified) return { ...numbered(groups, 0, 'Seed'), name: 'Qualifiers', short: 'Q' };
+    if (i < qualified) return { ...numbered(groups, 0, 'Seed'), name: tr('Qualifiers'), short: 'Q' };
     const fromEnd = rounds.length - 1 - i;
     const late = toFinal && fromEnd < LATE.length ? LATE[LATE.length - 1 - fromEnd] : undefined;
     const round = numbered(groups, i - qualified, unit);
@@ -47,16 +48,17 @@ export function bracketRounds(bracket: SeasonBracket): ViewRound[] {
 /** numbered is round i (from 0) of the groups, named by its number. */
 function numbered(groups: BracketGroup[], i: number, unit: ViewRound['unit']): ViewRound {
   const state = groups.every((g) => g.seats.length === 0) ? 'to_come' : groups.every((g) => g.state === 'played') ? 'finished' : 'in_play';
-  return { name: `Round ${i + 1}`, short: `R${i + 1}`, state, unit, groups };
+  return { name: tr('Round {round}', { round: i + 1 }), short: `R${i + 1}`, state, unit, groups };
 }
 
 /** groupLabel names a group of round r: a qualifier by their seed, a round's only group by the round, else by its number (after the round's short name in the tree). */
 export function groupLabel(rounds: ViewRound[], r: number, group: BracketGroup, titled: boolean): string {
   const x = rounds[r];
   if (x === undefined) return '';
-  if (x.unit === 'Seed') return `Seed ${group.seats[0]?.seed ?? group.number}`;
+  if (x.unit === 'Seed') return tr('Seed {seed}', { seed: group.seats[0]?.seed ?? group.number });
   if (x.groups.length === 1) return x.name;
-  return titled ? `${x.short} · ${x.unit} ${group.number}` : `${x.unit} ${group.number}`;
+  const label = x.unit === 'Match' ? tr('Match {number}', { number: group.number }) : tr('Group {group}', { group: group.number });
+  return titled ? `${x.short} · ${label}` : label;
 }
 
 /** seedLabel writes a seat's seed as (3), or nothing for a seat without one. */
@@ -151,7 +153,7 @@ export function seatView(rounds: ViewRound[], r: number, group: BracketGroup, se
   return {
     through,
     out: played && !final && !through,
-    to: seat.next > 0 && next !== undefined ? `→ ${next.short} ${seat.next}` : champion ? 'Champion' : '',
+    to: seat.next > 0 && next !== undefined ? `→ ${next.short} ${seat.next}` : champion ? tr('Champion') : '',
     points: played && seat.points !== undefined ? pointsText(seat.points) : '',
   };
 }
@@ -159,7 +161,7 @@ export function seatView(rounds: ViewRound[], r: number, group: BracketGroup, se
 /** thirdPlaceSeat says how a seat of a blitz knockout's third-place match shows: once played, its winner through to third place and its loser out. */
 export function thirdPlaceSeat(group: BracketGroup, seat: BracketSeat): SeatView {
   const won = group.state === 'played' && group.seats[0]?.entrant === seat.entrant;
-  return { through: won, out: group.state === 'played' && !won, to: won ? '3rd place' : '', points: '' };
+  return { through: won, out: group.state === 'played' && !won, to: won ? tr('3rd place') : '', points: '' };
 }
 
 /** thirdInTree says whether a tree draws a blitz knockout's third-place match under its final, fed by lines from the
@@ -187,24 +189,24 @@ export function road(rounds: ViewRound[], entrant: number, thirdPlace: BracketGr
       const s = g.seats.find((x) => x.entrant === entrant);
       if (s === undefined) continue;
       const view = seatView(rounds, i, g, s);
-      let result = g.state === 'running' ? 'Being played' : 'To play';
+      const final = r.groups.length === 1;
+      let result = g.state === 'running' ? tr('Being played') : tr('To play');
       if (r.unit === 'Seed') {
-        result = `Seed ${s.seed ?? g.number}`;
+        result = tr('Seed {seed}', { seed: s.seed ?? g.number });
       } else if (g.state === 'played') {
         const rank = g.seats.indexOf(s) + 1;
-        const place = view.to === 'Champion' ? 'Champion' : ordinal(rank);
-        result = view.points === '' ? place : `${place} · ${view.points} pts`;
+        const place = final && view.through ? tr('Champion') : ordinal(rank);
+        result = view.points === '' ? place : tr('{place} · {points} pts', { place, points: view.points });
       }
-      const final = r.groups.length === 1;
-      const label = final ? (r.unit === 'Group' ? 'The final group' : 'The final') : groupLabel(rounds, i, g, false);
+      const label = final ? (r.unit === 'Group' ? tr('The final group') : tr('The final')) : groupLabel(rounds, i, g, false);
       steps.push({ round: r.name, final, group: g, label, seat: s, result });
     }
   });
   const s = thirdPlace?.seats.find((x) => x.entrant === entrant);
   if (thirdPlace != null && s !== undefined) {
     const played = thirdPlace.state === 'played';
-    const result = played ? (thirdPlaceSeat(thirdPlace, s).through ? 'Third place' : 'Fourth place') : thirdPlace.state === 'running' ? 'Being played' : 'To play';
-    steps.push({ round: rounds.at(-1)?.name ?? '', final: false, group: thirdPlace, label: 'Third-place match', seat: s, result });
+    const result = played ? (thirdPlaceSeat(thirdPlace, s).through ? tr('Third place') : tr('Fourth place')) : thirdPlace.state === 'running' ? tr('Being played') : tr('To play');
+    steps.push({ round: rounds.at(-1)?.name ?? '', final: false, group: thirdPlace, label: tr('Third-place match'), seat: s, result });
   }
   return steps;
 }
@@ -287,8 +289,8 @@ export function groupsMatching(groups: BracketGroup[], q: string): BracketGroup[
  * its Swiss rounds to that edition's standings, every other to its bracket. */
 export function bracketCard(slug: string, editions: readonly BlitzEditionRow[]): { href: string; cta: string } {
   const latest = editions.find((e) => e.tournament === slug);
-  if (latest !== undefined && !latest.knockout) return { href: editionHref(slug, latest.edition), cta: 'Swiss rounds: see the standings' };
-  return { href: bracketHref(slug), cta: 'View the bracket' };
+  if (latest !== undefined && !latest.knockout) return { href: editionHref(slug, latest.edition), cta: tr('Swiss rounds: see the standings') };
+  return { href: bracketHref(slug), cta: tr('View the bracket') };
 }
 
 /** bracketHref is the address of every bracket, of a tournament's (its latest season), or of one season's. */

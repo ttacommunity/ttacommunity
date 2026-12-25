@@ -1,4 +1,5 @@
 /** The Hall of Fame's tournament panels: which podiums show first, how each is titled, and the figures in the headers. */
+import { tr } from '@ttac/shared/i18n';
 import { counted } from '@ttac/shared/numbers';
 import type { HallPodium, HallTournament } from '@ttac/shared/ratings';
 import { spanYears } from './catalogue-view';
@@ -24,7 +25,7 @@ export function placeHolders(p: HallPodium, place: number): HallPodium['places']
 
 /** teamTitle names a team before its players: its name with any earlier names in brackets, or "Team" when none is recorded. */
 export function teamTitle(team: string, earlier: string[] = []): string {
-  if (team === '') return 'Team';
+  if (team === '') return tr('Team');
   return earlier.length > 0 ? `${team} (${earlier.join(', ')})` : team;
 }
 

@@ -1,5 +1,6 @@
 /** Nostradamus pages' decisions: each round's stage, what the join box offers, a player's answers as they fill them in, and how names, points and polls read. */
 
+import { tr } from '@ttac/shared/i18n';
 import { counted } from '@ttac/shared/numbers';
 
 /** editionParam is the game the address names (?edition=), or null for none. */
@@ -20,7 +21,7 @@ export function shownName(p: { name: string; member?: string | null }): string {
 
 /** valuesText writes an answer or outcome's names, or says it is not known yet. */
 export function valuesText(values: readonly string[] | null | undefined): string {
-  return values == null || values.length === 0 ? 'Not known yet' : values.join(', ');
+  return values == null || values.length === 0 ? tr('Not known yet') : values.join(', ');
 }
 
 /** pointsText writes an answer's points signed, or a dash until they are known. */
@@ -134,12 +135,12 @@ export function pollShare(q: { counts: readonly { value: string; answers: number
 /** timeLeft says how long until a deadline: days and hours, hours and minutes, or minutes; "closed" once passed. */
 export function timeLeft(closes: string, now: Date): string {
   const minutes = Math.floor((new Date(closes).getTime() - now.getTime()) / 60000);
-  if (minutes <= 0) return 'closed';
+  if (minutes <= 0) return tr('closed');
   const count = (n: number, word: string) => (n === 0 ? '' : counted(n, word));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const parts = days > 0 ? [count(days, 'day'), count(hours, 'hour')] : [count(hours, 'hour'), count(minutes % 60, 'minute')];
-  return `${parts.filter((p) => p !== '').join(' ')} left`;
+  return tr('{time} left', { time: parts.filter((p) => p !== '').join(' ') });
 }
 
 /** answeredOf counts how many of a round's questions the player has answered. */
@@ -154,10 +155,10 @@ export function shownGames<T extends { finished: boolean }>(games: readonly T[],
 
 /** gameStatus says where a game is at now: a round open with its time left, between rounds, or finished. */
 export function gameStatus(g: { finished: boolean; open_until?: string | null }, now: Date): string {
-  if (g.finished) return 'Finished';
-  if (g.open_until == null) return 'Between rounds';
+  if (g.finished) return tr('Finished');
+  if (g.open_until == null) return tr('Between rounds');
   const left = timeLeft(g.open_until, now);
-  return `Round open, ${left}`;
+  return tr('Round open, {left}', { left });
 }
 
 /** startingRound is the round the Rounds tab opens on: the first open one, else the latest; null with none. */
@@ -174,9 +175,9 @@ export function openUntil(rounds: readonly { closed: boolean; closes_at?: string
 export function roundLabel(r: { name: string; closed: boolean; closes_at?: string | null }, now: Date): string {
   switch (roundStage(r, now)) {
     case 'open':
-      return `${r.name} · open, ${r.closes_at ? timeLeft(r.closes_at, now) : ''}`;
+      return tr('{name} · open, {left}', { name: r.name, left: r.closes_at ? timeLeft(r.closes_at, now) : '' });
     case 'awaiting':
-      return `${r.name} · awaiting results`;
+      return tr('{name} · awaiting results', { name: r.name });
   }
-  return `${r.name} · results in`;
+  return tr('{name} · results in', { name: r.name });
 }

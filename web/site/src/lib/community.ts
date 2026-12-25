@@ -1,4 +1,5 @@
-import { count } from '@ttac/shared/numbers';
+import { tr } from '@ttac/shared/i18n';
+import { count, numberLocale } from '@ttac/shared/numbers';
 import type {
   CommunityEditionItem,
   CommunityLeaderboard,
@@ -91,7 +92,7 @@ function eventsOf(category: string, columns: Pick<EventColumn, 'id' | 'name'>[])
 
 /** columnTitle names an event's column, with the most points it gives when that is known. */
 export function columnTitle(c: EventColumn): string {
-  return c.max_pts === null ? c.name : `${c.name} (Max: ${c.max_pts} pts)`;
+  return c.max_pts === null ? c.name : tr('{name} (Max: {points} pts)', { name: c.name, points: c.max_pts });
 }
 
 /** summaryTitle names a tournament's summed column with its description, or its description alone when that
@@ -135,5 +136,5 @@ export function matchesSearch(name: string, search: string): boolean {
 
 /** whole formats points as upstream's "{:,.0f}". */
 export function whole(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  return n.toLocaleString(numberLocale(), { maximumFractionDigits: 0 });
 }

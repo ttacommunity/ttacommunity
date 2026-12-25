@@ -1,4 +1,5 @@
 /** A sheet listing the groups of one stage of a tournament's season: how far each has got, and its players. */
+import { tr } from '@ttac/shared/i18n';
 import { useRef } from 'react';
 import Sheet from '@ttac/shared/Sheet';
 import { stageGroups } from '@ttac/shared/ratings';
@@ -38,14 +39,14 @@ export default function StageGroupsSheet({ apiUrl, run, slug, season, stage, tit
         {load.kind !== 'ready' ? (
           <Waiting load={load} what="these groups" />
         ) : (
-          <ScrollTable label="Groups">
+          <ScrollTable label={tr('Groups')}>
           <table className="leaderboard-table trophy-table">
-            <caption className="records-intro">{counted(load.data.groups.length, 'group')}, as CGE lists them</caption>
+            <caption className="records-intro">{tr('{groups}, as CGE lists them', { groups: counted(load.data.groups.length, 'group') })}</caption>
             <thead>
               <tr>
-                <th>Group</th>
-                <th>Status</th>
-                <th className="col-num">Players</th>
+                <th>{tr('Group')}</th>
+                <th>{tr('Status')}</th>
+                <th className="col-num">{tr('Players')}</th>
               </tr>
             </thead>
             <tbody>
@@ -54,10 +55,10 @@ export default function StageGroupsSheet({ apiUrl, run, slug, season, stage, tit
                   <td className="cell-nowrap">{g.name}</td>
                   <td className="cell-nowrap">
                     {g.progress === null ? <span className="cell-muted">—</span> : <span className={statusClass(stateTone(g.progress.state))}>{stateLabel(g.progress.state)}</span>}{' '}
-                    <HelpButton label={`More about ${g.name}`} title={`${g.name}, ${title}`} id={`stage-group-${n}`}>
+                    <HelpButton label={tr('More about {name}', { name: g.name })} title={`${g.name}, ${title}`} id={`stage-group-${n}`}>
                       {g.progress !== null && <p>{statusLine(stateLabel(g.progress.state), g.progress)}</p>}
                       {g.players.length === 0 ? (
-                        <p>{counted(g.player_count, 'player')}{g.player_count > 0 && ': too many to name here'}.</p>
+                        <p>{g.player_count > 0 ? tr('{players}: too many to name here.', { players: counted(g.player_count, 'player') }) : `${counted(0, 'player')}.`}</p>
                       ) : (
                         <p>
                           {g.players.map((name, i) => (

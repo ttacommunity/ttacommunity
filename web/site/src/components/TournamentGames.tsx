@@ -1,4 +1,5 @@
 /** A tournament's games, newest first, narrowed by season, stage and group, with one-click replay codes. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { catalogueGames, type CatalogueSeason, type GamesFilter } from '@ttac/shared/ratings';
 import { catalogueGameRow, linkedGames, seasonName, stageName } from '../lib/catalogue-view';
@@ -51,12 +52,12 @@ export default function TournamentGames({
   }, [reached]);
 
   return (
-    <Panel id="games" title="Games" ref={panel} aside={data !== null && <span className="tag">{gamesTag(data.total, data.coded, filter.coded === true)}</span>}>
+    <Panel id="games" title={tr('Games')} ref={panel} aside={data !== null && <span className="tag">{gamesTag(data.total, data.coded, filter.coded === true)}</span>}>
       <GamesFilterBar players={players} player={filter.player ?? ''} onPlayer={(player) => narrow({ player })} coded={filter.coded === true} onCoded={(coded) => narrow({ coded })}>
         <label>
-          <span>{seasonWord}</span>
+          <span>{tr(seasonWord)}</span>
           <select className="input-antique" id="games-season" value={filter.season ?? ''} onChange={(e) => narrow({ season: e.target.value, stage: '', group: '' })}>
-            <option value="">Every {seasonWord.toLowerCase()}</option>
+            <option value="">{tr(`Every ${seasonWord.toLowerCase()}`)}</option>
             {seasons.map((s) => (
               <option key={s.label} value={s.label}>
                 {seasonName(s.label, seasonWord)}
@@ -66,9 +67,9 @@ export default function TournamentGames({
         </label>
         {stages.length > 0 && (
           <label>
-            <span>{stageWord}</span>
+            <span>{tr(stageWord)}</span>
             <select className="input-antique" id="games-stage" value={filter.stage ?? ''} onChange={(e) => narrow({ stage: e.target.value, group: '' })}>
-              <option value="">Every {stageWord.toLowerCase()}</option>
+              <option value="">{tr(`Every ${stageWord.toLowerCase()}`)}</option>
               {stages.map((st) => (
                 <option key={st.label} value={st.label}>
                   {stageName(st.label)}
@@ -79,9 +80,9 @@ export default function TournamentGames({
         )}
         {data !== null && data.groups.length > 0 && (
           <label>
-            <span>Group</span>
+            <span>{tr('Group')}</span>
             <select className="input-antique" id="games-group" value={filter.group ?? ''} onChange={(e) => narrow({ group: e.target.value })}>
-              <option value="">All groups</option>
+              <option value="">{tr('All groups')}</option>
               {data.groups.map((g) => (
                 <option key={g} value={g}>
                   {g}
@@ -92,15 +93,14 @@ export default function TournamentGames({
         )}
       </GamesFilterBar>
       <p className="records-intro">
-        Replay codes come from CGE's tournament pages, so not every game has one: older games and those we have not matched to CGE yet show none. Click a code to
-        copy it.
+        {tr("Replay codes come from CGE's tournament pages, so not every game has one: older games and those we have not matched to CGE yet show none. Click a code to copy it.")}
       </p>
       <GamesTable
-        caption="The games these filters keep, newest first"
-        context={seasonWord}
+        caption={tr('The games these filters keep, newest first')}
+        context={tr(seasonWord)}
         rows={data?.games.map((g) => catalogueGameRow(g, seasonWord, linked.game)) ?? []}
         waiting={data === null ? <Waiting load={load} what="the games" form="row" colSpan={5} /> : undefined}
-        empty="No games match these filters."
+        empty={tr('No games match these filters.')}
       />
       {data !== null && <NewerOlder page={data.page} pages={data.pages} onPage={(page) => narrow({ page })} />}
     </Panel>

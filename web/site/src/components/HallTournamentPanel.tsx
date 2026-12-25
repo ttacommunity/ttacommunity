@@ -1,4 +1,5 @@
 /** One tournament's panel on the Hall of Fame: its latest podiums and who has most, or its season champions, with what it is about and the way to its page. */
+import { tr } from '@ttac/shared/i18n';
 import { formatDay } from '@ttac/shared/time';
 import type { HallPodium, HallTournament } from '@ttac/shared/ratings';
 import Inset from '@ttac/shared/Inset';
@@ -61,7 +62,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
       aside={
         <>
           {t.card.tagline !== '' && <span className="tag">{t.card.tagline}</span>}
-          {!t.rated && <span className="tag">Unrated</span>}
+          {!t.rated && <span className="tag">{tr('Unrated')}</span>}
           <ContentsLink />
         </>
       }
@@ -70,7 +71,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
         <div>
           {latest.length > 0 && (
             <>
-              <h3 className="hof-sub">Latest podiums</h3>
+              <h3 className="hof-sub">{tr('Latest podiums')}</h3>
               <div className="champions-highlight-grid">
                 {latest.map((p) => (
                   <Highlight key={p.season}>
@@ -78,7 +79,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                       <div className="champ-highlight-avatar">🏆</div>
                       <div className="champ-highlight-info">
                         <div className="wcs-edition-title">{podiumTitle(t, p)}</div>
-                        <div className="champ-highlight-desc">Finished {formatDay(p.finished)}</div>
+                        <div className="champ-highlight-desc">{tr('Finished {date}', { date: formatDay(p.finished) })}</div>
                         <div className="wcs-podium-places">
                           {PLACES.filter((place) => placeHolders(p, place).length > 0).map((place) => (
                             <div key={place} className="wcs-place-row">
@@ -94,16 +95,16 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
               </div>
               {t.most_podiums.length > 0 && (
                 <>
-                  <h3 className="hof-sub">Most podiums</h3>
-                  <ScrollTable label={`Most podiums in ${t.name}`}>
+                  <h3 className="hof-sub">{tr('Most podiums')}</h3>
+                  <ScrollTable label={tr('Most podiums in {name}', { name: t.name })}>
                     <table className="leaderboard-table wcs-table">
-                      <caption className="visually-hidden">Most podiums in {t.name}</caption>
+                      <caption className="visually-hidden">{tr('Most podiums in {name}', { name: t.name })}</caption>
                       <thead>
                         <tr>
                           <th scope="col" className="col-rank-narrow">
-                            Rank
+                            {tr('Rank')}
                           </th>
-                          <th scope="col">{t.teams ? 'Team' : 'Player'}</th>
+                          <th scope="col">{t.teams ? tr('Team') : tr('Player')}</th>
                           <th scope="col" className="col-center">
                             🥇
                           </th>
@@ -114,7 +115,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                             🥉
                           </th>
                           <th scope="col" className="col-right">
-                            Total
+                            {tr('Total')}
                           </th>
                         </tr>
                       </thead>
@@ -140,14 +141,14 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
           )}
           {champion !== undefined && (
             <>
-              <h3 className="hof-sub">Latest champion</h3>
+              <h3 className="hof-sub">{tr('Latest champion')}</h3>
               <div className="champions-highlight-grid">
                 <Highlight>
                   <div className="wcs-podium-card">
                     <div className="champ-highlight-avatar">🏆</div>
                     <div className="champ-highlight-info">
                       <div className="wcs-edition-title">{podiumTitle(t, champion)}</div>
-                      <div className="champ-highlight-desc">Decided {formatDay(champion.decided)}</div>
+                      <div className="champ-highlight-desc">{tr('Decided {date}', { date: formatDay(champion.decided) })}</div>
                       <div className="wcs-podium-places">
                         <div className="wcs-place-row">
                           <span aria-hidden="true">🥇</span>
@@ -162,18 +163,18 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                   </div>
                 </Highlight>
               </div>
-              <h3 className="hof-sub">Most wins</h3>
-              <ScrollTable label={`Most wins in ${t.name}`}>
+              <h3 className="hof-sub">{tr('Most wins')}</h3>
+              <ScrollTable label={tr('Most wins in {name}', { name: t.name })}>
                 <table className="leaderboard-table wcs-table">
-                  <caption className="visually-hidden">Most {t.season_name.toLowerCase()}s won in {t.name}</caption>
+                  <caption className="visually-hidden">{tr('Most {seasons} won in {name}', { seasons: tr(`${t.season_name}s`).toLowerCase(), name: t.name })}</caption>
                   <thead>
                     <tr>
                       <th scope="col" className="col-rank-narrow">
-                        Rank
+                        {tr('Rank')}
                       </th>
-                      <th scope="col">Player</th>
+                      <th scope="col">{tr('Player')}</th>
                       <th scope="col" className="col-right">
-                        Wins
+                        {tr('Wins')}
                       </th>
                     </tr>
                   </thead>
@@ -194,18 +195,18 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
           )}
           {empty && (
             <>
-              <h3 className="hof-sub">Latest podiums</h3>
-              <p className="podium-intro">No podiums recorded.</p>
+              <h3 className="hof-sub">{tr('Latest podiums')}</h3>
+              <p className="podium-intro">{tr('No podiums recorded.')}</p>
             </>
           )}
         </div>
         <div className="hof-about">
-          <h3 className="hof-sub">About</h3>
+          <h3 className="hof-sub">{tr('About')}</h3>
           <Inset>
             <div className="hof-about-body">
-              {t.card.summary !== '' ? <p className="hof-about-text">{t.card.summary}</p> : <p className="podium-intro">No description yet.</p>}
+              {t.card.summary !== '' ? <p className="hof-about-text">{t.card.summary}</p> : <p className="podium-intro">{tr('No description yet.')}</p>}
               <a className="btn-antique" href={catalogueHref(t.slug)}>
-                Rules, seasons &amp; games →
+                {tr('Rules, seasons & games')} →
               </a>
             </div>
           </Inset>
@@ -213,16 +214,16 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
       </div>
       {t.podiums.length > latest.length && (
         <details className="hof-fold">
-          <summary>All {t.podiums.length} podiums</summary>
-          <ScrollTable label={`Every podium of ${t.name}`}>
+          <summary>{tr('All {count} podiums', { count: t.podiums.length })}</summary>
+          <ScrollTable label={tr('Every podium of {name}', { name: t.name })}>
             <table className="leaderboard-table wcs-table">
-              <caption className="visually-hidden">Every podium of {t.name}, latest first</caption>
+              <caption className="visually-hidden">{tr('Every podium of {name}, latest first', { name: t.name })}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{t.season_name}</th>
-                  <th scope="col">🥇 Gold</th>
-                  <th scope="col">🥈 Silver</th>
-                  <th scope="col">🥉 Bronze</th>
+                  <th scope="col">{tr(t.season_name)}</th>
+                  <th scope="col">{tr('🥇 Gold')}</th>
+                  <th scope="col">{tr('🥈 Silver')}</th>
+                  <th scope="col">{tr('🥉 Bronze')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -246,16 +247,16 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
       )}
       {t.champions.length > 1 && (
         <details className="hof-fold">
-          <summary>All {t.champions.length} champions</summary>
-          <ScrollTable label={`Every champion of ${t.name}`}>
+          <summary>{tr('All {count} champions', { count: t.champions.length })}</summary>
+          <ScrollTable label={tr('Every champion of {name}', { name: t.name })}>
             <table className="leaderboard-table wcs-table">
-              <caption className="visually-hidden">Every champion of {t.name}, latest first</caption>
+              <caption className="visually-hidden">{tr('Every champion of {name}, latest first', { name: t.name })}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{t.season_name}</th>
-                  <th scope="col">Champion</th>
+                  <th scope="col">{tr(t.season_name)}</th>
+                  <th scope="col">{tr('Champion')}</th>
                   <th scope="col" className="col-right">
-                    Decided
+                    {tr('Decided')}
                   </th>
                 </tr>
               </thead>

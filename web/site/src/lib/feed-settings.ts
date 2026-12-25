@@ -1,4 +1,6 @@
 /** Game feed user configuration and persistence. */
+import { tr } from '@ttac/shared/i18n';
+
 
 export interface TournamentFeedFilter {
   slug: string;
@@ -14,8 +16,8 @@ export interface FeedSettings {
 
 /** The default premier circuits and their top divisions. */
 export const PREMIER_TOURNAMENTS: TournamentFeedFilter[] = [
-  { slug: 'international', name: 'International', division: 'Grandmaster' },
-  { slug: 'intermezzo', name: 'Intermezzo', division: 'Grandmaster' },
+  { slug: 'international', name: 'International', division: tr('Grandmaster') },
+  { slug: 'intermezzo', name: 'Intermezzo', division: tr('Grandmaster') },
   { slug: 'royal_league', name: 'Royal League', division: 'Emperor' },
 ];
 

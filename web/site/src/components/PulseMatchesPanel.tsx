@@ -1,4 +1,5 @@
 /** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+import { tr } from '@ttac/shared/i18n';
 import Place from './Place';
 import { SpoilerButton } from './Spoilers';
 import { formatTime, viewerZone } from '@ttac/shared/time';
@@ -31,7 +32,7 @@ import Waiting from './Waiting';
 type ModeFilter = PulseMatchMode | 'all';
 
 const MODE_OPTIONS: Option<ModeFilter>[] = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: tr('All') },
   { value: '1v1', label: '1v1' },
   { value: '3p', label: '3p' },
   { value: '4p', label: '4p' },
@@ -71,7 +72,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatc
       setMatches(list);
       setLoad({ kind: 'ready' });
     } catch (err) {
-      setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+      setLoad({ kind: 'error', message: err instanceof Error ? err.message : tr('Unknown error') });
     }
   }, [apiUrl, seasonSlug, mode]);
 
@@ -98,21 +99,21 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatc
     <Panel
       id="pulse-matches"
       icon="🎮"
-      title="Recent Matches"
-      subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
+      title={tr('Recent Matches')}
+      subtitle={tr('Live and completed TTA Pulse games, times in {zone}. Hide the spoilers to browse replay codes without seeing results.', { zone })}
       aside={
         <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
       }
     >
       <div className="pulse-matches-bar">
-        <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
+        <Segmented label={tr('Filter matches by mode')} look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
       </div>
 
 
-      {load.kind !== 'ready' && <Waiting load={load} what="recent Pulse matches" form="inline" />}
+      {load.kind !== 'ready' && <Waiting load={load} what="the recent Pulse matches" form="inline" />}
 
       {load.kind === 'ready' && matches.length === 0 && (
-        <Message form="inline">No Pulse matches recorded for this filter yet.</Message>
+        <Message form="inline">{tr('No Pulse matches recorded for this filter yet.')}</Message>
       )}
 
       {load.kind === 'ready' && matches.length > 0 && (
@@ -160,7 +161,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatc
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
                           {isProvDelta && (
-                            <span className={`${statusClass('calibration')} pulse-prov-tag`}>provisional</span>
+                            <span className={`${statusClass('calibration')} pulse-prov-tag`}>{tr('provisional')}</span>
                           )}
                         </span>
                       );

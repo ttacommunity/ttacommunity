@@ -6,6 +6,7 @@ import { currentRun, leaderboard, catalogue, recentPodiums, type Run } from '@tt
 import { formatDate, formatDay, viewerZone } from '@ttac/shared/time';
 import { podiumCard, seasonName, type PodiumCard } from '../lib/catalogue-view';
 import { settled, type Load } from '@ttac/shared/load';
+import { tr } from '@ttac/shared/i18n';
 import { score } from '@ttac/shared/numbers';
 import { browserStorage } from '@ttac/shared/storage';
 import { toggledSet } from '@ttac/shared/toggle';
@@ -133,10 +134,10 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
 
   return (
     <>
-      <Panel id="home-feed" icon="📡" title="Community Pulse & Highlights" aside={<span className="tag">Live Updates</span>}>
+      <Panel id="home-feed" icon="📡" title={tr('Community Pulse & Highlights')} aside={<span className="tag">{tr('Live Updates')}</span>}>
 
         {data === null ? (
-          <Message form="inline">{waiting ?? 'Loading the latest highlights…'}</Message>
+          <Message form="inline">{waiting ?? tr('Loading the latest highlights…')}</Message>
         ) : (
           <div className="home-feed-grid">
             {/* ── Left Column: Recent Matches (Top Contenders & Premier Divisions) ── */}
@@ -144,23 +145,23 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
               <div className="home-feed-card">
                 <div className="feed-card-header">
                   <h3 className="feed-card-title">
-                    <span>🎮</span> Recent Matches
+                    <span>🎮</span> {tr('Recent Matches')}
                   </h3>
                   <div className="feed-header-actions">
                     <button
                       type="button"
                       className="btn-antique"
                       onClick={openOptions}
-                      title="Customize tournaments, divisions, and players in feed"
-                      aria-label="Feed filter options"
+                      title={tr('Customize tournaments, divisions, and players in feed')}
+                      aria-label={tr('Feed filter options')}
                     >
-                      <span>⚙️</span> Options
+                      <span>⚙️</span> {tr('Options')}
                     </button>
                     <SpoilerButton shown={globalMatchSpoilers} what="match scores" onToggle={() => setGlobalMatchSpoilers(!globalMatchSpoilers)} />
                   </div>
                 </div>
                 <p className="feed-card-intro">
-                  Recently finished tournament matches featuring your selected divisions and competitors.
+                  {tr('Recently finished tournament matches featuring your selected divisions and competitors.')}
                 </p>
                 <ViewBar
                   chosen={
@@ -168,7 +169,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                       {feedSettings.tournaments.map((t, idx) => (
                         <Chip
                           key={`${t.slug}-${t.division || 'all'}-${idx}`}
-                          removeLabel={`Remove ${t.name}${t.division ? ` (${t.division})` : ''} from feed`}
+                          removeLabel={tr('Remove {name} from feed', { name: `${t.name}${t.division ? ` (${t.division})` : ''}` })}
                           onRemove={() => changeSettings(withoutTournament(feedSettings, t.slug, t.division))}
                         >
                           🏛️ {t.name}
@@ -176,7 +177,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                         </Chip>
                       ))}
                       {feedSettings.players.map((name) => (
-                        <Chip key={name} removeLabel={`Remove ${name} from feed`} onRemove={() => changeSettings(withoutPlayer(feedSettings, name))}>
+                        <Chip key={name} removeLabel={tr('Remove {name} from feed', { name })} onRemove={() => changeSettings(withoutPlayer(feedSettings, name))}>
                           👤 {name}
                         </Chip>
                       ))}
@@ -184,9 +185,9 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                         type="button"
                         className="btn-quiet btn-compact"
                         onClick={() => changeSettings(DEFAULT_FEED_SETTINGS)}
-                        title="Reset to top divisions of IM, IC, and RL"
+                        title={tr('Reset to top divisions of IM, IC, and RL')}
                       >
-                        Reset to Premier
+                        {tr('Reset to Premier')}
                       </button>
                     </>
                   }
@@ -198,7 +199,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                     <Message form="inline">{waitingText(feedMatches, 'recent matches')}</Message>
                   ) : feedMatches.data.length === 0 ? (
                     <Message form="inline">
-                      No recent matches found for the chosen filters. Try adjusting your selections with the Options button above.
+                      {tr('No recent matches found for the chosen filters. Try adjusting your selections with the Options button above.')}
                     </Message>
                   ) : (
                     feedMatches.data.map((m) => {
@@ -229,7 +230,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                                     <span className={`match-score-badge ${isRevealed ? 'revealed' : 'blurred'}`}>
                                       {isRevealed ? `(${score(s.score)})` : '(???)'}
                                     </span>
-                                    {idx < m.seats.length - 1 && <span className="match-sep">vs</span>}
+                                    {idx < m.seats.length - 1 && <span className="match-sep">{tr('vs')}</span>}
                                   </span>
                                 );
                               })}
@@ -245,7 +246,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
 
                 <div className="feed-card-footer">
                   <a href="/ratings/tournaments/" className="feed-footer-link">
-                    Browse All Matches in Catalogue &rarr;
+                    {tr('Browse All Matches in Catalogue')} &rarr;
                   </a>
                 </div>
               </div>
@@ -257,19 +258,19 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
               <div className="home-feed-card">
                 <div className="feed-card-header">
                   <h3 className="feed-card-title">
-                    <span>🏆</span> Recent Tournaments
+                    <span>🏆</span> {tr('Recent Tournaments')}
                   </h3>
                   <SpoilerButton shown={globalTourneySpoilers} what="tournament podiums" onToggle={() => setGlobalTourneySpoilers(!globalTourneySpoilers)} />
                 </div>
                 <p className="feed-card-intro">
-                  Recently concluded premier tournament editions and crowned titleholders.
+                  {tr('Recently concluded premier tournament editions and crowned titleholders.')}
                 </p>
 
                 <div className="feed-list">
                   {data.recentTournaments.kind !== 'ready' ? (
                     <Message form="inline">{waitingText(data.recentTournaments, 'the recent tournaments')}</Message>
                   ) : data.recentTournaments.data.length === 0 ? (
-                    <Message form="inline">No recent tournament podiums recorded.</Message>
+                    <Message form="inline">{tr('No recent tournament podiums recorded.')}</Message>
                   ) : (
                     data.recentTournaments.data.map((t) => {
                       const key = `${t.slug}-${t.seasonLabel}`;
@@ -295,21 +296,21 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                                 {t.champion && (
                                   <div className="podium-row champion-row">
                                     <span className="podium-icon">🥇</span>
-                                    <span className="podium-rank">Champion:</span>
+                                    <span className="podium-rank">{tr('Champion:')}</span>
                                     <PlayerLink name={t.champion} place={1} />
                                   </div>
                                 )}
                                 {t.runnerUp && (
                                   <div className="podium-row">
                                     <span className="podium-icon">🥈</span>
-                                    <span className="podium-rank">Runner-Up:</span>
+                                    <span className="podium-rank">{tr('Runner-Up:')}</span>
                                     <PlayerLink name={t.runnerUp} />
                                   </div>
                                 )}
                                 {t.third && (
                                   <div className="podium-row">
                                     <span className="podium-icon">🥉</span>
-                                    <span className="podium-rank">3rd Place:</span>
+                                    <span className="podium-rank">{tr('3rd Place:')}</span>
                                     <PlayerLink name={t.third} />
                                   </div>
                                 )}
@@ -319,24 +320,24 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                                 className="tourney-podium-content podium-censored-mask"
                                 onClick={() => toggleTourneySpoiler(key)}
                                 aria-hidden="true"
-                                title="Click to reveal podium results"
+                                title={tr('Click to reveal podium results')}
                               >
                                 <div className="podium-row champion-row">
                                   <span className="podium-icon">🥇</span>
-                                  <span className="podium-rank">Champion:</span>
+                                  <span className="podium-rank">{tr('Champion:')}</span>
                                   <span className="podium-censored-pill">████████████</span>
                                 </div>
                                 {t.runnerUp && (
                                   <div className="podium-row">
                                     <span className="podium-icon">🥈</span>
-                                    <span className="podium-rank">Runner-Up:</span>
+                                    <span className="podium-rank">{tr('Runner-Up:')}</span>
                                     <span className="podium-censored-pill">████████████</span>
                                   </div>
                                 )}
                                 {t.third && (
                                   <div className="podium-row">
                                     <span className="podium-icon">🥉</span>
-                                    <span className="podium-rank">3rd Place:</span>
+                                    <span className="podium-rank">{tr('3rd Place:')}</span>
                                     <span className="podium-censored-pill">████████████</span>
                                   </div>
                                 )}
@@ -353,7 +354,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
 
                 <div className="feed-card-footer">
                   <a href="/ratings/tournaments/" className="feed-footer-link">
-                    Explore Full Tournament Registry &rarr;
+                    {tr('Explore Full Tournament Registry')} &rarr;
                   </a>
                 </div>
               </div>
@@ -364,7 +365,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
               <div className="home-feed-card">
                 <div className="feed-card-header">
                   <h3 className="feed-card-title">
-                    <span>⚡</span> TTA Pulse Feed
+                    <span>⚡</span> {tr('TTA Pulse Feed')}
                   </h3>
                   <SpoilerButton
                     shown={globalPulseSpoilers}
@@ -373,7 +374,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                   />
                 </div>
                 <p className="feed-card-intro">
-                  Live SuperBlitz queue status and recent TTA Pulse matches across 1v1, 3p, 4p, and 2v2.
+                  {tr('Live SuperBlitz queue status and recent TTA Pulse matches across 1v1, 3p, 4p, and 2v2.')}
                 </p>
 
                 {pulseFeed.kind !== 'ready' ? (
@@ -388,17 +389,17 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                           return (
                             <div className="pulse-home-status">
                               <div className="pulse-home-status-top">
-                                <strong>{pulseFeed.data.state.season?.name ?? 'Active Season'}</strong>
+                                <strong>{pulseFeed.data.state.season?.name ?? tr('Active Season')}</strong>
                                 <span className="tag">
-                                  {cd.label}: {formatCountdown(cd.remainingMs)}
+                                  {tr(cd.label)}: {formatCountdown(cd.remainingMs)}
                                 </span>
                               </div>
                               <div className="pulse-home-status-bottom">
                                 <span className="match-date">
-                                  {slot.queued_total} queued · {slot.ready_total} ready
+                                  {tr('{queued} queued · {ready} ready', { queued: slot.queued_total, ready: slot.ready_total })}
                                 </span>
                                 <a href="/pulse/" className="btn-antique btn-compact">
-                                  Join Queue &rarr;
+                                  {tr('Join Queue')} &rarr;
                                 </a>
                               </div>
                             </div>
@@ -406,15 +407,15 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                         })()
                       ) : (
                         <div className="pulse-home-status">
-                          <strong>TTA Pulse is between seasons</strong>
-                          <span className="match-date">Check the lobby for past season standings and upcoming dates.</span>
+                          <strong>{tr('TTA Pulse is between seasons')}</strong>
+                          <span className="match-date">{tr('Check the lobby for past season standings and upcoming dates.')}</span>
                         </div>
                       )}
                     </Inset>
 
                     <div className="feed-list">
                       {pulseFeed.data.matches.length === 0 ? (
-                        <Message form="inline">No TTA Pulse matches played yet. Be the first in the next slot!</Message>
+                        <Message form="inline">{tr('No TTA Pulse matches played yet. Be the first in the next slot!')}</Message>
                       ) : (
                         pulseFeed.data.matches.map((m) => {
                           const isFinished = m.state === 'finished';
@@ -425,7 +426,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                             <div key={m.match_id} className="feed-match-item">
                               <div className="match-item-meta">
                                 <span className="tag">{m.mode}</span>
-                                {isLive && <span className="tag tag-special">Live</span>}
+                                {isLive && <span className="tag tag-special">{tr('Live')}</span>}
                                 <span className="match-date">{formatDate(when, viewerZone())}</span>
                                 {m.game_code && (
                                   <span className="home-replay">
@@ -456,7 +457,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
                                             {isRevealed ? scoreText || '(—)' : '(???)'}
                                           </span>
                                         )}
-                                        {idx < m.players.length - 1 && <span className="match-sep">vs</span>}
+                                        {idx < m.players.length - 1 && <span className="match-sep">{tr('vs')}</span>}
                                       </span>
                                     );
                                   })}
@@ -480,7 +481,7 @@ export default function HomePage({ apiUrl }: { apiUrl: string }) {
 
                 <div className="feed-card-footer">
                   <a href="/pulse/" className="feed-footer-link">
-                    Open TTA Pulse Lobby &rarr;
+                    {tr('Open TTA Pulse Lobby')} &rarr;
                   </a>
                 </div>
               </div>

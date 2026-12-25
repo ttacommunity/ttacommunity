@@ -1,0 +1,11 @@
+---
+/** Text of a document in one or more languages, shown where the page is in one of them; translate-mdx.ts puts it around each text. */
+import { languageOf } from '../lib/languages';
+
+interface Props {
+  /** The languages' codes, separated by spaces. */
+  is: string;
+}
+const shown = Astro.props.is.split(' ').includes(languageOf(Astro.currentLocale).code);
+---
+{shown && <slot />}

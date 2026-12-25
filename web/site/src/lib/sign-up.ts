@@ -1,4 +1,5 @@
 /** A player's sign-up for a tournament: what the sign-up box shows, its count and closing lines, and the requests that read, make and withdraw it. Any tournament that takes sign-ups uses it. */
+import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { formatInstant } from '@ttac/shared/time';
 import { counted } from '@ttac/shared/numbers';
@@ -29,14 +30,14 @@ export function signUpBox(s: SignUps, mine: MySignUp | null | undefined): SignUp
 
 /** countLine says how many have entered, and how many wait for their account to be linked. */
 export function countLine(entered: number, waiting: number): string {
-  if (entered === 0 && waiting === 0) return 'No one has signed up yet.';
-  const players = entered === 0 ? 'No one entered yet' : `${counted(entered, 'player')} entered`;
-  return waiting === 0 ? `${players}.` : `${players}, and ${waiting} waiting for their account to be linked.`;
+  if (entered === 0 && waiting === 0) return tr('No one has signed up yet.');
+  const players = entered === 0 ? tr('No one entered yet') : tr('{count} entered', { count: counted(entered, 'player') });
+  return waiting === 0 ? `${players}.` : tr('{players}, and {waiting} waiting for their account to be linked.', { players, waiting });
 }
 
 /** closesLine says when sign-ups stop taking entries, in the viewer's zone, named. */
 export function closesLine(s: SignUps, zone: string): string {
-  return s.closes_at === null ? 'Sign-ups close when round 1 is paired.' : `Sign-ups close on ${formatInstant(s.closes_at, zone)}, or when round 1 is paired.`;
+  return s.closes_at === null ? tr('Sign-ups close when round 1 is paired.') : tr('Sign-ups close on {time}, or when round 1 is paired.', { time: formatInstant(s.closes_at, zone) });
 }
 
 function path(slug: string, season: string): string {

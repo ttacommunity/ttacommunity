@@ -1,4 +1,5 @@
 /** Top-level player profile options drawer: track, reset mode, engine, and trajectory chart controls. */
+import { tr } from '@ttac/shared/i18n';
 import { OptionsDivider, OptionsPanel, OptionsSection } from './SideDrawer';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
@@ -21,55 +22,55 @@ export interface PlayerOptionsDrawerProps {
 }
 
 const CHART_ENGINE_OPTIONS: Option<string>[] = [
-  { value: 'glicko2_daneo', label: '👑 GlickoD', title: "DANeo's multiplayer-weighted Glicko-2 baseline" },
-  { value: 'glicko2_std', label: 'Glicko-2 Standard', title: 'Standard Glicko-2 model (unselected by default)' },
+  { value: 'glicko2_daneo', label: '👑 GlickoD', title: tr("DANeo's multiplayer-weighted Glicko-2 baseline") },
+  { value: 'glicko2_std', label: 'Glicko-2 Standard', title: tr('Standard Glicko-2 model (unselected by default)') },
 ];
 
 const TRACK_OPTIONS: Option<Track>[] = [
-  { value: 'community', label: 'Standard', tooltip: 'Classical asynchronous community tournaments' },
-  { value: 'superblitz', label: 'SuperBlitz', tooltip: 'Exclusive SuperBlitz tournament ratings' },
-  { value: 'community_superblitz', label: 'Standard + SB', tooltip: 'Standard tournaments with SuperBlitz included' },
-  { value: 'pulse', label: 'Pulse', tooltip: 'TTA Pulse real-time blitz queue ratings' },
+  { value: 'community', label: tr('Standard'), tooltip: tr('Classical asynchronous community tournaments') },
+  { value: 'superblitz', label: tr('SuperBlitz'), tooltip: tr('Exclusive SuperBlitz tournament ratings') },
+  { value: 'community_superblitz', label: 'Standard + SB', tooltip: tr('Standard tournaments with SuperBlitz included') },
+  { value: 'pulse', label: tr('Pulse'), tooltip: tr('TTA Pulse real-time blitz queue ratings') },
 ];
 
 const RESET_OPTIONS: Option<ResetMode>[] = [
-  { value: 'continuous', label: 'Continuous (Career)', tooltip: 'Uninterrupted career rating trajectory across all tournament history' },
-  { value: 'softer', label: 'Season Reset', tooltip: 'Gentle annual reset balancing career achievement with current season form' },
+  { value: 'continuous', label: tr('Continuous (Career)'), tooltip: tr('Uninterrupted career rating trajectory across all tournament history') },
+  { value: 'softer', label: tr('Season Reset'), tooltip: tr('Gentle annual reset balancing career achievement with current season form') },
 ];
 
 const ENGINE_OPTIONS: Option<Engine>[] = [
-  { value: 'glicko2_daneo', label: 'GlickoD', tooltip: "DANeo's multiplayer-weighted Glicko-2 model" },
-  { value: 'glicko2_std', label: 'Glicko-2 Standard', tooltip: 'Standard Glicko-2 model' },
+  { value: 'glicko2_daneo', label: 'GlickoD', tooltip: tr("DANeo's multiplayer-weighted Glicko-2 model") },
+  { value: 'glicko2_std', label: 'Glicko-2 Standard', tooltip: tr('Standard Glicko-2 model') },
 ];
 
 const SCALE_OPTIONS: Option<ChartScale>[] = [
   {
     value: 'perspective',
-    label: 'Perspective (Φ²)',
-    tooltip: 'Recency acceleration (Φ² ≈ 2.618): recent year receives largest share (~40%), earlier years smoothly condensed.',
+    label: tr('Perspective (Φ²)'),
+    tooltip: tr('Recency acceleration (Φ² ≈ 2.618): recent year receives largest share (~40%), earlier years smoothly condensed.'),
   },
   {
     value: 'linear',
-    label: 'Linear',
-    tooltip: 'Uniform chronological time scale: equal horizontal width per month across all years.',
+    label: tr('Linear'),
+    tooltip: tr('Uniform chronological time scale: equal horizontal width per month across all years.'),
   },
 ];
 
 const TIERS_OPTIONS: Option<ChartTiers>[] = [
-  { value: 'on', label: 'On', tooltip: 'Show ambient rating tier bands and threshold markers' },
-  { value: 'off', label: 'Off', tooltip: 'Hide background tier bands' },
+  { value: 'on', label: tr('On'), tooltip: tr('Show ambient rating tier bands and threshold markers') },
+  { value: 'off', label: tr('Off'), tooltip: tr('Hide background tier bands') },
 ];
 
 const MODE_OPTIONS: Option<ChartMode>[] = [
-  { value: 'continuous', label: 'Continuous', tooltip: 'Continuous rating development across season boundaries' },
-  { value: 'softer', label: 'Season Reset', tooltip: 'Ratings calculated with seasonal rating resets' },
-  { value: 'all', label: 'All Modes', tooltip: 'Show both continuous and season-reset curves together' },
+  { value: 'continuous', label: tr('Continuous'), tooltip: tr('Continuous rating development across season boundaries') },
+  { value: 'softer', label: tr('Season Reset'), tooltip: tr('Ratings calculated with seasonal rating resets') },
+  { value: 'all', label: tr('All Modes'), tooltip: tr('Show both continuous and season-reset curves together') },
 ];
 
 const CURVE_OPTIONS: Option<ChartCurve>[] = [
-  { value: 'expected', label: 'Expected Mean (E = R)', tooltip: 'Display expected rating mean (E = R)' },
-  { value: 'conservative', label: 'Conservative (C = μ − 3σ)', tooltip: 'Display conservative rating lower bound (C = μ − 3σ)' },
-  { value: 'all', label: 'All Curves', tooltip: 'Show both expected mean and conservative curves together' },
+  { value: 'expected', label: tr('Expected Mean (E = R)'), tooltip: tr('Display expected rating mean (E = R)') },
+  { value: 'conservative', label: tr('Conservative (C = μ − 3σ)'), tooltip: tr('Display conservative rating lower bound (C = μ − 3σ)') },
+  { value: 'all', label: tr('All Curves'), tooltip: tr('Show both expected mean and conservative curves together') },
 ];
 
 /** Renders the scrolling profile options sidebar (bottom sheet on mobile). */
@@ -88,39 +89,39 @@ export default function PlayerOptionsDrawer({
   const track = view.ranking ?? 'community';
 
   return (
-    <OptionsPanel label="Profile options and filters" onClose={onClose} reset={onReset}>
-      <OptionsSection title="Track" tip="Choose which tournament rating pipeline to display across the profile">
-        <Segmented label="Track" options={TRACK_OPTIONS} value={track} link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })} />
+    <OptionsPanel label={tr('Profile options and filters')} onClose={onClose} reset={onReset}>
+      <OptionsSection title={tr('Track')} tip={tr('Choose which tournament rating pipeline to display across the profile')}>
+        <Segmented label={tr('Track')} options={TRACK_OPTIONS} value={track} link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })} />
       </OptionsSection>
 
-      <OptionsSection title="Reset Mode" tip="Continuous career ratings or gentle annual season resets">
-        <Segmented label="Reset mode" options={RESET_OPTIONS} value={view.reset} link={(reset) => linkTo({ ...view, reset, matchPage: 1 })} />
+      <OptionsSection title={tr('Reset Mode')} tip={tr('Continuous career ratings or gentle annual season resets')}>
+        <Segmented label={tr('Reset Mode')} options={RESET_OPTIONS} value={view.reset} link={(reset) => linkTo({ ...view, reset, matchPage: 1 })} />
       </OptionsSection>
 
-      <OptionsSection title="Rating Engine" tip="Model used for career summary, format cards, and game deltas">
-        <Segmented label="Engine" options={ENGINE_OPTIONS} value={view.engine} link={(engine) => linkTo({ ...view, engine, matchPage: 1 })} />
+      <OptionsSection title={tr('Rating Engine')} tip={tr('Model used for career summary, format cards, and game deltas')}>
+        <Segmented label={tr('Engine')} options={ENGINE_OPTIONS} value={view.engine} link={(engine) => linkTo({ ...view, engine, matchPage: 1 })} />
       </OptionsSection>
 
-      <OptionsDivider>Trajectory Chart</OptionsDivider>
+      <OptionsDivider>{tr('Trajectory Chart')}</OptionsDivider>
 
-      <OptionsSection title="Chart Models" tip="Toggle individual models on the chart. GlickoD is the multiplayer-weighted baseline; Standard is unselected by default.">
-        <ToggleGroup label="Chart models" options={CHART_ENGINE_OPTIONS} chosen={chart.engines} onChange={setEngines} />
+      <OptionsSection title={tr('Chart Models')} tip={tr('Toggle individual models on the chart. GlickoD is the multiplayer-weighted baseline; Standard is unselected by default.')}>
+        <ToggleGroup label={tr('Chart Models')} options={CHART_ENGINE_OPTIONS} chosen={chart.engines} onChange={setEngines} />
       </OptionsSection>
 
-      <OptionsSection title="Time Scale" tip="Perspective scale expands recent history with power-law recency acceleration, while Linear shows uniform spacing.">
-        <Segmented label="Scale" options={SCALE_OPTIONS} value={chart.scale} onChange={setScale} />
+      <OptionsSection title={tr('Time Scale')} tip={tr('Perspective scale expands recent history with power-law recency acceleration, while Linear shows uniform spacing.')}>
+        <Segmented label={tr('Scale')} options={SCALE_OPTIONS} value={chart.scale} onChange={setScale} />
       </OptionsSection>
 
-      <OptionsSection title="Competitive Rating Tiers" tip="Ambient horizontal bands and dashed threshold markers indicating competitive rating tiers (Bronze to Supreme Grandmaster).">
-        <Segmented label="Tiers" options={TIERS_OPTIONS} value={chart.tiers} onChange={setTiers} />
+      <OptionsSection title={tr('Competitive Rating Tiers')} tip={tr('Ambient horizontal bands and dashed threshold markers indicating competitive rating tiers (Bronze to Supreme Grandmaster).')}>
+        <Segmented label={tr('Tiers')} options={TIERS_OPTIONS} value={chart.tiers} onChange={setTiers} />
       </OptionsSection>
 
-      <OptionsSection title="Chart Reset Mode" tip="Continuous career trajectory across all seasons, annual season reset rating recalculation, or all modes.">
-        <Segmented label="Mode" options={MODE_OPTIONS} value={chart.mode} onChange={setMode} />
+      <OptionsSection title={tr('Chart Reset Mode')} tip={tr('Continuous career trajectory across all seasons, annual season reset rating recalculation, or all modes.')}>
+        <Segmented label={tr('Mode')} options={MODE_OPTIONS} value={chart.mode} onChange={setMode} />
       </OptionsSection>
 
-      <OptionsSection title="Rating Estimate Curves" tip="Expected rating mean (E = R), conservative 99.7% lower bound (C = μ − 3σ), or all curves.">
-        <Segmented label="Curve" options={CURVE_OPTIONS} value={chart.curve} onChange={setCurve} />
+      <OptionsSection title={tr('Rating Estimate Curves')} tip={tr('Expected rating mean (E = R), conservative 99.7% lower bound (C = μ − 3σ), or all curves.')}>
+        <Segmented label={tr('Curve')} options={CURVE_OPTIONS} value={chart.curve} onChange={setCurve} />
       </OptionsSection>
     </OptionsPanel>
   );

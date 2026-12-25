@@ -1,4 +1,6 @@
 /** A player's challenge page: their figures, their best on each challenge, what to play next, and their latest entries. */
+import Tr from '@ttac/shared/Tr';
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import { formatDate, viewerZone } from '@ttac/shared/time';
@@ -9,7 +11,7 @@ import { BugTag, MeasureSwitch, ProofLink, ProofMark, SetGrid, useChoice } from 
 import { useKeptLoad } from './useLoad';
 import Waiting from './Waiting';
 import Message from './Message';
-import { counted, plural } from '@ttac/shared/numbers';
+import { counted } from '@ttac/shared/numbers';
 import Note from '@ttac/shared/Note';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from './Panel';
@@ -18,9 +20,9 @@ import MetricCard, { MetricGrid } from './MetricCard';
 import ScrollTable from './ScrollTable';
 
 const SETS: { value: SetId; label: string }[] = [
-  { value: 'original', label: 'Original' },
-  { value: 'expansion', label: 'Expansion' },
-  { value: 'mix', label: 'Random Mix' },
+  { value: 'original', label: tr('Original') },
+  { value: 'expansion', label: tr('Expansion') },
+  { value: 'mix', label: tr('Random Mix') },
 ];
 
 type Counting = 'verified' | 'as-if' | 'all';
@@ -49,11 +51,11 @@ export default function ChallengePlayerPage({ apiUrl, list }: { apiUrl: string; 
     setAsIf(c === 'as-if');
   };
 
-  if (name === '') return <Message>Choose a player from the players list.</Message>;
+  if (name === '') return <Message>{tr('Choose a player from the players list.')}</Message>;
   if (load.kind !== 'ready') return <Waiting load={load} what="this player" />;
   if (load.data === null) {
     return (
-      <PageHeader title={name} subtitle="No entries for this player." />
+      <PageHeader title={name} subtitle={tr('No entries for this player.')} />
     );
   }
   const p = load.data;
@@ -62,40 +64,42 @@ export default function ChallengePlayerPage({ apiUrl, list }: { apiUrl: string; 
       <PageHeader title={p.player} />
       <div className="view-bar challenges-bar">
         <div className="challenges-bar-group">
-          <Segmented label="Set" value={set} onChange={setSet} options={SETS} />
+          <Segmented label={tr('Set')} value={set} onChange={setSet} options={SETS} />
           {p.summary && (
             <span className="muted">
-              {measure === 'rating' ? 'Rating' : 'Total'} <strong>{formatMeasure(measureOf(p.summary, measure, set), measure)}</strong> ·{' '}
-              {playedInSet(p.bests, list, set).played} / {playedInSet(p.bests, list, set).of} played
+              {measure === 'rating' ? tr('Rating') : tr('Total')} <strong>{formatMeasure(measureOf(p.summary, measure, set), measure)}</strong> ·{' '}
+              {tr('{played} / {total} played', { played: playedInSet(p.bests, list, set).played, total: playedInSet(p.bests, list, set).of })}
             </span>
           )}
         </div>
         <div className="challenges-bar-group">
           <MeasureSwitch value={measure} onChange={setMeasure} />
           <Segmented
-            label="Which entries count"
+            label={tr('Which entries count')}
             value={counting}
             onChange={choose}
             options={[
-              { value: 'verified' as const, label: 'Verified only' },
-              ...(p.unproven > 0 ? [{ value: 'as-if' as const, label: 'As if verified', title: `Count ${p.player}'s unproven entries as if they were verified` }] : []),
-              { value: 'all' as const, label: 'All entries' },
+              { value: 'verified' as const, label: tr('Verified only') },
+              ...(p.unproven > 0 ? [{ value: 'as-if' as const, label: tr('As if verified'), title: tr("Count {player}'s unproven entries as if they were verified", { player: p.player }) }] : []),
+              { value: 'all' as const, label: tr('All entries') },
             ]}
           />
         </div>
       </div>
       {counting === 'as-if' && (
         <Note>
-          <strong>What if:</strong> all {p.unproven} unproven {plural(p.unproven, 'entry', 'entries')} of {p.player} count as verified, measured against the
-          official records (which stay as they are), so a best above the record rates over 100%. Post the screenshots in Discord and add the links to make it
-          official.
+          <Tr
+            text="<1>What if:</1> all {count} unproven entries of {player} count as verified, measured against the official records (which stay as they are), so a best above the record rates over 100%. Post the screenshots in Discord and add the links to make it official."
+            parts={[(words) => <strong>{words}</strong>]}
+            values={{ count: p.unproven, player: p.player }}
+          />
         </Note>
       )}
       {p.summary === null ? (
         <Message>
-          {p.player} has no verified entries yet.{' '}
+          {tr('{player} has no verified entries yet.', { player: p.player })}{' '}
           <button type="button" className="btn-antique" onClick={() => choose('all')}>
-            Show all entries
+            {tr('Show all entries')}
           </button>
         </Message>
       ) : (
@@ -121,26 +125,26 @@ function Results({ player: p, summary, list, set, measure }: ResultsProps) {
     <>
       <div className="challenges-stats">
         <MetricGrid>
-          <MetricCard label={measure === 'rating' ? 'Rating' : 'Total domination'} value={formatMeasure(measureOf(summary, measure), measure)} tone="gold" />
-          <MetricCard label="Records held" value={summary.records} tone="gold" />
-          <MetricCard label="Challenges played" value={`${summary.played} / ${list.length}`} tone="gold" />
-          <MetricCard label="Verified" value={summary.verified} tone="gold" />
+          <MetricCard label={measure === 'rating' ? tr('Rating') : tr('Total domination')} value={formatMeasure(measureOf(summary, measure), measure)} tone="gold" />
+          <MetricCard label={tr('Records held')} value={summary.records} tone="gold" />
+          <MetricCard label={tr('Challenges played')} value={`${summary.played} / ${list.length}`} tone="gold" />
+          <MetricCard label={tr('Verified')} value={summary.verified} tone="gold" />
         </MetricGrid>
       </div>
       <p>
         <a className="btn-antique" href={compareHref(p.player)}>
-          Compare with someone…
+          {tr('Compare with someone…')}
         </a>
       </p>
       <Panels>
-        <Panel label="Best on each challenge">
+        <Panel label={tr('Best on each challenge')}>
           <SetGrid
             groups={groups}
             cell={(c) => {
               const b = bests.get(c.id);
               if (b === undefined) return <span className="muted">—</span>;
               return (
-                <span className={b.rank === 1 ? 'challenges-record' : undefined} title={measure === 'rating' ? `Domination ${b.domination}` : `${Math.round(b.share)}% of the record`}>
+                <span className={b.rank === 1 ? 'challenges-record' : undefined} title={measure === 'rating' ? tr('Domination {domination}', { domination: b.domination }) : tr('{percent}% of the record', { percent: Math.round(b.share) })}>
                   <strong>{measure === 'rating' ? `${Math.round(b.share)}%` : b.domination}</strong>{' '}
                   <span className="muted">
                     #{b.rank}/{b.entrants}
@@ -152,7 +156,7 @@ function Results({ player: p, summary, list, set, measure }: ResultsProps) {
           />
         </Panel>
         <PlayNext player={p} list={list} measure={measure} />
-        <Panel id="latest" title="Latest submissions">
+        <Panel id="latest" title={tr('Latest submissions')}>
           <ul className="challenges-latest">
             {p.recent.map((e, i) => {
               const c = list.find((x) => x.id === e.challenge);
@@ -186,22 +190,24 @@ function PlayNext({ player: p, list, measure }: { player: ChallengePlayer; list:
     );
   };
   return (
-    <Panel id="play-next" title="What to play next">
+    <Panel id="play-next" title={tr('What to play next')}>
       <div className="challenges-play-next">
         {closest.length > 0 && (
           <div>
-            <h3 className="challenges-subhead">Records within reach</h3>
+            <h3 className="challenges-subhead">{tr('Records within reach')}</h3>
             <p className="muted">
-              Where {p.player}&apos;s best is closest to the record{measure === 'rating' ? ' (in % of the record)' : ' (fewest points to beat it)'}.
+              {measure === 'rating'
+                ? tr("Where {player}'s best is closest to the record (in % of the record).", { player: p.player })
+                : tr("Where {player}'s best is closest to the record (fewest points to beat it).", { player: p.player })}
             </p>
-            <ScrollTable label="Records within reach">
+            <ScrollTable label={tr('Records within reach')}>
               <table className="leaderboard-table">
-                <caption className="visually-hidden">The challenges where {p.player}&apos;s best is closest to the record</caption>
+                <caption className="visually-hidden">{tr("The challenges where {player}'s best is closest to the record", { player: p.player })}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Challenge</th>
-                    <th scope="col">{measure === 'rating' ? 'Of the record' : 'Best / record'}</th>
-                    <th scope="col">To beat</th>
+                    <th scope="col">{tr('Challenge')}</th>
+                    <th scope="col">{measure === 'rating' ? tr('Of the record') : tr('Best / record')}</th>
+                    <th scope="col">{tr('To beat')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -209,9 +215,7 @@ function PlayNext({ player: p, list, measure }: { player: ChallengePlayer; list:
                     <tr key={b.challenge}>
                       <td>{label(b)}</td>
                       <td className="num">{measure === 'rating' ? `${Math.round(b.share)}%` : `${b.domination}/${b.record}`}</td>
-                      <td className="num muted" title={`Record: ${b.record} by ${b.record_holder}`}>
-                        {b.record - b.domination + 1} to beat
-                      </td>
+                      <td className="num muted" title={tr('Record: {record} by {player}', { record: b.record, player: b.record_holder })}>{tr('{score} to beat', { score: b.record - b.domination + 1 })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -221,19 +225,19 @@ function PlayNext({ player: p, list, measure }: { player: ChallengePlayer; list:
         )}
         {(lowest.length > 0 || unplayed > 0) && (
           <div>
-            <h3 className="challenges-subhead">Lowest results</h3>
+            <h3 className="challenges-subhead">{tr('Lowest results')}</h3>
             <p className="muted">
-              {measure === 'rating' ? `Where ${p.player}'s best is the lowest % of the record: the most rating to gain.` : `${p.player}'s lowest best dominations.`}
+              {measure === 'rating' ? tr("Where {player}'s best is the lowest % of the record: the most rating to gain.", { player: p.player }) : tr("{player}'s lowest best dominations.", { player: p.player })}
             </p>
             {lowest.length > 0 && (
-              <ScrollTable label="Lowest results">
+              <ScrollTable label={tr('Lowest results')}>
                 <table className="leaderboard-table">
-                  <caption className="visually-hidden">{p.player}&apos;s lowest results</caption>
+                  <caption className="visually-hidden">{tr("{player}'s lowest results", { player: p.player })}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Challenge</th>
-                      {measure === 'rating' && <th scope="col">Of the record</th>}
-                      <th scope="col">Best / record</th>
+                      <th scope="col">{tr('Challenge')}</th>
+                      {measure === 'rating' && <th scope="col">{tr('Of the record')}</th>}
+                      <th scope="col">{tr('Best / record')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -241,7 +245,7 @@ function PlayNext({ player: p, list, measure }: { player: ChallengePlayer; list:
                       <tr key={b.challenge}>
                         <td>{label(b)}</td>
                         {measure === 'rating' && <td className="num">{Math.round(b.share)}%</td>}
-                        <td className={measure === 'rating' ? 'num muted' : 'num'} title={`Record by ${b.record_holder}`}>
+                        <td className={measure === 'rating' ? 'num muted' : 'num'} title={tr('Record by {player}', { player: b.record_holder })}>
                           {b.domination}/{b.record}
                         </td>
                       </tr>
@@ -251,9 +255,7 @@ function PlayNext({ player: p, list, measure }: { player: ChallengePlayer; list:
               </ScrollTable>
             )}
             {unplayed > 0 && (
-              <p className="muted">
-                Plus {counted(unplayed, 'challenge')} not played yet, each counting as 0%.
-              </p>
+              <p className="muted">{tr('Plus {unplayed} not played yet, each counting as 0%.', { unplayed: counted(unplayed, 'challenge') })}</p>
             )}
           </div>
         )}

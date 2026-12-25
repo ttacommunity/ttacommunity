@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { currentRun, leaderboard } from '@ttac/shared/ratings';
 import { DEFAULT_VIEW, modelOf } from '../lib/leaderboard-view';
+import { herePath } from '../lib/language-links';
 import { searchHref } from '../lib/player-view';
 import PlayerSearch, { type SearchPlayer } from './PlayerSearch';
 import { useLoad } from './useLoad';
@@ -19,7 +20,7 @@ export default function HeaderSearch({ apiUrl }: { apiUrl: string }) {
       players={players}
       value=""
       onFocus={() => setUsed(true)}
-      onSearch={(term) => term !== '' && window.location.assign(searchHref(players.map((p) => p.name), term))}
+      onSearch={(term) => term !== '' && window.location.assign(herePath(searchHref(players.map((p) => p.name), term)))}
     />
   );
 }

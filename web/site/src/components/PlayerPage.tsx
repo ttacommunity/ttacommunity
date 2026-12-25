@@ -1,4 +1,5 @@
 /** A player's page for the current run, as upstream's: ratings by model, history chart, games and rivals. */
+import { tr } from '@ttac/shared/i18n';
 import { Fragment, useEffect, useState } from 'react';
 import {
   currentRun,
@@ -168,7 +169,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   );
 
   useEffect(() => {
-    document.title = `${view.name || 'Player'} - Player Profile | Through the Ages`;
+    document.title = tr('{name} - Player Profile | Through the Ages', { name: view.name || tr('Player') });
   }, [view.name]);
 
   // Reached by an old name, the address takes the name the player has now.
@@ -179,7 +180,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     replace(renamed);
   }, [profile, view, replace]);
 
-  if (view.name === '') return <Message>No player was named. Choose one from the leaderboard.</Message>;
+  if (view.name === '') return <Message>{tr('No player was named. Choose one from the leaderboard.')}</Message>;
   if (run.kind === 'error') return <Waiting load={run} what="the ratings" />;
   if (profile.kind !== 'ready') return <Waiting load={profile} what="this player" />;
 
@@ -204,7 +205,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
       <Panels>
         <ViewBar
           actions={
-            <OptionsToggle title="Profile options, track, reset mode, and chart controls" active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
+            <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
           }
         >
           <FormatPick value={view.format} link={(format) => linkTo({ ...view, format, matchPage: 1 })} what="rating and history" />
@@ -285,11 +286,11 @@ function Header({
   gamesInFormat: number;
 }) {
   const board = new URLSearchParams({ model: view.engine, format: String(view.format) });
-  const tip = useTip(provisional ? `Provisional / Calibrating Prior: ${gamesInFormat}/15 opponents faced` : undefined);
+  const tip = useTip(provisional ? tr('Provisional / Calibrating Prior: {count}/15 opponents faced', { count: gamesInFormat }) : undefined);
   return (
     <PlayerHeader
       player={player}
-      back={{ href: `/ratings/?${board}`, label: 'Competitive Leaderboard' }}
+      back={{ href: `/ratings/?${board}`, label: tr('Competitive Leaderboard') }}
       nameExtra={
         provisional && (
           <>
@@ -308,7 +309,7 @@ function Header({
 
 /** LiveNow shows a Live figure in brackets beside the list's. */
 function LiveNow({ value }: { value: string }) {
-  const tip = useTip('Live: with this month\u2019s games so far');
+  const tip = useTip(tr('Live: with this month’s games so far'));
   return (
     <>
       {' '}
@@ -322,11 +323,11 @@ function LiveNow({ value }: { value: string }) {
 /** RankBadge shows a format card's rank on the monthly list, or Unranked with why. */
 function RankBadge({ rating }: { rating: FormatCard['rating'] }) {
   const reason = rating === undefined ? null : unrankedReason(rating);
-  const why = rating?.unlisted ? 'First rated this month: ranked from next month\u2019s ratings' : reason === null ? undefined : `Unranked: ${reason}`;
+  const why = rating?.unlisted ? tr('First rated this month: ranked from next month’s ratings') : reason === null ? undefined : tr('Unranked: {reason}', { reason });
   const tip = useTip(why);
   return (
     <span className="badge badge-rank" {...tip.props}>
-      {rating && rating.rank !== null ? `#${rating.rank}` : 'Unranked'}
+      {rating && rating.rank !== null ? `#${rating.rank}` : tr('Unranked')}
       {tip.note}
     </span>
   );
@@ -354,18 +355,18 @@ function FormatCards({ player, view, decimals, linkTo }: { player: Player; view:
                   {r.liveNow && <LiveNow value={show.rating(r.liveNow.rating, decimals)} />}
                 </>
               ) : (
-                <span className="format-card-none">No matches</span>
+                <span className="format-card-none">{tr('No matches')}</span>
               )}
             </div>
             <div className="c-rating-box">
-              <span>Conservative (C = μ - 3σ):</span>
+              <span>{tr('Conservative (C = μ - 3σ):')}</span>
               <strong>
                 {r ? show.cRating(r.c_rating, decimals) : '—'}
                 {r?.liveNow && <LiveNow value={show.cRating(r.liveNow.c_rating, decimals)} />}
               </strong>
             </div>
             <div className="model-card-caption">
-              {r && r.opponents > 0 ? `Opponents: ${r.opponents} | Win%: ${r.win_rate.toFixed(1)}%` : c.description}
+              {r && r.opponents > 0 ? tr('Opponents: {opponents} | Win%: {percent}%', { opponents: r.opponents, percent: r.win_rate.toFixed(1) }) : c.description}
             </div>
           </Tile>
         );
@@ -398,45 +399,43 @@ function Games({
   const data = state.kind === 'ready' ? state.data : null;
   const total = data?.total ?? gamesInFormat;
   const deltaNote =
-    'Estimated Game Rating Delta: An approximate standalone Glicko update against pre-month baseline ratings. Does not represent the actual monthly batch rating change (see FAQ).';
+    tr('Estimated Game Rating Delta: An approximate standalone Glicko update against pre-month baseline ratings. Does not represent the actual monthly batch rating change (see FAQ).');
   return (
     <Panel
       id="game-history"
-      title="Game History"
+      title={tr('Game History')}
       aside={
         <>
-          <span className="tag">Recent Matches: {total}</span>
+          <span className="tag">{tr('Recent Matches: {total}', { total })}</span>
           {provisional && (
             <span
               className="status status-warn"
-              title="Provisional Phase: Player ratings undergo prior calibration during their first 15 matches. Match deltas are displayed normally while the rating converges."
+              title={tr('Provisional Phase: Player ratings undergo prior calibration during their first 15 matches. Match deltas are displayed normally while the rating converges.')}
             >
-              ⏳ Prior Calibration ({gamesInFormat}/15)
+              ⏳ {tr('Prior Calibration ({count}/15)', { count: gamesInFormat })}
             </span>
           )}
           <RatedFilter value={ratingFilter} onChange={onRatingFilter} />
         </>
       }
     >
-      <ScrollTable label="Match history">
+      <ScrollTable label={tr('Match history')}>
         <table className="leaderboard-table data-table">
-          <caption className="visually-hidden">
-            Games of {view.name}, {show.formatName(view.format)}, page {data?.page ?? view.matchPage}
-          </caption>
+          <caption className="visually-hidden">{tr('Games of {name}, {format}, page {page}', { name: view.name, format: show.formatName(view.format), page: data?.page ?? view.matchPage })}</caption>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Tournament</th>
-              <th>Type</th>
-              <th>Place</th>
+              <th>{tr('Date')}</th>
+              <th>{tr('Tournament')}</th>
+              <th>{tr('Type')}</th>
+              <th>{tr('Place')}</th>
               <th scope="col">
                 <a href="/ratings/faq/#game-deltas" className="th-link">
                   ΔR
                 </a>
                 <ColumnNote note={deltaNote} />
               </th>
-              <th>Replay</th>
-              <th>Participants &amp; Scores</th>
+              <th>{tr('Replay')}</th>
+              <th>{tr('Participants & Scores')}</th>
             </tr>
           </thead>
           <tbody>
@@ -444,7 +443,7 @@ function Games({
             {data !== null && data.matches.length === 0 && (
               <tr>
                 <td colSpan={7} className="cell-empty">
-                  {!ratingFilter.rated && !ratingFilter.unrated ? 'Select Rated or Unrated above to see matches.' : 'No recent match history found.'}
+                  {!ratingFilter.rated && !ratingFilter.unrated ? tr('Select Rated or Unrated above to see matches.') : tr('No recent match history found.')}
                 </td>
               </tr>
             )}
@@ -500,8 +499,8 @@ function GameDelta({ value }: { value: number | null }) {
   const kind = value === null || value === 0 ? '' : value > 0 ? ' up' : ' down';
   const tip =
     value === null
-      ? 'Unrated match or insufficient opponent rating data'
-      : `Estimated standalone impact: ${signedDelta(value)} against opponents' current ratings today (see FAQ for why this differs from monthly batch ratings)`;
+      ? tr('Unrated match or insufficient opponent rating data')
+      : tr("Estimated standalone impact: {change} against opponents' current ratings today (see FAQ for why this differs from monthly batch ratings)", { change: signedDelta(value) });
   const note = useTip(tip);
   return (
     <span className={`game-delta${kind}`} {...note.props}>
@@ -545,19 +544,19 @@ function Rivals({
   return (
     <Panel
       id="rivals"
-      title={`Head-to-Head vs Rivals (${filtering ? rows.length : all.length})`}
+      title={tr('Head-to-Head vs Rivals ({format})', { format: filtering ? rows.length : all.length })}
       aside={
         <>
           <RatedFilter value={ratingFilter} onChange={onRatingFilter} />
           <select
             className="input-antique"
-            aria-label="Minimum matches"
+            aria-label={tr('Minimum matches')}
             value={rv.minGames}
             onChange={(e) => setRv({ ...rv, minGames: Number(e.target.value) })}
           >
             {MIN_GAMES.map((n) => (
               <option key={n} value={n}>
-                {n === 1 ? 'Matches: All (1+)' : `Matches: ${n}+`}
+                {n === 1 ? tr('Matches: All (1+)') : tr('Matches: {count}+', { count: n })}
               </option>
             ))}
           </select>
@@ -565,24 +564,24 @@ function Rivals({
         </>
       }
     >
-      <ScrollTable label="Rivals">
+      <ScrollTable label={tr('Rivals')}>
         <table className="leaderboard-table data-table">
-          <caption className="visually-hidden">Record against each opponent</caption>
+          <caption className="visually-hidden">{tr('Record against each opponent')}</caption>
           <thead>
             <tr>
               <th scope="col" aria-sort={way('name')}>
-                {head('name', 'Opponent')}
+                {head('name', tr('Opponent'))}
               </th>
               <th scope="col" aria-sort={way('games')}>
-                {head('games', 'Games')}
+                {head('games', tr('Games'))}
               </th>
               <th scope="col">
                 {head('wins', 'W', 'win')} - {head('losses', 'L', 'loss')} - {head('draws', 'D', 'draw')}
               </th>
               <th scope="col" aria-sort={way('win_rate')}>
-                {head('win_rate', 'Win %')}
+                {head('win_rate', tr('Win %'))}
               </th>
-              <th scope="col">Head-to-Head</th>
+              <th scope="col">{tr('Head-to-Head')}</th>
             </tr>
           </thead>
           <tbody>
@@ -590,7 +589,7 @@ function Rivals({
             {state.kind === 'ready' && all.length === 0 && (
               <tr>
                 <td colSpan={5} className="cell-empty">
-{!ratingFilter.rated && !ratingFilter.unrated ? 'Select Rated or Unrated above to see rivals.' : 'No head-to-head records found.'}
+{!ratingFilter.rated && !ratingFilter.unrated ? tr('Select Rated or Unrated above to see rivals.') : tr('No head-to-head records found.')}
                 </td>
               </tr>
             )}
@@ -611,14 +610,14 @@ function Rivals({
                 </td>
                 <td className="rival-actions">
                   <button type="button" className="btn-antique btn-compact" onClick={(e) => setVersus({ other: r.name, opener: e.currentTarget })}>
-                    <span aria-hidden="true">⚔️</span> Compare
+                    <span aria-hidden="true">⚔️</span> {tr('Compare')}
                   </button>
                   {state.kind === 'ready' && (
                     <a
                       href={`/ratings/winchance/?player=${encodeURIComponent(state.data.name)}&player=${encodeURIComponent(r.name)}`}
                       className="btn-antique btn-compact"
                     >
-                      <span aria-hidden="true">🎲</span> Odds
+                      <span aria-hidden="true">🎲</span> {tr('Odds')}
                     </a>
                   )}
                 </td>
@@ -663,8 +662,8 @@ function PositionSeatStats({
     <Panel
       id="position-seat"
       icon="🎲"
-      title="Position & Turn Order Performance"
-      subtitle="Win rates, average culture scores, and finishing placement distributions by starting seat."
+      title={tr('Position & Turn Order Performance')}
+      subtitle={tr('Win rates, average culture scores, and finishing placement distributions by starting seat.')}
       aside={<RatedFilter value={ratingFilter} onChange={onRatingFilter} />}
     >
 
@@ -672,7 +671,7 @@ function PositionSeatStats({
         <div className="position-delta-banner">
           <Inset form="figures">
             <div className="position-banner-metric">
-              <span className="banner-metric-label">Analyzed Games:</span>
+              <span className="banner-metric-label">{tr('Analyzed Games:')}</span>
               <strong>{overall.total_games}</strong>
               <span className="banner-metric-sub">
                 ({counted(overall.total_wins, 'win')}
@@ -681,58 +680,52 @@ function PositionSeatStats({
               </span>
             </div>
             <div className="position-banner-metric">
-              <span className="banner-metric-label">Avg Culture:</span>
+              <span className="banner-metric-label">{tr('Avg Culture:')}</span>
               <strong>{averageCulture(overall.avg_culture)}</strong>
             </div>
             {overall.strongest_seat && (
               <div className="position-banner-metric strongest-metric">
-                <span className="banner-metric-label">Strongest Position:</span>
+                <span className="banner-metric-label">{tr('Strongest Position:')}</span>
                 <strong className="delta-pos">
                   {overall.strongest_seat.player_count}P {seatName(overall.strongest_seat.seat)}
                 </strong>
-                <span className="pill pill-win">
-                  {signedDelta(overall.strongest_seat.delta_win_rate)}% vs Format
-                </span>
+                <span className="pill pill-win">{tr('{percent}% vs Format', { percent: signedDelta(overall.strongest_seat.delta_win_rate) })}</span>
               </div>
             )}
             {overall.weakest_seat && (
               <div className="position-banner-metric weakest-metric">
-                <span className="banner-metric-label">Toughest Position:</span>
+                <span className="banner-metric-label">{tr('Toughest Position:')}</span>
                 <strong className="delta-neg">
                   {overall.weakest_seat.player_count}P {seatName(overall.weakest_seat.seat)}
                 </strong>
-                <span className="pill pill-loss">
-                  {signedDelta(overall.weakest_seat.delta_win_rate)}% vs Format
-                </span>
+                <span className="pill pill-loss">{tr('{percent}% vs Format', { percent: signedDelta(overall.weakest_seat.delta_win_rate) })}</span>
               </div>
             )}
           </Inset>
         </div>
       )}
 
-      <ScrollTable label="Seats">
+      <ScrollTable label={tr('Seats')}>
         <table className="leaderboard-table data-table position-seat-table">
-          <caption className="visually-hidden">
-            Position and turn order win rates and placement breakdown for {data?.name ?? 'player'}
-          </caption>
+          <caption className="visually-hidden">{tr('Position and turn order win rates and placement breakdown for {format}', { format: data?.name ?? tr('Player') })}</caption>
           <thead>
             <tr>
-              <th scope="col">Turn Order</th>
-              <th scope="col">Games</th>
-              <th scope="col">Wins</th>
-              <th scope="col">Draws</th>
-              <th scope="col">Win %</th>
-              <th scope="col">Δ vs Format</th>
-              <th scope="col">Avg Culture</th>
-              <th scope="col">Finishing Distribution (1st / 2nd / 3rd / 4th)</th>
+              <th scope="col">{tr('Turn Order')}</th>
+              <th scope="col">{tr('Games')}</th>
+              <th scope="col">{tr('Wins')}</th>
+              <th scope="col">{tr('Draws')}</th>
+              <th scope="col">{tr('Win %')}</th>
+              <th scope="col">{tr('Δ vs Format')}</th>
+              <th scope="col">{tr('Avg Culture')}</th>
+              <th scope="col">{tr('Finishing Distribution (1st / 2nd / 3rd / 4th)')}</th>
             </tr>
           </thead>
           <tbody>
-            <Waiting load={state} what="position statistics" form="row" colSpan={8} />
+            <Waiting load={state} what="the position statistics" form="row" colSpan={8} />
             {data !== null && groups.length === 0 && (
               <tr>
                 <td colSpan={8} className="cell-empty">
-                  No recorded games in this format.
+                  {tr('No recorded games in this format.')}
                 </td>
               </tr>
             )}
@@ -740,11 +733,11 @@ function PositionSeatStats({
               <Fragment key={group.player_count}>
                 <tr className="format-group-row">
                   <td colSpan={8} className="format-group-cell">
-                    <strong>{group.player_count}-Player Tables</strong>
+                    <strong>{tr('{count}-Player Tables', { count: group.player_count })}</strong>
                     <span className="group-meta">
                       {' '}— {counted(group.total_games, 'game')} · {counted(group.total_wins, 'win')}
                       {group.total_draws > 0 ? ` · ${counted(group.total_draws, 'draw')}` : ''}
-                      {' '}({group.win_rate.toFixed(1)}% win rate) · Avg Culture: {averageCulture(group.avg_culture)}
+                      {' '}{tr('({percent}% win rate) · Avg Culture: {culture}', { percent: group.win_rate.toFixed(1), culture: averageCulture(group.avg_culture) })}
                     </span>
                   </td>
                 </tr>
@@ -779,7 +772,7 @@ function PositionSeatStats({
                             <span
                               key={p.place}
                               className={`pill ${PLACE_TONES[p.place] ?? ''}`}
-                              title={`${ordinal(p.place)} place: ${p.count} times (${p.rate.toFixed(1)}%)`}
+                              title={tr('{place} place: {count} times ({percent}%)', { place: ordinal(p.place), count: p.count, percent: p.rate.toFixed(1) })}
                             >
                               <span className="pill-place">{p.place}:</span> {p.count}{' '}
                               <span className="pill-pct">({p.rate.toFixed(0)}%)</span>

@@ -1,4 +1,6 @@
 /** Upstream's calibration diagram and ranked model table, with the format in a ViewBar and the other choices in an options drawer. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ColumnNote } from '@ttac/shared/Tip';
 
@@ -86,11 +88,11 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
         maintainAspectRatio: false,
         animation: false,
         scales: {
-          x: { title: theme.axisTitle('Model Forecasted Probability Bin'), grid, ticks },
+          x: { title: theme.axisTitle(tr('Model Forecasted Probability Bin')), grid, ticks },
           y: {
             min: 0.45,
             max: 1.0,
-            title: theme.axisTitle('Empirical Match Win Rate'),
+            title: theme.axisTitle(tr('Empirical Match Win Rate')),
             grid,
             ticks: { ...ticks, callback: (v) => `${(Number(v) * 100).toFixed(0)}%` },
           },
@@ -102,7 +104,7 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
           },
           tooltip: {
             ...theme.tooltip,
-            callbacks: { label: (c) => `${c.dataset.label ?? ''}: ${(Number(c.raw) * 100).toFixed(1)}% observed win rate` },
+            callbacks: { label: (c) => tr('{range}: {percent}% observed win rate', { range: c.dataset.label ?? '', percent: (Number(c.raw) * 100).toFixed(1) }) },
           },
         },
       },
@@ -120,7 +122,7 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
     c.data.labels = bins?.labels ?? BIN_LABELS;
     c.data.datasets = [
       {
-        label: 'Ideal Benchmark (Perfect Calibration)',
+        label: tr('Ideal Benchmark (Perfect Calibration)'),
         data: ideal,
         borderColor: documentTokens('--chart-ideal'),
         borderDash: [6, 6],
@@ -164,7 +166,7 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
       <ViewBar
         actions={
           <OptionsToggle
-            title="Evaluation mode, engines, and reset modes"
+            title={tr('Evaluation mode, engines, and reset modes')}
             active={mode !== 'standard' || engines.size !== ALL_ENGINES.length || resets.size !== 1 || !resets.has('continuous')}
             open={optionsOpen}
             onClick={() => setOptionsOpen(!optionsOpen)}
@@ -188,8 +190,8 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
       )}
       <Panel
         id="calibration-diagram"
-        title="Reliability Calibration Diagram"
-        subtitle="Predicted Win Probability vs. Observed Win Rate across 10 Probability Bins"
+        title={tr('Reliability Calibration Diagram')}
+        subtitle={tr('Predicted Win Probability vs. Observed Win Rate across 10 Probability Bins')}
         aside={
           <>
             <span className="badge badge-format">{formatName(format)}</span>
@@ -201,41 +203,39 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
           {load.kind === 'error' ? (
             <Waiting load={load} what="the calibration" form="inline" />
           ) : (
-            <canvas ref={canvas} aria-label={`Calibration of each model against the ideal diagonal. Curves: ${curveSummary}. The table below gives the figures.`} />
+            <canvas ref={canvas} aria-label={tr('Calibration of each model against the ideal diagonal. Curves: {curves}. The table below gives the figures.', { curves: curveSummary })} />
           )}
         </div>
       </Panel>
 
       <Panel
         id="calibration-rankings"
-        title="Overall Predictive Model Rankings (4-Metric Evaluation)"
+        title={tr('Overall Predictive Model Rankings (4-Metric Evaluation)')}
         subtitle={
-          <>
-            Models ranked from best to worst by Composite Predictive Score (<Tex tex="S \in [0, 100]" />) under active evaluation mode
-          </>
+          <><Tr text="Models ranked from best to worst by Composite Predictive Score ({formula}) under active evaluation mode" values={{ formula: <Tex tex="S \in [0, 100]" /> }} /></>
         }
       >
-        <ScrollTable label="Calibration">
+        <ScrollTable label={tr('Calibration')}>
           <table className="leaderboard-table ranked-table">
-            <caption className="visually-hidden">Rating models ranked by Composite Predictive Score</caption>
+            <caption className="visually-hidden">{tr('Rating models ranked by Composite Predictive Score')}</caption>
             <thead>
               <tr>
-                <th scope="col">Rank</th>
-                <th scope="col">Rating Model &amp; Season Mode</th>
-                <NoteHeader note="Expected Calibration Error: Mean percentage gap between predicted win chance & actual outcome. Lower is better.">
+                <th scope="col">{tr('Rank')}</th>
+                <th scope="col">{tr('Rating Model & Season Mode')}</th>
+                <NoteHeader note={tr('Expected Calibration Error: Mean percentage gap between predicted win chance & actual outcome. Lower is better.')}>
                   ECE ↓
                 </NoteHeader>
-                <NoteHeader note="Brier Score (Mean Squared Error): Overall probabilistic forecast loss. Lower is better (0.0 = perfect, 0.25 = random).">
+                <NoteHeader note={tr('Brier Score (Mean Squared Error): Overall probabilistic forecast loss. Lower is better (0.0 = perfect, 0.25 = random).')}>
                   Brier ↓
                 </NoteHeader>
-                <NoteHeader note="Log Loss (Cross-Entropy): Information-theoretic penalty for confident mispredictions. Lower is better.">
+                <NoteHeader note={tr('Log Loss (Cross-Entropy): Information-theoretic penalty for confident mispredictions. Lower is better.')}>
                   Log Loss ↓
                 </NoteHeader>
-                <NoteHeader note="Accuracy & Actual vs. Expected: Compares the favorite's actual win rate (Actual) with their average predicted win probability (Expected).">
-                  Favorite Win% (Actual vs. Expected) ↑
+                <NoteHeader note={tr("Accuracy & Actual vs. Expected: Compares the favorite's actual win rate (Actual) with their average predicted win probability (Expected).")}>
+                  {tr('Favorite Win% (Actual vs. Expected) ↑')}
                 </NoteHeader>
-                <NoteHeader note="Composite Predictive Score (0–100): Weighted index of predictive quality = Brier Score MSE (35%) + Expected Calibration Error ECE (35%) + Log Loss Cross-Entropy (15%) + Favorite Accuracy (15%). Higher is better.">
-                  Score
+                <NoteHeader note={tr('Composite Predictive Score (0–100): Weighted index of predictive quality = Brier Score MSE (35%) + Expected Calibration Error ECE (35%) + Log Loss Cross-Entropy (15%) + Favorite Accuracy (15%). Higher is better.')}>
+                  {tr('Score')}
                 </NoteHeader>
               </tr>
             </thead>
@@ -253,7 +253,7 @@ export default function CalibrationPanel({ apiUrl }: { apiUrl: string }) {
                       <td className="logloss-cell">{rm.logLoss.toFixed(4)}</td>
                       <td className="ist-cell">
                         <strong>{rm.pIstPct.toFixed(1)}%</strong>{' '}
-                        <span className={rm.pDeltaPct >= 0 ? 'soll-up' : 'soll-down'}>(Expected: {rm.pSollPct.toFixed(1)}%)</span>
+                        <span className={rm.pDeltaPct >= 0 ? 'soll-up' : 'soll-down'}>{tr('(Expected: {percent}%)', { percent: rm.pSollPct.toFixed(1) })}</span>
                       </td>
                       <td>
                         <span className="score-badge">{rm.composite.toFixed(1)}</span>

@@ -1,4 +1,5 @@
 /** Compact queue status card with an animated four-bolt SuperBlitz emblem and expandable slot counts. */
+import { tr } from '@ttac/shared/i18n';
 import { useId, useState } from 'react';
 import type { PulseQueueStatus, PulseSlotSummary } from '../lib/pulse';
 import './PulseQueueBanner.css';
@@ -11,11 +12,11 @@ interface Props {
 const BOLT_PATH = 'M11.2 1.5 L3.8 14.2 L9.6 14.2 L7.2 26.5 L16.8 11.4 L10.6 11.4 Z';
 
 const MODE_BREAKDOWN: ReadonlyArray<{ key: keyof PulseSlotSummary['mode_counts']; label: string; tip: string }> = [
-  { key: '1v1', label: '1v1', tip: '1v1 Duel queued players' },
-  { key: '3p', label: '3p', tip: '3-player FFA queued players' },
-  { key: '4p', label: '4p', tip: '4-player FFA queued players' },
-  { key: '2v2_fixed', label: '2v2 Fix', tip: '2v2 Fixed Partner queued players' },
-  { key: '2v2_random', label: '2v2 Rnd', tip: '2v2 Random Partner queued players' },
+  { key: '1v1', label: '1v1', tip: tr('1v1 Duel queued players') },
+  { key: '3p', label: '3p', tip: tr('3-player FFA queued players') },
+  { key: '4p', label: '4p', tip: tr('4-player FFA queued players') },
+  { key: '2v2_fixed', label: tr('2v2 Fix'), tip: tr('2v2 Fixed Partner queued players') },
+  { key: '2v2_random', label: tr('2v2 Rnd'), tip: tr('2v2 Random Partner queued players') },
 ];
 
 export default function PulseQueueBanner({ status, slot }: Props) {
@@ -32,8 +33,8 @@ export default function PulseQueueBanner({ status, slot }: Props) {
         <button
           type="button"
           className="btn-icon pulse-queue-motion-toggle"
-          aria-label={paused ? 'Resume queue animation' : 'Pause queue animation'}
-          title={paused ? 'Resume animation' : 'Pause animation'}
+          aria-label={paused ? tr('Resume queue animation') : tr('Pause queue animation')}
+          title={paused ? tr('Resume animation') : tr('Pause animation')}
           onClick={() => setPaused((p) => !p)}
         >
           {paused ? '▶' : '⏸'}
@@ -80,18 +81,18 @@ export default function PulseQueueBanner({ status, slot }: Props) {
             className="pulse-counts-toggle"
             aria-expanded={expanded}
             aria-controls={detailsId}
-            title={expanded ? 'Hide mode breakdown' : 'Click to show queue breakdown by mode'}
+            title={expanded ? tr('Hide mode breakdown') : tr('Click to show queue breakdown by mode')}
             onClick={() => setExpanded((e) => !e)}
           >
-            <span className="pulse-count-stat" title={`${slot.queued_total} queued for this slot`}>
+            <span className="pulse-count-stat" title={tr('{count} queued for this slot', { count: slot.queued_total })}>
               <span aria-hidden="true">👥</span>
               <span className="pulse-count-value">{slot.queued_total}</span>
-              <span className="visually-hidden"> queued</span>
+              <span className="visually-hidden"> {tr('queued')}</span>
             </span>
-            <span className="pulse-count-stat pulse-count-ready" title={`${slot.ready_total} confirmed ready`}>
+            <span className="pulse-count-stat pulse-count-ready" title={tr('{count} confirmed ready', { count: slot.ready_total })}>
               <span aria-hidden="true">✓</span>
               <span className="pulse-count-value">{slot.ready_total}</span>
-              <span className="visually-hidden"> ready</span>
+              <span className="visually-hidden"> {tr('ready')}</span>
             </span>
             <span className="pulse-counts-chevron" aria-hidden="true">
               {expanded ? '◂' : '▸'}
@@ -99,7 +100,7 @@ export default function PulseQueueBanner({ status, slot }: Props) {
           </button>
 
           {expanded && (
-            <div id={detailsId} className="pulse-counts-breakdown" aria-label="Queued players by mode">
+            <div id={detailsId} className="pulse-counts-breakdown" aria-label={tr('Queued players by mode')}>
               {MODE_BREAKDOWN.map((m) => (
                 <span key={m.key} className="pulse-mode-chip" title={m.tip}>
                   <span className="pulse-mode-chip-label">{m.label}</span>

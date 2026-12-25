@@ -1,5 +1,6 @@
 /** TTA Pulse stats: the API's figures, its slots laid out as a week of hours on the viewer's clock, and the day's busy times. */
 import type { components } from '@ttac/shared/api';
+import { dateLocale, tr } from '@ttac/shared/i18n';
 import { readError } from './pulse';
 
 export type PulseStats = components['schemas']['PulseStats'];
@@ -12,8 +13,14 @@ export async function fetchPulseStats(apiUrl: string): Promise<PulseStats> {
   return (await res.json()) as PulseStats;
 }
 
-/** The days of a week, Monday first, as the grid's rows or columns are. */
-export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** The days of a week, Monday first, as clockOf reads them. */
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+/** weekdayNames writes the days of a week, Monday first, in the page's language. */
+export function weekdayNames(): string[] {
+  const format = new Intl.DateTimeFormat(dateLocale(), { weekday: 'short', timeZone: 'UTC' });
+  return WEEKDAYS.map((_, day) => format.format(Date.UTC(2024, 0, 1 + day)));
+}
 
 /** Hours in a day: the grid's slots. */
 export const HOURS = 24;
@@ -163,8 +170,8 @@ export function clockLabel(minute: number): string {
 export function durationLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h === 0) return `${m} min`;
-  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+  if (h === 0) return tr('{minutes} min', { minutes: m });
+  return m === 0 ? tr('{hours} h', { hours: h }) : tr('{hours} h {minutes} min', { hours: h, minutes: m });
 }
 
 /** playersLabel writes an average number of players briefly: blank for none, whole numbers bare, else one decimal. */

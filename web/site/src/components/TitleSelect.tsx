@@ -1,4 +1,5 @@
 /** A select of the titles players hold, with "All Titles" for no title filter. */
+import { tr } from '@ttac/shared/i18n';
 import type { TitleCode } from '@ttac/shared/ratings';
 
 const titleLabels: Partial<Record<TitleCode, string>> = { GM: 'Grandmaster (GM)', M: 'Master (M)', P: 'Platinum (P)', G: 'Gold (G)' };
@@ -19,10 +20,10 @@ export default function TitleSelect({ id, titles, value, onChange }: Props) {
       value={value ?? 'ALL'}
       onChange={(e) => onChange(e.target.value === 'ALL' ? null : (e.target.value as TitleCode))}
     >
-      <option value="ALL">All Titles</option>
+      <option value="ALL">{tr('All Titles')}</option>
       {titles.map((t) => (
         <option key={t} value={t}>
-          {titleLabels[t] ?? t}
+          {tr(titleLabels[t] ?? t)}
         </option>
       ))}
     </select>

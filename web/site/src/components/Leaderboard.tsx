@@ -1,4 +1,6 @@
 /** The leaderboard for the current run, with upstream's options, filters, search, sort and paging. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import Chip from '@ttac/shared/Chip';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -187,10 +189,10 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
   return (
     <div className={optionsOpen ? 'leaderboard-layout options-open' : 'leaderboard-layout'}>
       <PageHeader
-        title="Competitive Leaderboard"
+        title={tr('Competitive Leaderboard')}
         subtitle={
           <span className="leaderboard-engine">
-            Engine: <strong>{show.engineName(model)}</strong>
+            <Tr text="Engine: <1>{engine}</1>" parts={[(c) => <strong>{c}</strong>]} values={{ engine: show.engineName(model) }} />
             <span className="badge badge-format">{show.formatName(view.format)}</span>
             <span className="badge badge-mode">{show.resetModeName(model)}</span>
             {show.engineNote(model) !== '' && <span className="leaderboard-engine-note">({show.engineNote(model)})</span>}
@@ -198,13 +200,13 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
         }
       />
       <Panels>
-        <Panel label="Leaderboard">
+        <Panel label={tr('Leaderboard')}>
           <ViewBar
             actions={
               <>
                 <PlayerSearch players={players} value={view.search} onSearch={(term) => go({ ...view, search: term, page: 1 })} />
                 <OptionsToggle
-                  title="Toggle advanced rating options, season archive, and filters"
+                  title={tr('Toggle advanced rating options, season archive, and filters')}
                   active={hasOptions(view)}
                   open={optionsOpen}
                   onClick={() => toggleOptions(!optionsOpen)}
@@ -221,7 +223,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                   ))}
                   {hasFilters(view) && (
                     <a {...linkTo(withoutFilters(view))} className="btn-quiet btn-compact">
-                      Clear filters
+                      {tr('Clear filters')}
                     </a>
                   )}
                 </>
@@ -238,14 +240,14 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
           {state.kind === 'ready' && (
             <p className="leaderboard-count">
               {listLine(list, view.live) !== '' && <span className="leaderboard-list">{listLine(list, view.live, viewerZone())}</span>}
-              Players: <strong>{count(found.rows.length)}</strong>{' '}
+              <Tr text="Players: <1>{count}</1>" parts={[(c) => <strong>{c}</strong>]} values={{ count: count(found.rows.length) }} />{' '}
               <span className={`leaderboard-status status-${view.status}`}>
-                {view.status === 'active' ? '(Active Only)' : view.status === 'inactive' ? '(Inactive Only)' : '(All Recorded)'}
+                {tr(view.status === 'active' ? '(Active Only)' : view.status === 'inactive' ? '(Inactive Only)' : '(All Recorded)')}
               </span>
               {view.minOpps > 0 && (
                 <>
                   {' '}
-                  <span className="leaderboard-status status-min">(&ge; {view.minOpps} opponents)</span>
+                  <span className="leaderboard-status status-min">{tr('(≥ {count} opponents)', { count: view.minOpps })}</span>
                 </>
               )}
             </p>
@@ -261,7 +263,7 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
                 changes={changes}
                 list={list}
                 linkTo={linkTo}
-                caption={`${show.modelLabel(model)}, ${show.formatName(view.format)}, run ${state.board.run_id}`}
+                caption={tr('{model}, {format}, run {run}', { model: show.modelLabel(model), format: show.formatName(view.format), run: state.board.run_id })}
                 hidden={hidden === null ? null : { note: hiddenNote(hidden, view, view.search), show: hidden.show }}
                 onExclude={onExclude}
               />
@@ -276,14 +278,13 @@ export default function Leaderboard({ apiUrl }: { apiUrl: string }) {
           )}
 
         </Panel>
-        <Panel id="leaderboard-guide" title="Leaderboard Mechanics & Rating Principles" stripe="gold">
+        <Panel id="leaderboard-guide" title={tr('Leaderboard Mechanics & Rating Principles')} stripe="gold">
           <p>
-            Rankings are calculated dynamically across all recorded competitive Through the Ages tournaments. The primary
-            sorting metric is the{' '}
-            <strong>
-              Conservative Rating <Tex tex="C = \mu - 3\sigma" />
-            </strong>
-            , guaranteeing that a player&apos;s standing represents an outcome that they can outperform 99.7% of the time.
+            <Tr
+              text="Rankings are calculated dynamically across all recorded competitive Through the Ages tournaments. The primary sorting metric is the <1>Conservative Rating {formula}</1>, guaranteeing that a player's standing represents an outcome that they can outperform 99.7% of the time."
+              parts={[(c) => <strong>{c}</strong>]}
+              values={{ formula: <Tex tex="C = \mu - 3\sigma" /> }}
+            />
           </p>
         </Panel>
       </Panels>
@@ -336,16 +337,16 @@ function unbroken(name: string): string {
 /** wldName is the W-L-D heading: in a year's archive it names the year, or the career. */
 function wldName(view: View): string {
   if (view.year === null) return 'W-L-D';
-  return view.stats === 'career' ? 'W-L-D (Career)' : `W-L-D (${view.year})`;
+  return view.stats === 'career' ? tr('W-L-D (Career)') : `W-L-D (${view.year})`;
 }
 
 /** wldTip is the W-L-D column's note in a year's archive, saying whose record it shows; the plain board needs none. */
 function wldTip(view: View): string | undefined {
   if (view.year === null) return undefined;
-  const how = '(Ratings are calculated based on the chosen reset mode).';
+  const year = view.year;
   return view.stats === 'career'
-    ? `Cumulative career match record through Season ${view.year}. ${how}`
-    : `Match record for Season ${view.year} only. ${how}`;
+    ? tr('Cumulative career match record through Season {year}. Ratings are calculated based on the chosen reset mode.', { year })
+    : tr('Match record for Season {year} only. Ratings are calculated based on the chosen reset mode.', { year });
 }
 
 interface TableProps {
@@ -364,7 +365,7 @@ interface TableProps {
 
 /** Change shows one rating change beside its value, as upstream's delta badge. */
 function Change({ value, what }: { value: number | undefined; what: string }) {
-  const tip = useTip(`${what} change in selected timeframe`);
+  const tip = useTip(tr(`${what} change in selected timeframe`));
   if (value === undefined) return null;
   const d = show.delta(value);
   return (
@@ -377,7 +378,7 @@ function Change({ value, what }: { value: number | undefined; what: string }) {
 
 /** RankChange shows how many places a player moved over the chosen window beside their rank, as upstream's badge. */
 function RankChange({ delta, rank }: { delta: Delta | undefined; rank: number | null }) {
-  const tip = useTip('Rank change over selected timeframe');
+  const tip = useTip(tr('Rank change over selected timeframe'));
   const n = rankChange(delta, rank);
   if (n === 0) return null;
   return (
@@ -390,7 +391,7 @@ function RankChange({ delta, rank }: { delta: Delta | undefined; rank: number | 
 
 /** LiveFigure shows a player's Live figure in brackets beside the list's. */
 function LiveFigure({ value }: { value: string }) {
-  const tip = useTip('Live: with this month\u2019s games so far');
+  const tip = useTip(tr('Live: with this month’s games so far'));
   return (
     <>
       {' '}
@@ -403,7 +404,7 @@ function LiveFigure({ value }: { value: string }) {
 
 /** Calibrating marks a player still calibrating, with how many opponents they have faced. */
 function Calibrating({ opponents }: { opponents: number }) {
-  const tip = useTip(`Provisional / Prior Calibration (${opponents}/15 opponents faced)`);
+  const tip = useTip(tr('Provisional / Prior Calibration ({opponents}/15 opponents faced)', { opponents }));
   return (
     <span className="calibrating-badge" {...tip.props}>
       ⏳{tip.note}
@@ -413,10 +414,10 @@ function Calibrating({ opponents }: { opponents: number }) {
 
 /** Retired marks a player with no competitive match in over 12 months. */
 function Retired() {
-  const tip = useTip('Inactive / Retired (no competitive match in > 12 months)');
+  const tip = useTip(tr('Inactive / Retired (no competitive match in > 12 months)'));
   return (
     <span className="status" {...tip.props}>
-      Retired
+      {tr('Retired')}
       {tip.note}
     </span>
   );
@@ -431,7 +432,7 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
   }, [jumpTo]);
 
   return (
-    <ScrollTable label="Leaderboard">
+    <ScrollTable label={tr('Leaderboard')}>
       <table className="leaderboard-table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>
@@ -440,12 +441,12 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
               <th key={name} scope="col" className={i === 0 ? 'col-pinned' : undefined} aria-sort={key === null ? undefined : sortWay(view, key)}>
                 {key === null ? (
                   <>
-                    {unbroken(name === 'W-L-D' ? wldName(view) : name)}
-                    <ColumnNote note={name === 'W-L-D' ? wldTip(view) : tip} />
+                    {unbroken(name === 'W-L-D' ? wldName(view) : tr(name))}
+                    <ColumnNote note={name === 'W-L-D' ? wldTip(view) : tip && tr(tip)} />
                   </>
                 ) : (
-                  <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={key === 'c_rating' || key === 'rating' ? ratingNote(tip ?? '', list, view.live) : tip}>
-                    {unbroken(name)}
+                  <SortLink link={linkTo({ ...view, ...nextSort(view, key), page: 1 })} way={sortWay(view, key)} hint={key === 'c_rating' || key === 'rating' ? ratingNote(tr(tip ?? ''), list, view.live) : tip && tr(tip)}>
+                    {unbroken(tr(name))}
                   </SortLink>
                 )}
               </th>
@@ -478,8 +479,8 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
                     <button
                       type="button"
                       className="btn-icon btn-compact row-exclude"
-                      title={`Exclude "${p.name}" from search`}
-                      aria-label={`Exclude "${p.name}" from search`}
+                      title={tr('Exclude "{name}" from search', { name: p.name })}
+                      aria-label={tr('Exclude "{name}" from search', { name: p.name })}
                       onClick={() => onExclude(p.name)}
                     >
                       ✕
@@ -518,10 +519,10 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
             <tr>
               <td colSpan={headers.length} className="empty">
                 {hidden === null ? (
-                  'No players found matching your criteria.'
+                  tr('No players found matching your criteria.')
                 ) : (
                   <>
-                    {hidden.note} <a {...linkTo(hidden.show)}>Show anyway</a>
+                    {hidden.note} <a {...linkTo(hidden.show)}>{tr('Show anyway')}</a>
                   </>
                 )}
               </td>

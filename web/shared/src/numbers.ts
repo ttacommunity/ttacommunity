@@ -1,7 +1,14 @@
 // How the sites write numbers.
+import { pageLanguage, tr } from './i18n';
 
-/** count writes a whole number with the locale's thousands separators; locale defaults to the browser's. */
-export function count(n: number, locale?: string): string {
+/** numberLocale is how a page writes numbers: as the browser does in English, else as its language does. */
+export function numberLocale(): string | undefined {
+  const language = pageLanguage();
+  return language === 'en' ? undefined : language;
+}
+
+/** count writes a whole number with the locale's thousands separators; locale defaults to the page's. */
+export function count(n: number, locale = numberLocale()): string {
   return n.toLocaleString(locale);
 }
 
@@ -22,13 +29,16 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return n === 1 ? one : many;
 }
 
-/** counted writes n, as count does, then its word: "1 entry", "3 entries". */
+/** counted writes n, as count does, then its word: "1 entry", "3 entries"; the English lists hold both, as "{count} entry". */
 export function counted(n: number, one: string, many = `${one}s`, locale?: string): string {
-  return `${count(n, locale)} ${plural(n, one, many)}`;
+  return tr(`{count} ${plural(n, one, many)}`, { count: count(n, locale) });
 }
 
-/** ordinal writes a place in English: "1st", "2nd", "3rd", "4th", "11th", "21st". */
+/** ordinal writes a place, in English "1st", "2nd", "3rd", "4th", "11th", "21st", else as the page's language does. */
 export function ordinal(n: number): string {
+  const language = pageLanguage();
+  if (language === 'fr') return n === 1 ? '1er' : `${n}e`;
+  if (language.startsWith('zh')) return `第 ${n}`;
   const teen = n % 100 >= 11 && n % 100 <= 13;
   const suffix = teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
   return `${n}${suffix}`;

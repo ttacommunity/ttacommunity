@@ -1,4 +1,5 @@
 /** A challenge's board: its ranking, the history of its record with a chart, the entries that do not count, and every submission. */
+import { tr } from '@ttac/shared/i18n';
 import { useState } from 'react';
 import { formatDate, viewerZone } from '@ttac/shared/time';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
@@ -42,7 +43,7 @@ export default function ChallengeBoardPanel({ apiUrl, id }: { apiUrl: string; id
   return (
     <>
       <div className="view-bar challenges-bar">
-        <h2 className="rating-card-heading challenges-bar-title">Ranking</h2>
+        <h2 className="rating-card-heading challenges-bar-title">{tr('Ranking')}</h2>
         <VerifiedSwitch value={verified} onChange={setVerified} />
       </div>
       {load.kind !== 'ready' ? (
@@ -60,27 +61,27 @@ function Board({ board, verifiedOnly, day }: { board: ChallengeBoard; verifiedOn
   const [entries, entriesSort, onEntriesSort] = useSort(board.entries, ENTRY_COLUMNS);
   return (
     <Panels>
-      <Panel label="Ranking">
+      <Panel label={tr('Ranking')}>
         {board.ranking.length === 0 ? (
-          <p className="muted">No {verifiedOnly ? 'verified ' : ''}entries yet.</p>
+          <p className="muted">{verifiedOnly ? tr('No verified entries yet.') : tr('No entries yet.')}</p>
         ) : (
-          <ScrollTable label="Leaderboard">
+          <ScrollTable label={tr('Leaderboard')}>
             <table className="leaderboard-table">
-              <caption className="visually-hidden">The challenge's ranking: each player's best entry</caption>
+              <caption className="visually-hidden">{tr("The challenge's ranking: each player's best entry")}</caption>
               <thead>
                 <tr>
                   <SortHeader col="rank" sort={rankingSort} onSort={onRankingSort} align="end">
                     #
                   </SortHeader>
                   <SortHeader col="player" sort={rankingSort} onSort={onRankingSort}>
-                    Player
+                    {tr('Player')}
                   </SortHeader>
-                  <SortHeader col="domination" sort={rankingSort} onSort={onRankingSort} align="end" hint="Your final score minus the second-place player's score">
-                    Domination
+                  <SortHeader col="domination" sort={rankingSort} onSort={onRankingSort} align="end" hint={tr("Your final score minus the second-place player's score")}>
+                    {tr('Domination')}
                   </SortHeader>
-                  <th scope="col">Proof</th>
+                  <th scope="col">{tr('Proof')}</th>
                   <SortHeader col="date" sort={rankingSort} onSort={onRankingSort}>
-                    Date
+                    {tr('Date')}
                   </SortHeader>
                 </tr>
               </thead>
@@ -107,24 +108,24 @@ function Board({ board, verifiedOnly, day }: { board: ChallengeBoard; verifiedOn
       {board.history.length > 0 && <RecordHistory steps={board.history} day={day} />}
 
       {bugged.length > 0 && (
-        <Panel id="not-counted" title="Not counted">
+        <Panel id="not-counted" title={tr('Not counted')}>
           <p className="challenges-lead">
-            These were made through a game bug that has since been fixed. They stay listed, but don&apos;t count for records, ranks, ratings or totals.
+            {tr("These were made through a game bug that has since been fixed. They stay listed, but don't count for records, ranks, ratings or totals.")}
           </p>
-          <ScrollTable label="Bug entries">
+          <ScrollTable label={tr('Bug entries')}>
             <table className="leaderboard-table">
-              <caption className="visually-hidden">Entries made through a game bug, not counted</caption>
+              <caption className="visually-hidden">{tr('Entries made through a game bug, not counted')}</caption>
               <thead>
                 <tr>
                   <SortHeader col="player" sort={buggedSort} onSort={onBuggedSort}>
-                    Player
+                    {tr('Player')}
                   </SortHeader>
                   <SortHeader col="domination" sort={buggedSort} onSort={onBuggedSort} align="end">
-                    Domination
+                    {tr('Domination')}
                   </SortHeader>
-                  <th scope="col">Proof</th>
+                  <th scope="col">{tr('Proof')}</th>
                   <SortHeader col="date" sort={buggedSort} onSort={onBuggedSort}>
-                    Date
+                    {tr('Date')}
                   </SortHeader>
                 </tr>
               </thead>
@@ -151,24 +152,24 @@ function Board({ board, verifiedOnly, day }: { board: ChallengeBoard; verifiedOn
       )}
 
       {board.entries.length > 0 && (
-        <Panel label="All submissions">
+        <Panel label={tr('All submissions')}>
           <details className="challenges-all">
-            <summary>All {board.entries.length} submissions</summary>
-            <ScrollTable label="Submissions">
+            <summary>{tr('All {count} submissions', { count: board.entries.length })}</summary>
+            <ScrollTable label={tr('Submissions')}>
               <table className="leaderboard-table">
-                <caption className="visually-hidden">Every submission for the challenge, as entered</caption>
+                <caption className="visually-hidden">{tr('Every submission for the challenge, as entered')}</caption>
                 <thead>
                   <tr>
                     <SortHeader col="date" sort={entriesSort} onSort={onEntriesSort}>
-                      Date
+                      {tr('Date')}
                     </SortHeader>
                     <SortHeader col="player" sort={entriesSort} onSort={onEntriesSort}>
-                      Player
+                      {tr('Player')}
                     </SortHeader>
                     <SortHeader col="domination" sort={entriesSort} onSort={onEntriesSort} align="end">
-                      Domination
+                      {tr('Domination')}
                     </SortHeader>
-                    <th scope="col">Proof</th>
+                    <th scope="col">{tr('Proof')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -206,9 +207,9 @@ function RecordHistory({ steps, day }: { steps: ChallengeRecordStep[]; day: (ins
   const [rows, sort, onSort] = useSort([...steps].reverse(), HISTORY_COLUMNS);
 
   return (
-    <Panel id="record-history" title="Record history">
+    <Panel id="record-history" title={tr('Record history')}>
       {steps.length > 1 && (
-        <svg className="challenges-chart" viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label="The record over time; the table below lists each rise" onMouseLeave={() => setHover(null)}>
+        <svg className="challenges-chart" viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label={tr('The record over time; the table below lists each rise')} onMouseLeave={() => setHover(null)}>
           {chart.yTicks.map((t) => (
             <g key={t.value}>
               <line className="grid" x1={CHART.left} x2={CHART.width - CHART.right} y1={t.y} y2={t.y} />
@@ -232,9 +233,7 @@ function RecordHistory({ steps, day }: { steps: ChallengeRecordStep[]; day: (ins
           {active && (
             <g className="chart-tip" transform={`translate(${tipLeft ? active.at.x - 190 : active.at.x + 12}, ${Math.max(active.at.y - 46, 4)})`}>
               <rect width={178} height={42} rx={4} />
-              <text x={8} y={17}>
-                {active.step.domination} by {active.step.player}
-              </text>
+              <text x={8} y={17}>{tr('{domination} by {player}', { domination: active.step.domination, player: active.step.player })}</text>
               <text className="muted" x={8} y={34}>
                 {day(active.step.entered_at)}
                 {active.step.gain !== null && ` · +${active.step.gain}`}
@@ -243,24 +242,24 @@ function RecordHistory({ steps, day }: { steps: ChallengeRecordStep[]; day: (ins
           )}
         </svg>
       )}
-      <ScrollTable label="Entries">
+      <ScrollTable label={tr('Entries')}>
         <table className="leaderboard-table">
-          <caption className="visually-hidden">How the challenge's record improved, entry by entry</caption>
+          <caption className="visually-hidden">{tr("How the challenge's record improved, entry by entry")}</caption>
           <thead>
             <tr>
               <SortHeader col="date" sort={sort} onSort={onSort}>
-                Date
+                {tr('Date')}
               </SortHeader>
               <SortHeader col="player" sort={sort} onSort={onSort}>
-                Record holder
+                {tr('Record holder')}
               </SortHeader>
               <SortHeader col="domination" sort={sort} onSort={onSort} align="end">
-                Domination
+                {tr('Domination')}
               </SortHeader>
               <SortHeader col="gain" sort={sort} onSort={onSort} align="end">
-                Improvement
+                {tr('Improvement')}
               </SortHeader>
-              <th scope="col">Proof</th>
+              <th scope="col">{tr('Proof')}</th>
             </tr>
           </thead>
           <tbody>

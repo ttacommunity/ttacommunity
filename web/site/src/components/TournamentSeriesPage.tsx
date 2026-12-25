@@ -1,4 +1,5 @@
 /** Upstream's Hall of Fame series page: the series' text, figures, trophyboard, and best seasons and games. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, type ReactNode } from 'react';
 import RegulationsPanel from './RegulationsPanel';
 import TrophyboardPanel from './TrophyboardPanel';
@@ -51,16 +52,16 @@ export default function TournamentSeriesPage({ apiUrl, slug }: { apiUrl: string;
         title={name}
         subtitle={card.subtitle}
         facts={[
-          { label: 'Recorded Matches', value: data ? count(data.games) : '…' },
-          { label: 'Seasons / Editions', value: data ? `${data.seasons} Editions` : '…' },
-          { label: 'Cadence & Schedule', value: data ? (card.cadence ?? '') : '…', words: true },
-          { label: 'Historical Era', value: data ? circuitEra(data.first_game) : '…', words: true },
+          { label: tr('Recorded Matches'), value: data ? count(data.games) : '…' },
+          { label: tr('Seasons / Editions'), value: data ? tr('{count} Editions', { count: data.seasons }) : '…' },
+          { label: tr('Cadence & Schedule'), value: data ? (card.cadence ?? '') : '…', words: true },
+          { label: tr('Historical Era'), value: data ? circuitEra(data.first_game) : '…', words: true },
         ]}
       />
 
       <Panels>
         {data !== null && data.members.length > 0 && (
-          <Panel id="series-members" icon={card.icon} title={`Tournaments in the ${name}`}>
+          <Panel id="series-members" icon={card.icon} title={tr('Tournaments in the {name}', { name })}>
             <div className="series-members-list">
               {data.members.map((m) => (
                 <a key={m.slug} href={catalogueHref(m.slug)} className="btn-antique">
@@ -116,32 +117,30 @@ export function SeriesSections({
         <Panel
           id="season-records"
           icon="🏆"
-          title={`Premier Division All-Time Seasonal Records (${content.name})`}
-          aside={<span className="tag">Highest Seasonal League Points</span>}
+          title={tr('Premier Division All-Time Seasonal Records ({name})', { name: content.name })}
+          aside={<span className="tag">{tr('Highest Seasonal League Points')}</span>}
         >
           <p className="records-intro">
-            All-time highest cumulative league points achieved in a single premier division season (4P: 6/3/1/0 pts; 3P: 5/2/0
-            pts; 2P: 2/1/0 pts; ties split points equally). 9 Seasons have been played prior to the CGE official tournament page
-            tracking, so to find the corresponding season there you need to subtract 9.
+            {tr('All-time highest cumulative league points achieved in a single premier division season (4P: 6/3/1/0 pts; 3P: 5/2/0 pts; 2P: 2/1/0 pts; ties split points equally). 9 Seasons have been played prior to the CGE official tournament page tracking, so to find the corresponding season there you need to subtract 9.')}
           </p>
-          <ScrollTable label="Season records">
+          <ScrollTable label={tr('Season records')}>
             <table className="leaderboard-table trophy-table">
-              <caption className="visually-hidden">The ten highest-scoring top-division seasons</caption>
+              <caption className="visually-hidden">{tr('The ten highest-scoring top-division seasons')}</caption>
               <thead>
                 <tr>
                   <th scope="col" className="col-rank">
-                    Rank
+                    {tr('Rank')}
                   </th>
-                  <th scope="col">Competitor</th>
+                  <th scope="col">{tr('Competitor')}</th>
                   <th scope="col" className="col-right">
-                    League Points
+                    {tr('League Points')}
                   </th>
                   <th scope="col" className="col-center">
-                    Record
+                    {tr('Record')}
                   </th>
-                  <th scope="col">Season &amp; Division</th>
+                  <th scope="col">{tr('Season & Division')}</th>
                   <th scope="col" className="col-right">
-                    Season Date
+                    {tr('Season Date')}
                   </th>
                 </tr>
               </thead>
@@ -161,9 +160,7 @@ export function SeriesSections({
                       <td className="cell-record">
                         <span className="cell-record-value">{seriesRecord(content.slug, s.placings)}</span>
                       </td>
-                      <td className="cell-muted">
-                        Season {s.season} ({s.division})
-                      </td>
+                      <td className="cell-muted">{tr('Season {season} ({division})', { season: s.season, division: s.division })}</td>
                       <td className="cell-date">{s.last_played}</td>
                     </tr>
                   ))
@@ -177,8 +174,8 @@ export function SeriesSections({
       <GameRecordsPanel
         records={data?.game_records ?? null}
         waiting={waiting}
-        title={`Premier Division Highest Single-Match Scores (${content.name})`}
-        intro="Historic single-match cultural scoring peaks achieved in premier division competition (e.g. Master 1, Emperor, Championship Playoff Brackets) from official tournament match logs with full opponent matchups."
+        title={tr('Premier Division Highest Single-Match Scores ({name})', { name: content.name })}
+        intro={tr('Historic single-match cultural scoring peaks achieved in premier division competition (e.g. Master 1, Emperor, Championship Playoff Brackets) from official tournament match logs with full opponent matchups.')}
         slug={content.slug}
       />
     </>

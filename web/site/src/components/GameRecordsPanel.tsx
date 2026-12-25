@@ -1,4 +1,5 @@
 /** DANeo's Highest Single-Match Scores panel, for any tournament: its ten highest winning scores, with the opponents. */
+import { tr } from '@ttac/shared/i18n';
 import type { GameRecord } from '@ttac/shared/ratings';
 import { cultureScore, opponentsLine, showsWorldChampion } from '../lib/tournament-series';
 import PlayerLink from './PlayerLink';
@@ -23,24 +24,24 @@ export default function GameRecordsPanel({
 }) {
   if (records !== null && records.length === 0) return null;
   return (
-    <Panel id="game-records" icon="📈" title={title} aside={<span className="tag">Top Single-Game Scores</span>}>
+    <Panel id="game-records" icon="📈" title={title} aside={<span className="tag">{tr('Top Single-Game Scores')}</span>}>
       <p className="records-intro">{intro}</p>
-      <ScrollTable label="Game records">
+      <ScrollTable label={tr('Game records')}>
         <table className="leaderboard-table trophy-table">
-          <caption className="visually-hidden">The ten highest winning scores</caption>
+          <caption className="visually-hidden">{tr('The ten highest winning scores')}</caption>
           <thead>
             <tr>
               <th scope="col" className="col-rank">
-                Rank
+                {tr('Rank')}
               </th>
-              <th scope="col">Competitor</th>
+              <th scope="col">{tr('Competitor')}</th>
               <th scope="col" className="col-right">
-                Culture Score
+                {tr('Culture Score')}
               </th>
-              <th scope="col">Opponents &amp; Match Scores</th>
-              <th scope="col">Division &amp; Match ID</th>
+              <th scope="col">{tr('Opponents & Match Scores')}</th>
+              <th scope="col">{tr('Division & Match ID')}</th>
               <th scope="col" className="col-right">
-                Match Date
+                {tr('Match Date')}
               </th>
             </tr>
           </thead>

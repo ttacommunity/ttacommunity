@@ -1,4 +1,6 @@
 /** Submitting dominations: the form's rows as entries, what is wrong with them, and the notes the review shows. */
+import { tr } from '@ttac/shared/i18n';
+
 
 /** Row is what the form holds for a challenge: the domination and proof as typed. */
 export interface Row {
@@ -22,8 +24,8 @@ export function submission(list: readonly { id: string; name: string }[], rows: 
     if (row === undefined || row.domination.trim() === '') continue;
     const domination = Number(row.domination.trim());
     const proof = (row.proof.trim() === '' ? shared : row.proof).trim();
-    if (!Number.isInteger(domination)) errors.push(`${c.name}: the domination must be a whole number.`);
-    else if (domination < -9999 || domination > 9999) errors.push(`${c.name}: the domination must be between -9999 and 9999.`);
+    if (!Number.isInteger(domination)) errors.push(tr('{name}: the domination must be a whole number.', { name: c.name }));
+    else if (domination < -9999 || domination > 9999) errors.push(tr('{name}: the domination must be between -9999 and 9999.', { name: c.name }));
     else entries.push({ challenge: c.id, domination, proof_url: proof });
   }
   return { entries, errors };
@@ -48,18 +50,18 @@ interface Reviewed {
 /** reviewNotes says what an entry changes and what looks like a mistake. */
 export function reviewNotes(e: Reviewed): Note[] {
   const notes: Note[] = [];
-  if (e.domination < 0) notes.push({ kind: 'warn', text: 'Negative dominations count as 0 in sums and ratings' });
+  if (e.domination < 0) notes.push({ kind: 'warn', text: tr('Negative dominations count as 0 in sums and ratings') });
   else if (e.record === undefined || e.domination > e.record) {
-    const more = 'Please post more screenshots than the required ones in Discord.';
-    notes.push({ kind: 'good', text: e.proof !== '' ? `★ New record! ${more}` : `★ Beats the record (add proof to make it official). ${more}` });
+    const more = tr('Please post more screenshots than the required ones in Discord.');
+    notes.push({ kind: 'good', text: e.proof !== '' ? `★ ${tr('New record!')} ${more}` : `★ ${tr('Beats the record (add proof to make it official).')} ${more}` });
   }
-  if (e.best === undefined) notes.push({ kind: 'good', text: 'First entry for this challenge' });
-  else if (e.domination > e.best) notes.push({ kind: 'good', text: `↑ +${e.domination - e.best} on your best` });
-  else notes.push({ kind: 'warn', text: 'Not higher than your best' });
+  if (e.best === undefined) notes.push({ kind: 'good', text: tr('First entry for this challenge') });
+  else if (e.domination > e.best) notes.push({ kind: 'good', text: `↑ +${tr('{points} on your best', { points: e.domination - e.best })}` });
+  else notes.push({ kind: 'warn', text: tr('Not higher than your best') });
   if (e.othersBest !== undefined && e.othersBest > 0 && e.domination > e.othersBest * 2) {
-    notes.push({ kind: 'warn', text: "More than double everyone else's best. Typo?" });
+    notes.push({ kind: 'warn', text: tr("More than double everyone else's best. Typo?") });
   }
-  if (e.reusedBy.length > 0) notes.push({ kind: 'warn', text: `Proof link already used by ${e.reusedBy.join(', ')}` });
+  if (e.reusedBy.length > 0) notes.push({ kind: 'warn', text: tr('Proof link already used by {player}', { player: e.reusedBy.join(', ') }) });
   return notes;
 }
 

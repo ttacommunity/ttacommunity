@@ -1,4 +1,5 @@
 /** Client helpers and pure logic for the TTA Pulse half-hour matchmaking lobby. */
+import { tr } from '@ttac/shared/i18n';
 import { clockOrUtc } from '@ttac/shared/time';
 import type { components } from '@ttac/shared/api';
 
@@ -31,36 +32,36 @@ export interface PulseModeMeta {
 export const PULSE_MODES: readonly PulseModeMeta[] = [
   {
     id: '1v1',
-    label: '1v1 Duel',
-    detail: 'Head-to-head superblitz',
+    label: tr('1v1 Duel'),
+    detail: tr('Head-to-head superblitz'),
     tooltip:
-      'Head-to-head Superblitz paired by closest rating. When tied as Preferred with other modes, the matchmaker picks randomly based on pool fit and ratings.',
+      tr('Head-to-head Superblitz paired by closest rating. When tied as Preferred with other modes, the matchmaker picks randomly based on pool fit and ratings.'),
   },
   {
     id: '3p',
-    label: '3-Player',
-    detail: '3-player free-for-all',
-    tooltip: '3-player free-for-all table. Often chosen when 3 players remain so nobody is left out of the slot.',
+    label: tr('3-Player'),
+    detail: tr('3-player free-for-all'),
+    tooltip: tr('3-player free-for-all table. Often chosen when 3 players remain so nobody is left out of the slot.'),
   },
   {
     id: '4p',
-    label: '4-Player',
-    detail: '4-player free-for-all',
-    tooltip: '4-player free-for-all table, balanced by rating.',
+    label: tr('4-Player'),
+    detail: tr('4-player free-for-all'),
+    tooltip: tr('4-player free-for-all table, balanced by rating.'),
   },
   {
     id: '2v2_fixed',
-    label: '2v2 (Fixed Partner)',
-    detail: 'Team up with a chosen partner · no pacts',
+    label: tr('2v2 (Fixed Partner)'),
+    detail: tr('Team up with a chosen partner · no pacts'),
     tooltip:
-      'Requires mutual selection with your partner. Pacts are forbidden in 2v2. If both of you are ready and at least one puts 2v2 (Fixed) at the same or higher tier than 1v1, the matchmaker prefers teaming you up against another fixed or random 2v2 pair.',
+      tr('Requires mutual selection with your partner. Pacts are forbidden in 2v2. If both of you are ready and at least one puts 2v2 (Fixed) at the same or higher tier than 1v1, the matchmaker prefers teaming you up against another fixed or random 2v2 pair.'),
   },
   {
     id: '2v2_random',
-    label: '2v2 (Random Partner)',
-    detail: 'Random teammate · no pacts · team culture sum wins',
+    label: tr('2v2 (Random Partner)'),
+    detail: tr('Random teammate · no pacts · team culture sum wins'),
     tooltip:
-      "Paired with a random teammate into balanced 2v2 teams. Pacts are forbidden in 2v2. Team score is the sum of both teammates' culture (exact ties draw; a timeout forfeits the team).",
+      tr("Paired with a random teammate into balanced 2v2 teams. Pacts are forbidden in 2v2. Team score is the sum of both teammates' culture (exact ties draw; a timeout forfeits the team)."),
   },
 ];
 
@@ -112,9 +113,9 @@ export function pulseJoinBlockReason(
   fallback: readonly PulsePreferenceMode[],
   partners: string | readonly string[],
 ): string | null {
-  if (preferred.length + fallback.length === 0) return 'Select at least one mode as Preferred or Fallback.';
+  if (preferred.length + fallback.length === 0) return tr('Select at least one mode as Preferred or Fallback.');
   if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && normalizePartners(partners).length === 0) {
-    return 'Add at least one Fixed 2v2 partner, or set 2v2 (Fixed Partner) to Off.';
+    return tr('Add at least one Fixed 2v2 partner, or set 2v2 (Fixed Partner) to Off.');
   }
   return null;
 }
@@ -139,14 +140,14 @@ export function slotCountdown(slot: PulseSlotSummary, nowMs: number): SlotCountd
   const readyAt = Date.parse(slot.ready_check_at);
   const lockAt = Date.parse(slot.lock_at);
   const startsAt = Date.parse(slot.starts_at);
-  if ([readyAt, lockAt, startsAt].some(Number.isNaN)) return { label: 'Ready-check opens in', remainingMs: 0, phase: 'open' };
+  if ([readyAt, lockAt, startsAt].some(Number.isNaN)) return { label: tr('Ready-check opens in'), remainingMs: 0, phase: 'open' };
   if (nowMs >= lockAt) {
-    return { label: 'Launching games in', remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
+    return { label: tr('Launching games in'), remainingMs: Math.max(0, startsAt - nowMs), phase: 'launching' };
   }
   if (nowMs >= readyAt) {
-    return { label: 'Ready-check closes in', remainingMs: Math.max(0, lockAt - nowMs), phase: 'ready_check' };
+    return { label: tr('Ready-check closes in'), remainingMs: Math.max(0, lockAt - nowMs), phase: 'ready_check' };
   }
-  return { label: 'Ready-check opens in', remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
+  return { label: tr('Ready-check opens in'), remainingMs: Math.max(0, readyAt - nowMs), phase: 'open' };
 }
 
 /** slotIsOver says whether slot has started by nowMs, so a page showing its countdown asks for the next one. */
@@ -188,12 +189,12 @@ export function shouldPopUpReadyCheck(c: {
 
 const SPEED_NAMES: Record<string, string> = {
   superBlitz: 'Superblitz',
-  liveBlitz: 'Live Blitz',
-  liveStandard: 'Live Standard',
-  liveRelaxed: 'Live Relaxed',
+  liveBlitz: tr('Live Blitz'),
+  liveStandard: tr('Live Standard'),
+  liveRelaxed: tr('Live Relaxed'),
 };
-const CARD_SET_NAMES: Record<string, string> = { mix: 'Random Mix', expansion: 'Expansion', rebalanced: 'Rebalanced', original: 'Original' };
-const RULES_NAMES: Record<string, string> = { digital: 'Digital rules', boardgame: 'Boardgame rules' };
+const CARD_SET_NAMES: Record<string, string> = { mix: tr('Random Mix'), expansion: tr('Expansion'), rebalanced: tr('Rebalanced'), original: tr('Original') };
+const RULES_NAMES: Record<string, string> = { digital: tr('Digital rules'), boardgame: tr('Boardgame rules') };
 
 /** speedName, cardSetName and rulesName name a season's game speed, card set and rules; a value with no name is shown as it is. */
 export const speedName = (v: string): string => SPEED_NAMES[v] ?? v;
@@ -220,7 +221,7 @@ export function modeLabel(id: PulsePreferenceMode): string {
 
 /** STAY_QUEUED_HELP explains the choice to stay in the queue, wherever it is offered. */
 export const STAY_QUEUED_HELP =
-  'If no game forms for you in a slot you were ready for, you are queued for the next one. Missing a ready check still takes you out of the queue.';
+  tr('If no game forms for you in a slot you were ready for, you are queued for the next one. Missing a ready check still takes you out of the queue.');
 
 /** summarizePulseOptions formats a compact one-line summary of selected modes and fixed partners. */
 export function summarizePulseOptions(
@@ -229,11 +230,11 @@ export function summarizePulseOptions(
   partners: string | readonly string[],
 ): string {
   const parts: string[] = [];
-  if (preferred.length > 0) parts.push(`Preferred: ${preferred.map(modeLabel).join(', ')}`);
-  if (fallback.length > 0) parts.push(`Fallback: ${fallback.map(modeLabel).join(', ')}`);
+  if (preferred.length > 0) parts.push(tr('Preferred: {modes}', { modes: preferred.map(modeLabel).join(', ') }));
+  if (fallback.length > 0) parts.push(tr('Fallback: {modes}', { modes: fallback.map(modeLabel).join(', ') }));
   const list = normalizePartners(partners);
   if ((preferred.includes('2v2_fixed') || fallback.includes('2v2_fixed')) && list.length > 0) {
-    parts.push(`${list.length === 1 ? 'Partner' : 'Partners'}: ${list.join(' → ')}`);
+    parts.push(`${list.length === 1 ? tr('Partner') : tr('Partners')}: ${list.join(' → ')}`);
   }
   return parts.join(' · ');
 }
@@ -246,7 +247,7 @@ export async function readError(res: Response): Promise<string> {
   } catch {
     // Fall back to HTTP status text when body is not JSON.
   }
-  return `Request failed (${res.status})`;
+  return tr('Request failed ({status})', { status: res.status });
 }
 
 export async function fetchPulseState(apiUrl: string): Promise<PulseState> {
@@ -395,15 +396,15 @@ export function discordChoice(status: PulseDiscordStatus): DiscordChoice {
   const server = status.server ?? 'the TTA Discord';
   switch (status.state) {
     case 'member':
-      return { canTick: true, note: `You are a member of ${server}.`, link: null };
+      return { canTick: true, note: tr('You are a member of {server}.', { server }), link: null };
     case 'not-member':
-      return { canTick: false, note: `Join ${server} on Discord to get ready checks there.`, link: 'discord' };
+      return { canTick: false, note: tr('Join {server} on Discord to get ready checks there.', { server }), link: 'discord' };
     case 'no-login':
-      return { canTick: false, note: 'Add Discord under Ways in to get ready checks there.', link: 'sign-in' };
+      return { canTick: false, note: tr('Add Discord under Ways in to get ready checks there.'), link: 'sign-in' };
     case 'off':
-      return { canTick: false, note: 'Ready checks are not sent on Discord from this site.', link: null };
+      return { canTick: false, note: tr('Ready checks are not sent on Discord from this site.'), link: null };
   }
-  return { canTick: false, note: 'Discord is not answering just now, so we cannot check. Try again later.', link: null };
+  return { canTick: false, note: tr('Discord is not answering just now, so we cannot check. Try again later.'), link: null };
 }
 
 /** sendMyPulseTestDiscord triggers a rate-limited test ready-check DM to the player's linked Discord account. */
@@ -505,7 +506,7 @@ export function mySeatIn(mine: Pick<MyPulseQueue, 'my_seats'> | null, matchId: n
 
 /** gameAge names the Age a running game is in, such as "Age II", or null before CGE reports one and once it ends. */
 export function gameAge(match: PulseMatch): string | null {
-  return match.state === 'running' && match.age ? `Age ${match.age}` : null;
+  return match.state === 'running' && match.age ? tr('Age {age}', { age: match.age }) : null;
 }
 
 
@@ -524,37 +525,37 @@ export function myFailedMatch(mine: Pick<MyPulseQueue, 'latest_match'> | null): 
 /** formatSeatScore formats a finished seat's culture score or maps CGE negative sentinel scores / outcomes to readable labels. */
 export function formatSeatScore(player: Pick<PulseMatchPlayer, 'result' | 'score'>): string {
   if (player.result === 'resigned') return ' (resigned)';
-  if (player.result === 'timed_out') return ' (timed out)';
+  if (player.result === 'timed_out') return ` ${tr('(timed out)')}`;
   if (player.score == null) return '';
   if (player.score === -9) return ' (resigned)';
-  if (player.score < 0) return ' (timed out)';
+  if (player.score < 0) return ` ${tr('(timed out)')}`;
   return ` (${player.score})`;
 }
 
 /** formatMatchResult summarizes a match's outcome, hiding scores and winners when spoilerFree is true. */
 export function formatMatchResult(match: PulseMatch, spoilerFree: boolean): string {
-  if (match.state === 'prepared') return 'Prepared';
-  if (match.state === 'running') return 'In progress';
-  if (match.state === 'cancelled') return 'Cancelled';
-  if (match.state === 'failed') return 'Launch failed';
-  if (spoilerFree) return 'Finished (results hidden)';
+  if (match.state === 'prepared') return tr('Prepared');
+  if (match.state === 'running') return tr('In progress');
+  if (match.state === 'cancelled') return tr('Cancelled');
+  if (match.state === 'failed') return tr('Launch failed');
+  if (spoilerFree) return tr('Finished (results hidden)');
   if (match.ruling_forfeit_team != null) {
-    return `Pact ruling: Team ${match.ruling_forfeit_team} forfeited`;
+    return tr('Pact ruling: Team {team} forfeited', { team: match.ruling_forfeit_team });
   }
   if (match.ruling_forfeit_player != null) {
-    return `Pact ruling: ${match.ruling_forfeit_player} forfeited`;
+    return tr('Pact ruling: {player} forfeited', { player: match.ruling_forfeit_player });
   }
   if (match.mode === '2v2') {
     const t1 = match.team1_score ?? 0;
     const t2 = match.team2_score ?? 0;
-    if (match.team_outcome === 'draw') return `Draw (${t1} – ${t2})`;
-    const winner = match.team_outcome === 'team1_win' ? 'Team 1' : 'Team 2';
-    return `${winner} wins (${t1} – ${t2})`;
+    if (match.team_outcome === 'draw') return tr('Draw ({score})', { score: `${t1} – ${t2}` });
+    const winner = match.team_outcome === 'team1_win' ? tr('Team 1') : tr('Team 2');
+    return tr('{winner} wins ({score})', { winner, score: `${t1} – ${t2}` });
   }
   const winners = match.players.filter((p) => p.place === 1);
-  if (winners.length !== 1) return 'Finished';
+  if (winners.length !== 1) return tr('Finished');
   const winner = winners[0];
-  return winner.result === 'finished' && winner.score != null ? `${winner.player} won (${winner.score})` : `${winner.player} won`;
+  return winner.result === 'finished' && winner.score != null ? tr('{player} won ({score})', { player: winner.player, score: winner.score }) : tr('{player} won', { player: winner.player });
 }
 
 export const AUTO_RANKED_THRESHOLD = 10;
@@ -662,45 +663,45 @@ export function pulseQueueStatus(input: {
   partnerWaiting: boolean;
   slotTime: string;
 }): PulseQueueStatus {
-  const slotLabel = input.slotTime === '' ? 'the next slot' : `the ${input.slotTime} slot`;
+  const slot = input.slotTime === '' ? tr('the next slot') : tr('the {time} slot', { time: input.slotTime });
   if (!input.queued) {
     return {
       state: 'idle',
-      title: 'Not in the queue',
-      detail: `Join below to play in ${slotLabel}`,
+      title: tr('Not in the queue'),
+      detail: tr('Join below to play in {slot}', { slot }),
       active: false,
     };
   }
   if (input.phase === 'launching') {
     return {
       state: 'launching',
-      title: 'Launching games',
-      detail: 'Watch for your table in the TTA app',
+      title: tr('Launching games'),
+      detail: tr('Watch for your table in the TTA app'),
       active: true,
     };
   }
   if (input.ready) {
     return {
       state: 'ready',
-      title: 'Locked in & ready',
-      detail: 'Your game will launch automatically in the TTA app',
+      title: tr('Locked in & ready'),
+      detail: tr('Your game will launch automatically in the TTA app'),
       active: true,
     };
   }
   if (input.phase === 'ready_check') {
     return {
       state: 'ready_check',
-      title: 'Ready check open',
-      detail: 'Confirm below before the window closes',
+      title: tr('Ready check open'),
+      detail: tr('Confirm below before the window closes'),
       active: true,
     };
   }
   return {
     state: 'queued',
-    title: "You're in the queue",
+    title: tr("You're in the queue"),
     detail: input.partnerWaiting
-      ? `Waiting for a mutual 2v2 partner for ${slotLabel}`
-      : `Searching for players for ${slotLabel}`,
+      ? tr('Waiting for a mutual 2v2 partner for {slot}', { slot })
+      : tr('Searching for players for {slot}', { slot }),
     active: true,
   };
 }

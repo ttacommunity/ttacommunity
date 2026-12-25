@@ -1,4 +1,6 @@
 /** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { ColumnNote } from '@ttac/shared/Tip';
 import { TTA_DISCORD } from '../lib/links';
 import Inset from '@ttac/shared/Inset';
@@ -36,10 +38,10 @@ interface Props {
   back?: string | null;
 }
 
-const CHECKING_DISCORD = { canTick: false, note: 'Checking whether ready checks can reach you on Discord…', link: null } as const;
+const CHECKING_DISCORD = { canTick: false, note: tr('Checking whether ready checks can reach you on Discord…'), link: null } as const;
 
 const DISCORD_NOTE =
-  'Ready checks come as a direct message from our bot. Discord only delivers it to members of the Through The Ages server who allow messages from its members: in Discord, open the server\'s menu, then Privacy Settings, and turn on Direct Messages. If the test is refused, that setting is usually why.';
+  tr("Ready checks come as a direct message from our bot. Discord only delivers it to members of the Through The Ages server who allow messages from its members: in Discord, open the server's menu, then Privacy Settings, and turn on Direct Messages. If the test is refused, that setting is usually why.");
 
 export default function AccountPulsePreferences({ apiUrl, back = null }: Props) {
   const [loaded, setLoaded] = useState(false);
@@ -120,12 +122,12 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       const current = await fetchMyPulseQueue(apiUrl).catch(() => null);
       if (current?.kind === 'ok' && current.queue.queued) {
         await saveMyPulseQueue(apiUrl, saved.modes, saved.fallback_modes, savedPartners, Boolean(saved.auto_requeue));
-        setOutcome({ kind: 'done', text: 'TTA Pulse options saved and applied to your active queue.' });
+        setOutcome({ kind: 'done', text: tr('TTA Pulse options saved and applied to your active queue.') });
       } else {
-        setOutcome({ kind: 'done', text: 'TTA Pulse options saved.' });
+        setOutcome({ kind: 'done', text: tr('TTA Pulse options saved.') });
       }
     } catch (err) {
-      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not save Pulse options.' });
+      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not save Pulse options.') });
     } finally {
       setBusy(false);
     }
@@ -143,9 +145,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
       setNotifyDiscord(false);
       setNotifyPush(false);
       setHasSaved(false);
-      setOutcome({ kind: 'done', text: 'Saved TTA Pulse options cleared.' });
+      setOutcome({ kind: 'done', text: tr('Saved TTA Pulse options cleared.') });
     } catch (err) {
-      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not clear Pulse options.' });
+      setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not clear Pulse options.') });
     } finally {
       setBusy(false);
     }
@@ -155,12 +157,8 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
   return (
     <section id="pulse-options" aria-labelledby="account-pulse-heading">
-      <h2 id="account-pulse-heading">TTA Pulse queue options</h2>
-      <p className="account-muted">
-        Mark modes as <strong>Preferred</strong> (treated equally) or <strong>Fallback</strong> (backup if Preferred
-        cannot match). Each mode's note says how it is matched. Click <strong>Save &amp; Apply</strong> to use them on{' '}
-        <a href="/pulse/">TTA Pulse</a>.
-      </p>
+      <h2 id="account-pulse-heading">{tr('TTA Pulse queue options')}</h2>
+      <p className="account-muted"><Tr text="Mark modes as <1>Preferred</1> (treated equally) or <2>Fallback</2> (backup if Preferred cannot match). Each mode's note says how it is matched. Click <3>Save &amp; Apply</3> to use them on <4>TTA Pulse</4>." parts={[(words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>, (words) => <strong>{words}</strong>, (words) => <a href="/pulse/">{words}</a>]} /></p>
 
       <PulseModePicker
         apiUrl={apiUrl}
@@ -177,7 +175,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
       <div className="pulse-sound-option">
         <CheckOption
-          label="Stay in queue if no opponent was found"
+          label={tr('Stay in queue if no opponent was found')}
           help={STAY_QUEUED_HELP}
           checked={autoRequeue}
           disabled={busy}
@@ -187,15 +185,15 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
       <div className="pulse-sound-option">
         <CheckOption
-          label="Ready checks as a Discord message"
+          label={tr('Ready checks as a Discord message')}
           help={discord.note}
           checked={notifyDiscord && discord.canTick}
           disabled={busy || !discord.canTick}
           onChange={setNotifyDiscord}
         />
-        <ColumnNote note={DISCORD_NOTE} label="About ready checks on Discord" />
-        {discord.link === 'discord' && <a href={TTA_DISCORD}>Join the TTA Discord</a>}
-        {discord.link === 'sign-in' && <a href="#sign-in">Ways in</a>}
+        <ColumnNote note={DISCORD_NOTE} label={tr('About ready checks on Discord')} />
+        {discord.link === 'discord' && <a href={TTA_DISCORD}>{tr('Join the TTA Discord')}</a>}
+        {discord.link === 'sign-in' && <a href="#sign-in">{tr('Ways in')}</a>}
         {notifyDiscord && discord.canTick && (
           <button
             type="button"
@@ -207,27 +205,27 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
               void sendMyPulseTestDiscord(apiUrl)
                 .then(() => {
                   setDiscordTestCooldown(30);
-                  setOutcome({ kind: 'done', text: 'Test Discord DM sent! Check your Discord messages.' });
+                  setOutcome({ kind: 'done', text: tr('Test Discord DM sent! Check your Discord messages.') });
                 })
                 .catch((err) => {
-                  setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : 'Could not send test Discord DM.' });
+                  setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not send test Discord DM.') });
                 })
                 .finally(() => setDiscordTestBusy(false));
             }}
           >
             {discordTestBusy
-              ? 'Sending…'
+              ? tr('Sending…')
               : discordTestCooldown > 0
-                ? `Test Discord DM (${discordTestCooldown}s)`
-                : 'Test Discord DM'}
+                ? tr('Test Discord DM ({seconds}s)', { seconds: discordTestCooldown })
+                : tr('Test Discord DM')}
           </button>
         )}
       </div>
 
       <div className="pulse-sound-option">
         <CheckOption
-          label="Ready checks to my devices"
-          help="Sends your ready checks to each phone or computer where Notifications on this device is ticked, on your account's Notifications tab. Without this, those devices get no ready checks."
+          label={tr('Ready checks to my devices')}
+          help={tr("Sends your ready checks to each phone or computer where Notifications on this device is ticked, on your account's Notifications tab. Without this, those devices get no ready checks.")}
           checked={notifyPush}
           disabled={busy}
           onChange={setNotifyPush}
@@ -250,7 +248,7 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
           disabled={busy || blockReason !== null}
           onClick={() => void handleSave()}
         >
-          {busy ? 'Saving…' : 'Save & Apply'}
+          {busy ? tr('Saving…') : tr('Save & Apply')}
         </button>
         {hasSaved && (
           <button
@@ -259,12 +257,12 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
             disabled={busy}
             onClick={() => void handleClear()}
           >
-            Reset defaults
+            {tr('Reset defaults')}
           </button>
         )}
         {back === '/pulse/' && (
           <a className="btn-quiet" href="/pulse/">
-            Back to TTA Pulse
+            {tr('Back to TTA Pulse')}
           </a>
         )}
       </div>
@@ -277,10 +275,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 
       {teams.length > 0 && (
         <div className="pulse-teams-section">
-          <h3>My 2v2 Teams</h3>
+          <h3>{tr('My 2v2 Teams')}</h3>
           <p className="account-muted">
-            Fixed 2v2 pairs are automatically assigned a persistent TTA-themed team name. Either teammate can propose a
-            custom name — it goes live once your partner accepts.
+            {tr('Fixed 2v2 pairs are automatically assigned a persistent TTA-themed team name. Either teammate can propose a custom name — it goes live once your partner accepts.')}
           </p>
           <ul className="pulse-teams-list">
             {teams.map((t) => {
@@ -292,14 +289,14 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
 <div className="pulse-team-members">
                   <div className="pulse-team-header">
                     <strong>{t.team_name}</strong>
-                    <span className="pulse-mode-detail">with {t.partner}</span>
+                    <span className="pulse-mode-detail">{tr('with {partner}', { partner: t.partner })}</span>
                   </div>
                   {t.proposed_name ? (
                     <div className="pulse-team-proposal">
                       <span className="pulse-mode-detail">
                         {t.proposed_by_me
-                          ? `Waiting for ${t.partner} to accept: "${t.proposed_name}"`
-                          : `${t.partner} proposed renaming to "${t.proposed_name}"`}
+                          ? tr('Waiting for {partner} to accept: "{name}"', { partner: t.partner, name: t.proposed_name })
+                          : tr('{partner} proposed renaming to "{name}"', { partner: t.partner, name: t.proposed_name })}
                       </span>
                       <div className="pulse-team-actions">
                         {!t.proposed_by_me && (
@@ -313,18 +310,18 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
                               void respondPulseTeamName(apiUrl, t.partner, true)
                                 .then((next) => {
                                   setTeams(next);
-                                  setOutcome({ kind: 'done', text: `Team renamed to "${t.proposed_name}".` });
+                                  setOutcome({ kind: 'done', text: tr('Team renamed to "{name}".', { name: t.proposed_name ?? '' }) });
                                 })
                                 .catch((err) =>
                                   setOutcome({
                                     kind: 'refused',
-                                    text: err instanceof Error ? err.message : 'Could not accept rename.',
+                                    text: err instanceof Error ? err.message : tr('Could not accept rename.'),
                                   }),
                                 )
                                 .finally(() => setTeamBusy(null));
                             }}
                           >
-                            Accept
+                            {tr('Accept')}
                           </button>
                         )}
                         <button
@@ -339,31 +336,31 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
                                 setTeams(next);
                                 setOutcome({
                                   kind: 'done',
-                                  text: t.proposed_by_me ? 'Rename proposal cancelled.' : 'Rename proposal declined.',
+                                  text: t.proposed_by_me ? tr('Rename proposal cancelled.') : tr('Rename proposal declined.'),
                                 });
                               })
                               .catch((err) =>
                                 setOutcome({
                                   kind: 'refused',
-                                  text: err instanceof Error ? err.message : 'Could not update proposal.',
+                                  text: err instanceof Error ? err.message : tr('Could not update proposal.'),
                                 }),
                               )
                               .finally(() => setTeamBusy(null));
                           }}
                         >
-                          {t.proposed_by_me ? 'Cancel' : 'Decline'}
+                          {t.proposed_by_me ? tr('Cancel') : tr('Decline')}
                         </button>
                       </div>
                     </div>
                   ) : t.rename_locked ? (
-                    <span className="pulse-mode-detail">Custom renaming is locked by moderators for this team.</span>
+                    <span className="pulse-mode-detail">{tr('Custom renaming is locked by moderators for this team.')}</span>
                   ) : (
                     <div className="pulse-team-rename">
                       <input
                         type="text"
                         className="input-antique"
                         maxLength={32}
-                        placeholder="Propose new team name (3–32 chars)"
+                        placeholder={tr('Propose new team name (3–32 chars)')}
                         value={draft}
                         onChange={(e) => setRenameDrafts((prev) => ({ ...prev, [t.partner]: e.target.value }))}
                       />
@@ -380,19 +377,19 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
                               setRenameDrafts((prev) => ({ ...prev, [t.partner]: '' }));
                               setOutcome({
                                 kind: 'done',
-                                text: `Proposed "${draft.trim()}" — waiting for ${t.partner} to accept.`,
+                                text: tr('Proposed "{name}" — waiting for {partner} to accept.', { name: draft.trim(), partner: t.partner }),
                               });
                             })
                             .catch((err) =>
                               setOutcome({
                                 kind: 'refused',
-                                text: err instanceof Error ? err.message : 'Could not propose team name.',
+                                text: err instanceof Error ? err.message : tr('Could not propose team name.'),
                               }),
                             )
                             .finally(() => setTeamBusy(null));
                         }}
                       >
-                        Propose rename
+                        {tr('Propose rename')}
                       </button>
                     </div>
                   )}

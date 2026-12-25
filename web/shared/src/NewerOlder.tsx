@@ -1,4 +1,5 @@
 /** NewerOlder moves between the pages of a list kept newest first: Newer, where you are, Older; nothing when there is only one page. */
+import { tr } from './i18n';
 import { count } from './numbers';
 
 interface Props {
@@ -12,13 +13,11 @@ export default function NewerOlder({ page, pages, onPage }: Props) {
   return (
     <div className="newer-older">
       <button type="button" className="btn-antique" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        ‹ Newer
+        ‹ {tr('Newer')}
       </button>
-      <span>
-        Page {count(page)} of {count(pages)}
-      </span>
+      <span>{tr('Page {page} of {pages}', { page: count(page), pages: count(pages) })}</span>
       <button type="button" className="btn-antique" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-        Older ›
+        {tr('Older')} ›
       </button>
     </div>
   );

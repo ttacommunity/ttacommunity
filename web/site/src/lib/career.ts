@@ -1,4 +1,5 @@
 /** Upstream's career box and head-to-head popup: its year scoring and shared-game tally. */
+import { tr } from '@ttac/shared/i18n';
 import type { CareerYear, Format, Player, TitleCode, VersusMatch } from '@ttac/shared/ratings';
 import { trackName } from '@ttac/shared/tracks';
 import { formatName } from './leaderboard-display';
@@ -72,14 +73,14 @@ export interface GameRatingFilter {
 
 /** ratedFilterStatus describes which game types a GameRatingFilter selects, for screen readers. */
 export function ratedFilterStatus(filter: GameRatingFilter): string {
-  if (filter.rated && filter.unrated) return 'Showing rated and unrated games';
-  if (filter.rated) return 'Showing rated games only';
-  if (filter.unrated) return 'Showing unrated games only';
-  return 'No game types selected';
+  if (filter.rated && filter.unrated) return tr('Showing rated and unrated games');
+  if (filter.rated) return tr('Showing rated games only');
+  if (filter.unrated) return tr('Showing unrated games only');
+  return tr('No game types selected');
 }
 
 /** versusFilterSummary names what a head-to-head shows: its format, its track and which games, in that order. */
 export function versusFilterSummary(format: Format, track: string, filter: GameRatingFilter): string[] {
-  const games = filter.rated && filter.unrated ? 'Rated + Unrated' : filter.rated ? 'Rated' : filter.unrated ? 'Unrated' : 'No games';
+  const games = filter.rated && filter.unrated ? tr('Rated + Unrated') : filter.rated ? tr('Rated') : filter.unrated ? tr('Unrated') : tr('No games');
   return [formatName(format), trackName(track), games];
 }

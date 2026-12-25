@@ -1,4 +1,5 @@
 /** The filters above a games table: the page's own choices first, then a player and games with a replay code. */
+import { tr } from '@ttac/shared/i18n';
 import type { ReactNode } from 'react';
 import PlayerPicker from './PlayerPicker';
 
@@ -17,7 +18,7 @@ export default function GamesFilterBar({ players, player, onPlayer, coded, onCod
       <PlayerPicker players={players} value={player} onPick={onPlayer} />
       <label className="games-coded check-inline">
         <input type="checkbox" checked={coded} onChange={(e) => onCoded(e.target.checked)} />
-        <span>Only games with a replay code</span>
+        <span>{tr('Only games with a replay code')}</span>
       </label>
     </div>
   );

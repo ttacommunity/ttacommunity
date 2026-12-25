@@ -1,4 +1,5 @@
 /** A page's bar of view choices above its content: the format and the like on the left, the Options button at the right. */
+import { tr } from '@ttac/shared/i18n';
 import type { ReactNode } from 'react';
 import type { Format } from '@ttac/shared/ratings';
 import Segmented from '@ttac/shared/Segmented';
@@ -18,7 +19,7 @@ export default function ViewBar({ children, actions, chosen }: { children?: Reac
       {children}
       {actions !== undefined && <div className="view-bar-actions">{actions}</div>}
       {chosen !== undefined && (
-        <div className="view-bar-chosen" aria-label="Chosen filters">
+        <div className="view-bar-chosen" aria-label={tr('Chosen filters')}>
           {chosen}
         </div>
       )}
@@ -39,10 +40,10 @@ interface FormatProps {
 export function FormatPick({ value, link, onChange, what }: FormatProps) {
   return (
     <Segmented
-      label="Format"
-      prefix={<span className="view-bar-label">Format:</span>}
+      label={tr('Format')}
+      prefix={<span className="view-bar-label">{tr('Format:')}</span>}
       fill
-      options={FORMATS.map((f) => ({ value: f, label: formatName(f), tooltip: what === undefined ? undefined : `View ${what} for ${formatName(f)}` }))}
+      options={FORMATS.map((f) => ({ value: f, label: formatName(f), tooltip: what === undefined ? undefined : tr(`View ${what} for {format}`, { format: formatName(f) }) }))}
       value={value}
       link={link}
       onChange={onChange}
@@ -62,9 +63,9 @@ interface YearProps {
 export function YearPick({ years, value, onChange }: YearProps) {
   return (
     <label>
-      <span className="view-bar-label">Year:</span>
+      <span className="view-bar-label">{tr('Year:')}</span>
       <select className="input-antique" value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}>
-        <option value="">All time</option>
+        <option value="">{tr('All time')}</option>
         {years.map((y) => (
           <option key={y} value={y}>
             {y}

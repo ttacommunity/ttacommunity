@@ -1,4 +1,5 @@
 /** The button under every long table: it shows all its rows, or its first ones again. */
+import { tr } from '@ttac/shared/i18n';
 import { ROWS_SHOWN, cutsRows } from '../lib/show-all';
 import './ShowAll.css';
 
@@ -8,7 +9,7 @@ export default function ShowAll({ total, expanded, onToggle }: { total: number; 
   return (
     <div className="show-all">
       <button type="button" className="btn-antique" aria-expanded={expanded} onClick={onToggle}>
-        {expanded ? `- Show the first ${ROWS_SHOWN}` : `+ Show all ${total}`}
+        {expanded ? `- ${tr('Show the first {count}', { count: ROWS_SHOWN })}` : `+ ${tr('Show all {count}', { count: total })}`}
       </button>
     </div>
   );

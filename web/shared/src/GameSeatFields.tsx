@@ -1,11 +1,12 @@
 /** GameSeatFields are one player's fields in a game's result form, for organisers and players alike: how their game ended, their culture (none for one who resigned or timed out), and their turn. The form's row goes around them. */
+import { tr } from './i18n';
 import { turnMark } from './blitz';
 import { chooseTurn, TURNS, type GameForm, type GameSide } from './game-form';
 
 const OUTCOMES: { value: GameForm['a_outcome']; label: string }[] = [
-  { value: 'finished', label: 'finished' },
-  { value: 'resigned', label: 'resigned' },
-  { value: 'timed_out', label: 'timed out' },
+  { value: 'finished', label: tr('finished') },
+  { value: 'resigned', label: tr('resigned') },
+  { value: 'timed_out', label: tr('timed out') },
 ];
 
 interface Props {
@@ -30,7 +31,7 @@ export default function GameSeatFields({ form, who, name, onChange }: Props) {
         </select>
       </label>
       <label>
-        {name}&apos;s culture
+        {tr("{player}'s culture", { player: name })}
         <input
           className="input-antique"
           type="number"
@@ -43,7 +44,7 @@ export default function GameSeatFields({ form, who, name, onChange }: Props) {
         />
       </label>
       <label>
-        {name}&apos;s turn
+        {tr("{player}'s turn", { player: name })}
         <select className="input-antique" value={form[`${who}_turn`] ?? ''} onChange={(e) => onChange(chooseTurn(form, who, Number(e.target.value)))}>
           {form[`${who}_turn`] === null && (
             <option value="" disabled>
@@ -53,7 +54,7 @@ export default function GameSeatFields({ form, who, name, onChange }: Props) {
           {TURNS.map((t) => (
             <option key={t} value={t}>
               {turnMark(t)}
-              {t === 1 ? ' (went first)' : ''}
+              {t === 1 ? ` ${tr('(went first)')}` : ''}
             </option>
           ))}
         </select>

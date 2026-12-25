@@ -1,4 +1,5 @@
 /** A client for the public ratings API. Types come from the generated spec. */
+import { tr } from './i18n';
 import type { components } from '../api/schema';
 
 export type Run = components['schemas']['Run'];
@@ -142,17 +143,17 @@ export class RatingsApiError extends Error {
 }
 
 const titleNames: Record<TitleCode, string> = {
-  WC: 'World Champion',
-  SGM: 'Super GM',
-  WCS: 'WCS Silver',
-  WCB: 'WCS Bronze',
-  GM: 'Grandmaster',
-  M: 'Master',
-  P: 'Platinum',
-  G: 'Gold',
-  S: 'Silver',
-  B: 'Bronze',
-  W: 'Wood',
+  WC: tr('World Champion'),
+  SGM: tr('Super GM'),
+  WCS: tr('WCS Silver'),
+  WCB: tr('WCS Bronze'),
+  GM: tr('Grandmaster'),
+  M: tr('Master'),
+  P: tr('Platinum'),
+  G: tr('Gold'),
+  S: tr('Silver'),
+  B: tr('Bronze'),
+  W: tr('Wood'),
 };
 
 /** titleName returns a title's full name, as the site and admin show it. */

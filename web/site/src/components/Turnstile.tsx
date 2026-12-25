@@ -1,4 +1,5 @@
 /** Cloudflare's Turnstile widget for the email form: its script loaded once from Cloudflare, each token passed up, and an empty one when a token expires or the check fails. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { TURNSTILE_ACTION, TURNSTILE_SCRIPT } from '../lib/email-sign-in';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
@@ -68,7 +69,7 @@ export default function Turnstile({ sitekey, round, onToken }: { sitekey: string
   return (
     <>
       <div ref={box} />
-      {failed && <OutcomeNotice kind="failed" text="The check that you are a person did not load. Reload the page to try again." />}
+      {failed && <OutcomeNotice kind="failed" text={tr('The check that you are a person did not load. Reload the page to try again.')} />}
     </>
   );
 }

@@ -1,4 +1,6 @@
 /** A season shown as a bracket: rounds to pick, the late rounds as a tree, a round's groups as a list, and a player's road. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { seasonBracket, type CatalogueSeason, type BracketGroup } from '@ttac/shared/ratings';
 import {
@@ -36,11 +38,11 @@ import Panel from './Panel';
 import SeasonPick from './SeasonPick';
 import Segmented from '@ttac/shared/Segmented';
 
-const ROUND_STATE = { finished: 'Finished', in_play: 'Being played', to_come: 'To come' };
+const ROUND_STATE = { finished: tr('Finished'), in_play: tr('Being played'), to_come: tr('To come') };
 
 const VIEW_OPTIONS: { value: 'tree' | 'grid'; label: string }[] = [
-  { value: 'grid', label: 'Grid' },
-  { value: 'tree', label: 'Tree' },
+  { value: 'grid', label: tr('Grid') },
+  { value: 'tree', label: tr('Tree') },
 ];
 
 /** pill is a round button's classes, chosen or not. */
@@ -86,32 +88,30 @@ export default function BracketView({
   const shown = (groups: BracketGroup[], r: number) => (kept === null ? groupsMatching(groups, q) : groups.filter((g) => kept.has(`${r}/${g.number}`)));
   const hint =
     rounds.length < 2
-      ? 'Tap a round for its results.'
-      : 'Tap a round for its results, or two rounds for the bracket between them.';
+      ? tr('Tap a round for its results.')
+      : tr('Tap a round for its results, or two rounds for the bracket between them.');
   const listed = tree === null ? rounds.slice(view.first, view.last + 1).map((x, k) => ({ x, r: view.first + k })) : [];
   const phone = rounds[view.last];
   const thirdPlace = load.kind === 'ready' ? (load.data.third_place ?? null) : null;
   const withFinal = view.last === rounds.length - 1;
   const thirdInDrawn = thirdPlace !== null && thirdInTree(rounds, tree, kept);
   return (
-    <Panel id="bracket" title="Bracket" aside={<SeasonPick id="bracket-season" seasons={played} value={season} word={seasonWord} onChange={onSeason} />}>
+    <Panel id="bracket" title={tr('Bracket')} aside={<SeasonPick id="bracket-season" seasons={played} value={season} word={seasonWord} onChange={onSeason} />}>
       {load.kind !== 'ready' && <Waiting load={load} what="the bracket" />}
       {load.kind === 'ready' && rounds.length === 0 && (
-        <Message form="inline">
-          The knockout is not drawn yet. <a href={editionHref(slug, season)}>Swiss rounds: see the standings</a>.
-        </Message>
+        <Message form="inline"><Tr text="The knockout is not drawn yet. <1>Swiss rounds: see the standings</1>." parts={[(words) => <a href={editionHref(slug, season)}>{words}</a>]} /></Message>
       )}
       {phone !== undefined && (
         <>
           <p className="records-intro bracket-key">
             <span className="bracket-wide-only">{hint} </span>
-            Gold: through to the next round. <span className="bracket-to">→ SF 1</span> is where they play next. Choose a name to follow that player.
+            <Tr text="Gold: through to the next round. <1>→ SF 1</1> is where they play next. Choose a name to follow that player." parts={[(words) => <span className="bracket-to">{words}</span>]} />
           </p>
           <div className="bracket-controls">
-            <nav aria-label="Rounds" className="year-pills bracket-rounds bracket-rounds-wide">
+            <nav aria-label={tr('Rounds')} className="year-pills bracket-rounds bracket-rounds-wide">
               {rounds.map((x, i) => (
                 <Fragment key={x.name}>
-                  {i === reach && i > 0 && <span className="bracket-rounds-split" title="The bracket can be drawn from here" aria-hidden="true" />}
+                  {i === reach && i > 0 && <span className="bracket-rounds-split" title={tr('The bracket can be drawn from here')} aria-hidden="true" />}
                   <button type="button" className={pill(i >= view.first && i <= view.last)} aria-pressed={i >= view.first && i <= view.last} onClick={() => setChosen(tapRound(view, i))}>
                     <span>{x.name}</span>
                     <span className="bracket-round-state">{ROUND_STATE[x.state]}</span>
@@ -120,12 +120,12 @@ export default function BracketView({
               ))}
               {rounds.length > 1 && (
                 <button type="button" className={pill(view.first === all.first && view.last === all.last)} aria-pressed={view.first === all.first && view.last === all.last} onClick={() => setChosen(all)}>
-                  <span>All rounds</span>
-                  <span className="bracket-round-state">{rounds.length} rounds</span>
+                  <span>{tr('All rounds')}</span>
+                  <span className="bracket-round-state">{tr('{count} rounds', { count: rounds.length })}</span>
                 </button>
               )}
             </nav>
-            <nav aria-label="Rounds" className="year-pills bracket-rounds bracket-rounds-narrow">
+            <nav aria-label={tr('Rounds')} className="year-pills bracket-rounds bracket-rounds-narrow">
               {rounds.map((x, i) => (
                 <button key={x.name} type="button" className={pill(i === view.last)} aria-pressed={i === view.last} onClick={() => setChosen({ first: i, last: i, anchor: i })}>
                   <span>{x.name}</span>
@@ -134,13 +134,13 @@ export default function BracketView({
               ))}
             </nav>
             <div className="bracket-find">
-              <label htmlFor="bracket-find" className="visually-hidden">Find a player</label>
+              <label htmlFor="bracket-find" className="visually-hidden">{tr('Find a player')}</label>
               <PlayerSearch players={bracketPlayers(rounds)} value={q} onChange={setQ} id="bracket-find" />
             </div>
           </div>
           {treeable && (
             <div className="bracket-view bracket-wide-only">
-              <Segmented label="Show the round" options={VIEW_OPTIONS} value={single} onChange={setSingle} />
+              <Segmented label={tr('Show the round')} options={VIEW_OPTIONS} value={single} onChange={setSingle} />
             </div>
           )}
           {entrant !== null && <PlayerRoad rounds={rounds} thirdPlace={thirdPlace} entrant={entrant} onClose={() => setEntrant(null)} />}
@@ -344,7 +344,7 @@ function BracketTree({
             })}
         {third !== null && i === end && (
           <div className="bracket-third" data-rows={`${rows + 2} / span 2`}>
-            <h3 className="bracket-col-head">Third place</h3>
+            <h3 className="bracket-col-head">{tr('Third place')}</h3>
             <GroupCard rounds={rounds} r={i} group={third} q={q} onPlayer={onPlayer} third />
           </div>
         )}
@@ -360,14 +360,14 @@ function BracketTree({
       onPointerUp={touchUp}
       onPointerCancel={touchUp}
     >
-      <div className="bracket-zoom" role="group" aria-label="Zoom the bracket">
-        <button type="button" className="btn-icon" aria-label="Zoom out" onClick={() => zoomTo(stepZoom(zoom, -1))}>
+      <div className="bracket-zoom" role="group" aria-label={tr('Zoom the bracket')}>
+        <button type="button" className="btn-icon" aria-label={tr('Zoom out')} onClick={() => zoomTo(stepZoom(zoom, -1))}>
           −
         </button>
         <button type="button" className="btn-quiet" aria-pressed={chosen === null} onClick={() => zoomTo(null)}>
-          Fit to screen
+          {tr('Fit to screen')}
         </button>
-        <button type="button" className="btn-icon" aria-label="Zoom in" onClick={() => zoomTo(stepZoom(zoom, 1))}>
+        <button type="button" className="btn-icon" aria-label={tr('Zoom in')} onClick={() => zoomTo(stepZoom(zoom, 1))}>
           +
         </button>
         <span className="bracket-zoom-size">{Math.round(zoom * 100)}%</span>
@@ -390,8 +390,8 @@ function BracketTree({
 function GroupCard({ rounds, r, group, q, onPlayer, titled = false, third = false }: { rounds: ViewRound[]; r: number; group: BracketGroup; q: string; onPlayer: (entrant: number) => void; titled?: boolean; third?: boolean }) {
   const x = rounds[r];
   if (x === undefined) return null;
-  const title = third ? 'Third-place match' : groupLabel(rounds, r, group, titled);
-  const state = x.unit === 'Seed' ? 'Qualified' : group.seats.length === 0 ? 'To come' : group.state === 'played' ? 'Finished' : group.state === 'running' ? 'Being played' : 'To play';
+  const title = third ? tr('Third-place match') : groupLabel(rounds, r, group, titled);
+  const state = x.unit === 'Seed' ? tr('Qualified') : group.seats.length === 0 ? tr('To come') : group.state === 'played' ? tr('Finished') : group.state === 'running' ? tr('Being played') : tr('To play');
   const want = q.trim().toLowerCase();
   return (
     <article className="bracket-card">
@@ -399,7 +399,7 @@ function GroupCard({ rounds, r, group, q, onPlayer, titled = false, third = fals
         <span>{title}</span>
         <span className="bracket-card-state">{state}</span>
       </h4>
-      {group.seats.length === 0 && <p className="bracket-card-empty">Players to come</p>}
+      {group.seats.length === 0 && <p className="bracket-card-empty">{tr('Players to come')}</p>}
       <ol className="bracket-seats">
         {group.seats.map((s) => {
           const v = third ? thirdPlaceSeat(group, s) : seatView(rounds, r, group, s);
@@ -432,11 +432,9 @@ function PlayerRoad({ rounds, thirdPlace, entrant, onClose }: { rounds: ViewRoun
   return (
     <section className="bracket-road" aria-labelledby="bracket-road-heading">
       <div className="bracket-road-top">
-        <h3 id="bracket-road-heading" ref={heading} tabIndex={-1}>
-          {name}'s road
-        </h3>
+        <h3 id="bracket-road-heading" ref={heading} tabIndex={-1}>{tr("{player}'s road", { player: name })}</h3>
         <button type="button" className="btn-quiet" onClick={onClose}>
-          Close
+          {tr('Close')}
         </button>
       </div>
       <ol className="bracket-road-steps">
@@ -457,9 +455,7 @@ function PlayerRoad({ rounds, thirdPlace, entrant, onClose }: { rounds: ViewRoun
           </li>
         ))}
       </ol>
-      <p className="records-intro">
-        Route: {steps.map((st) => (st.final ? st.round : `${st.round} ${st.label.toLowerCase()}`)).join(' → ')}.
-      </p>
+      <p className="records-intro">{tr('Route: {route}.', { route: steps.map((st) => (st.final ? st.round : `${st.round} ${st.label.toLowerCase()}`)).join(' → ') })}</p>
       <div className="bracket-map" aria-hidden="true">
         {map.map((m) => (
           <div key={m.name} className="bracket-map-row">

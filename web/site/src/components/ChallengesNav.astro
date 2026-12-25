@@ -1,5 +1,7 @@
 ---
 /** The challenge pages' nav: the highscores, the players, comparing two, the weekly winners, and submitting a domination. */
+import { languageOf } from '../lib/languages';
+import { translatorFor } from '../lib/phrases';
 import SubpageNav from './SubpageNav.astro';
 
 interface Props {
@@ -7,6 +9,7 @@ interface Props {
 }
 
 const { page } = Astro.props;
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 const tabs = [
   { id: 'highscores', href: '/challenges/', label: 'Highscores' },
   { id: 'players', href: '/challenges/players/', label: 'Players' },
@@ -15,5 +18,5 @@ const tabs = [
 ].map((t) => ({ ...t, current: t.id === page }));
 ---
 <SubpageNav label="Challenge pages" tabs={tabs}>
-  <a href="/challenges/submit/" class="btn-antique challenges-submit" aria-current={page === 'submit' ? 'page' : undefined}>Submit domination</a>
+  <a href="/challenges/submit/" class="btn-antique challenges-submit" aria-current={page === 'submit' ? 'page' : undefined}>{tr('Submit domination')}</a>
 </SubpageNav>

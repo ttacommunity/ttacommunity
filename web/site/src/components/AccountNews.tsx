@@ -1,4 +1,5 @@
 /** The account page's news: the items posted for signed-in players and for the whole site, unread ones marked New, each dismissed for good with a button, with the way to past news. */
+import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import { accountNews, unreadCount, type MyNewsItem } from '../lib/news';
 import Inset from '@ttac/shared/Inset';
@@ -33,10 +34,10 @@ export default function AccountNews({ apiUrl, onUnread }: { apiUrl: string; onUn
       <div className="account-news-device">
         <PushDevice apiUrl={apiUrl} />
       </div>
-      {items.length === 0 ? <Inset form="line">You are all caught up.</Inset> : <NewsList items={items} onDismiss={dismiss} />}
+      {items.length === 0 ? <Inset form="line">{tr('You are all caught up.')}</Inset> : <NewsList items={items} onDismiss={dismiss} />}
       <div className="account-row account-news-more">
         <a className="btn-antique" href="/news/">
-          Past news
+          {tr('Past news')}
         </a>
       </div>
     </section>

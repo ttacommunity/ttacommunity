@@ -1,4 +1,5 @@
 /** Aggregation and transformation functions for the landing page community pulse feed. */
+import { tr } from '@ttac/shared/i18n';
 import {
   catalogueGames,
   catalogueTournament,
@@ -79,8 +80,8 @@ export function mergeFeedMatches(matches: FeedMatch[]): FeedMatch[] {
 
 export const PREMIER_DIVISIONS: Record<string, string[]> = {
   royal_league: ['Emperor', 'King 1', 'King 2', 'Prince 1', 'Prince 2', 'Duke 1', 'Marquess 1', 'Count 1'],
-  international: ['Grandmaster', 'Master', 'Diamond', 'Platinum', 'Gold', 'Silver', 'Bronze'],
-  intermezzo: ['Grandmaster', 'Diamond', 'Platinum', 'Gold', 'Silver', 'Bronze'],
+  international: [tr('Grandmaster'), tr('Master'), 'Diamond', tr('Platinum'), tr('Gold'), tr('Silver'), tr('Bronze')],
+  intermezzo: [tr('Grandmaster'), 'Diamond', tr('Platinum'), tr('Gold'), tr('Silver'), tr('Bronze')],
 };
 
 /** nextDivision gives the division a new row of tournament slug starts on: the first of its divisions (those loaded, else its premier ones) that no row of it has yet, else its first premier division, else all divisions (''). */

@@ -1,4 +1,5 @@
 /** A games list's player filter: a name typed in full, the top suggestion for part of one, or a suggestion picked. */
+import { tr } from '@ttac/shared/i18n';
 import { useMemo, useState } from 'react';
 import { pickPlayer } from '../lib/leaderboard-view';
 import PlayerSearch from './PlayerSearch';
@@ -15,11 +16,11 @@ export default function PlayerPicker({ players, value, onPick, onFocus, inline =
   };
   return (
     <div className={inline ? 'games-player games-player-inline' : 'games-player'}>
-      {!inline && <span>Player</span>}
+      {!inline && <span>{tr('Player')}</span>}
       <PlayerSearch players={names} value={value} onSearch={search} onFocus={onFocus} />
       {missed && (
         <span className="games-player-missed" role="status">
-          No player matches
+          {tr('No player matches')}
         </span>
       )}
     </div>

@@ -1,4 +1,6 @@
 /** The Hall of Fame: the World Champions, every rated tournament's podiums or season champions, the all-time tables, and the community's unrated tournaments apart. */
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
 import { count } from '@ttac/shared/numbers';
 import { currentRun, hallOfFame } from '@ttac/shared/ratings';
 import { catalogueHref } from '../lib/catalogue-view';
@@ -35,59 +37,58 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
     <>
       <PageHeader
         icon="🏛️"
-        title="Official Through the Ages Hall of Fame"
-        subtitle="The definitive historical registry of competitive Through the Ages achievements. Explore verified trophyboards, matchdata-derived season champions, World Championship playoff bracket analytics, and career milestones of Master+ competitors."
+        title={tr('Official Through the Ages Hall of Fame')}
+        subtitle={tr('The definitive historical registry of competitive Through the Ages achievements. Explore verified trophyboards, matchdata-derived season champions, World Championship playoff bracket analytics, and career milestones of Master+ competitors.')}
       >
         <div className="tournaments-stats-bar">
           <div className="pill">
-            Rated tournaments: <strong>{figures?.rated ?? '…'}</strong>
+            <Tr text="Rated tournaments: <1>{count}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ count: figures?.rated ?? '…' }} />
           </div>
           <div className="pill">
-            Podiums: <strong>{figures?.podiums ?? '…'}</strong>
+            <Tr text="Podiums: <1>{count}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ count: figures?.podiums ?? '…' }} />
           </div>
           <div className="pill">
-            Season champions: <strong>{figures?.champions ?? '…'}</strong>
+            <Tr text="Season champions: <1>{count}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ count: figures?.champions ?? '…' }} />
           </div>
           <div className="pill">
-            Games: <strong>{figures ? count(figures.games) : '…'}</strong>
+            <Tr text="Games: <1>{count}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ count: figures ? count(figures.games) : '…' }} />
           </div>
           <div className="pill">
-            Since: <strong>{figures?.since ?? '…'}</strong>
+            <Tr text="Since: <1>{year}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ year: figures?.since ?? '…' }} />
           </div>
           <a className="btn-antique" href={catalogueHref()}>
-            Every Tournament →
+            {tr('Every Tournament')} →
           </a>
           {community.length > 0 && (
             <a className="btn-quiet" href="#hof-community">
-              Community tournaments ↓
+              {tr('Community tournaments')} ↓
             </a>
           )}
         </div>
       </PageHeader>
 
       <Panels>
-        <Panel label="Contents">
+        <Panel label={tr('Contents')}>
           <HallContents
             groups={[
-              { title: 'World Championship', links: [{ id: 'hof-world-championship', name: 'World Champions & annual podiums' }] },
-              { title: 'Rated tournaments', links: rated.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
+              { title: 'World Championship', links: [{ id: 'hof-world-championship', name: tr('World Champions & annual podiums') }] },
+              { title: tr('Rated tournaments'), links: rated.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
               {
-                title: 'All-time tables',
+                title: tr('All-time tables'),
                 links: [
-                  { id: 'hof-majors', name: 'Major circuits' },
-                  { id: 'hof-cups', name: 'Grand Slams & cups' },
-                  { id: 'hof-ladders', name: 'Ladders' },
+                  { id: 'hof-majors', name: tr('Major circuits') },
+                  { id: 'hof-cups', name: tr('Grand Slams & cups') },
+                  { id: 'hof-ladders', name: tr('Ladders') },
                 ],
               },
-              { title: 'Community tournaments', links: community.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
+              { title: tr('Community tournaments'), links: community.map((t) => ({ id: hallAnchor(t.slug), name: t.name })) },
             ]}
           />
         </Panel>
 
-        <Panel id="hof-world-championship" icon="👑" title="World Championship Hall of Fame & Annual Podiums" aside={<ContentsLink />}>
+        <Panel id="hof-world-championship" icon="👑" title={tr('World Championship Hall of Fame & Annual Podiums')} aside={<ContentsLink />}>
           <p className="podium-intro">
-            The official annual World Championship crowns the definitive global Through the Ages champion. Below are the verified
-            podiums (Gold 🥇, Silver 🥈, Bronze 🥉) across each contested edition.
+            {tr('The official annual World Championship crowns the definitive global Through the Ages champion. Below are the verified podiums (Gold 🥇, Silver 🥈, Bronze 🥉) across each contested edition.')}
           </p>
           <div className="champions-highlight-grid">
             {(worlds?.podiums ?? [])
@@ -124,26 +125,26 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
         <Panel
           id="hof-majors"
           icon="👑"
-          title="All-Time Major Circuits Hall of Fame"
-          subtitle="Verified Premier Division titles and podium medals won strictly in the 4 official major circuits: World Championship, International Championship (3/4P), Intermezzo Championship (3P), and Royal League (2P)."
+          title={tr('All-Time Major Circuits Hall of Fame')}
+          subtitle={tr('Verified Premier Division titles and podium medals won strictly in the 4 official major circuits: World Championship, International Championship (3/4P), Intermezzo Championship (3P), and Royal League (2P).')}
           aside={
             <>
-              <span className="tag">Major League Titles Only</span>
+              <span className="tag">{tr('Major League Titles Only')}</span>
               <ContentsLink />
             </>
           }
         >
-          <ScrollTable label="Titles and medals">
+          <ScrollTable label={tr('Titles and medals')}>
             <table className="leaderboard-table wcs-table">
-              <caption className="visually-hidden">Titles and podium medals across the four major circuits</caption>
+              <caption className="visually-hidden">{tr('Titles and podium medals across the four major circuits')}</caption>
               <thead>
                 <tr>
                   <th scope="col" className="col-rank-wide">
-                    Rank
+                    {tr('Rank')}
                   </th>
-                  <th scope="col">Competitor</th>
+                  <th scope="col">{tr('Competitor')}</th>
                   <th scope="col" className="col-center">
-                    Major Titles 🏆
+                    {tr('Major Titles')} 🏆
                   </th>
                   <th scope="col" className="col-center">
                     World (WCS) 👑
@@ -158,7 +159,7 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
                     Royal League (2P) 👑
                   </th>
                   <th scope="col" className="col-right">
-                    Major Medals (🥇 / 🥈 / 🥉)
+                    {tr('Major Medals (🥇 / 🥈 / 🥉)')}
                   </th>
                 </tr>
               </thead>
@@ -197,33 +198,33 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
           <Panel
             id="hof-cups"
             icon="🎾"
-            title="All-Time Grand Slams & Cups Hall of Fame"
-            subtitle="Survivors Cup, Wimbledon TTA, Eiffel Tower, Slow Burn & Major Opens"
+            title={tr('All-Time Grand Slams & Cups Hall of Fame')}
+            subtitle={tr('Survivors Cup, Wimbledon TTA, Eiffel Tower, Slow Burn & Major Opens')}
             aside={
               <>
                 <a className="btn-quiet btn-compact" href={seriesHref('grand_slams')}>
-                  Full trophyboard →
+                  {tr('Full trophyboard')} →
                 </a>
                 <ContentsLink />
               </>
             }
           >
-            <ScrollTable label="Cup medallists">
+            <ScrollTable label={tr('Cup medallists')}>
               <table className="leaderboard-table wcs-table">
-                <caption className="visually-hidden">The cups&apos; leading medallists</caption>
+                <caption className="visually-hidden">{tr("The cups' leading medallists")}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="col-rank-narrow">
-                      Rank
+                      {tr('Rank')}
                     </th>
-                    <th scope="col">Competitor</th>
+                    <th scope="col">{tr('Competitor')}</th>
                     <th scope="col" className="col-center">
-                      🥇 Gold
+                      {tr('🥇 Gold')}
                     </th>
                     <th scope="col" className="col-center">
-                      🥈 Silver
+                      {tr('🥈 Silver')}
                     </th>
-                    <th scope="col">Notable Cup Titles</th>
+                    <th scope="col">{tr('Notable Cup Titles')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -252,34 +253,34 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
           <Panel
             id="hof-ladders"
             icon="🪜"
-            title="All-Time Competitive Ladders Hall of Fame"
-            subtitle="Top competitors on the Mercurial, Sodium, and Transcontinental (TCL) challenge ladders"
+            title={tr('All-Time Competitive Ladders Hall of Fame')}
+            subtitle={tr('Top competitors on the Mercurial, Sodium, and Transcontinental (TCL) challenge ladders')}
             aside={
               <>
                 <a className="btn-quiet btn-compact" href={seriesHref('ladders')}>
-                  Full trophyboard →
+                  {tr('Full trophyboard')} →
                 </a>
                 <ContentsLink />
               </>
             }
           >
-            <ScrollTable label="Ladder winners">
+            <ScrollTable label={tr('Ladder winners')}>
               <table className="leaderboard-table wcs-table">
-                <caption className="visually-hidden">The ladders&apos; most winning players</caption>
+                <caption className="visually-hidden">{tr("The ladders' most winning players")}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="col-rank-narrow">
-                      Rank
+                      {tr('Rank')}
                     </th>
-                    <th scope="col">Competitor</th>
+                    <th scope="col">{tr('Competitor')}</th>
                     <th scope="col" className="col-right">
-                      Ladder Wins
+                      {tr('Ladder Wins')}
                     </th>
                     <th scope="col" className="col-right">
-                      Matches
+                      {tr('Matches')}
                     </th>
                     <th scope="col" className="col-center">
-                      Win Rate
+                      {tr('Win Rate')}
                     </th>
                   </tr>
                 </thead>
@@ -312,11 +313,11 @@ export default function HallOfFamePage({ apiUrl }: { apiUrl: string }) {
             <Panel
               id="hof-community"
               icon="🤝"
-              title="Community tournaments"
-              subtitle="Long-running tournaments the site shows but does not rate. Their results count for no rating or title."
+              title={tr('Community tournaments')}
+              subtitle={tr('Long-running tournaments the site shows but does not rate. Their results count for no rating or title.')}
               aside={
                 <>
-                  <span className="tag">Unrated</span>
+                  <span className="tag">{tr('Unrated')}</span>
                   <ContentsLink />
                 </>
               }

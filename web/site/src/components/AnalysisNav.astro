@@ -8,10 +8,10 @@ interface Props {
 
 const { page } = Astro.props;
 const tabs = [
-  { id: 'overview', href: '/ratings/analysis/', label: '📈 Overview & Calibration' },
-  { id: 'seats', href: '/ratings/analysis/seats/', label: '🎲 Turn Order & Seats' },
-  { id: 'activity', href: '/ratings/analysis/activity/', label: '🌎 Activity & Demographics' },
-  { id: 'percentiles', href: '/ratings/analysis/percentiles/', label: '📊 Rating Percentiles' },
+  { id: 'overview', href: '/ratings/analysis/', icon: '📈', label: 'Overview & Calibration' },
+  { id: 'seats', href: '/ratings/analysis/seats/', icon: '🎲', label: 'Turn Order & Seats' },
+  { id: 'activity', href: '/ratings/analysis/activity/', icon: '🌎', label: 'Activity & Demographics' },
+  { id: 'percentiles', href: '/ratings/analysis/percentiles/', icon: '📊', label: 'Rating Percentiles' },
 ].map((t) => ({ ...t, current: t.id === page }));
 ---
 <SubpageNav label="Model analysis pages" tabs={tabs} />

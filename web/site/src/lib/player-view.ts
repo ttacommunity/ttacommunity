@@ -1,4 +1,5 @@
 /** Upstream's player page in the browser: its address, options, chart series and rivals table. */
+import { pageLanguage, tr } from '@ttac/shared/i18n';
 import { signed } from '@ttac/shared/numbers';
 import type { Format, Model, Player, PlayerHistory, PlayerRating, Rival } from '@ttac/shared/ratings';
 import { ENGINES, parseView, resetApplies, type Engine, type Remembered, type ResetMode, type Track } from './leaderboard-view';
@@ -78,7 +79,7 @@ export function ratingIn(player: Player, model: Model, format: Format): PlayerRa
 /** unrankedReason says why a rating has no rank ("fewer than 30 opponents"), or null when it has one. */
 export function unrankedReason(rating: PlayerRating): string | null {
   if (rating.rank !== null) return null;
-  return rating.opponents < 30 ? 'fewer than 30 opponents' : 'inactive in the last 12 months';
+  return rating.opponents < 30 ? tr('fewer than 30 opponents') : tr('inactive in the last 12 months');
 }
 
 /** A rating as a card shows it: the list's figures, the Live ones beside them when the rating has moved since, and whether the player is not on the list yet. */
@@ -106,10 +107,10 @@ export interface FormatCard {
 }
 
 const FORMAT_CARDS: Omit<FormatCard, 'rating'>[] = [
-  { format: 0, label: 'Overall (All Formats)', icon: '👑', description: 'Combined competitive rating across all multiplayer and duel tables' },
-  { format: 2, label: '2-Player (Duels)', icon: '⚔️', description: 'Direct head-to-head duel mastery and tactical tempo' },
-  { format: 3, label: '3-Player Tables', icon: '👥', description: '3-player dynamic pacing and opportunistic scoring' },
-  { format: 4, label: '4-Player Tables', icon: '🏰', description: 'Full 4-player diplomatic resilience and multi-threat navigation' },
+  { format: 0, label: tr('Overall (All Formats)'), icon: '👑', description: tr('Combined competitive rating across all multiplayer and duel tables') },
+  { format: 2, label: tr('2-Player (Duels)'), icon: '⚔️', description: tr('Direct head-to-head duel mastery and tactical tempo') },
+  { format: 3, label: tr('3-Player Tables'), icon: '👥', description: tr('3-player dynamic pacing and opportunistic scoring') },
+  { format: 4, label: tr('4-Player Tables'), icon: '🏰', description: tr('Full 4-player diplomatic resilience and multi-threat navigation') },
 ];
 
 /** formatCards returns the player's GlickoD rating in each format for the reset mode, as upstream's four cards show them. */
@@ -156,7 +157,7 @@ export function isLivePoint(date: string | undefined, liveAfter: string | null):
 /** pointTitle names a history point in the chart's tooltip: its date, marked when it is Live. */
 export function pointTitle(date: string | undefined, liveAfter: string | null): string {
   if (date === undefined) return '';
-  return isLivePoint(date, liveAfter) ? `${date} · Live: this month so far` : date;
+  return isLivePoint(date, liveAfter) ? tr('{date} · Live: this month so far', { date }) : date;
 }
 
 /** The chart's lines: one value per label and engine, null where the engine has none. */
@@ -237,7 +238,7 @@ export function chartTicks(minDate: string, maxDate: string, scale: ChartScale, 
     }
   }
 
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthNames = Array.from({ length: 12 }, (_, m) => new Date(Date.UTC(2026, m, 1)).toLocaleDateString(pageLanguage(), { month: 'short', timeZone: 'UTC' }));
   const startMonth = new Date(minDate).getUTCMonth();
   const startLabel =
     startMonth === 0 && new Date(minDate).getUTCDate() <= 15
@@ -520,12 +521,12 @@ export interface RatingTier {
 }
 
 export const RATING_TIERS: readonly RatingTier[] = [
-  { min: 0, max: 1399, name: 'Bronze', code: 'BRZ', band: '--band-bronze' },
-  { min: 1400, max: 1599, name: 'Silver', code: 'SLV', band: '--band-silver' },
-  { min: 1600, max: 1799, name: 'Gold', code: 'GLD', band: '--band-gold' },
-  { min: 1800, max: 1999, name: 'Master', code: 'MST', band: '--band-master', edge: '--band-master-edge' },
-  { min: 2000, max: 2199, name: 'Grandmaster', code: 'GM', band: '--band-gm', edge: '--band-gm-edge' },
-  { min: 2200, max: 3000, name: 'Supreme Grandmaster', code: 'SGM', band: '--band-sgm', edge: '--band-sgm-edge' },
+  { min: 0, max: 1399, name: tr('Bronze'), code: 'BRZ', band: '--band-bronze' },
+  { min: 1400, max: 1599, name: tr('Silver'), code: 'SLV', band: '--band-silver' },
+  { min: 1600, max: 1799, name: tr('Gold'), code: 'GLD', band: '--band-gold' },
+  { min: 1800, max: 1999, name: tr('Master'), code: 'MST', band: '--band-master', edge: '--band-master-edge' },
+  { min: 2000, max: 2199, name: tr('Grandmaster'), code: 'GM', band: '--band-gm', edge: '--band-gm-edge' },
+  { min: 2200, max: 3000, name: tr('Supreme Grandmaster'), code: 'SGM', band: '--band-sgm', edge: '--band-sgm-edge' },
 ];
 
 
@@ -671,15 +672,15 @@ export function runYears(first: string | null, last: string | null): [number, nu
 export function seatName(seat: number): string {
   switch (seat) {
     case 1:
-      return 'Seat 1 (Starting)';
+      return tr('Seat 1 (Starting)');
     case 2:
-      return 'Seat 2';
+      return tr('Seat 2');
     case 3:
-      return 'Seat 3';
+      return tr('Seat 3');
     case 4:
-      return 'Seat 4';
+      return tr('Seat 4');
     default:
-      return `Seat ${seat}`;
+      return tr('Seat {seat}', { seat });
   }
 }
 

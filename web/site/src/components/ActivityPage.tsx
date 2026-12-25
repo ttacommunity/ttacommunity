@@ -1,4 +1,5 @@
 /** Upstream's activity and demographics page: players, games per format, titles and the leading countries. */
+import { tr } from '@ttac/shared/i18n';
 import { useMemo } from 'react';
 import { activity, currentRun } from '@ttac/shared/ratings';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
@@ -16,13 +17,13 @@ import { useLoad } from './useLoad';
 
 
 const COLUMNS: { col: CountryColumn; label: string; tip?: string }[] = [
-  { col: 'rank', label: 'Rank' },
-  { col: 'country', label: 'Country' },
-  { col: 'players', label: 'Total Players' },
-  { col: 'gm', label: 'Avg (GM)', tip: 'Average rating of Grandmaster (GM) players in this country' },
-  { col: 'm_plus', label: 'Avg (M+)', tip: 'Average rating of Master or higher (GM + M) players in this country' },
-  { col: 'p_plus', label: 'Avg (Platinum+)', tip: 'Average rating of Platinum or higher (GM + M + P) players in this country' },
-  { col: 'all', label: 'Avg (All)' },
+  { col: 'rank', label: tr('Rank') },
+  { col: 'country', label: tr('Country') },
+  { col: 'players', label: tr('Total Players') },
+  { col: 'gm', label: tr('Avg (GM)'), tip: tr('Average rating of Grandmaster (GM) players in this country') },
+  { col: 'm_plus', label: tr('Avg (M+)'), tip: tr('Average rating of Master or higher (GM + M) players in this country') },
+  { col: 'p_plus', label: tr('Avg (Platinum+)'), tip: tr('Average rating of Platinum or higher (GM + M + P) players in this country') },
+  { col: 'all', label: tr('Avg (All)') },
 ];
 
 const avg = (x: number | null) => (x === null ? '-' : x.toFixed(1));
@@ -44,14 +45,14 @@ export default function ActivityPage({ apiUrl }: { apiUrl: string }) {
   return (
     <Panels>
       <MetricGrid>
-        <MetricCard label="Active Players (12m)" value={count(a.active)} note={<>{pct(a.active)}% active retention</>} tone="win" />
-        <MetricCard label="Inactive / Retired" value={count(a.inactive)} note={<>{pct(a.inactive)}% inactive (&gt;12m)</>} tone="muted" />
-        <MetricCard label="Total Matches Recorded" value={count(formats.total)} note={years ? `Across ${years[0]}–${years[1]} seasons` : 'Across every season'} tone="gold" />
-        <MetricCard label="All Recorded Competitors" value={count(total)} note="Unique tournament players" tone="sky" />
+        <MetricCard label={tr('Active Players (12m)')} value={count(a.active)} note={<>{tr('{percent}% active retention', { percent: pct(a.active) })}</>} tone="win" />
+        <MetricCard label={tr('Inactive / Retired')} value={count(a.inactive)} note={<>{tr('{percent}% inactive (>12m)', { percent: pct(a.inactive) })}</>} tone="muted" />
+        <MetricCard label={tr('Total Matches Recorded')} value={count(formats.total)} note={years ? tr('Across {first}–{last} seasons', { first: years[0], last: years[1] }) : tr('Across every season')} tone="gold" />
+        <MetricCard label={tr('All Recorded Competitors')} value={count(total)} note={tr('Unique tournament players')} tone="sky" />
       </MetricGrid>
 
       <div className="activity-columns">
-        <Panel id="activity-formats" title="Matches by Game Format" subtitle="Distribution of competitive tournaments across player counts.">
+        <Panel id="activity-formats" title={tr('Matches by Game Format')} subtitle={tr('Distribution of competitive tournaments across player counts.')}>
           <div className="activity-list">
             {formats.cards.map((f) => (
               <Inset key={f.format} form="row">
@@ -65,7 +66,7 @@ export default function ActivityPage({ apiUrl }: { apiUrl: string }) {
           </div>
         </Panel>
 
-        <Panel id="activity-titles" title="Official Tournament Titles" subtitle="Awarded for top finishes in official World Championships & continental championships.">
+        <Panel id="activity-titles" title={tr('Official Tournament Titles')} subtitle={tr('Awarded for top finishes in official World Championships & continental championships.')}>
           <div className="activity-list">
             {a.titles.map((t) => (
               <Inset key={t.code} form="row">
@@ -82,12 +83,12 @@ export default function ActivityPage({ apiUrl }: { apiUrl: string }) {
 
       <Panel
         id="activity-countries"
-        title="Top 15 Countries by Player Participation & Title Rating Depth"
-        subtitle="Comparative average Glicko-2 ratings by official title status across the top 15 participating nations. Click headers to sort."
+        title={tr('Top 15 Countries by Player Participation & Title Rating Depth')}
+        subtitle={tr('Comparative average Glicko-2 ratings by official title status across the top 15 participating nations. Click headers to sort.')}
       >
-        <ScrollTable label="Countries">
+        <ScrollTable label={tr('Countries')}>
           <table className="leaderboard-table activity-table">
-            <caption className="visually-hidden">The 15 countries with most rated players, and their average Glicko-2 Standard rating by title</caption>
+            <caption className="visually-hidden">{tr('The 15 countries with most rated players, and their average Glicko-2 Standard rating by title')}</caption>
             <thead>
               <tr>
                 {COLUMNS.map((c) => (

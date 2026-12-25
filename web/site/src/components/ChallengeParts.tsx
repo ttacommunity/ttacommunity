@@ -1,4 +1,5 @@
 /** The pieces every challenge page shares: its remembered switches, links to players and proofs, difficulty pips and the compact set grid. */
+import { tr } from '@ttac/shared/i18n';
 import { useState, type ReactNode } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import { recallChoice, rememberChoice, type Choice, type ChoiceValue } from '../lib/challenge-view';
@@ -21,12 +22,12 @@ export function useChoice<C extends Choice>(choice: C): [ChoiceValue<C>, (value:
 export function VerifiedSwitch({ value, onChange }: { value: ChoiceValue<'verified'>; onChange: (v: ChoiceValue<'verified'>) => void }) {
   return (
     <Segmented
-      label="Which entries count"
+      label={tr('Which entries count')}
       value={value}
       onChange={onChange}
       options={[
-        { value: 'verified', label: 'Verified only', title: 'Only entries with a linked Discord proof' },
-        { value: 'all', label: 'All entries', title: 'Every entry, with or without proof' },
+        { value: 'verified', label: tr('Verified only'), title: tr('Only entries with a linked Discord proof') },
+        { value: 'all', label: tr('All entries'), title: tr('Every entry, with or without proof') },
       ]}
     />
   );
@@ -36,12 +37,12 @@ export function VerifiedSwitch({ value, onChange }: { value: ChoiceValue<'verifi
 export function MeasureSwitch({ value, onChange }: { value: Measure; onChange: (m: Measure) => void }) {
   return (
     <Segmented
-      label="Compare players by"
+      label={tr('Compare players by')}
       value={value}
       onChange={onChange}
       options={[
-        { value: 'rating', label: 'Rating', title: 'Each best as a % of the record, averaged over all challenges' },
-        { value: 'total', label: 'Total', title: "Sum of each player's best dominations" },
+        { value: 'rating', label: tr('Rating'), title: tr('Each best as a % of the record, averaged over all challenges') },
+        { value: 'total', label: tr('Total'), title: tr("Sum of each player's best dominations") },
       ]}
     />
   );
@@ -60,14 +61,14 @@ export function ChallengePlayerLink({ name }: { name: string }) {
 export function ProofLink({ url }: { url: string | null }) {
   if (url === null) {
     return (
-      <span className="challenge-unverified" title="No proof linked">
-        unverified
+      <span className="challenge-unverified" title={tr('No proof linked')}>
+        {tr('unverified')}
       </span>
     );
   }
   return (
-    <a className="challenge-proof" href={url} target="_blank" rel="noopener noreferrer" title="Open the proof in Discord">
-      ✓ proof
+    <a className="challenge-proof" href={url} target="_blank" rel="noopener noreferrer" title={tr('Open the proof in Discord')}>
+      ✓ {tr('proof')}
     </a>
   );
 }
@@ -76,7 +77,7 @@ export function ProofLink({ url }: { url: string | null }) {
 export function ProofMark({ url }: { url: string | null }) {
   if (url === null) return null;
   return (
-    <a className="challenge-proof-mark" href={url} target="_blank" rel="noopener noreferrer" title="Open the proof in Discord" aria-label="Proof">
+    <a className="challenge-proof-mark" href={url} target="_blank" rel="noopener noreferrer" title={tr('Open the proof in Discord')} aria-label={tr('Proof')}>
       ✓
     </a>
   );
@@ -85,8 +86,8 @@ export function ProofMark({ url }: { url: string | null }) {
 /** BugTag marks an entry made through a since-fixed game bug. */
 export function BugTag() {
   return (
-    <span className="status status-bad" title="Made through a game bug that has since been fixed. Listed, but never counted.">
-      bug
+    <span className="status status-bad" title={tr('Made through a game bug that has since been fixed. Listed, but never counted.')}>
+      {tr('bug')}
     </span>
   );
 }
@@ -94,7 +95,7 @@ export function BugTag() {
 /** Difficulty is the game's difficulty as filled pips out of six. */
 export function Difficulty({ value }: { value: number }) {
   return (
-    <span className="challenge-difficulty" role="img" aria-label={`Difficulty ${value} of 6`} title={`Difficulty ${value} of 6`}>
+    <span className="challenge-difficulty" role="img" aria-label={tr('Difficulty {difficulty} of 6', { difficulty: value })} title={tr('Difficulty {difficulty} of 6', { difficulty: value })}>
       {Array.from({ length: 6 }, (_, i) => (
         <span key={i} className={i < value ? 'pip on' : 'pip'} />
       ))}

@@ -1,4 +1,5 @@
 /** Pure helpers for the Win Chance page: URL state, seat reordering, the predicted order, recent form, and probability/uncertainty formatting. */
+import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 
 export type WinChanceResponse = components['schemas']['WinChance'];
@@ -57,7 +58,7 @@ export function winChanceHref(players: readonly string[], recentForm = true, sea
 export function formNote(data: Pick<WinChanceResponse, 'form' | 'form_offsets'>, index: number): string | null {
   const offset = data.form_offsets[index] ?? 0;
   if (!data.form || offset === 0) return null;
-  return `form ${offset >= 0 ? '+' : ''}${offset.toFixed(1)}`;
+  return `${tr('form')} ${offset >= 0 ? '+' : ''}${offset.toFixed(1)}`;
 }
 
 /** addPlayer appends name if under 4 players and not already present (case-insensitive). */
@@ -97,9 +98,9 @@ export function placeLabel(place: number): string {
 
 /** playerNote summarizes fallback rating sources or small sample sizes for a player row. */
 export function playerNote(p: Pick<WinChancePlayer, 'source' | 'games' | 'few_games'>, format: number): string | null {
-  if (p.source === 'default') return 'Unrated (default 1500 ± 350)';
-  if (p.source === 'all_formats') return `No ${format}P rating — using all-formats`;
-  if (p.few_games) return `Few ${format}P games (${p.games})`;
+  if (p.source === 'default') return tr('Unrated (default 1500 ± 350)');
+  if (p.source === 'all_formats') return tr('No {format}P rating — using all-formats', { format });
+  if (p.few_games) return tr('Few {format}P games ({games})', { format, games: p.games });
   return null;
 }
 

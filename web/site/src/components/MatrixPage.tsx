@@ -1,5 +1,7 @@
 /** A player's career years and historical performance page: every reset mode, and the year-by-year career. */
-import { useEffect } from 'react';
+import { tr } from '@ttac/shared/i18n';
+import Tr from '@ttac/shared/Tr';
+import { useEffect, type ReactNode } from 'react';
 import { useTip } from '@ttac/shared/Tip';
 import {
   currentRun,
@@ -39,7 +41,7 @@ const ADDRESS: Address<MatrixView> = {
 /** ScoreInfo explains the Score Index column. */
 function ScoreInfo() {
   const tip = useTip(
-    'Composite Performance Index: Evaluates career seasons balancing win rate (wr × 2.0), match volume (wins × 1.5), peak rating bonus, and World Championship title prestige to objectively rank peak performance.',
+    tr('Composite Performance Index: Evaluates career seasons balancing win rate (wr × 2.0), match volume (wins × 1.5), peak rating bonus, and World Championship title prestige to objectively rank peak performance.'),
   );
   return (
     <span className="score-info" {...tip.props}>
@@ -63,10 +65,10 @@ export default function MatrixPage({ apiUrl }: { apiUrl: string }) {
   );
 
   useEffect(() => {
-    document.title = `${name || 'Player'} - Career Years | Through the Ages`;
+    document.title = tr('{name} - Career Years | Through the Ages', { name: name || tr('Player') });
   }, [name]);
 
-  if (name === '') return <Message>No player was named. Choose one from the leaderboard.</Message>;
+  if (name === '') return <Message>{tr('No player was named. Choose one from the leaderboard.')}</Message>;
   if (run.kind === 'error') return <Waiting load={run} what="the ratings" />;
   if (profile.kind !== 'ready') return <Waiting load={profile} what="this player" />;
 
@@ -88,54 +90,38 @@ export default function MatrixPage({ apiUrl }: { apiUrl: string }) {
 
       <Panels>
         {best !== null && (
-          <PeakSeason season={best} icon="👑" kicker="Career Benchmark Evaluation">
-            In {best.year}, <strong>{p.name}</strong> achieved a dominant <strong>{best.win_rate.toFixed(1)}% win rate</strong> across{' '}
-            <strong>{best.opponents} competitive opponents</strong> ({best.wins} wins, {best.losses} losses)
-            {best.peak_rating ? (
-              <>
-                {' '}
-                with a seasonal peak rating of <strong className="peak-year-rating">{best.peak_rating.toFixed(1)}</strong>
-              </>
-            ) : null}
-            {best.title !== null && (
-              <>
-                {' '}
-                competing in the <strong>{show.titleName(best.title)}</strong> division
-              </>
-            )}{' '}
-            (Composite Performance Index: <strong className="peak-year-rating">{best.score.toFixed(1)} pts</strong>).
+          <PeakSeason season={best} icon="👑" kicker={tr('Career Benchmark Evaluation')}>
+            <PeakLine year={best} name={p.name} />
           </PeakSeason>
         )}
 
         <Panel
           id="matrix-years"
           icon="📅"
-          title="Year-by-Year Career Breakdown"
+          title={tr('Year-by-Year Career Breakdown')}
           subtitle={
-            <>
-              {years.length} Seasons Recorded • Format: {formatName} • Hover on <strong>ℹ️ Score Index</strong> for composite formula details
-            </>
+            <><Tr text="{count} Seasons Recorded • Format: {format} • Hover on <1>ℹ️ Score Index</1> for composite formula details" parts={[(words) => <strong>{words}</strong>]} values={{ count: years.length, format: formatName }} /></>
           }
         >
-          <ScrollTable label="Career by year">
+          <ScrollTable label={tr('Career by year')}>
             <table className="leaderboard-table career-history-table">
-              <caption className="visually-hidden">Career by year, {formatName}</caption>
+              <caption className="visually-hidden">{tr('Career by year, {format}', { format: formatName })}</caption>
               <thead>
                 <tr>
-                  <th>Year</th>
-                  <th>Division Tier</th>
-                  <th>Season Opps</th>
-                  <th>Season W-L-D</th>
-                  <th>Season Win %</th>
-                  <th>Peak Rating</th>
-                  <th>Year-End Rating</th>
-                  <th>Career Opps</th>
-                  <th>Career Win %</th>
+                  <th>{tr('Year')}</th>
+                  <th>{tr('Division Tier')}</th>
+                  <th>{tr('Season Opps')}</th>
+                  <th>{tr('Season W-L-D')}</th>
+                  <th>{tr('Season Win %')}</th>
+                  <th>{tr('Peak Rating')}</th>
+                  <th>{tr('Year-End Rating')}</th>
+                  <th>{tr('Career Opps')}</th>
+                  <th>{tr('Career Win %')}</th>
                   <th>
-                    Score Index
+                    {tr('Score Index')}
                     <ScoreInfo />
                   </th>
-                  <th>Status</th>
+                  <th>{tr('Status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,9 +152,9 @@ export default function MatrixPage({ apiUrl }: { apiUrl: string }) {
                       <td className="career-score">{y.score.toFixed(1)}</td>
                       <td>
                         {isBest ? (
-                          <span className="status status-gold">👑 Peak Career Year</span>
+                          <span className="status status-gold">👑 {tr('Peak Career Year')}</span>
                         ) : (
-                          <span className="career-active">Active</span>
+                          <span className="career-active">{tr('Active')}</span>
                         )}
                       </td>
                     </tr>
@@ -188,14 +174,43 @@ function Header({ player, view }: { player: Player; view: MatrixView }) {
   return (
     <PlayerHeader
       player={player}
-      back={{ href: profileHref(player.name, view), label: 'Player Profile' }}
+      back={{ href: profileHref(player.name, view), label: tr('Player Profile') }}
       subtitle={
-        <>
-          Career Peak Year Evaluation • Format: <strong>{show.formatName(view.format)}</strong>
-        </>
+        <><Tr text="Career Peak Year Evaluation • Format: <1>{format}</1>" parts={[(words) => <strong>{words}</strong>]} values={{ format: show.formatName(view.format) }} /></>
       }
       page="years"
       hrefs={{ profile: profileHref(player.name, view), achievements: achievementsHref(player.name), years: matrixHref(player.name, view) }}
+    />
+  );
+}
+
+const strong = (words: ReactNode) => <strong>{words}</strong>;
+const figure = (words: ReactNode) => <strong className="peak-year-rating">{words}</strong>;
+
+/** PeakLine says how the player's best year went, with its peak rating and title when they had them. */
+function PeakLine({ year, name }: { year: NonNullable<ReturnType<typeof careerPeakYear>>; name: string }) {
+  const text = year.peak_rating
+    ? year.title !== null
+      ? 'In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) with a seasonal peak rating of <5>{peak}</5> competing in the <6>{title}</6> division (Composite Performance Index: <4>{score} pts</4>).'
+      : 'In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) with a seasonal peak rating of <5>{peak}</5> (Composite Performance Index: <4>{score} pts</4>).'
+    : year.title !== null
+      ? 'In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) competing in the <6>{title}</6> division (Composite Performance Index: <4>{score} pts</4>).'
+      : 'In {year}, <1>{name}</1> achieved a dominant <2>{percent}% win rate</2> across <3>{opponents} competitive opponents</3> ({wins} wins, {losses} losses) (Composite Performance Index: <4>{score} pts</4>).';
+  return (
+    <Tr
+      text={text}
+      parts={[strong, strong, strong, figure, figure, strong]}
+      values={{
+        year: year.year,
+        name,
+        percent: year.win_rate.toFixed(1),
+        opponents: year.opponents,
+        wins: year.wins,
+        losses: year.losses,
+        score: year.score.toFixed(1),
+        peak: year.peak_rating?.toFixed(1),
+        title: year.title === null ? '' : show.titleName(year.title),
+      }}
     />
   );
 }
