@@ -866,7 +866,8 @@ func (l *apiLoad) add(ctx context.Context, g CGEAPIGame, of apiStage, line int) 
 		x.Seats[i].TournamentName = of.tournament.Name
 	}
 	if _, ok := l.numbers[group]; !ok {
-		rows, err := l.tx.Query(ctx, "SELECT game_number FROM games WHERE group_id = $1 AND game_number IS NOT NULL", group)
+		rows, err := l.tx.Query(ctx, `
+			SELECT game_number FROM games WHERE group_id = $1 AND game_number IS NOT NULL AND state NOT IN ('replaced', 'removed')`, group)
 		if err != nil {
 			return err
 		}
