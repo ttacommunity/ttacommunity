@@ -19,7 +19,7 @@ export function inactiveCutoff(lastGame: string | null): string {
 export const PER_PAGE = 50;
 export const MIN_OPPONENTS = 30;
 
-/** Below this many opponents an active player is provisional. */
+/** Below this many games an active player is provisional, on every board but a past year's. */
 const PROVISIONAL_BELOW = 15;
 
 export const ENGINES = ['glicko2_daneo', 'glicko2_std'] as const;
@@ -270,7 +270,7 @@ export function rankPool(
         view.year !== null && playedInYear
           ? playedInYear.has(p.name)
           : p.last_played !== null && p.last_played > cutoff;
-      return { ...p, displayRank: 0, active, provisional: active && p.opponents < PROVISIONAL_BELOW };
+      return { ...p, displayRank: 0, active, provisional: active && view.year === null && p.games < PROVISIONAL_BELOW };
     })
     .filter(
       (p) =>

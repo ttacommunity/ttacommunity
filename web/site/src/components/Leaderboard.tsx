@@ -323,7 +323,7 @@ const headers: [SortKey | null, string, string | undefined][] = [
   [null, 'Title', 'Official TTA Titles: WC (World Champion), GM (Grandmaster), M (Master), P (Platinum), G (Gold), S (Silver), B (Bronze), W (Wood).'],
   ['c_rating', 'C-Rating', 'Conservative Rating: C = Rating - 3 × RD (99.7% confidence lower bound). Prevents unearned top spots with high uncertainty.'],
   ['rating', 'Rating ± RD', 'Glicko-2 Skill Rating (mean μ) and Rating Deviation (RD / σ). Default starting rating is 1500 ± 350.'],
-  ['opps', 'Opps', 'Total competitive opponents faced across all recorded tournament games in this format.'],
+  ['opps', 'Opps', 'Total competitive opponents faced across all recorded tournament games in this format. A 4-player game counts as 3 opponents, and someone met again counts again.'],
   [null, 'W-L-D', undefined],
   ['win_rate', 'Win %', 'Effective win percentage: (Wins + 0.5 × Draws) / Opponents × 100.'],
   ['last_played', 'Last Played', "Date of player's most recent competitive match. Players without games in > 12 months are retired."],
@@ -402,9 +402,9 @@ function LiveFigure({ value }: { value: string }) {
   );
 }
 
-/** Calibrating marks a player still calibrating, with how many opponents they have faced. */
-function Calibrating({ opponents }: { opponents: number }) {
-  const tip = useTip(tr('Provisional / Prior Calibration ({opponents}/15 opponents faced)', { opponents }));
+/** Calibrating marks a player still calibrating, with how many games they have played. */
+function Calibrating({ games }: { games: number }) {
+  const tip = useTip(tr('Provisional / Prior Calibration ({count}/15 games played)', { count: games }));
   return (
     <span className="calibrating-badge" {...tip.props}>
       ⏳{tip.note}
@@ -469,7 +469,7 @@ function Table({ view, rows, jumpTo, changes, list, linkTo, caption, hidden, onE
                     <PlayerLink name={p.name} ranking={view.ranking} />
                     <VideosLink name={p.name} hasVideos={p.has_videos} />
                     {p.provisional && (
-                      <Calibrating opponents={p.opponents} />
+                      <Calibrating games={p.games} />
                     )}
                     {!p.active && view.status === 'all' && (
                       <Retired />
