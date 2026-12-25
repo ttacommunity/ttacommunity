@@ -206,6 +206,26 @@ func TestApplyCGEAPIAddsAGameOnlyCGEHas(t *testing.T) {
 	}
 }
 
+func TestApplyCGEAPIGivesANewGameItsNumberUnlessAGameStillInTheGroupHasIt(t *testing.T) {
+	for state, want := range map[string]string{"played": "8", "removed": "7", "replaced": "7"} {
+		t.Run("our game 7 is "+state, func(t *testing.T) {
+			pool, b := catalogue(t)
+			cgeT, name := b.num(19), b.n("Intermezzo S24 - Bronze 1")+" game 7"
+			heldGame(t, pool, b, cgeT, name, state, Seat{b.n("ann"), 0}, Seat{b.n("bob"), 0})
+			exec(t, pool, "numbering our game", "UPDATE games SET game_number = 7 WHERE name = $1", name)
+			ensurePlayers(t, pool, b.n("cat"), b.n("dan"))
+
+			loadAPI(t, pool, apiAnswer(cgeT, 19, "Bronze 1",
+				apiGame("Bronze 1 - Game 7", b.code("KALOBE"), apiDone(1, apiPlayer(b.n("cat")), 1, 187), apiDone(2, apiPlayer(b.n("dan")), 2, 150))))
+
+			got := rowsOf(t, pool, fmt.Sprintf("SELECT game_number::text FROM games WHERE share_code = '%s'", b.code("KALOBE")))
+			if !slices.Equal(got, []string{want}) {
+				t.Errorf("CGE's new game 7 has number %v, want %s", got, want)
+			}
+		})
+	}
+}
+
 func TestApplyCGEAPIAddsAPlayerForALoginNoPlayerHasWhenItsGameIsWritten(t *testing.T) {
 	tests := []struct {
 		name        string
