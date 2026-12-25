@@ -26,6 +26,51 @@ func TestHallPodiums(t *testing.T) {
 	}
 }
 
+func TestAsOnePanel(t *testing.T) {
+	podium := func(season, finished string) HallPodium { return HallPodium{Season: season, Finished: day(finished)} }
+	champion := func(season, decided string) HallChampion { return HallChampion{Season: season, Decided: day(decided)} }
+	span := func(games int, first, last string) GameSpan {
+		return GameSpan{Games: games, Players: 5, First: day(first), Last: day(last)}
+	}
+	hills := HallTournament{Slug: "hills", Name: "Hills", Rated: true, Seasons: 3, SeasonName: "Season", Span: span(10, "2023-02-01", "2025-03-01"),
+		Podiums: []HallPodium{podium("1", "2023-03-01"), podium("2", "2025-03-01")}, Champions: []HallChampion{champion("3", "2025-01-01")}}
+	cup := HallTournament{Slug: "cup", Name: "Hill Cup", Seasons: 1, SeasonName: "Season", Span: span(4, "2022-01-01", "2024-03-01"),
+		Podiums: []HallPodium{podium("2024", "2024-03-01")}, Champions: []HallChampion{champion("2024", "2024-02-01")}}
+	unplayed := HallTournament{Slug: "cup", Name: "Hill Cup", SeasonName: "Edition"}
+	lakes, seas := HallTournament{Slug: "lakes"}, HallTournament{Slug: "seas"}
+	mountains := HallTournament{Slug: "mountains", Name: "Mountains", Group: true, Span: GameSpan{Players: 7}}
+	panel := func(seasons int, s GameSpan, podiums []HallPodium, champions []HallChampion) HallTournament {
+		p := mountains
+		p.Rated, p.Seasons, p.SeasonName, p.Podiums, p.Champions = true, seasons, "Season", podiums, champions
+		p.Span = GameSpan{Games: s.Games, Players: 7, First: s.First, Last: s.Last}
+		return p
+	}
+	tests := []struct {
+		name        string
+		tournaments []HallTournament
+		want        []HallTournament
+	}{
+		{"where the first of them was, its seasons in the order finished and named with their tournament",
+			[]HallTournament{lakes, cup, seas, hills},
+			[]HallTournament{lakes, panel(4, span(14, "2022-01-01", "2025-03-01"),
+				[]HallPodium{podium("Hills 1", "2023-03-01"), podium("Hill Cup 2024", "2024-03-01"), podium("Hills 2", "2025-03-01")},
+				[]HallChampion{champion("Hill Cup 2024", "2024-02-01"), champion("Hills 3", "2025-01-01")}), seas}},
+		{"seasons with different words are seasons, and one with no games moves no date",
+			[]HallTournament{unplayed, hills},
+			[]HallTournament{panel(3, span(10, "2023-02-01", "2025-03-01"),
+				[]HallPodium{podium("Hills 1", "2023-03-01"), podium("Hills 2", "2025-03-01")}, []HallChampion{champion("Hills 3", "2025-01-01")})}},
+		{"none of them there", []HallTournament{lakes, seas}, []HallTournament{lakes, seas}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := asOnePanel(tt.tournaments, hallPanel{HallTournament: mountains, tournaments: []string{"hills", "cup"}})
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("asOnePanel (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestTeamPlaces(t *testing.T) {
 	team := func(place int, a, b string) HallPlace { return HallPlace{Place: place, Players: []string{a, b}} }
 	tests := []struct {
@@ -87,6 +132,41 @@ func TestMostPodiums(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("most golds, then silvers, then bronzes, a team as one under its latest name with its other names after, latest first, "+
 			"deleted players and their teams left out, five shown (-want +got):\n%s", diff)
+	}
+}
+
+func TestSeasonsWon(t *testing.T) {
+	first := func(players ...string) []HallPlace {
+		places := []HallPlace{{Place: 2, Players: []string{"zed"}}}
+		for _, name := range players {
+			places = append(places, HallPlace{Place: 1, Players: []string{name}})
+		}
+		return places
+	}
+	podiums := []HallPodium{
+		{Season: "Cup 1", InChampions: true, Finished: day("2024-01-01"), Places: first("ann")},
+		{Season: "Cup 2", InChampions: true, Finished: day("2025-01-01"), Places: first("bob", "cat")},
+		{Season: "Cup 2 Play Off", Finished: day("2025-02-01"), Places: first("dan")},
+	}
+	champions := []HallChampion{{Season: "Hills 1", Decided: day("2024-06-01"), Players: []string{"ann"}}}
+	tests := []struct {
+		name string
+		t    HallTournament
+		want []HallChampion
+	}{
+		{"a group's champions and its podiums' golds, a shared one whole, without a season left out of the champions",
+			HallTournament{Group: true, Podiums: podiums, Champions: champions},
+			[]HallChampion{champions[0], {Season: "Cup 1", Decided: day("2024-01-01"), Players: []string{"ann"}},
+				{Season: "Cup 2", Decided: day("2025-01-01"), Players: []string{"bob", "cat"}}}},
+		{"a group with no champions has its podiums alone", HallTournament{Group: true, Podiums: podiums}, nil},
+		{"a tournament of its own has its champions alone", HallTournament{Podiums: podiums, Champions: champions}, champions},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if diff := cmp.Diff(tt.want, seasonsWon(tt.t)); diff != "" {
+				t.Errorf("seasonsWon (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

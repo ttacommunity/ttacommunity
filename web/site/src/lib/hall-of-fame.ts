@@ -13,9 +13,9 @@ export function latestPodiums(podiums: readonly HallPodium[]): HallPodium[] {
   return sorted.filter((p) => p.finished > from);
 }
 
-/** podiumTitle names a podium: its season after its tournament's name; an edition played by teams carries its own name. */
-export function podiumTitle(t: { name: string; teams: boolean }, p: { season: string }): string {
-  return t.teams ? p.season : `${t.name} ${p.season}`;
+/** podiumTitle names a podium: its season after its tournament's name; an edition played by teams, or a season in a group's panel, is named in full already. */
+export function podiumTitle(t: { name: string; teams: boolean; group: boolean }, p: { season: string }): string {
+  return t.teams || t.group ? p.season : `${t.name} ${p.season}`;
 }
 
 /** placeHolders returns who holds a place on a podium: one entry a player or team, several when it is shared. */
@@ -58,7 +58,15 @@ export function hallFigures(tournaments: readonly HallTournament[]): HallFigures
   };
 }
 
-/** winsText writes seasons won, a shared season's part to two decimals at most: "11", "13.5", "2.67". */
+/** winsText writes seasons won, a shared season's part as a fraction: "11", "13 1/2", "2 2/3". */
 export function winsText(wins: number): string {
+  for (let parts = 1; parts <= 60; parts++) {
+    const won = Math.round(wins * parts);
+    if (Math.abs(wins * parts - won) > 1e-6) continue;
+    const whole = Math.floor(won / parts);
+    const rest = won % parts;
+    if (rest === 0) return String(whole);
+    return whole === 0 ? `${rest}/${parts}` : `${whole} ${rest}/${parts}`;
+  }
   return String(Math.round(wins * 100) / 100);
 }

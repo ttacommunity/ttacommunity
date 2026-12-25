@@ -197,12 +197,13 @@ describe('tournament groups', () => {
     expect(slugs(seasonDestinations(LIST, 'slow_burn'))).toEqual(['quick_2p', 'swiss_open', 'wc_2027_tiebreak']);
   });
 
-  const G = { name: 'Swiss Open', kind: 'series', description: 'Every year' };
+  const G = { name: 'Swiss Open', kind: 'series', description: 'Every year', hall_panel: false };
   it.each([
-    ['nothing changed', { name: ' Swiss Open ', kind: 'series', description: 'Every year ' }, null],
-    ['an empty name', { name: '  ', kind: 'series', description: 'Every year' }, null],
-    ['a new name and description, trimmed', { name: ' Swiss Opens ', kind: 'series', description: ' Annual ' }, { name: 'Swiss Opens', kind: 'series', description: 'Annual' }],
-    ['a new type', { name: 'Swiss Open', kind: 'cup', description: 'Every year' }, { name: 'Swiss Open', kind: 'cup', description: 'Every year' }],
+    ['nothing changed', { name: ' Swiss Open ', kind: 'series', description: 'Every year ', hall_panel: false }, null],
+    ['an empty name', { name: '  ', kind: 'series', description: 'Every year', hall_panel: false }, null],
+    ['a new name and description, trimmed', { name: ' Swiss Opens ', kind: 'series', description: ' Annual ', hall_panel: false }, { name: 'Swiss Opens', kind: 'series', description: 'Annual', hall_panel: false }],
+    ['a new type', { name: 'Swiss Open', kind: 'cup', description: 'Every year', hall_panel: false }, { name: 'Swiss Open', kind: 'cup', description: 'Every year', hall_panel: false }],
+    ['one panel in the Hall of Fame', { ...G, hall_panel: true }, { ...G, hall_panel: true }],
   ])('saves a group: %s', (_, form, want) => {
     expect(groupChange(G, form)).toEqual(want);
   });

@@ -295,7 +295,7 @@ func hallTournaments(tournaments []store.HallTournament) []HallTournament {
 	out := make([]HallTournament, 0, len(tournaments))
 	for _, t := range tournaments {
 		item := HallTournament{
-			Slug: t.Slug, Name: t.Name, Rated: t.Rated, Teams: t.Teams, Card: tournamentCard(t.Card), Seasons: t.Seasons, SeasonName: t.SeasonName,
+			Slug: t.Slug, Name: t.Name, Rated: t.Rated, Teams: t.Teams, Group: t.Group, Card: tournamentCard(t.Card), Seasons: t.Seasons, SeasonName: t.SeasonName,
 			Games: t.Span.Games, Players: t.Span.Players,
 			Podiums: make([]HallPodium, 0, len(t.Podiums)), MostPodiums: make([]HallMedals, 0, len(t.MostPodiums)),
 			Champions: make([]HallChampion, 0, len(t.Champions)), MostWins: make([]HallWins, 0, len(t.MostWins)),

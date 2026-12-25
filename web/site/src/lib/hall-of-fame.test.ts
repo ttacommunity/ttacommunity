@@ -14,6 +14,7 @@ const tournament = (given: Partial<HallTournament>): HallTournament => ({
   name: 'Cup',
   rated: true,
   teams: false,
+  group: false,
   card: { icon: '', tagline: '', summary: '', subtitle: '', cadence: '' },
   seasons: 1,
   season_name: 'Season',
@@ -43,6 +44,7 @@ describe('podiumTitle', () => {
   it.each([
     ['a season after its tournament', tournament({ name: 'Royal League' }), '9', 'Royal League 9'],
     ['a team edition is named already', tournament({ name: 'Team Championship', teams: true }), 'Team Championship Season 5', 'Team Championship Season 5'],
+    ['a season in a group is named already', tournament({ name: 'Mountains', group: true }), 'Hill Cup 2025', 'Hill Cup 2025'],
   ])('%s', (_, t, season, want) => {
     expect(podiumTitle(t, podium(season, '2026-01-01'))).toBe(want);
   });
@@ -96,8 +98,11 @@ describe('hallFigures', () => {
 describe('winsText', () => {
   it.each([
     [11, '11'],
-    [13.5, '13.5'],
-    [8 / 3, '2.67'],
+    [13.5, '13 1/2'],
+    [2 + 1 / 3 + 1 / 3, '2 2/3'],
+    [1 / 3, '1/3'],
+    [1 / 3 + 1 / 3 + 1 / 3, '1'],
+    [1 + 1 / 2 + 1 / 3, '1 5/6'],
   ])('%s as %s', (wins, want) => {
     expect(winsText(wins)).toBe(want);
   });

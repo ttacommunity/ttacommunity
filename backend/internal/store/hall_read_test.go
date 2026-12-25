@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,5 +128,78 @@ func TestHallOfFameListsEachShownTournamentWithItsPodiums(t *testing.T) {
 	if diff := cmp.Diff(want, hallLines(b, got.Tournaments)); diff != "" {
 		t.Errorf("the shown tournaments, rated first with the ladders and then those played by teams last: a recorded podium over the one worked out, "+
 			"a hidden tournament left out, a team group as one entry with each team's name in that edition and a team at the place admin recorded both its players at, only edition podiums by number where stages run in editions (-want +got):\n%s", diff)
+	}
+}
+
+func TestHallOfFameShowsAGroupMarkedInAdminAsOnePanel(t *testing.T) {
+	// Its own database: the World Championship is known by its slug, which other tests use too.
+	pool := alone(t)
+	ctx := context.Background()
+	run := publishedRun(t, pool)
+	addSampleGames(t, pool,
+		game{"cup", "wimbledon", "2024", "Final", "", 0, day("2024-07-01")},
+		game{"deep", "survivors_cup", "2025", "Final", "", 0, day("2025-03-01")},
+		game{"hidden", "slow_burn", "1", "Final", "", 0, day("2025-04-01")},
+		game{"outside", "nations_league", "1", "Final", "", 0, day("2025-05-01")},
+		game{"worlds", "worlds", "2025", "Final", "", 0, day("2025-07-01")},
+		game{"teams", "intermezzo", "1", "Final", "", 0, day("2025-08-01")},
+	)
+	setShown(t, pool, "slow_burn", false)
+	exec(t, pool, "hiding a tournament", "UPDATE series SET visible = false WHERE slug = $1", "slow_burn")
+	addGroup(t, pool, "circuit", "Circuit", "")
+	addGroup(t, pool, "inner", "A circuit", "circuit")
+	addGroup(t, pool, "pairs", "Pairs", "circuit")
+	exec(t, pool, "marking the group of teams", "UPDATE series SET teams = true WHERE slug = $1", "pairs")
+	moveInto(t, pool, "wimbledon", "circuit")
+	moveInto(t, pool, "slow_burn", "circuit")
+	moveInto(t, pool, "worlds", "circuit")
+	moveInto(t, pool, "survivors_cup", "inner")
+	moveInto(t, pool, "intermezzo", "pairs")
+	addPodiums(t, pool,
+		podium{Cup: "wimbledon", Season: "2024", Place: 1, Player: "ann", Source: "CGE", Finished: day("2024-07-20")},
+		podium{Cup: "survivors_cup", Season: "2025", Place: 1, Player: "ann", Source: "CGE", Finished: day("2025-03-20")},
+	)
+	withSpans(t, pool, run)
+	admin := NewAdminStore(asAdminLogin(t, pool))
+	mark := func(slug string, on bool) {
+		t.Helper()
+		if err := admin.SetTournament(ctx, slug, TournamentSettings{HallPanel: &on}); err != nil {
+			t.Fatalf("SetTournament(%s, one panel %v): %v", slug, on, err)
+		}
+		if got, err := admin.Tournament(ctx, slug); err != nil || got.HallPanel != on {
+			t.Fatalf("admin reads one panel %v for %s (%v), want %v", got.HallPanel, slug, err, on)
+		}
+	}
+	reader := NewRatingsReader(asReader(t, pool))
+
+	for _, step := range []struct {
+		name   string
+		marked []string
+		want   map[string]int
+	}{
+		{"none marked", nil, map[string]int{"wimbledon": 1, "survivors_cup": 1, "nations_league": 0, "pairs": 0, "worlds": 0}},
+		{"a group marked, with one inside it marked too", []string{"circuit", "inner"}, map[string]int{"circuit": 2, "nations_league": 0, "pairs": 0, "worlds": 0}},
+		{"only the inner one marked", []string{"inner"}, map[string]int{"wimbledon": 1, "inner": 1, "nations_league": 0, "pairs": 0, "worlds": 0}},
+	} {
+		for _, slug := range []string{"circuit", "inner"} {
+			mark(slug, slices.Contains(step.marked, slug))
+		}
+		hall, err := reader.HallOfFame(ctx, run)
+		if err != nil {
+			t.Fatalf("%s: HallOfFame: %v", step.name, err)
+		}
+		got := map[string]int{}
+		for _, x := range hall.Tournaments {
+			got[x.Slug] = len(x.Podiums)
+			if x.Slug == "circuit" && x.Span.Players != 3 {
+				t.Errorf("%s: players = %d, want the 3 of its two games, the one in both counted once", step.name, x.Span.Players)
+			}
+			if x.Slug == "circuit" && (len(x.MostPodiums) != 1 || x.MostPodiums[0].Gold != 2) {
+				t.Errorf("%s: most podiums = %+v, want the player's golds in both counted together", step.name, x.MostPodiums)
+			}
+		}
+		if diff := cmp.Diff(step.want, got); diff != "" {
+			t.Errorf("%s: each entry's podiums (-want +got):\n%s", step.name, diff)
+		}
 	}
 }
