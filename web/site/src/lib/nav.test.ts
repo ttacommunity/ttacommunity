@@ -44,6 +44,7 @@ describe('placeOf', () => {
     ['pulse lobby', '/pulse/', 'Pulse', 'Lobby & Standings'],
     ['pulse info', '/pulse/info/', 'Pulse', 'Rules & Rating Guide'],
     ['pulse faq', '/pulse/faq/', 'Pulse', 'FAQ'],
+    ['pulse stats', '/pulse/stats/', 'Pulse', 'Stats'],
     ['movies', '/movies/', 'Movies', undefined],
     ['Nostradamus', '/nostradamus/', 'Bread & Circuses', 'Nostradamus'],
     ['the news', '/news/', 'Bread & Circuses', 'News'],

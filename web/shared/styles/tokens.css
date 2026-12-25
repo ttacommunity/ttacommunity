@@ -225,6 +225,14 @@
   --badge-neutral-text: var(--text-soft);
   --win-tint: color-mix(in srgb, var(--green) 12%, transparent);
   --loss-tint: color-mix(in srgb, var(--red) 12%, transparent);
+  /* How busy a half hour of Pulse's week is, from none (0) and quiet (1) to the busiest (4), and its figure: light on the quiet shades, dark on the busy ones. */
+  --busy-0: rgba(255, 255, 255, 0.03);
+  --busy-1: color-mix(in srgb, var(--gold) 12%, transparent);
+  --busy-2: color-mix(in srgb, var(--gold) 28%, transparent);
+  --busy-3: color-mix(in srgb, var(--gold) 70%, transparent);
+  --busy-4: var(--gold);
+  --busy-text: var(--text-main);
+  --busy-text-strong: var(--text-on-gold);
   /* A badge an admin gave: a title's shape in a neutral colour, so it is not read as a rank. */
   --title-extra-edge: #a8a29e;
   --title-extra-text: #e7e5e4;

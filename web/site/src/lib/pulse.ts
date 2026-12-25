@@ -238,7 +238,8 @@ export function summarizePulseOptions(
   return parts.join(' · ');
 }
 
-async function readError(res: Response): Promise<string> {
+/** readError returns the API's error message from a failed response, or its status. */
+export async function readError(res: Response): Promise<string> {
   try {
     const data = (await res.json()) as { error?: string };
     if (typeof data.error === 'string' && data.error !== '') return data.error;
