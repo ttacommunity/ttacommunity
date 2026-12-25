@@ -433,12 +433,12 @@ func TestLaunchingASlotNamesGamesWithSeasonModeAndNumber(t *testing.T) {
 	}
 
 	got := rowsOf(t, s.pool, `SELECT game_name FROM pulse_matches WHERE reference NOT LIKE 'prior-%'`)
-	want := pulse.FormatGameName("s1", pulse.Match1v1, 3, []pulse.SeatedPlayer{
+	want := pulse.FormatGameName("Season 1", pulse.Match1v1, 3, []pulse.SeatedPlayer{
 		{Name: s.b.n("ann")},
 		{Name: s.b.n("benny")},
 	})
 	// Seating order may swap players randomly, so accept either order.
-	wantAlt := pulse.FormatGameName("s1", pulse.Match1v1, 3, []pulse.SeatedPlayer{
+	wantAlt := pulse.FormatGameName("Season 1", pulse.Match1v1, 3, []pulse.SeatedPlayer{
 		{Name: s.b.n("benny")},
 		{Name: s.b.n("ann")},
 	})

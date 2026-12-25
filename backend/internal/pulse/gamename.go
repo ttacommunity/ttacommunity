@@ -1,4 +1,4 @@
-// Game name formatting for scheduled TTA Pulse matches within the 45-character limit.
+// Game name formatting for scheduled TTA Pulse matches within CGE's 45-character limit.
 package pulse
 
 import (
@@ -19,81 +19,76 @@ func gameNameModeLabel(mode MatchMode) string {
 	case Match4p:
 		return "4p"
 	case Match2v2:
-		return "2on2"
+		return "2v2"
 	default:
 		return string(mode)
 	}
 }
 
-// FormatGameName builds a match name like "Alice vs Bob S1-2p-#13" (or "Alice&Bob vs Carol&Dave S1-2on2-#13")
-// capped at MaxGameNameLen runes. Longer player names are shortened from the longest first so the tag always fits.
-func FormatGameName(seasonSlug string, mode MatchMode, num int, players []SeatedPlayer) string {
-	label := gameNameModeLabel(mode)
-	season := strings.ToUpper(strings.TrimSpace(seasonSlug))
-	tag := fmt.Sprintf("%s-#%d", label, num)
-	if season != "" {
-		tag = fmt.Sprintf("%s-%s-#%d", season, label, num)
+// FormatGameName builds a match name like "Alice vs Bob Christmas Season 2p #13" from the season's display name,
+// capped at MaxGameNameLen runes (CGE's limit). The season, mode and number always stay whole; 1v1 names are cut
+// to fit, longest first, while 3p, 4p and 2v2 names appear only when they all fit whole ("Pulse <tag>" otherwise).
+func FormatGameName(season string, mode MatchMode, num int, players []SeatedPlayer) string {
+	tag := fmt.Sprintf("%s #%d", gameNameModeLabel(mode), num)
+	if s := strings.TrimSpace(season); s != "" {
+		room := max(MaxGameNameLen-utf8.RuneCountInString(tag)-1, 0)
+		tag = strings.TrimSpace(strings.TrimSpace(truncateRunes(s, room)) + " " + tag)
 	}
 
 	budget := MaxGameNameLen - utf8.RuneCountInString(tag) - 1
-	if budget <= 0 {
-		return truncateRunes(tag, MaxGameNameLen)
-	}
-
 	if body := formatMatchPlayers(mode, players, budget); body != "" {
 		return body + " " + tag
 	}
-	fallback := fmt.Sprintf("Pulse %s %s", label, tag)
-	if utf8.RuneCountInString(fallback) <= MaxGameNameLen {
+	if fallback := "Pulse " + tag; utf8.RuneCountInString(fallback) <= MaxGameNameLen {
 		return fallback
 	}
 	return truncateRunes(tag, MaxGameNameLen)
 }
 
+// formatMatchPlayers names the players within budget runes, or returns "" when they do not fit.
 func formatMatchPlayers(mode MatchMode, players []SeatedPlayer, budget int) string {
-	if mode == Match2v2 {
-		var t1, t2 [][]rune
-		for _, p := range players {
-			r := []rune(strings.TrimSpace(p.Name))
-			if len(r) == 0 {
-				continue
-			}
-			switch p.Team {
-			case 1:
-				t1 = append(t1, r)
-			case 2:
-				t2 = append(t2, r)
-			}
-		}
-		if len(t1) > 0 && len(t2) > 0 {
-			all := append(append([][]rune(nil), t1...), t2...)
-			split := len(t1)
-			render := func() string {
-				return joinRunes(all[:split], "&") + " vs " + joinRunes(all[split:], "&")
-			}
-			if fitNames(all, render, budget) {
-				return render()
-			}
-			return ""
-		}
+	if budget <= 0 {
+		return ""
 	}
-
 	var names [][]rune
+	var t1, t2 []string
 	for _, p := range players {
-		if r := []rune(strings.TrimSpace(p.Name)); len(r) > 0 {
-			names = append(names, r)
+		r := []rune(strings.TrimSpace(p.Name))
+		if len(r) == 0 {
+			continue
+		}
+		names = append(names, r)
+		switch p.Team {
+		case 1:
+			t1 = append(t1, string(r))
+		case 2:
+			t2 = append(t2, string(r))
 		}
 	}
 	if len(names) == 0 {
 		return ""
 	}
-	render := func() string {
-		return joinRunes(names, " vs ")
-	}
-	if fitNames(names, render, budget) {
+
+	var body string
+	switch mode {
+	case Match1v1:
+		render := func() string { return joinRunes(names, " vs ") }
+		if !fitNames(names, render, budget) {
+			return ""
+		}
 		return render()
+	case Match2v2:
+		if len(t1) == 0 || len(t2) == 0 {
+			return ""
+		}
+		body = strings.Join(t1, "&") + " vs " + strings.Join(t2, "&")
+	default:
+		body = joinRunes(names, " vs ")
 	}
-	return ""
+	if utf8.RuneCountInString(body) > budget {
+		return ""
+	}
+	return body
 }
 
 // fitNames shrinks the longest name slices one rune at a time until render fits within budget runes.
