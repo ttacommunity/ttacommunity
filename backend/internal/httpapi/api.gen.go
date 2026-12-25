@@ -9471,6 +9471,9 @@ type ServerInterface interface {
 	// GetAdminSeasonGroups A season's stages and their groups, to add a game to (admins and organisers)
 	// (GET /v1/admin/tournaments/{tournament}/seasons/{season}/groups)
 	GetAdminSeasonGroups(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
+	// GetAdminSeasonResultsCsv A season's played games as a CSV file (admins and organisers)
+	// (GET /v1/admin/tournaments/{tournament}/seasons/{season}/results.csv)
+	GetAdminSeasonResultsCsv(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
 	// GetAdminSignUps A season's sign-ups, and those waiting for an account to be linked
 	// (GET /v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups)
 	GetAdminSignUps(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel)
@@ -13926,6 +13929,41 @@ func (siw *ServerInterfaceWrapper) GetAdminSeasonGroups(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminSeasonGroups(w, r, tournament, season)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminSeasonResultsCsv operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminSeasonResultsCsv(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "season" -------------
+	var season AdminSeasonLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "season", r.PathValue("season"), &season, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminSeasonResultsCsv(w, r, tournament, season)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18697,6 +18735,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}", wrapper.DeleteAdminSignUp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}/accept", wrapper.PostAdminSignUpAccept)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/groups", wrapper.GetAdminSeasonGroups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/results.csv", wrapper.GetAdminSeasonResultsCsv)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons", wrapper.PostAdminSeason)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/community/editions", wrapper.GetAdminCommunityEditions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/community/editions", wrapper.PostAdminCommunityEdition)
@@ -29949,6 +29988,88 @@ func (response GetAdminSeasonGroups404JSONResponse) VisitGetAdminSeasonGroupsRes
 	return err
 }
 
+type GetAdminSeasonResultsCsvRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Season     AdminSeasonLabel    `json:"season"`
+}
+
+type GetAdminSeasonResultsCsvResponseObject interface {
+	VisitGetAdminSeasonResultsCsvResponse(w http.ResponseWriter) error
+}
+
+type GetAdminSeasonResultsCsv200ResponseHeaders struct {
+	CacheControl       string
+	ContentDisposition string
+}
+
+type GetAdminSeasonResultsCsv200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       GetAdminSeasonResultsCsv200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAdminSeasonResultsCsv200TextcsvResponse) VisitGetAdminSeasonResultsCsvResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.Header().Set("Content-Disposition", fmt.Sprint(response.Headers.ContentDisposition))
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAdminSeasonResultsCsv401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminSeasonResultsCsv401JSONResponse) VisitGetAdminSeasonResultsCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSeasonResultsCsv403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminSeasonResultsCsv403JSONResponse) VisitGetAdminSeasonResultsCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSeasonResultsCsv404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetAdminSeasonResultsCsv404JSONResponse) VisitGetAdminSeasonResultsCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminSignUpsRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Season     AdminSeasonLabel    `json:"season"`
@@ -37922,6 +38043,9 @@ type StrictServerInterface interface {
 	// GetAdminSeasonGroups A season's stages and their groups, to add a game to (admins and organisers)
 	// (GET /v1/admin/tournaments/{tournament}/seasons/{season}/groups)
 	GetAdminSeasonGroups(ctx context.Context, request GetAdminSeasonGroupsRequestObject) (GetAdminSeasonGroupsResponseObject, error)
+	// GetAdminSeasonResultsCsv A season's played games as a CSV file (admins and organisers)
+	// (GET /v1/admin/tournaments/{tournament}/seasons/{season}/results.csv)
+	GetAdminSeasonResultsCsv(ctx context.Context, request GetAdminSeasonResultsCsvRequestObject) (GetAdminSeasonResultsCsvResponseObject, error)
 	// GetAdminSignUps A season's sign-ups, and those waiting for an account to be linked
 	// (GET /v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups)
 	GetAdminSignUps(ctx context.Context, request GetAdminSignUpsRequestObject) (GetAdminSignUpsResponseObject, error)
@@ -42534,6 +42658,33 @@ func (sh *strictHandler) GetAdminSeasonGroups(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminSeasonGroupsResponseObject); ok {
 		if err := validResponse.VisitGetAdminSeasonGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminSeasonResultsCsv operation middleware
+func (sh *strictHandler) GetAdminSeasonResultsCsv(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel) {
+	var request GetAdminSeasonResultsCsvRequestObject
+
+	request.Tournament = tournament
+	request.Season = season
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminSeasonResultsCsv(ctx, request.(GetAdminSeasonResultsCsvRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminSeasonResultsCsv")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminSeasonResultsCsvResponseObject); ok {
+		if err := validResponse.VisitGetAdminSeasonResultsCsvResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

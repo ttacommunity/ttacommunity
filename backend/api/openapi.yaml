@@ -6458,6 +6458,43 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/admin/tournaments/{tournament}/seasons/{season}/results.csv:
+    get:
+      operationId: getAdminSeasonResultsCsv
+      tags: [admin]
+      summary: A season's played games as a CSV file (admins and organisers)
+      description: |
+        One row for each played game: tournament, season, stage, group, game
+        number and players in the game, then each player in finishing order
+        with their starting position (from 1) and score, which is their
+        culture, "resigned" or "timed out". What is not known is empty: a
+        game's number, a starting position, or the score of a player only
+        placed. Stages go by when they were played, a stage's groups by
+        division and number, a group's games by number. Players whose CGE
+        accounts are deleted or banned are "Deleted player".
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/AdminSeasonLabel"
+      responses:
+        "200":
+          description: The CSV file, UTF-8 with a byte-order mark
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/tournaments/{tournament}/seasons:
     post:
       operationId: postAdminSeason

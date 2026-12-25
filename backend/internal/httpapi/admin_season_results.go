@@ -1,0 +1,95 @@
+// Admin's download of a season's played games as a CSV file.
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"ttacommunity/backend/internal/store"
+)
+
+// mostPlayers is how many players the file has columns for.
+const mostPlayers = 4
+
+// GetAdminSeasonResultsCsv returns a season's played games as a CSV file named after the season.
+func (s *server) GetAdminSeasonResultsCsv(ctx context.Context, req GetAdminSeasonResultsCsvRequestObject) (GetAdminSeasonResultsCsvResponseObject, error) {
+	results, err := s.admins.SeasonResults(ctx, req.Tournament, req.Season)
+	if errors.Is(err, store.ErrNoTournament) {
+		return GetAdminSeasonResultsCsv404JSONResponse{notFound404("no such season, or it has no played game")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var body bytes.Buffer
+	body.WriteString("\ufeff") // a byte-order mark, so spreadsheets read UTF-8 names correctly
+	w := csv.NewWriter(&body)
+	w.UseCRLF = true
+	if err := w.Write(seasonResultsHeader()); err != nil {
+		return nil, err
+	}
+	for _, g := range results.Games {
+		if err := w.Write(seasonResultsRow(results.Tournament, req.Season, g)); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	name := fmt.Sprintf("%s-%s-results.csv", req.Tournament, fileNameUnsafe.ReplaceAllString(req.Season, "-"))
+	return GetAdminSeasonResultsCsv200TextcsvResponse{
+		Body:          &body,
+		ContentLength: int64(body.Len()),
+		Headers: GetAdminSeasonResultsCsv200ResponseHeaders{
+			CacheControl:       cacheNone,
+			ContentDisposition: fmt.Sprintf("attachment; filename=%q", name),
+		},
+	}, nil
+}
+
+func seasonResultsHeader() []string {
+	header := []string{"Tournament", "Season", "Stage", "Group", "Game", "Players"}
+	for i := 1; i <= mostPlayers; i++ {
+		header = append(header, fmt.Sprintf("Player %d", i), fmt.Sprintf("Starting position %d", i), fmt.Sprintf("Score %d", i))
+	}
+	return header
+}
+
+// seasonResultsRow writes one game's row, as wide as the header.
+func seasonResultsRow(tournament, season string, g store.SeasonGame) []string {
+	row := []string{text(tournament), text(season), text(g.Stage), text(g.Group), known(g.Number), strconv.Itoa(len(g.Seats))}
+	for i := range mostPlayers {
+		if i >= len(g.Seats) {
+			row = append(row, "", "", "")
+			continue
+		}
+		seat := g.Seats[i]
+		row = append(row, text(seat.Player), known(seat.Position), seasonScore(seat))
+	}
+	return row
+}
+
+// known writes a number counted from 1, or nothing for 0, which stands for not known.
+func known(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+// seasonScore writes a player's culture, how they left the game, or nothing when only their place is known.
+func seasonScore(seat store.SeasonSeat) string {
+	switch seat.Outcome {
+	case "resigned":
+		return "resigned"
+	case "timed_out":
+		return "timed out"
+	case "placing_only":
+		return ""
+	}
+	return strconv.FormatFloat(seat.Culture, 'f', -1, 64)
+}

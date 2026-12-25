@@ -126,6 +126,11 @@ export function seasonPointsValue(setting: SeasonPoints, text: string): number |
   return setting === 'timeout_penalty' && n > 0 ? null : n;
 }
 
+/** seasonResultsFileName names a season's results download as the API does: worlds-2025-results.csv. */
+export function seasonResultsFileName(slug: string, season: string): string {
+  return `${slug}-${season.replace(/[^A-Za-z0-9_-]+/g, '-')}-results.csv`;
+}
+
 /** renamedFrom returns the name something came in with, or null when it has not been renamed. */
 export function renamedFrom(name: string, original: string): string | null {
   return original !== '' && original !== name ? original : null;

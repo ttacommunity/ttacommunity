@@ -210,6 +210,8 @@ export const dataSummary = get('/api/data');
 export const syncState = get('/api/sync');
 /** startSync starts a sync with CGE's API now. */
 export const startSync = to('/api/sync', 'POST');
+/** seasonResultsPath is where a season's played games download, as a CSV. */
+export const seasonResultsPath = (slug: string, label: string) => `${season(slug, label)}/results.csv`;
 /** exportPath is where every input table downloads, as a zip. */
 export const exportPath = '/api/export';
 /** gameChanges lists every game added, removed or replaced in admin, newest first. */

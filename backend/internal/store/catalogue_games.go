@@ -194,7 +194,7 @@ func groupOrder(a, b string) int {
 		rest = bestOf.ReplaceAllString(s, "")
 		best = len(s) - len(rest)
 		first, _, _ := strings.Cut(rest, " ")
-		rank = slices.Index(groupRanks, first)
+		rank = slices.Index(groupRanks, strings.TrimSuffix(first, ","))
 		if rank < 0 {
 			rank = len(groupRanks)
 		}

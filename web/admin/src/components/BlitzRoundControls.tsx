@@ -5,6 +5,7 @@ import { roundTitle } from '@ttac/shared/blitz';
 import { viewerZone } from '@ttac/shared/time';
 import { adminDownload } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
+import { saveFile } from '../lib/save-file';
 import { deadlineForm, deadlineLabel, deadlineLocked, threadsBlocker, threadsFileName, type DeadlineForm } from '../lib/blitz-deadlines';
 import { outcomeOf, refused, succeeded } from '../lib/outcome';
 import { type AdminBlitzRound } from '../lib/blitz-rounds';
@@ -54,12 +55,7 @@ export function RoundDeadline({ at, ed, round, regions, unsaved, onReload, say }
       say(refused(r.message, `round ${round.id}`));
       return;
     }
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = threadsFileName(at.slug, at.edition, round.number);
-    a.click();
-    URL.revokeObjectURL(url);
+    saveFile(r.data, threadsFileName(at.slug, at.edition, round.number));
     say(succeeded(`${roundTitle(round.number, ed.format)}: Discord threads downloaded.`, `round ${round.id}`));
   };
   return (
