@@ -280,7 +280,7 @@ const (
 type duePulseSlot struct {
 	slotID     int64
 	seasonID   int64
-	seasonSlug string
+	seasonName string
 	startsAt   time.Time
 	seating2v2 string
 }
@@ -305,7 +305,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 			return fmt.Errorf("skipping late pulse slots: %w", err)
 		}
 		rows, err := tx.pool.Query(ctx, `
-			SELECT sl.slot_id, sl.season_id, se.slug, sl.starts_at, se.seating_2v2
+			SELECT sl.slot_id, sl.season_id, se.name, sl.starts_at, se.seating_2v2
 			FROM pulse_slots sl JOIN pulse_seasons se USING (season_id)
 			WHERE sl.state IN ('open', 'ready_check') AND sl.starts_at - interval '30 seconds' <= $1
 			ORDER BY sl.starts_at
@@ -315,7 +315,7 @@ func (a *AdminStore) LaunchDuePulseSlots(ctx context.Context, now time.Time, rng
 		}
 		slots, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (duePulseSlot, error) {
 			var s duePulseSlot
-			return s, r.Scan(&s.slotID, &s.seasonID, &s.seasonSlug, &s.startsAt, &s.seating2v2)
+			return s, r.Scan(&s.slotID, &s.seasonID, &s.seasonName, &s.startsAt, &s.seating2v2)
 		})
 		if err != nil {
 			return fmt.Errorf("reading due pulse slots: %w", err)
@@ -407,7 +407,7 @@ func (a *AdminStore) launchSlot(ctx context.Context, sl duePulseSlot, now time.T
 	matched := []int64{}
 	for i, m := range res.Matches {
 		modeCounts[m.Mode]++
-		name := pulse.FormatGameName(sl.seasonSlug, m.Mode, modeCounts[m.Mode], m.Players)
+		name := pulse.FormatGameName(sl.seasonName, m.Mode, modeCounts[m.Mode], m.Players)
 		var matchID int64
 		if err := a.pool.QueryRow(ctx, `
 			INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, state, created_at)
