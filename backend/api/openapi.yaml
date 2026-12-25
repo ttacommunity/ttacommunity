@@ -2692,6 +2692,26 @@ paths:
                 $ref: "#/components/schemas/PulseLeaderboard"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/pulse/stats:
+    get:
+      operationId: getPulseStats
+      tags: [pulse]
+      summary: TTA Pulse's figures, players per season and players by slot
+      description: |
+        Counts the games Pulse started (running or finished): how many, how
+        many a day it has been open, the most games and players at once, each
+        season's players and games, and each slot of the last eight weeks that
+        started a game, by the slot's start in UTC. Counts only; no names.
+      responses:
+        "200":
+          description: Pulse's figures
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PulseStats"
   /v1/pulse/matches:
     get:
       operationId: getPulseMatches
@@ -16901,6 +16921,78 @@ components:
           type: integer
           minimum: 5
           maximum: 60
+    PulseStats:
+      type: object
+      additionalProperties: false
+      required: [games, games_per_day, peak_games, peak_players, seasons, slots_from, slots]
+      properties:
+        games:
+          type: integer
+          description: Games Pulse started, running or finished
+        games_per_day:
+          type: number
+          description: Games over the days Pulse has been open (each season from its start to its end or now)
+        peak_games:
+          $ref: "#/components/schemas/PulsePeak"
+        peak_players:
+          $ref: "#/components/schemas/PulsePeak"
+        seasons:
+          type: array
+          description: Each season that has started, newest first
+          items:
+            $ref: "#/components/schemas/PulseSeasonCount"
+        slots_from:
+          type: string
+          format: date-time
+          description: Where slots start, eight weeks back or the first season's start if later
+        slots:
+          type: array
+          description: Each slot since slots_from that started a game, oldest first
+          items:
+            $ref: "#/components/schemas/PulseSlotCount"
+    PulsePeak:
+      type: object
+      additionalProperties: false
+      required: [count]
+      properties:
+        count:
+          type: integer
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it first happened; null when no game has been played
+    PulseSeasonCount:
+      type: object
+      additionalProperties: false
+      required: [slug, name, starts_at, ends_at, players, games]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        players:
+          type: integer
+        games:
+          type: integer
+    PulseSlotCount:
+      type: object
+      additionalProperties: false
+      required: [starts_at, games, players]
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        games:
+          type: integer
+        players:
+          type: integer
     PulseSeasonList:
       type: object
       additionalProperties: false

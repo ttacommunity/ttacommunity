@@ -1,0 +1,12 @@
+---
+/** TTA Pulse stats: games played, the busiest moments, when people play and players per season. */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import PulseStatsPage from '../../../components/PulseStatsPage';
+---
+<SiteLayout
+  title="TTA Pulse Stats | Through the Ages community"
+  description="TTA Pulse in numbers: games played, games a day, the busiest moments, when people play through the week, and players per season."
+>
+  <PulseStatsPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

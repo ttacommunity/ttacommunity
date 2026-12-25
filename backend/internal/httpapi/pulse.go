@@ -551,6 +551,34 @@ func (s *server) GetPulseSeasons(ctx context.Context, _ GetPulseSeasonsRequestOb
 	}, nil
 }
 
+// GetPulseStats returns Pulse's figures, players per season and each recent slot's players.
+func (s *server) GetPulseStats(ctx context.Context, _ GetPulseStatsRequestObject) (GetPulseStatsResponseObject, error) {
+	st, err := s.ratings.PulseStats(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	seasons := make([]PulseSeasonCount, len(st.Seasons))
+	for i, c := range st.Seasons {
+		seasons[i] = PulseSeasonCount{Slug: c.Slug, Name: c.Name, StartsAt: c.StartsAt, EndsAt: c.EndsAt, Players: c.Players, Games: c.Games}
+	}
+	slots := make([]PulseSlotCount, len(st.Slots))
+	for i, c := range st.Slots {
+		slots[i] = PulseSlotCount{StartsAt: c.StartsAt, Games: c.Games, Players: c.Players}
+	}
+	return GetPulseStats200JSONResponse{
+		Body: PulseStats{
+			Games:       st.Games,
+			GamesPerDay: float32(st.GamesPerDay),
+			PeakGames:   PulsePeak{Count: st.PeakGames.Count, At: st.PeakGames.At},
+			PeakPlayers: PulsePeak{Count: st.PeakPlayers.Count, At: st.PeakPlayers.At},
+			Seasons:     seasons,
+			SlotsFrom:   st.SlotsFrom,
+			Slots:       slots,
+		},
+		Headers: GetPulseStats200ResponseHeaders{CacheControl: cacheCurrent},
+	}, nil
+}
+
 func floatPtr32(v *float64) *float32 {
 	if v == nil {
 		return nil

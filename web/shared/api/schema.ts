@@ -1926,6 +1926,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pulse/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * TTA Pulse's figures, players per season and players by slot
+         * @description Counts the games Pulse started (running or finished): how many, how
+         *     many a day it has been open, the most games and players at once, each
+         *     season's players and games, and each slot of the last eight weeks that
+         *     started a game, by the slot's start in UTC. Counts only; no names.
+         */
+        get: operations["getPulseStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pulse/matches": {
         parameters: {
             query?: never;
@@ -9983,6 +10006,47 @@ export interface components {
             seating_2v2: "random" | "abab" | "abba";
             slot_interval_minutes: number;
         };
+        PulseStats: {
+            /** @description Games Pulse started, running or finished */
+            games: number;
+            /** @description Games over the days Pulse has been open (each season from its start to its end or now) */
+            games_per_day: number;
+            peak_games: components["schemas"]["PulsePeak"];
+            peak_players: components["schemas"]["PulsePeak"];
+            /** @description Each season that has started, newest first */
+            seasons: components["schemas"]["PulseSeasonCount"][];
+            /**
+             * Format: date-time
+             * @description Where slots start, eight weeks back or the first season's start if later
+             */
+            slots_from: string;
+            /** @description Each slot since slots_from that started a game, oldest first */
+            slots: components["schemas"]["PulseSlotCount"][];
+        };
+        PulsePeak: {
+            count: number;
+            /**
+             * Format: date-time
+             * @description When it first happened; null when no game has been played
+             */
+            at?: string | null;
+        };
+        PulseSeasonCount: {
+            slug: string;
+            name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            players: number;
+            games: number;
+        };
+        PulseSlotCount: {
+            /** Format: date-time */
+            starts_at: string;
+            games: number;
+            players: number;
+        };
         PulseSeasonList: {
             seasons: components["schemas"]["PulseSeasonInfo"][];
         };
@@ -12517,6 +12581,27 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPulseStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pulse's figures */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PulseStats"];
+                };
+            };
         };
     };
     getPulseMatches: {

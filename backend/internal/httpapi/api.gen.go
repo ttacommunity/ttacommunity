@@ -6833,6 +6833,13 @@ type PulsePairStandingRow struct {
 	Wins           int      `json:"wins"`
 }
 
+// PulsePeak defines model for PulsePeak.
+type PulsePeak struct {
+	// At When it first happened; null when no game has been played
+	At    *time.Time `json:"at,omitempty"`
+	Count int        `json:"count"`
+}
+
 // PulsePreferenceMode defines model for PulsePreferenceMode.
 type PulsePreferenceMode string
 
@@ -6847,6 +6854,16 @@ type PulseQueueRequest struct {
 	NotifyPush *bool     `json:"notify_push,omitempty"`
 	Partner    *string   `json:"partner,omitempty"`
 	Partners   *[]string `json:"partners,omitempty"`
+}
+
+// PulseSeasonCount defines model for PulseSeasonCount.
+type PulseSeasonCount struct {
+	EndsAt   time.Time `json:"ends_at"`
+	Games    int       `json:"games"`
+	Name     string    `json:"name"`
+	Players  int       `json:"players"`
+	Slug     string    `json:"slug"`
+	StartsAt time.Time `json:"starts_at"`
 }
 
 // PulseSeasonInfo defines model for PulseSeasonInfo.
@@ -6894,6 +6911,13 @@ type PulseSeat struct {
 	Seat    int   `json:"seat"`
 }
 
+// PulseSlotCount defines model for PulseSlotCount.
+type PulseSlotCount struct {
+	Games    int       `json:"games"`
+	Players  int       `json:"players"`
+	StartsAt time.Time `json:"starts_at"`
+}
+
 // PulseSlotPhase defines model for PulseSlotPhase.
 type PulseSlotPhase string
 
@@ -6939,6 +6963,26 @@ type PulseState struct {
 	Season     *PulseSeasonSummary `json:"season,omitempty"`
 	ServerTime time.Time           `json:"server_time"`
 	Slot       *PulseSlotSummary   `json:"slot,omitempty"`
+}
+
+// PulseStats defines model for PulseStats.
+type PulseStats struct {
+	// Games Games Pulse started, running or finished
+	Games int `json:"games"`
+
+	// GamesPerDay Games over the days Pulse has been open (each season from its start to its end or now)
+	GamesPerDay float32   `json:"games_per_day"`
+	PeakGames   PulsePeak `json:"peak_games"`
+	PeakPlayers PulsePeak `json:"peak_players"`
+
+	// Seasons Each season that has started, newest first
+	Seasons []PulseSeasonCount `json:"seasons"`
+
+	// Slots Each slot since slots_from that started a game, oldest first
+	Slots []PulseSlotCount `json:"slots"`
+
+	// SlotsFrom Where slots start, eight weeks back or the first season's start if later
+	SlotsFrom time.Time `json:"slots_from"`
 }
 
 // PulseTeamProposeNameRequest defines model for PulseTeamProposeNameRequest.
@@ -9682,6 +9726,9 @@ type ServerInterface interface {
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(w http.ResponseWriter, r *http.Request)
+	// GetPulseStats TTA Pulse's figures, players per season and players by slot
+	// (GET /v1/pulse/stats)
+	GetPulseStats(w http.ResponseWriter, r *http.Request)
 	// GetPushKey Public VAPID key for the site's push notifications
 	// (GET /v1/push-key)
 	GetPushKey(w http.ResponseWriter, r *http.Request)
@@ -16355,6 +16402,20 @@ func (siw *ServerInterfaceWrapper) GetPulseSeasons(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetPulseStats operation middleware
+func (siw *ServerInterfaceWrapper) GetPulseStats(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPulseStats(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPushKey operation middleware
 func (siw *ServerInterfaceWrapper) GetPushKey(w http.ResponseWriter, r *http.Request) {
 
@@ -18487,6 +18548,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse", wrapper.GetPulseState)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/seasons", wrapper.GetPulseSeasons)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/stats", wrapper.GetPulseStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.GetAdminPulseSeasons)
@@ -35300,6 +35362,35 @@ func (response GetPulseSeasons200JSONResponse) VisitGetPulseSeasonsResponse(w ht
 	return err
 }
 
+type GetPulseStatsRequestObject struct {
+}
+
+type GetPulseStatsResponseObject interface {
+	VisitGetPulseStatsResponse(w http.ResponseWriter) error
+}
+
+type GetPulseStats200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPulseStats200JSONResponse struct {
+	Body    PulseStats
+	Headers GetPulseStats200ResponseHeaders
+}
+
+func (response GetPulseStats200JSONResponse) VisitGetPulseStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPushKeyRequestObject struct {
 }
 
@@ -38086,6 +38177,9 @@ type StrictServerInterface interface {
 	// GetPulseSeasons List all TTA Pulse seasons
 	// (GET /v1/pulse/seasons)
 	GetPulseSeasons(ctx context.Context, request GetPulseSeasonsRequestObject) (GetPulseSeasonsResponseObject, error)
+	// GetPulseStats TTA Pulse's figures, players per season and players by slot
+	// (GET /v1/pulse/stats)
+	GetPulseStats(ctx context.Context, request GetPulseStatsRequestObject) (GetPulseStatsResponseObject, error)
 	// GetPushKey Public VAPID key for the site's push notifications
 	// (GET /v1/push-key)
 	GetPushKey(ctx context.Context, request GetPushKeyRequestObject) (GetPushKeyResponseObject, error)
@@ -44817,6 +44911,30 @@ func (sh *strictHandler) GetPulseSeasons(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPulseSeasonsResponseObject); ok {
 		if err := validResponse.VisitGetPulseSeasonsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPulseStats operation middleware
+func (sh *strictHandler) GetPulseStats(w http.ResponseWriter, r *http.Request) {
+	var request GetPulseStatsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPulseStats(ctx, request.(GetPulseStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPulseStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPulseStatsResponseObject); ok {
+		if err := validResponse.VisitGetPulseStatsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

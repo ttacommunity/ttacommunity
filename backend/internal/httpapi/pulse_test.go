@@ -38,6 +38,14 @@ func (s *winChanceRatingsStub) PulseLeaderboard(_ context.Context, _, _ string, 
 	return store.PulseLeaderboard{}, store.ErrPulseSeasonNotFound
 }
 
+func (s *winChanceRatingsStub) PulseStats(_ context.Context, _ time.Time) (store.PulseStats, error) {
+	return store.PulseStats{}, nil
+}
+
+func (f *fakeRatings) PulseStats(_ context.Context, _ time.Time) (store.PulseStats, error) {
+	return store.PulseStats{}, f.pulseErr
+}
+
 func (f *fakeRatings) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, error) {
 	if f.pulseErr != nil {
 		return nil, f.pulseErr

@@ -135,6 +135,10 @@ const pairs: [string, string[], number][] = [
   ['--calibration', ['--calibration-tint', ...WELL], BODY],
   ['--calibration', ['--calibration-tint', ...CARD], BODY],
   ['--calibration', ['--calibration-tint', '--row-odd'], BODY],
+  ['--busy-text', ['--busy-1', ...PAGE], BODY],
+  ['--busy-text', ['--busy-2', ...PAGE], BODY],
+  ['--busy-text-strong', ['--busy-3', ...PAGE], BODY],
+  ['--busy-text-strong', ['--busy-4', ...PAGE], BODY],
 ];
 
 describe('text roles meet WCAG contrast on their surfaces', () => {

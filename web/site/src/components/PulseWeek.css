@@ -1,0 +1,81 @@
+/* Pulse's week: a grid of hours, each shaded by how busy it is; across on a wide screen, down on a phone. */
+.pulse-week {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-family: var(--font-stats);
+  font-variant-numeric: tabular-nums;
+}
+
+.pulse-week th {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.pulse-week-cell {
+  text-align: center;
+  border-radius: 3px;
+  color: var(--busy-text);
+}
+
+.pulse-week-cell.busy-0 {
+  background: var(--busy-0);
+}
+
+.pulse-week-cell.busy-1 {
+  background: var(--busy-1);
+}
+
+.pulse-week-cell.busy-2 {
+  background: var(--busy-2);
+}
+
+.pulse-week-cell.busy-3 {
+  background: var(--busy-3);
+  color: var(--busy-text-strong);
+}
+
+.pulse-week-cell.busy-4 {
+  background: var(--busy-4);
+  color: var(--busy-text-strong);
+}
+
+.pulse-week-narrow {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .pulse-week-wide {
+    display: none;
+  }
+
+  .pulse-week-narrow {
+    display: block;
+  }
+}
+
+.pulse-week-across thead td,
+.pulse-week-across th[scope='row'] {
+  width: 3rem;
+  text-align: left;
+}
+
+.pulse-week-across .pulse-week-cell {
+  height: 2.25rem;
+  font-size: 0.75rem;
+}
+
+.pulse-week-down thead td,
+.pulse-week-down th[scope='row'] {
+  width: 3.5rem;
+  text-align: right;
+  padding-right: 0.5rem;
+}
+
+.pulse-week-down .pulse-week-cell {
+  height: 1.75rem;
+  font-size: 0.8rem;
+}

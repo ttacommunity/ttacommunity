@@ -28,13 +28,14 @@ type Ratings interface {
 	PulseReads
 }
 
-// PulseReads are pulse.go's public reads: active season, aggregate slot counts, recent matches, seasons and leaderboards.
+// PulseReads are pulse.go's public reads: active season, aggregate slot counts, recent matches, seasons, leaderboards and stats.
 type PulseReads interface {
 	PulseState(ctx context.Context, at time.Time) (store.PulsePublicState, bool, error)
 	PulseMatches(ctx context.Context, seasonSlug, mode string, limit int, asOf time.Time) ([]store.PulseMatchRow, error)
 	PulseMatchByID(ctx context.Context, id int64, asOf time.Time) (store.PulseMatchRow, bool, error)
 	PulseSeasons(ctx context.Context) ([]store.PulseSeasonRow, error)
 	PulseLeaderboard(ctx context.Context, seasonSlug, mode string, asOf time.Time) (store.PulseLeaderboard, error)
+	PulseStats(ctx context.Context, asOf time.Time) (store.PulseStats, error)
 }
 
 // DiscordReads are the reads only the Discord bot makes (discord.go).
