@@ -115,6 +115,10 @@ func TestANewsItemBreakingARuleIsRefusedNamingTheRule(t *testing.T) {
 		{"a script link", func(n *NewsItem) { n.Link = link("javascript:alert(1)") }, "news_link_check"},
 		{"an http link", func(n *NewsItem) { n.Link = link("http://example.test/") }, "news_link_check"},
 		{"a link with no host", func(n *NewsItem) { n.Link = link("https:///x") }, "news_link_check"},
+		{"a link with its text", func(n *NewsItem) { n.Link = link("/blitz/"); n.LinkText = link(" Sign up ") }, ""},
+		{"empty link text is none", func(n *NewsItem) { n.Link = link("/blitz/"); n.LinkText = link("  ") }, ""},
+		{"link text too long", func(n *NewsItem) { n.Link = link("/blitz/"); n.LinkText = link(long) }, "news_link_text_check"},
+		{"link text with no link", func(n *NewsItem) { n.LinkText = link("Sign up") }, "news_link_text_check"},
 		{"another audience", func(n *NewsItem) { n.Audience = "everyone" }, "news_audience_check"},
 		{"a banner end on a news page item", func(n *NewsItem) { n.Audience = "news_page"; n.BannerUntil = &t0 }, "news_banner_until_check"},
 		{"a banner ending before it starts", func(n *NewsItem) { n.BannerUntil = &before }, "news_banner_until_check"},
@@ -257,5 +261,46 @@ func TestAPlayerDismissesNewsFromTheirAccountPageUntilTheItemIsRemoved(t *testin
 	}
 	if got := dismissed(l.ID); len(got) != 0 {
 		t.Errorf("after removing the item: dismissed = %v, want none", got)
+	}
+}
+
+func TestEveryNewsReaderReturnsAnItemsLinkTextAsLastSaved(t *testing.T) {
+	pool := alone(t) // the banner is chosen from every whole-site item
+	a, r := NewAdminStore(asAdminLogin(t, pool)), NewRatingsReader(asReader(t, pool))
+	t0 := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	link, first, last := "/blitz/", "Sign up", "Join the blitz"
+	n := newsAt("linked", "site", t0)
+	n.Link, n.LinkText = &link, &first
+	n.ID = addNews(t, a, n)[0]
+	n.LinkText = &last
+	if err := a.SetNews(context.Background(), n); err != nil {
+		t.Fatalf("SetNews: %v", err)
+	}
+	read := map[string]func() ([]NewsItem, error){
+		"News": func() ([]NewsItem, error) { return r.News(context.Background(), t0, false) },
+		"NewsBanner": func() ([]NewsItem, error) {
+			b, _, err := r.NewsBanner(context.Background(), t0)
+			return []NewsItem{b}, err
+		},
+		"AdminNews": func() ([]NewsItem, error) {
+			list, err := a.AdminNews(context.Background())
+			var out []NewsItem
+			for _, x := range list {
+				out = append(out, x.NewsItem)
+			}
+			return out, err
+		},
+	}
+	for name, get := range read {
+		t.Run(name, func(t *testing.T) {
+			items, err := get()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			i := slices.IndexFunc(items, func(x NewsItem) bool { return x.ID == n.ID })
+			if i < 0 || items[i].LinkText == nil || *items[i].LinkText != last {
+				t.Errorf("%s: item %d's link text not %q: %+v", name, n.ID, last, items)
+			}
+		})
 	}
 }

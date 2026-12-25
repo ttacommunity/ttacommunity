@@ -2557,7 +2557,10 @@ type AdminNewsItem struct {
 	Body        string       `json:"body"`
 	Id          int64        `json:"id"`
 	Link        *string      `json:"link"`
-	PublishedAt time.Time    `json:"published_at"`
+
+	// LinkText The words the link shows; none shows the link itself
+	LinkText    *string   `json:"link_text"`
+	PublishedAt time.Time `json:"published_at"`
 
 	// Seen How many signed-in players have opened the news page since it was published, closed its banner or dismissed it from their account page
 	Seen  int    `json:"seen"`
@@ -5805,9 +5808,12 @@ type MyNewsItem struct {
 	Body        string       `json:"body"`
 
 	// Dismissed Taken off the player's account page by the player
-	Dismissed   bool      `json:"dismissed"`
-	Id          int64     `json:"id"`
-	Link        *string   `json:"link"`
+	Dismissed bool    `json:"dismissed"`
+	Id        int64   `json:"id"`
+	Link      *string `json:"link"`
+
+	// LinkText The words the link shows; none shows the link itself
+	LinkText    *string   `json:"link_text"`
 	PublishedAt time.Time `json:"published_at"`
 	Title       string    `json:"title"`
 
@@ -6033,8 +6039,11 @@ type NewsItem struct {
 	Body        string       `json:"body"`
 	Id          int64        `json:"id"`
 	Link        *string      `json:"link"`
-	PublishedAt time.Time    `json:"published_at"`
-	Title       string       `json:"title"`
+
+	// LinkText The words the link shows; none shows the link itself
+	LinkText    *string   `json:"link_text"`
+	PublishedAt time.Time `json:"published_at"`
+	Title       string    `json:"title"`
 }
 
 // NewsSetting defines model for NewsSetting.
@@ -6050,6 +6059,9 @@ type NewsSetting struct {
 
 	// Link An https address or a path on the site starting with /, at most 500 characters
 	Link *string `json:"link,omitempty"`
+
+	// LinkText The words the link shows, 1 to 100 characters, only with a link; none shows the link itself
+	LinkText *string `json:"link_text,omitempty"`
 
 	// PublishedAt When it appears; a later time holds it back until then
 	PublishedAt time.Time `json:"published_at"`

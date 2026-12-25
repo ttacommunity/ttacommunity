@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { accountNews, unreadCount, bannerToShow, dismissedHere, externalLink, dismissesBanner, rememberDismissed, type MyNewsItem, type NewsItem } from './news';
+import { accountNews, unreadCount, bannerToShow, dismissedHere, externalLink, linkWords, dismissesBanner, rememberDismissed, type MyNewsItem, type NewsItem } from './news';
 
 const item = (id: number, audience: NewsItem['audience']): NewsItem => ({
-  id, title: `Item ${id}`, body: '', link: null, audience, published_at: '2026-12-01T09:00:00Z', banner_until: null,
+  id, title: `Item ${id}`, body: '', link: null, link_text: null, audience, published_at: '2026-12-01T09:00:00Z', banner_until: null,
 });
 
 /** memory is a Storage holding what it is given, or one that throws on every use when broken. */
@@ -86,5 +86,15 @@ describe('externalLink', () => {
     ['https://example.test/a', true],
   ])('%s is external: %s', (link, want) => {
     expect(externalLink(link)).toBe(want);
+  });
+});
+
+describe('linkWords', () => {
+  it.each([
+    ['its link text', '/blitz/', 'Sign up', 'Sign up'],
+    ['the link itself with no text', 'https://example.test/a', null, 'https://example.test/a'],
+    ['a path itself with no text', '/blitz/', null, '/blitz/'],
+  ])('shows %s', (_name, link, text, want) => {
+    expect(linkWords({ link, link_text: text })).toBe(want);
   });
 });

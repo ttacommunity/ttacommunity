@@ -21,6 +21,7 @@ type NewsItem struct {
 	Title       string
 	Body        string
 	Link        *string
+	LinkText    *string
 	Audience    string
 	PublishedAt time.Time
 	BannerUntil *time.Time
@@ -45,6 +46,7 @@ var newsRules = map[string]string{
 	"news_title_check":        "a news item's title is 1 to 100 characters",
 	"news_body_check":         "a news item's text is at most 2,000 characters",
 	"news_link_check":         "a news item's link is an https address or a path on the site starting with /, at most 500 characters",
+	"news_link_text_check":    "a news item's link text is 1 to 100 characters, and only for an item with a link",
 	"news_audience_check":     "a news item shows on the news page, to signed-in players or across the whole site",
 	"news_banner_until_check": "only a whole-site item has a banner end, and it ends after it is published",
 }
@@ -60,7 +62,7 @@ func newsRule(err error) error {
 	return err
 }
 
-const newsColumns = "news_id, title, body, link, audience, published_at, banner_until"
+const newsColumns = "news_id, title, body, link, link_text, audience, published_at, banner_until"
 
 // News returns the items published by now, newest first: with signedIn, signed-in players' items too.
 func (s *RatingsReader) News(ctx context.Context, now time.Time, signedIn bool) ([]NewsItem, error) {
@@ -146,7 +148,7 @@ func (s *PlayerStore) DismissedNews(ctx context.Context, account int64) ([]int64
 // AdminNews returns every item, newest first, each with the accounts that opened the news page since it was
 // published, closed it as a banner or dismissed it from their account page.
 func (a *AdminStore) AdminNews(ctx context.Context) ([]AdminNewsItem, error) {
-	rows, err := a.pool.Query(ctx, `SELECT n.news_id, n.title, n.body, n.link, n.audience, n.published_at, n.banner_until,
+	rows, err := a.pool.Query(ctx, `SELECT n.news_id, n.title, n.body, n.link, n.link_text, n.audience, n.published_at, n.banner_until,
 		(SELECT count(*)::int FROM accounts ac WHERE ac.news_seen_at >= n.published_at OR ac.banner_dismissed = n.news_id
 			OR EXISTS (SELECT 1 FROM news_dismissals d WHERE d.account_id = ac.account_id AND d.news_id = n.news_id))
 		FROM news n ORDER BY n.published_at DESC, n.news_id DESC`)
@@ -157,7 +159,7 @@ func (a *AdminStore) AdminNews(ctx context.Context) ([]AdminNewsItem, error) {
 	var out []AdminNewsItem
 	for rows.Next() {
 		var n AdminNewsItem
-		if err := rows.Scan(&n.ID, &n.Title, &n.Body, &n.Link, &n.Audience, &n.PublishedAt, &n.BannerUntil, &n.Seen); err != nil {
+		if err := rows.Scan(&n.ID, &n.Title, &n.Body, &n.Link, &n.LinkText, &n.Audience, &n.PublishedAt, &n.BannerUntil, &n.Seen); err != nil {
 			return nil, fmt.Errorf("reading the news: %w", err)
 		}
 		out = append(out, n)
@@ -168,25 +170,31 @@ func (a *AdminStore) AdminNews(ctx context.Context) ([]AdminNewsItem, error) {
 	return out, nil
 }
 
-// cleanNews trims an item's title, text and link, an empty link being none.
+// cleanNews trims an item's title, text, link and link text, an empty link or link text being none.
 func cleanNews(n NewsItem) NewsItem {
 	n.Title, n.Body = strings.TrimSpace(n.Title), strings.TrimSpace(n.Body)
-	if n.Link != nil {
-		l := strings.TrimSpace(*n.Link)
-		n.Link = &l
-		if l == "" {
-			n.Link = nil
-		}
-	}
+	n.Link, n.LinkText = trimmedOrNone(n.Link), trimmedOrNone(n.LinkText)
 	return n
+}
+
+// trimmedOrNone is s trimmed, or nil when that leaves nothing.
+func trimmedOrNone(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	t := strings.TrimSpace(*s)
+	if t == "" {
+		return nil
+	}
+	return &t
 }
 
 // AddNews posts an item and returns its id, or a BadNewsError.
 func (a *AdminStore) AddNews(ctx context.Context, n NewsItem) (int64, error) {
 	n = cleanNews(n)
 	var id int64
-	err := a.pool.QueryRow(ctx, `INSERT INTO news (title, body, link, audience, published_at, banner_until)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING news_id`, n.Title, n.Body, n.Link, n.Audience, n.PublishedAt, n.BannerUntil).Scan(&id)
+	err := a.pool.QueryRow(ctx, `INSERT INTO news (title, body, link, link_text, audience, published_at, banner_until)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING news_id`, n.Title, n.Body, n.Link, n.LinkText, n.Audience, n.PublishedAt, n.BannerUntil).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("posting news: %w", newsRule(err))
 	}
@@ -196,8 +204,8 @@ func (a *AdminStore) AddNews(ctx context.Context, n NewsItem) (int64, error) {
 // SetNews changes an item, or returns ErrNoNews or a BadNewsError.
 func (a *AdminStore) SetNews(ctx context.Context, n NewsItem) error {
 	n = cleanNews(n)
-	tag, err := a.pool.Exec(ctx, `UPDATE news SET title = $2, body = $3, link = $4, audience = $5, published_at = $6, banner_until = $7
-		WHERE news_id = $1`, n.ID, n.Title, n.Body, n.Link, n.Audience, n.PublishedAt, n.BannerUntil)
+	tag, err := a.pool.Exec(ctx, `UPDATE news SET title = $2, body = $3, link = $4, link_text = $5, audience = $6, published_at = $7,
+		banner_until = $8 WHERE news_id = $1`, n.ID, n.Title, n.Body, n.Link, n.LinkText, n.Audience, n.PublishedAt, n.BannerUntil)
 	if err != nil {
 		return fmt.Errorf("changing news: %w", newsRule(err))
 	}

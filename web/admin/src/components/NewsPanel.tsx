@@ -28,6 +28,10 @@ function NewsForm({ draft, set, zone }: { draft: NewsDraft; set: (d: NewsDraft) 
           Link (optional: an https address, or a page of the site such as /blitz/)
           <input className="input-antique" value={draft.link} maxLength={500} onChange={(e) => set({ ...draft, link: e.target.value })} />
         </label>
+        <label className="title-reason">
+          Link text (optional, up to 100 characters: empty shows the link itself)
+          <input className="input-antique" value={draft.linkText} maxLength={100} onChange={(e) => set({ ...draft, linkText: e.target.value })} />
+        </label>
       </div>
       <div className="admin-add">
         <label className="title-reason">
