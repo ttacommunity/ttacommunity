@@ -58,7 +58,15 @@ export function hallFigures(tournaments: readonly HallTournament[]): HallFigures
   };
 }
 
-/** winsText writes seasons won, a shared season's part to two decimals at most: "11", "13.5", "2.67". */
+/** winsText writes seasons won, a shared season's part as a fraction: "11", "13 1/2", "2 2/3". */
 export function winsText(wins: number): string {
+  for (let parts = 1; parts <= 60; parts++) {
+    const won = Math.round(wins * parts);
+    if (Math.abs(wins * parts - won) > 1e-6) continue;
+    const whole = Math.floor(won / parts);
+    const rest = won % parts;
+    if (rest === 0) return String(whole);
+    return whole === 0 ? `${rest}/${parts}` : `${whole} ${rest}/${parts}`;
+  }
   return String(Math.round(wins * 100) / 100);
 }
