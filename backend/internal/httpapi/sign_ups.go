@@ -1,5 +1,6 @@
 // Tournament sign-ups: a signed-in player signs up, withdraws and reads where their sign-up stands; admin opens and
-// closes a season's sign-ups and enters or removes the ones waiting for an account to be linked.
+// closes a season's sign-ups, sets its player limit, enters or removes the ones waiting for an account to be linked,
+// and takes players off its waiting list or swaps one in.
 package httpapi
 
 import (
@@ -7,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,7 +18,8 @@ import (
 
 // signUpsOf is a tournament's sign-ups as the API sends them.
 func signUpsOf(s store.SignUps) SignUps {
-	return SignUps{Open: s.Open, ClosesAt: s.ClosesAt, Taking: s.Taking, Waiting: s.Waiting}
+	return SignUps{Open: s.Open, ClosesAt: s.ClosesAt, Limit: s.Limit, State: SignUpsState(s.State), Taking: s.Taking, Waiting: s.Waiting,
+		WaitingList: s.WaitingList}
 }
 
 // signUpRefusal is the status and message for a player's refused sign-up or withdrawal; 0 for an error that is not
@@ -29,7 +32,7 @@ func signUpRefusal(err error) (int, string) {
 		return http.StatusForbidden, err.Error()
 	case errors.Is(err, store.ErrNoBlitzEdition):
 		return http.StatusNotFound, "no such tournament"
-	case errors.Is(err, store.ErrSignUpsClosed), errors.Is(err, store.ErrNameLinked):
+	case errors.Is(err, store.ErrSignUpsClosed), errors.Is(err, store.ErrNameLinked), errors.Is(err, store.ErrNoCGESignIn), errors.Is(err, store.ErrWithdrawPaired):
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, store.ErrSignUpNameNeeded), errors.Is(err, store.ErrBadLinkName):
 		return http.StatusBadRequest, store.ErrSignUpNameNeeded.Error()
@@ -52,25 +55,45 @@ func (s *server) GetMySignUp(ctx context.Context, req GetMySignUpRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	body := MySignUp{Status: "none", Linked: l.Member != nil}
+	status := MySignUpStatus("none")
 	if l.Member != nil {
 		for _, e := range ed.Entrants {
 			if e.MemberID == l.Member.ID {
-				body.Status = "entered"
+				status = "entered"
 			}
 		}
 	}
-	if body.Status == "none" {
-		hash, _ := ctx.Value(sessionKey{}).([]byte)
-		p, ok, err := s.signIns.MySignUp(ctx, hash, req.Tournament, req.Season, s.now())
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			body.Status, body.Name = "pending", new(p.Name)
-		}
+	body, err := s.mySignUp(ctx, l, req.Tournament, req.Season, status)
+	if err != nil {
+		return nil, err
 	}
 	return GetMySignUp200JSONResponse{Body: body, Headers: GetMySignUp200ResponseHeaders{CacheControl: cacheNone}}, nil
+}
+
+// mySignUp is where the player of account l stands in the edition: entered when status says so, else on its waiting
+// list, pending a link, or none.
+func (s *server) mySignUp(ctx context.Context, l store.Account, slug, edition string, status MySignUpStatus) (MySignUp, error) {
+	body := MySignUp{Status: status, Linked: l.Member != nil, Cge: slices.ContainsFunc(l.Logins, func(n store.LoginName) bool { return n.Provider == "cge" })}
+	if status == "entered" {
+		return body, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	place, ok, err := s.signIns.MyWaitingPlace(ctx, hash, slug, edition, s.now())
+	if err != nil {
+		return MySignUp{}, err
+	}
+	if ok {
+		body.Status, body.Place = "waiting", &place
+		return body, nil
+	}
+	p, ok, err := s.signIns.MySignUp(ctx, hash, slug, edition, s.now())
+	if err != nil {
+		return MySignUp{}, err
+	}
+	if ok {
+		body.Status, body.Name = "pending", new(p.Name)
+	}
+	return body, nil
 }
 
 func (s *server) PutMySignUp(ctx context.Context, req PutMySignUpRequestObject) (PutMySignUpResponseObject, error) {
@@ -102,16 +125,13 @@ func (s *server) PutMySignUp(ctx context.Context, req PutMySignUpRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	body := MySignUp{Status: MySignUpStatus(got), Linked: l.Member != nil}
-	if got == "pending" {
-		hash, _ := ctx.Value(sessionKey{}).([]byte)
-		p, ok, err := s.signIns.MySignUp(ctx, hash, req.Tournament, req.Season, s.now())
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			body.Name = new(p.Name)
-		}
+	status := MySignUpStatus(got)
+	if got != "entered" {
+		status = "none"
+	}
+	body, err := s.mySignUp(ctx, l, req.Tournament, req.Season, status)
+	if err != nil {
+		return nil, err
 	}
 	return PutMySignUp200JSONResponse{Body: body, Headers: PutMySignUp200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
@@ -153,9 +173,16 @@ func (s *server) GetAdminSignUps(ctx context.Context, req GetAdminSignUpsRequest
 	if err != nil {
 		return nil, err
 	}
-	body := AdminSignUps{SignUps: signUpsOf(state), Pending: make([]AdminPendingSignUp, len(pending))}
+	waiting, err := s.admins.WaitingList(ctx, req.Tournament, req.Season)
+	if err != nil {
+		return nil, err
+	}
+	body := AdminSignUps{SignUps: signUpsOf(state), Pending: make([]AdminPendingSignUp, len(pending)), WaitingList: make([]AdminWaitingPlayer, len(waiting))}
 	for i, p := range pending {
 		body.Pending[i] = AdminPendingSignUp{Id: p.ID, Account: p.Account, Name: p.Name, SignedUpAt: p.SignedUpAt, Linked: nullableText(p.Linked)}
+	}
+	for i, w := range waiting {
+		body.WaitingList[i] = AdminWaitingPlayer{Member: w.MemberID, Name: w.Name, JoinedAt: w.JoinedAt, Cge: w.CGE}
 	}
 	return GetAdminSignUps200JSONResponse(body), nil
 }
@@ -168,7 +195,7 @@ func (s *server) PutAdminSignUps(ctx context.Context, req PutAdminSignUpsRequest
 	if req.Body == nil {
 		return PutAdminSignUps400JSONResponse{badRequest400("open, and closes_at or none")}, nil
 	}
-	set := store.SignUps{Open: req.Body.Open}
+	set := store.SignUps{Open: req.Body.Open, Limit: req.Body.Limit}
 	if c := req.Body.Closes; c != nil {
 		at, err := blitz.FinishedAt(c.Day.Format(time.DateOnly), c.Time, strings.TrimSpace(c.Zone))
 		if err != nil {
@@ -182,12 +209,12 @@ func (s *server) PutAdminSignUps(ctx context.Context, req PutAdminSignUpsRequest
 			return err
 		}
 		return tx.Audit(ctx, me.DiscordID, "sign_ups.set", blitzEditionKey(req.Tournament, req.Season),
-			map[string]any{"open": set.Open, "closes_at": set.ClosesAt})
+			map[string]any{"open": set.Open, "closes_at": set.ClosesAt, "limit": set.Limit})
 	})
 	switch {
-	case errors.Is(err, store.ErrSignUpsNotOffered), errors.Is(err, store.ErrBadSignUps):
+	case errors.Is(err, store.ErrSignUpsNotOffered), errors.Is(err, store.ErrBadSignUps), errors.Is(err, store.ErrBadSignUpsLimit):
 		return PutAdminSignUps400JSONResponse{badRequest400(err.Error())}, nil
-	case errors.Is(err, store.ErrSignUpsHidden), errors.Is(err, store.ErrSignUpsStarted):
+	case errors.Is(err, store.ErrSignUpsHidden), errors.Is(err, store.ErrSignUpsStarted), errors.Is(err, store.ErrSignUpsLimitBelow):
 		return PutAdminSignUps409JSONResponse{conflict409(err.Error())}, nil
 	case errors.Is(err, store.ErrNoBlitzEdition):
 		return PutAdminSignUps404JSONResponse{notFound404("no such season")}, nil
@@ -215,6 +242,8 @@ func (s *server) PostAdminSignUpAccept(ctx context.Context, req PostAdminSignUpA
 		return PostAdminSignUpAccept404JSONResponse{notFound404("no such sign-up")}, nil
 	case errors.Is(err, store.ErrSignUpUnlinked):
 		return PostAdminSignUpAccept409JSONResponse{conflict409("the account is not linked yet: the player links it by signing in with CGE")}, nil
+	case errors.Is(err, store.ErrNoCGESignIn):
+		return PostAdminSignUpAccept409JSONResponse{conflict409("the member does not sign in with CGE, so they cannot enter")}, nil
 	case errors.Is(err, store.ErrMemberBanned):
 		return PostAdminSignUpAccept409JSONResponse{conflict409(err.Error())}, nil
 	case err != nil:
@@ -241,4 +270,55 @@ func (s *server) DeleteAdminSignUp(ctx context.Context, req DeleteAdminSignUpReq
 		return nil, err
 	}
 	return DeleteAdminSignUp204Response{}, nil
+}
+
+func (s *server) DeleteAdminWaiting(ctx context.Context, req DeleteAdminWaitingRequestObject) (DeleteAdminWaitingResponseObject, error) {
+	me, _ := adminFrom(ctx)
+	if !tournamentSlug.MatchString(req.Tournament) {
+		return DeleteAdminWaiting404JSONResponse{notFound404("no such season")}, nil
+	}
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		if err := tx.RemoveFromWaitingList(ctx, req.Tournament, req.Season, req.Member); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "waiting_list.remove", fmt.Sprint(req.Member), map[string]any{"season": blitzEditionKey(req.Tournament, req.Season)})
+	})
+	switch {
+	case errors.Is(err, store.ErrNoBlitzEdition):
+		return DeleteAdminWaiting404JSONResponse{notFound404("no such season")}, nil
+	case errors.Is(err, store.ErrNotWaiting):
+		return DeleteAdminWaiting404JSONResponse{notFound404(err.Error())}, nil
+	case err != nil:
+		return nil, err
+	}
+	return DeleteAdminWaiting204Response{}, nil
+}
+
+func (s *server) PostAdminWaitingSwap(ctx context.Context, req PostAdminWaitingSwapRequestObject) (PostAdminWaitingSwapResponseObject, error) {
+	me, _ := adminFrom(ctx)
+	if !tournamentSlug.MatchString(req.Tournament) {
+		return PostAdminWaitingSwap404JSONResponse{notFound404("no such season")}, nil
+	}
+	if req.Body == nil {
+		return PostAdminWaitingSwap400JSONResponse{badRequest400("the entrant whose place they take")}, nil
+	}
+	err := s.admins.Change(ctx, func(tx Admins) error {
+		if err := tx.SwapInWaiting(ctx, req.Tournament, req.Season, req.Body.Out, req.Member, s.now()); err != nil {
+			return err
+		}
+		return tx.Audit(ctx, me.DiscordID, "waiting_list.swap", fmt.Sprint(req.Member),
+			map[string]any{"season": blitzEditionKey(req.Tournament, req.Season), "out": req.Body.Out})
+	})
+	switch {
+	case errors.Is(err, store.ErrNoBlitzEdition):
+		return PostAdminWaitingSwap404JSONResponse{notFound404("no such season")}, nil
+	case errors.Is(err, store.ErrNotWaiting), errors.Is(err, store.ErrNoBlitzEntrant):
+		return PostAdminWaitingSwap404JSONResponse{notFound404(err.Error())}, nil
+	case errors.Is(err, store.ErrSwapsClosed), errors.Is(err, store.ErrBlitzEntrantPlayed), errors.Is(err, store.ErrNoCGESignIn),
+		errors.Is(err, store.ErrMemberBanned):
+		return PostAdminWaitingSwap409JSONResponse{conflict409(err.Error())}, nil
+	case err != nil:
+		return nil, err
+	}
+	return PostAdminWaitingSwap204Response{}, nil
 }

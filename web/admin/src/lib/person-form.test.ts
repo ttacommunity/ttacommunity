@@ -9,6 +9,7 @@ const candidate = (c: Partial<Candidate> & { name: string }): Candidate => ({
   country: null,
   zone: null,
   banned: false,
+  cge: false,
   ...c,
 });
 const anna = candidate({ member: 101, name: 'anna', discord_name: 'anna#1', country: 'DE', zone: 'US East' });
@@ -33,6 +34,16 @@ describe('personChoices', () => {
       ['anna', 'member already · DE', true],
       ['Ann', 'in the ratings · GB', false],
       ['Add “an” as a new player', 'not in the ratings', false],
+    ]);
+  });
+
+  it('offers only members signing in with CGE when entering a blitz edition', () => {
+    const withCGE = candidate({ member: 104, name: 'Ana', cge: true });
+    expect(personChoices([anna, withCGE, ann], 'an', { entered: [], membersTaken: false, needsCGE: true }).map((c) => [c.label, c.detail, c.disabled])).toEqual([
+      ['anna', 'member · DE · no CGE sign-in', true],
+      ['Ana', 'member', false],
+      ['Ann', 'in the ratings · GB · no CGE sign-in', true],
+      ['Add “an” as a new player', 'no CGE sign-in: they sign in with CGE on the site first', true],
     ]);
   });
 

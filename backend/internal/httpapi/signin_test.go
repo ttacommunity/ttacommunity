@@ -52,6 +52,8 @@ type fakeSignIns struct {
 	// withdrawing answer, when set (sign_ups_test.go).
 	pending   *store.PendingSignUp
 	signUpErr error
+	// place is the session's place on us_open 2026's waiting list, 0 for none.
+	place int
 
 	pulseQueue store.PulseMyQueue
 	// pulseSeats is what MyPulseSeats answers: the member's seats, newest first.

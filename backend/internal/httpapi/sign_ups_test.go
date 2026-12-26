@@ -17,6 +17,7 @@ const (
 	adminOrigin = "https://ttac-admin.example"
 	mySignUp    = "/v1/me/sign-ups/us_open/2026"
 	signUpsPath = "/v1/admin/tournaments/us_open/seasons/2026/sign-ups"
+	waitingPath = "/v1/admin/tournaments/us_open/seasons/2026/waiting-list/1060"
 )
 
 func (f *fakeSignIns) SignUp(_ context.Context, hash []byte, slug, edition, name string, _ time.Time) (string, error) {
@@ -47,6 +48,33 @@ func (f *fakeSignIns) MySignUp(_ context.Context, _ []byte, slug, edition string
 	return *f.pending, true, nil
 }
 
+func (f *fakeSignIns) MyWaitingPlace(_ context.Context, _ []byte, slug, edition string, _ time.Time) (int, bool, error) {
+	if f.place == 0 || slug != "us_open" || edition != "2026" {
+		return 0, false, nil
+	}
+	return f.place, true, nil
+}
+
+func (f *fakeAdmins) WaitingList(_ context.Context, _, _ string) ([]store.WaitingPlayer, error) {
+	return f.waiting, nil
+}
+
+func (f *fakeAdmins) RemoveFromWaitingList(_ context.Context, slug, edition string, member int64) error {
+	if f.signUpErr != nil {
+		return f.signUpErr
+	}
+	f.notes = append(f.notes, fmt.Sprintf("off the list %s %s %d", slug, edition, member))
+	return nil
+}
+
+func (f *fakeAdmins) SwapInWaiting(_ context.Context, slug, edition string, out, member int64, _ time.Time) error {
+	if f.signUpErr != nil {
+		return f.signUpErr
+	}
+	f.notes = append(f.notes, fmt.Sprintf("swap %s %s %d for %d", slug, edition, member, out))
+	return nil
+}
+
 func (f *fakeAdmins) SignUpsOf(_ context.Context, slug, edition string) (store.SignUps, error) {
 	if slug != "us_open" || edition != "2026" {
 		return store.SignUps{}, store.ErrNoBlitzEdition
@@ -66,7 +94,11 @@ func (f *fakeAdmins) SetSignUps(_ context.Context, slug, edition string, s store
 	if s.ClosesAt != nil {
 		closes = s.ClosesAt.UTC().Format(time.RFC3339)
 	}
-	f.notes = append(f.notes, fmt.Sprintf("sign-ups %s %s open=%v closes=%s", slug, edition, s.Open, closes))
+	limit := "none"
+	if s.Limit != nil {
+		limit = fmt.Sprint(*s.Limit)
+	}
+	f.notes = append(f.notes, fmt.Sprintf("sign-ups %s %s open=%v closes=%s limit=%s", slug, edition, s.Open, closes, limit))
 	return nil
 }
 
@@ -88,21 +120,27 @@ func (f *fakeAdmins) RemoveSignUp(_ context.Context, slug, edition string, id in
 
 func TestAPlayerReadsWhereTheirSignUpStands(t *testing.T) {
 	unlinked := store.Account{ID: 1, Provider: "discord", Username: "newcomer"}
+	withCGE := member(1050, "Eve")
+	withCGE.Logins = []store.LoginName{{Provider: "discord"}, {Provider: "cge"}}
 	tests := []struct {
 		name    string
 		account store.Account
 		pending *store.PendingSignUp
+		place   int
 		want    string
 	}{
-		{"an entrant", member(1007, "Ann"), nil, `{"status": "entered", "name": null, "linked": true}`},
-		{"linked, not entered", member(1050, "Eve"), nil, `{"status": "none", "name": null, "linked": true}`},
-		{"unlinked, waiting", unlinked, &store.PendingSignUp{ID: 3, Account: 1, Name: "Newcomer"}, `{"status": "pending", "name": "Newcomer", "linked": false}`},
-		{"unlinked, not signed up", unlinked, nil, `{"status": "none", "name": null, "linked": false}`},
+		{"an entrant", member(1007, "Ann"), nil, 0, `{"status": "entered", "name": null, "linked": true, "cge": false, "place": null}`},
+		{"linked, not entered", member(1050, "Eve"), nil, 0, `{"status": "none", "name": null, "linked": true, "cge": false, "place": null}`},
+		{"signing in with CGE", withCGE, nil, 0, `{"status": "none", "name": null, "linked": true, "cge": true, "place": null}`},
+		{"on the waiting list", withCGE, nil, 3, `{"status": "waiting", "name": null, "linked": true, "cge": true, "place": 3}`},
+		{"unlinked, waiting for a link", unlinked, &store.PendingSignUp{ID: 3, Account: 1, Name: "Newcomer"}, 0,
+			`{"status": "pending", "name": "Newcomer", "linked": false, "cge": false, "place": null}`},
+		{"unlinked, not signed up", unlinked, nil, 0, `{"status": "none", "name": null, "linked": false, "cge": false, "place": null}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeSignIns()
-			f.pending = tt.pending
+			f.pending, f.place = tt.pending, tt.place
 			rec := playerDoWith(t, &fakeRatings{blitzEdition: reportsEdition(nil)}, f, http.MethodGet, mySignUp, "", "", sessionFor(f, "token", tt.account))
 			if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != cacheNone {
 				t.Fatalf("GET = %d %s, Cache-Control %q; want 200, %q", rec.Code, rec.Body, rec.Header().Get("Cache-Control"), cacheNone)
@@ -134,9 +172,10 @@ func TestAPlayerSignsUpAndWithdraws(t *testing.T) {
 		wantBody string
 		wantNote string
 	}{
-		{"linked", member(1050, "Eve"), http.MethodPut, `{}`, http.StatusOK, `{"status": "entered", "name": null, "linked": true}`, "sign up us_open 2026 by eve name="},
+		{"linked", member(1050, "Eve"), http.MethodPut, `{}`, http.StatusOK, `{"status": "entered", "name": null, "linked": true, "cge": false, "place": null}`,
+			"sign up us_open 2026 by eve name="},
 		{"unlinked, with a username", store.Account{ID: 1, Provider: "discord", Username: "newcomer"}, http.MethodPut, `{"tta_name": "Newcomer"}`,
-			http.StatusOK, `{"status": "pending", "name": "Newcomer", "linked": false}`, "sign up us_open 2026 by newcomer name=Newcomer"},
+			http.StatusOK, `{"status": "pending", "name": "Newcomer", "linked": false, "cge": false, "place": null}`, "sign up us_open 2026 by newcomer name=Newcomer"},
 		{"withdrawing", member(1050, "Eve"), http.MethodDelete, "", http.StatusNoContent, "", "withdraw us_open 2026 by eve"},
 	}
 	for _, tt := range tests {
@@ -168,6 +207,8 @@ func TestASignUpOrWithdrawalIsRefusedAsItShouldBe(t *testing.T) {
 		{"not taking entries", store.ErrSignUpsClosed, http.StatusConflict},
 		{"no username", store.ErrSignUpNameNeeded, http.StatusBadRequest},
 		{"a username another account holds", store.ErrNameLinked, http.StatusConflict},
+		{"no CGE sign-in", store.ErrNoCGESignIn, http.StatusConflict},
+		{"an entrant once round 1 is paired", store.ErrWithdrawPaired, http.StatusConflict},
 	}
 	for _, tt := range tests {
 		for _, method := range []string{http.MethodPut, http.MethodDelete} {
@@ -204,24 +245,27 @@ func TestASignUpFromAnotherOriginIsRefused(t *testing.T) {
 func TestTheEditionSaysWhetherItTakesSignUps(t *testing.T) {
 	closes := time.Date(2026, 11, 1, 1, 0, 0, 0, time.UTC)
 	ed := reportsEdition(func(ed *store.BlitzEdition, _ *store.BlitzMatch) {
-		ed.SignUps = store.SignUps{Open: true, ClosesAt: &closes, Taking: true, Waiting: 2}
+		ed.SignUps = store.SignUps{Open: true, ClosesAt: &closes, Limit: new(32), State: "waiting", Waiting: 2, WaitingList: 5}
 	})
 	rec, _ := serve(t, &fakeRatings{blitzEdition: ed}, "/v1/blitz/us_open/2026")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
 	}
-	wantJSON(t, rec.Body.Bytes(), "sign_ups", `{"open": true, "closes_at": "2026-11-01T01:00:00Z", "taking": true, "waiting": 2}`)
+	wantJSON(t, rec.Body.Bytes(), "sign_ups",
+		`{"open": true, "closes_at": "2026-11-01T01:00:00Z", "limit": 32, "state": "waiting", "taking": false, "waiting": 2, "waiting_list": 5}`)
 }
 
 func TestAdminReadsASeasonsSignUps(t *testing.T) {
 	at := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
-	f := &fakeAdmins{signUps: store.SignUps{Open: true, Taking: true, Waiting: 2},
-		pending: []store.PendingSignUp{{ID: 3, Account: 41, Name: "Newcomer", SignedUpAt: at}, {ID: 4, Account: 42, Name: "Later", SignedUpAt: at, Linked: "Later"}}}
+	f := &fakeAdmins{signUps: store.SignUps{Open: true, State: "entering", Taking: true, Waiting: 2},
+		pending: []store.PendingSignUp{{ID: 3, Account: 41, Name: "Newcomer", SignedUpAt: at}, {ID: 4, Account: 42, Name: "Later", SignedUpAt: at, Linked: "Later"}},
+		waiting: []store.WaitingPlayer{{MemberID: 1060, Name: "Ivy", JoinedAt: at, CGE: true}}}
 	rec := adminDo(t, f, http.MethodGet, signUpsPath, "", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
 	}
-	wantJSON(t, rec.Body.Bytes(), "sign_ups", `{"open": true, "closes_at": null, "taking": true, "waiting": 2}`)
+	wantJSON(t, rec.Body.Bytes(), "sign_ups", `{"open": true, "closes_at": null, "limit": null, "state": "entering", "taking": true, "waiting": 2, "waiting_list": 0}`)
+	wantJSON(t, rec.Body.Bytes(), "waiting_list", `[{"member": 1060, "name": "Ivy", "joined_at": "2026-10-20T09:00:00Z", "cge": true}]`)
 	wantJSON(t, rec.Body.Bytes(), "pending", `[
 		{"id": 3, "account": 41, "name": "Newcomer", "signed_up_at": "2026-10-20T09:00:00Z", "linked": null},
 		{"id": 4, "account": 42, "name": "Later", "signed_up_at": "2026-10-20T09:00:00Z", "linked": "Later"}]`)
@@ -236,10 +280,14 @@ func TestAdminChangesSignUpsAndAuditsIt(t *testing.T) {
 		wantNote, wantAudit      string
 	}{
 		{"opening", http.MethodPut, signUpsPath, `{"open": true, "closes": {"day": "2026-11-01", "time": "12:00", "zone": "Australia/Sydney"}}`,
-			"sign-ups us_open 2026 open=true closes=2026-11-01T01:00:00Z", "222222222222222222 sign_ups.set us_open/2026"},
-		{"closing", http.MethodPut, signUpsPath, `{"open": false}`, "sign-ups us_open 2026 open=false closes=none", "222222222222222222 sign_ups.set us_open/2026"},
+			"sign-ups us_open 2026 open=true closes=2026-11-01T01:00:00Z limit=none", "222222222222222222 sign_ups.set us_open/2026"},
+		{"with a limit", http.MethodPut, signUpsPath, `{"open": true, "limit": 32}`, "sign-ups us_open 2026 open=true closes=none limit=32",
+			"222222222222222222 sign_ups.set us_open/2026"},
+		{"closing", http.MethodPut, signUpsPath, `{"open": false}`, "sign-ups us_open 2026 open=false closes=none limit=none", "222222222222222222 sign_ups.set us_open/2026"},
 		{"accepting", http.MethodPost, signUpsPath + "/3/accept", "", "accept us_open 2026 3", "222222222222222222 sign_up.accept 3"},
 		{"removing", http.MethodDelete, signUpsPath + "/3", "", "remove us_open 2026 3", "222222222222222222 sign_up.remove 3"},
+		{"taking one off the waiting list", http.MethodDelete, waitingPath, "", "off the list us_open 2026 1060", "222222222222222222 waiting_list.remove 1060"},
+		{"swapping one in", http.MethodPost, waitingPath + "/swap", `{"out": 7}`, "swap us_open 2026 1060 for 7", "222222222222222222 waiting_list.swap 1060"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -273,11 +321,21 @@ func TestAdminSignUpChangesAreRefusedAsTheyShouldBe(t *testing.T) {
 		{"accepting an account not linked yet", http.MethodPost, signUpsPath + "/3/accept", store.ErrSignUpUnlinked, http.StatusConflict},
 		{"accepting a banned member", http.MethodPost, signUpsPath + "/3/accept", store.ErrMemberBanned, http.StatusConflict},
 		{"removing an unknown sign-up", http.MethodDelete, signUpsPath + "/3", store.ErrNoSignUp, http.StatusNotFound},
+		{"a limit out of range", http.MethodPut, signUpsPath, store.ErrBadSignUpsLimit, http.StatusBadRequest},
+		{"a limit below the players entered", http.MethodPut, signUpsPath, store.ErrSignUpsLimitBelow, http.StatusConflict},
+		{"accepting a member without a CGE sign-in", http.MethodPost, signUpsPath + "/3/accept", store.ErrNoCGESignIn, http.StatusConflict},
+		{"taking off someone not waiting", http.MethodDelete, waitingPath, store.ErrNotWaiting, http.StatusNotFound},
+		{"swapping in someone not waiting", http.MethodPost, waitingPath + "/swap", store.ErrNotWaiting, http.StatusNotFound},
+		{"swapping out an unknown entrant", http.MethodPost, waitingPath + "/swap", store.ErrNoBlitzEntrant, http.StatusNotFound},
+		{"swapping after the cutoff", http.MethodPost, waitingPath + "/swap", store.ErrSwapsClosed, http.StatusConflict},
+		{"swapping out an entrant who has played", http.MethodPost, waitingPath + "/swap", store.ErrBlitzEntrantPlayed, http.StatusConflict},
+		{"swapping in a member without a CGE sign-in", http.MethodPost, waitingPath + "/swap", store.ErrNoCGESignIn, http.StatusConflict},
+		{"swapping in a banned member", http.MethodPost, waitingPath + "/swap", store.ErrMemberBanned, http.StatusConflict},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeAdmins{signUpErr: tt.err}
-			rec := adminDo(t, f, tt.method, tt.path, adminOrigin, `{"open": true}`)
+			rec := adminDo(t, f, tt.method, tt.path, adminOrigin, `{"open": true, "out": 7}`)
 			if rec.Code != tt.want {
 				t.Errorf("%s %s = %d %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
 			}
@@ -297,9 +355,10 @@ func TestAdminCannotSetAClosingTimeThatCannotBeRead(t *testing.T) {
 }
 
 func TestAdminSignUpChangesFromAnotherOriginAreRefused(t *testing.T) {
-	for _, r := range []struct{ method, path string }{{http.MethodPut, signUpsPath}, {http.MethodPost, signUpsPath + "/3/accept"}, {http.MethodDelete, signUpsPath + "/3"}} {
+	for _, r := range []struct{ method, path string }{{http.MethodPut, signUpsPath}, {http.MethodPost, signUpsPath + "/3/accept"}, {http.MethodDelete, signUpsPath + "/3"},
+		{http.MethodDelete, waitingPath}, {http.MethodPost, waitingPath + "/swap"}} {
 		f := &fakeAdmins{}
-		rec := adminDo(t, f, r.method, r.path, "https://evil.example", `{"open": true}`)
+		rec := adminDo(t, f, r.method, r.path, "https://evil.example", `{"open": true, "out": 7}`)
 		if rec.Code != http.StatusForbidden || len(f.notes) != 0 {
 			t.Errorf("%s %s from another origin = %d, notes %q; want 403 and nothing done", r.method, r.path, rec.Code, f.notes)
 		}

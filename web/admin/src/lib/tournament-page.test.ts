@@ -292,9 +292,10 @@ describe('tournamentLoad', () => {
 
 describe('seasonResultsFileName', () => {
   it.each([
-    ['a plain label', '2025', 'worlds-2025-results.csv'],
-    ['other characters in a row as one dash', '2023 (B)', 'worlds-2023-B--results.csv'],
-  ])('names %s', (_, season, want) => {
-    expect(seasonResultsFileName('worlds', season)).toBe(want);
+    ['a plain label', 'World Championship', '', '2025', 'World Championship - Season 2025 - Results.csv'],
+    ['what it calls a season', 'Team Championship', 'Edition', '3', 'Team Championship - Edition 3 - Results.csv'],
+    ['characters a file name cannot hold as one dash', 'A/B: Cup', '', '2023 "B"', 'A-B- Cup - Season 2023 -B- - Results.csv'],
+  ])('names %s', (_, tournament, word, season, want) => {
+    expect(seasonResultsFileName(tournament, word, season)).toBe(want);
   });
 });

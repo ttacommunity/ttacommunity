@@ -75,7 +75,8 @@ export default function BlitzEditionPage() {
             />
             <Notice outcome={shownAt(outcome, 'page')} />
             <FlaggedResults at={at} ed={ed.data} regions={regions} onReload={load} outcome={outcome} say={setOutcome} />
-            <SignUpsPanel slug={at.slug} season={at.edition} shown={ed.data.shown} rounds={ed.data.rounds.length} regions={regions} onEntered={load} />
+            <SignUpsPanel slug={at.slug} season={at.edition} shown={ed.data.shown} rounds={ed.data.rounds.length}
+              entrants={ed.data.entrants.filter((e) => e.status === 'active').map((e) => ({ id: e.id, name: e.name }))} regions={regions} onEntered={load} />
             <EditionTabs at={at} ed={ed.data} regions={regions} countries={countries} onReload={load} outcome={outcome} say={setOutcome} />
           </>
         )}

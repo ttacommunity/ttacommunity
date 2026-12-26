@@ -53,7 +53,7 @@ export default function SeasonsCard({
   const takeResults = async (label: string) => {
     const words = { done: 'Downloaded', working: 'Preparing the download…', at: `season ${label} results` };
     const r = await saving.run(() => adminDownload(req.seasonResultsPath(t.slug, label)), words);
-    if (r?.ok) saveFile(r.data, seasonResultsFileName(t.slug, label));
+    if (r?.ok) saveFile(r.data, seasonResultsFileName(t.name, t.season_name, label));
   };
   const removeSeason = async (label: string, opener: HTMLElement) => {
     const sure = await dialog.confirm({ heading: `Remove ${t.name} season ${label}?`, text: 'Its notes go with it.', action: 'Remove season', final: true }, opener);

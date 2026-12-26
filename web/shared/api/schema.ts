@@ -2443,29 +2443,36 @@ export interface paths {
         /**
          * Whether you are signed up for a tournament
          * @description For a signed-in player: entered (their member is an entrant),
-         *     pending (their sign-up waits for their account to be linked, under
-         *     the TTA username they gave) or none. Only blitz editions take
-         *     sign-ups so far. Never cached.
+         *     waiting (on the waiting list, with their place), pending (their
+         *     sign-up waits for their account to be linked, under the TTA username
+         *     they gave) or none, and whether their account signs in with CGE, as
+         *     signing up needs. Only blitz editions take sign-ups so far. Never
+         *     cached.
          */
         get: operations["getMySignUp"];
         /**
          * Sign up for a tournament
-         * @description The Origin must be the site. While the tournament takes entries
-         *     (open, before its closing time, and before a blitz edition's round 1
-         *     is paired): a player linked to a member is entered; an unlinked one
-         *     gives their TTA username, and their sign-up waits for the account to
-         *     be linked, asking admins to link it to that name. Signing up again
-         *     is the same. A banned member is 403, a tournament the site does not
-         *     show 404, one not taking entries 409.
+         * @description The Origin must be the site. The account must sign in with CGE
+         *     (409 otherwise). While the tournament takes entries (open, before
+         *     its closing time and its player limit, and before a blitz edition's
+         *     round 1 is paired) a player linked to a member is entered; once an
+         *     edition with a limit stops taking entries, they join its waiting
+         *     list, until three days before round 1's deadline (until round 2 is
+         *     paired when round 1 has none). An unlinked player gives their TTA
+         *     username, and their sign-up waits for the account to be linked.
+         *     Signing up again is the same. A banned member is 403, a tournament
+         *     the site does not show 404, one whose sign-ups are closed 409.
          */
         put: operations["putMySignUp"];
         post?: never;
         /**
          * Withdraw from a tournament
-         * @description The Origin must be the site. While the tournament takes entries:
-         *     takes the player's entry out, and their pending sign-up.
-         *     Withdrawing again is the same. Refused
-         *     as signing up is.
+         * @description The Origin must be the site. Takes the player off the waiting list
+         *     at any time; while sign-ups are not closed and round 1 is not
+         *     paired, takes their entry out, its place going to the first player
+         *     waiting, and their pending sign-up. An entrant once round 1 is
+         *     paired is 409: an organiser takes them out. Withdrawing again is the
+         *     same. Otherwise refused as signing up is.
          */
         delete: operations["deleteMySignUp"];
         options?: never;
@@ -4204,12 +4211,60 @@ export interface paths {
          * @description Only blitz editions take sign-ups so far (400 for another). Opening
          *     needs the tournament shown on the site and no round paired (409),
          *     and a closing time, when given, that can be read and is in the
-         *     future (400). Opening closed sign-ups posts blitz_sign_ups to the
+         *     future (400). A player limit is 2 to 1000 (400) and never below the
+         *     players entered (409); room it gives goes to the waiting list, first
+         *     come first, until round 1 is paired. Opening closed sign-ups posts blitz_sign_ups to the
          *     endpoints taking it, each time; a new closing time for open ones
          *     posts nothing. Audited. The Origin must be the admin site.
          */
         put: operations["putAdminSignUps"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a member off a season's waiting list
+         * @description Audited. The Origin must be the admin site.
+         */
+        delete: operations["deleteAdminWaiting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swap a waiting member in for an entrant who has played nothing
+         * @description Once round 1 is paired, before round 2 is, and until three days
+         *     before round 1's deadline (409 otherwise): the member comes off the
+         *     waiting list and takes over the entrant's round 1 match and starting
+         *     rank, and the entrant is removed. 409 for an entrant who has played
+         *     (a result, or a published bye), or a member without a CGE sign-in
+         *     or banned; 404 for a member not on the waiting list or an unknown
+         *     entrant. Audited. The Origin must be the admin site.
+         */
+        post: operations["postAdminWaitingSwap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4248,8 +4303,9 @@ export interface paths {
         /**
          * Enter a sign-up waiting for its account to be linked
          * @description Enters a sign-up whose account is linked by now (by signing in with
-         *     CGE), whether or not sign-ups still take entries. 409 for an account
-         *     not linked yet or a banned member. Audited.
+         *     CGE), whether or not sign-ups still take entries or its limit is
+         *     reached. 409 for an account not linked yet, a member without a CGE
+         *     sign-in, or a banned member. Audited.
          *     The Origin must be the admin site.
          */
         post: operations["postAdminSignUpAccept"];
@@ -7248,6 +7304,8 @@ export interface components {
             zone: string | null;
             /** @description A banned member, who cannot be entered */
             banned: boolean;
+            /** @description Whether the member signs in with CGE, without which nobody is entered; false for a player who is no member */
+            cge: boolean;
         };
         /** @description A zone a member may have besides an IANA one */
         Region: {
@@ -9224,9 +9282,8 @@ export interface components {
             created_at: string;
         };
         /**
-         * @description A tournament's sign-ups: admin's switch, the closing time, and
-         *     whether they take entries now (open, before the closing time, and
-         *     before a blitz edition's round 1 is paired)
+         * @description A tournament's sign-ups: admin's switch, the closing time, the player
+         *     limit, and where they stand now
          */
         SignUps: {
             open: boolean;
@@ -9235,13 +9292,28 @@ export interface components {
              * @description When they stop taking entries; null for no closing time
              */
             closes_at: string | null;
+            /** @description The most players entered before sign-ups join the waiting list; null for no limit */
+            limit: number | null;
+            /**
+             * @description entering while they take entries (open, before the closing time
+             *     and the limit, and before a blitz edition's round 1 is paired);
+             *     waiting once an edition with a limit stops, while its waiting
+             *     list takes players (until three days before round 1's deadline,
+             *     or round 2 being paired when it has none); else closed
+             * @enum {string}
+             */
+            state: "entering" | "waiting" | "closed";
+            /** @description Whether state is entering */
             taking: boolean;
             /** @description How many sign-ups wait for their account to be linked; who they are is not shown */
             waiting: number;
+            /** @description How many are on the waiting list; who they are is shown to admin only */
+            waiting_list: number;
         };
-        /** @description Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none */
+        /** @description Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none, and a player limit or none */
         SignUpsSetting: {
             open: boolean;
+            limit?: number | null;
             closes?: components["schemas"]["BlitzDeadlineSet"] | null;
         };
         /** @description A sign-up; an unlinked player gives their TTA username, a linked one nothing */
@@ -9252,15 +9324,39 @@ export interface components {
         MySignUp: {
             /** @description Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up */
             linked: boolean;
+            /** @description Whether the player's account signs in with CGE, as signing up needs */
+            cge: boolean;
             /** @enum {string} */
-            status: "none" | "entered" | "pending";
+            status: "none" | "entered" | "waiting" | "pending";
+            /** @description The player's place on the waiting list, from 1; null unless waiting */
+            place: number | null;
             /** @description The TTA username a pending sign-up gave; null otherwise */
             name: string | null;
         };
         AdminSignUps: {
             sign_ups: components["schemas"]["SignUps"];
+            /** @description The waiting list, in the order they joined it */
+            waiting_list: components["schemas"]["AdminWaitingPlayer"][];
             /** @description The sign-ups waiting for their account to be linked, oldest first */
             pending: components["schemas"]["AdminPendingSignUp"][];
+        };
+        AdminWaitingPlayer: {
+            /** Format: int64 */
+            member: number;
+            /** @description The member's TTA username */
+            name: string;
+            /** Format: date-time */
+            joined_at: string;
+            /** @description Whether they still sign in with CGE, as entering needs */
+            cge: boolean;
+        };
+        /** @description The entrant a waiting member takes the place of */
+        WaitingSwap: {
+            /**
+             * Format: int64
+             * @description The entrant's id
+             */
+            out: number;
         };
         AdminPendingSignUp: {
             /** Format: int64 */
@@ -16504,6 +16600,67 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    deleteAdminWaiting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The season's label, as admin lists it */
+                season: components["parameters"]["AdminSeasonLabel"];
+                member: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminWaitingSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The season's label, as admin lists it */
+                season: components["parameters"]["AdminSeasonLabel"];
+                member: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaitingSwap"];
+            };
+        };
+        responses: {
+            /** @description Swapped in */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     deleteAdminSignUp: {
         parameters: {
             query?: never;
@@ -18031,7 +18188,8 @@ export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["sche
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
-export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "pending"];
+export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
+export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
 export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
 export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];

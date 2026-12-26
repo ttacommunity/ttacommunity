@@ -148,10 +148,7 @@ func TestADroppedKnockoutPlayerIsReplaced(t *testing.T) {
 	t.Run("a dropped knockout player is replaced", func(t *testing.T) {
 		a, _, ids, b := blitzWithEntrants(t)
 		ctx := context.Background()
-		more, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Eve"), Zone: "UTC"}})
-		if err != nil {
-			t.Fatalf("AddBlitzEntrants: %v", err)
-		}
+		more := enterBlitz(t, a.pool, b.slug, "2026", b.n("Eve"))
 		ann, bob, cy, dee, eve := ids[0], ids[1], ids[2], ids[3], more[0]
 		if err := a.SetBlitzFormat(ctx, b.slug, "2026", BlitzFormat{SwissRounds: 1, KnockoutSize: 2}); err != nil {
 			t.Fatalf("SetBlitzFormat: %v", err)
@@ -206,15 +203,12 @@ func TestADroppedKnockoutPlayerIsReplaced(t *testing.T) {
 		if m := matchOf(t, ed, match); m.A != ann || m.B == nil || *m.B != eve || *m.Slot != 0 || *m.SeedA != 1 || *m.SeedB != 2 {
 			t.Errorf("the final = %d v %v (slot %d, seeds %d v %d), want Ann v Eve in Cy's slot and seed", m.A, m.B, *m.Slot, *m.SeedA, *m.SeedB)
 		}
-		gus, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Gus"), Zone: "UTC"}})
-		if err != nil {
-			t.Fatalf("AddBlitzEntrants(Gus): %v", err)
-		}
+		gus := enterBlitz(t, a.pool, b.slug, "2026", b.n("Gus"))
 		markDropped(t, a, eve)
 		if err := replace(final.ID, match, eve, gus[0]); err != nil {
 			t.Fatalf("replacing Eve with Gus, who has not played: %v", err)
 		}
-		if err := a.RemoveBlitzEntrant(ctx, b.slug, "2026", gus[0]); !errors.Is(err, ErrBlitzEntrantInKnockout) {
+		if err := a.RemoveBlitzEntrant(ctx, b.slug, "2026", gus[0], signInAt); !errors.Is(err, ErrBlitzEntrantInKnockout) {
 			t.Errorf("removing Gus from the final = %v, want ErrBlitzEntrantInKnockout", err)
 		}
 		if err := a.RecordBlitzRuling(ctx, b.slug, "2026", match, "a", "ruled"); err != nil {
@@ -242,10 +236,7 @@ func TestADroppedKnockoutPlayerIsReplaced(t *testing.T) {
 				a, p, reader, ids, round, matches, b := bestOfThree(t, 3)
 				ctx := context.Background()
 				tt.before(t, a, p, matches[0], b)
-				eve, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Eve"), Zone: "UTC"}})
-				if err != nil {
-					t.Fatalf("AddBlitzEntrants: %v", err)
-				}
+				eve := enterBlitz(t, a.pool, b.slug, "2026", b.n("Eve"))
 				if err := a.SetBlitzEntrant(ctx, b.slug, "2026", ids[1], BlitzEntrantChange{Status: new("dropped")}); err != nil {
 					t.Fatalf("SetBlitzEntrant(Bob dropped): %v", err)
 				}

@@ -126,9 +126,9 @@ export function seasonPointsValue(setting: SeasonPoints, text: string): number |
   return setting === 'timeout_penalty' && n > 0 ? null : n;
 }
 
-/** seasonResultsFileName names a season's results download as the API does: worlds-2025-results.csv. */
-export function seasonResultsFileName(slug: string, season: string): string {
-  return `${slug}-${season.replace(/[^A-Za-z0-9_-]+/g, '-')}-results.csv`;
+/** seasonResultsFileName names a season's results download as the API does, by the tournament's name and what it calls a season ('' for Season): "Royal League - Season 10 - Results.csv". */
+export function seasonResultsFileName(tournament: string, seasonWord: string, season: string): string {
+  return `${tournament} - ${seasonWord === '' ? 'Season' : seasonWord} ${season} - Results.csv`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-');
 }
 
 /** renamedFrom returns the name something came in with, or null when it has not been renamed. */

@@ -334,3 +334,60 @@ func setShown(t *testing.T, pool *pgxpool.Pool, slug string, shown bool) {
 		exec(t, pool, "taking it out of its rankings", `DELETE FROM ranking_series WHERE series_id = (SELECT series_id FROM series WHERE slug = $1)`, slug)
 	}
 }
+
+// enterBlitz enters each named member in slug's edition, making the member when there is none (in the ratings'
+// spelling, with its player, in zone UTC) and the edition's row when it has none, and returns the entries' ids in
+// order.
+func enterBlitz(t *testing.T, db conn, slug, edition string, names ...string) []int64 {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, `
+		INSERT INTO blitz_editions (tournament_id, swiss_rounds, knockout_size)
+		SELECT t.tournament_id, $3, $4 FROM tournaments t JOIN series s USING (series_id) WHERE s.slug = $1 AND t.label = $2
+		ON CONFLICT DO NOTHING`, slug, edition, DefaultBlitzFormat.SwissRounds, DefaultBlitzFormat.KnockoutSize); err != nil {
+		t.Fatalf("setting up %s %s: %v", slug, edition, err)
+	}
+	ids := make([]int64, len(names))
+	for i, name := range names {
+		if err := db.QueryRow(ctx, `
+			WITH found AS (SELECT member_id FROM members WHERE lower(tta_name) = lower($3)),
+			added AS (
+				INSERT INTO members (tta_name, player_id, zone)
+				SELECT coalesce(p.name, $3), p.player_id, 'UTC'
+				FROM (SELECT 1) one LEFT JOIN players p ON lower(p.name) = lower($3)
+				WHERE NOT EXISTS (SELECT 1 FROM found)
+				RETURNING member_id)
+			INSERT INTO blitz_entries (tournament_id, member_id)
+			SELECT t.tournament_id, coalesce((SELECT member_id FROM found), (SELECT member_id FROM added))
+			FROM tournaments t JOIN series s USING (series_id) WHERE s.slug = $1 AND t.label = $2
+			RETURNING entry_id`, slug, edition, name).Scan(&ids[i]); err != nil {
+			t.Fatalf("entering %s in %s %s: %v", name, slug, edition, err)
+		}
+	}
+	return ids
+}
+
+// signsInWithCGE gives each named member a CGE sign-in, on their account, or on a new one linked to them when they
+// have none. Only pool's owner can.
+func signsInWithCGE(t *testing.T, pool *pgxpool.Pool, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		exec(t, pool, "giving "+name+" a CGE sign-in", `
+			WITH m AS (SELECT member_id FROM members WHERE lower(tta_name) = lower($1)),
+			made AS (
+				INSERT INTO accounts (created_at, member_id, linked_how, linked_at)
+				SELECT now(), member_id, 'cge', now() FROM m WHERE NOT EXISTS (SELECT 1 FROM accounts x WHERE x.member_id = m.member_id)
+				RETURNING account_id),
+			account AS (SELECT account_id FROM made UNION ALL SELECT x.account_id FROM accounts x JOIN m USING (member_id))
+			INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id)
+			SELECT 'cge', md5($1), $1, now(), now(), account_id FROM account`, name)
+	}
+}
+
+// accountSignsInWithCGE gives the account a CGE sign-in as login, linked to a member or not. Only pool's owner can.
+func accountSignsInWithCGE(t *testing.T, pool *pgxpool.Pool, account int64, login string) {
+	t.Helper()
+	exec(t, pool, "giving account a CGE sign-in", `
+		INSERT INTO logins (provider, subject, username, created_at, signed_in_at, account_id) VALUES ('cge', md5($2), $2, now(), now(), $1)`,
+		account, login)
+}

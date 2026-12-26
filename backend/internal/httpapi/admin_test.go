@@ -81,6 +81,8 @@ type fakeAdmins struct {
 	signUps   store.SignUps
 	pending   []store.PendingSignUp
 	signUpErr error
+	// waiting is us_open 2026's waiting list.
+	waiting []store.WaitingPlayer
 	// postErr is what posting a test notification returns (admin_notifications_test.go); kind the last endpoint
 	// added's kind and channel.
 	postErr error

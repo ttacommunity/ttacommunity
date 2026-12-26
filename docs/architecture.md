@@ -171,7 +171,7 @@ The tables fall into these groups:
 | **Run results** | Everything a run computes, each row keyed by `run_id`: ratings and history per model and format, the 1v1 pairs, each player's record per format and year and seat statistics, the analysis pages' counts, calibration, titles, tournament standings, boards, records and achievements, the community leaderboard | `player_ratings`, `rating_history`, `pairwise_matches`, `player_year_records`, `player_seat_stats`, `seat_tier_stats`, `run_format_counts`, `player_titles`, `tournament_standings`, `tournament_records`, `community_rankings` | engine |
 | **Admin** | Who may use admin and with which role; an audit of every admin change and of players' changes to their own sign-ins and blitz games, which names members and accounts by id and a change by the fields it set, never a member's details; admins read it on admin's Audit tab | `admins`, `admin_audit` | admin |
 | **Members and sign-in** | Everyone who takes part in what the community runs, and how players sign in: their accounts, each way in to one, sessions, tournament sign-ups waiting for an account to be linked, and emailed sign-in links | `members`, `accounts`, `logins`, `player_sessions`, `tournament_sign_ups`, `email_links` | load job, admin, players |
-| **Blitz** | Each blitz edition, its entrants, rounds and games, and the Swiss rounds an entrant skips | `blitz_editions`, `blitz_entries`, `blitz_rounds`, `blitz_matches`, `blitz_skips` | admin, players |
+| **Blitz** | Each blitz edition, its entrants, rounds and games, and the Swiss rounds an entrant skips | `blitz_editions`, `blitz_entries`, `blitz_waiting_list`, `blitz_rounds`, `blitz_matches`, `blitz_skips` | admin, players |
 | **Challenges** | The single-player challenges, the dominations entered for them, and the weekly challenge's winners | `challenges`, `challenge_entries`, `challenge_weeks`, `challenge_week_places` | load job, admin, players |
 
 Patterns that hold across the schema:
@@ -263,6 +263,20 @@ skip the next Swiss round (`blitz_skips`, by round number, so the round can
 be deleted and paired again without them): they are left out of its
 pairing and score the edition's skip points for it, and the site lists
 them under the round.
+
+**Sign-ups and the waiting list.** Players sign up on the site while an
+edition's sign-ups are open, and only with a CGE sign-in, since CGE makes
+the games for their CGE login; admin cannot enter anyone without one
+either. An edition may have a player limit (`tournaments.sign_ups_limit`).
+Past it, or past the closing time, players join its waiting list
+(`blitz_waiting_list`, first come first), and while round 1 is unpaired a
+place given up (a withdrawal, a removal, a raised limit) goes to the first
+of them. Once round 1 is paired, an organiser may swap a waiting player in
+for an entrant who has played nothing: the waiting player takes over the
+entrant's round 1 match and starting rank. Joining the list and swaps stop
+three days before round 1's deadline, or when round 2 is paired if round 1
+has none. The database decides all of it (`sign_ups_state`, `blitz_join`,
+`blitz_fill`); Go and the pages pass it through.
 
 **A result is a game.** A played game is written to `games` and `seats`
 under the edition's stage "Round N", from an `import_batches` row of

@@ -26,10 +26,7 @@ func signedInWithDiscord(t *testing.T, pool *pgxpool.Pool, entrant int64, id str
 func TestAnEntrantsDiscordIDComesFromTheirDiscordSignInForAdminOnly(t *testing.T) {
 	pool, a, b := blitzFixture(t)
 	ctx := context.Background()
-	ids, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Ann"), Zone: "UTC"}, {Name: b.n("Bob"), Zone: "UTC"}})
-	if err != nil {
-		t.Fatalf("AddBlitzEntrants: %v", err)
-	}
+	ids := enterBlitz(t, a.pool, b.slug, "2026", b.n("Ann"), b.n("Bob"))
 	shown := true
 	if err := a.SetTournament(ctx, b.slug, TournamentSettings{Visible: &shown}); err != nil {
 		t.Fatalf("SetTournament(visible): %v", err)

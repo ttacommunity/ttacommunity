@@ -16,13 +16,16 @@ import (
 var signUpAt = signInAt.Add(time.Hour)
 
 // signUpsFixture is blitzWithEntrants (Ann, Bob, Cy and Dee in us_open 2026, shown) with Eve signed in as "eve"
-// and linked to her member, Uma signed in by Discord as "uma" and not linked, and a player store on the player login.
+// and linked to her member, Uma signed in by Discord as "uma" and not linked, both accounts also signing in with CGE,
+// and a player store on the player login.
 func signUpsFixture(t *testing.T) (*AdminStore, *PlayerStore, *RatingsReader, []int64, built) {
 	t.Helper()
 	a, reader, ids, b := blitzWithEntrants(t)
 	p := NewPlayerStore(asPlayerLogin(t, a.pool.(*pgxpool.Pool)))
 	approved(t, a, p, signedIn(t, p, discordID(b.id("100000000000000005"), b.n("eve"), b.n("Eve")), b.n("eve")), b.n("Eve"))
-	signedIn(t, p, discordID(b.id("100000000000000006"), b.n("uma"), b.n("Uma")), b.n("uma"))
+	uma := signedIn(t, p, discordID(b.id("100000000000000006"), b.n("uma"), b.n("Uma")), b.n("uma"))
+	signsInWithCGE(t, db(t), b.n("Eve"))
+	accountSignsInWithCGE(t, db(t), uma.ID, b.n("Uma"))
 	return a, p, reader, ids, b
 }
 
@@ -100,9 +103,7 @@ func TestAPlayerCannotSignUpOrWithdrawWhenTheyShouldNot(t *testing.T) {
 				a, p, reader, ids, b := signUpsFixture(t)
 				ctx := context.Background()
 				if action == "withdraw" {
-					if _, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Eve")}}); err != nil {
-						t.Fatalf("AddBlitzEntrants(Eve): %v", err)
-					}
+					enterBlitz(t, a.pool, b.slug, "2026", b.n("Eve"))
 				}
 				tt.setUp(t, a, ids, b)
 				var err error

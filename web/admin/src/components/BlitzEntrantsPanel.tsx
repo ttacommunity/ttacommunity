@@ -222,7 +222,7 @@ export function AddEntrantPanel({ at, ed, regions, countries, onReload, outcome,
       </p>
       <PersonForm
         searchBase={req.blitzCandidates(at.slug, at.edition)}
-        taken={{ entered: ed.entrants.flatMap((e) => [e.name, e.player]).filter((n) => n !== ''), membersTaken: false }}
+        taken={{ entered: ed.entrants.flatMap((e) => [e.name, e.player]).filter((n) => n !== ''), membersTaken: false, needsCGE: true }}
         regions={regions}
         countries={countries}
         submitLabel="Add"

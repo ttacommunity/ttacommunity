@@ -1,14 +1,15 @@
-/** A season's sign-ups in admin: open or close them, with a closing time or none, and enter or remove the sign-ups waiting for an account to be linked. Any tournament that takes sign-ups places it. */
+/** A season's sign-ups in admin: open or close them, with a closing time and a player limit or none, enter or remove the sign-ups waiting for an account to be linked, and take players off the waiting list or swap one in for an entrant. Any tournament that takes sign-ups places it. */
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { useDialog } from '@ttac/shared/Dialog';
 import { viewerZone } from '@ttac/shared/time';
 import * as req from '../lib/admin-requests';
 import type { DeadlineForm } from '../lib/blitz-deadlines';
 import { outcomeOf, refused, shownAt, type Outcome } from '../lib/outcome';
-import { canAccept, openBlocker, pendingNote, signUpsSummary, type AdminSignUps } from '../lib/sign-ups';
+import { canAccept, limitOf, openBlocker, pendingNote, signUpsSummary, waitingNote, type AdminSignUps, type WaitingPlayer } from '../lib/sign-ups';
 import type { Region } from '../lib/zones';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
+import RowSelect from './RowSelect';
 import Count from '@ttac/shared/Count';
 import Notice from './Notice';
 import ZonePick from './ZonePick';
@@ -20,17 +21,20 @@ type Props = {
   /** Whether the site shows the tournament, and how many rounds are paired: opening needs it shown and none paired. */
   shown: boolean;
   rounds: number;
+  /** The entrants a waiting player may be swapped in for, once round 1 is paired. */
+  entrants: readonly { id: number; name: string }[];
   regions: readonly Region[];
   /** Called after a sign-up is entered, so the page shows the new entrant. */
   onEntered: () => Promise<void>;
 };
 
 /** SignUpsPanel loads the season's sign-ups and changes them, saying how each change went. */
-export default function SignUpsPanel({ slug, season, shown, rounds, regions, onEntered }: Props) {
+export default function SignUpsPanel({ slug, season, shown, rounds, entrants, regions, onEntered }: Props) {
   const dialog = useDialog();
   const [data, setData] = useState<AdminSignUps | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [closes, setCloses] = useState<DeadlineForm | null>(null);
+  const [limit, setLimit] = useState('');
   const zone = viewerZone();
   const load = useCallback(async () => {
     const r = await req.send<AdminSignUps>(req.signUps(slug, season));
@@ -50,14 +54,31 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
   const open = (e: SubmitEvent) => {
     e.preventDefault();
     const at = closes !== null && closes.day !== '' ? closes : null;
-    void run(req.setSignUps(slug, season, true, at), at === null ? 'Sign-ups open, with no closing time.' : 'Sign-ups open.');
+    void run(req.setSignUps(slug, season, true, at, limitOf(limit)), at === null ? 'Sign-ups open, with no closing time.' : 'Sign-ups open.');
+  };
+  const toggleForm = () => {
+    setCloses(closes === null ? { day: '', time: '', zone } : null);
+    setLimit(data?.sign_ups.limit == null ? '' : String(data.sign_ups.limit));
   };
   const close = async (opener: HTMLElement) => {
     const sure = await dialog.confirm(
       { heading: 'Close sign-ups?', text: 'Players can no longer sign up or withdraw on the site. You can open them again; that posts to Discord again.', action: 'Close sign-ups' },
       opener,
     );
-    if (sure) await run(req.setSignUps(slug, season, false, null), 'Sign-ups closed.');
+    if (sure) await run(req.setSignUps(slug, season, false, null, data?.sign_ups.limit ?? null), 'Sign-ups closed.');
+  };
+  const takeOff = async (w: WaitingPlayer, opener: HTMLElement) => {
+    const sure = await dialog.confirm({ heading: `Take ${w.name} off the waiting list?`, text: 'They may join it again while it takes players.', action: 'Take off' }, opener);
+    if (sure) await run(req.removeWaiting(slug, season, w.member), `${w.name} is off the waiting list.`);
+  };
+  const swap = async (w: WaitingPlayer, out: string, opener: HTMLElement) => {
+    const entrant = entrants.find((e) => String(e.id) === out);
+    if (entrant === undefined) return;
+    const sure = await dialog.confirm(
+      { heading: `Swap ${w.name} in for ${entrant.name}?`, text: `${w.name} takes over ${entrant.name}'s round 1 match, and ${entrant.name} is removed from the edition.`, action: 'Swap in' },
+      opener,
+    );
+    if (sure) await run(req.swapWaiting(slug, season, w.member, entrant.id), `${w.name} is in, for ${entrant.name}.`, true);
   };
   const remove = async (id: number, name: string, opener: HTMLElement) => {
     const sure = await dialog.confirm({ heading: `Remove ${name}'s sign-up?`, text: 'They may sign up again while sign-ups are open.', action: 'Remove' }, opener);
@@ -69,7 +90,7 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
       id="sign-ups-title"
       title={
         <>
-          Sign-ups <Count n={data?.pending.length ?? 0} what="waiting" />
+          Sign-ups <Count n={(data?.pending.length ?? 0) + (data?.waiting_list.length ?? 0)} what="waiting" />
         </>
       }
     >
@@ -80,14 +101,14 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
           <p className="season-summary">
             <span className="muted">{signUpsSummary(data.sign_ups, zone)}</span>{' '}
             {!data.sign_ups.open && (
-              <button type="button" className="btn-antique" disabled={blocker !== ''} aria-expanded={closes !== null} onClick={() => setCloses(closes === null ? { day: '', time: '', zone } : null)}>
+              <button type="button" className="btn-antique" disabled={blocker !== ''} aria-expanded={closes !== null} onClick={toggleForm}>
                 Open sign-ups
               </button>
             )}
             {data.sign_ups.open && (
               <>
-                <button type="button" className="btn-antique" aria-expanded={closes !== null} onClick={() => setCloses(closes === null ? { day: '', time: '', zone } : null)}>
-                  Change closing time
+                <button type="button" className="btn-antique" aria-expanded={closes !== null} onClick={toggleForm}>
+                  Change closing time or limit
                 </button>{' '}
                 <button type="button" className="btn-antique" onClick={(e) => void close(e.currentTarget)}>
                   Close sign-ups
@@ -107,13 +128,20 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
                 <input className="input-antique" type="time" required={closes.day !== ''} value={closes.time} onChange={(e) => setCloses({ ...closes, time: e.target.value })} />
               </label>
               <ZonePick label="Time zone" regions={regions} value={closes.zone} onChange={(z) => setCloses({ ...closes, zone: z })} />
+              <label>
+                Player limit
+                <input className="input-antique" type="number" min={2} max={1000} value={limit} onChange={(e) => setLimit(e.target.value)} />
+              </label>
               <button type="submit" className="btn-antique">
                 {data.sign_ups.open ? 'Save' : 'Open'}
               </button>
               <button type="button" className="btn-antique" onClick={() => setCloses(null)}>
                 Cancel
               </button>
-              <span className="row-detail muted">Leave the day empty for no closing time: sign-ups then close at round 1, or when you close them.{data.sign_ups.open ? '' : ' Opening them posts to the Discord channels taking Blitz sign-ups.'}</span>
+              <span className="row-detail muted">
+                Leave the day empty for no closing time: sign-ups then close at round 1, or when you close them. Leave the limit empty for none; with one, players past it join a
+                waiting list, and take a place in turn when one comes free.{data.sign_ups.open ? '' : ' Opening them posts to the Discord channels taking Blitz sign-ups.'}
+              </span>
             </form>
           )}
           {data.pending.length > 0 && (
@@ -138,6 +166,40 @@ export default function SignUpsPanel({ slug, season, shown, rounds, regions, onE
                       </button>
                       <button type="button" className="btn-antique" onClick={(e) => void remove(p.id, p.name, e.currentTarget)}>
                         Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </AdminTable>
+          )}
+          {data.waiting_list.length > 0 && (
+            <AdminTable caption="The waiting list, in the order they joined">
+              <thead>
+                <tr>
+                  <th scope="col">Player</th>
+                  <th scope="col">Joined</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.waiting_list.map((w) => (
+                  <tr key={w.member}>
+                    <th scope="row">{w.name}</th>
+                    <td className="muted">{waitingNote(w, zone)}</td>
+                    <td className="run-buttons">
+                      {rounds > 0 && (
+                        <RowSelect
+                          label={`Swap ${w.name} in for an entrant`}
+                          value=""
+                          options={[{ value: '', label: 'Swap in for…' }, ...entrants.map((e) => ({ value: String(e.id), label: e.name }))]}
+                          onChange={(out) => void swap(w, out, document.activeElement instanceof HTMLElement ? document.activeElement : document.body)}
+                        />
+                      )}
+                      <button type="button" className="btn-antique" onClick={(e) => void takeOff(w, e.currentTarget)}>
+                        Take off
                       </button>
                     </td>
                   </tr>

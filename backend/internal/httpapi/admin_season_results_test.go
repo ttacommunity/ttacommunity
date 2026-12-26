@@ -9,6 +9,9 @@ import (
 )
 
 func (f *fakeAdmins) SeasonResults(_ context.Context, slug, season string) (store.SeasonResults, error) {
+	if slug == "cge_1621" && season == "1" {
+		return store.SeasonResults{Tournament: "Team Championship", SeasonWord: "Edition", Games: []store.SeasonGame{{Seats: []store.SeasonSeat{{Player: "Ann"}}}}}, nil
+	}
 	if slug != "royal_league" || season != "2017–" {
 		return store.SeasonResults{}, store.ErrNoTournament
 	}
@@ -31,7 +34,7 @@ func TestAdminSeasonResultsAsCSV(t *testing.T) {
 			for header, want := range map[string]string{
 				"Content-Type":        "text/csv",
 				"Cache-Control":       cacheNone,
-				"Content-Disposition": `attachment; filename="royal_league-2017--results.csv"`,
+				"Content-Disposition": `attachment; filename*=utf-8''Royal%20League%20-%20Season%202017%E2%80%93%20-%20Results.csv`,
 			} {
 				if got := rec.Header().Get(header); got != want {
 					t.Errorf("%s = %q, want %q", header, got, want)
@@ -46,6 +49,14 @@ func TestAdminSeasonResultsAsCSV(t *testing.T) {
 				t.Errorf("body =\n%q\nwant\n%q", got, want)
 			}
 		})
+	}
+}
+
+func TestTheResultsFileIsNamedForTheTournamentNotItsSlug(t *testing.T) {
+	rec := adminDo(t, &fakeAdmins{}, http.MethodGet, "/v1/admin/tournaments/cge_1621/seasons/1/results.csv", "", "")
+	want := `attachment; filename="Team Championship - Edition 1 - Results.csv"`
+	if got := rec.Header().Get("Content-Disposition"); rec.Code != http.StatusOK || got != want {
+		t.Errorf("GET = %d, Content-Disposition %q; want 200, %q", rec.Code, got, want)
 	}
 }
 
