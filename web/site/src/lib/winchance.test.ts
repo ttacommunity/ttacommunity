@@ -1,47 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addPlayer,
   formNote,
   formatBand,
   formatChance,
   movePlayer,
-  parsePlayersParam,
-  parseRecentFormParam,
-  parseSeatedParam,
+  seatLast,
   placeLabel,
   playerNote,
   predictedRows,
-  winChanceHref,
   type WinChancePlayer,
   type WinChanceResponse,
 } from './winchance';
 
 describe('winchance helpers', () => {
-  it('parses up to 4 distinct player names from query string', () => {
-    expect(parsePlayersParam('?player=Alice&player=alice&player=Bob&player=Carol&player=Dave&player=Eve')).toEqual([
-      'Alice',
-      'Bob',
-      'Carol',
-      'Dave',
-    ]);
-  });
-
-  it('builds shareable URLs for form, seating, and h2h toggles', () => {
-    expect(winChanceHref(['Alice', 'Bob'], true)).toBe('/ratings/winchance/?player=Alice&player=Bob');
-    expect(winChanceHref(['Alice', 'Bob'], false)).toBe('/ratings/winchance/?player=Alice&player=Bob&form=0');
-    expect(parseRecentFormParam('?player=Alice')).toBe(true);
-    expect(parseRecentFormParam('?form=0')).toBe(false);
-    expect(winChanceHref(['Alice', 'Bob'], true, true, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&seated=1&h2h=1');
-    expect(winChanceHref(['Alice', 'Bob'], false, true)).toBe('/ratings/winchance/?player=Alice&player=Bob&form=0&seated=1');
-    expect(parseSeatedParam('?player=Alice&seated=1')).toBe(true);
-    expect(parseSeatedParam('?player=Alice&seated=0')).toBe(false);
-    expect(parseSeatedParam('?player=Alice')).toBe(false);
-  });
-
-  it('adds and reorders players without duplicates or exceeding 4', () => {
-    expect(addPlayer(['Alice'], 'alice')).toEqual(['Alice']);
-    expect(addPlayer(['A', 'B', 'C', 'D'], 'E')).toEqual(['A', 'B', 'C', 'D']);
+  it('reorders players', () => {
     expect(movePlayer(['Alice', 'Bob', 'Carol'], 2, 0)).toEqual(['Carol', 'Alice', 'Bob']);
+  });
+
+  it.each([
+    ['swaps a player left out with the one in the last seat', 5, ['Ann', 'Bob', 'Cat', 'Fay', 'Eve', 'Dan']],
+    ['leaves the table as it is for a player already seated', 1, ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay']],
+    ['leaves the table as it is for nobody', 6, ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay']],
+  ])('%s', (_, index, want) => {
+    expect(seatLast(['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'], index, 4)).toEqual(want);
   });
 
   it('formats chances, ±1 SD bands, ordinals, and fallback labels', () => {

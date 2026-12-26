@@ -30,6 +30,7 @@ from tta_ratings_engine.data.community import derive_community
 from tta_ratings_engine.data.db import DictConnection, connect, one_row
 from tta_ratings_engine.data.editions import derive_edition_podiums
 from tta_ratings_engine.data.pairwise import expand_pairwise
+from tta_ratings_engine.data.period_ranks import derive_period_ranks
 from tta_ratings_engine.data.podiums import derive_podiums
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.teams import derive_teams
@@ -99,7 +100,7 @@ RECOMPUTED_TABLES = [
     "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
     "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
     "community_event_points", "community_edition_points", "community_rankings", "catalogue_spans",
-    "catalogue_players", "player_year_records", "player_year_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
+    "catalogue_players", "player_year_records", "player_year_ranks", "player_period_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
 ]  # fmt: skip
 # The tables a run reads, besides the games, and rating_runs.
 INPUT_TABLES = [
@@ -433,6 +434,7 @@ def _compute(
             _run_in_workers(progress, months, run_id, tasks, workers, url)
         # After the other steps: these read their ratings.
         derive_year_ranks(conn=conn, run_id=run_id)
+        derive_period_ranks(conn=conn, run_id=run_id)
         derive_analysis_counts(conn=conn, run_id=run_id)
         derive_winchance_seats(conn=conn, run_id=run_id)
         fit_winchance_exponents(conn=conn, run_id=run_id)
@@ -622,6 +624,7 @@ def _recompute_tournaments(
                 (run_id, source),
             )
     derive_year_ranks(conn=conn, run_id=run_id)
+    derive_period_ranks(conn=conn, run_id=run_id)
     progress.advance("copy", 1, "copy")
 
     progress.working_on("tournaments")

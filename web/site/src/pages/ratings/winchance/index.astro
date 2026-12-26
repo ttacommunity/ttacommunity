@@ -1,12 +1,17 @@
 ---
-/** Win Chance tool: predicted finishing-place probabilities and RD uncertainty bands for 2- to 4-player tables. */
-import { PUBLIC_API_URL } from 'astro:env/client';
+/** Win Chance's old address: sends its players and settings on to the compare page, so links already shared keep working. */
 import SiteLayout from '../../../layouts/SiteLayout.astro';
-import WinChancePage from '../../../components/WinChancePage';
+import Message from '../../../components/Message';
+import { languageOf } from '../../../lib/languages';
+import { translatorFor } from '../../../lib/phrases';
+
+const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
-<SiteLayout
-  title="Win Chance | Through the Ages"
-  description="Predict finishing-place odds and uncertainty for any 2- to 4-player Through the Ages table from Glicko-D ratings."
->
-  <WinChancePage client:only="react" apiUrl={PUBLIC_API_URL} />
+<SiteLayout title="Win Chance | Through the Ages" description="Win Chance is now a tab of the Compare players page.">
+  <meta slot="head" name="robots" content="noindex" />
+  <Message><a href="/ratings/compare/?tab=win-chance">{tr('Win Chance is now a tab of the Compare players page.')}</a></Message>
 </SiteLayout>
+<script>
+  import { movedWinChance } from '../../../lib/compare';
+  window.location.replace(movedWinChance(window.location));
+</script>

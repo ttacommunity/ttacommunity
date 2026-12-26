@@ -248,6 +248,15 @@
   --model-std-tint: rgba(234, 179, 8, 0.2);
   --model-daneo-bar: rgba(168, 85, 247, 0.65);
   --model-std-bar: rgba(234, 179, 8, 0.55);
+  /* The players a chart compares, up to eight, told apart by shape too; the order keeps neighbours apart for colour-blind readers. Charts read these as text. */
+  --compared-1: #338ced;
+  --compared-2: #e76624;
+  --compared-3: #00a888;
+  --compared-4: #d28e05;
+  --compared-5: #e24d8b;
+  --compared-6: #0aac23;
+  --compared-7: #9887ef;
+  --compared-8: #eb6263;
   /* A chart's guides: its grid lines (plain, at a year, at a tier, at an axis break), the break marks, and the line of perfect calibration. Charts read these as text. */
   --chart-grid: rgba(243, 229, 200, 0.06);
   --chart-grid-year: rgba(243, 229, 200, 0.1);

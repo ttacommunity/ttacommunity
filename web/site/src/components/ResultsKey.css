@@ -1,0 +1,22 @@
+.results-key {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 1rem;
+  margin: 0;
+  font-family: var(--font-stats);
+  font-size: var(--size-table-cell);
+}
+.results-key > div {
+  display: contents;
+}
+.results-key dt {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.results-key .results-key-reached {
+  color: var(--text-main);
+  font-weight: 600;
+}
+.results-key dd {
+  margin: 0;
+}

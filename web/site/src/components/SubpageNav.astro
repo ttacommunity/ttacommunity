@@ -1,33 +1,16 @@
 ---
-/** A section's row of sub-page tabs: each a link, the current page's marked, or plain text for a page not built yet; an action can follow in the slot. */
+/** A section's row of sub-page tabs (SubpageTabs) on a static page, in the page's language; an action can follow in the slot. */
+import SubpageTabs, { type SubpageTab } from './SubpageTabs';
 import { languageOf } from '../lib/languages';
 import { translatorFor } from '../lib/phrases';
 
-interface Tab {
-  /** An emoji before the label. */
-  icon?: string;
-  /** In English, as the nav's label is: they are written in the page's language here. */
-  label: string;
-  href?: string;
-  current?: boolean;
-}
 interface Props {
   label: string;
-  tabs: Tab[];
+  /** Labels in English, as the nav's label is: they are written in the page's language here. */
+  tabs: Omit<SubpageTab, 'onClick'>[];
 }
 
 const { label, tabs } = Astro.props;
 const tr = translatorFor(languageOf(Astro.currentLocale).code);
 ---
-<nav class="subpage-nav" aria-label={tr(label)}>
-  {tabs.map((t) =>
-    t.href === undefined ? (
-      <span class="subpage-btn">{t.icon} {tr(t.label)}</span>
-    ) : (
-      <a href={t.href} class:list={['subpage-btn', { active: t.current }]} aria-current={t.current ? 'page' : undefined}>
-        {t.icon} {tr(t.label)}
-      </a>
-    ),
-  )}
-  <slot />
-</nav>
+<SubpageTabs label={tr(label)} tabs={tabs.map((t) => ({ ...t, label: tr(t.label) }))}><slot /></SubpageTabs>

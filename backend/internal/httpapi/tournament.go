@@ -136,6 +136,41 @@ func (s *server) GetPlayerAchievements(ctx context.Context, req GetPlayerAchieve
 	}, nil
 }
 
+// GetPlayerResults returns a player's result in each edition of a tournament they played in.
+func (s *server) GetPlayerResults(ctx context.Context, req GetPlayerResultsRequestObject) (GetPlayerResultsResponseObject, error) {
+	if msg := playerRefusal(req.Run, req.Name, 0); msg != "" {
+		return GetPlayerResults400JSONResponse{badRequestBody(msg)}, nil
+	}
+	name, results, err := s.ratings.PlayerResults(ctx, req.Run, req.Name)
+	if nf, ok := notFound(err); ok {
+		return GetPlayerResults404JSONResponse{nf}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	body := PlayerResults{RunId: req.Run, Name: name, Results: make([]PlayerResult, 0, len(results))}
+	for _, r := range results {
+		x := PlayerResult{
+			Slug: r.Slug, Tournament: r.Tournament, Kind: PlayerResultKind(r.Kind), Shown: r.Shown,
+			Edition: r.Edition, Season: r.Season, SeasonName: r.SeasonName, StageName: r.StageName,
+			Stage: r.Stage, StageNumber: r.StageNumber, Group: r.Group,
+			Division: r.Division, Level: r.Level, TopDivision: r.TopDivision, Place: r.Place, Field: r.Field,
+			Games: r.Games, Placings: r.Placings[:], TableSize: r.TableSize, Opponents: r.Opponents, Beaten: r.Beaten, LastPlayed: openapi_types.Date{Time: r.LastPlayed}, Rank: r.Rank,
+		}
+		if r.Finished != nil {
+			x.Finished = &openapi_types.Date{Time: *r.Finished}
+		}
+		if medal, ok := medals[r.Medal]; ok {
+			x.Medal = &medal
+		}
+		body.Results = append(body.Results, x)
+	}
+	return GetPlayerResults200JSONResponse{Body: body, Headers: GetPlayerResults200ResponseHeaders{CacheControl: cacheRun}}, nil
+}
+
+// medals names a podium's places.
+var medals = map[int]PlayerResultMedal{1: PlayerResultMedalGold, 2: PlayerResultMedalSilver, 3: PlayerResultMedalBronze}
+
 // GetCommunityLeaderboard returns an edition of the community leaderboard.
 func (s *server) GetCommunityLeaderboard(ctx context.Context, req GetCommunityLeaderboardRequestObject) (GetCommunityLeaderboardResponseObject, error) {
 	editionSlug := strings.TrimSpace(req.Edition)

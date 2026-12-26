@@ -1,0 +1,19 @@
+.wld {
+  white-space: nowrap;
+}
+
+.wld-num.win {
+  color: var(--win);
+}
+
+.wld-num.loss {
+  color: var(--loss);
+}
+
+.wld-num.draw {
+  color: var(--draw);
+}
+
+.wld-num {
+  font-weight: 600;
+}

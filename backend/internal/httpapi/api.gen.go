@@ -1264,6 +1264,48 @@ func (e PercentileStatus) Valid() bool {
 	}
 }
 
+// Defines values for PlayerResultKind.
+const (
+	Cup    PlayerResultKind = "cup"
+	Ladder PlayerResultKind = "ladder"
+	League PlayerResultKind = "league"
+)
+
+// Valid indicates whether the value is a known member of the PlayerResultKind enum.
+func (e PlayerResultKind) Valid() bool {
+	switch e {
+	case Cup:
+		return true
+	case Ladder:
+		return true
+	case League:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlayerResultMedal.
+const (
+	PlayerResultMedalBronze PlayerResultMedal = "bronze"
+	PlayerResultMedalGold   PlayerResultMedal = "gold"
+	PlayerResultMedalSilver PlayerResultMedal = "silver"
+)
+
+// Valid indicates whether the value is a known member of the PlayerResultMedal enum.
+func (e PlayerResultMedal) Valid() bool {
+	switch e {
+	case PlayerResultMedalBronze:
+		return true
+	case PlayerResultMedalGold:
+		return true
+	case PlayerResultMedalSilver:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PodiumSource.
 const (
 	PodiumSourceAllStages    PodiumSource = "all_stages"
@@ -1881,19 +1923,19 @@ func (e TournamentKind) Valid() bool {
 
 // Defines values for TournamentRecordMedal.
 const (
-	Bronze TournamentRecordMedal = "bronze"
-	Gold   TournamentRecordMedal = "gold"
-	Silver TournamentRecordMedal = "silver"
+	TournamentRecordMedalBronze TournamentRecordMedal = "bronze"
+	TournamentRecordMedalGold   TournamentRecordMedal = "gold"
+	TournamentRecordMedalSilver TournamentRecordMedal = "silver"
 )
 
 // Valid indicates whether the value is a known member of the TournamentRecordMedal enum.
 func (e TournamentRecordMedal) Valid() bool {
 	switch e {
-	case Bronze:
+	case TournamentRecordMedalBronze:
 		return true
-	case Gold:
+	case TournamentRecordMedalGold:
 		return true
-	case Silver:
+	case TournamentRecordMedalSilver:
 		return true
 	default:
 		return false
@@ -5157,6 +5199,29 @@ type HallWins struct {
 	Wins float64 `json:"wins"`
 }
 
+// HeadToHead defines model for HeadToHead.
+type HeadToHead struct {
+	// Format Players per game. 0 is every format together
+	Format Format           `json:"format"`
+	Pairs  []HeadToHeadPair `json:"pairs"`
+
+	// Players The players' names, in the order asked
+	Players []string `json:"players"`
+	RunId   int64    `json:"run_id"`
+}
+
+// HeadToHeadPair defines model for HeadToHeadPair.
+type HeadToHeadPair struct {
+	Draws  int    `json:"draws"`
+	Games  int    `json:"games"`
+	Losses int    `json:"losses"`
+	Name   string `json:"name"`
+	Other  string `json:"other"`
+
+	// Wins Games in which name finished ahead of other
+	Wins int `json:"wins"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status string `json:"status"`
@@ -6724,6 +6789,92 @@ type PlayerRating struct {
 
 	// WinRate Percent, 0 to 100
 	WinRate float64 `json:"win_rate"`
+}
+
+// PlayerResult How a player did in one edition of a tournament
+type PlayerResult struct {
+	// Beaten How many of the opponents finished below the player, one level with them counting a half
+	Beaten float64 `json:"beaten"`
+
+	// Division A league's division, empty where the run has no standings
+	Division string `json:"division"`
+
+	// Edition What the edition is called, such as "36", "2025" or a ladder's "Round 143"
+	Edition string `json:"edition"`
+
+	// Field How many players the group's standings have
+	Field *int `json:"field"`
+
+	// Finished The day of the edition's last game, null while it runs
+	Finished *openapi_types.Date `json:"finished"`
+	Games    int                 `json:"games"`
+
+	// Group The last group the player played in
+	Group string           `json:"group"`
+	Kind  PlayerResultKind `json:"kind"`
+
+	// LastPlayed The day of the player's last game in it
+	LastPlayed openapi_types.Date `json:"last_played"`
+
+	// Level How high the group is, counted from 1, the highest: its division
+	// among those of its season, or its rung among those of a ladder's
+	// round. Null when it has no order
+	Level *int               `json:"level"`
+	Medal *PlayerResultMedal `json:"medal"`
+
+	// Opponents The other players of each game, added up
+	Opponents int `json:"opponents"`
+
+	// Place The player's place in their group's standings, null where the run has none
+	Place *int `json:"place"`
+
+	// Placings How many games the player finished first, second, third and last
+	// at the table. Losing a duel is last; a shared first is first
+	Placings []int `json:"placings"`
+
+	// Rank The player's rank by the last ratings on or before the day it
+	// finished, among everyone rated by then: GlickoD over all formats,
+	// by the conservative rating. Null without one
+	Rank *int `json:"rank"`
+
+	// Season The label of the season it is in, by which the tournament's page finds it
+	Season string `json:"season"`
+
+	// SeasonName What the tournament calls its seasons, empty for the default
+	SeasonName string `json:"season_name"`
+
+	// Shown Whether the site has a page for the tournament; one without has no medal and no rank
+	Shown bool   `json:"shown"`
+	Slug  string `json:"slug"`
+
+	// Stage The last stage the player played in, empty in an edition of one stage
+	Stage string `json:"stage"`
+
+	// StageName What the tournament calls its stages, empty for the default
+	StageName string `json:"stage_name"`
+
+	// StageNumber That stage's place among the edition's stages
+	StageNumber int `json:"stage_number"`
+
+	// TableSize The most players one of the games had
+	TableSize int `json:"table_size"`
+
+	// TopDivision Whether the division's places are the tournament's podium
+	TopDivision bool   `json:"top_division"`
+	Tournament  string `json:"tournament"`
+}
+
+// PlayerResultKind defines model for PlayerResult.Kind.
+type PlayerResultKind string
+
+// PlayerResultMedal defines model for PlayerResult.Medal.
+type PlayerResultMedal string
+
+// PlayerResults defines model for PlayerResults.
+type PlayerResults struct {
+	Name    string         `json:"name"`
+	Results []PlayerResult `json:"results"`
+	RunId   int64          `json:"run_id"`
 }
 
 // PlayerRivals defines model for PlayerRivals.
@@ -8802,6 +8953,14 @@ type GetCatalogueStageGroupsParams struct {
 	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
 }
 
+// GetHeadToHeadParams defines parameters for GetHeadToHead.
+type GetHeadToHeadParams struct {
+	Format *Format `form:"format,omitempty" json:"format,omitempty"`
+
+	// Player Between 2 and 8 distinct player names
+	Player []string `form:"player" json:"player"`
+}
+
 // GetHistoryParams defines parameters for GetHistory.
 type GetHistoryParams struct {
 	Model  *Model      `form:"model,omitempty" json:"model,omitempty"`
@@ -9968,6 +10127,9 @@ type ServerInterface interface {
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(w http.ResponseWriter, r *http.Request, run RunId, edition CommunityEdition)
+	// GetHeadToHead The record between each two of the players named
+	// (GET /v1/runs/{run}/head-to-head)
+	GetHeadToHead(w http.ResponseWriter, r *http.Request, run RunId, params GetHeadToHeadParams)
 	// GetHistory The past board a leaderboard delta window compares with
 	// (GET /v1/runs/{run}/history)
 	GetHistory(w http.ResponseWriter, r *http.Request, run RunId, params GetHistoryParams)
@@ -9995,6 +10157,9 @@ type ServerInterface interface {
 	// GetPlayerMatrix One player's rating in each engine and reset mode, now or at a year's end
 	// (GET /v1/runs/{run}/players/{name}/matrix)
 	GetPlayerMatrix(w http.ResponseWriter, r *http.Request, run RunId, name PlayerName, params GetPlayerMatrixParams)
+	// GetPlayerResults One player's tournament results, one for each edition
+	// (GET /v1/runs/{run}/players/{name}/results)
+	GetPlayerResults(w http.ResponseWriter, r *http.Request, run RunId, name PlayerName)
 	// GetPlayerRivals The player's record against each opponent
 	// (GET /v1/runs/{run}/players/{name}/rivals)
 	GetPlayerRivals(w http.ResponseWriter, r *http.Request, run RunId, name PlayerName, params GetPlayerRivalsParams)
@@ -17370,6 +17535,61 @@ func (siw *ServerInterfaceWrapper) GetCommunityLeaderboard(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// GetHeadToHead operation middleware
+func (siw *ServerInterfaceWrapper) GetHeadToHead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHeadToHeadParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHeadToHead(w, r, run, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHistory operation middleware
 func (siw *ServerInterfaceWrapper) GetHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -18021,6 +18241,41 @@ func (siw *ServerInterfaceWrapper) GetPlayerMatrix(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPlayerMatrix(w, r, run, name, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPlayerResults operation middleware
+func (siw *ServerInterfaceWrapper) GetPlayerResults(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "name" -------------
+	var name PlayerName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlayerResults(w, r, run, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18709,6 +18964,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/rivals", wrapper.GetPlayerRivals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/career", wrapper.GetPlayerCareer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/achievements", wrapper.GetPlayerAchievements)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/results", wrapper.GetPlayerResults)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/versus/{other}", wrapper.GetPlayerVersus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/matrix", wrapper.GetPlayerMatrix)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/seats", wrapper.GetPlayerSeats)
@@ -18718,6 +18974,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/distribution", wrapper.GetDistribution)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/agreement", wrapper.GetAgreement)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/activity", wrapper.GetActivity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/head-to-head", wrapper.GetHeadToHead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/winchance", wrapper.GetWinChance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/seats", wrapper.GetSeatAnalysis)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/percentiles", wrapper.GetRatingPercentiles)
@@ -36688,6 +36945,67 @@ func (response GetCommunityLeaderboard404JSONResponse) VisitGetCommunityLeaderbo
 	return err
 }
 
+type GetHeadToHeadRequestObject struct {
+	Run    RunId `json:"run"`
+	Params GetHeadToHeadParams
+}
+
+type GetHeadToHeadResponseObject interface {
+	VisitGetHeadToHeadResponse(w http.ResponseWriter) error
+}
+
+type GetHeadToHead200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetHeadToHead200JSONResponse struct {
+	Body    HeadToHead
+	Headers GetHeadToHead200ResponseHeaders
+}
+
+func (response GetHeadToHead200JSONResponse) VisitGetHeadToHeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeadToHead400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetHeadToHead400JSONResponse) VisitGetHeadToHeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeadToHead404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetHeadToHead404JSONResponse) VisitGetHeadToHeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHistoryRequestObject struct {
 	Run    RunId `json:"run"`
 	Params GetHistoryParams
@@ -37235,6 +37553,67 @@ func (response GetPlayerMatrix400JSONResponse) VisitGetPlayerMatrixResponse(w ht
 type GetPlayerMatrix404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response GetPlayerMatrix404JSONResponse) VisitGetPlayerMatrixResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerResultsRequestObject struct {
+	Run  RunId      `json:"run"`
+	Name PlayerName `json:"name"`
+}
+
+type GetPlayerResultsResponseObject interface {
+	VisitGetPlayerResultsResponse(w http.ResponseWriter) error
+}
+
+type GetPlayerResults200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPlayerResults200JSONResponse struct {
+	Body    PlayerResults
+	Headers GetPlayerResults200ResponseHeaders
+}
+
+func (response GetPlayerResults200JSONResponse) VisitGetPlayerResultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerResults400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPlayerResults400JSONResponse) VisitGetPlayerResultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerResults404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPlayerResults404JSONResponse) VisitGetPlayerResultsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -38710,6 +39089,9 @@ type StrictServerInterface interface {
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(ctx context.Context, request GetCommunityLeaderboardRequestObject) (GetCommunityLeaderboardResponseObject, error)
+	// GetHeadToHead The record between each two of the players named
+	// (GET /v1/runs/{run}/head-to-head)
+	GetHeadToHead(ctx context.Context, request GetHeadToHeadRequestObject) (GetHeadToHeadResponseObject, error)
 	// GetHistory The past board a leaderboard delta window compares with
 	// (GET /v1/runs/{run}/history)
 	GetHistory(ctx context.Context, request GetHistoryRequestObject) (GetHistoryResponseObject, error)
@@ -38737,6 +39119,9 @@ type StrictServerInterface interface {
 	// GetPlayerMatrix One player's rating in each engine and reset mode, now or at a year's end
 	// (GET /v1/runs/{run}/players/{name}/matrix)
 	GetPlayerMatrix(ctx context.Context, request GetPlayerMatrixRequestObject) (GetPlayerMatrixResponseObject, error)
+	// GetPlayerResults One player's tournament results, one for each edition
+	// (GET /v1/runs/{run}/players/{name}/results)
+	GetPlayerResults(ctx context.Context, request GetPlayerResultsRequestObject) (GetPlayerResultsResponseObject, error)
 	// GetPlayerRivals The player's record against each opponent
 	// (GET /v1/runs/{run}/players/{name}/rivals)
 	GetPlayerRivals(ctx context.Context, request GetPlayerRivalsRequestObject) (GetPlayerRivalsResponseObject, error)
@@ -45898,6 +46283,33 @@ func (sh *strictHandler) GetCommunityLeaderboard(w http.ResponseWriter, r *http.
 	}
 }
 
+// GetHeadToHead operation middleware
+func (sh *strictHandler) GetHeadToHead(w http.ResponseWriter, r *http.Request, run RunId, params GetHeadToHeadParams) {
+	var request GetHeadToHeadRequestObject
+
+	request.Run = run
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetHeadToHead(ctx, request.(GetHeadToHeadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHeadToHead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHeadToHeadResponseObject); ok {
+		if err := validResponse.VisitGetHeadToHeadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHistory operation middleware
 func (sh *strictHandler) GetHistory(w http.ResponseWriter, r *http.Request, run RunId, params GetHistoryParams) {
 	var request GetHistoryRequestObject
@@ -46138,6 +46550,33 @@ func (sh *strictHandler) GetPlayerMatrix(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPlayerMatrixResponseObject); ok {
 		if err := validResponse.VisitGetPlayerMatrixResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPlayerResults operation middleware
+func (sh *strictHandler) GetPlayerResults(w http.ResponseWriter, r *http.Request, run RunId, name PlayerName) {
+	var request GetPlayerResultsRequestObject
+
+	request.Run = run
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPlayerResults(ctx, request.(GetPlayerResultsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlayerResults")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPlayerResultsResponseObject); ok {
+		if err := validResponse.VisitGetPlayerResultsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

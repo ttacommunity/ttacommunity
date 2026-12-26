@@ -127,7 +127,7 @@ func TestSeatAnalysisNamesEveryTierWithTheAveragesItHolds(t *testing.T) {
 	var above *int
 	for i, b := range got.Tiers {
 		if b.Tier != want[i].Tier || b.Name == "" || b.Icon == "" || !samePtr(b.MinRating, want[i].MinRating) || !samePtr(b.BelowRating, above) {
-			t.Errorf("tier %d = %+v, want %s with a name and icon, from %v to below %v", i, b, want[i].Tier, ptrText(want[i].MinRating), ptrText(above))
+			t.Errorf("tier %d = %+v, want %s with a name and icon, from %v to below %v", i, b, want[i].Tier, orNone(want[i].MinRating), orNone(above))
 		}
 		above = want[i].MinRating
 	}
@@ -142,13 +142,4 @@ func TestSeatAnalysisRefusesATierThereIsNoneOf(t *testing.T) {
 	if _, err := r.SeatAnalysis(context.Background(), publishedRun(t, pool), 0, "legend"); !errors.Is(err, ErrUnknownTier) {
 		t.Errorf("SeatAnalysis(legend) = %v, want ErrUnknownTier", err)
 	}
-}
-
-func samePtr(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
-
-func ptrText(p *int) any {
-	if p == nil {
-		return "none"
-	}
-	return *p
 }

@@ -1,4 +1,4 @@
-/** The achievements page's logic, as upstream's template and script: the honour roll, title badge, cells, filter and sorting. */
+/** The achievements page's logic, as upstream's template and script: the honour roll, tournament names and career totals. */
 import { tr } from '@ttac/shared/i18n';
 import type { AchievementSummary, TournamentRecord } from '@ttac/shared/ratings';
 
@@ -44,18 +44,6 @@ export function recordCategory(tournament: string): RecordCategory {
 }
 
 export const CATEGORY_ICON: Record<RecordCategory, string> = { wcs: '👑', major: '🏆', ladder: '⚡', slam: '🎾', other: '🔥' };
-const MEDAL_ICON = { gold: '🥇', silver: '🥈', bronze: '🥉' } as const;
-
-/** resultCell returns a season row's result: its category and medal icons before the placement, or the placement alone. */
-export function resultCell(r: TournamentRecord): string {
-  if (!r.medal) return r.placement || '-';
-  return `${CATEGORY_ICON[recordCategory(r.tournament)]}${MEDAL_ICON[r.medal]} ${r.placement}`;
-}
-
-/** seasonCells returns a season row's cells as the seasons table shows them. */
-export function seasonCells(r: TournamentRecord): string[] {
-  return [r.finish_date || 'N/A', r.tournament, r.season, r.division, resultCell(r), r.details];
-}
 
 const CGE = 'https://account.czechgames.com/tournaments/detail/';
 
@@ -110,24 +98,6 @@ function compare(a: string, b: string, dir: Direction, numeric: boolean): number
 function bothNumbers(a: string, b: string, va: string, vb: string): boolean {
   return !isNaN(number(va)) && !isNaN(number(vb)) && /^[0-9]/.test(a) && /^[0-9]/.test(b);
 }
-
-/** sortSeasons sorts season rows by one column as upstream's script: the result by its place, the date as text. */
-export function sortSeasons(rows: TournamentRecord[], col: number, dir: Direction): TournamentRecord[] {
-  return [...rows].sort((ra, rb) => {
-    const a = seasonCells(ra)[col] ?? '';
-    const b = seasonCells(rb)[col] ?? '';
-    if (col === 4) {
-      const ka = Number(/\d+/.exec(a)?.[0] ?? 999999);
-      const kb = Number(/\d+/.exec(b)?.[0] ?? 999999);
-      if (ka !== kb) return dir === 'asc' ? ka - kb : kb - ka;
-    }
-    const va = a.includes('/') ? (a.split('/')[0] ?? '').trim() : a;
-    const vb = b.includes('/') ? (b.split('/')[0] ?? '').trim() : b;
-    if (col !== 0 && bothNumbers(a, b, va, vb)) return compare(va, vb, dir, true);
-    return compare(a, b, dir, false);
-  });
-}
-
 
 /** formatTournamentDisplay cleans and standardizes raw tournament and stage strings. */
 export function formatTournamentDisplay(raw: string): string {
@@ -190,80 +160,6 @@ export function isQnD(tournament: string): boolean {
   return /quick and dirty|q&d|q and d/i.test(tournament);
 }
 
-/** canonicalTournamentName maps raw tournament names and variants to a single canonical tournament name. */
-export function canonicalTournamentName(raw: string): string {
-  const s = (raw || '').trim();
-  if (!s) return '';
-  const lower = s.toLowerCase();
-  if (lower.startsWith('world championship') || lower.startsWith('worlds')) {
-    return 'World Championship';
-  }
-  if (lower.startsWith('royal league') || lower.startsWith('rl_') || lower.startsWith('rl ')) {
-    return 'Royal League';
-  }
-  if (isQnD(s)) {
-    return 'Quick and Dirty';
-  }
-  if (lower.includes('international') && !lower.includes('team')) {
-    return 'International Championship';
-  }
-  if (lower.includes('intermezzo')) {
-    return 'Intermezzo Championship';
-  }
-  if (lower.startsWith('nations league') || lower.startsWith('nl_')) {
-    return 'Nations League';
-  }
-  if (lower.startsWith('tcl') || lower.includes('transcontinental')) {
-    return 'Transcontinental Ladder';
-  }
-  if (lower.includes('mercurial') || lower.startsWith('ml_')) {
-    return 'Mercurial Ladder';
-  }
-  if (lower.includes('sodium')) {
-    return 'Sodium Ladder';
-  }
-  if (lower.includes('team championship')) {
-    return lower.includes('international') ? 'International Team Championship' : 'Team Championship';
-  }
-  if (lower.includes('two player') || lower.includes('2 player')) {
-    return 'Two Player Leaderboard';
-  }
-  return formatTournamentDisplay(s)
-    .replace(/\b(season|round|stage)\s+\d+\b/gi, '')
-    .replace(/\b20\d\d\b/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/** seasonDisplay formats a record's season/stage within its canonical tournament. */
-export function seasonDisplay(r: TournamentRecord): string {
-  const t = r.tournament.trim();
-  const lower = t.toLowerCase();
-  if (lower.startsWith('world championship') || lower.startsWith('worlds')) {
-    const yearMatch = /\b(20\d\d)\b/.exec(t);
-    if (yearMatch) {
-      return r.season && r.season !== 'Championship' && r.season !== yearMatch[1]
-        ? `${yearMatch[1]} (${r.season})`
-        : yearMatch[1];
-    }
-    const edMatch = /\b(?:championship|worlds)\s+(\d+)\b/i.exec(t);
-    if (edMatch) {
-      return r.season && r.season !== 'Championship'
-        ? tr('Edition {edition} ({season})', { edition: edMatch[1], season: r.season })
-        : tr('Edition {edition}', { edition: edMatch[1] });
-    }
-  }
-  const rlTb = /^RL_(?:3w_|2w_)?tb_s0*(\d+)/i.exec(t);
-  if (rlTb) {
-    return tr('Season {season} Tiebreaks', { season: Number(rlTb[1]) });
-  }
-  const qndStage = /stage\s*(\d+)/i.exec(`${t} ${r.season} ${r.division}`);
-  if (isQnD(t) && qndStage) {
-    return r.season ? tr('{season} (Stage {stage})', { season: r.season, stage: qndStage[1] }) : tr('Stage {stage}', { stage: qndStage[1] });
-  }
-  return r.season || tr('Tournament');
-}
-
 export type TournamentCategoryFilter = 'all' | 'major' | 'slam' | 'ladder' | 'community';
 
 export function tournamentCategory(tournament: string): 'major' | 'slam' | 'ladder' | 'community' {
@@ -311,70 +207,9 @@ export function tournamentCategory(tournament: string): 'major' | 'slam' | 'ladd
   return 'community';
 }
 
-export function isTopDivision(tournament: string, division: string): boolean {
-  const d = division.toLowerCase().trim();
-  const t = tournament.toLowerCase().trim();
-  if (t.includes('royal league') || t.startsWith('rl_')) {
-    return d.includes('emperor');
-  }
-  if (t.includes('international')) {
-    return d.includes('premier') || d.includes('division 1') || d.includes('tier 1') || d === '1';
-  }
-  if (t.includes('intermezzo')) {
-    return d.includes('division 1') || d.includes('tier 1') || d === '1';
-  }
-  return d.includes('division 1') || d.includes('tier 1') || d.includes('emperor') || d === '1';
-}
-
-export function isPromotion(r: TournamentRecord): boolean {
-  if (r.career) return false;
-  if (isQnD(r.tournament)) return false;
-  const p = (r.placement || '').trim().toLowerCase();
-  const isFirst = p.startsWith('1 /') || p === '1' || p === '1st';
-  return isFirst && !isTopDivision(r.tournament, r.division);
-}
-
-export function isMedal(r: TournamentRecord): boolean {
-  return r.medal !== null;
-}
-
 function parsePlacementNumber(p: string): number {
   const m = /^\s*(\d+)/.exec(p);
   return m ? Number(m[1]) : 999999;
-}
-
-const MEDAL_RANK: Record<string, number> = { gold: 3, silver: 2, bronze: 1 };
-
-/** CGE's division ranks, highest first: the leagues' tiers, then the Royal League's, as the API orders groups. */
-const DIVISION_RANKS = ['grandmaster', 'master', 'diamond', 'platinum', 'gold', 'silver', 'bronze', 'wood', 'emperor', 'king', 'prince', 'duke', 'marquess', 'count', 'viscount', 'baron', 'knight'];
-
-/** divisionScore ranks a division within its tournament, higher better: by its first word's rank, else its tier or division number (Premier is 1), else lowest. */
-function divisionScore(d: string): number {
-  const dl = d.toLowerCase();
-  const rank = DIVISION_RANKS.indexOf(dl.split(' ')[0] ?? '');
-  if (rank >= 0) return 1000 - rank;
-  if (dl.includes('premier')) return 99;
-  if (dl === 'championship final' || dl === 'finals') return 90;
-  const stage = /\bstage\s*(\d+)\b/.exec(dl);
-  if (stage) return Number(stage[1]);
-  const n = /\b(?:tier|division) (\d+)\b/.exec(dl);
-  return n ? 100 - Number(n[1]) : 0;
-}
-
-function compareRecords(a: TournamentRecord, b: TournamentRecord): number {
-  const ma = a.medal ? MEDAL_RANK[a.medal] ?? 0 : 0;
-  const mb = b.medal ? MEDAL_RANK[b.medal] ?? 0 : 0;
-  if (ma !== mb) return mb - ma;
-
-  const da = divisionScore(a.division);
-  const db = divisionScore(b.division);
-  if (da !== db) return db - da;
-
-  const pa = parsePlacementNumber(a.placement);
-  const pb = parsePlacementNumber(b.placement);
-  if (pa !== pb) return pa - pb;
-
-  return (b.finish_date || '').localeCompare(a.finish_date || '');
 }
 
 /** careerResult formats a career row's result: medal counts with symbols or best placement. */
@@ -439,192 +274,3 @@ export function sortCareer(rows: TournamentRecord[], col: number, dir: Direction
     return compare(a, b, dir, bothNumbers(a, b, a, b));
   });
 }
-
-/** bestResultsPerTournament returns the single highest achievement per tournament. */
-export function bestResultsPerTournament(records: TournamentRecord[]): TournamentRecord[] {
-  const seasonRecords = records.filter((r) => !r.career);
-  const groups = new Map<string, TournamentRecord[]>();
-  for (const r of seasonRecords) {
-    const key = canonicalTournamentName(r.tournament);
-    const existing = groups.get(key) ?? [];
-    existing.push(r);
-    groups.set(key, existing);
-  }
-
-  const results: TournamentRecord[] = [];
-  for (const group of groups.values()) {
-    group.sort(compareRecords);
-    if (group[0]) results.push(group[0]);
-  }
-
-  results.sort((a, b) => {
-    const ca = recordCategory(a.tournament);
-    const cb = recordCategory(b.tournament);
-    const order: Record<string, number> = { wcs: 0, major: 1, slam: 2, ladder: 3, other: 4 };
-    const diff = (order[ca] ?? 99) - (order[cb] ?? 99);
-    if (diff !== 0) return diff;
-    return a.tournament.localeCompare(b.tournament);
-  });
-
-  return results;
-}
-
-/** playedAndWon reads how many matches a result's details say were played and won ("7 matches played, 6 victories", "1 match played, 1 victory"), or null when they give none; runs before engine 1.16 wrote "1 matches", "1 victories". */
-export function playedAndWon(details: string): { played: number; won: number } | null {
-  const m = /(\d+)\s+match(?:es)?\s+played,\s+(\d+)\s+victor(?:y|ies)\b/i.exec(details);
-  return m && m[1] && m[2] ? { played: Number(m[1]), won: Number(m[2]) } : null;
-}
-
-export type MajorBest = {
-  rl: TournamentRecord | null;
-  ic: TournamentRecord | null;
-  im: TournamentRecord | null;
-  totalMatches: number;
-  winRate: number;
-};
-
-export function majorBestResults(records: TournamentRecord[]): MajorBest {
-  let rlBest: TournamentRecord | null = null;
-  let icBest: TournamentRecord | null = null;
-  let imBest: TournamentRecord | null = null;
-
-  let totalMatches = 0;
-  let totalVictories = 0;
-
-  for (const r of records) {
-    if (r.career) continue;
-
-    const counts = playedAndWon(r.details);
-    if (counts !== null) {
-      totalMatches += counts.played;
-      totalVictories += counts.won;
-    }
-
-    const t = r.tournament.toLowerCase();
-    if (t.includes('royal league') || t.startsWith('rl_') || t.startsWith('rl ')) {
-      if (!rlBest || compareRecords(r, rlBest) < 0) {
-        rlBest = r;
-      }
-    } else if (t.includes('international')) {
-      if (!icBest || compareRecords(r, icBest) < 0) {
-        icBest = r;
-      }
-    } else if (t.includes('intermezzo')) {
-      if (!imBest || compareRecords(r, imBest) < 0) {
-        imBest = r;
-      }
-    }
-  }
-
-  const winRate = totalMatches > 0 ? (totalVictories / totalMatches) * 100 : 0;
-  return { rl: rlBest, ic: icBest, im: imBest, totalMatches, winRate };
-}
-
-export type TournamentOverview = {
-  tournament: string;
-  category: TournamentCategoryFilter;
-  seasonsCount: number;
-  bestRecord: TournamentRecord;
-  totalMatches: number;
-  wins: number;
-  losses: number;
-  draws: number;
-  winRate: number;
-  latestDate: string;
-  records: TournamentRecord[];
-};
-
-/** tournamentOverviews aggregates a player's season records into exactly one entry per tournament. */
-export function tournamentOverviews(records: TournamentRecord[]): TournamentOverview[] {
-  const seasonRecords = records.filter((r) => !r.career);
-  const groups = new Map<string, TournamentRecord[]>();
-  for (const r of seasonRecords) {
-    const key = canonicalTournamentName(r.tournament);
-    const existing = groups.get(key) ?? [];
-    existing.push(r);
-    groups.set(key, existing);
-  }
-
-  const results: TournamentOverview[] = [];
-  for (const [tournament, recs] of groups.entries()) {
-    recs.sort((a, b) => (b.finish_date || '').localeCompare(a.finish_date || ''));
-    const sortedByRank = [...recs].sort(compareRecords);
-    const bestRecord = sortedByRank[0] ?? recs[0];
-
-    let totalMatches = 0;
-    let wins = 0;
-    for (const r of recs) {
-      const counts = playedAndWon(r.details);
-      if (counts !== null) {
-        totalMatches += counts.played;
-        wins += counts.won;
-      }
-    }
-    const draws = 0;
-    const losses = Math.max(0, totalMatches - wins - draws);
-    const winRate = totalMatches > 0 ? (wins / totalMatches) * 100 : 0;
-    const latestDate = recs[0]?.finish_date || '';
-    const uniqueSeasons = new Set(recs.map((r) => seasonDisplay(r)));
-
-    results.push({
-      tournament,
-      category: tournamentCategory(tournament),
-      seasonsCount: uniqueSeasons.size,
-      bestRecord,
-      totalMatches,
-      wins,
-      losses,
-      draws,
-      winRate,
-      latestDate,
-      records: recs,
-    });
-  }
-
-  results.sort((a, b) => {
-    const ca = recordCategory(a.tournament);
-    const cb = recordCategory(b.tournament);
-    const order: Record<string, number> = { wcs: 0, major: 1, slam: 2, ladder: 3, other: 4 };
-    const diff = (order[ca] ?? 99) - (order[cb] ?? 99);
-    if (diff !== 0) return diff;
-    if (b.seasonsCount !== a.seasonsCount) return b.seasonsCount - a.seasonsCount;
-    return a.tournament.localeCompare(b.tournament);
-  });
-
-  return results;
-}
-
-/** sortTournaments sorts tournament summary rows by column. */
-export function sortTournaments(
-  rows: TournamentOverview[],
-  col: number,
-  dir: Direction,
-): TournamentOverview[] {
-  return [...rows].sort((a, b) => {
-    let diff = 0;
-    if (col === 0) {
-      diff = a.tournament.localeCompare(b.tournament);
-    } else if (col === 1) {
-      diff = a.seasonsCount - b.seasonsCount;
-    } else if (col === 2) {
-      diff = compareRecords(a.bestRecord, b.bestRecord);
-      return dir === 'asc' ? -diff : diff;
-    } else if (col === 3) {
-      diff = a.wins - b.wins || a.totalMatches - b.totalMatches;
-    }
-    return dir === 'asc' ? diff : -diff;
-  });
-}
-
-/** matchesTournamentFilter reports whether a tournament overview matches the filter text. */
-export function matchesTournamentFilter(t: TournamentOverview, filter: string): boolean {
-  if (!filter) return true;
-  const f = filter.toLowerCase();
-  return (
-    t.tournament.toLowerCase().includes(f) ||
-    formatTournamentDisplay(t.tournament).toLowerCase().includes(f) ||
-    t.bestRecord.division.toLowerCase().includes(f) ||
-    t.bestRecord.placement.toLowerCase().includes(f)
-  );
-}
-

@@ -5,7 +5,7 @@ import Segmented, { type Option } from '@ttac/shared/Segmented';
 import ToggleGroup from '@ttac/shared/ToggleGroup';
 import type { Engine, ResetMode, Track } from '../lib/leaderboard-view';
 import type { Link } from '../lib/navigate';
-import type { ChartCurve, ChartMode, ChartOptionsState, ChartScale, ChartTiers, PlayerView } from '../lib/player-view';
+import type { ChartCurve, ChartMedals, ChartMode, ChartOptionsState, ChartScale, ChartTiers, PlayerView } from '../lib/player-view';
 
 export interface PlayerOptionsDrawerProps {
   view: PlayerView;
@@ -13,6 +13,7 @@ export interface PlayerOptionsDrawerProps {
   chart: ChartOptionsState;
   setScale: (s: ChartScale) => void;
   setTiers: (t: ChartTiers) => void;
+  setMedals: (m: ChartMedals) => void;
   setMode: (m: ChartMode) => void;
   setCurve: (c: ChartCurve) => void;
   /** Chooses the chart's engines; an empty choice is ignored. */
@@ -61,6 +62,11 @@ const TIERS_OPTIONS: Option<ChartTiers>[] = [
   { value: 'off', label: tr('Off'), tooltip: tr('Hide background tier bands') },
 ];
 
+const MEDALS_OPTIONS: Option<ChartMedals>[] = [
+  { value: 'on', label: tr('On'), tooltip: tr('Mark each tournament medal on the rating line') },
+  { value: 'off', label: tr('Off'), tooltip: tr('Hide the medals') },
+];
+
 const MODE_OPTIONS: Option<ChartMode>[] = [
   { value: 'continuous', label: tr('Continuous'), tooltip: tr('Continuous rating development across season boundaries') },
   { value: 'softer', label: tr('Season Reset'), tooltip: tr('Ratings calculated with seasonal rating resets') },
@@ -80,6 +86,7 @@ export default function PlayerOptionsDrawer({
   chart,
   setScale,
   setTiers,
+  setMedals,
   setMode,
   setCurve,
   setEngines,
@@ -114,6 +121,10 @@ export default function PlayerOptionsDrawer({
 
       <OptionsSection title={tr('Competitive Rating Tiers')} tip={tr('Ambient horizontal bands and dashed threshold markers indicating competitive rating tiers (Bronze to Supreme Grandmaster).')}>
         <Segmented label={tr('Tiers')} options={TIERS_OPTIONS} value={chart.tiers} onChange={setTiers} />
+      </OptionsSection>
+
+      <OptionsSection title={tr('Medals')} tip={tr('Each podium finish in a tournament, on the day it finished. Point at one, or tap it, for the tournament and the rank at the time.')}>
+        <Segmented label={tr('Medals')} options={MEDALS_OPTIONS} value={chart.medals} onChange={setMedals} />
       </OptionsSection>
 
       <OptionsSection title={tr('Chart Reset Mode')} tip={tr('Continuous career trajectory across all seasons, annual season reset rating recalculation, or all modes.')}>

@@ -1,0 +1,13 @@
+.compare-chart {
+  position: relative;
+  width: 100%;
+  height: 420px;
+  margin-bottom: 1rem;
+  contain: layout paint;
+}
+
+@media (max-width: 768px) {
+  .compare-chart {
+    height: 360px;
+  }
+}

@@ -1,0 +1,8 @@
+---
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import ResultsPage from '../../../components/ResultsPage';
+---
+<SiteLayout title="Tournament Results | Through the Ages" description="How a player did in every tournament they played in: how far they got, their medals, and their rank at the time.">
+  <ResultsPage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

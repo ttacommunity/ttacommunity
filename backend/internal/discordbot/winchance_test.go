@@ -33,7 +33,7 @@ func TestWinChanceTextListsEachPlaceWithItsChance(t *testing.T) {
 		{"the favourite first, its other places after, and why it is unsure", "\n1st Bra\\_vo >99% (2nd <1%, 3rd <1%) · no 3-player rating\n"},
 		{"the second place's chance, then the others in place order", "\n2nd Cedar 75% (1st <1%, 3rd 25%) · few games\n"},
 		{"the last place's chance", "\n3rd Alpha 75% (1st <1%, 2nd 25%)\n"},
-		{"a link to the full table", "\n[View full table](<https://ttac.example/ratings/winchance/?player=Alpha&player=Bra_vo&player=Cedar>)"},
+		{"a link to the full table", "\n[View full table](<https://ttac.example/ratings/compare/?player=Alpha&player=Bra_vo&player=Cedar&tab=win-chance>)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestWinChanceTextMarksSeatsInOrder(t *testing.T) {
 		{Name: "Bravo", Source: "format", Places: []float64{0.996, 0.004}},
 	}
 	text := discordbot.WinChanceText(players, []int{1, 0}, true, "https://ttac.example/")
-	for _, want := range []string{"seats in the order given", "2nd Alpha >99% (1st <1%) · unrated", "/ratings/winchance/?player=Alpha&player=Bravo&seated=1>)"} {
+	for _, want := range []string{"seats in the order given", "2nd Alpha >99% (1st <1%) · unrated", "/ratings/compare/?player=Alpha&player=Bravo&seated=1&tab=win-chance>)"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("WinChanceText = %q, want it to contain %q", text, want)
 		}
@@ -63,7 +63,7 @@ func TestWinChanceTextKeepsABracketInANameInsideTheLink(t *testing.T) {
 		{Name: "Bravo", Source: "format", Places: []float64{0.4, 0.6}},
 	}
 	text := discordbot.WinChanceText(players, []int{0, 1}, false, "https://ttac.example")
-	if want := "(<https://ttac.example/ratings/winchance/?player=Alpha%29&player=Bravo>)"; !strings.Contains(text, want) {
+	if want := "(<https://ttac.example/ratings/compare/?player=Alpha%29&player=Bravo&tab=win-chance>)"; !strings.Contains(text, want) {
 		t.Errorf("WinChanceText = %q, want it to contain %q", text, want)
 	}
 }

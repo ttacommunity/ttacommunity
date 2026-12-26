@@ -1,39 +1,35 @@
-/** Interactive Win Chance calculator: pick 2–4 players, toggle seat order and recent-form weighting, and view finishing-place odds with ±1 SD uncertainty bands. */
+/** The compare page's Win Chance tab: a table of 2 to 4 of the players, toggle seat order and recent-form weighting, and view finishing-place odds with ±1 SD uncertainty bands. */
 import { tr } from '@ttac/shared/i18n';
-import { useEffect, useState } from 'react';
-import PageHeader from '@ttac/shared/PageHeader';
 import Segmented from '@ttac/shared/Segmented';
-import { settled, shownLoad, type Load } from '@ttac/shared/load';
-import { currentRun, winChance, type WinChance } from '@ttac/shared/ratings';
+import { currentRun, winChance, type WinChance as Odds } from '@ttac/shared/ratings';
+import Tr from '@ttac/shared/Tr';
+import { Fragment } from 'react';
+import { TABLE_SEATS } from '../lib/compare';
 import { rating, rd } from '../lib/leaderboard-display';
 import {
-  addPlayer,
   formNote,
   formatBand,
   formatChance,
   movePlayer,
-  parseH2HParam,
-  parsePlayersParam,
-  parseRecentFormParam,
-  parseSeatedParam,
   placeLabel,
   playerNote,
   predictedRows,
-  winChanceHref,
+  seatLast,
 } from '../lib/winchance';
+import type { CompareTabProps } from './CompareResults';
 import HelpButton from './HelpButton';
 import Message from './Message';
 import Panel from './Panel';
+import Panels from './Panels';
 import PlayerLink from './PlayerLink';
 import { Flag } from './PlayerMarks';
-import PlayerSearch from './PlayerSearch';
 import ScrollTable from './ScrollTable';
 import SeatOrder from './SeatOrder';
-import usePlayerSearch from './usePlayerSearch';
+import { useKeptLoad } from './useLoad';
 import ViewBar from './ViewBar';
 import Waiting from './Waiting';
 import { counted } from '@ttac/shared/numbers';
-import './WinChancePage.css';
+import './WinChance.css';
 
 type SeatMode = 'unknown' | 'ordered';
 
@@ -42,50 +38,23 @@ const SEAT_OPTIONS: { value: SeatMode; label: string }[] = [
   { value: 'ordered', label: tr('Seats in order') },
 ];
 
-export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
-  const [players, setPlayers] = useState<string[]>(() => parsePlayersParam(window.location.search));
-  const [recentForm, setRecentForm] = useState<boolean>(() => parseRecentFormParam(window.location.search));
-  const [h2h, setH2h] = useState<boolean>(() => parseH2HParam(window.location.search));
-  const [seatMode, setSeatMode] = useState<SeatMode>(() => (parseSeatedParam(window.location.search) ? 'ordered' : 'unknown'));
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [result, setResult] = useState<Load<WinChance> | null>(null);
-  const knownPlayers = usePlayerSearch(apiUrl, searchOpen || players.length > 0);
-
-  useEffect(() => {
-    const nextUrl = winChanceHref(players, recentForm, seatMode === 'ordered', h2h);
-    if (window.location.pathname + window.location.search !== nextUrl) {
-      window.history.replaceState(null, '', nextUrl);
-    }
-  }, [players, recentForm, seatMode, h2h]);
-
-  useEffect(() => {
-    if (players.length < 2) {
-      setResult(null);
-      return;
-    }
-    let cancelled = false;
-    setResult((last) => shownLoad(last, { kind: 'loading' }));
-    void settled(currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, players, 'glicko2_daneo', fetch, h2h, recentForm))).then((load) => {
-      if (!cancelled) setResult(load);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [apiUrl, players, recentForm, h2h]);
-
-  const move = (from: number, to: number) => setPlayers((prev) => movePlayer(prev, from, to));
+/** WinChance shows the odds for the first players, as many as a table seats; the others are named under it, to swap in. */
+export default function WinChance({ apiUrl, view, go, picker }: CompareTabProps) {
+  const { players, recentForm, h2h } = view;
+  const seatMode: SeatMode = view.seated ? 'ordered' : 'unknown';
+  const table = players.slice(0, TABLE_SEATS);
+  const load = useKeptLoad<Odds>(
+    JSON.stringify([table, recentForm, h2h]),
+    table.length < 2 ? null : () => currentRun(apiUrl).then((run) => winChance(apiUrl, run.run_id, table, 'glicko2_daneo', fetch, h2h, recentForm)),
+  );
+  const result = table.length < 2 ? null : load;
 
   return (
-    <div className="winchance-page">
-      <PageHeader
-        title={tr('Win Chance')}
-        subtitle={tr('Predicted finishing-place odds for a 2- to 4-player table, from the Glicko-D ratings.')}
-      />
-
+    <Panels>
       <ViewBar
         actions={
           <>
-            <button type="button" className="btn-antique" aria-pressed={recentForm} onClick={() => setRecentForm(!recentForm)}>
+            <button type="button" className="btn-antique" aria-pressed={recentForm} onClick={() => go({ ...view, recentForm: !recentForm })}>
               {tr('Weight recent form')}
             </button>
             <HelpButton label={tr('What weighting recent form does')} title={tr('Weight recent form')} id="recent-form-help">
@@ -96,7 +65,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
                 {tr('Turn it off to predict purely from the monthly Glicko-D ratings.')}
               </p>
             </HelpButton>
-            <button type="button" className="btn-antique" aria-pressed={h2h} onClick={() => setH2h(!h2h)}>
+            <button type="button" className="btn-antique" aria-pressed={h2h} onClick={() => go({ ...view, h2h: !h2h })}>
               {tr('Include head-to-head')}
             </button>
             <HelpButton label={tr('What including head-to-head does')} title={tr('Include head-to-head')} id="h2h-help">
@@ -108,7 +77,7 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
               </p>
             </HelpButton>
             {players.length > 0 && (
-              <button type="button" className="btn-quiet btn-compact" onClick={() => setPlayers([])}>
+              <button type="button" className="btn-quiet btn-compact" onClick={() => go({ ...view, players: [] })}>
                 {tr('Clear')}
               </button>
             )}
@@ -116,18 +85,35 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
         }
         chosen={
           players.length === 0 ? undefined : (
-            <SeatOrder players={players} onMove={move} onRemove={(index) => setPlayers((prev) => prev.filter((_, i) => i !== index))} />
+            <>
+              <SeatOrder
+                players={table}
+                onMove={(from, to) => go({ ...view, players: movePlayer(players, from, to) })}
+                onRemove={(index) => go({ ...view, players: players.filter((_, i) => i !== index) })}
+              />
+              {players.length > TABLE_SEATS && (
+                <p className="muted">
+                  <Tr
+                    text="Not at this table: {players}. Choose one to put them in the last seat."
+                    values={{
+                      players: players.slice(TABLE_SEATS).map((name, i) => (
+                        <Fragment key={name}>
+                          {i > 0 && ', '}
+                          <button type="button" className="btn-text" onClick={() => go({ ...view, players: seatLast(players, TABLE_SEATS + i, TABLE_SEATS) })}>
+                            {name}
+                          </button>
+                        </Fragment>
+                      )),
+                    }}
+                  />
+                </p>
+              )}
+            </>
           )
         }
       >
-        <PlayerSearch
-          players={knownPlayers}
-          value=""
-          clearOnSearch
-          onFocus={() => setSearchOpen(true)}
-          onSearch={(term) => setPlayers((prev) => addPlayer(prev, term))}
-        />
-        <Segmented label={tr('Seating')} options={SEAT_OPTIONS} value={seatMode} onChange={setSeatMode} />
+        {picker}
+        <Segmented label={tr('Seating')} options={SEAT_OPTIONS} value={seatMode} onChange={(mode) => go({ ...view, seated: mode === 'ordered' })} />
       </ViewBar>
 
       {players.length < 2 && (
@@ -277,12 +263,12 @@ export default function WinChancePage({ apiUrl }: { apiUrl: string }) {
           )}
         </Panel>
       )}
-    </div>
+    </Panels>
   );
 }
 
 /** sharedGames counts the rated games the chosen players met in: at this table size, and at larger ones. */
-function sharedGames({ format, history }: Pick<WinChance, 'format' | 'history'>): string {
+function sharedGames({ format, history }: Pick<Odds, 'format' | 'history'>): string {
   const count = history.format_games;
   const more = history.total_games - count;
   if (more > 0) {

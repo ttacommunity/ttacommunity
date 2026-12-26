@@ -591,9 +591,9 @@ func TestWinChance(t *testing.T) {
 	}{
 		{"two players, to the asker alone", players("Rook", "Quill"), nil, false, true, []string{
 			"2-player · seats unknown", "\n1st Quill 90% (2nd 10%)\n", "\n2nd Rook 90% (1st 10%) · no 2-player rating\n",
-			"[View full table](<https://site.example/ratings/winchance/?player=Rook&player=Quill>)"}},
+			"[View full table](<https://site.example/ratings/compare/?player=Rook&player=Quill&tab=win-chance>)"}},
 		{"four players in turn order, shared", players("Quill", "Rook", "Wren", "Finch") + seated + shared, nil, false, false, []string{
-			"4-player · seats in the order given", "player=Finch&seated=1>)"}},
+			"4-player · seats in the order given", "player=Finch&seated=1&tab=win-chance>)"}},
 		{"a name no player has, private though shared", players("Quill", "Nobody") + shared, nil, false, true, []string{"Nobody"}},
 		{"the same player twice", players("Quill", "quill"), nil, false, true, []string{"different players"}},
 		{"one player only", players("Quill"), nil, false, true, []string{"/winchance"}},

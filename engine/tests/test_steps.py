@@ -17,6 +17,7 @@ from tta_ratings_engine.data.community import derive_community
 from tta_ratings_engine.data.db import RunNotRunning
 from tta_ratings_engine.data.editions import derive_edition_podiums
 from tta_ratings_engine.data.pairwise import expand_pairwise
+from tta_ratings_engine.data.period_ranks import derive_period_ranks
 from tta_ratings_engine.data.podiums import derive_podiums
 from tta_ratings_engine.data.seat_stats import derive_seat_stats
 from tta_ratings_engine.data.teams import derive_teams
@@ -38,7 +39,8 @@ from tta_ratings_engine.models.glicko2.calculator import compute_glicko2_ratings
 
 
 def ratings(conn, run_id):
-    compute_glicko2_ratings(engine="glicko2_daneo", player_count=2, conn=conn, run_id=run_id)  # fmt: skip
+    for player_count in (0, 2):
+        compute_glicko2_ratings(engine="glicko2_daneo", player_count=player_count, conn=conn, run_id=run_id)  # fmt: skip
 
 
 def calibration(conn, run_id):
@@ -63,6 +65,7 @@ STEPS = {
     "seat stats": (on_run(derive_seat_stats), ["player_seat_stats"]),
     "ratings": (ratings, ["player_ratings", "rating_history", "rating_windows"]),
     "year ranks": (on_run(derive_year_ranks), ["player_year_ranks"]),
+    "period ranks": (on_run(derive_period_ranks), ["player_period_ranks"]),
     "calibration": (calibration, ["standard_calibration"]),
     "walk-forward": (walk_forward, ["walk_forward_calibration"]),
     "podiums": (on_run(derive_podiums), ["tournament_derived_podiums"]),

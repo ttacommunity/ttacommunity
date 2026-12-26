@@ -223,6 +223,10 @@ func (f *fakeRatings) PlayerRivals(context.Context, int64, string, int, bool, bo
 	return "", nil, nil
 }
 
+func (f *fakeRatings) HeadToHead(context.Context, int64, []string, int) ([]string, []store.Pair, error) {
+	return nil, nil, nil
+}
+
 func (f *fakeRatings) TournamentSeries(context.Context, int64, string) (store.TournamentSeries, error) {
 	panic("not faked")
 }
@@ -268,6 +272,10 @@ func (f *fakeRatings) RecentPodiums(context.Context, int64, int, int) ([]store.R
 }
 
 func (f *fakeRatings) PlayerAchievements(context.Context, int64, string) (string, *store.AchievementSummary, []store.TournamentRecord, error) {
+	panic("not faked")
+}
+
+func (f *fakeRatings) PlayerResults(context.Context, int64, string) (string, []store.PlayerResult, error) {
 	panic("not faked")
 }
 

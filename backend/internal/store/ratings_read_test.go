@@ -168,6 +168,7 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			"TournamentSeries":     func() error { _, err := r.TournamentSeries(ctx, run, b.n("international")); return err },
 			"HallOfFame":           func() error { _, err := r.HallOfFame(ctx, run); return err },
 			"PlayerAchievements":   func() error { _, _, _, err := r.PlayerAchievements(ctx, run, b.n("Ann")); return err },
+			"PlayerResults":        func() error { _, _, err := r.PlayerResults(ctx, run, b.n("Ann")); return err },
 			"CommunityLeaderboard": func() error { _, err := r.CommunityLeaderboard(ctx, run, "2024"); return err },
 			"YearBoard":            func() error { _, err := r.YearBoard(ctx, run, 2025, "glicko2_daneo", 0); return err },
 			"Years":                func() error { _, err := r.Years(ctx, run); return err },
@@ -183,6 +184,10 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 				return err
 			},
 			"PlayerRivals": func() error { _, _, err := r.PlayerRivals(ctx, run, b.n("Ann"), 0, true, false); return err },
+			"HeadToHead": func() error {
+				_, _, err := r.HeadToHead(ctx, run, []string{b.n("Ann"), b.n("Bob")}, 0)
+				return err
+			},
 			"PlayerCareer": func() error { _, _, _, err := r.PlayerCareer(ctx, run, b.n("Ann"), 0, "glicko2_daneo"); return err },
 			"Versus":       func() error { _, _, _, err := r.Versus(ctx, run, b.n("Ann"), b.n("Bob"), true, false); return err },
 			"PlayerMatrix": func() error { _, _, err := r.PlayerMatrix(ctx, run, b.n("Ann"), 0, nil); return err },

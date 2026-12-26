@@ -121,5 +121,10 @@
     "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
     "derived": "c58c661920309793089de315954a320f0b5a6de411816b5d4341ad704cfea212",
     "note": "the current year's ranks go by the month's ratings, without the games played since; the invented season has no game in a run's open month, so no result of it moved"
+  },
+  "1.34.0": {
+    "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
+    "derived": "ca8ca5a36220e3cf175465fe9e08d962f0a2c2cc98f6439dce445e3f0f962b0a",
+    "note": "a run keeps every player's rank at each rating date, by GlickoD over all formats; no rating moved"
   }
 }

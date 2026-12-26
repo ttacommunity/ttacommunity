@@ -17,6 +17,7 @@ import { matrixHref, matrixParams, pageModel, parseMatrixView, profileHref, type
 import { achievementsHref } from '../lib/achievements';
 import { recall } from '../lib/remembered';
 import { browserStorage } from '@ttac/shared/storage';
+import WinLossDraw from './WinLossDraw';
 import './PlayerPage.css';
 import './MatrixPage.css';
 import ScrollTable from './ScrollTable';
@@ -137,8 +138,7 @@ export default function MatrixPage({ apiUrl }: { apiUrl: string }) {
                       <td>{shown !== null ? <TitleBadge title={{ code: shown }} long /> : <span className="career-none">-</span>}</td>
                       <td>{y.opponents}</td>
                       <td>
-                        <span className="wld-num win">{y.wins}</span> - <span className="wld-num loss">{y.losses}</span> -{' '}
-                        <span className="wld-num draw">{y.draws}</span>
+                        <WinLossDraw wins={y.wins} losses={y.losses} draws={y.draws} />
                       </td>
                       <td>
                         <strong>{y.win_rate.toFixed(1)}%</strong>

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useTip } from '@ttac/shared/Tip';
 import PageHeader from '@ttac/shared/PageHeader';
 import type { Player } from '@ttac/shared/ratings';
+import { compareHref } from '../lib/compare';
 import { headerPeak, headerTitle, otherPlayerPages, type PlayerPage } from '../lib/player-header';
 import { ExtraBadges, Flag, VideosButton } from './PlayerMarks';
 import './PlayerHeader.css';
@@ -72,8 +73,8 @@ export default function PlayerHeader({ player, back, page, hrefs, nameExtra, sub
               <span aria-hidden="true">{PAGE_LINKS[p].icon}</span> {PAGE_LINKS[p].label} »
             </a>
           ))}
-          <a href={`/ratings/winchance/?player=${encodeURIComponent(player.name)}`} className="btn-antique">
-            <span aria-hidden="true">🎲</span> {tr('Win Chance')} »
+          <a href={compareHref({ players: [player.name] })} className="btn-antique">
+            <span aria-hidden="true">⚖️</span> {tr('Compare')} »
           </a>
           <VideosButton name={player.name} hasVideos={player.has_videos} />
         </div>

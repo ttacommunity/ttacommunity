@@ -1,0 +1,22 @@
+.placings {
+  font-family: var(--font-stats);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.placings-bar {
+  margin: 0 0.35em;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.placings-first {
+  color: var(--medal-gold);
+}
+.placings-second {
+  color: var(--medal-silver);
+}
+.placings-third {
+  color: var(--medal-bronze-text);
+}
+.placings-last {
+  color: var(--text-muted);
+}

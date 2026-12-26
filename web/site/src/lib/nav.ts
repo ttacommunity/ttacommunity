@@ -29,7 +29,7 @@ export const sections: readonly NavSection[] = [
     label: 'Ratings',
     pages: [
       { label: 'Leaderboard', href: '/ratings/', description: 'Every rated player, by format' },
-      { label: 'Win Chance', href: '/ratings/winchance/', description: 'Predicted finishing odds for a 2- to 4-player table' },
+      { label: 'Compare players', href: '/ratings/compare/', description: 'Results, head to head, ratings and win chance, side by side' },
       { label: 'Model analysis', href: '/ratings/analysis/', description: 'How well the ratings predict results' },
       { label: 'Methodology', href: '/ratings/methodology/', description: 'How the ratings are worked out' },
       { label: 'FAQ & guide', href: '/ratings/faq/', description: 'The questions players ask' },
@@ -41,6 +41,7 @@ export const sections: readonly NavSection[] = [
       { label: 'All tournaments', href: '/ratings/tournaments/', description: 'Every tournament on record' },
       { label: 'Brackets', href: '/ratings/brackets/', description: 'Grand Slams round by round, to the final' },
       { label: 'Hall of Fame', href: '/ratings/hall_of_fame/', description: 'Champions and podiums, series by series' },
+      { label: 'Player results', href: '/ratings/results/', description: 'How a player did in every tournament they played in' },
       { label: 'Community leaderboard', href: '/ratings/community/', description: 'Standings under the Best-8 system' },
       { label: 'Blitz', href: '/blitz/', description: 'Weekly pairings, results and standings' },
     ],
