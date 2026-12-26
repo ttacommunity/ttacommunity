@@ -457,21 +457,89 @@ export function matchesAreStale(before: PulseState | null, now: PulseState, sinc
   return before.slot?.starts_at !== now.slot?.starts_at || before.slot?.phase !== now.slot?.phase;
 }
 
+export const PULSE_MATCHES_PER_PAGE = 20;
+
+export interface ParsedPlayerFilter {
+  players: string[];
+  matchAll: boolean;
+}
+
+/**
+ * parsePlayerFilter parses a player filter box: commas match any listed player ("Alice, Bob"),
+ * while "+" or the word "and" match all listed players in the same game ("Alice + Bob", "Alice and Bob").
+ */
+export function parsePlayerFilter(input: string): ParsedPlayerFilter {
+  const trimmed = input.trim();
+  if (trimmed === '') return { players: [], matchAll: false };
+  const matchAll = /\+|\s+and\s+/i.test(trimmed);
+  const parts = matchAll ? trimmed.split(/\s*\+\s*|\s+and\s+/i) : trimmed.split(/,/);
+  const seen = new Set<string>();
+  const players: string[] = [];
+  for (const part of parts) {
+    const name = part.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    players.push(name);
+    if (players.length >= 6) break;
+  }
+  return { players, matchAll };
+}
+
+export interface PulseMatchPageResult {
+  matches: PulseMatch[];
+  total: number;
+  page: number;
+  pages: number;
+}
+
+export interface PulseMatchQuery {
+  season?: string;
+  mode?: PulseMatchMode | 'all';
+  players?: readonly string[];
+  matchAll?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+/** fetchPulseMatchesPage returns a filtered, paginated page of Pulse matches. */
+export async function fetchPulseMatchesPage(
+  apiUrl: string,
+  query: PulseMatchQuery = {},
+): Promise<PulseMatchPageResult> {
+  const params = new URLSearchParams();
+  if (query.season) params.set('season', query.season);
+  if (query.mode && query.mode !== 'all') params.set('mode', query.mode);
+  if (query.players && query.players.length > 0) {
+    for (const p of query.players) {
+      const name = p.trim();
+      if (name) params.append('player', name);
+    }
+    if (query.matchAll) params.set('match_all', 'true');
+  }
+  if (query.page != null && query.page > 1) params.set('page', String(query.page));
+  if (query.limit != null && query.limit > 0) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  const res = await fetch(`${apiUrl}/v1/pulse/matches${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as Partial<PulseMatchPageResult> & { matches: PulseMatch[] };
+  return {
+    matches: data.matches,
+    total: data.total ?? data.matches.length,
+    page: data.page ?? (query.page ?? 1),
+    pages: data.pages ?? 1,
+  };
+}
+
 export async function fetchPulseMatches(
   apiUrl: string,
   season?: string,
   mode?: PulseMatchMode | 'all',
   limit?: number,
 ): Promise<PulseMatch[]> {
-  const params = new URLSearchParams();
-  if (season) params.set('season', season);
-  if (mode && mode !== 'all') params.set('mode', mode);
-  if (limit != null && limit > 0) params.set('limit', String(limit));
-  const qs = params.toString();
-  const res = await fetch(`${apiUrl}/v1/pulse/matches${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(await readError(res));
-  const data = (await res.json()) as { matches: PulseMatch[] };
-  return data.matches;
+  const res = await fetchPulseMatchesPage(apiUrl, { season, mode, limit });
+  return res.matches;
 }
 
 export async function fetchPulseSeasons(apiUrl: string): Promise<PulseSeasonInfo[]> {
@@ -754,4 +822,59 @@ export function dismissSitoutNotice(lastSitoutAt: string, dontShowAgain: boolean
   if (dontShowAgain) {
     storage.setItem(SITOUT_NOTICE_MUTED_KEY, '1');
   }
+}
+
+export interface PulseDayGroup {
+  key: string;
+  label: string;
+  matches: PulseMatch[];
+}
+
+function dayKeyInZone(instant: Date, zone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+  } catch {
+    return instant.toISOString().slice(0, 10);
+  }
+}
+
+function formatDayLabel(key: string, instant: Date, zone: string, todayKey: string, yesterdayKey: string): string {
+  if (key === todayKey) return 'Today';
+  if (key === yesterdayKey) return 'Yesterday';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      timeZone: zone,
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(instant);
+  } catch {
+    return key;
+  }
+}
+
+/** groupMatchesByDay groups ordered matches by local calendar day in zone, labelling Today and Yesterday. */
+export function groupMatchesByDay(
+  matches: readonly PulseMatch[],
+  zone: string,
+  nowMs: number = Date.now(),
+): PulseDayGroup[] {
+  const todayKey = dayKeyInZone(new Date(nowMs), zone);
+  const yesterdayKey = dayKeyInZone(new Date(nowMs - 86_400_000), zone);
+  const groups: PulseDayGroup[] = [];
+  for (const m of matches) {
+    const raw = m.finished_at ?? m.created_at;
+    const parsed = new Date(raw);
+    const key = Number.isNaN(parsed.getTime()) ? 'unknown' : dayKeyInZone(parsed, zone);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) {
+      last.matches.push(m);
+    } else {
+      const label =
+        key === 'unknown' ? 'Date unknown' : formatDayLabel(key, parsed, zone, todayKey, yesterdayKey);
+      groups.push({ key, label, matches: [m] });
+    }
+  }
+  return groups;
 }

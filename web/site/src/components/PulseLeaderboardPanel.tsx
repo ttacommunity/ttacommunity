@@ -269,14 +269,14 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                               )}
                             </span>
                             <span className="pulse-mode-detail">
-                              <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} /> &amp;{' '}
-                              <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} />
+                              <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} ranking="pulse" /> &amp;{' '}
+                              <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} ranking="pulse" />
                             </span>
                           </div>
                         ) : (
                           <>
-                            <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} /> &amp;{' '}
-                            <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} />
+                            <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} ranking="pulse" /> &amp;{' '}
+                            <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} ranking="pulse" />
                             {p.provisional && (
                               <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                                 {p.calibration_games}/{p.calibration_target}
@@ -316,7 +316,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                         {r.provisional || r.rank <= 0 ? '—' : r.rank}
                       </td>
                       <td className="col-start">
-                        <Flag country={r.country ?? null} /> <PlayerLink name={r.player} />
+                        <Flag country={r.country ?? null} /> <PlayerLink name={r.player} ranking="pulse" />
                         {r.provisional && (
                           <span className={`${statusClass('calibration')} pulse-prov-tag`}>
                             {r.calibration_games}/{r.calibration_target}

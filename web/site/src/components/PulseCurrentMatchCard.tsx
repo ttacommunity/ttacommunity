@@ -45,7 +45,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, mySeat, seasonRul
                 <strong>{team.label}</strong>
                 {team.members.map((p) => (
                   <span key={p.seat} className="pulse-seat-chip">
-                    #{p.seat} <PlayerLink name={p.player} />
+                    #{p.seat} <PlayerLink name={p.player} ranking="pulse" />
                     {p.seat === mySeat && ` ${tr('(you)')}`}
                     {p.is_fixed_pair && ` · ${tr('fixed pair')}`}
                   </span>

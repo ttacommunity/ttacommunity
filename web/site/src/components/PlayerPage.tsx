@@ -84,11 +84,22 @@ import { nextSort } from '@ttac/shared/sort';
 import { useAddressView, type Address } from './useAddressView';
 import { OptionsToggle } from './SideDrawer';
 import ViewBar, { FormatPick } from './ViewBar';
+import Segmented, { type Option } from '@ttac/shared/Segmented';
+import type { Track } from '../lib/leaderboard-view';
+import PlayerPulsePanel from './PlayerPulsePanel';
+import './PulsePage.css';
 import Inset from '@ttac/shared/Inset';
 import GameType from './GameType';
 import Place from './Place';
 import PlayerSearch from './PlayerSearch';
 import ShowAll from './ShowAll';
+
+const TRACK_TABS: Option<Track>[] = [
+  { value: 'community', label: 'Standard' },
+  { value: 'superblitz', label: 'SuperBlitz' },
+  { value: 'community_superblitz', label: 'Std + SB' },
+  { value: 'pulse', label: 'Pulse' },
+];
 
 const ADDRESS: Address<PlayerView> = {
   parse: parsePlayerView,
@@ -193,7 +204,29 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   }, [profile, view, replace]);
 
   if (view.name === '') return <Message>{tr('No player was named. Choose one from the leaderboard.')}</Message>;
-  if (run.kind === 'error') return <Waiting load={run} what="the ratings" />;
+  if (run.kind === 'error') {
+    if (view.ranking === 'pulse') {
+      return (
+        <div className="player-layout">
+          <Panels>
+            <ViewBar>
+              <Segmented
+                label="Track"
+                options={TRACK_TABS}
+                value={view.ranking}
+                link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })}
+              />
+            </ViewBar>
+            <PlayerPulsePanel apiUrl={apiUrl} playerName={view.name} />
+            <Message form="inline">
+              No published Pulse rating history run is available yet — showing live seasonal Pulse data above.
+            </Message>
+          </Panels>
+        </div>
+      );
+    }
+    return <Waiting load={run} what="the ratings" />;
+  }
   if (profile.kind !== 'ready') return <Waiting load={profile} what="this player" />;
 
   const p = profile.data;
@@ -221,8 +254,16 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
             <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
           }
         >
+          <Segmented
+            label="Track"
+            options={TRACK_TABS}
+            value={view.ranking ?? 'community'}
+            link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })}
+          />
           <FormatPick value={view.format} link={(format) => linkTo({ ...view, format, matchPage: 1 })} what="rating and history" />
         </ViewBar>
+
+        {view.ranking === 'pulse' && <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />}
 
         <CareerBox
           player={p}
@@ -260,7 +301,12 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
               if (view.matchPage !== 1) go({ ...view, matchPage: 1 });
             }}
           />
-          <Rivals state={rivals} compare={runId === null ? null : { apiUrl, runId, format: view.format }} ratingFilter={rivalsFilter} onRatingFilter={setRivalsFilter} />
+          <Rivals
+            state={rivals}
+            compare={runId === null ? null : { apiUrl, runId, format: view.format, ranking: view.ranking }}
+            ratingFilter={rivalsFilter}
+            onRatingFilter={setRivalsFilter}
+          />
 
         <PositionSeatStats
           state={seats}
@@ -306,7 +352,11 @@ function Header({
   return (
     <PlayerHeader
       player={player}
-      back={{ href: `/ratings/?${board}`, label: tr('Competitive Leaderboard') }}
+      back={
+        view.ranking === 'pulse'
+          ? { href: '/pulse/', label: 'TTA Pulse' }
+          : { href: `/ratings/?${board}`, label: tr('Competitive Leaderboard') }
+      }
       nameExtra={
         provisional && (
           <>
@@ -531,7 +581,7 @@ const MIN_GAMES = [1, 2, 3, 5, 10, 20];
 /** A finishing place's pill tone: the medals' gold, silver and bronze for the first three. */
 const PLACE_TONES: Record<number, string> = { 1: 'pill-gold', 2: 'pill-silver', 3: 'pill-bronze' };
 
-type Compare = { apiUrl: string; runId: number; format: Format };
+type Compare = { apiUrl: string; runId: number; format: Format; ranking?: Track };
 
 function Rivals({
   state,
@@ -629,7 +679,12 @@ function Rivals({
                   </button>
                   {state.kind === 'ready' && (
                     <a
-                      href={compareHref({ players: [state.data.name, r.name], tab: 'win-chance' })}
+                      href={
+                        compareHref({ players: [state.data.name, r.name], tab: 'win-chance' }) +
+                        (compare?.ranking && compare.ranking !== 'community'
+                          ? `&ranking=${encodeURIComponent(compare.ranking)}`
+                          : '')
+                      }
                       className="btn-antique btn-compact"
                     >
                       <span aria-hidden="true">🎲</span> {tr('Odds')}

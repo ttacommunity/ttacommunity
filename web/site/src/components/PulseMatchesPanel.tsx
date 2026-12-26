@@ -1,32 +1,37 @@
-/** Recent TTA Pulse matches stream with mode filter, spoiler-free toggle and pact reporting. */
+/** Recent TTA Pulse matches stream with mode filter, multi-player filter, day separators, paging and spoiler-free toggle. */
 import { tr } from '@ttac/shared/i18n';
-import Place from './Place';
-import { SpoilerButton } from './Spoilers';
-import { formatTime, viewerZone } from '@ttac/shared/time';
-import { statusClass } from '@ttac/shared/status';
-import Message from './Message';
-import PulsePactReport from './PulsePactReport';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
+import { statusClass } from '@ttac/shared/status';
 import { browserStorage } from '@ttac/shared/storage';
+import { formatTime, viewerZone } from '@ttac/shared/time';
+import { ColumnNote } from '@ttac/shared/Tip';
 import {
-  gameAge,
-  fetchPulseMatches,
+  PULSE_MATCHES_PER_PAGE,
+  fetchPulseMatchesPage,
   formatMatchResult,
   formatRatingDelta,
   formatSeatScore,
+  gameAge,
+  groupMatchesByDay,
   mySeatIn,
+  parsePlayerFilter,
   seatOutcomeTone,
   seatPlace,
+  type MyPulseQueue,
   type PulseMatch,
   type PulseMatchMode,
-  type MyPulseQueue,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
+import Message from './Message';
+import Pager from './Pager';
 import Panel from './Panel';
+import Place from './Place';
 import PlayerLink from './PlayerLink';
+import PulsePactReport from './PulsePactReport';
+import { SpoilerButton } from './Spoilers';
 import Waiting from './Waiting';
 
 type ModeFilter = PulseMatchMode | 'all';
@@ -40,12 +45,16 @@ const MODE_OPTIONS: Option<ModeFilter>[] = [
 ];
 
 const SPOILER_KEY = 'ttac.pulse.spoilerFree';
+const FILTER_HELP =
+  'Filter by player name. Separate multiple names with commas (Alice, Bob) to show games with any of them. Use "and" or "+" (Alice and Bob, Alice + Bob) to show games where all of them played together.';
 
 interface Props {
   apiUrl: string;
   seasonSlug?: string;
   /** The signed-in member's own Pulse data, for their seats; null when signed out. */
   mine: MyPulseQueue | null;
+  /** The signed-in member's player name for the "My games" toggle; null when signed out or unlinked. */
+  myPlayerName?: string | null;
   sharedMatches?: readonly PulseMatch[];
 }
 
@@ -58,67 +67,33 @@ function matchTime(instant: string, zone: string): string {
   }
 }
 
-export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatches }: Props) {
-  const zone = viewerZone();
-  const [mode, setMode] = useState<ModeFilter>('all');
-  const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
-  const [load, setLoad] = useState<LoadState>(() => (sharedMatches !== undefined ? { kind: 'ready' } : { kind: 'loading' }));
-  const [matches, setMatches] = useState<PulseMatch[]>(() => (sharedMatches !== undefined ? [...sharedMatches] : []));
-
-
-  const loadMatches = useCallback(async () => {
-    try {
-      const list = await fetchPulseMatches(apiUrl, seasonSlug, mode);
-      setMatches(list);
-      setLoad({ kind: 'ready' });
-    } catch (err) {
-      setLoad({ kind: 'error', message: err instanceof Error ? err.message : tr('Unknown error') });
-    }
-  }, [apiUrl, seasonSlug, mode]);
-
-  useEffect(() => {
-    if (sharedMatches !== undefined && mode === 'all') {
-      setMatches([...sharedMatches]);
-      setLoad({ kind: 'ready' });
-      return;
-    }
-    void loadMatches();
-  }, [loadMatches, sharedMatches, mode]);
-
-  const toggleSpoiler = () => {
-    setSpoilerFree((cur) => {
-      const next = !cur;
-      browserStorage()?.setItem(SPOILER_KEY, next ? '1' : '0');
-      return next;
-    });
-  };
-
-
+/** PulseMatchListView renders Pulse matches grouped by local day with spoiler-free support and Pulse-tab player links. */
+export function PulseMatchListView({
+  apiUrl,
+  matches,
+  zone,
+  spoilerFree,
+  mine,
+}: {
+  apiUrl: string;
+  matches: readonly PulseMatch[];
+  zone: string;
+  spoilerFree: boolean;
+  mine: MyPulseQueue | null;
+}) {
+  const groups = useMemo(() => groupMatchesByDay(matches, zone), [matches, zone]);
 
   return (
-    <Panel
-      id="pulse-matches"
-      icon="🎮"
-      title={tr('Recent Matches')}
-      subtitle={tr('Live and completed TTA Pulse games, times in {zone}. Hide the spoilers to browse replay codes without seeing results.', { zone })}
-      aside={
-        <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
-      }
-    >
-      <div className="pulse-matches-bar">
-        <Segmented label={tr('Filter matches by mode')} look="filter" options={MODE_OPTIONS} value={mode} onChange={setMode} />
-      </div>
-
-
-      {load.kind !== 'ready' && <Waiting load={load} what="the recent Pulse matches" form="inline" />}
-
-      {load.kind === 'ready' && matches.length === 0 && (
-        <Message form="inline">{tr('No Pulse matches recorded for this filter yet.')}</Message>
-      )}
-
-      {load.kind === 'ready' && matches.length > 0 && (
-        <div className="pulse-match-list">
-          {matches.map((m) => {
+    <div className="pulse-match-list">
+      {groups.map((group) => (
+        <section key={group.key} className="pulse-day-group" aria-label={`Matches from ${group.label}`}>
+          <h4 className="pulse-day-heading">
+            <span>{group.label}</span>
+            <span className="pulse-mode-detail">
+              {group.matches.length} {group.matches.length === 1 ? 'game' : 'games'}
+            </span>
+          </h4>
+          {group.matches.map((m) => {
             const mySeat = mySeatIn(mine, m.match_id);
             return (
               <Inset key={m.match_id}>
@@ -157,7 +132,7 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatc
                           ) : (
                             `#${p.seat} `
                           )}
-                          <PlayerLink name={p.player} />
+                          <PlayerLink name={p.player} ranking="pulse" />
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
                           {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
                           {isProvDelta && (
@@ -177,7 +152,201 @@ export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, sharedMatc
               </Inset>
             );
           })}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export default function PulseMatchesPanel({ apiUrl, seasonSlug, mine, myPlayerName = null, sharedMatches }: Props) {
+  const zone = viewerZone();
+  const [mode, setMode] = useState<ModeFilter>('all');
+  const [playerInput, setPlayerInput] = useState('');
+  const [appliedFilter, setAppliedFilter] = useState('');
+  const [myGamesOnly, setMyGamesOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [spoilerFree, setSpoilerFree] = useState(() => browserStorage()?.getItem(SPOILER_KEY) === '1');
+  const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
+  const [matches, setMatches] = useState<PulseMatch[]>([]);
+
+  // Debounce typed player filter so typing doesn't spam the API.
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setAppliedFilter((cur) => {
+        if (cur === playerInput) return cur;
+        setPage(1);
+        return playerInput;
+      });
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [playerInput]);
+
+  const effectiveFilter = useMemo(() => {
+    if (myGamesOnly && myPlayerName) {
+      return { players: [myPlayerName], matchAll: false };
+    }
+    return parsePlayerFilter(appliedFilter);
+  }, [myGamesOnly, myPlayerName, appliedFilter]);
+
+  const refreshKey = sharedMatches?.[0]?.match_id ?? 0;
+
+  const loadMatches = useCallback(async () => {
+    try {
+      const res = await fetchPulseMatchesPage(apiUrl, {
+        season: seasonSlug,
+        mode,
+        players: effectiveFilter.players,
+        matchAll: effectiveFilter.matchAll,
+        page,
+        limit: PULSE_MATCHES_PER_PAGE,
+      });
+      setMatches(res.matches);
+      setTotal(res.total);
+      setPages(res.pages);
+      setLoad({ kind: 'ready' });
+    } catch (err) {
+      setLoad({ kind: 'error', message: err instanceof Error ? err.message : 'unknown error' });
+    }
+  }, [apiUrl, seasonSlug, mode, effectiveFilter, page]);
+
+  useEffect(() => {
+    void loadMatches();
+  }, [loadMatches, refreshKey]);
+
+  const toggleSpoiler = () => {
+    setSpoilerFree((cur) => {
+      const next = !cur;
+      browserStorage()?.setItem(SPOILER_KEY, next ? '1' : '0');
+      return next;
+    });
+  };
+
+  const changeMode = (next: ModeFilter) => {
+    setMode(next);
+    setPage(1);
+  };
+
+  const toggleMyGames = () => {
+    if (!myPlayerName) return;
+    setMyGamesOnly((cur) => !cur);
+    setPage(1);
+  };
+
+  const pageLink = (target: number) => ({
+    href: '#pulse-matches',
+    onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+      e.preventDefault();
+      setPage(target);
+    },
+  });
+
+  const activeFilterSummary =
+    effectiveFilter.players.length > 0
+      ? effectiveFilter.players.length === 1
+        ? effectiveFilter.players[0]
+        : effectiveFilter.matchAll
+          ? effectiveFilter.players.join(' + ')
+          : effectiveFilter.players.join(', ')
+      : null;
+
+  return (
+    <Panel
+      id="pulse-matches"
+      icon="🎮"
+      title="Recent Matches"
+      subtitle={`Live and completed TTA Pulse games, times in ${zone}. Hide the spoilers to browse replay codes without seeing results.`}
+      aside={
+        <SpoilerButton shown={!spoilerFree} what="match scores" onToggle={toggleSpoiler} />
+      }
+    >
+      <div className="pulse-matches-bar">
+        <Segmented label="Filter matches by mode" look="filter" options={MODE_OPTIONS} value={mode} onChange={changeMode} />
+
+        <div className="pulse-matches-filters">
+          <form
+            className="pulse-player-filter"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setAppliedFilter(playerInput);
+              setPage(1);
+            }}
+          >
+            <input
+              type="search"
+              className="input-antique"
+              aria-label="Filter matches by player"
+              placeholder="Alice, Bob  or  Alice + Bob"
+              title={FILTER_HELP}
+              value={myGamesOnly ? (myPlayerName ?? '') : playerInput}
+              disabled={myGamesOnly}
+              onChange={(e) => setPlayerInput(e.target.value)}
+            />
+            <ColumnNote note={FILTER_HELP} />
+            {!myGamesOnly && playerInput !== '' && (
+              <button
+                type="button"
+                className="btn-quiet btn-compact"
+                onClick={() => {
+                  setPlayerInput('');
+                  setAppliedFilter('');
+                  setPage(1);
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </form>
+
+          <button
+            type="button"
+            className={myGamesOnly ? 'btn-antique' : 'btn-quiet'}
+            aria-pressed={myGamesOnly}
+            disabled={!myPlayerName}
+            title={
+              myPlayerName
+                ? `Show only matches played by ${myPlayerName}`
+                : 'Sign in and link your TTA account to filter to your own games'
+            }
+            onClick={toggleMyGames}
+          >
+            My games
+          </button>
         </div>
+      </div>
+
+      {activeFilterSummary !== null && load.kind === 'ready' && (
+        <p className="pulse-mode-detail pulse-filter-status">
+          Showing {total} {total === 1 ? 'game' : 'games'} for{' '}
+          <strong>{activeFilterSummary}</strong>
+          {effectiveFilter.players.length > 1 && (effectiveFilter.matchAll ? ' (all together)' : ' (any of them)')}.
+        </p>
+      )}
+
+      {load.kind !== 'ready' && <Waiting load={load} what="the recent Pulse matches" form="inline" />}
+
+      {load.kind === 'ready' && matches.length === 0 && (
+        <Message form="inline">No Pulse matches recorded for this filter yet.</Message>
+      )}
+
+      {load.kind === 'ready' && matches.length > 0 && (
+        <>
+          <PulseMatchListView
+            apiUrl={apiUrl}
+            matches={matches}
+            zone={zone}
+            spoilerFree={spoilerFree}
+            mine={mine}
+          />
+          <Pager
+            page={page}
+            pages={pages}
+            total={{ count: total, noun: total === 1 ? 'game' : 'games' }}
+            link={pageLink}
+            go={setPage}
+          />
+        </>
       )}
     </Panel>
   );

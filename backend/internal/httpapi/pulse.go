@@ -466,26 +466,35 @@ func (s *server) DeleteMyPulsePreferences(ctx context.Context, _ DeleteMyPulsePr
 }
 
 func (s *server) GetPulseMatches(ctx context.Context, req GetPulseMatchesRequestObject) (GetPulseMatchesResponseObject, error) {
-	season, mode, limit := "", "", 50
+	filter := store.PulseMatchFilter{Page: 1, Limit: 50}
 	if req.Params.Season != nil {
-		season = *req.Params.Season
+		filter.SeasonSlug = *req.Params.Season
 	}
 	if req.Params.Mode != nil {
-		mode = string(*req.Params.Mode)
+		filter.Mode = string(*req.Params.Mode)
+	}
+	if req.Params.Player != nil {
+		filter.Players = *req.Params.Player
+	}
+	if req.Params.MatchAll != nil {
+		filter.MatchAll = *req.Params.MatchAll
+	}
+	if req.Params.Page != nil {
+		filter.Page = *req.Params.Page
 	}
 	if req.Params.Limit != nil {
-		limit = *req.Params.Limit
+		filter.Limit = *req.Params.Limit
 	}
-	rows, err := s.ratings.PulseMatches(ctx, season, mode, limit, s.now().UTC())
+	res, err := s.ratings.PulseMatchesPage(ctx, filter, s.now().UTC())
 	if err != nil {
 		return nil, err
 	}
-	out := make([]PulseMatch, len(rows))
-	for i, m := range rows {
+	out := make([]PulseMatch, len(res.Matches))
+	for i, m := range res.Matches {
 		out[i] = toPulseMatch(m)
 	}
 	return GetPulseMatches200JSONResponse{
-		Body:    PulseMatchList{Matches: out},
+		Body:    PulseMatchList{Matches: out, Total: res.Total, Page: res.Page, Pages: res.Pages},
 		Headers: GetPulseMatches200ResponseHeaders{CacheControl: cacheNone},
 	}, nil
 }

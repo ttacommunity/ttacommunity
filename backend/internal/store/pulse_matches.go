@@ -76,25 +76,138 @@ type PulsePactReportRow struct {
 	ResolvedNote string
 }
 
+// PulseMatchFilter filters and pages public Pulse matches.
+type PulseMatchFilter struct {
+	SeasonSlug string
+	Mode       string
+	Players    []string
+	MatchAll   bool
+	Page       int
+	Limit      int
+}
+
+// PulseMatchPage is one page of Pulse matches with its total count.
+type PulseMatchPage struct {
+	Matches []PulseMatchRow
+	Total   int
+	Page    int
+	Pages   int
+}
+
+// normalizePulseFilterPlayers trims, lowercases, deduplicates, drops empty names and caps at 6.
+func normalizePulseFilterPlayers(players []string) []string {
+	seen := make(map[string]struct{}, len(players))
+	out := make([]string, 0, len(players))
+	for _, raw := range players {
+		name := strings.ToLower(strings.TrimSpace(raw))
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+		if len(out) >= 6 {
+			break
+		}
+	}
+	return out
+}
+
 // PulseMatches returns recent Pulse matches, optionally filtered by season slug and mode.
 func (r *RatingsReader) PulseMatches(ctx context.Context, seasonSlug, mode string, limit int, asOf time.Time) ([]PulseMatchRow, error) {
+	page, err := r.PulseMatchesPage(ctx, PulseMatchFilter{
+		SeasonSlug: seasonSlug,
+		Mode:       mode,
+		Page:       1,
+		Limit:      limit,
+	}, asOf)
+	if err != nil {
+		return nil, err
+	}
+	return page.Matches, nil
+}
+
+// PulseMatchesPage returns a filtered, paginated page of Pulse matches with total/pages counts.
+func (r *RatingsReader) PulseMatchesPage(ctx context.Context, filter PulseMatchFilter, asOf time.Time) (PulseMatchPage, error) {
+	limit := filter.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	return r.pulseMatches(ctx, strings.TrimSpace(seasonSlug), strings.TrimSpace(mode), 0, limit, asOf)
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	seasonSlug := strings.TrimSpace(filter.SeasonSlug)
+	mode := strings.TrimSpace(filter.Mode)
+	players := normalizePulseFilterPlayers(filter.Players)
+	offset := (page - 1) * limit
+
+	whereClause := `
+		WHERE ($1 = '' OR s.slug = $1)
+		  AND ($2 = '' OR m.mode = $2)
+		  AND ($3 = 0 OR m.match_id = $3)
+		  AND (
+		    cardinality($4::text[]) = 0
+		    OR (
+		      NOT $5::bool AND EXISTS (
+		        SELECT 1
+		        FROM pulse_match_players fmp
+		        JOIN players fp2 ON fp2.player_id = fmp.player_id
+		        WHERE fmp.match_id = m.match_id
+		          AND lower(fp2.name) = ANY($4::text[])
+		          AND NOT ` + hiddenPlayer("fp2.player_id") + `
+		      )
+		    )
+		    OR (
+		      $5::bool AND (
+		        SELECT count(DISTINCT lower(fp2.name))
+		        FROM pulse_match_players fmp
+		        JOIN players fp2 ON fp2.player_id = fmp.player_id
+		        WHERE fmp.match_id = m.match_id
+		          AND lower(fp2.name) = ANY($4::text[])
+		          AND NOT ` + hiddenPlayer("fp2.player_id") + `
+		      ) = cardinality($4::text[])
+		    )
+		  )`
+
+	var total int
+	err := r.pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM pulse_matches m
+		JOIN pulse_seasons s USING (season_id)
+		`+whereClause, seasonSlug, mode, int64(0), players, filter.MatchAll).Scan(&total)
+	if err != nil {
+		return PulseMatchPage{}, fmt.Errorf("pulse matches count: %w", err)
+	}
+	pages := 1
+	if total > 0 {
+		pages = (total + limit - 1) / limit
+	}
+	matches, err := r.pulseMatchesQuery(ctx, whereClause, seasonSlug, mode, 0, players, filter.MatchAll, limit, offset, asOf)
+	if err != nil {
+		return PulseMatchPage{}, err
+	}
+	return PulseMatchPage{Matches: matches, Total: total, Page: page, Pages: pages}, nil
 }
 
 // PulseMatchByID returns the Pulse match id, and false when there is none.
 func (r *RatingsReader) PulseMatchByID(ctx context.Context, id int64, asOf time.Time) (PulseMatchRow, bool, error) {
-	matches, err := r.pulseMatches(ctx, "", "", id, 1, asOf)
+	whereClause := `
+		WHERE ($1 = '' OR s.slug = $1)
+		  AND ($2 = '' OR m.mode = $2)
+		  AND ($3 = 0 OR m.match_id = $3)
+		  AND (cardinality($4::text[]) = 0 OR $5::bool IS NOT NULL)`
+	matches, err := r.pulseMatchesQuery(ctx, whereClause, "", "", id, nil, false, 1, 0, asOf)
 	if err != nil || len(matches) == 0 {
 		return PulseMatchRow{}, false, err
 	}
 	return matches[0], true, nil
 }
 
-// pulseMatches reads up to limit matches of a season and mode (” for any), or the one match id when it is not 0.
-func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode string, id int64, limit int, asOf time.Time) ([]PulseMatchRow, error) {
+// pulseMatchesQuery reads up to limit matches matching whereClause starting at offset.
+func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seasonSlug, mode string, id int64, players []string, matchAll bool, limit, offset int, asOf time.Time) ([]PulseMatchRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.match_id, s.slug, m.mode, m.cge_game_code, m.game_name, m.state,
 		       coalesce(sl.starts_at, m.created_at), m.started_at, m.finished_at,
@@ -103,11 +216,9 @@ func (r *RatingsReader) pulseMatches(ctx context.Context, seasonSlug, mode strin
 		JOIN pulse_seasons s USING (season_id)
 		LEFT JOIN pulse_slots sl USING (slot_id)
 		LEFT JOIN players fp ON fp.player_id = m.ruling_forfeit_player_id
-		WHERE ($1 = '' OR s.slug = $1)
-		  AND ($2 = '' OR m.mode = $2)
-		  AND ($4 = 0 OR m.match_id = $4)
+		`+whereClause+`
 		ORDER BY coalesce(sl.starts_at, m.created_at) DESC, m.match_id DESC
-		LIMIT $3`, seasonSlug, mode, limit, id)
+		LIMIT $6 OFFSET $7`, seasonSlug, mode, id, players, matchAll, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("pulse matches query: %w", err)
 	}

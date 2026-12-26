@@ -2006,7 +2006,7 @@ export interface paths {
          * Recent TTA Pulse matches
          * @description Returns recent Pulse matches with seated players, scores, computed 2v2
          *     team sums/outcomes and any moderator pact rulings. Optionally filtered
-         *     by season slug and mode.
+         *     by season slug, mode, and one or more player names, and paginated.
          */
         get: operations["getPulseMatches"];
         put?: never;
@@ -10229,6 +10229,9 @@ export interface components {
         };
         PulseMatchList: {
             matches: components["schemas"]["PulseMatch"][];
+            total: number;
+            page: number;
+            pages: number;
         };
         PulsePactReportRequest: {
             accused?: string | null;
@@ -12976,6 +12979,11 @@ export interface operations {
             query?: {
                 season?: string;
                 mode?: components["schemas"]["PulseMatchMode"];
+                /** @description Filter to matches containing these player names (case-insensitive). */
+                player?: string[];
+                /** @description When true, require all listed players in the same match; when false (default), match any listed player. */
+                match_all?: boolean;
+                page?: number;
                 limit?: number;
             };
             header?: never;

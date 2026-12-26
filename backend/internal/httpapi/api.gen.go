@@ -7064,6 +7064,9 @@ type PulseMatchTeamOutcome string
 // PulseMatchList defines model for PulseMatchList.
 type PulseMatchList struct {
 	Matches []PulseMatch `json:"matches"`
+	Page    int          `json:"page"`
+	Pages   int          `json:"pages"`
+	Total   int          `json:"total"`
 }
 
 // PulseMatchMode defines model for PulseMatchMode.
@@ -8867,7 +8870,14 @@ type GetPulseLeaderboardParams struct {
 type GetPulseMatchesParams struct {
 	Season *string         `form:"season,omitempty" json:"season,omitempty"`
 	Mode   *PulseMatchMode `form:"mode,omitempty" json:"mode,omitempty"`
-	Limit  *int            `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Player Filter to matches containing these player names (case-insensitive).
+	Player *[]string `form:"player,omitempty" json:"player,omitempty"`
+
+	// MatchAll When true, require all listed players in the same match; when false (default), match any listed player.
+	MatchAll *bool `form:"match_all,omitempty" json:"match_all,omitempty"`
+	Page     *int  `form:"page,omitempty" json:"page,omitempty"`
+	Limit    *int  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // GetCurrentRunParams defines parameters for GetCurrentRun.
@@ -16755,6 +16765,45 @@ func (siw *ServerInterfaceWrapper) GetPulseMatches(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "match_all" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "match_all", r.URL.Query(), &params.MatchAll, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "match_all"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match_all", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
 		}
 		return
 	}

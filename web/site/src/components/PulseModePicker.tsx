@@ -129,7 +129,7 @@ export default function PulseModePicker({
                 <li key={p}>
                   <Inset form="row">
                     <span>
-                      <span className="pulse-partner-rank">#{idx + 1}</span> <PlayerLink name={p} />
+                      <span className="pulse-partner-rank">#{idx + 1}</span> <PlayerLink name={p} ranking="pulse" />
                     </span>
                     {!disabled && <MoveButtons index={idx} count={partners.length} what={p} onMove={(step) => movePartner(idx, step)} />}
                     <button

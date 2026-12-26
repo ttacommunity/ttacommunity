@@ -536,6 +536,7 @@ export default function PulsePage({ apiUrl }: Props) {
           apiUrl={apiUrl}
           seasonSlug={state?.season?.slug}
           mine={mine}
+          myPlayerName={me?.member ? me.member.player || me.member.name : null}
           sharedMatches={recentMatches}
         />
       </Panels>

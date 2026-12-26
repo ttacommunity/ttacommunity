@@ -30,6 +30,10 @@ func (s *winChanceRatingsStub) PulseMatches(_ context.Context, _, _ string, _ in
 	return nil, nil
 }
 
+func (s *winChanceRatingsStub) PulseMatchesPage(_ context.Context, f store.PulseMatchFilter, _ time.Time) (store.PulseMatchPage, error) {
+	return store.PulseMatchPage{Page: max(1, f.Page), Pages: 1}, nil
+}
+
 func (s *winChanceRatingsStub) PulseSeasons(_ context.Context) ([]store.PulseSeasonRow, error) {
 	return nil, nil
 }
@@ -84,6 +88,20 @@ func (f *fakeRatings) PulseMatches(_ context.Context, _, _ string, _ int, _ time
 		return nil, f.pulseErr
 	}
 	return f.pulseMatches, nil
+}
+
+func (f *fakeRatings) PulseMatchesPage(_ context.Context, filter store.PulseMatchFilter, _ time.Time) (store.PulseMatchPage, error) {
+	if f.pulseErr != nil {
+		return store.PulseMatchPage{}, f.pulseErr
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	page := max(1, filter.Page)
+	total := len(f.pulseMatches)
+	pages := max(1, (total+limit-1)/limit)
+	return store.PulseMatchPage{Matches: f.pulseMatches, Total: total, Page: page, Pages: pages}, nil
 }
 
 func (f *fakeSignIns) ReportPulsePact(_ context.Context, _ []byte, _ int64, _, _ string, _ time.Time) (int64, error) {
@@ -489,7 +507,37 @@ func TestGetPulseMatches(t *testing.T) {
 	if len(got.Matches) != 1 || got.Matches[0].MatchId != 11 || len(got.Matches[0].Players) != 2 {
 		t.Errorf("got = %+v, want 1 match with 2 players", got)
 	}
+	if got.Total != 1 || got.Page != 1 || got.Pages != 1 {
+		t.Errorf("paging = total:%d page:%d pages:%d, want 1/1/1", got.Total, got.Page, got.Pages)
+	}
 	wantJSON(t, rec.Body.Bytes(), "matches.0.age", `"III"`)
+}
+
+func TestGetPulseMatchesForwardsPlayerFilterAndPaging(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)
+	r := &recordingPulseRatings{}
+	mux := NewMux(r, nil, nil, nil, nil, nil, nil, nil, slog.New(slog.DiscardHandler), &recordedRequests{}, func() time.Time { return now })
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/pulse/matches?player=Alice&player=Bob&match_all=true&page=2&limit=20&season=s1-2026&mode=1v1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if r.got.SeasonSlug != "s1-2026" || r.got.Mode != "1v1" || !r.got.MatchAll || r.got.Page != 2 || r.got.Limit != 20 {
+		t.Errorf("got filter = %+v, want season=s1-2026 mode=1v1 matchAll=true page=2 limit=20", r.got)
+	}
+	if len(r.got.Players) != 2 || r.got.Players[0] != "Alice" || r.got.Players[1] != "Bob" {
+		t.Errorf("got players = %v, want [Alice Bob]", r.got.Players)
+	}
+}
+
+type recordingPulseRatings struct {
+	fakeRatings
+	got store.PulseMatchFilter
+}
+
+func (r *recordingPulseRatings) PulseMatchesPage(_ context.Context, filter store.PulseMatchFilter, _ time.Time) (store.PulseMatchPage, error) {
+	r.got = filter
+	return store.PulseMatchPage{Matches: nil, Total: 41, Page: filter.Page, Pages: 3}, nil
 }
 
 func TestGetPulseSeasonsAndLeaderboard(t *testing.T) {
