@@ -95,7 +95,8 @@ describe('showsAdminLink', () => {
 });
 
 describe('accountMenu', () => {
-  const tabs = ['Your stats', 'News', 'Notifications', 'TTA Pulse', 'Sign-in & details', 'Your data'];
+  const tabs = ['Your stats', 'News', 'Notifications', 'TTA Pulse', 'Sign-in & details', 'Your data', 'Help & feedback'];
+  const feedback = () => undefined;
   it.each([
     ['nobody signed in: no menu, the Sign in link', null, null],
     ['a sign-in not linked: the account tabs', base, tabs],
@@ -104,17 +105,17 @@ describe('accountMenu', () => {
     ['an organiser: admin last', { ...base, admin_role: 'organiser' as const }, [...tabs, 'Admin']],
     ['an admin: admin last', { ...base, admin_role: 'admin' as const }, [...tabs, 'Admin']],
   ])('%s', (_name, me, want) => {
-    expect(accountMenu(me, '/account/', 'https://admin.example.test')?.map((i) => i.label) ?? null).toEqual(want);
+    expect(accountMenu(me, '/account/', 'https://admin.example.test', feedback)?.map((i) => i.label) ?? null).toEqual(want);
   });
 
   it('marks each item with the icon of what it is, every tab of settings with the gear', () => {
-    const items = accountMenu({ ...base, member: ann, admin_role: 'admin' }, '/account/', 'https://admin.example.test') ?? [];
-    expect(items.map((i) => i.icon)).toEqual(['player', 'stats', 'news', 'settings', 'settings', 'settings', 'data', 'admin']);
+    const items = accountMenu({ ...base, member: ann, admin_role: 'admin' }, '/account/', 'https://admin.example.test', feedback) ?? [];
+    expect(items.map((i) => i.icon)).toEqual(['player', 'stats', 'news', 'settings', 'settings', 'settings', 'data', 'help', 'admin']);
   });
 
   it('leads to each tab of the account page, keeping the way back, and to admin', () => {
-    const items = accountMenu({ ...base, member: ann, admin_role: 'admin' }, '/account/?back=%2Fratings%2F', 'https://admin.example.test') ?? [];
-    expect(items.map((i) => i.href)).toEqual([
+    const items = accountMenu({ ...base, member: ann, admin_role: 'admin' }, '/account/?back=%2Fratings%2F', 'https://admin.example.test', feedback) ?? [];
+    expect(items.map((i) => ('href' in i ? i.href : 'opens the feedback form'))).toEqual([
       '/ratings/player/?name=Ann',
       '/account/?back=%2Fratings%2F#stats',
       '/account/?back=%2Fratings%2F#news',
@@ -122,6 +123,7 @@ describe('accountMenu', () => {
       '/account/?back=%2Fratings%2F#pulse',
       '/account/?back=%2Fratings%2F#sign-in',
       '/account/?back=%2Fratings%2F#data',
+      'opens the feedback form',
       'https://admin.example.test',
     ]);
   });
@@ -559,5 +561,16 @@ describe('adminHref', () => {
     ["any other page, to admin's home", '/ratings/', 'https://admin.example'],
   ])('leads from %s', (_name, path, want) => {
     expect(adminHref('https://admin.example/', path)).toBe(want);
+  });
+});
+
+describe('accountMenu feedback', () => {
+  it('opens the feedback form from the chosen entry', () => {
+    const opened: HTMLElement[] = [];
+    const items = accountMenu(base, '/account/', 'https://admin.example.test', (from) => opened.push(from)) ?? [];
+    const help = items.find((i) => i.label === 'Help & feedback');
+    const from = {} as HTMLElement;
+    if (help !== undefined && 'onSelect' in help) help.onSelect(from);
+    expect(opened).toEqual([from]);
   });
 });

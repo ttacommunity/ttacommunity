@@ -3,6 +3,7 @@ import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { formatTime } from '@ttac/shared/time';
 import { AccountApiError, failureMessage } from './account';
+import { FEEDBACK_STATES } from './feedback';
 import { modeLabel, type PulsePreferenceMode } from './pulse';
 
 export type MyData = components['schemas']['MyData'];
@@ -80,6 +81,22 @@ export function keptGroups(data: MyData, zone: string, countryName: (code: strin
         ]),
       ),
       empty: tr('None in the last 48 hours.'),
+    },
+    {
+      id: 'feedback',
+      heading: tr('Feedback you sent'),
+      rule: tr('Removed if you delete your account.'),
+      lists: data.feedback.map((f, i) =>
+        list(`feedback-${i}`, f.kind === 'problem' ? tr('A problem') : tr('Feedback'), '', [
+          fact('message', tr('What you wrote'), f.message),
+          fact('page', tr('Sent from'), f.page),
+          fact('sent', tr('Sent'), when(f.sent_at)),
+          fact('state', tr('State'), FEEDBACK_STATES[f.state]),
+          ...(f.note === '' ? [] : [fact('note', tr("The team's note"), f.note)]),
+          ...(f.resolved_at === null ? [] : [fact('ruled', tr('Ruled on'), when(f.resolved_at))]),
+        ]),
+      ),
+      empty: tr('None.'),
     },
   );
   return groups;

@@ -1971,6 +1971,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The feedback the signed-in player sent, newest first, with how each stands and the team's note */
+        get: operations["getMyFeedback"];
+        put?: never;
+        /**
+         * Send feedback or report a problem with the site
+         * @description The Origin must be the site. For a signed-in player, linked or not: keeps the feedback for admins and
+         *     organisers and posts it to the webhooks taking the feedback event. A player has at most three open at once.
+         */
+        post: operations["postMyFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/pulse/matches/{match_id}/pact-report": {
         parameters: {
             query?: never;
@@ -2025,6 +2047,60 @@ export interface paths {
         head?: never;
         /** Update an existing TTA Pulse season */
         patch: operations["patchAdminPulseSeason"];
+        trace?: never;
+    };
+    "/v1/admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List players' feedback, open first
+         * @description For admins and organisers. The open feedback, newest first, then the backlogged, then the 200 last actioned or denied.
+         */
+        get: operations["getAdminFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback/{feedback_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete feedback, for admins only */
+        delete: operations["deleteAdminFeedback"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback/{feedback_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed */
+        post: operations["postAdminFeedbackResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/pulse/reports": {
@@ -5513,7 +5589,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
+        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -6227,10 +6303,10 @@ export interface components {
         };
         AdminInboxItem: {
             /**
-             * @description What waits: pulse_pact_reports, Pulse pact reports not yet ruled on
+             * @description What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
              * @enum {string}
              */
-            kind: "pulse_pact_reports";
+            kind: "feedback" | "pulse_pact_reports";
             /** @description How many of the kind are open */
             count: number;
         };
@@ -9204,6 +9280,8 @@ export interface components {
         /** @description Everything we keep about the signed-in player */
         MyData: {
             account: components["schemas"]["MyDataAccount"];
+            /** @description The feedback the account sent, newest first. It goes when the account is deleted */
+            feedback: components["schemas"]["MyDataFeedback"][];
             pulse: components["schemas"]["MyDataPulse"] | null;
             /** @description Every way into the account, by provider */
             logins: components["schemas"]["MyDataLogin"][];
@@ -9375,6 +9453,28 @@ export interface components {
             name: string;
             /** Format: date-time */
             signed_up_at: string;
+        };
+        MyFeedbackList: {
+            /** @description Newest first */
+            items: components["schemas"]["MyDataFeedback"][];
+        };
+        /** @description Feedback the account sent */
+        MyDataFeedback: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "feedback" | "problem";
+            message: string;
+            /** @description The site's page it was sent from; empty for none */
+            page: string;
+            /** @enum {string} */
+            state: "open" | "backlogged" | "actioned" | "denied";
+            /** @description The team's note to the player; empty for none */
+            note: string;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
         };
         /** @description A session, which ends and is removed 30 days after its last use */
         MyDataSession: {
@@ -10154,6 +10254,45 @@ export interface components {
         };
         AdminPulseReportList: {
             reports: components["schemas"]["AdminPulseReport"][];
+        };
+        FeedbackRequest: {
+            /**
+             * @description feedback, or problem: something wrong with the site
+             * @enum {string}
+             */
+            kind: "feedback" | "problem";
+            /** @description What the player wrote, 1 to 2,000 characters once trimmed */
+            message: string;
+            /** @description The site's page it was sent from, as a path starting with / */
+            page: string;
+        };
+        AdminFeedbackList: {
+            items: components["schemas"]["AdminFeedback"][];
+        };
+        AdminFeedback: {
+            /** Format: int64 */
+            id: number;
+            /** @description The sender's TTA username, empty while their account is not linked */
+            player: string;
+            /** @enum {string} */
+            kind: "feedback" | "problem";
+            message: string;
+            /** @description The site's page it was sent from, a path; empty for none */
+            page: string;
+            /** @enum {string} */
+            state: "open" | "backlogged" | "actioned" | "denied";
+            /** @description The team's note to the player */
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+        };
+        AdminFeedbackResolve: {
+            /** @enum {string} */
+            state: "backlogged" | "actioned" | "denied";
+            /** @description The team's note to the player, up to 1,000 characters */
+            note?: string;
         };
         AdminPulseReportResolve: {
             /** @enum {string} */
@@ -12830,6 +12969,54 @@ export interface operations {
             };
         };
     };
+    getMyFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's feedback */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyFeedbackList"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+        };
+    };
+    postMyFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Feedback kept */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     postMyPulsePactReport: {
         parameters: {
             query?: never;
@@ -12938,6 +13125,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PulseSeasonInfo"];
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Players' feedback */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeedbackList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feedback deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminFeedbackResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminFeedbackResolve"];
+            };
+        };
+        responses: {
+            /** @description Feedback ruled on */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -18059,7 +18320,7 @@ export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -18070,7 +18331,7 @@ export const adminTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const adminSeasonSuggested_fromValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminSeason"]["suggested_from"]> = ["recorded", "final_stage", ""];
 export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace"];
 export const tournamentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentKind"]> = ["league", "cup", "ladder", "series", "group"];
-export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["pulse_pact_reports"];
+export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["feedback", "pulse_pact_reports"];
 export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChallengeScope"]["set"]> = ["original", "expansion", "mix", "all"];
 export const challengeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Challenge"]["set"]> = ["original", "expansion", "mix"];
 export const adminChallengeViewValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeView"]> = ["all", "unchecked", "checked", "unverified", "flagged", "bugged", "hidden"];
@@ -18108,6 +18369,8 @@ export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
+export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];
+export const myDataFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
 export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
 export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];
@@ -18131,6 +18394,10 @@ export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const pulseMatchAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["age"]> = ["A", "I", "II", "III", "IV"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
+export const feedbackRequestKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedbackRequest"]["kind"]> = ["feedback", "problem"];
+export const adminFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedback"]["kind"]> = ["feedback", "problem"];
+export const adminFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
+export const adminFeedbackResolveStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedbackResolve"]["state"]> = ["backlogged", "actioned", "denied"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
 export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed", "asyncFaster", "asyncMedium", "asyncStandard", "asyncLong", "unlimited"];
 export const adminPulseSeasonCreateCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];

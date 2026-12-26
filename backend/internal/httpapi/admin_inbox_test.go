@@ -22,8 +22,8 @@ func TestTheInboxIsAdminsAndOrganisersAndNoOneElses(t *testing.T) {
 		want      int
 		items     []AdminInboxItem
 	}{
-		{"an admin", "111111111111111111", http.StatusOK, []AdminInboxItem{{Kind: PulsePactReports, Count: 2}}},
-		{"an organiser", "222222222222222222", http.StatusOK, []AdminInboxItem{{Kind: PulsePactReports, Count: 2}}},
+		{"an admin", "111111111111111111", http.StatusOK, []AdminInboxItem{{Kind: AdminInboxItemKindPulsePactReports, Count: 2}}},
+		{"an organiser", "222222222222222222", http.StatusOK, []AdminInboxItem{{Kind: AdminInboxItemKindPulsePactReports, Count: 2}}},
 		{"someone not in admin", "333333333333333333", http.StatusForbidden, nil},
 	}
 	for _, tt := range tests {

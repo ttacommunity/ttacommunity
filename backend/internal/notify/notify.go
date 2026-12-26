@@ -90,6 +90,8 @@ func parts(n store.Notification, admin string) (string, string) {
 		}
 		return feedKinds[n.FeedKind] + " failing", fmt.Sprintf("%s has failed its last %d reads%s. <%s/#notifications>",
 			feedNamed(n), store.FeedFailuresNotified, why, admin)
+	case "feedback":
+		return feedbackPost(n, admin)
 	case "feed_recovered":
 		return feedKinds[n.FeedKind] + " reading again", fmt.Sprintf("%s reads again; its new posts are posted. <%s/#notifications>", feedNamed(n), admin)
 	}
@@ -99,6 +101,30 @@ func parts(n store.Notification, admin string) (string, string) {
 	}
 	link := fmt.Sprintf("<%s/blitz/?t=%s&e=%s>", admin, url.QueryEscape(n.Slug), url.QueryEscape(n.Edition))
 	return "Blitz result", fmt.Sprintf("%s: %s, on CGE. %s", where, outcome(n.Result, esc(n.A), esc(n.B)), link)
+}
+
+// feedbackPost is a player's feedback as a post: headed by its kind, naming the player and the page, then the
+// message quoted line by line, linking to admin's Feedback tab.
+func feedbackPost(n store.Notification, admin string) (string, string) {
+	esc := discordbot.EscapeMarkdown
+	heading := "Feedback"
+	if n.Feedback.Kind == "problem" {
+		heading = "Problem reported"
+	}
+	from := "a player not linked to a TTA username yet"
+	if n.Name != "" {
+		from = "**" + esc(n.Name) + "**"
+	}
+	if n.Feedback.Page != "" {
+		from += " on " + esc(n.Feedback.Page)
+	}
+	lines := strings.Split(n.Feedback.Message, "\n")
+	for i, l := range lines {
+		lines[i] = "> " + esc(l)
+	}
+	head, link := "from "+from+":\n", "\n<"+admin+"/#feedback>"
+	quote := cut(strings.Join(lines, "\n"), maxEmbedText-len([]rune(head))-len([]rune(link)))
+	return heading, head + quote + link
 }
 
 // feedKinds name each kind of feed that can fail.

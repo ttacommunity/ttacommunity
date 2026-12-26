@@ -106,6 +106,11 @@ type fakeAdmins struct {
 	// inbox is what Inbox answers; inboxAsked says it was asked (admin_inbox_test.go).
 	inbox      []store.InboxItem
 	inboxAsked bool
+	// feedback is what Feedback answers, feedbackAsked says it was asked, and feedbackErr is what ResolveFeedback
+	// answers when set (feedback_test.go).
+	feedback      []store.Feedback
+	feedbackAsked bool
+	feedbackErr   error
 }
 
 // fakeRuns are runs 4 (complete, published third, after a roll back), 5 (complete, published first),

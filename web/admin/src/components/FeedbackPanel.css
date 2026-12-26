@@ -1,0 +1,18 @@
+/* The Feedback tab's sheet: the message as the player wrote it, its lines kept, above the ruling. */
+.feedback-read {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.feedback-message {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.feedback-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}

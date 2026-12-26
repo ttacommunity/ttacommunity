@@ -55,8 +55,8 @@ export function showsAdminLink(me: Me | null): boolean {
   return me !== null && me.admin_role !== null;
 }
 
-/** accountMenu is what the nav's menu under a signed-in player's name offers, each with its icon: their player page once linked to one, each tab of the account page at account (the account page's address with the way back), and admin for admins and organisers; null when nobody is signed in, for the Sign in link. */
-export function accountMenu(me: Me | null, account: string, adminUrl: string): MenuItem[] | null {
+/** accountMenu is what the nav's menu under a signed-in player's name offers, each with its icon: their player page once linked to one, each tab of the account page at account (the account page's address with the way back), help and feedback, opened by feedback, and admin for admins and organisers; null when nobody is signed in, for the Sign in link. */
+export function accountMenu(me: Me | null, account: string, adminUrl: string, feedback: (opener: HTMLElement) => void): MenuItem[] | null {
   if (me === null) return null;
   const state = accountState(me);
   const tabs: Record<AccountTab, Omit<MenuItem, 'href'>> = {
@@ -70,6 +70,7 @@ export function accountMenu(me: Me | null, account: string, adminUrl: string): M
   return [
     ...(state.kind === 'linked' && state.playerHref !== null ? [{ label: tr('Your player page'), href: state.playerHref, icon: 'player' as const }] : []),
     ...ACCOUNT_TABS.map((t) => ({ ...tabs[t], href: `${account}#${t}` })),
+    { label: tr('Help & feedback'), icon: 'help' as const, onSelect: feedback },
     ...(showsAdminLink(me) ? [{ label: tr('Admin'), href: adminUrl, icon: 'admin' as const }] : []),
   ];
 }

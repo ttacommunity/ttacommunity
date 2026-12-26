@@ -12,8 +12,19 @@
   cursor: pointer;
 }
 
+/* An entry that opens a form here rather than a page: a button drawn as the links are. */
+.account-action {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 /* Each entry's name, with the icon of what it is at the row's end. */
-.account-pages a {
+.account-pages a,
+.account-pages .account-action {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;

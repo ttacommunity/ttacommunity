@@ -423,6 +423,12 @@ export const pulseReports = (state: 'open' | 'upheld' | 'dismissed' | '' = 'open
   get(state ? `/api/pulse/reports?state=${encodeURIComponent(state)}` : '/api/pulse/reports');
 export const resolvePulseReport = (reportId: number, body: Schemas['AdminPulseReportResolve']) =>
   to(`/api/pulse/reports/${reportId}/resolve`, 'POST', body);
+/** feedback lists players' feedback, open first. */
+export const feedback = get('/api/feedback');
+/** resolveFeedback marks feedback backlogged, actioned or denied, with a note to the player. */
+export const resolveFeedback = (id: number, body: Schemas['AdminFeedbackResolve']) => to(`/api/feedback/${id}/resolve`, 'POST', body);
+/** deleteFeedback deletes feedback, for admins only. */
+export const deleteFeedback = (id: number) => to(`/api/feedback/${id}`, 'DELETE');
 export const pulseTeams = get('/api/pulse/teams');
 export const resetPulseTeamName = (body: Schemas['AdminPulseTeamResetRequest']) =>
   to('/api/pulse/teams/reset-name', 'POST', body);

@@ -57,6 +57,12 @@ type fakeSignIns struct {
 	// place is the session's place on us_open 2026's waiting list, 0 for none.
 	place int
 
+	// feedbackErr is what SendFeedback answers when set; feedbackSent what it kept (feedback_test.go).
+	feedbackErr  error
+	feedbackSent []string
+	// ownFeedback is what OwnFeedback answers.
+	ownFeedback []store.KeptFeedback
+
 	pulseQueue store.PulseMyQueue
 	// pulseSeats is what MyPulseSeats answers: the member's seats, newest first.
 	pulseSeats []store.PulseSeat

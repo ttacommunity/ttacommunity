@@ -45,6 +45,8 @@
 "Privacy","<1>Ready alerts are off until you turn one on.</1> The sound and the browser notification are kept in your browser alone. A push alert registers the device with your browser's push service, and we keep the address and keys it gives us, for five devices at most, to send the alert. A Discord message is sent by our bot to the Discord account you sign in with.",""
 "Privacy","<1>News on your devices is off until you turn it on</1>, on the Notifications tab of your account. With it on, we push each news item to your devices when it is posted. Your devices are listed there, and you can remove any of them.",""
 "Privacy","<1>A pact report</1> you file on a match, with the player you name and your note, is seen only by admins and organisers.",""
+"Privacy","When you send feedback",""
+"Privacy","When you send feedback or report a problem from <1>Help & feedback</1> in your menu, we keep what you wrote, whether it was feedback or a problem, the page you were on, and when. Admins and organisers read it, and it is posted with your TTA username to a private channel of our Discord server for them. They mark how it stands and may add a note to you. You see what you sent, how it stands and their note in <2>Help & feedback</2> and under <3>Your data</3> on your account page. It goes if you delete your account, or if an admin deletes it.",""
 "Privacy","Who else is involved",""
 "Privacy","<1>Discord</1>, when you sign in with it or use our commands in a Discord server.",""
 "Privacy","<1>Microsoft</1>, when you sign in with it.",""

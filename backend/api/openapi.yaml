@@ -2747,6 +2747,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseMatchList"
+  /v1/me/feedback:
+    get:
+      operationId: getMyFeedback
+      tags: [players]
+      summary: The feedback the signed-in player sent, newest first, with how each stands and the team's note
+      responses:
+        "200":
+          description: The player's feedback
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyFeedbackList"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+    post:
+      operationId: postMyFeedback
+      tags: [players]
+      summary: Send feedback or report a problem with the site
+      description: |
+        The Origin must be the site. For a signed-in player, linked or not: keeps the feedback for admins and
+        organisers and posts it to the webhooks taking the feedback event. A player has at most three open at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRequest"
+      responses:
+        "204":
+          description: Feedback kept
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/pulse/matches/{match_id}/pact-report:
     post:
       operationId: postMyPulsePactReport
@@ -2865,6 +2907,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseSeasonInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/feedback:
+    get:
+      operationId: getAdminFeedback
+      tags: [admin]
+      summary: List players' feedback, open first
+      description: For admins and organisers. The open feedback, newest first, then the backlogged, then the 200 last actioned or denied.
+      responses:
+        "200":
+          description: Players' feedback
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminFeedbackList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/feedback/{feedback_id}:
+    delete:
+      operationId: deleteAdminFeedback
+      tags: [admin]
+      summary: Delete feedback, for admins only
+      parameters:
+        - name: feedback_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Feedback deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/feedback/{feedback_id}/resolve:
+    post:
+      operationId: postAdminFeedbackResolve
+      tags: [admin]
+      summary: Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
+      parameters:
+        - name: feedback_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminFeedbackResolve"
+      responses:
+        "204":
+          description: Feedback ruled on
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -8794,7 +8908,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads]
+      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -10069,9 +10183,9 @@ components:
       required: [kind, count]
       properties:
         kind:
-          description: "What waits: pulse_pact_reports, Pulse pact reports not yet ruled on"
+          description: "What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on"
           type: string
-          enum: [pulse_pact_reports]
+          enum: [feedback, pulse_pact_reports]
         count:
           description: How many of the kind are open
           type: integer
@@ -15237,10 +15351,15 @@ components:
     MyData:
       description: Everything we keep about the signed-in player
       type: object
-      required: [account, logins, member, sign_ups, sessions, email_links, pulse]
+      required: [account, logins, member, sign_ups, sessions, email_links, pulse, feedback]
       properties:
         account:
           $ref: "#/components/schemas/MyDataAccount"
+        feedback:
+          description: The feedback the account sent, newest first. It goes when the account is deleted
+          type: array
+          items:
+            $ref: "#/components/schemas/MyDataFeedback"
         pulse:
           allOf:
             - $ref: "#/components/schemas/MyDataPulse"
@@ -15525,6 +15644,44 @@ components:
         signed_up_at:
           type: string
           format: date-time
+    MyFeedbackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: Newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/MyDataFeedback"
+    MyDataFeedback:
+      description: Feedback the account sent
+      type: object
+      required: [id, kind, message, page, state, note, sent_at, resolved_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum: [feedback, problem]
+        message:
+          type: string
+        page:
+          description: The site's page it was sent from; empty for none
+          type: string
+        state:
+          type: string
+          enum: [open, backlogged, actioned, denied]
+        note:
+          description: The team's note to the player; empty for none
+          type: string
+        sent_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
     MyDataSession:
       description: A session, which ends and is removed 30 days after its last use
       type: object
@@ -17094,6 +17251,71 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminPulseReport"
+    FeedbackRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, message, page]
+      properties:
+        kind:
+          description: "feedback, or problem: something wrong with the site"
+          type: string
+          enum: [feedback, problem]
+        message:
+          description: What the player wrote, 1 to 2,000 characters once trimmed
+          type: string
+        page:
+          description: The site's page it was sent from, as a path starting with /
+          type: string
+    AdminFeedbackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminFeedback"
+    AdminFeedback:
+      type: object
+      required: [id, player, kind, message, page, state, note, created_at, resolved_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        player:
+          description: The sender's TTA username, empty while their account is not linked
+          type: string
+        kind:
+          type: string
+          enum: [feedback, problem]
+        message:
+          type: string
+        page:
+          description: The site's page it was sent from, a path; empty for none
+          type: string
+        state:
+          type: string
+          enum: [open, backlogged, actioned, denied]
+        note:
+          description: The team's note to the player
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+    AdminFeedbackResolve:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [backlogged, actioned, denied]
+        note:
+          description: The team's note to the player, up to 1,000 characters
+          type: string
     AdminPulseReportResolve:
       type: object
       additionalProperties: false

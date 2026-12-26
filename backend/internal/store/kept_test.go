@@ -154,6 +154,17 @@ var keptColumns = map[string]string{
 	"push_subscriptions.auth":                 "omitted: the device's secret for encrypting an alert to it",
 	"push_subscriptions.created_at":           "shown: when the device was registered",
 
+	"feedback.feedback_id":            "omitted: our own number for the feedback",
+	"feedback.account_id":             "omitted: the account that sent it, theirs",
+	"feedback.kind":                   "shown: whether it was feedback or a problem",
+	"feedback.message":                "shown: what they wrote",
+	"feedback.page":                   "shown: the page it was sent from",
+	"feedback.state":                  "shown: whether it is open, done or dismissed",
+	"feedback.note":                   "shown: the team's note to them",
+	"feedback.created_at":             "shown: when it was sent",
+	"feedback.resolved_at":            "shown: when it was ruled on",
+	"notification_outbox.feedback_id": "omitted: the feedback it tells admins of, deleted once posted",
+
 	"news_push_members.member_id": "omitted: the member who wants news on their devices, theirs",
 	"news_push_members.chosen_at": "omitted: when they chose it; the choice itself is the News switch on the Notifications tab",
 }
@@ -327,4 +338,31 @@ func TestKeptDataHoldsEveryDetailOfALinkedAccount(t *testing.T) {
 			t.Errorf("email links (-want +got):\n%s", diff)
 		}
 	})
+}
+
+func TestKeptDataHoldsTheFeedbackTheAccountSent(t *testing.T) {
+	pool := shared(t)
+	p := NewPlayerStore(asPlayerLogin(t, pool))
+	b := build(pool, "kept-feedback")
+	mine, other := feedbackSender(t, pool, b.n("Ann")), feedbackSender(t, pool, b.n("Bob"))
+	for _, f := range []struct {
+		session       []byte
+		kind, message string
+	}{{mine, "problem", "Blank board"}, {other, "feedback", "Not Ann's"}, {mine, "feedback", "Nice menu"}} {
+		if err := p.SendFeedback(context.Background(), f.session, f.kind, f.message, "/ratings/", feedbackAt); err != nil {
+			t.Fatalf("SendFeedback(%s): %v", f.message, err)
+		}
+	}
+	k, err := p.KeptData(context.Background(), mine, feedbackAt)
+	if err != nil {
+		t.Fatalf("KeptData: %v", err)
+	}
+	var got []string
+	for _, f := range k.Feedback {
+		got = append(got, f.Kind+" "+f.Message+" "+f.Page+" "+f.State)
+	}
+	want := []string{"feedback Nice menu /ratings/ open", "problem Blank board /ratings/ open"}
+	if !slices.Equal(got, want) {
+		t.Errorf("kept feedback = %q, want %q", got, want)
+	}
 }

@@ -2,6 +2,8 @@
 import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import AccountMenu from '@ttac/shared/AccountMenu';
+import { shownZone, viewerZone } from '@ttac/shared/time';
+import FeedbackSheet from './FeedbackSheet';
 import { accountHref, accountMenu, fetchMe, navLabel, rememberSignedIn, seemsSignedIn, sharedMe, withoutSignInParam, type Me } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { countText, type NavCount } from '../lib/nav';
@@ -10,6 +12,7 @@ import { countText, type NavCount } from '../lib/nav';
 export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: string; adminUrl: string; current: boolean }) {
   const [me, setMe] = useState<Me | null>(null);
   const [href, setHref] = useState('/account/');
+  const [feedbackFrom, setFeedbackFrom] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const store = browserStorage();
     const signin = new URLSearchParams(window.location.search).get('signin');
@@ -53,7 +56,7 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
     if (seemsSignedIn(store)) showWho();
     return stop;
   }, [apiUrl]);
-  const items = accountMenu(me, href, adminUrl);
+  const items = accountMenu(me, href, adminUrl, setFeedbackFrom);
   if (items === null) {
     return (
       <a href={href} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined}>
@@ -61,5 +64,10 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
       </a>
     );
   }
-  return <AccountMenu name={navLabel(me)} items={items} current={current} />;
+  return (
+    <>
+      <AccountMenu name={navLabel(me)} items={items} current={current} />
+      {feedbackFrom !== null && <FeedbackSheet apiUrl={apiUrl} zone={shownZone(me?.zone ?? '', viewerZone())} opener={feedbackFrom} onClose={() => setFeedbackFrom(null)} />}
+    </>
+  );
 }

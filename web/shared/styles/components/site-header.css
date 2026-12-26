@@ -114,7 +114,8 @@
   display: none;
 }
 
-.section-pages a {
+.section-pages a,
+.account-pages .account-action {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -123,7 +124,8 @@
   color: var(--text-main);
 }
 
-.section-pages a:hover {
+.section-pages a:hover,
+.account-pages .account-action:hover {
   background: var(--accent-wash);
   color: var(--text-accent-bright);
 }
@@ -160,7 +162,7 @@
   margin-left: auto;
 }
 
-.header-controls a:not(.account-pages a),
+.header-controls a:not(.account-pages a, dialog a),
 .account-name {
   display: flex;
   align-items: center;
@@ -174,8 +176,8 @@
   white-space: nowrap;
 }
 
-.header-controls a:not(.account-pages a):hover,
-.header-controls a:not(.account-pages a).active,
+.header-controls a:not(.account-pages a, dialog a):hover,
+.header-controls a:not(.account-pages a, dialog a).active,
 .account-name:hover,
 .account-name.active,
 .account-name[aria-expanded='true'] {
@@ -391,7 +393,8 @@
     padding: 0 0 0.5rem 1rem;
   }
 
-  .section-pages a {
+  .section-pages a,
+  .account-pages .account-action {
     justify-content: center;
     min-height: 44px;
     padding: 0.4rem 1rem;
@@ -413,7 +416,7 @@
     border-top: 1px solid var(--border-subtle);
   }
 
-  .header-controls a:not(.account-pages a),
+  .header-controls a:not(.account-pages a, dialog a),
   .account-name {
     justify-content: center;
     min-height: 44px;

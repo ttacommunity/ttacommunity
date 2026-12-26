@@ -3,8 +3,8 @@ import { dataTabFrom, dataTabs, groupsFor, panelsFor, signOutHref, siteUrlFor, t
 
 describe('admin tabs', () => {
   it.each([
-    ['admin', ['tournaments', 'community', 'blitz', 'pulse', 'challenges', 'nostradamus', 'members', 'data', 'movies', 'images', 'news', 'titles', 'admins', 'notifications', 'bot', 'audit']],
-    ['organiser', ['tournaments', 'blitz', 'pulse', 'challenges', 'nostradamus', 'members', 'data', 'images']],
+    ['admin', ['tournaments', 'community', 'blitz', 'pulse', 'challenges', 'nostradamus', 'members', 'feedback', 'data', 'movies', 'images', 'news', 'titles', 'admins', 'notifications', 'bot', 'audit']],
+    ['organiser', ['tournaments', 'blitz', 'pulse', 'challenges', 'nostradamus', 'members', 'feedback', 'data', 'images']],
   ] as const)('shows %s its tabs', (role, want) => {
     expect(tabsFor(role).map((t) => t.key)).toEqual(want);
   });
@@ -100,8 +100,8 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['admin', 'admin', [['Tournaments', ['tournaments', 'community', 'blitz', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'titles']], ['Site', ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit']]]],
-    ['organiser', 'organiser', [['Tournaments', ['tournaments', 'blitz', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members']], ['Site', ['data', 'images']]]],
+    ['admin', 'admin', [['Tournaments', ['tournaments', 'community', 'blitz', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'feedback', 'titles']], ['Site', ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit']]]],
+    ['organiser', 'organiser', [['Tournaments', ['tournaments', 'blitz', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'feedback']], ['Site', ['data', 'images']]]],
   ] as const)('groups the tabs %s sees, leaving out what they cannot', (_name, role, want) => {
     expect(groupsFor(tabsFor(role), {}).map((g) => [g.label, g.tabs.map((t) => t.key)])).toEqual(want);
   });
@@ -111,7 +111,7 @@ describe('admin tabs', () => {
   });
 
   it('drops a group with no tab left', () => {
-    expect(groupsFor(tabsFor('admin').filter((t) => t.key !== 'members' && t.key !== 'titles'), {}).map((g) => g.label)).toEqual(['Tournaments', 'Bread & Circuses', 'Site']);
+    expect(groupsFor(tabsFor('admin').filter((t) => !['members', 'feedback', 'titles'].includes(t.key)), {}).map((g) => g.label)).toEqual(['Tournaments', 'Bread & Circuses', 'Site']);
   });
 
   it.each([

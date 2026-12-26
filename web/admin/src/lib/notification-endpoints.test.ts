@@ -5,7 +5,7 @@ const SAVED = { name: 'Admins', kind: 'webhook' as const, channel_id: '', url: '
 
 describe('notification endpoints', () => {
   it('offers every event the API knows', () => {
-    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups']);
+    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'feedback', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups']);
   });
 
   it.each([
@@ -83,7 +83,7 @@ describe('notification endpoints', () => {
 
   it.each([
     ['nothing', [], [], 'Nothing: no posts reach it'],
-    ['every event', ['sign_up', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
+    ['every event', ['sign_up', 'feedback', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
     ['some events, in the tab\'s order', ['blitz_report', 'sign_up'] as const, [], 'New players signing up, Blitz results from CGE'],
     ['an RSS feed', [], [5], 'Other news on RSS'],
     ['events and feeds', ['sign_up'] as const, [2, 5], 'New players signing up; Example news on RSS; Other news on RSS'],

@@ -66,6 +66,8 @@ type SignIns interface {
 	LeavePulseQueue(ctx context.Context, tokenHash []byte, now time.Time) error
 	MarkPulseReady(ctx context.Context, tokenHash []byte, now time.Time) error
 	ReportPulsePact(ctx context.Context, tokenHash []byte, matchID int64, accusedName, note string, now time.Time) (int64, error)
+	SendFeedback(ctx context.Context, tokenHash []byte, kind, message, page string, now time.Time) error
+	OwnFeedback(ctx context.Context, tokenHash []byte, now time.Time) ([]store.KeptFeedback, error)
 	MyPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) (store.PulsePreferences, error)
 	SavePulsePreferences(ctx context.Context, tokenHash []byte, modes, fallbackModes, partnerNames []string, choices store.PulseChoices, now time.Time) error
 	ClearPulsePreferences(ctx context.Context, tokenHash []byte, now time.Time) error
