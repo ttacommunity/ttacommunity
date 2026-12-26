@@ -71,7 +71,7 @@ func (s *PlayerStore) ReadyForBlitzGame(ctx context.Context, tokenHash []byte, s
 	if got == "ready" {
 		return false, nil
 	}
-	return got == "starting", reportError(got, "starting")
+	return got == "starting", answerError(got, "starting")
 }
 
 // The advisory lock that lets one api at a time talk to CGE about blitz games, how many games a run starts at most,

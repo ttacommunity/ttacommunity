@@ -13,7 +13,7 @@ import (
 func (s *server) PostMyBlitzReady(ctx context.Context, req PostMyBlitzReadyRequestObject) (PostMyBlitzReadyResponseObject, error) {
 	hash, _ := ctx.Value(sessionKey{}).([]byte)
 	starting, err := s.signIns.ReadyForBlitzGame(ctx, hash, req.Tournament, req.Edition, req.Match, s.now())
-	switch code, msg := reportRefusal(err); code {
+	switch code, msg := blitzRefusal(err); code {
 	case 0:
 		if err != nil {
 			return nil, err

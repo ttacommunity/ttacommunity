@@ -274,7 +274,7 @@ The steps above keep every dev sign-in off, so nobody can sign in through
 them: the site and the API are two tunnel addresses, and a browser treats
 each `*.trycloudflare.com` address as its own site, so the API's session
 cookie would not reach the site anyway. To let someone try what a signed-in
-player does (report a game, answer best of 3), `scripts/share-player.sh`
+player does (say they are ready, answer best of 3), `scripts/share-player.sh`
 puts both behind **one** address with `backend/cmd/shareproxy`: `/v1/*`
 goes to the API, everything else to the site build, and admin routes are
 refused. "Sign in with Discord" signs the visitor straight in as an

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readyFor, sayReady, type MyBlitzCGEGame } from './blitz-ready';
-import type { MyBlitzMatch } from './blitz-report';
+import type { MyBlitzMatch } from './your-blitz';
 
 const now = Date.parse('2026-10-13T20:00:00Z');
 const at = (seconds: number) => new Date(now + seconds * 1000).toISOString();

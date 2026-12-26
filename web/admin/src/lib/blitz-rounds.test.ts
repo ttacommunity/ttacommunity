@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, flaggedColumns, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, flaggedGames, gameChoices, reportNote, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
+import { gameFormOf, gameName, gameView, matchView, pairName, byeTakers, canDeleteRound, hiddenNote, nextPairing, matchColumns, canResetEdition, entrantActions, entrantState, resetsOf, partnersFor, leftUnpaired, pairCounts, reconcilePending, replaceableSide, canPair, decidedOnly, nextRound, openRound, pairAction, gameChoices, rulingChoices, rulingLabel, newestFirst, samePairs, shownAfter, undecided, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzRound } from './blitz-rounds';
 import { sortRows } from '@ttac/shared/sort';
 
 const round = (id: number, number: number, published: boolean, matches: AdminBlitzRound['matches']): AdminBlitzRound => ({
@@ -392,41 +392,12 @@ describe('partnersFor and byeTakers', () => {
   });
 });
 
-/** gameOf is game number of a match, an organiser's entry won by a unless extra says otherwise. */
+/** gameOf is game number of a match, won by a unless extra says otherwise. */
 const gameOf = (number: number, extra: Partial<AdminBlitzRound['matches'][number]['games'][number]> = {}) => ({
   number,
   result: 'a' as const,
   game: { share_code: '', a_culture: 50, a_outcome: 'finished' as const, a_turn: 1, b_culture: 40, b_outcome: 'finished' as const, b_turn: 2, finished_at: '2026-10-14T20:00:00Z' },
-  reported_by: null,
-  report: null,
-  flag_reason: '',
   ...extra,
-});
-
-describe('reportNote', () => {
-  const nameOf = (id: number) => ({ 1: 'Ann', 2: 'Bob' })[id] ?? '?';
-  it.each([
-    ["an organiser's entry", {}, ''],
-    ['reported', { reported_by: 1, report: 'reported' }, 'Reported by Ann'],
-    ['confirmed', { reported_by: 1, report: 'confirmed' }, 'Reported by Ann, confirmed by Bob'],
-    ['flagged', { reported_by: 1, report: 'flagged', flag_reason: 'I won' }, 'Reported by Ann, flagged by Bob: “I won”'],
-    ['resolved from a flag', { reported_by: 1, report: 'resolved', flag_reason: 'I won' }, 'Reported by Ann, flagged by Bob: “I won”; resolved'],
-    ['resolved without a flag', { reported_by: 2, report: 'resolved' }, 'Reported by Bob; resolved'],
-  ] as const)('%s', (_name, extra, want) => {
-    expect(reportNote(match(7, 1, 2, 'a'), gameOf(1, extra), nameOf)).toBe(want);
-  });
-});
-
-describe('flaggedGames', () => {
-  it('lists the flagged games, oldest round first, with their round and match', () => {
-    const flagged = gameOf(1, { reported_by: 1, report: 'flagged', flag_reason: 'wrong' });
-    const rounds = [
-      round(12, 2, true, [{ ...match(21, 1, 2), best_of: 3, games: [gameOf(1), { ...flagged, number: 2 }] }, match(22, 3, 4, 'a')]),
-      round(11, 1, true, [{ ...match(11, 1, 2, 'a'), games: [flagged] }, { ...match(12, 3, 4, 'b'), games: [gameOf(1, { reported_by: 3, report: 'resolved' })] }]),
-    ];
-    expect(flaggedGames(rounds).map((f) => `${f.round.number}:${f.match.id}:${f.game.number}`)).toEqual(['1:11:1', '2:21:2']);
-    expect(flaggedGames([round(11, 1, true, [match(12, 3, 4, 'b')])])).toEqual([]);
-  });
 });
 
 describe('gameChoices', () => {
@@ -464,21 +435,6 @@ describe('matchColumns', () => {
     ['the result, the latest decided first, undecided last', { col: 'result', desc: true }, [10, 11, 12]],
   ] as const)('sorts a round by %s', (_name, sort, want) => {
     expect(sortRows(rows, columns, sort).map((r) => r.m.id)).toEqual(want);
-  });
-});
-
-describe('flaggedColumns', () => {
-  const columns = flaggedColumns((id) => ({ 1: 'cy', 2: 'Ann', 3: 'bo', 4: 'di' })[id] ?? '?');
-  const rows = [
-    { round: round(2, 2, true, []), match: { ...match(20, 1, 2, 'a'), decided_at: '2026-10-20T09:00:00Z' }, game: gameOf(1) },
-    { round: round(1, 1, true, []), match: { ...match(10, 3, 4, 'b'), decided_at: '2026-10-21T09:00:00Z' }, game: gameOf(1) },
-  ];
-  it.each([
-    ['round', { col: 'round', desc: false }, [10, 20]],
-    ['game, by its players', { col: 'game', desc: false }, [10, 20]],
-    ['the result, the latest decided first', { col: 'result', desc: true }, [10, 20]],
-  ] as const)('sorts the flagged reports by %s', (_name, sort, want) => {
-    expect(sortRows(rows, columns, sort).map((r) => r.match.id)).toEqual(want);
   });
 });
 

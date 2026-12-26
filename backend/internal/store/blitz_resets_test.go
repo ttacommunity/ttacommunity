@@ -85,33 +85,6 @@ func TestAResultIsResetAsIfNeverPlayed(t *testing.T) {
 		}
 	})
 
-	t.Run("resetting a match opens it to players again", func(t *testing.T) {
-		a, p, reader, ids, matches, b := reportsFixture(t)
-		ctx := context.Background()
-		if err := p.ReportBlitzGame(ctx, tokenHash(b.n("ann")), b.slug, "2026", matches[0], 1, reported(b.code("REP-1")), reportsAt); err != nil {
-			t.Fatalf("ReportBlitzGame: %v", err)
-		}
-		if err := p.FlagBlitzResult(ctx, tokenHash(b.n("bob")), b.slug, "2026", matches[0], 1, "wrong", reportsAt); err != nil {
-			t.Fatalf("FlagBlitzResult: %v", err)
-		}
-		if err := a.KeepBlitzReport(ctx, b.slug, "2026", matches[0], 1); err != nil {
-			t.Fatalf("KeepBlitzReport: %v", err)
-		}
-		if err := a.ResetBlitzResult(ctx, b.slug, "2026", matches[0]); err != nil {
-			t.Fatalf("ResetBlitzResult: %v", err)
-		}
-		if got := reportLine(matchNow(t, b, reader, matches[0]), ids); got != "- by=- flag=" {
-			t.Errorf("the report after a reset = %q, want none", got)
-		}
-		var games int
-		if err := a.pool.QueryRow(ctx, "SELECT count(*) FROM games WHERE share_code = 'REP-1'").Scan(&games); err != nil || games != 0 {
-			t.Errorf("games with the reset report's code = %d, %v; want 0", games, err)
-		}
-		if err := p.ReportBlitzGame(ctx, tokenHash(b.n("bob")), b.slug, "2026", matches[0], 1, reported(b.code("REP-1")), reportsAt); err != nil {
-			t.Errorf("reporting after a reset = %v, want nil", err)
-		}
-	})
-
 	t.Run("a rounds results are reset together", func(t *testing.T) {
 		a, _, _, matches, b := blitzRoundOne(t)
 		ctx := context.Background()

@@ -65,34 +65,19 @@
   padding: 0.3rem 0.8rem;
   font-size: 0.85rem;
 }
-/* The player's own game: its heading lands below the sticky header when the pairings link to it, its buttons, and
-   the report form a row at a time, wrapping on a phone. */
+/* The player's own game: its heading lands below the sticky header when the pairings link to it; its buttons wrap
+   on a phone, and each game of a best of 3 is spaced from the next. */
 #your-game {
   scroll-margin-top: 7rem;
 }
-.report-form {
-  display: grid;
-  gap: 0.75rem;
-}
-.report-row {
+.your-game-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.75rem;
 }
-/* One game of a best of 3 in the report box: its line and its buttons, spaced from the next game. */
-.report-game {
+.your-game-line {
   margin-bottom: 1rem;
-}
-/* Rows of buttons one after another, outside the form's grid, spaced as the buttons in a row. */
-:not(.report-form) > .report-row + .report-row {
-  margin-top: 0.75rem;
-}
-.report-row label {
-  display: grid;
-  gap: 0.25rem;
-  color: var(--text-soft);
-  font-size: var(--size-body-short);
 }
 
 /* The row above the standings: the scoring at a glance on the left, the table's controls on the right; they wrap on a phone. */

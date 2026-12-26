@@ -16,11 +16,11 @@ import (
 	"ttacommunity/backend/internal/cge"
 )
 
-// cgeGamesFixture is reportsFixture's round one with its games made on CGE at liveBlitz and a 5-minute ready
+// cgeGamesFixture is blitzPlayers's round one with its games made on CGE at liveBlitz and a 5-minute ready
 // window, and a mock CGE on clock whose codes are the test's own.
 func cgeGamesFixture(t *testing.T, clock *time.Time) (*AdminStore, *PlayerStore, []int64, built, *cge.MockClient) {
 	t.Helper()
-	a, p, _, _, matches, b := reportsFixture(t)
+	a, p, _, _, matches, b := blitzPlayers(t)
 	if err := a.SetBlitzGames(context.Background(), b.slug, "2026", BlitzGameSettings{Speed: "liveBlitz", CardSet: "mix", Rules: "digital", ReadyMinutes: 5}); err != nil {
 		t.Fatalf("SetBlitzGames: %v", err)
 	}
@@ -65,20 +65,20 @@ func madeGame(t *testing.T, mock *cge.MockClient) cge.ManagedGame {
 
 func TestAGameStartsAMinuteAfterBothPlayersAreReadyAndRecordsItsResult(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	ctx := context.Background()
-	if ready(t, p, b, "ann", matches[0], reportsAt) {
+	if ready(t, p, b, "ann", matches[0], playersAt) {
 		t.Fatalf("Ann alone ready: starting, want waiting for Bob")
 	}
-	if !ready(t, p, b, "bob", matches[0], reportsAt.Add(2*time.Minute)) {
+	if !ready(t, p, b, "bob", matches[0], playersAt.Add(2*time.Minute)) {
 		t.Fatalf("Bob ready two minutes later: not starting, want starting")
 	}
-	clock = reportsAt.Add(2*time.Minute + 50*time.Second)
+	clock = playersAt.Add(2*time.Minute + 50*time.Second)
 	if run := runGames(t, a, mock, clock); run.Started != 0 || len(mock.Codes()) != 0 {
 		t.Errorf("50 seconds into the countdown: %+v, CGE's games %q; want none made yet", run, mock.Codes())
 	}
-	clock = reportsAt.Add(3*time.Minute + time.Second)
+	clock = playersAt.Add(3*time.Minute + time.Second)
 	if run := runGames(t, a, mock, clock); run.Started != 1 {
 		t.Fatalf("after the countdown: %+v, want 1 started", run)
 	}
@@ -119,24 +119,47 @@ func TestAGameStartsAMinuteAfterBothPlayersAreReadyAndRecordsItsResult(t *testin
 }
 
 func TestAPlayersReadyLapsesAfterTheReadyWindow(t *testing.T) {
-	clock := reportsAt
+	clock := playersAt
 	_, p, matches, b, _ := cgeGamesFixture(t, &clock)
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	if ready(t, p, b, "bob", matches[0], reportsAt.Add(6*time.Minute)) {
+	ready(t, p, b, "ann", matches[0], playersAt)
+	if ready(t, p, b, "bob", matches[0], playersAt.Add(6*time.Minute)) {
 		t.Errorf("Bob ready 6 minutes after Ann, with a 5-minute window: starting, want waiting")
 	}
-	if !ready(t, p, b, "ann", matches[0], reportsAt.Add(7*time.Minute)) {
+	if !ready(t, p, b, "ann", matches[0], playersAt.Add(7*time.Minute)) {
 		t.Errorf("Ann ready again a minute after Bob: not starting, want starting")
 	}
 }
 
 func TestReadyIsRefused(t *testing.T) {
 	tests := []struct {
-		name   string
-		match  int
-		before func(t *testing.T, a *AdminStore, p *PlayerStore, matches []int64, b built)
-		want   error
+		name    string
+		token   string
+		edition string
+		match   int // index into the round's matches; -1 for one that does not exist
+		before  func(t *testing.T, a *AdminStore, p *PlayerStore, matches []int64, b built)
+		want    error
 	}{
+		{name: "signed out", token: "nobody", want: ErrNoSession},
+		{name: "not linked", token: "cy", before: func(t *testing.T, _ *AdminStore, p *PlayerStore, _ []int64, b built) {
+			signedIn(t, p, discordID(b.id("100000000000000009"), b.n("cy"), b.n("Cy")), b.n("cy"))
+		}, want: ErrNotLinked},
+		{name: "banned", before: func(t *testing.T, a *AdminStore, _ *PlayerStore, _ []int64, b built) {
+			if _, err := a.pool.Exec(context.Background(), "UPDATE members SET banned = true, banned_at = now(), ban_reason = 'cheating' WHERE tta_name = $1", b.n("Ann")); err != nil {
+				t.Fatalf("banning Ann: %v", err)
+			}
+		}, want: ErrMemberBanned},
+		{name: "another edition", edition: "2025", want: ErrNoBlitzEdition},
+		{name: "no such match", match: -1, want: ErrNoBlitzMatch},
+		{name: "the next round is paired", before: func(t *testing.T, a *AdminStore, _ *PlayerStore, matches []int64, b built) {
+			for _, m := range matches {
+				if err := a.RecordBlitzRuling(context.Background(), b.slug, "2026", m, "a", "ruled"); err != nil {
+					t.Fatalf("RecordBlitzRuling: %v", err)
+				}
+			}
+			if _, err := a.AddBlitzRound(context.Background(), b.slug, "2026", BlitzRound{Method: "dutch", Order: "rating", Seed: 8}); err != nil {
+				t.Fatalf("AddBlitzRound(2): %v", err)
+			}
+		}, want: ErrBlitzRoundClosed},
 		{name: "games not made on CGE", before: func(t *testing.T, a *AdminStore, _ *PlayerStore, _ []int64, b built) {
 			if err := a.SetBlitzGames(context.Background(), b.slug, "2026", DefaultBlitzGames); err != nil {
 				t.Fatalf("SetBlitzGames: %v", err)
@@ -144,8 +167,8 @@ func TestReadyIsRefused(t *testing.T) {
 		}, want: ErrNoBlitzCGEGames},
 		{name: "someone else's match", match: 1, want: ErrNotYourMatch},
 		{name: "the game is starting", before: func(t *testing.T, _ *AdminStore, p *PlayerStore, matches []int64, b built) {
-			ready(t, p, b, "ann", matches[0], reportsAt.Add(-time.Minute))
-			ready(t, p, b, "bob", matches[0], reportsAt.Add(-time.Minute))
+			ready(t, p, b, "ann", matches[0], playersAt.Add(-time.Minute))
+			ready(t, p, b, "bob", matches[0], playersAt.Add(-time.Minute))
 		}, want: ErrBlitzGameStarted},
 		{name: "an organiser decided the match", before: func(t *testing.T, a *AdminStore, _ *PlayerStore, matches []int64, b built) {
 			if err := a.RecordBlitzRuling(context.Background(), b.slug, "2026", matches[0], "a", "ruled"); err != nil {
@@ -155,12 +178,22 @@ func TestReadyIsRefused(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clock := reportsAt
+			clock := playersAt
 			a, p, matches, b, _ := cgeGamesFixture(t, &clock)
 			if tt.before != nil {
 				tt.before(t, a, p, matches, b)
 			}
-			_, err := p.ReadyForBlitzGame(context.Background(), tokenHash(b.n("ann")), b.slug, "2026", matches[tt.match], reportsAt)
+			token, edition, match := b.n("ann"), "2026", int64(-1)
+			if tt.token != "" {
+				token = b.n(tt.token)
+			}
+			if tt.edition != "" {
+				edition = tt.edition
+			}
+			if tt.match >= 0 {
+				match = matches[tt.match]
+			}
+			_, err := p.ReadyForBlitzGame(context.Background(), tokenHash(token), b.slug, edition, match, playersAt)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("ReadyForBlitzGame = %v, want %v", err, tt.want)
 			}
@@ -180,7 +213,7 @@ func TestGameTwoOfAMatchSeatsFirstWhoeverWentSecondInGameOne(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			alone(t) // the games step acts on every due game
-			clock := reportsAt
+			clock := playersAt
 			a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 			ctx := context.Background()
 			exec(t, db(t), "agreeing best of 3", "UPDATE blitz_matches SET games = 3 WHERE match_id = $1", matches[0])
@@ -188,9 +221,9 @@ func TestGameTwoOfAMatchSeatsFirstWhoeverWentSecondInGameOne(t *testing.T) {
 			if err := a.RecordBlitzGame(ctx, b.slug, "2026", matches[0], 1, game1); err != nil {
 				t.Fatalf("RecordBlitzGame(game 1): %v", err)
 			}
-			ready(t, p, b, "ann", matches[0], reportsAt)
-			ready(t, p, b, "bob", matches[0], reportsAt)
-			clock = reportsAt.Add(2 * time.Minute)
+			ready(t, p, b, "ann", matches[0], playersAt)
+			ready(t, p, b, "bob", matches[0], playersAt)
+			clock = playersAt.Add(2 * time.Minute)
 			if run := runGames(t, a, mock, clock); run.Started != 1 {
 				t.Fatalf("games step: %+v, want game 2 started", run)
 			}
@@ -205,12 +238,12 @@ func TestGameTwoOfAMatchSeatsFirstWhoeverWentSecondInGameOne(t *testing.T) {
 
 func TestAGameCGERefusesFailsAndItsPlayersCanBeReadyAgain(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	mock.BlockPlayer(b.n("Ann"), "player_not_found")
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	ready(t, p, b, "bob", matches[0], reportsAt)
-	clock = reportsAt.Add(2 * time.Minute)
+	ready(t, p, b, "ann", matches[0], playersAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
+	clock = playersAt.Add(2 * time.Minute)
 	if run := runGames(t, a, mock, clock); run.Failed != 1 {
 		t.Fatalf("games step: %+v, want 1 failed", run)
 	}
@@ -248,14 +281,14 @@ func TestGameSettingsTheDatabaseRefuses(t *testing.T) {
 
 func TestAGameDecidedByHandDuringItsCountdownIsNotMadeOnCGE(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	ready(t, p, b, "bob", matches[0], reportsAt)
-	if err := a.RecordBlitzGame(context.Background(), b.slug, "2026", matches[0], 1, reported(b.code("HAND"))); err != nil {
+	ready(t, p, b, "ann", matches[0], playersAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
+	if err := a.RecordBlitzGame(context.Background(), b.slug, "2026", matches[0], 1, aGame(b.code("HAND"))); err != nil {
 		t.Fatalf("RecordBlitzGame: %v", err)
 	}
-	clock = reportsAt.Add(2 * time.Minute)
+	clock = playersAt.Add(2 * time.Minute)
 	if run := runGames(t, a, mock, clock); run.Started != 0 || len(mock.Codes()) != 0 {
 		t.Errorf("games step: %+v, CGE's games %q; want none made for a game already recorded", run, mock.Codes())
 	}
@@ -263,12 +296,12 @@ func TestAGameDecidedByHandDuringItsCountdownIsNotMadeOnCGE(t *testing.T) {
 
 func TestAnOrganisersRulingStandsWhenTheMatchsCGEGameFinishes(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	ctx := context.Background()
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	ready(t, p, b, "bob", matches[0], reportsAt)
-	clock = reportsAt.Add(2 * time.Minute)
+	ready(t, p, b, "ann", matches[0], playersAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
+	clock = playersAt.Add(2 * time.Minute)
 	runGames(t, a, mock, clock)
 	g := madeGame(t, mock)
 	if err := a.RecordBlitzRuling(ctx, b.slug, "2026", matches[0], "b", "ruled"); err != nil {
@@ -293,7 +326,7 @@ func TestAnOrganisersRulingStandsWhenTheMatchsCGEGameFinishes(t *testing.T) {
 }
 
 func TestTheSiteSeesAReadyUntilItLapsesAndWhenTheGameStarts(t *testing.T) {
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, _ := cgeGamesFixture(t, &clock)
 	reader := NewRatingsReader(asRole(t, a.pool.(*pgxpool.Pool), "ratings_read"))
 	ctx := context.Background()
@@ -305,32 +338,32 @@ func TestTheSiteSeesAReadyUntilItLapsesAndWhenTheGameStarts(t *testing.T) {
 		}
 		return g
 	}
-	if g := read(reportsAt); g != nil {
+	if g := read(playersAt); g != nil {
 		t.Fatalf("before anyone is ready: %+v, want none", g)
 	}
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	if g := read(reportsAt.Add(2 * time.Minute)); g == nil || g.ReadyUntilA == nil || !g.ReadyUntilA.Equal(reportsAt.Add(5*time.Minute)) || g.ReadyUntilB != nil {
-		t.Errorf("two minutes after Ann's ready: %+v, want Ann ready until %v and Bob not", g, reportsAt.Add(5*time.Minute))
+	ready(t, p, b, "ann", matches[0], playersAt)
+	if g := read(playersAt.Add(2 * time.Minute)); g == nil || g.ReadyUntilA == nil || !g.ReadyUntilA.Equal(playersAt.Add(5*time.Minute)) || g.ReadyUntilB != nil {
+		t.Errorf("two minutes after Ann's ready: %+v, want Ann ready until %v and Bob not", g, playersAt.Add(5*time.Minute))
 	}
-	if g := read(reportsAt.Add(6 * time.Minute)); g == nil || g.ReadyUntilA != nil || g.State != "ready" {
+	if g := read(playersAt.Add(6 * time.Minute)); g == nil || g.ReadyUntilA != nil || g.State != "ready" {
 		t.Errorf("after Ann's ready lapsed: %+v, want game 1 ready with nobody's ready shown", g)
 	}
-	ready(t, p, b, "ann", matches[0], reportsAt.Add(7*time.Minute))
-	ready(t, p, b, "bob", matches[0], reportsAt.Add(8*time.Minute))
-	if g := read(reportsAt.Add(8 * time.Minute)); g == nil || g.State != "counting" || g.StartsAt == nil || !g.StartsAt.Equal(reportsAt.Add(9*time.Minute)) {
-		t.Errorf("both ready: %+v, want counting to %v", g, reportsAt.Add(9*time.Minute))
+	ready(t, p, b, "ann", matches[0], playersAt.Add(7*time.Minute))
+	ready(t, p, b, "bob", matches[0], playersAt.Add(8*time.Minute))
+	if g := read(playersAt.Add(8 * time.Minute)); g == nil || g.State != "counting" || g.StartsAt == nil || !g.StartsAt.Equal(playersAt.Add(9*time.Minute)) {
+		t.Errorf("both ready: %+v, want counting to %v", g, playersAt.Add(9*time.Minute))
 	}
 }
 
 func TestTheOrganisersHearOfEachGameCGERecords(t *testing.T) {
 	alone(t) // the games step acts on every due game, and the outbox sends every due notification
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	admin := NewAdminStore(asAdminLogin(t, a.pool.(*pgxpool.Pool)))
 	endpoint(t, admin, "Organisers", 1, "blitz_report")
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	ready(t, p, b, "bob", matches[0], reportsAt)
-	clock = reportsAt.Add(time.Minute + time.Second)
+	ready(t, p, b, "ann", matches[0], playersAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
+	clock = playersAt.Add(time.Minute + time.Second)
 	runGames(t, a, mock, clock)
 	g := madeGame(t, mock)
 	finished, resigned, score := "finished", "resigned", 120
@@ -348,7 +381,7 @@ func TestTheOrganisersHearOfEachGameCGERecords(t *testing.T) {
 	if g.Players[0].Player.Login == b.n("bob") {
 		winner = "b"
 	}
-	want := []string{fmt.Sprintf(`blitz_report us_open/2026 "US Open" round=1 Ann v Bob result=%s by= corrected=false flag=`, winner)}
+	want := []string{fmt.Sprintf(`blitz_report us_open/2026 "US Open" round=1 Ann v Bob result=%s`, winner)}
 	if got := sent(t, admin, clock); !slices.Equal(got, want) {
 		t.Errorf("sent = %q, want %q", got, want)
 	}
@@ -356,7 +389,7 @@ func TestTheOrganisersHearOfEachGameCGERecords(t *testing.T) {
 
 func TestThePlayersWhoChoseAlertsAreToldOnceWhenTheirGameIsStarting(t *testing.T) {
 	alone(t) // the claim takes every game counting down
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, _ := cgeGamesFixture(t, &clock)
 	ctx := context.Background()
 	var annID, bobID int64
@@ -379,23 +412,23 @@ func TestThePlayersWhoChoseAlertsAreToldOnceWhenTheirGameIsStarting(t *testing.T
 		}
 		return alerts
 	}
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	if got := claim(reportsAt); len(got) != 0 {
+	ready(t, p, b, "ann", matches[0], playersAt)
+	if got := claim(playersAt); len(got) != 0 {
 		t.Errorf("Ann alone ready: told %+v, want nobody", got)
 	}
-	ready(t, p, b, "bob", matches[0], reportsAt.Add(time.Minute))
-	got := claim(reportsAt.Add(time.Minute))
+	ready(t, p, b, "bob", matches[0], playersAt.Add(time.Minute))
+	got := claim(playersAt.Add(time.Minute))
 	if len(got) != 1 || got[0].MemberID != annID || len(got[0].PushTargets) != 1 || got[0].Round != 1 || got[0].Slug != b.slug || got[0].Edition != "2026" {
 		t.Errorf("both ready: told %+v, want Ann alone, on her device, of round 1 of %s 2026", got, b.slug)
 	}
-	if got := claim(reportsAt.Add(time.Minute + 10*time.Second)); len(got) != 0 {
+	if got := claim(playersAt.Add(time.Minute + 10*time.Second)); len(got) != 0 {
 		t.Errorf("told again: %+v, want nobody", got)
 	}
 }
 
 func TestAPlayerWhoChoseAlertsIsToldOnceWhenTheirOpponentIsReady(t *testing.T) {
 	alone(t) // the claim takes every game with one player ready
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, _ := cgeGamesFixture(t, &clock)
 	ctx := context.Background()
 	var annID int64
@@ -418,33 +451,33 @@ func TestAPlayerWhoChoseAlertsIsToldOnceWhenTheirOpponentIsReady(t *testing.T) {
 		}
 		return alerts
 	}
-	ready(t, p, b, "bob", matches[0], reportsAt)
-	got := claim(reportsAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
+	got := claim(playersAt)
 	if len(got) != 1 || got[0].MemberID != annID || got[0].Opponent != b.n("Bob") || len(got[0].PushTargets) != 1 || got[0].Minutes != 5 {
 		t.Errorf("Bob ready: told %+v, want Ann, on her device, that %s is ready for 5 minutes", got, b.n("Bob"))
 	}
-	ready(t, p, b, "bob", matches[0], reportsAt.Add(time.Minute))
-	if got := claim(reportsAt.Add(time.Minute)); len(got) != 0 {
+	ready(t, p, b, "bob", matches[0], playersAt.Add(time.Minute))
+	if got := claim(playersAt.Add(time.Minute)); len(got) != 0 {
 		t.Errorf("Bob ready again inside his window: told %+v, want nobody", got)
 	}
-	ready(t, p, b, "bob", matches[0], reportsAt.Add(10*time.Minute))
-	if got := claim(reportsAt.Add(10 * time.Minute)); len(got) != 1 {
+	ready(t, p, b, "bob", matches[0], playersAt.Add(10*time.Minute))
+	if got := claim(playersAt.Add(10 * time.Minute)); len(got) != 1 {
 		t.Errorf("Bob ready again after his window lapsed: told %+v, want Ann", got)
 	}
-	ready(t, p, b, "ann", matches[0], reportsAt.Add(11*time.Minute))
-	if got := claim(reportsAt.Add(11 * time.Minute)); len(got) != 0 {
+	ready(t, p, b, "ann", matches[0], playersAt.Add(11*time.Minute))
+	if got := claim(playersAt.Add(11 * time.Minute)); len(got) != 0 {
 		t.Errorf("both ready: told %+v, want nobody", got)
 	}
 }
 
 func TestAMatchAnOrganiserResetsIsPlayedAgainAsANewGameOnCGE(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	ctx := context.Background()
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	ready(t, p, b, "bob", matches[0], reportsAt)
-	clock = reportsAt.Add(time.Minute + time.Second)
+	ready(t, p, b, "ann", matches[0], playersAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
+	clock = playersAt.Add(time.Minute + time.Second)
 	runGames(t, a, mock, clock)
 	first := madeGame(t, mock)
 	finished, score := "finished", 120
@@ -476,18 +509,18 @@ func TestAMatchAnOrganiserResetsIsPlayedAgainAsANewGameOnCGE(t *testing.T) {
 
 func TestAGameTheDatabaseRefusesLeavesTheOtherGamesToStart(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	ctx := context.Background()
-	ready(t, p, b, "ann", matches[0], reportsAt)
-	ready(t, p, b, "bob", matches[0], reportsAt)
+	ready(t, p, b, "ann", matches[0], playersAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
 	// Another game holds the code CGE gives Ann v Bob's, so recording it fails; Cy v Dee's is due after it.
 	if _, err := a.pool.Exec(ctx, `INSERT INTO blitz_cge_games (match_id, number, state, starts_at, code, first) VALUES
 		($1, 3, 'failed', $2, $3, 'a'), ($1, 1, 'counting', $4, NULL, NULL)`,
-		matches[1], reportsAt, b.code("C")+"MOCK0001", reportsAt.Add(time.Minute+time.Second)); err != nil {
+		matches[1], playersAt, b.code("C")+"MOCK0001", playersAt.Add(time.Minute+time.Second)); err != nil {
 		t.Fatalf("Cy v Dee's games: %v", err)
 	}
-	clock = reportsAt.Add(2 * time.Minute)
+	clock = playersAt.Add(2 * time.Minute)
 	run, err := a.RunBlitzGames(ctx, mock, clock, rand.New(rand.NewPCG(1, 2)))
 	if err != nil || run.Started != 1 {
 		t.Fatalf("RunBlitzGames = %+v, %v; want Cy v Dee's game started", run, err)
@@ -500,7 +533,7 @@ func TestAGameTheDatabaseRefusesLeavesTheOtherGamesToStart(t *testing.T) {
 
 func TestTheSiteShowsAMatchsGameWhileItStartsAndIsPlayed(t *testing.T) {
 	alone(t) // the games step acts on every due game
-	clock := reportsAt
+	clock := playersAt
 	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
 	reader := NewRatingsReader(asRole(t, a.pool.(*pgxpool.Pool), "ratings_read"))
 	live := func() *BlitzLiveGame {
@@ -517,15 +550,15 @@ func TestTheSiteShowsAMatchsGameWhileItStartsAndIsPlayed(t *testing.T) {
 		t.Fatalf("the edition has no match %d", matches[0])
 		return nil
 	}
-	ready(t, p, b, "ann", matches[0], reportsAt)
+	ready(t, p, b, "ann", matches[0], playersAt)
 	if g := live(); g != nil {
 		t.Errorf("Ann alone ready: %+v, want nothing shown", g)
 	}
-	ready(t, p, b, "bob", matches[0], reportsAt)
+	ready(t, p, b, "bob", matches[0], playersAt)
 	if g := live(); g == nil || g.State != "counting" {
 		t.Errorf("both ready: %+v, want counting", g)
 	}
-	clock = reportsAt.Add(time.Minute + time.Second)
+	clock = playersAt.Add(time.Minute + time.Second)
 	runGames(t, a, mock, clock)
 	made := madeGame(t, mock)
 	if g := live(); g == nil || g.State != "running" || g.Number != 1 {

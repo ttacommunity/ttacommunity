@@ -69,7 +69,7 @@ describe('pointsForm and pointsFrom', () => {
 describe('gamesSummary', () => {
   const made = { speed: 'liveBlitz', card_set: 'mix', rules: 'digital', reserve_seconds: null, ready_minutes: 5 } as const;
   it.each([
-    ['players making their own games', { ...made, speed: null }, 'Players make their games and report them'],
+    ['players making their own games', { ...made, speed: null }, 'Players make their games; an organiser records each result'],
     ['games made on CGE', made, 'Made on CGE: liveBlitz, mix, digital; a ready lasts 5 minutes'],
     ['a reserve and a one-minute ready', { ...made, reserve_seconds: 600, ready_minutes: 1 }, 'Made on CGE: liveBlitz, mix, digital, 600 s reserve; a ready lasts 1 minute'],
   ])('sums up %s', (_name, games, want) => {

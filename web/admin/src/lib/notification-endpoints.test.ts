@@ -5,7 +5,7 @@ const SAVED = { name: 'Admins', kind: 'webhook' as const, channel_id: '', url: '
 
 describe('notification endpoints', () => {
   it('offers every event the API knows', () => {
-    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'blitz_report', 'blitz_flag', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups']);
+    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups']);
   });
 
   it.each([
@@ -13,7 +13,7 @@ describe('notification endpoints', () => {
     ['renamed', { ...SAVED, name: 'Admin channel' }, true],
     ['given a new URL', { ...SAVED, url: 'https://discord.com/api/webhooks/100000000000000002/other' }, true],
     ['given a prefix', { ...SAVED, prefix: '[dev]' }, true],
-    ['taking another event', { ...SAVED, events: ['sign_up' as const, 'blitz_flag' as const] }, true],
+    ['taking another event', { ...SAVED, events: ['sign_up' as const, 'blitz_report' as const] }, true],
     ['taking the same events in another order', { ...SAVED, events: [...SAVED.events] }, false],
     ['taking another feed', { ...SAVED, feeds: [2] }, true],
     ['paused', { ...SAVED, paused: true }, true],
@@ -68,9 +68,9 @@ describe('notification endpoints', () => {
   });
 
   it.each([
-    ['adding an event', ['blitz_flag' as const], 'sign_up' as const, true, ['sign_up', 'blitz_flag']],
-    ['adding one already there', ['blitz_flag' as const], 'blitz_flag' as const, true, ['blitz_flag']],
-    ['taking an event out', ['sign_up' as const, 'blitz_flag' as const], 'sign_up' as const, false, ['blitz_flag']],
+    ['adding an event', ['blitz_report' as const], 'sign_up' as const, true, ['sign_up', 'blitz_report']],
+    ['adding one already there', ['blitz_report' as const], 'blitz_report' as const, true, ['blitz_report']],
+    ['taking an event out', ['sign_up' as const, 'blitz_report' as const], 'sign_up' as const, false, ['blitz_report']],
   ])('toggles events: %s', (_, events, event, on, want) => {
     expect(toggled(events, event, on)).toEqual(want);
   });
@@ -83,8 +83,8 @@ describe('notification endpoints', () => {
 
   it.each([
     ['nothing', [], [], 'Nothing: no posts reach it'],
-    ['every event', ['sign_up', 'blitz_report', 'blitz_flag', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
-    ['some events, in the tab\'s order', ['blitz_flag', 'sign_up'] as const, [], 'New players signing up, Blitz reports flagged'],
+    ['every event', ['sign_up', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
+    ['some events, in the tab\'s order', ['blitz_report', 'sign_up'] as const, [], 'New players signing up, Blitz results from CGE'],
     ['an RSS feed', [], [5], 'Other news on RSS'],
     ['events and feeds', ['sign_up'] as const, [2, 5], 'New players signing up; Example news on RSS; Other news on RSS'],
     ['a Twitch streamer', [], [7], 'some_streamer on Twitch'],

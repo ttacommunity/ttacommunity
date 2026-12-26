@@ -15,7 +15,7 @@ import (
 )
 
 // sendsAt is when the tests' outbox is sent, after the reports.
-var sendsAt = reportsAt.Add(time.Minute)
+var sendsAt = playersAt.Add(time.Minute)
 
 // webhook is an invented Discord webhook URL, numbered n.
 func webhook(n int) string {
@@ -25,21 +25,21 @@ func webhook(n int) string {
 // endpoint adds an endpoint named name taking events, and returns its id.
 func endpoint(t *testing.T, a *AdminStore, name string, n int, events ...string) int64 {
 	t.Helper()
-	id, err := a.AddNotificationEndpoint(context.Background(), NotificationEndpoint{Name: name, URL: webhook(n), Format: "discord", Events: events}, reportsAt)
+	id, err := a.AddNotificationEndpoint(context.Background(), NotificationEndpoint{Name: name, URL: webhook(n), Format: "discord", Events: events}, playersAt)
 	if err != nil {
 		t.Fatalf("AddNotificationEndpoint(%s): %v", name, err)
 	}
 	return id
 }
 
-// outboxFixture is reportsFixture with its sign-ins' notifications already sent, the admin store on the admin login,
+// outboxFixture is blitzPlayers with its sign-ins' notifications already sent, the admin store on the admin login,
 // and one endpoint taking blitz reports and flags.
 func outboxFixture(t *testing.T) (*AdminStore, *PlayerStore, []int64, built) {
 	t.Helper()
 	alone(t) // sends every due notification
-	a, p, _, _, matches, b := reportsFixture(t)
+	a, p, _, _, matches, b := blitzPlayers(t)
 	admin := NewAdminStore(asAdminLogin(t, a.pool.(*pgxpool.Pool)))
-	endpoint(t, admin, "Everything", 1, "blitz_report", "blitz_flag")
+	endpoint(t, admin, "Everything", 1, "blitz_report")
 	if got := sent(t, admin, sendsAt); len(got) != 0 {
 		t.Fatalf("the fixture's sign-ins sent %q, want nothing", got)
 	}
@@ -65,8 +65,7 @@ func notificationLine(n Notification) string {
 	case "sign_up":
 		return fmt.Sprintf("%s name=%s sign-ins=%s linked=%s", n.Kind, n.Name, strings.Join(n.SignIns, ","), n.LinkedHow)
 	}
-	return fmt.Sprintf("%s %s/%s %q round=%d %s v %s result=%s by=%s corrected=%t flag=%s", n.Kind, n.Slug, n.Edition, n.Series,
-		n.Round, n.A, n.B, n.Result, n.ReportedBy, n.Corrected, n.FlagReason)
+	return fmt.Sprintf("%s %s/%s %q round=%d %s v %s result=%s", n.Kind, n.Slug, n.Edition, n.Series, n.Round, n.A, n.B, n.Result)
 }
 
 func TestOnlyOnePassSendsAtATimeSoNotificationsGoInOrder(t *testing.T) {
@@ -94,11 +93,10 @@ func TestOnlyOnePassSendsAtATimeSoNotificationsGoInOrder(t *testing.T) {
 }
 
 func TestANotificationBeingSentIsNotSentTwice(t *testing.T) {
-	a, p, matches, b := outboxFixture(t)
+	a, p, _, b := outboxFixture(t)
 	ctx := context.Background()
-	if err := p.ReportBlitzGame(ctx, tokenHash(b.n("ann")), b.slug, "2026", matches[0], 1, reported(b.code("REP-1")), reportsAt); err != nil {
-		t.Fatalf("ReportBlitzGame: %v", err)
-	}
+	endpoint(t, a, "Sign-ins", 2, "sign_up")
+	signedIn(t, p, discordID(b.id("100000000000000005"), b.n("eve"), b.n("Eve")), b.n("eve"))
 	var meanwhile []string
 	got, err := a.SendNotifications(ctx, sendsAt, 10, func(context.Context, Notification, NotificationEndpoint) error {
 		meanwhile = sent(t, a, sendsAt)
@@ -138,7 +136,7 @@ func TestTheDatabaseRefusesABadNotificationEndpoint(t *testing.T) {
 			t.Run(tt.name, func(t *testing.T) {
 				e := good
 				tt.change(&e)
-				if _, err := a.AddNotificationEndpoint(ctx, e, reportsAt); !errors.Is(err, ErrBadNotificationEndpoint) {
+				if _, err := a.AddNotificationEndpoint(ctx, e, playersAt); !errors.Is(err, ErrBadNotificationEndpoint) {
 					t.Errorf("AddNotificationEndpoint: %v, want ErrBadNotificationEndpoint", err)
 				}
 				e.ID = id
@@ -151,7 +149,7 @@ func TestTheDatabaseRefusesABadNotificationEndpoint(t *testing.T) {
 
 	t.Run("an endpoint is not added without AURL", func(t *testing.T) {
 		a := NewAdminStore(asAdminLogin(t, shared(t)))
-		_, err := a.AddNotificationEndpoint(context.Background(), NotificationEndpoint{Name: "Admins", Format: "discord", Events: []string{"sign_up"}}, reportsAt)
+		_, err := a.AddNotificationEndpoint(context.Background(), NotificationEndpoint{Name: "Admins", Format: "discord", Events: []string{"sign_up"}}, playersAt)
 		if !errors.Is(err, ErrBadNotificationEndpoint) {
 			t.Errorf("AddNotificationEndpoint without a URL: %v, want ErrBadNotificationEndpoint", err)
 		}
@@ -223,30 +221,4 @@ func TestTheDatabaseRefusesABadNotificationEndpoint(t *testing.T) {
 			t.Errorf("feeds after the feed was removed = %v, want none", e.Feeds)
 		}
 	})
-}
-
-func TestACorrectionMadeWhileTheReportIsSentIsSentNext(t *testing.T) {
-	a, p, matches, b := outboxFixture(t)
-	ctx := context.Background()
-	if err := p.ReportBlitzGame(ctx, tokenHash(b.n("ann")), b.slug, "2026", matches[0], 1, reported(b.code("REP-1")), reportsAt); err != nil {
-		t.Fatalf("ReportBlitzGame: %v", err)
-	}
-	var first []string
-	if _, err := a.SendNotifications(ctx, sendsAt, 10, func(_ context.Context, n Notification, _ NotificationEndpoint) error {
-		first = append(first, notificationLine(n))
-		corrected := BlitzGame{ShareCode: b.code("REP-2"), A: finished(40, 1), B: finished(55, 2), Finished: finishedAt}
-		if err := p.ReportBlitzGame(ctx, tokenHash(b.n("ann")), b.slug, "2026", matches[0], 1, corrected, reportsAt); err != nil {
-			t.Errorf("ReportBlitzGame(the correction): %v", err)
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("SendNotifications: %v", err)
-	}
-	want := []string{
-		`blitz_report us_open/2026 "US Open" round=1 Ann v Bob result=a by=Ann corrected=false flag=`,
-		`blitz_report us_open/2026 "US Open" round=1 Ann v Bob result=b by=Ann corrected=true flag=`,
-	}
-	if got := append(first, sent(t, a, sendsAt)...); !slices.Equal(got, want) {
-		t.Errorf("sent = %q, want %q", got, want)
-	}
 }

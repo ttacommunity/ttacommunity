@@ -43,8 +43,13 @@ func TestReadyIsRefusedWithTheStatusItNeeds(t *testing.T) {
 		want int
 	}{
 		{"an ended session", store.ErrNoSession, http.StatusUnauthorized},
+		{"not linked", store.ErrNotLinked, http.StatusForbidden},
+		{"banned", store.ErrMemberBanned, http.StatusForbidden},
 		{"someone else's match", store.ErrNotYourMatch, http.StatusForbidden},
+		{"a bye", store.ErrBlitzBye, http.StatusConflict},
+		{"no such edition", store.ErrNoBlitzEdition, http.StatusNotFound},
 		{"no such match", store.ErrNoBlitzMatch, http.StatusNotFound},
+		{"the next round paired", store.ErrBlitzRoundClosed, http.StatusConflict},
 		{"games not made on CGE", store.ErrNoBlitzCGEGames, http.StatusConflict},
 		{"already starting", store.ErrBlitzGameStarted, http.StatusConflict},
 		{"the match is decided", store.ErrBlitzGameNotNeeded, http.StatusConflict},

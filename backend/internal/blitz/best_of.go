@@ -1,30 +1,6 @@
-// Players' reports: what a player may do with their own match's result. The database decides; this tells the site
-// which buttons to show.
+// Best of 3: what a player may do about playing their own match as three games. The database decides; this tells
+// the site which buttons to show.
 package blitz
-
-// PlayerMatch is a match as one of its players sees it: their side (a or b), whether it has a result, where a
-// player's report stands ("" for none) and which side reported it, whether it is a bye, and whether the next round
-// is paired.
-type PlayerMatch struct {
-	Me, ReportedBy, Report string
-	Decided, Bye, Closed   bool
-}
-
-// PlayerActions returns what the player may do now: report (or correct their own report), or confirm or flag the
-// opponent's; nil once players can no longer change it.
-func PlayerActions(m PlayerMatch) []string {
-	switch {
-	case m.Bye || m.Closed:
-		return nil
-	case !m.Decided:
-		return []string{"report"}
-	case m.Report != "reported":
-		return nil
-	case m.ReportedBy == m.Me:
-		return []string{"report"}
-	}
-	return []string{"confirm", "flag"}
-}
 
 // BestOfMatch is a match as one of its players sees it for best of 3: their side, the side proposing it ("" for
 // none), whether the round offers it, the games agreed (1 or 3) and recorded, and whether the match is decided (by its
@@ -50,7 +26,7 @@ func BestOfActions(m BestOfMatch) []string {
 	return []string{"accept", "decline"}
 }
 
-// NextGame returns the number of the game the player may report next, 0 when the match takes no more: decided, a bye,
+// NextGame returns the number of the match's next game, 0 when the match takes no more: decided, a bye,
 // closed, or its agreed games all played.
 func NextGame(m BestOfMatch) int {
 	if m.Decided || m.Bye || m.Closed || m.Played >= m.BestOf {

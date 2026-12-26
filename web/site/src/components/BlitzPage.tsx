@@ -12,8 +12,8 @@ import Sheet from '@ttac/shared/Sheet';
 import SubTabs, { useHash } from '@ttac/shared/SubTabs';
 import { hashTab } from '@ttac/shared/tabs';
 import { BLITZ_GAME_COLUMNS, asksToSignIn, blitzGames, knockoutRule, editionViews, notPlaying, openingView, placeLabel, placingNote, standingsTitle, pairingNotes, ratingText, resultsUpdated, roundOptions, splitRounds, type BlitzGamesFilter, type EditionView } from '../lib/blitz';
-import BlitzReport from './BlitzReport';
-import { yourRow, type MyBlitz } from '../lib/blitz-report';
+import YourBlitzGame from './YourBlitzGame';
+import { yourRow, type MyBlitz } from '../lib/your-blitz';
 import { TTA_DISCORD } from '../lib/links';
 import SignInNote from './SignInNote';
 import SignUpBox from './SignUpBox';
@@ -118,7 +118,7 @@ function EditionsTable({ editions }: { editions: BlitzEditions['editions'] }) {
 
 function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; edition: string }) {
   const [hash, setHash] = useHash();
-  // Asked again after the player reports, so their result shows at once.
+  // Asked again after the player answers, so their match shows at once.
   const [asked, setAsked] = useState(0);
   // What the api says to this viewer: undefined while asking, null for nobody signed in.
   const [mine, setMine] = useState<MyBlitz | null | undefined>(undefined);
@@ -151,7 +151,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
   const panels: Record<EditionView, { label: string; panel: ReactNode }> = {
     placings: { label: tr('Placings'), panel: <PlacingsPanel placings={ed.placings} countryOf={countryOf} dropped={new Set(ed.standings.filter((s) => s.status === 'dropped').map((s) => s.name))} /> },
     standings: { label: swissTitle.label, panel: <StandingsPanel title={swissTitle} standings={ed.standings} scoring={scoringLine(ed.points, ed.fide_points)} fixedBy={ed.ranks_fixed_by} onHow={(e) => setHowPaired({ opener: e.currentTarget, at: 'ties' })} /> },
-    pairings: { label: tr('Pairings'), panel: <PairingsPanel ed={ed} rounds={newest} you={yourRow(mine?.match ?? null)} reports={mine?.reports ?? []} signIn={asksToSignIn(mine, ed.champion)} /> },
+    pairings: { label: tr('Pairings'), panel: <PairingsPanel ed={ed} rounds={newest} you={yourRow(mine?.match ?? null)} signIn={asksToSignIn(mine, ed.champion)} /> },
     players: { label: tr('Players'), panel: <PlayersPanel entrants={ed.entrants} start={startLabel(ed.ranks_fixed_by)} /> },
   };
   return (
@@ -172,7 +172,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
       </PageHeader>
       {howPaired !== null && <HowPairedDialog ed={ed} opener={howPaired.opener} at={howPaired.at} onClose={() => setHowPaired(null)} />}
       <Panels>
-        <BlitzReport apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
+        <YourBlitzGame apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
         <SignUpBox apiUrl={apiUrl} tournament={slug} season={edition} signUps={ed.sign_ups} entered={ed.entrants.length} paired={ed.rounds.length > 0} onChanged={() => setAsked((n) => n + 1)} />
         {ed.rounds.length === 0 && ed.sign_ups.state === 'closed' && (
           <Panel id="blitz-not-started" title={tr('Pairing not started')}>
@@ -384,7 +384,7 @@ function PlayersPanel({ entrants, start }: { entrants: BlitzEdition['entrants'];
 }
 
 /** PairingsPanel lists every round's games, Swiss and knockout, as the games list does: narrowed by round (the latest at first), player and replay code, a page at a time, the signed-in player's game marked; and, when signIn, asks a visitor to sign in to report. */
-function PairingsPanel({ ed, rounds, you, reports, signIn }: { ed: BlitzEdition; rounds: BlitzRound[]; you: YourRow | null; reports: MyBlitz['reports']; signIn: boolean }) {
+function PairingsPanel({ ed, rounds, you, signIn }: { ed: BlitzEdition; rounds: BlitzRound[]; you: YourRow | null; signIn: boolean }) {
   const [filter, setFilter] = useState<BlitzGamesFilter>({ round: rounds[0]?.number ?? null, player: '', coded: false, page: 1 });
   const [sort, setSort] = useState<Sort<GamesColumn>>(null);
   const narrow = (next: Partial<BlitzGamesFilter>) => setFilter((f) => ({ ...f, ...next, page: next.page ?? 1 }));
@@ -393,13 +393,13 @@ function PairingsPanel({ ed, rounds, you, reports, signIn }: { ed: BlitzEdition;
     narrow({});
   };
   const zone = viewerZone();
-  const games = blitzGames(rounds, ed.format, filter, zone, you, sort, reports);
+  const games = blitzGames(rounds, ed.format, filter, zone, you, sort);
   return (
     <section aria-labelledby="blitz-rounds">
       <PanelHeader id="blitz-rounds" title={tr('Pairings and results')}>
         <span className="tag">{gamesTag(games.games, games.coded, filter.coded)}</span>
       </PanelHeader>
-      {signIn && <SignInNote lead={tr('Playing in this tournament?')} text="<1>Sign in</1> to report your game’s result." />}
+      {signIn && <SignInNote lead={tr('Playing in this tournament?')} text="<1>Sign in</1> to play your game." />}
       <GamesFilterBar players={ed.entrants.map((e) => e.name)} player={filter.player} onPlayer={(player) => narrow({ player })} coded={filter.coded} onCoded={(coded) => narrow({ coded })}>
         <label>
           <span>{tr('Round')}</span>

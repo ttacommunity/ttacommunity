@@ -20,7 +20,7 @@ const admin = "https://admin.example.test"
 
 func blitz(kind, result string) store.Notification {
 	return store.Notification{Kind: kind, Slug: "us_open", Series: "US Open", Edition: "2026", Round: 2, A: "Ann", B: "Bob",
-		Result: result, ReportedBy: "Ann", FlagReason: "I won on culture"}
+		Result: result}
 }
 
 // text is n as a plain endpoint's embed says it: its heading in bold, then its text.
@@ -30,14 +30,8 @@ func text(n store.Notification) string {
 }
 
 func TestText(t *testing.T) {
-	corrected := blitz("blitz_report", "b")
-	corrected.Corrected = true
-	byBob := blitz("blitz_flag", "draw")
-	byBob.ReportedBy = "Bob"
 	gameTwo := blitz("blitz_report", "b")
 	gameTwo.Game = 2
-	onCGE := blitz("blitz_report", "a")
-	onCGE.ReportedBy = ""
 	tests := []struct {
 		name string
 		n    store.Notification
@@ -53,20 +47,12 @@ func TestText(t *testing.T) {
 			"**New player**: someone signed in with Google for the first time and was linked by an admin to **Dee**. <" + admin + "/#members>"},
 		{"a new player with several sign-ins", store.Notification{Kind: "sign_up", Name: "Eve", SignIns: []string{"discord", "email", "google"}, LinkedHow: "match"},
 			"**New player**: someone signed in with Discord, email and Google for the first time and was linked automatically to **Eve**. <" + admin + "/#members>"},
-		{"a report", blitz("blitz_report", "a"),
-			"**Blitz result reported**: US Open 2026, round 2: Ann beat Bob, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a game of a best of 3", gameTwo,
-			"**Blitz result reported**: US Open 2026, round 2, game 2: Bob beat Ann, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a correction", corrected,
-			"**Blitz result corrected**: US Open 2026, round 2: Bob beat Ann, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a game CGE recorded", onCGE,
+		{"a game CGE recorded", blitz("blitz_report", "a"),
 			"**Blitz result**: US Open 2026, round 2: Ann beat Bob, on CGE. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a double loss", blitz("blitz_report", "double_loss"),
-			"**Blitz result reported**: US Open 2026, round 2: Ann and Bob both lost, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a flag", blitz("blitz_flag", "a"),
-			"**Blitz report flagged**: US Open 2026, round 2: Bob says Ann's report (Ann beat Bob) is wrong: I won on culture. <" + admin + "/blitz/?t=us_open&e=2026>"},
-		{"a flag of the second player's report", byBob,
-			"**Blitz report flagged**: US Open 2026, round 2: Ann says Bob's report (Ann and Bob drew) is wrong: I won on culture. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a game of a best of 3", gameTwo,
+			"**Blitz result**: US Open 2026, round 2, game 2: Bob beat Ann, on CGE. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a draw", blitz("blitz_report", "draw"),
+			"**Blitz result**: US Open 2026, round 2: Ann and Bob drew, on CGE. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"names written as typed, not as markdown or mentions", store.Notification{Kind: "sign_up", Name: "@everyone <@100000000000000001> **x**", SignIns: []string{"email"}, LinkedHow: "match"},
 			`**New player**: someone signed in with email for the first time and was linked automatically to **@everyone \<@100000000000000001\> \*\*x\*\***. <` + admin + "/#members>"},
 		{"a feed failing, its reason gone by when it is sent", store.Notification{Kind: "feed_failed", FeedKind: "rss", FeedName: "Example news"},
@@ -75,8 +61,8 @@ func TestText(t *testing.T) {
 			`**RSS feed failing**: Example \*news\* has failed its last 3 reads: the feed answered 404. <` + admin + "/#notifications>"},
 		{"an RSS feed reading again", store.Notification{Kind: "feed_recovered", FeedKind: "rss", FeedName: "https://news.example.com/feed"},
 			`**RSS feed reading again**: https://news.example.com/feed reads again; its new posts are posted. <` + admin + "/#notifications>"},
-		{"an edition's address escaped", store.Notification{Kind: "blitz_report", Slug: "us_open", Series: "US Open", Edition: "Season 1 & 2", Round: 1, A: "Ann", B: "Bob", Result: "a", ReportedBy: "Ann"},
-			"**Blitz result reported**: US Open Season 1 & 2, round 1: Ann beat Bob, reported by Ann. <" + admin + "/blitz/?t=us_open&e=Season+1+%26+2>"},
+		{"an edition's address escaped", store.Notification{Kind: "blitz_report", Slug: "us_open", Series: "US Open", Edition: "Season 1 & 2", Round: 1, A: "Ann", B: "Bob", Result: "a"},
+			"**Blitz result**: US Open Season 1 & 2, round 1: Ann beat Bob, on CGE. <" + admin + "/blitz/?t=us_open&e=Season+1+%26+2>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

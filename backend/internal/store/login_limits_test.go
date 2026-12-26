@@ -64,7 +64,7 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 			{"ratings_player", "SELECT email FROM members", nil},
 			{"ratings_player", "UPDATE admins SET role = 'admin'", nil},
 			{"ratings_player", "CREATE TABLE x (y int)", nil},
-			{"ratings_player", "UPDATE blitz_match_games SET report = 'confirmed'", nil},
+			{"ratings_player", "UPDATE blitz_match_games SET result = 'draw'", nil},
 			{"ratings_player", "INSERT INTO import_batches (source) VALUES ('player')", nil},
 			{"ratings_player", "SELECT link_by_email($1, now())", []any{int64(1)}},
 			{"ratings_player", "SELECT fill_member_from_logins($1)", []any{int64(1)}},
@@ -109,16 +109,14 @@ func TestEachLoginReadsAndWritesOnlyWhatItMay(t *testing.T) {
 			role, function string
 			want           bool
 		}{
-			{"ratings_player", "report_blitz_game(bytea, timestamptz, text, text, bigint, integer, text, timestamptz, text, jsonb)", true},
-			{"ratings_player", "answer_blitz_report(bytea, timestamptz, text, text, bigint, integer, text, text)", true},
+			{"ratings_player", "blitz_ready(bytea, timestamptz, text, text, bigint)", true},
 			{"ratings_player", "answer_blitz_best_of(bytea, timestamptz, text, text, bigint, text)", true},
 			{"ratings_player", "blitz_game_open(bigint, integer)", false},
 			{"ratings_player", "blitz_match_result(bigint, timestamptz)", false},
 			{"ratings_player", "write_game(bigint, text, text, timestamptz, text, text, text, jsonb, bigint)", false},
 			{"ratings_player", "blitz_report_target(bytea, timestamptz, text, text, bigint)", false},
 			{"ratings_admin", "write_game(bigint, text, text, timestamptz, text, text, text, jsonb, bigint)", false},
-			{"ratings_read", "report_blitz_game(bytea, timestamptz, text, text, bigint, integer, text, timestamptz, text, jsonb)", false},
-			{"ratings_read", "answer_blitz_report(bytea, timestamptz, text, text, bigint, integer, text, text)", false},
+			{"ratings_read", "blitz_ready(bytea, timestamptz, text, text, bigint)", false},
 			{"ratings_read", "answer_blitz_best_of(bytea, timestamptz, text, text, bigint, text)", false},
 		}
 		for _, tt := range tests {

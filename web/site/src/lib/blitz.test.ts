@@ -166,13 +166,6 @@ describe('blitzGames of a best of 3', () => {
   it('tags an undecided best of 3 with the score so far', () => {
     expect(blitzGames(bestOf([g(1, 'draw')], null), format, all, 'UTC').rows.map((r) => r.tag)).toEqual(['Best of 3: level ½–½']);
   });
-  it('names who reported each game', () => {
-    const reports = [{ round: 4, game: 2, a: 'Ann', reported_by: 'Cy', confirmed: true }];
-    expect(blitzGames(bestOf([g(1, 'a'), g(2, 'b')], null), format, all, 'UTC', null, null, reports).rows.map((r) => r.tag)).toEqual([
-      'Best of 3: Ann leads 1–0',
-      'Best of 3: level 1–1 · Reported by Cy, confirmed',
-    ]);
-  });
   it('sorts knockout games by their number in the match, then by round', () => {
     const semi = (a: string, b: string, slot: number) => match(a, b, { slot, result: 'a', game: played(`SF-${slot}`, '2026-10-09T20:00:00Z') });
     const semis = { ...round(3, [semi('Ann', 'Di', 0), semi('Bo', 'Cy', 1)]), kind: 'knockout' as const };
@@ -222,16 +215,6 @@ describe('blitzGames', () => {
     expect([row.date, row.tag, row.unplayed, row.code]).toEqual(want);
   });
   it.each([
-    ['reported by a player', [{ round: 1, game: 1, a: 'Ann', reported_by: 'Ann', confirmed: false }], 'Finished · Reported by Ann'],
-    ['reported and confirmed', [{ round: 1, game: 1, a: 'Ann', reported_by: 'Cy', confirmed: true }], 'Finished · Reported by Cy, confirmed'],
-    ['entered by an organiser', [], 'Finished'],
-    ['reported in another round', [{ round: 2, game: 1, a: 'Ann', reported_by: 'Ann', confirmed: false }], 'Finished'],
-    ['another match reported', [{ round: 1, game: 1, a: 'Dee', reported_by: 'Dee', confirmed: false }], 'Finished'],
-  ] as const)('tags a game %s', (_name, reports, want) => {
-    const reported = [round(1, [match('Ann', 'Cy', { result: 'a', game: played('REP-1', '2026-10-14T23:30:00Z') })])];
-    expect(blitzGames(reported, format, all, 'UTC', null, null, reports).rows[0].tag).toBe(want);
-  });
-  it.each([
     ['every round, in the order given', all, ['2-1', '2-2', '2-3', '2-4', '1-1'], 4, 2],
     ['one round', { ...all, round: 1 }, ['1-1'], 1, 1],
     ['one player', { ...all, player: 'Dee' }, ['2-2', '1-1'], 2, 1],
@@ -270,7 +253,7 @@ describe('blitzGames', () => {
 });
 
 describe('asksToSignIn', () => {
-  const mine = { match: null, reports: [] };
+  const mine = { match: null };
   it.each([
     ['a visitor, while it runs', null, null, true],
     ['a visitor, once it has a champion', null, 'Ann', false],
@@ -312,7 +295,7 @@ describe('resultsUpdated', () => {
 
 describe("blitzGames' row of the signed-in player's game", () => {
   it.each([
-    ['their game in the latest round', { round: 2, sideA: 'Fay', label: 'Your game: report it' }, ['', '', 'Your game: report it', '']],
+    ['their game in the latest round', { round: 2, sideA: 'Fay', label: 'Your game' }, ['', '', 'Your game', '']],
     ['no game of theirs', null, ['', '', '', '']],
   ] as const)('%s', (_name, you, want) => {
     expect(blitzGames(rounds, format, { ...all, round: 2 }, 'UTC', you).rows.map((r) => r.you ?? '')).toEqual(want);

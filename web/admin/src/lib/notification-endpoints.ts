@@ -28,8 +28,7 @@ export const TEXTS: { key: components['schemas']['FeedItemText']; label: string 
 /** EVENTS are the events an endpoint may take, in the order the tab lists them. */
 export const EVENTS: { key: Event; label: string }[] = [
   { key: 'sign_up', label: 'New players signing up' },
-  { key: 'blitz_report', label: 'Blitz results reported or corrected' },
-  { key: 'blitz_flag', label: 'Blitz reports flagged' },
+  { key: 'blitz_report', label: 'Blitz results from CGE' },
   { key: 'feed_failing', label: 'Feeds failing or reading again' },
   { key: 'ratings_run', label: 'New ratings published' },
   { key: 'ratings_top10', label: 'Top 10 changes in new ratings' },

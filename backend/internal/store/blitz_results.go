@@ -72,9 +72,6 @@ func (e *BlitzShareCodeError) Error() string {
 
 var blitzResults = []string{"a", "b", "draw", "double_loss"}
 
-// resolvesReports resolves the players' reports of match $1's games, if any, as an organiser's game or ruling does.
-const resolvesReports = "UPDATE blitz_match_games SET report = 'resolved' WHERE match_id = $1 AND report IS NOT NULL"
-
 var blitzOutcomes = []string{"finished", "resigned", "timed_out"}
 
 // validBlitzGame trims the share code and puts it in capitals ("" for none), and reports whether the game is within
@@ -325,9 +322,6 @@ func recordBlitzGame(ctx context.Context, tx pgx.Tx, edID int64, edition string,
 	if _, err := tx.Exec(ctx, "INSERT INTO group_members (group_id, player_id) VALUES ($1, $2), ($1, $3) ON CONFLICT DO NOTHING", groupID, playerA, playerB); err != nil {
 		return fmt.Errorf("recording a game's players: %w", err)
 	}
-	if _, err := tx.Exec(ctx, "UPDATE blitz_match_games SET report = 'resolved' WHERE match_id = $1 AND number = $2 AND report IS NOT NULL", matchID, number); err != nil {
-		return fmt.Errorf("recording a result: %w", err)
-	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO blitz_match_games (match_id, number, game_id, result) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (match_id, number) DO UPDATE SET result = excluded.result`, matchID, number, *gameID, result); err != nil {
@@ -360,9 +354,6 @@ func (a *AdminStore) RecordBlitzRuling(ctx context.Context, slug, edition string
 		}
 		if _, err := tx.Exec(ctx, "UPDATE blitz_matches SET result = $2, ruling = $3, decided_at = now(), proposed_by = NULL WHERE match_id = $1",
 			matchID, result, reason); err != nil {
-			return fmt.Errorf("recording a ruling: %w", err)
-		}
-		if _, err := tx.Exec(ctx, resolvesReports, matchID); err != nil {
 			return fmt.Errorf("recording a ruling: %w", err)
 		}
 		return nil

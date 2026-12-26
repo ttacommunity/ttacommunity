@@ -2,7 +2,7 @@
 import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 import { change, type Done } from './account';
-import type { MyBlitzMatch } from './blitz-report';
+import type { MyBlitzMatch } from './your-blitz';
 import { formatCountdown } from './pulse';
 
 export type MyBlitzCGEGame = components['schemas']['MyBlitzCGEGame'];

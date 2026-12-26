@@ -18,9 +18,7 @@ import (
 // and SeedB are a knockout match's players' seeds, their places in the Swiss standings when the knockout began;
 // a drawn knockout game sends the higher seed through. Result
 // is how it ended ("" for not yet): a, b, draw or double_loss, from the played Game (whose first seat is A) or
-// from a Ruling, the organisers' reason, which may overrule a game. A game a player reported names its reporter's
-// entry in ReportedBy, and Report says where it stands (reported, confirmed, flagged or resolved; "" for none), with
-// the opponent's FlagReason.
+// from a Ruling, the organisers' reason, which may overrule a game.
 type BlitzMatch struct {
 	ID    int64
 	A     int64
@@ -35,12 +33,8 @@ type BlitzMatch struct {
 	Game       *BlitzGame
 	Ruling     string
 	DecidedAt  *time.Time
-	ReportedBy *int64
-	Report     string
-	FlagReason string
 	// BestOf is the games the match is played as, 1 or 3 (agreed); ProposedBy, the entrant proposing three, waiting
-	// for the opponent. Games are its games so far in order, the first also given as GameID, Game, ReportedBy,
-	// Report and FlagReason.
+	// for the opponent. Games are its games so far in order, the first also given as GameID and Game.
 	BestOf     int
 	ProposedBy *int64
 	Games      []BlitzMatchGame
@@ -55,16 +49,12 @@ type BlitzLiveGame struct {
 	State, Age string
 }
 
-// BlitzMatchGame is one game of a match: its number from 1, the game as recorded, its own result (a, b or draw), and
-// a player's report of it as for BlitzMatch.
+// BlitzMatchGame is one game of a match: its number from 1, the game as recorded, and its own result (a, b or draw).
 type BlitzMatchGame struct {
-	Number     int
-	GameID     int64
-	Game       BlitzGame
-	Result     string
-	ReportedBy *int64
-	Report     string
-	FlagReason string
+	Number int
+	GameID int64
+	Game   BlitzGame
+	Result string
 }
 
 // BlitzRound is one round of an edition: its number, kind (swiss or knockout), the method ("" for a knockout round)
@@ -190,7 +180,7 @@ func blitzRounds(ctx context.Context, db conn, public bool, slug, edition string
 // blitzMatchGames reads the games of the rounds' matches, by match id, each match's in order.
 func blitzMatchGames(ctx context.Context, db conn, rounds []int64) (map[int64][]BlitzMatchGame, error) {
 	rows, err := db.Query(ctx, `
-		SELECT bg.match_id, bg.number, bg.game_id, bg.result, bg.reported_by, coalesce(bg.report, ''), bg.flag_reason,
+		SELECT bg.match_id, bg.number, bg.game_id, bg.result,
 		       coalesce(g.share_code, ''), coalesce(g.finished_at, g.date::timestamp AT TIME ZONE 'UTC'),
 		       coalesce(sa.culture, 0), sa.outcome, coalesce(sa.starting_position + 1, 0),
 		       coalesce(sb.culture, 0), sb.outcome, coalesce(sb.starting_position + 1, 0)
@@ -203,14 +193,10 @@ func blitzMatchGames(ctx context.Context, db conn, rounds []int64) (map[int64][]
 	out := map[int64][]BlitzMatchGame{}
 	var match int64
 	var g BlitzMatchGame
-	if _, err := pgx.ForEachRow(rows, []any{&match, &g.Number, &g.GameID, &g.Result, &g.ReportedBy, &g.Report, &g.FlagReason,
+	if _, err := pgx.ForEachRow(rows, []any{&match, &g.Number, &g.GameID, &g.Result,
 		&g.Game.ShareCode, &g.Game.Finished, &g.Game.A.Culture, &g.Game.A.Outcome, &g.Game.A.Turn,
 		&g.Game.B.Culture, &g.Game.B.Outcome, &g.Game.B.Turn}, func() error {
-		got := g
-		if g.ReportedBy != nil {
-			got.ReportedBy = new(*g.ReportedBy)
-		}
-		out[match] = append(out[match], got)
+		out[match] = append(out[match], g)
 		return nil
 	}); err != nil {
 		return nil, err
@@ -580,8 +566,8 @@ func (a *AdminStore) ReplaceBlitzPlayer(ctx context.Context, slug, edition strin
 	})
 }
 
-// matchWithGames returns the match read as m with its games, the first game also as the match's own GameID, Game and
-// report, every pointer its own copy (m's are reused for the next row).
+// matchWithGames returns the match read as m with its games, the first game also as the match's own GameID and Game,
+// every pointer its own copy (m's are reused for the next row).
 func matchWithGames(m BlitzMatch, games []BlitzMatchGame) BlitzMatch {
 	got := BlitzMatch{ID: m.ID, A: m.A, ThirdPlace: m.ThirdPlace, Result: m.Result, Ruling: m.Ruling, BestOf: m.BestOf, Games: games, Live: m.Live}
 	if got.Games == nil {
@@ -601,7 +587,7 @@ func matchWithGames(m BlitzMatch, games []BlitzMatchGame) BlitzMatch {
 	}
 	if len(got.Games) > 0 && got.Games[0].Number == 1 {
 		first := got.Games[0]
-		got.GameID, got.Game, got.ReportedBy, got.Report, got.FlagReason = new(first.GameID), new(first.Game), first.ReportedBy, first.Report, first.FlagReason
+		got.GameID, got.Game = new(first.GameID), new(first.Game)
 	}
 	return got
 }

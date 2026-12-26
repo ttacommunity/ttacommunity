@@ -106,11 +106,10 @@ func TestReplacementRefusal(t *testing.T) {
 func TestMatchWithGames(t *testing.T) {
 	bob, slot, seed := int64(2), 3, 4
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	reporter := int64(2)
-	games := []BlitzMatchGame{{Number: 1, GameID: 70, Game: BlitzGame{ShareCode: "ABC"}, ReportedBy: &reporter, Report: "reported"}, {Number: 2, GameID: 71}}
+	games := []BlitzMatchGame{{Number: 1, GameID: 70, Game: BlitzGame{ShareCode: "ABC"}}, {Number: 2, GameID: 71}}
 	got := matchWithGames(BlitzMatch{ID: 5, A: 1, B: &bob, Slot: &slot, SeedA: &seed, SeedB: &seed, Result: "a", DecidedAt: &at, BestOf: 3}, games)
-	if got.GameID == nil || *got.GameID != 70 || got.Game.ShareCode != "ABC" || got.Report != "reported" || *got.ReportedBy != 2 {
-		t.Errorf("first game = %v %+v %q, want game 70's as the match's own", got.GameID, got.Game, got.Report)
+	if got.GameID == nil || *got.GameID != 70 || got.Game.ShareCode != "ABC" {
+		t.Errorf("first game = %v %+v, want game 70's as the match's own", got.GameID, got.Game)
 	}
 	if len(got.Games) != 2 || *got.B != 2 || *got.Slot != 3 || got.BestOf != 3 || !got.DecidedAt.Equal(at) {
 		t.Errorf("match = %+v, want its games, sides, slot, best of and decision kept", got)

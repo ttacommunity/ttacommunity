@@ -83,7 +83,7 @@ func TestAnAdminAddsChangesAndRemovesNotificationEndpoints(t *testing.T) {
 		t.Fatalf("GET endpoints = %d %s, want the endpoint with its webhook's id", rec.Code, rec.Body)
 	}
 	rec = adminDoAs(t, f, owner, http.MethodPost, "/v1/admin/notification-endpoints", site,
-		`{"name": "Organisers", "url": "`+testWebhook+`", "events": ["blitz_report", "blitz_flag"]}`)
+		`{"name": "Organisers", "url": "`+testWebhook+`", "events": ["blitz_report"]}`)
 	var made NotificationEndpoint
 	if err := json.Unmarshal(rec.Body.Bytes(), &made); err != nil || rec.Code != http.StatusCreated || made.Id != 4 || made.Format != "discord" {
 		t.Fatalf("POST endpoint = %d %s, want 201 with id 4, a discord endpoint", rec.Code, rec.Body)
@@ -96,7 +96,7 @@ func TestAnAdminAddsChangesAndRemovesNotificationEndpoints(t *testing.T) {
 			t.Errorf("%s %s = %d %s, want 204", step.method, step.path, rec.Code, rec.Body)
 		}
 	}
-	want := "add endpoint 0 Organisers " + testWebhook + " discord [blitz_report blitz_flag] |set endpoint 3 Admins " + testWebhook + " discord [] [dev]|remove endpoint 3"
+	want := "add endpoint 0 Organisers " + testWebhook + " discord [blitz_report] |set endpoint 3 Admins " + testWebhook + " discord [] [dev]|remove endpoint 3"
 	if got := strings.Join(f.notes, "|"); got != want {
 		t.Errorf("changes = %q, want %q", got, want)
 	}

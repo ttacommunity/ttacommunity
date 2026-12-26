@@ -263,8 +263,6 @@ type BlitzAdmin interface {
 	// RecordBlitzGame records or corrects a game of a match; RecordBlitzRuling decides the match by ruling.
 	RecordBlitzGame(ctx context.Context, slug, edition string, matchID int64, number int, g store.BlitzGame) error
 	RecordBlitzRuling(ctx context.Context, slug, edition string, matchID int64, result, reason string) error
-	// KeepBlitzReport resolves a game's flagged report by keeping its result.
-	KeepBlitzReport(ctx context.Context, slug, edition string, matchID int64, number int) error
 	// SetBlitzRoundBestOf sets whether a knockout round's matches may be best of 3; SetBlitzMatchBestOf sets one
 	// match's games.
 	SetBlitzRoundBestOf(ctx context.Context, slug, edition string, roundID int64, bestOf int) error

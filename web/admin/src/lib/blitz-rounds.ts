@@ -47,25 +47,6 @@ export function rulingChoices(kind: AdminBlitzRound['kind']): NonNullable<AdminB
 /** AdminBlitzMatchGame is one game of a match. */
 export type AdminBlitzMatchGame = AdminBlitzMatch['games'][number];
 
-/** FlaggedGame is a game whose report a player flagged, with its match and round. */
-export type FlaggedGame = { round: AdminBlitzRound; match: AdminBlitzMatch; game: AdminBlitzMatchGame };
-
-/** flaggedGames lists the games whose reports a player flagged, waiting for an organiser, oldest round first, each with its round and match. */
-export function flaggedGames(rounds: readonly AdminBlitzRound[]): FlaggedGame[] {
-  return [...rounds]
-    .sort((a, b) => a.number - b.number)
-    .flatMap((round) => round.matches.flatMap((match) => match.games.filter((g) => g.report === 'flagged').map((game) => ({ round, match, game }))));
-}
-
-/** reportNote says how players reported a game of match m: who reported it, who confirmed or flagged it and why, and whether an organiser resolved it; '' for an organiser's entry or no game. */
-export function reportNote(m: AdminBlitzMatch, g: AdminBlitzMatchGame | undefined, nameOf: (id: number) => string): string {
-  if (g === undefined || g.reported_by === null || g.report === null) return '';
-  const opponent = nameOf(g.reported_by === m.a ? (m.b ?? 0) : m.a);
-  const flag = g.flag_reason === '' ? '' : `, flagged by ${opponent}: “${g.flag_reason}”`;
-  const said = `Reported by ${nameOf(g.reported_by)}`;
-  return { reported: said, confirmed: `${said}, confirmed by ${opponent}`, flagged: said + flag, resolved: `${said}${flag}; resolved` }[g.report];
-}
-
 /** gameChoices lists the games an organiser may record or correct: those played, and the next while the match takes one (its games not yet deciding it; a ruling does not stop them). */
 export function gameChoices(m: AdminBlitzMatch): number[] {
   const decided = m.result !== null && m.ruling === '';
@@ -343,15 +324,6 @@ export function matchColumns(nameOf: (id: number) => string, ratingOf: (id: numb
     clocks: { value: ({ m }) => (m.b === null ? null : m.zone_gap_minutes), first: 'asc' },
     gap: { value: ({ m }) => m.rating_gap, first: 'desc' },
     result: { value: ({ m }) => m.decided_at, first: 'desc' },
-  };
-}
-
-/** flaggedColumns are the flagged reports table's sortable columns: the round, the game by its players, and when its result was decided. */
-export function flaggedColumns(nameOf: (id: number) => string): SortColumns<FlaggedGame, 'round' | 'game' | 'result'> {
-  return {
-    round: { value: ({ round, match, game }) => [round.number, match.id, game.number], first: 'asc' },
-    game: { value: ({ match }) => [nameOf(match.a), match.b === null ? null : nameOf(match.b)], first: 'asc' },
-    result: { value: ({ match }) => match.decided_at, first: 'desc' },
   };
 }
 

@@ -4,7 +4,7 @@ import Segmented from '@ttac/shared/Segmented';
 import type { Load } from '@ttac/shared/load';
 import { type AdminAccount, type AdminBlitzEditionRow, type AdminMe, type AdminTournamentRow, loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
-import { flaggedReports, panelsFor, tabCounts, tabFrom, type Panel, type TabKey } from '../lib/admin-tabs';
+import { panelsFor, tabFrom, type Panel, type TabKey } from '../lib/admin-tabs';
 import { listed } from '../lib/tournament-groups';
 import { settingsHref } from '../lib/tournament-page';
 import AdminPage from './AdminPage';
@@ -156,7 +156,6 @@ export default function AdminApp() {
     setAccounts(loadOf(r));
   };
   const [blitz, setBlitz] = useState<Load<AdminBlitzEditionRow[]>>({ kind: 'loading' });
-  const flagged = blitz.kind === 'ready' ? flaggedReports(blitz.data) : 0;
   useEffect(() => {
     void req.send<AdminMe>(req.me).then((r) => {
       setMe(loadOf(r));
@@ -170,7 +169,7 @@ export default function AdminApp() {
   }, []);
 
   return (
-    <AdminPage me={me} current={me.kind === 'ready' ? tab : null} counts={tabCounts(flagged)} loading={me.kind === 'loading'} error={me.kind === 'error' ? me.message : null}>
+    <AdminPage me={me} current={me.kind === 'ready' ? tab : null} loading={me.kind === 'loading'} error={me.kind === 'error' ? me.message : null}>
       {me.kind === 'ready' && tab === 'data' && (
         <DataTabs role={me.data.role} render={(p) => panel(p, me.data, { accounts, reload: reloadAccounts }, blitz)} />
       )}

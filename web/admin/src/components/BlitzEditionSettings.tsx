@@ -339,7 +339,7 @@ function GamesPanel({ at, ed, onReload, outcome, say }: Props) {
       <p className="muted round-hint">
         {onCGE
           ? 'Once both players say they are ready, inside the ready time, the game is made on CGE and starts a minute later, and its result is recorded when it finishes. Game 1 and game 3 go first by lot; in game 2 the other player goes first. A blank reserve is the speed’s own.'
-          : 'Players agree a time, play on CGE and report each game with its share code.'}
+          : 'Players agree a time and play on CGE; an organiser records each game with its share code.'}
       </p>
     </>
   );

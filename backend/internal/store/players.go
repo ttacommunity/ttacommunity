@@ -273,7 +273,7 @@ func newLogin(ctx context.Context, tx pgx.Tx, id Identity, now time.Time) (login
 		if err := tx.QueryRow(ctx, "INSERT INTO accounts (created_at) VALUES ($1) RETURNING account_id", now).Scan(&account); err != nil {
 			return 0, 0, fmt.Errorf("opening an account: %w", err)
 		}
-		if err := queueNotification(ctx, tx, "sign_up", account, now); err != nil {
+		if err := queueSignUp(ctx, tx, account, now); err != nil {
 			return 0, 0, err
 		}
 	}

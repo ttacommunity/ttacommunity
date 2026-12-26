@@ -90,7 +90,7 @@ export const GAME_RULES = ['digital', 'boardgame'] as const satisfies readonly G
 /** gamesSummary says in a line how an edition's games are made: by its players, or on CGE with its settings and how long a ready lasts. */
 export function gamesSummary(g: GameSettings): string {
   if (g.speed === null) {
-    return 'Players make their games and report them';
+    return 'Players make their games; an organiser records each result';
   }
   const reserve = g.reserve_seconds === null ? '' : `, ${g.reserve_seconds} s reserve`;
   return `Made on CGE: ${g.speed}, ${g.card_set}, ${g.rules}${reserve}; a ready lasts ${g.ready_minutes} ${plural(g.ready_minutes, 'minute')}`;
