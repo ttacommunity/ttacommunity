@@ -2624,6 +2624,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What waits for an admin or organiser, by kind
+         * @description Each kind with something open, and how many: worked out from what is
+         *     open now, so a kind drops out once everything in it is dealt with.
+         *     Never cached.
+         */
+        get: operations["getAdminInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/me": {
         parameters: {
             query?: never;
@@ -6199,6 +6221,19 @@ export interface components {
         };
         /** @description Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place */
         PlacePoints: number[];
+        AdminInbox: {
+            /** @description Each kind with something open, by kind; a kind with nothing open is left out */
+            items: components["schemas"]["AdminInboxItem"][];
+        };
+        AdminInboxItem: {
+            /**
+             * @description What waits: pulse_pact_reports, Pulse pact reports not yet ruled on
+             * @enum {string}
+             */
+            kind: "pulse_pact_reports";
+            /** @description How many of the kind are open */
+            count: number;
+        };
         AdminMe: {
             name: string;
             role: components["schemas"]["Role"];
@@ -13839,6 +13874,29 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getAdminInbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kinds with something open */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInbox"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getAdminMe: {
         parameters: {
             query?: never;
@@ -18012,6 +18070,7 @@ export const adminTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const adminSeasonSuggested_fromValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminSeason"]["suggested_from"]> = ["recorded", "final_stage", ""];
 export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace"];
 export const tournamentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentKind"]> = ["league", "cup", "ladder", "series", "group"];
+export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["pulse_pact_reports"];
 export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChallengeScope"]["set"]> = ["original", "expansion", "mix", "all"];
 export const challengeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Challenge"]["set"]> = ["original", "expansion", "mix"];
 export const adminChallengeViewValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeView"]> = ["all", "unchecked", "checked", "unverified", "flagged", "bugged", "hidden"];

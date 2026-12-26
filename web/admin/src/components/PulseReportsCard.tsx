@@ -6,6 +6,7 @@ import type { Load } from '@ttac/shared/load';
 import CopyCode from '@ttac/shared/CopyCode';
 import { loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
+import { INBOX_CHANGED } from '../lib/inbox';
 import type { AdminPulseReport } from '../lib/pulse-admin';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
@@ -60,6 +61,7 @@ export default function PulseReportsCard() {
     setForfeitTeam('');
     setRulingNote('');
     setNotice(decision === 'upheld' ? 'Pact ruling upheld and applied.' : 'Pact report dismissed.');
+    window.dispatchEvent(new Event(INBOX_CHANGED));
     await reload();
   };
 

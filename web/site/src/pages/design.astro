@@ -314,7 +314,7 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Account menu">
-        <p slot="about">The signed-in name in either header: it opens a list of links, each with the icon of what it is, under the name, or in place in the phone's menu drawer. Every entry of settings takes the gear. Admin's names the role above them. Every icon is here.</p>
+        <p slot="about">The signed-in name in either header: it opens a list of links, each with the icon of what it is, under the name, or in place in the phone's menu drawer. Every entry of settings takes the gear. Admin's names the role above them, then what waits in its inbox, counted beside the name. Every icon is here.</p>
         <div class="account-menu-sample">
           <AccountMenu
             client:only="react"
@@ -332,6 +332,13 @@ const rows = [
               { label: 'Community Hub', href: '#account-menu-hub', icon: 'hub' },
               { label: 'Sign out', href: '#account-menu-sign-out', icon: 'sign-out' },
             ]}
+          />
+          <AccountMenu
+            client:only="react"
+            name="Invented Admin"
+            note="Signed in as admin"
+            waiting={{ entries: [{ label: 'Pulse pact reports', href: '#account-menu-reports', count: 2 }], total: 2, none: 'Nothing waiting' }}
+            items={[{ label: 'Community Hub', href: '#account-menu-hub-2', icon: 'hub' }]}
           />
         </div>
       </DesignSection>
@@ -751,6 +758,7 @@ const rows = [
     display: flex;
     align-items: flex-start;
     justify-content: flex-end;
+    gap: 14rem;
     min-height: 32rem;
   }
 

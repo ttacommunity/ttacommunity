@@ -3776,6 +3776,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/inbox:
+    get:
+      operationId: getAdminInbox
+      tags: [admin]
+      summary: What waits for an admin or organiser, by kind
+      description: |
+        Each kind with something open, and how many: worked out from what is
+        open now, so a kind drops out once everything in it is dealt with.
+        Never cached.
+      responses:
+        "200":
+          description: The kinds with something open
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminInbox"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/me:
     get:
       operationId: getAdminMe
@@ -10032,6 +10055,27 @@ components:
         type: number
         format: double
         minimum: 0
+    AdminInbox:
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: Each kind with something open, by kind; a kind with nothing open is left out
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminInboxItem"
+    AdminInboxItem:
+      type: object
+      required: [kind, count]
+      properties:
+        kind:
+          description: "What waits: pulse_pact_reports, Pulse pact reports not yet ruled on"
+          type: string
+          enum: [pulse_pact_reports]
+        count:
+          description: How many of the kind are open
+          type: integer
+          minimum: 1
     AdminMe:
       type: object
       required: [name, role, roles_from_discord]

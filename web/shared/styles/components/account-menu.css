@@ -33,6 +33,20 @@
   font-size: 0.78rem;
 }
 
+/* Nothing waiting: a quiet line where the waiting kinds would be. */
+.account-none {
+  padding: 0.6rem 0.75rem;
+  color: var(--text-muted);
+  font-family: var(--font-stats);
+  font-size: 0.85rem;
+}
+
+/* What waits, set apart from the links below it. */
+.account-rule {
+  margin: 0.3rem 0.4rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
 @media (min-width: 821px) {
   .account-pages {
     right: 0;

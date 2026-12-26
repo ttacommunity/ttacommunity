@@ -1,5 +1,6 @@
-/** The menu under the signed-in name in either site's header: the name opens a list of links, each with an icon of what it is, as the header's sections open their pages; in the phone's menu drawer, the list opens in place. */
+/** The menu under the signed-in name in either site's header: the name opens what waits for the person, when given, then a list of links, each with an icon of what it is, as the header's sections open their pages; in the phone's menu drawer, the list opens in place. */
 import { useEffect, useId, useRef, useState } from 'react';
+import Count from './Count';
 
 /** MenuIcon names what an entry is, drawn beside it: a player's page, stats, news, settings (every entry of settings), data, admin, the Community Hub, or signing out. */
 export type MenuIcon = 'player' | 'stats' | 'news' | 'settings' | 'data' | 'admin' | 'hub' | 'sign-out';
@@ -9,6 +10,20 @@ export interface MenuItem {
   label: string;
   href: string;
   icon: MenuIcon;
+}
+
+/** WaitingEntry is one kind of thing waiting for the signed-in person: what it is called, where it is dealt with, and how many wait. */
+export interface WaitingEntry {
+  label: string;
+  href: string;
+  count: number;
+}
+
+/** Waiting is what waits for the signed-in person: each kind with its count, how many in all, and what to say when nothing does. */
+export interface Waiting {
+  entries: WaitingEntry[];
+  total: number;
+  none: string;
 }
 
 // Line drawings on a 24-unit grid, stroked in the text's colour.
@@ -26,8 +41,8 @@ const ICONS: Record<MenuIcon, string[]> = {
   'sign-out': ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'M16 17l5-5l-5-5', 'M21 12H9'],
 };
 
-/** AccountMenu shows name as a button opening items, with note (such as who is signed in as what) above them when given; current marks the name while the page is one of its own. */
-export default function AccountMenu({ name, items, note, current = false }: { name: string; items: MenuItem[]; note?: string; current?: boolean }) {
+/** AccountMenu shows name as a button opening items, with note (such as who is signed in as what) and then waiting above them when given, the total waiting beside the name; current marks the name while the page is one of its own. */
+export default function AccountMenu({ name, items, note, waiting, current = false }: { name: string; items: MenuItem[]; note?: string; waiting?: Waiting; current?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -60,12 +75,23 @@ export default function AccountMenu({ name, items, note, current = false }: { na
     <div ref={box} className="account-menu">
       <button ref={button} type="button" className={current ? 'account-name active' : 'account-name'} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <span className="account-name-text">{name}</span>
+        {waiting !== undefined && <Count n={waiting.total} what="waiting" />}
         <svg className="caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6"></path>
         </svg>
       </button>
       <ul id={id} className="section-pages account-pages" hidden={!open}>
         {note !== undefined && <li className="account-note">{note}</li>}
+        {waiting !== undefined && waiting.entries.length === 0 && <li className="account-none">{waiting.none}</li>}
+        {waiting?.entries.map((e) => (
+          <li key={e.href} className="account-waiting">
+            <a href={e.href} onClick={() => setOpen(false)}>
+              <span className="page-label">{e.label}</span>
+              <Count n={e.count} what="waiting" />
+            </a>
+          </li>
+        ))}
+        {waiting !== undefined && <li className="account-rule" role="separator"></li>}
         {items.map((i) => (
           <li key={i.href}>
             <a href={i.href} onClick={() => setOpen(false)}>

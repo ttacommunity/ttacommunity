@@ -73,6 +73,21 @@ func (e AdminChallengeView) Valid() bool {
 	}
 }
 
+// Defines values for AdminInboxItemKind.
+const (
+	PulsePactReports AdminInboxItemKind = "pulse_pact_reports"
+)
+
+// Valid indicates whether the value is a known member of the AdminInboxItemKind enum.
+func (e AdminInboxItemKind) Valid() bool {
+	switch e {
+	case PulsePactReports:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminNostradamusEntrantBotRule.
 const (
 	AdminNostradamusEntrantBotRuleEmpty       AdminNostradamusEntrantBotRule = ""
@@ -2553,6 +2568,24 @@ type AdminChallengeViewCount struct {
 	// bugged; hidden. Every view but all and hidden leaves hidden entries out.
 	View AdminChallengeView `json:"view"`
 }
+
+// AdminInbox defines model for AdminInbox.
+type AdminInbox struct {
+	// Items Each kind with something open, by kind; a kind with nothing open is left out
+	Items []AdminInboxItem `json:"items"`
+}
+
+// AdminInboxItem defines model for AdminInboxItem.
+type AdminInboxItem struct {
+	// Count How many of the kind are open
+	Count int `json:"count"`
+
+	// Kind What waits: pulse_pact_reports, Pulse pact reports not yet ruled on
+	Kind AdminInboxItemKind `json:"kind"`
+}
+
+// AdminInboxItemKind What waits: pulse_pact_reports, Pulse pact reports not yet ruled on
+type AdminInboxItemKind string
 
 // AdminMe defines model for AdminMe.
 type AdminMe struct {
@@ -9404,6 +9437,9 @@ type ServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(w http.ResponseWriter, r *http.Request, bucket ImageBucketName, key string)
+	// GetAdminInbox What waits for an admin or organiser, by kind
+	// (GET /v1/admin/inbox)
+	GetAdminInbox(w http.ResponseWriter, r *http.Request)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(w http.ResponseWriter, r *http.Request)
@@ -12083,6 +12119,20 @@ func (siw *ServerInterfaceWrapper) DeleteAdminImage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAdminImage(w, r, bucket, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminInbox operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminInbox(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminInbox(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18818,6 +18868,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}", wrapper.GetMyBlitzMatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of", wrapper.PostMyBlitzBestOf)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready", wrapper.PostMyBlitzReady)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/inbox", wrapper.GetAdminInbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
@@ -24071,6 +24122,65 @@ func (response DeleteAdminImage503JSONResponse) VisitDeleteAdminImageResponse(w 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInboxRequestObject struct {
+}
+
+type GetAdminInboxResponseObject interface {
+	VisitGetAdminInboxResponse(w http.ResponseWriter) error
+}
+
+type GetAdminInbox200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminInbox200JSONResponse struct {
+	Body    AdminInbox
+	Headers GetAdminInbox200ResponseHeaders
+}
+
+func (response GetAdminInbox200JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInbox401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminInbox401JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInbox403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminInbox403JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -38146,6 +38256,9 @@ type StrictServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(ctx context.Context, request DeleteAdminImageRequestObject) (DeleteAdminImageResponseObject, error)
+	// GetAdminInbox What waits for an admin or organiser, by kind
+	// (GET /v1/admin/inbox)
+	GetAdminInbox(ctx context.Context, request GetAdminInboxRequestObject) (GetAdminInboxResponseObject, error)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(ctx context.Context, request GetAdminMeRequestObject) (GetAdminMeResponseObject, error)
@@ -40668,6 +40781,30 @@ func (sh *strictHandler) DeleteAdminImage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAdminImageResponseObject); ok {
 		if err := validResponse.VisitDeleteAdminImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminInbox operation middleware
+func (sh *strictHandler) GetAdminInbox(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminInboxRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminInbox(ctx, request.(GetAdminInboxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminInbox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminInboxResponseObject); ok {
+		if err := validResponse.VisitGetAdminInboxResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
