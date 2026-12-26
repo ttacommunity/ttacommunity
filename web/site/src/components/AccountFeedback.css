@@ -1,0 +1,40 @@
+/* The account page's Help & feedback tab: the form's parts in a column, then what the player sent before. */
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.feedback-form p {
+  margin: 0.25rem 0 0;
+}
+
+.feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.feedback-past {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.feedback-past p {
+  margin: 0.2rem 0 0;
+}
+
+.feedback-past-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.feedback-past-message {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

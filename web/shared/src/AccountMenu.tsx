@@ -2,8 +2,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Count from './Count';
 
-/** MenuIcon names what an entry is, drawn beside it: a player's page, stats, news, settings (every entry of settings), data, admin, the Community Hub, or signing out. */
-export type MenuIcon = 'player' | 'stats' | 'news' | 'settings' | 'data' | 'admin' | 'hub' | 'sign-out';
+/** MenuIcon names what an entry is, drawn beside it: a player's page, stats, news, settings (every entry of settings), data, help and feedback, admin, the Community Hub, or signing out. */
+export type MenuIcon = 'player' | 'stats' | 'news' | 'settings' | 'data' | 'help' | 'admin' | 'hub' | 'sign-out';
 
 /** MenuItem is one entry of the menu: what it is called, where it leads, and the icon of what it is. */
 export interface MenuItem {
@@ -36,6 +36,7 @@ const ICONS: Record<MenuIcon, string[]> = {
     'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   ],
   data: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M12 11v6', 'M12 7.5h.01'],
+  help: ['M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1', 'M8 10h8', 'M8 13h5'],
   admin: ['M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6z'],
   hub: ['M3 11l9-8l9 8', 'M5 10v10h14V10'],
   'sign-out': ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'M16 17l5-5l-5-5', 'M21 12H9'],

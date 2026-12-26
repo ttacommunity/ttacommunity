@@ -95,7 +95,7 @@ describe('showsAdminLink', () => {
 });
 
 describe('accountMenu', () => {
-  const tabs = ['Your stats', 'News', 'Notifications', 'TTA Pulse', 'Sign-in & details', 'Your data'];
+  const tabs = ['Your stats', 'News', 'Notifications', 'TTA Pulse', 'Sign-in & details', 'Your data', 'Help & feedback'];
   it.each([
     ['nobody signed in: no menu, the Sign in link', null, null],
     ['a sign-in not linked: the account tabs', base, tabs],
@@ -109,7 +109,7 @@ describe('accountMenu', () => {
 
   it('marks each item with the icon of what it is, every tab of settings with the gear', () => {
     const items = accountMenu({ ...base, member: ann, admin_role: 'admin' }, '/account/', 'https://admin.example.test') ?? [];
-    expect(items.map((i) => i.icon)).toEqual(['player', 'stats', 'news', 'settings', 'settings', 'settings', 'data', 'admin']);
+    expect(items.map((i) => i.icon)).toEqual(['player', 'stats', 'news', 'settings', 'settings', 'settings', 'data', 'help', 'admin']);
   });
 
   it('leads to each tab of the account page, keeping the way back, and to admin', () => {
@@ -122,6 +122,7 @@ describe('accountMenu', () => {
       '/account/?back=%2Fratings%2F#pulse',
       '/account/?back=%2Fratings%2F#sign-in',
       '/account/?back=%2Fratings%2F#data',
+      '/account/?back=%2Fratings%2F#help',
       'https://admin.example.test',
     ]);
   });

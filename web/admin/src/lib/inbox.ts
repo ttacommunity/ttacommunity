@@ -10,6 +10,7 @@ type Kind = components['schemas']['AdminInboxItem']['kind'];
 export const INBOX_CHANGED = 'ttac:inbox-changed';
 
 const KINDS: Record<Kind, { label: string; tab: TabKey }> = {
+  feedback: { label: 'Feedback', tab: 'feedback' },
   pulse_pact_reports: { label: 'Pulse pact reports', tab: 'pulse' },
 };
 

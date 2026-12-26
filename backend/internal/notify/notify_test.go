@@ -61,6 +61,10 @@ func TestText(t *testing.T) {
 			`**RSS feed failing**: Example \*news\* has failed its last 3 reads: the feed answered 404. <` + admin + "/#notifications>"},
 		{"an RSS feed reading again", store.Notification{Kind: "feed_recovered", FeedKind: "rss", FeedName: "https://news.example.com/feed"},
 			`**RSS feed reading again**: https://news.example.com/feed reads again; its new posts are posted. <` + admin + "/#notifications>"},
+		{"feedback from a player, quoted", store.Notification{Kind: "feedback", Name: "Ann", Feedback: store.FeedbackNotice{Kind: "feedback", Message: "Love the *new* menu.\nThanks!", Page: "/ratings/"}},
+			"**Feedback**: from **Ann** on /ratings/:\n> Love the \\*new\\* menu.\n> Thanks!\n<" + admin + "/#feedback>"},
+		{"a problem from a player not linked yet, on no page", store.Notification{Kind: "feedback", Feedback: store.FeedbackNotice{Kind: "problem", Message: "@everyone the page is blank"}},
+			"**Problem reported**: from a player not linked to a TTA username yet:\n> @everyone the page is blank\n<" + admin + "/#feedback>"},
 		{"an edition's address escaped", store.Notification{Kind: "blitz_report", Slug: "us_open", Series: "US Open", Edition: "Season 1 & 2", Round: 1, A: "Ann", B: "Bob", Result: "a"},
 			"**Blitz result**: US Open Season 1 & 2, round 1: Ann beat Bob, on CGE. <" + admin + "/blitz/?t=us_open&e=Season+1+%26+2>"},
 	}
@@ -332,5 +336,13 @@ func TestAnRSSItemInAForumOpensAThreadByItsTitleOrElseItsFeed(t *testing.T) {
 		if p.ThreadName != tt.want || urlOf(p.Embeds[0].Image) != "https://cdn.example.com/a.jpg" {
 			t.Errorf("title %q: thread %q, image %v; want thread %q and the image in the embed", tt.title, p.ThreadName, p.Embeds[0].Image, tt.want)
 		}
+	}
+}
+
+func TestALongFeedbackIsCutToDiscordsLimitKeepingItsLink(t *testing.T) {
+	n := store.Notification{Kind: "feedback", Name: "Ann", Feedback: store.FeedbackNotice{Kind: "feedback", Message: strings.Repeat("a\n", 999) + "a", Page: "/" + strings.Repeat("p", 299)}}
+	got := notify.Payload(n, store.NotificationEndpoint{}, admin).Embeds[0].Description
+	if len([]rune(got)) > 4096 || !strings.HasSuffix(got, "<"+admin+"/#feedback>") {
+		t.Errorf("description of %d characters ends %q, want at most 4096 ending with the Feedback tab's link", len([]rune(got)), got[len(got)-40:])
 	}
 }

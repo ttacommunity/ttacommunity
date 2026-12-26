@@ -33,27 +33,46 @@ func pactReports(t *testing.T, pool *pgxpool.Pool, states ...string) {
 	}
 }
 
+// feedbackIn adds feedback from one new account in each of states.
+func feedbackIn(t *testing.T, pool *pgxpool.Pool, states ...string) {
+	t.Helper()
+	var account int64
+	if err := pool.QueryRow(context.Background(), "INSERT INTO accounts (created_at) VALUES (now()) RETURNING account_id").Scan(&account); err != nil {
+		t.Fatalf("adding an account: %v", err)
+	}
+	for _, state := range states {
+		exec(t, pool, "feedback", `
+			INSERT INTO feedback (account_id, kind, message, state, created_at, resolved_at)
+			VALUES ($1, 'feedback', 'An idea', $2, now(), CASE WHEN $2 = 'open' THEN NULL ELSE now() END)`, account, state)
+	}
+}
+
 func TestTheInboxCountsWhatIsOpenAndLeavesOutAKindWithNothingOpen(t *testing.T) {
 	tests := []struct {
-		name    string
-		reports []string
-		want    []InboxItem
+		name     string
+		reports  []string
+		feedback []string
+		want     []InboxItem
 	}{
-		{"nothing reported", nil, nil},
-		{"open pact reports, each counted", []string{"open", "open"}, []InboxItem{{Kind: "pulse_pact_reports", Count: 2}}},
-		{"only the open ones of several", []string{"open", "upheld", "dismissed"}, []InboxItem{{Kind: "pulse_pact_reports", Count: 1}}},
-		{"every report dealt with", []string{"upheld", "dismissed"}, nil},
+		{"nothing reported", nil, nil, nil},
+		{"open pact reports, each counted", []string{"open", "open"}, nil, []InboxItem{{Kind: "pulse_pact_reports", Count: 2}}},
+		{"only the open ones of several", []string{"open", "upheld", "dismissed"}, nil, []InboxItem{{Kind: "pulse_pact_reports", Count: 1}}},
+		{"every report dealt with", []string{"upheld", "dismissed"}, nil, nil},
+		{"open feedback, of several", nil, []string{"open", "actioned", "open", "denied", "backlogged"}, []InboxItem{{Kind: "feedback", Count: 2}}},
+		{"every feedback ruled on, backlogged too", nil, []string{"actioned", "denied", "backlogged"}, nil},
+		{"both kinds, by name", []string{"open"}, []string{"open"}, []InboxItem{{Kind: "feedback", Count: 1}, {Kind: "pulse_pact_reports", Count: 1}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pool := alone(t) // the inbox counts every open item
 			pactReports(t, pool, tt.reports...)
+			feedbackIn(t, pool, tt.feedback...)
 			got, err := NewAdminStore(pool).Inbox(context.Background())
 			if err != nil {
 				t.Fatalf("Inbox: %v", err)
 			}
 			if !slices.Equal(got, tt.want) {
-				t.Errorf("Inbox with reports %q = %+v, want %+v", tt.reports, got, tt.want)
+				t.Errorf("Inbox with reports %q and feedback %q = %+v, want %+v", tt.reports, tt.feedback, got, tt.want)
 			}
 		})
 	}

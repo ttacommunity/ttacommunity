@@ -29,6 +29,7 @@ import PulsePanel from './PulsePanel';
 import ChallengesPanel from './ChallengesPanel';
 import NostradamusPanel from './NostradamusPanel';
 import MembersPanel from './MembersPanel';
+import FeedbackPanel from './FeedbackPanel';
 import AuditPanel from './AuditPanel';
 import MoviesPanel from './MoviesPanel';
 import ImagesPanel from './ImagesPanel';
@@ -108,6 +109,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <NostradamusPanel />;
     case 'challenges':
       return <ChallengesPanel />;
+    case 'feedback':
+      return <FeedbackPanel role={role} />;
     case 'members':
       return <MembersPanel role={role} accounts={signIns.accounts} reloadAccounts={signIns.reload} />;
     case 'data':

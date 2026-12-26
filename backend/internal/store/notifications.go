@@ -71,6 +71,14 @@ type Notification struct {
 	ForEndpoint int64
 	// A game's thread (blitz_thread): its round's threads and the game, filled in by the sender likewise.
 	Thread BlitzThreadNews
+	// Feedback from a player, whose member's name is Name ("" while their account is not linked).
+	Feedback FeedbackNotice
+}
+
+// FeedbackNotice is a player's feedback as it is posted: its kind (feedback or problem), the message, and the
+// site's page it was sent from ("" for none).
+type FeedbackNotice struct {
+	Kind, Message, Page string
 }
 
 // BlitzThreadNews is a game's private thread as it is made: its round's threads, read for admin, and the game; for a
@@ -256,13 +264,13 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			return fmt.Errorf("reading the notification endpoints: %w", err)
 		}
 		rows, err = tx.Query(ctx, `
-			SELECT o.notification_id, o.kind, coalesce(o.account_id, o.match_id, o.feed_id, o.twitch_stream_id, o.rss_item_id, o.youtube_stream_id, o.published_run_id, o.round_id, o.edition_id, 0), o.attempts, o.sent_to,
+			SELECT o.notification_id, o.kind, coalesce(o.account_id, o.match_id, o.feed_id, o.twitch_stream_id, o.rss_item_id, o.youtube_stream_id, o.published_run_id, o.round_id, o.edition_id, o.feedback_id, 0), o.attempts, o.sent_to,
 			       CASE WHEN o.kind IN ('sign_up', 'feed_failed', 'feed_recovered', 'twitch_live', 'twitch_ended', 'rss_item', 'youtube_live', 'youtube_ended',
-			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced') THEN true
+			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced', 'feedback') THEN true
 			            WHEN o.kind IN ('ratings_run', 'ratings_top10', 'ratings_list') THEN o.published_run_id IS NOT NULL
 			            ELSE EXISTS (SELECT 1 FROM blitz_cge_games cg
 			                 WHERE cg.match_id = bg.match_id AND cg.number = bg.number AND cg.state = 'finished') END,
-			       coalesce(am.tta_name, ''),
+			       coalesce(am.tta_name, fm.tta_name, ''),
 			       coalesce((SELECT array_agg(DISTINCT l.provider ORDER BY l.provider) FROM logins l
 			                 WHERE l.account_id = o.account_id), '{}'),
 			       coalesce(ac.linked_how, ''),
@@ -284,8 +292,11 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			       coalesce(o.published_run_id, 0), coalesce(o.before_run_id, 0), coalesce(rr.games, 0), coalesce(tc.gained, 0), coalesce(tc.lost, 0),
 			       o.kind = 'blitz_round' AND EXISTS (SELECT 1 FROM blitz_round_posts bp WHERE bp.tournament_id = nr.tournament_id AND bp.number = nr.number),
 			       coalesce(o.endpoint_id, 0), CASE WHEN o.kind IN ('blitz_thread', 'blitz_deadline') THEN o.match_id ELSE 0 END,
-			       CASE WHEN o.kind IN ('blitz_replaced', 'blitz_reminder') THEN o.round_id ELSE 0 END
+			       CASE WHEN o.kind IN ('blitz_replaced', 'blitz_reminder') THEN o.round_id ELSE 0 END,
+			       coalesce(fb.kind, ''), coalesce(fb.message, ''), coalesce(fb.page, '')
 			FROM notification_outbox o
+			LEFT JOIN feedback fb ON fb.feedback_id = o.feedback_id
+			LEFT JOIN accounts fa ON fa.account_id = fb.account_id LEFT JOIN members fm ON fm.member_id = fa.member_id
 			LEFT JOIN blitz_rounds nr ON nr.round_id = o.round_id
 			LEFT JOIN tournaments nt ON nt.tournament_id = coalesce(nr.tournament_id, o.edition_id)
 			LEFT JOIN series ns ON ns.series_id = nt.series_id
@@ -338,7 +349,8 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 				&n.RSS.Item.PublishedAt,
 				&n.YouTube.Channel, &n.YouTube.VideoID, &n.YouTube.Title, &n.YouTube.ThumbnailURL, &n.YouTube.StartedAt, &n.YouTube.EndedAt,
 				&n.YouTube.Posts,
-				&n.Run.ID, &n.Run.BeforeID, &n.Run.Games, &n.Run.TitlesGained, &n.Run.TitlesLost, &n.Blitz.Again, &n.ForEndpoint, &n.MatchID, &n.RoundID); err != nil {
+				&n.Run.ID, &n.Run.BeforeID, &n.Run.Games, &n.Run.TitlesGained, &n.Run.TitlesLost, &n.Blitz.Again, &n.ForEndpoint, &n.MatchID, &n.RoundID,
+				&n.Feedback.Kind, &n.Feedback.Message, &n.Feedback.Page); err != nil {
 				rows.Close()
 				return fmt.Errorf("reading a notification: %w", err)
 			}

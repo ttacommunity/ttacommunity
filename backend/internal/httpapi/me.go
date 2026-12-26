@@ -54,6 +54,7 @@ func (s *server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 			RatingDecimals: RatingDecimals(a.RatingDecimals), RatingDelta: keptDelta},
 		Logins: make([]MyDataLogin, len(k.Logins)), SignUps: make([]MyDataSignUp, len(k.SignUps)),
 		Sessions: make([]MyDataSession, len(k.Sessions)), EmailLinks: make([]MyDataEmailLink, len(k.EmailLinks)),
+		Feedback: myFeedback(k.Feedback),
 	}
 	if a.LinkedHow != "" {
 		how := LinkedHow(a.LinkedHow)

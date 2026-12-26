@@ -19,6 +19,7 @@ func (a *AdminStore) Inbox(ctx context.Context) ([]InboxItem, error) {
 	rows, err := a.pool.Query(ctx, `
 		SELECT kind, n FROM (
 			SELECT 'pulse_pact_reports' AS kind, count(*)::int AS n FROM pulse_pact_reports WHERE state = 'open'
+			UNION ALL SELECT 'feedback', count(*)::int FROM feedback WHERE state = 'open'
 		) waiting
 		WHERE n > 0
 		ORDER BY kind`)
