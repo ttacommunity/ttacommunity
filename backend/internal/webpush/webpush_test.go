@@ -209,29 +209,29 @@ func TestSendRefusesAnEndpointThatIsNotHTTPS(t *testing.T) {
 	}
 }
 
-func TestKnownServiceTakesOnlyTheBrowsersPushServices(t *testing.T) {
+func TestServiceNamesOnlyTheBrowsersPushServices(t *testing.T) {
 	tests := []struct {
 		endpoint string
-		want     bool
+		want     string
 	}{
-		{"https://fcm.googleapis.com/fcm/send/abc", true},
-		{"https://updates.push.services.mozilla.com/wpush/v2/abc", true},
-		{"https://wns2-by3p.notify.windows.com/w/?token=abc", true},
-		{"https://web.push.apple.com/abc", true},
-		{"https://api.push.apple.com/abc", true},
-		{"https://push.example/abc", false},
-		{"https://fcm.googleapis.com.evil.example/abc", false},
-		{"https://evilnotify.windows.com/abc", false},
-		{"https://evil.example/fcm.googleapis.com", false},
-		{"https://user@fcm.googleapis.com/abc", false},
-		{"https://fcm.googleapis.com:8443/abc", false},
-		{"http://fcm.googleapis.com/abc", false},
-		{"https://10.0.0.1/abc", false},
-		{"not a url", false},
+		{"https://fcm.googleapis.com/fcm/send/abc", "google"},
+		{"https://updates.push.services.mozilla.com/wpush/v2/abc", "mozilla"},
+		{"https://wns2-by3p.notify.windows.com/w/?token=abc", "microsoft"},
+		{"https://web.push.apple.com/abc", "apple"},
+		{"https://api.push.apple.com/abc", "apple"},
+		{"https://push.example/abc", ""},
+		{"https://fcm.googleapis.com.evil.example/abc", ""},
+		{"https://evilnotify.windows.com/abc", ""},
+		{"https://evil.example/fcm.googleapis.com", ""},
+		{"https://user@fcm.googleapis.com/abc", ""},
+		{"https://fcm.googleapis.com:8443/abc", ""},
+		{"http://fcm.googleapis.com/abc", ""},
+		{"https://10.0.0.1/abc", ""},
+		{"not a url", ""},
 	}
 	for _, tt := range tests {
-		if got := KnownService(tt.endpoint); got != tt.want {
-			t.Errorf("KnownService(%q) = %v, want %v", tt.endpoint, got, tt.want)
+		if got := Service(tt.endpoint); got != tt.want {
+			t.Errorf("Service(%q) = %q, want %q", tt.endpoint, got, tt.want)
 		}
 	}
 }

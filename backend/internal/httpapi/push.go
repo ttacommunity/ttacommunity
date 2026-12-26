@@ -88,3 +88,92 @@ func (s *server) PostMyPushTest(ctx context.Context, req PostMyPushTestRequestOb
 	}
 	return nil, err
 }
+
+// GetMyPushDevices lists the signed-in member's devices, marking the one at the endpoint given as this one.
+func (s *server) GetMyPushDevices(ctx context.Context, req GetMyPushDevicesRequestObject) (GetMyPushDevicesResponseObject, error) {
+	here := ""
+	if req.Params.Endpoint != nil {
+		here = *req.Params.Endpoint
+	}
+	if len(here) > 2048 {
+		return GetMyPushDevices400JSONResponse{badRequest400("the endpoint is too long")}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	ds, err := s.signIns.MyPushDevices(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return GetMyPushDevices200JSONResponse{
+			Body:    myPushDevices(ds, here),
+			Headers: GetMyPushDevices200ResponseHeaders{CacheControl: cacheNone},
+		}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return GetMyPushDevices401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return GetMyPushDevices403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+// myPushDevices is a member's devices as their list shows them: each one's push service, never its address, and
+// whether it is the device at here.
+func myPushDevices(ds []store.MyPushDevice, here string) MyPushDevices {
+	out := MyPushDevices{Devices: []MyPushDevice{}}
+	for _, d := range ds {
+		service := MyPushDeviceService(webpush.Service(d.Endpoint))
+		if !service.Valid() {
+			continue
+		}
+		out.Devices = append(out.Devices, MyPushDevice{Id: d.ID, Service: service, AddedAt: d.AddedAt, Here: d.Endpoint == here})
+	}
+	return out
+}
+
+// DeleteMyPushDevice removes one of the signed-in member's devices.
+func (s *server) DeleteMyPushDevice(ctx context.Context, req DeleteMyPushDeviceRequestObject) (DeleteMyPushDeviceResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.RemoveMyPushDevice(ctx, hash, req.Device, s.now())
+	switch {
+	case err == nil:
+		return DeleteMyPushDevice204Response{}, nil
+	case errors.Is(err, store.ErrNoPushDevice):
+		return DeleteMyPushDevice404JSONResponse{Error: err.Error()}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return DeleteMyPushDevice401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return DeleteMyPushDevice403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+// GetMyNewsPush answers whether the signed-in member gets site news on their devices.
+func (s *server) GetMyNewsPush(ctx context.Context, _ GetMyNewsPushRequestObject) (GetMyNewsPushResponseObject, error) {
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	on, err := s.signIns.MyNewsPush(ctx, hash, s.now())
+	switch {
+	case err == nil:
+		return GetMyNewsPush200JSONResponse{Body: NewsPush{On: on}, Headers: GetMyNewsPush200ResponseHeaders{CacheControl: cacheNone}}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return GetMyNewsPush401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return GetMyNewsPush403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}
+
+// PutMyNewsPush turns site news on the signed-in member's devices on or off.
+func (s *server) PutMyNewsPush(ctx context.Context, req PutMyNewsPushRequestObject) (PutMyNewsPushResponseObject, error) {
+	if req.Body == nil {
+		return PutMyNewsPush400JSONResponse{badRequest400("say whether news is on")}, nil
+	}
+	hash, _ := ctx.Value(sessionKey{}).([]byte)
+	err := s.signIns.SetMyNewsPush(ctx, hash, req.Body.On, s.now())
+	switch {
+	case err == nil:
+		return PutMyNewsPush204Response{}, nil
+	case errors.Is(err, store.ErrNoSession):
+		return PutMyNewsPush401JSONResponse{signedOut401("not signed in")}, nil
+	case errors.Is(err, store.ErrNotLinked), errors.Is(err, store.ErrMemberBanned):
+		return PutMyNewsPush403JSONResponse{NotLinkedJSONResponse{Error: err.Error()}}, nil
+	}
+	return nil, err
+}

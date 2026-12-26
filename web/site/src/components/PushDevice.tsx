@@ -5,8 +5,8 @@ import CheckOption from './CheckOption';
 import InstallSite from './InstallSite';
 import useDeviceNotices from './useDeviceNotices';
 
-/** PushDevice shows the switch for the kind of notification this device can have; a browser that shows none gets nothing. */
-export default function PushDevice({ apiUrl }: { apiUrl: string }) {
+/** PushDevice shows the switch for the kind of notification this device can have, calling onChange after it changes; a browser that shows none gets the install offer. */
+export default function PushDevice({ apiUrl, onChange }: { apiUrl: string; onChange: () => void }) {
   const d = useDeviceNotices(apiUrl);
   if (d.kind === null) return null;
   if (d.kind === 'none') return <InstallSite />;
@@ -21,7 +21,7 @@ export default function PushDevice({ apiUrl }: { apiUrl: string }) {
         }
         checked={d.on}
         disabled={d.busy}
-        onChange={(next) => void d.change(next)}
+        onChange={(next) => void d.change(next).then((ok) => ok && onChange())}
       />
       {d.on && (
         <button type="button" className="btn-quiet" disabled={d.busy} onClick={d.test}>
