@@ -87,6 +87,21 @@ import ViewBar, { FormatPick } from './ViewBar';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import type { Track } from '../lib/leaderboard-view';
 import PlayerPulsePanel from './PlayerPulsePanel';
+import {
+  fetchPulseLeaderboard,
+  fetchPulseSeasons,
+  type PulseLeaderboard,
+  type PulseLeaderboardMode,
+  type PulseMatch,
+  type PulseSeasonInfo,
+} from '../lib/pulse';
+import {
+  buildPulseHistory,
+  buildPulsePlayer,
+  buildPulseRivals,
+  buildPulseSeats,
+  fetchAllPulsePlayerMatches,
+} from '../lib/pulse-profile';
 import './PulsePage.css';
 import Inset from '@ttac/shared/Inset';
 import GameType from './GameType';
@@ -108,11 +123,23 @@ const ADDRESS: Address<PlayerView> = {
 };
 
 const NO_RESULTS: readonly PlayerResult[] = [];
+const PULSE_MODES: readonly PulseLeaderboardMode[] = ['overall', '1v1', '3p', '4p', '2v2'];
+
+interface PulseProfileData {
+  seasons: PulseSeasonInfo[];
+  boards: Partial<Record<PulseLeaderboardMode, PulseLeaderboard | null>>;
+  matches: PulseMatch[];
+}
 
 /** Shows the player named in the address. Every choice is part of the address, so a view can be shared. */
 export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const { view, go, replace, linkTo } = useAddressView(ADDRESS);
-  const run = useLoad(String(view.ranking), () => currentRun(apiUrl, view.ranking).then((r) => r.run_id));
+  const isPulse = view.ranking === 'pulse';
+  const [pulseSeason, setPulseSeason] = useState('');
+  const run = useLoad(
+    isPulse ? 'community' : String(view.ranking),
+    () => currentRun(apiUrl, isPulse ? 'community' : view.ranking).then((r) => r.run_id),
+  );
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [scale, setScale] = useState<ChartScale>('perspective');
   const [tiers, setTiers] = useState<ChartTiers>('on');
@@ -148,15 +175,37 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const runId = run.kind === 'ready' && view.name !== '' ? run.data : null;
   const model = pageModel(view.engine, view.reset);
   const { name, format, matchPage } = view;
+  const pulseData = useLoad<PulseProfileData>(
+    isPulse && name !== '' ? `pulse|${name}|${pulseSeason}` : '',
+    isPulse && name !== ''
+      ? async () => {
+          const seasons = await fetchPulseSeasons(apiUrl).catch(() => []);
+          const targetSeason = pulseSeason === 'all' ? undefined : pulseSeason || seasons[0]?.slug || undefined;
+          const [boardPairs, matches] = await Promise.all([
+            Promise.all(
+              PULSE_MODES.map((m) =>
+                fetchPulseLeaderboard(apiUrl, m, targetSeason)
+                  .then((b) => [m, b] as const)
+                  .catch(() => [m, null] as const),
+              ),
+            ),
+            fetchAllPulsePlayerMatches(apiUrl, name, targetSeason),
+          ]);
+          const boards: Partial<Record<PulseLeaderboardMode, PulseLeaderboard | null>> = {};
+          for (const [m, b] of boardPairs) boards[m] = b;
+          return { seasons, boards, matches };
+        }
+      : null,
+  );
   const profile = useLoad<Player>(`${runId}|${name}`, runId === null ? null : () => fetchPlayer(apiUrl, runId, name));
   const history = useLoad<PlayerHistory>(
     `${runId}|${name}|${format}`,
-    runId === null ? null : () => playerHistory(apiUrl, runId, name, format),
+    isPulse || runId === null ? null : () => playerHistory(apiUrl, runId, name, format),
   );
   const [gamesFilter, setGamesFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const games = useLoad<PlayerMatches>(
     `${runId}|${name}|${format}|${model}|${matchPage}|${gamesFilter.rated}|${gamesFilter.unrated}`,
-    runId === null
+    isPulse || runId === null
       ? null
       : () =>
           !gamesFilter.rated && !gamesFilter.unrated
@@ -166,7 +215,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const [rivalsFilter, setRivalsFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const rivals = useLoad<PlayerRivals>(
     `${runId}|${name}|${format}|${rivalsFilter.rated}|${rivalsFilter.unrated}`,
-    runId === null
+    isPulse || runId === null
       ? null
       : () =>
           !rivalsFilter.rated && !rivalsFilter.unrated
@@ -175,20 +224,20 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   );
   const career = useLoad<PlayerCareer>(
     `${runId}|${name}|${format}|${model}`,
-    runId === null ? null : () => playerCareer(apiUrl, runId, name, format, model),
+    isPulse || runId === null ? null : () => playerCareer(apiUrl, runId, name, format, model),
   );
   const achievements = useLoad<PlayerAchievements>(
     `${runId}|${name}`,
-    runId === null ? null : () => playerAchievements(apiUrl, runId, name),
+    isPulse || runId === null ? null : () => playerAchievements(apiUrl, runId, name),
   );
   const results = useLoad<readonly PlayerResult[]>(
     `${runId}|${name}`,
-    runId === null ? null : () => playerResults(apiUrl, runId, name),
+    isPulse || runId === null ? null : () => playerResults(apiUrl, runId, name),
   );
   const [seatsFilter, setSeatsFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const seats = useLoad<PlayerSeatStats>(
     `${runId}|${name}|${seatsFilter.rated}|${seatsFilter.unrated}`,
-    runId === null ? null : () => playerSeats(apiUrl, runId, name, seatsFilter.unrated, seatsFilter.rated),
+    isPulse || runId === null ? null : () => playerSeats(apiUrl, runId, name, seatsFilter.unrated, seatsFilter.rated),
   );
 
   useEffect(() => {
@@ -204,33 +253,30 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   }, [profile, view, replace]);
 
   if (view.name === '') return <Message>{tr('No player was named. Choose one from the leaderboard.')}</Message>;
-  if (run.kind === 'error') {
-    if (view.ranking === 'pulse') {
-      return (
-        <div className="player-layout">
-          <Panels>
-            <ViewBar>
-              <Segmented
-                label="Track"
-                options={TRACK_TABS}
-                value={view.ranking}
-                link={(ranking) => linkTo({ ...view, ranking, matchPage: 1 })}
-              />
-            </ViewBar>
-            <PlayerPulsePanel apiUrl={apiUrl} playerName={view.name} />
-            <Message form="inline">
-              No published Pulse rating history run is available yet — showing live seasonal Pulse data above.
-            </Message>
-          </Panels>
-        </div>
-      );
-    }
-    return <Waiting load={run} what="the ratings" />;
+  if (!isPulse && run.kind === 'error') return <Waiting load={run} what="the ratings" />;
+  if (isPulse) {
+    if (pulseData.kind !== 'ready') return <Waiting load={pulseData} what="this player" />;
+  } else if (profile.kind !== 'ready') {
+    return <Waiting load={profile} what="this player" />;
   }
-  if (profile.kind !== 'ready') return <Waiting load={profile} what="this player" />;
 
-  const p = profile.data;
-  const provisional = isProvisional(p, view.format);
+  const baseProfile = profile.kind === 'ready' ? profile.data : null;
+  const p: Player = isPulse && pulseData.kind === 'ready'
+    ? buildPulsePlayer(view.name, pulseData.data.boards, pulseData.data.matches, baseProfile)
+    : (baseProfile as Player);
+  const shownHistory: Load<PlayerHistory> = isPulse && pulseData.kind === 'ready'
+    ? { kind: 'ready', data: buildPulseHistory(p.name, view.format, pulseData.data.boards, pulseData.data.matches) }
+    : history;
+  const shownRivals: Load<PlayerRivals> = isPulse && pulseData.kind === 'ready'
+    ? { kind: 'ready', data: buildPulseRivals(p.name, view.format, pulseData.data.matches) }
+    : rivals;
+  const shownSeats: Load<PlayerSeatStats> = isPulse && pulseData.kind === 'ready'
+    ? { kind: 'ready', data: buildPulseSeats(p.name, pulseData.data.matches) }
+    : seats;
+  const pulseSeasons = pulseData.kind === 'ready' ? pulseData.data.seasons : [];
+  const provisional = isPulse
+    ? (p.ratings.find((r) => r.format === view.format)?.rank ?? null) === null
+    : isProvisional(p, view.format);
   const gamesInFormat = p.games.find((g) => g.format === view.format)?.games ?? 0;
   const chartOptions = { scale, tiers, medals, mode, curve, engines };
   const activeOptions = hasProfileOptions(view, chartOptions);
@@ -251,7 +297,26 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
       <Panels>
         <ViewBar
           actions={
-            <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
+            <>
+              {isPulse && pulseSeasons.length > 0 && (
+                <label className="pulse-season-pick">
+                  <span className="visually-hidden">Pulse season</span>
+                  <select
+                    className="input-antique"
+                    value={pulseSeason || pulseSeasons[0]?.slug || ''}
+                    onChange={(e) => setPulseSeason(e.target.value)}
+                  >
+                    {pulseSeasons.map((s) => (
+                      <option key={s.slug} value={s.slug}>
+                        {s.name}
+                      </option>
+                    ))}
+                    <option value="all">All seasons</option>
+                  </select>
+                </label>
+              )}
+              <OptionsToggle title={tr('Profile options, track, reset mode, and chart controls')} active={activeOptions} open={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)} />
+            </>
           }
         >
           <Segmented
@@ -263,12 +328,10 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           <FormatPick value={view.format} link={(format) => linkTo({ ...view, format, matchPage: 1 })} what="rating and history" />
         </ViewBar>
 
-        {view.ranking === 'pulse' && <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />}
-
         <CareerBox
           player={p}
-          career={career.kind === 'ready' ? career.data : null}
-          summary={achievements.kind === 'ready' ? achievements.data.summary : null}
+          career={!isPulse && career.kind === 'ready' ? career.data : null}
+          summary={!isPulse && achievements.kind === 'ready' ? achievements.data.summary : null}
           view={view}
         />
 
@@ -280,14 +343,17 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
         <FormatCards player={p} view={view} decimals={decimals} linkTo={linkTo} />
 
         <RatingChart
-          history={history.kind === 'ready' ? history.data : null}
+          history={shownHistory.kind === 'ready' ? shownHistory.data : null}
           options={chartOptions}
           setEngines={setEngines}
           setMedals={setMedals}
-          results={results.kind === 'ready' ? results.data : NO_RESULTS}
+          results={!isPulse && results.kind === 'ready' ? results.data : NO_RESULTS}
           liveAfter={p.list?.through ?? null}
         />
 
+        {isPulse ? (
+          <PlayerPulsePanel apiUrl={apiUrl} playerName={p.name} />
+        ) : (
           <Games
             state={games}
             view={view}
@@ -301,15 +367,20 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
               if (view.matchPage !== 1) go({ ...view, matchPage: 1 });
             }}
           />
+        )}
           <Rivals
-            state={rivals}
-            compare={runId === null ? null : { apiUrl, runId, format: view.format, ranking: view.ranking }}
+            state={shownRivals}
+            compare={
+              isPulse || runId !== null
+                ? { apiUrl, runId: runId ?? 0, format: view.format, ranking: view.ranking }
+                : null
+            }
             ratingFilter={rivalsFilter}
             onRatingFilter={setRivalsFilter}
           />
 
         <PositionSeatStats
-          state={seats}
+          state={shownSeats}
           format={view.format}
           ratingFilter={seatsFilter}
           onRatingFilter={setSeatsFilter}
@@ -703,6 +774,7 @@ function Rivals({
           name={state.data.name}
           other={versus.other}
           format={compare.format}
+          initialTrack={compare.ranking ?? 'community'}
           initialFilter={ratingFilter}
           opener={versus.opener}
           onClose={() => setVersus(null)}
