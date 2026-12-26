@@ -8,6 +8,7 @@ import { errorFields } from '@ttac/shared/ratings';
 import { englishPath } from './languages';
 import { playerHref } from './player-view';
 import { ZONE_COUNTRIES } from './zone-countries';
+import type { MenuItem } from '@ttac/shared/AccountMenu';
 
 export type Me = components['schemas']['Me'];
 export type MyMember = components['schemas']['MyMember'];
@@ -52,6 +53,25 @@ export function navLabel(me: Me | null): string {
 /** showsAdminLink says whether the nav offers the way to admin: to admins and organisers, a convenience only, as admin itself is behind Access. */
 export function showsAdminLink(me: Me | null): boolean {
   return me !== null && me.admin_role !== null;
+}
+
+/** accountMenu is what the nav's menu under a signed-in player's name offers, each with its icon: their player page once linked to one, each tab of the account page at account (the account page's address with the way back), and admin for admins and organisers; null when nobody is signed in, for the Sign in link. */
+export function accountMenu(me: Me | null, account: string, adminUrl: string): MenuItem[] | null {
+  if (me === null) return null;
+  const state = accountState(me);
+  const tabs: Record<AccountTab, Omit<MenuItem, 'href'>> = {
+    stats: { label: tr('Your stats'), icon: 'stats' },
+    news: { label: tr('News'), icon: 'news' },
+    notifications: { label: tr('Notifications'), icon: 'settings' },
+    pulse: { label: 'TTA Pulse', icon: 'settings' },
+    'sign-in': { label: tr('Sign-in & details'), icon: 'settings' },
+    data: { label: tr('Your data'), icon: 'data' },
+  };
+  return [
+    ...(state.kind === 'linked' && state.playerHref !== null ? [{ label: tr('Your player page'), href: state.playerHref, icon: 'player' as const }] : []),
+    ...ACCOUNT_TABS.map((t) => ({ ...tabs[t], href: `${account}#${t}` })),
+    ...(showsAdminLink(me) ? [{ label: tr('Admin'), href: adminUrl, icon: 'admin' as const }] : []),
+  ];
 }
 
 /** adminHref is where the nav's admin link leads from the page at path: on a challenge page, admin's Challenges tab; elsewhere its home. */

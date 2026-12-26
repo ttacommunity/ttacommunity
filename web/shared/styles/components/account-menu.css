@@ -1,0 +1,53 @@
+/* The menu under the signed-in name (AccountMenu): the name is a header control (site-header.css) with a caret; its
+   list is a header section's list of pages, opened under the name's right edge, or in place in the phone's drawer. */
+.account-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.account-name {
+  gap: 0.4rem;
+  padding-right: 0.75rem;
+  background: none;
+  cursor: pointer;
+}
+
+/* Each entry's name, with the icon of what it is at the row's end. */
+.account-pages a {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.account-icon {
+  flex: none;
+  color: var(--text-accent);
+}
+
+.account-note {
+  padding: 0.4rem 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-family: var(--font-stats);
+  font-size: 0.78rem;
+}
+
+@media (min-width: 821px) {
+  .account-pages {
+    right: 0;
+    left: auto;
+    width: max-content;
+    min-width: 12rem;
+  }
+}
+
+@media (max-width: 820px) {
+  .account-name {
+    width: 100%;
+  }
+
+  .account-pages {
+    padding-top: 0.5rem;
+  }
+}
