@@ -1061,3 +1061,4 @@
 "TTA Pulse stats","Could not load Pulse's stats: {reason}","","无法加载 Pulse 统计：{reason}","","",""
 "Menu","Games played, the busiest times of the week, and players per season","","对局数、一周中的高峰时段以及每赛季玩家数","","",""
 "TTA Pulse stats","TTA Pulse in numbers: games played, games a day, the busiest moments, when people play through the week, and players per season.","","TTA Pulse 数据一览：对局总数、每日对局数、最繁忙的时刻、一周中大家的对局时间，以及每赛季玩家数。","","",""
+"Account","Rank changes count only players who played both years, so players joining or leaving don't move you.","","排名变化只计算两年都参赛的选手，因此其他选手的加入或离开不会影响你。","","",""

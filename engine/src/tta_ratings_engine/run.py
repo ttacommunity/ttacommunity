@@ -39,6 +39,7 @@ from tta_ratings_engine.data.winchance import (
     derive_winchance_seats,
     fit_winchance_exponents,
 )
+from tta_ratings_engine.data.year_ranks import derive_year_ranks
 from tta_ratings_engine.data.year_records import derive_year_records
 from tta_ratings_engine.models.evaluation.standard_eval import (
     run_standard_calibration_all,
@@ -98,14 +99,14 @@ RECOMPUTED_TABLES = [
     "tournament_games", "tournament_standings", "tournament_boards", "tournament_season_records",
     "tournament_series", "tournament_legends", "tournament_achievements", "tournament_records",
     "community_event_points", "community_edition_points", "community_rankings", "catalogue_spans",
-    "catalogue_players", "player_year_records", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
+    "catalogue_players", "player_year_records", "player_year_ranks", "tournament_season_champions", "tournament_derived_podiums", "tournament_teams", "player_seat_stats", "seat_tier_stats", "run_format_counts", "winchance_seats",
 ]  # fmt: skip
 # The tables a run reads, besides the games, and rating_runs.
 INPUT_TABLES = [
     "rating_runs", "tournament_group_divisions", "tournament_official_placements",
     "tournament_season_corrections", "tournament_finish_dates", "tournament_career_honours",
     "settings", "seats", "tournament_cup_podiums", "tournament_podium_overrides",
-    "player_title_overrides", "tournaments",
+    "player_title_overrides", "tournaments", "hidden_players",
 ]  # fmt: skip
 
 
@@ -430,7 +431,8 @@ def _compute(
                 _report(progress, months, *task, seconds)
         else:
             _run_in_workers(progress, months, run_id, tasks, workers, url)
-        # After the other steps: it reads their ratings.
+        # After the other steps: these read their ratings.
+        derive_year_ranks(conn=conn, run_id=run_id)
         derive_analysis_counts(conn=conn, run_id=run_id)
         derive_winchance_seats(conn=conn, run_id=run_id)
         fit_winchance_exponents(conn=conn, run_id=run_id)
@@ -619,6 +621,7 @@ def _recompute_tournaments(
                 f"INSERT INTO {table} (run_id, {cols}) SELECT %s, {cols} FROM {table} WHERE run_id = %s",
                 (run_id, source),
             )
+    derive_year_ranks(conn=conn, run_id=run_id)
     progress.advance("copy", 1, "copy")
 
     progress.working_on("tournaments")

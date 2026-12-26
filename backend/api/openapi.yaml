@@ -15040,7 +15040,7 @@ components:
     MyRatingYear:
       description: A player's rating in one format at the end of a year they were rated in, as that year's archive shows it
       type: object
-      required: [format, year, rating, rd, change, first, highest, highest_on]
+      required: [format, year, rating, rd, change, first, highest, highest_on, rank, rank_change]
       properties:
         format:
           $ref: "#/components/schemas/Format"
@@ -15067,6 +15067,14 @@ components:
           description: The first rating period of the year with the highest rating
           type: string
           format: date
+        rank:
+          description: The player's rank at the year's end, as that year's archive shows it by default; null when the run kept none
+          type: integer
+          nullable: true
+        rank_change:
+          description: How many places the player rose since the year before (negative, fell), counted only among the players on both years' boards; null when the player was not on the year before's
+          type: integer
+          nullable: true
     MyFormatStats:
       description: A player's figures from their played games in one format
       type: object

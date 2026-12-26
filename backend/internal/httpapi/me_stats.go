@@ -66,7 +66,7 @@ func ratingYearsOf(years []store.RatingYear) []MyRatingYear {
 	out := make([]MyRatingYear, len(years))
 	for i, y := range years {
 		out[i] = MyRatingYear{Format: Format(y.Format), Year: y.Year, Rating: y.Rating, Rd: y.RD, Change: y.Change(), First: y.First(),
-			Highest: y.Highest, HighestOn: openapi_types.Date{Time: y.HighestOn}}
+			Highest: y.Highest, HighestOn: openapi_types.Date{Time: y.HighestOn}, Rank: y.Rank, RankChange: y.RankChange}
 	}
 	return out
 }

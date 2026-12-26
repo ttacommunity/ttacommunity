@@ -151,7 +151,7 @@ func TestTheFiguresCarryEveryYearsRatingInTheDefaultModel(t *testing.T) {
 		playedSeats: []store.PlayedSeat{{GameID: 41, Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), Players: 2, Place: 1}},
 		ratingYears: []store.RatingYear{
 			{Format: 0, Year: 2024, Rating: 1728.5, RD: 60, Highest: 1730, HighestOn: time.Date(2024, 11, 30, 0, 0, 0, 0, time.UTC)},
-			{Format: 0, Year: 2025, Rating: 1700.25, RD: 50, Highest: 1735, HighestOn: time.Date(2025, 2, 28, 0, 0, 0, 0, time.UTC), Began: new(1728.5)},
+			{Format: 0, Year: 2025, Rating: 1700.25, RD: 50, Highest: 1735, HighestOn: time.Date(2025, 2, 28, 0, 0, 0, 0, time.UTC), Began: new(1728.5), Rank: new(93), RankChange: new(-18)},
 		}}
 	signIns := newFakeSignIns()
 	cookie := sessionFor(signIns, "session-token", store.Account{ID: 7, Member: &store.LinkedMember{ID: 3, Name: "ann", Player: "Ann", PlayerID: 11}})
@@ -166,8 +166,8 @@ func TestTheFiguresCarryEveryYearsRatingInTheDefaultModel(t *testing.T) {
 				t.Errorf("RatingYears asked for %v, want %v: the current run, the linked player, the default model", f.ratingYearsAsked, want)
 			}
 			wantJSON(t, rec.Body.Bytes(), "rating_years", `[
-				{"format": 0, "year": 2024, "rating": 1728.5, "rd": 60, "change": 228.5, "first": true, "highest": 1730, "highest_on": "2024-11-30"},
-				{"format": 0, "year": 2025, "rating": 1700.25, "change": -28.25, "first": false, "highest_on": "2025-02-28"}]`)
+				{"format": 0, "year": 2024, "rating": 1728.5, "rd": 60, "change": 228.5, "first": true, "highest": 1730, "highest_on": "2024-11-30", "rank": null, "rank_change": null},
+				{"format": 0, "year": 2025, "rating": 1700.25, "change": -28.25, "first": false, "highest_on": "2025-02-28", "rank": 93, "rank_change": -18}]`)
 		})
 	}
 }

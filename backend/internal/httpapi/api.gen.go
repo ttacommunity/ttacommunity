@@ -6008,9 +6008,15 @@ type MyRatingYear struct {
 
 	// HighestOn The first rating period of the year with the highest rating
 	HighestOn openapi_types.Date `json:"highest_on"`
-	Rating    float64            `json:"rating"`
-	Rd        float64            `json:"rd"`
-	Year      int                `json:"year"`
+
+	// Rank The player's rank at the year's end, as that year's archive shows it by default; null when the run kept none
+	Rank *int `json:"rank"`
+
+	// RankChange How many places the player rose since the year before (negative, fell), counted only among the players on both years' boards; null when the player was not on the year before's
+	RankChange *int    `json:"rank_change"`
+	Rating     float64 `json:"rating"`
+	Rd         float64 `json:"rd"`
+	Year       int     `json:"year"`
 }
 
 // MySignUp Where a player's sign-up for a tournament stands

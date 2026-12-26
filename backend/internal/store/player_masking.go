@@ -12,10 +12,10 @@ import (
 // DeletedPlayer is what a player whose CGE accounts are deleted or banned is masked as.
 const DeletedPlayer = "Deleted player"
 
-// hiddenPlayer is true when the player whose id is in column has any deleted or banned CGE account.
+// hiddenPlayer is true when the player whose id is in column has any deleted or banned CGE account (the
+// hidden_players view, which the engine reads too).
 func hiddenPlayer(column string) string {
-	return `(EXISTS (SELECT 1 FROM player_accounts pa WHERE pa.player_id = ` + column + ` AND (pa.deleted OR pa.banned))
-	OR EXISTS (SELECT 1 FROM cge_ids ci WHERE ci.player_id = ` + column + ` AND ci.deleted_at IS NOT NULL))`
+	return `EXISTS (SELECT 1 FROM hidden_players h_p WHERE h_p.player_id = ` + column + `)`
 }
 
 // notHiddenPlayer excludes players who have any deleted or banned CGE account.

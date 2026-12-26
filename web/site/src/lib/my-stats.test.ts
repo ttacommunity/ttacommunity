@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
-import { bestAndWorstYears, fetchMyStats, ratingByYear, figuresFor, statSections, type MyFormatStats, type MyRatingYear, type MyStats, type RatingByYear } from './my-stats';
+import { bestAndWorstRankYears, bestAndWorstYears, fetchMyStats, ratingByYear, figuresFor, statSections, type MyFormatStats, type MyRatingYear, type MyStats, type RatingByYear } from './my-stats';
 
 const none: MyFormatStats = {
   format: 0,
@@ -271,6 +271,8 @@ const ratingYear = (year: number, change: number, more: Partial<MyRatingYear> = 
   first: false,
   highest: 1750,
   highest_on: `${year}-11-30`,
+  rank: null,
+  rank_change: null,
   ...more,
 });
 
@@ -290,6 +292,22 @@ describe('bestAndWorstYears', () => {
   });
 });
 
+describe('bestAndWorstRankYears', () => {
+  const ranked = (year: number, rank_change: number | null, more: Partial<MyRatingYear> = {}) => ratingYear(year, 0, { rank: 100, rank_change, ...more });
+  const first = ranked(2017, null, { first: true });
+  it.each([
+    ['the years with most places gained and lost', [first, ranked(2020, -18), ranked(2021, -30), ranked(2025, 5), ranked(2026, 28)], 2026, 2021],
+    ['neither with no year compared', [first, ranked(2020, null)], null, null],
+    ['no year that rose, so no best year', [first, ranked(2020, -18)], null, 2020],
+    ['a year that moved nowhere is neither', [first, ranked(2020, 0)], null, null],
+    ['of equal changes, the earlier year', [first, ranked(2020, 12), ranked(2022, 12)], 2020, null],
+    ['only the format asked about', [first, ranked(2020, 50, { format: 2 }), ranked(2021, 10)], 2021, null],
+  ])('%s', (_, years, best, worst) => {
+    const got = bestAndWorstRankYears(years, 0);
+    expect([got.best?.year ?? null, got.worst?.year ?? null]).toEqual([best, worst]);
+  });
+});
+
 describe('statSections with ratings by year', () => {
   const rating: PlayerRating = { model: 'glicko2_daneo', format: 0, rank: 93, rating: 1791.84, rd: 20.6, c_rating: 1730, opponents: 300, win_rate: 51, list: null };
   const section = (r: PlayerRating | undefined, byYear: RatingByYear) => statSections(played, r, null, byYear).find((s) => s.title === 'Rating');
@@ -301,6 +319,53 @@ describe('statSections with ratings by year', () => {
       [['Rating', '1728.9', '±20.0 · +228.9 from 1500'], ['Highest', '1728.9', 'Oct 2017']]],
   ])('shows %s: its rating, change and highest, not today\'s', (_, year, want) => {
     expect(cards(rating, { year })).toEqual(want);
+  });
+
+  it.each([
+    ['a rise', { rank: 93, rank_change: 28 }, ['Rank', '#93', 'up 28 among players in both years']],
+    ['a fall', { rank: 110, rank_change: -30 }, ['Rank', '#110', 'down 30 among players in both years']],
+    ['no change', { rank: 110, rank_change: 0 }, ['Rank', '#110', 'unchanged among players in both years']],
+    ['a first year', { rank: 60, first: true }, ['Rank', '#60', 'new on the board']],
+    ['a year after one away', { rank: 60 }, ['Rank', '#60', 'welcome back to the board']],
+    ['a run that kept no ranks', {}, undefined],
+  ])("shows a year's rank after %s", (_, more, want) => {
+    expect(cards(undefined, { year: ratingYear(2023, 20.9, more) })?.find(([label]) => label === 'Rank')).toEqual(want);
+  });
+
+  describe("ranks the current year as the month's ratings do", () => {
+    const list = { month: '2026-12', through: '2026-11-30', published_at: null, corrected_at: null };
+    const onList = { rating: 1799, rd: 23.5, c_rating: 1728.6, rank: 98 };
+    const now: PlayerRating = { ...rating, rank: 100, list: onList };
+    const thisYear = ratingYear(2026, -46.2, { rank: 101, rank_change: -53 });
+    const rankIn = (r: PlayerRating, byYear: RatingByYear, title = 'Rating') =>
+      statSections(played, r, null, byYear, list).find((s) => s.title === title)?.cards.filter((c) => /rank/i.test(c.label)).map((c) => [c.label, c.value, c.note]);
+
+    it.each([
+      ['the rank All time shows, for the current year', now, thisYear, ['Rank', '#98', 'down 53 among players in both years']],
+      ['the finishing rank, for a year before', now, ratingYear(2025, 10, { rank: 45, rank_change: 13 }), ['Rank', '#45', 'up 13 among players in both years']],
+      ['no rank this month, and why', { ...now, opponents: 12, list: { ...onList, rank: null } }, thisYear, ['Rank', 'Unranked', 'fewer than 30 opponents']],
+      ['a player first rated this month', { ...now, list: null }, thisYear, ['Rank', 'Unranked', 'ranked from next month’s ratings']],
+    ])('%s', (_, r, year, want) => {
+      expect(rankIn(r, { year })).toEqual([want]);
+    });
+
+    it('in the worst year too', () => {
+      expect(rankIn(now, { years: [thisYear] }, 'Best and worst years')).toEqual([['Worst year, rank', 'Down 53', 'to #98 in 2026']]);
+    });
+
+    it('naming only the year when the player has no rank this month', () => {
+      expect(rankIn({ ...now, list: null }, { years: [thisYear] }, 'Best and worst years')).toEqual([['Worst year, rank', 'Down 53', 'in 2026']]);
+    });
+  });
+
+  it('shows the best and worst years for rank under all time, with a note on who counts', () => {
+    const years = [ratingYear(2017, 228.9, { first: true, rank: 20 }), ratingYear(2021, -32.4, { rank: 110, rank_change: -30 }), ratingYear(2026, 40, { rank: 93, rank_change: 28 })];
+    const extremes = statSections(played, rating, null, { years }).find((s) => s.title === 'Best and worst years');
+    expect(extremes?.cards.slice(2).map((c) => [c.label, c.value, c.note])).toEqual([
+      ['Best year, rank', 'Up 28', 'to #93 in 2026'],
+      ['Worst year, rank', 'Down 30', 'to #110 in 2021'],
+    ]);
+    expect(extremes?.note).toContain('Rank changes count only players who played both years');
   });
 
   it('leaves the section out for a year with no rating', () => {

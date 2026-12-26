@@ -9099,6 +9099,10 @@ export interface components {
              * @description The first rating period of the year with the highest rating
              */
             highest_on: string;
+            /** @description The player's rank at the year's end, as that year's archive shows it by default; null when the run kept none */
+            rank: number | null;
+            /** @description How many places the player rose since the year before (negative, fell), counted only among the players on both years' boards; null when the player was not on the year before's */
+            rank_change: number | null;
         };
         /** @description A player's figures from their played games in one format */
         MyFormatStats: {

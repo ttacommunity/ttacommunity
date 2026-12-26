@@ -26,6 +26,7 @@ from tta_ratings_engine.data.winchance import (
     derive_winchance_seats,
     fit_winchance_exponents,
 )
+from tta_ratings_engine.data.year_ranks import derive_year_ranks
 from tta_ratings_engine.data.year_records import derive_year_records
 from tta_ratings_engine.models.evaluation.standard_eval import (
     run_standard_calibration_all,
@@ -61,6 +62,7 @@ STEPS = {
     "pairs": (expand_pairwise, ["pairwise_matches"]),
     "seat stats": (on_run(derive_seat_stats), ["player_seat_stats"]),
     "ratings": (ratings, ["player_ratings", "rating_history", "rating_windows"]),
+    "year ranks": (on_run(derive_year_ranks), ["player_year_ranks"]),
     "calibration": (calibration, ["standard_calibration"]),
     "walk-forward": (walk_forward, ["walk_forward_calibration"]),
     "podiums": (on_run(derive_podiums), ["tournament_derived_podiums"]),

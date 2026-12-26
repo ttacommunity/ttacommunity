@@ -1061,3 +1061,4 @@
 "TTA Pulse stats","Could not load Pulse's stats: {reason}","","Impossible de charger les statistiques de Pulse : {reason}","","",""
 "Menu","Games played, the busiest times of the week, and players per season","","Parties jouées, heures d’affluence de la semaine et joueurs par saison","","",""
 "TTA Pulse stats","TTA Pulse in numbers: games played, games a day, the busiest moments, when people play through the week, and players per season.","","TTA Pulse en chiffres : parties jouées, parties par jour, moments de plus forte affluence, répartition des parties dans la semaine et joueurs par saison.","","",""
+"Account","Rank changes count only players who played both years, so players joining or leaving don't move you.","","Les variations de rang ne comptent que les joueurs présents les deux années : les arrivées et les départs ne changent rien pour vous.","","",""
