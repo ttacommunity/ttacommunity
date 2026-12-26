@@ -1,12 +1,11 @@
-/** A member's choice of news on their devices, and the list of their devices that get notifications, each removable. */
+/** The list of a member's devices that get notifications, each removable. */
 import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
 import Inset from '@ttac/shared/Inset';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import type { OutcomeKind } from '@ttac/shared/outcome';
 import { formatDate, viewerZone } from '@ttac/shared/time';
-import CheckOption from './CheckOption';
-import { deviceName, fetchMyDevices, fetchNewsPush, removeMyDevice, saveNewsPush, unsubscribePush, type MyPushDevice } from '../lib/push';
+import { deviceName, fetchMyDevices, removeMyDevice, unsubscribePush, type MyPushDevice } from '../lib/push';
 import './MyPushDevices.css';
 
 interface Props {
@@ -15,26 +14,21 @@ interface Props {
   onRemovedHere: () => void;
 }
 
-/** MyPushDevices shows the News switch and the devices for a linked member, and nothing for anyone else. */
+/** MyPushDevices shows the devices for a linked member, and nothing for anyone else. */
 export default function MyPushDevices({ apiUrl, onRemovedHere }: Props) {
   const [devices, setDevices] = useState<MyPushDevice[] | null>(null);
-  const [news, setNews] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: OutcomeKind; text: string } | null>(null);
 
   useEffect(() => {
     let live = true;
-    void Promise.all([fetchMyDevices(apiUrl), fetchNewsPush(apiUrl)]).then(([ds, n]) => {
-      if (!live) return;
-      setDevices(ds);
-      setNews(n);
-    });
+    void fetchMyDevices(apiUrl).then((ds) => live && setDevices(ds));
     return () => {
       live = false;
     };
   }, [apiUrl]);
 
-  if (devices === null || news === null) return null;
+  if (devices === null) return null;
 
   const run = (work: () => Promise<void>, done: string) => {
     setBusy(true);
@@ -57,18 +51,6 @@ export default function MyPushDevices({ apiUrl, onRemovedHere }: Props) {
 
   return (
     <section className="my-push-devices" aria-label={tr('Your devices')}>
-      <CheckOption
-        label={tr('News')}
-        help={tr('Tells your devices when news is posted on the site.')}
-        checked={news}
-        disabled={busy}
-        onChange={(on) =>
-          run(async () => {
-            await saveNewsPush(apiUrl, on);
-            setNews(on);
-          }, on ? tr('News will come to your devices.') : tr('News will no longer come to your devices.'))
-        }
-      />
       <h3>{tr('Your devices')}</h3>
       {devices.length === 0 ? (
         <Inset form="line">{tr('No device of yours gets notifications.')}</Inset>

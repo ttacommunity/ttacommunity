@@ -318,6 +318,27 @@ export async function fetchMyPulsePreferences(apiUrl: string): Promise<MyPulsePr
   return (await res.json()) as MyPulsePreferences;
 }
 
+/** alertsKept is what to save to change how the player hears of ready checks and blitz games by change, keeping their saved queue options (the defaults, one 1v1 mode, when none are saved). */
+export function alertsKept(saved: MyPulsePreferences | null, change: { notifyDiscord?: boolean; notifyPush?: boolean }) {
+  const queued = saved !== null && (saved.modes.length > 0 || saved.fallback_modes.length > 0);
+  return {
+    modes: queued ? saved.modes : (['1v1'] as PulsePreferenceMode[]),
+    fallbackModes: queued ? saved.fallback_modes : [],
+    partners: queued ? normalizePartners(saved.partners?.length ? saved.partners : saved.partner) : [],
+    choices: {
+      autoRequeue: Boolean(saved?.auto_requeue),
+      notifyDiscord: change.notifyDiscord ?? Boolean(saved?.notify_discord),
+      notifyPush: change.notifyPush ?? Boolean(saved?.notify_push),
+    },
+  };
+}
+
+/** saveMyPulseAlerts saves change to how the player hears of ready checks and blitz games, as alertsKept, and returns what was saved. */
+export async function saveMyPulseAlerts(apiUrl: string, change: { notifyDiscord?: boolean; notifyPush?: boolean }): Promise<MyPulsePreferences> {
+  const k = alertsKept(await fetchMyPulsePreferences(apiUrl), change);
+  return saveMyPulsePreferences(apiUrl, k.modes, k.fallbackModes, k.partners, k.choices);
+}
+
 export async function saveMyPulsePreferences(
   apiUrl: string,
   modes: readonly PulsePreferenceMode[],

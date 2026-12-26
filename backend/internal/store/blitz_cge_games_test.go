@@ -5,9 +5,13 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"ttacommunity/backend/internal/cge"
 )
@@ -285,5 +289,257 @@ func TestAnOrganisersRulingStandsWhenTheMatchsCGEGameFinishes(t *testing.T) {
 	}
 	if result != "b" || ruling != "ruled" {
 		t.Errorf("the match after CGE's game finished = %s, ruled %q; want b, ruled \"ruled\"", result, ruling)
+	}
+}
+
+func TestTheSiteSeesAReadyUntilItLapsesAndWhenTheGameStarts(t *testing.T) {
+	clock := reportsAt
+	a, p, matches, b, _ := cgeGamesFixture(t, &clock)
+	reader := NewRatingsReader(asRole(t, a.pool.(*pgxpool.Pool), "ratings_read"))
+	ctx := context.Background()
+	read := func(at time.Time) *BlitzCGEGame {
+		t.Helper()
+		g, err := reader.BlitzCGEGame(ctx, matches[0], at)
+		if err != nil {
+			t.Fatalf("BlitzCGEGame: %v", err)
+		}
+		return g
+	}
+	if g := read(reportsAt); g != nil {
+		t.Fatalf("before anyone is ready: %+v, want none", g)
+	}
+	ready(t, p, b, "ann", matches[0], reportsAt)
+	if g := read(reportsAt.Add(2 * time.Minute)); g == nil || g.ReadyUntilA == nil || !g.ReadyUntilA.Equal(reportsAt.Add(5*time.Minute)) || g.ReadyUntilB != nil {
+		t.Errorf("two minutes after Ann's ready: %+v, want Ann ready until %v and Bob not", g, reportsAt.Add(5*time.Minute))
+	}
+	if g := read(reportsAt.Add(6 * time.Minute)); g == nil || g.ReadyUntilA != nil || g.State != "ready" {
+		t.Errorf("after Ann's ready lapsed: %+v, want game 1 ready with nobody's ready shown", g)
+	}
+	ready(t, p, b, "ann", matches[0], reportsAt.Add(7*time.Minute))
+	ready(t, p, b, "bob", matches[0], reportsAt.Add(8*time.Minute))
+	if g := read(reportsAt.Add(8 * time.Minute)); g == nil || g.State != "counting" || g.StartsAt == nil || !g.StartsAt.Equal(reportsAt.Add(9*time.Minute)) {
+		t.Errorf("both ready: %+v, want counting to %v", g, reportsAt.Add(9*time.Minute))
+	}
+}
+
+func TestTheOrganisersHearOfEachGameCGERecords(t *testing.T) {
+	alone(t) // the games step acts on every due game, and the outbox sends every due notification
+	clock := reportsAt
+	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
+	admin := NewAdminStore(asAdminLogin(t, a.pool.(*pgxpool.Pool)))
+	endpoint(t, admin, "Organisers", 1, "blitz_report")
+	ready(t, p, b, "ann", matches[0], reportsAt)
+	ready(t, p, b, "bob", matches[0], reportsAt)
+	clock = reportsAt.Add(time.Minute + time.Second)
+	runGames(t, a, mock, clock)
+	g := madeGame(t, mock)
+	finished, resigned, score := "finished", "resigned", 120
+	if err := mock.FinishGame(g.Code, []cge.ManagedGamePlayer{
+		{Seat: 1, Player: g.Players[0].Player, Result: &finished, Score: &score},
+		{Seat: 2, Player: g.Players[1].Player, Result: &resigned},
+	}); err != nil {
+		t.Fatalf("FinishGame: %v", err)
+	}
+	clock = clock.Add(30 * time.Minute)
+	if run := runGames(t, a, mock, clock); run.Recorded != 1 {
+		t.Fatalf("after CGE's game finished: %+v, want 1 recorded", run)
+	}
+	winner := "a"
+	if g.Players[0].Player.Login == b.n("bob") {
+		winner = "b"
+	}
+	want := []string{fmt.Sprintf(`blitz_report us_open/2026 "US Open" round=1 Ann v Bob result=%s by= corrected=false flag=`, winner)}
+	if got := sent(t, admin, clock); !slices.Equal(got, want) {
+		t.Errorf("sent = %q, want %q", got, want)
+	}
+}
+
+func TestThePlayersWhoChoseAlertsAreToldOnceWhenTheirGameIsStarting(t *testing.T) {
+	alone(t) // the claim takes every game counting down
+	clock := reportsAt
+	a, p, matches, b, _ := cgeGamesFixture(t, &clock)
+	ctx := context.Background()
+	var annID, bobID int64
+	if err := a.pool.QueryRow(ctx, `SELECT xa.member_id, xb.member_id FROM blitz_matches bm JOIN blitz_entries xa ON xa.entry_id = bm.entry_a
+		JOIN blitz_entries xb ON xb.entry_id = bm.entry_b WHERE bm.match_id = $1`, matches[0]).Scan(&annID, &bobID); err != nil {
+		t.Fatalf("reading the match's members: %v", err)
+	}
+	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+		t.Fatalf("Ann's preferences: %v", err)
+	}
+	if _, err := a.pool.Exec(ctx, "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
+		annID, "https://push.example.test/"+b.n("ann")); err != nil {
+		t.Fatalf("Ann's device: %v", err)
+	}
+	claim := func(at time.Time) []BlitzAlert {
+		t.Helper()
+		alerts, err := a.ClaimBlitzStartingAlerts(ctx, at)
+		if err != nil {
+			t.Fatalf("ClaimBlitzStartingAlerts: %v", err)
+		}
+		return alerts
+	}
+	ready(t, p, b, "ann", matches[0], reportsAt)
+	if got := claim(reportsAt); len(got) != 0 {
+		t.Errorf("Ann alone ready: told %+v, want nobody", got)
+	}
+	ready(t, p, b, "bob", matches[0], reportsAt.Add(time.Minute))
+	got := claim(reportsAt.Add(time.Minute))
+	if len(got) != 1 || got[0].MemberID != annID || len(got[0].PushTargets) != 1 || got[0].Round != 1 || got[0].Slug != b.slug || got[0].Edition != "2026" {
+		t.Errorf("both ready: told %+v, want Ann alone, on her device, of round 1 of %s 2026", got, b.slug)
+	}
+	if got := claim(reportsAt.Add(time.Minute + 10*time.Second)); len(got) != 0 {
+		t.Errorf("told again: %+v, want nobody", got)
+	}
+}
+
+func TestAPlayerWhoChoseAlertsIsToldOnceWhenTheirOpponentIsReady(t *testing.T) {
+	alone(t) // the claim takes every game with one player ready
+	clock := reportsAt
+	a, p, matches, b, _ := cgeGamesFixture(t, &clock)
+	ctx := context.Background()
+	var annID int64
+	if err := a.pool.QueryRow(ctx, `SELECT xa.member_id FROM blitz_matches bm JOIN blitz_entries xa ON xa.entry_id = bm.entry_a
+		WHERE bm.match_id = $1`, matches[0]).Scan(&annID); err != nil {
+		t.Fatalf("reading Ann's member: %v", err)
+	}
+	if _, err := a.pool.Exec(ctx, "INSERT INTO pulse_preferences (member_id, modes, notify_push) VALUES ($1, ARRAY['1v1'], true)", annID); err != nil {
+		t.Fatalf("Ann's preferences: %v", err)
+	}
+	if _, err := a.pool.Exec(ctx, "INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth) VALUES ($1, $2, 'key', 'auth')",
+		annID, "https://push.example.test/"+b.n("ann")); err != nil {
+		t.Fatalf("Ann's device: %v", err)
+	}
+	claim := func(at time.Time) []BlitzAlert {
+		t.Helper()
+		alerts, err := a.ClaimBlitzReadyAlerts(ctx, at)
+		if err != nil {
+			t.Fatalf("ClaimBlitzReadyAlerts: %v", err)
+		}
+		return alerts
+	}
+	ready(t, p, b, "bob", matches[0], reportsAt)
+	got := claim(reportsAt)
+	if len(got) != 1 || got[0].MemberID != annID || got[0].Opponent != b.n("Bob") || len(got[0].PushTargets) != 1 || got[0].Minutes != 5 {
+		t.Errorf("Bob ready: told %+v, want Ann, on her device, that %s is ready for 5 minutes", got, b.n("Bob"))
+	}
+	ready(t, p, b, "bob", matches[0], reportsAt.Add(time.Minute))
+	if got := claim(reportsAt.Add(time.Minute)); len(got) != 0 {
+		t.Errorf("Bob ready again inside his window: told %+v, want nobody", got)
+	}
+	ready(t, p, b, "bob", matches[0], reportsAt.Add(10*time.Minute))
+	if got := claim(reportsAt.Add(10 * time.Minute)); len(got) != 1 {
+		t.Errorf("Bob ready again after his window lapsed: told %+v, want Ann", got)
+	}
+	ready(t, p, b, "ann", matches[0], reportsAt.Add(11*time.Minute))
+	if got := claim(reportsAt.Add(11 * time.Minute)); len(got) != 0 {
+		t.Errorf("both ready: told %+v, want nobody", got)
+	}
+}
+
+func TestAMatchAnOrganiserResetsIsPlayedAgainAsANewGameOnCGE(t *testing.T) {
+	alone(t) // the games step acts on every due game
+	clock := reportsAt
+	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
+	ctx := context.Background()
+	ready(t, p, b, "ann", matches[0], reportsAt)
+	ready(t, p, b, "bob", matches[0], reportsAt)
+	clock = reportsAt.Add(time.Minute + time.Second)
+	runGames(t, a, mock, clock)
+	first := madeGame(t, mock)
+	finished, score := "finished", 120
+	if err := mock.FinishGame(first.Code, []cge.ManagedGamePlayer{
+		{Seat: 1, Player: first.Players[0].Player, Result: &finished, Score: &score},
+		{Seat: 2, Player: first.Players[1].Player, Result: &finished, Score: &score},
+	}); err != nil {
+		t.Fatalf("FinishGame: %v", err)
+	}
+	clock = clock.Add(30 * time.Minute)
+	if run := runGames(t, a, mock, clock); run.Recorded != 1 {
+		t.Fatalf("after CGE's game finished: %+v, want 1 recorded", run)
+	}
+	if err := a.ResetBlitzResult(ctx, b.slug, "2026", matches[0]); err != nil {
+		t.Fatalf("ResetBlitzResult: %v", err)
+	}
+	starting, err := p.ReadyForBlitzGame(ctx, tokenHash(b.n("ann")), b.slug, "2026", matches[0], clock)
+	if err != nil {
+		t.Fatalf("Ann ready after the reset: %v, want ready", err)
+	}
+	if starting || !ready(t, p, b, "bob", matches[0], clock) {
+		t.Fatalf("after the reset, both ready: not starting, want starting")
+	}
+	clock = clock.Add(time.Minute + time.Second)
+	if run := runGames(t, a, mock, clock); run.Started != 1 || len(mock.Codes()) != 2 {
+		t.Errorf("after the countdown: %+v, CGE's games %q; want a second game started", run, mock.Codes())
+	}
+}
+
+func TestAGameTheDatabaseRefusesLeavesTheOtherGamesToStart(t *testing.T) {
+	alone(t) // the games step acts on every due game
+	clock := reportsAt
+	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
+	ctx := context.Background()
+	ready(t, p, b, "ann", matches[0], reportsAt)
+	ready(t, p, b, "bob", matches[0], reportsAt)
+	// Another game holds the code CGE gives Ann v Bob's, so recording it fails; Cy v Dee's is due after it.
+	if _, err := a.pool.Exec(ctx, `INSERT INTO blitz_cge_games (match_id, number, state, starts_at, code, first) VALUES
+		($1, 3, 'failed', $2, $3, 'a'), ($1, 1, 'counting', $4, NULL, NULL)`,
+		matches[1], reportsAt, b.code("C")+"MOCK0001", reportsAt.Add(time.Minute+time.Second)); err != nil {
+		t.Fatalf("Cy v Dee's games: %v", err)
+	}
+	clock = reportsAt.Add(2 * time.Minute)
+	run, err := a.RunBlitzGames(ctx, mock, clock, rand.New(rand.NewPCG(1, 2)))
+	if err != nil || run.Started != 1 {
+		t.Fatalf("RunBlitzGames = %+v, %v; want Cy v Dee's game started", run, err)
+	}
+	var state string
+	if err := a.pool.QueryRow(ctx, "SELECT state FROM blitz_cge_games WHERE match_id = $1 AND number = 1", matches[1]).Scan(&state); err != nil || state != "running" {
+		t.Errorf("Cy v Dee's game: %q, %v; want running", state, err)
+	}
+}
+
+func TestTheSiteShowsAMatchsGameWhileItStartsAndIsPlayed(t *testing.T) {
+	alone(t) // the games step acts on every due game
+	clock := reportsAt
+	a, p, matches, b, mock := cgeGamesFixture(t, &clock)
+	reader := NewRatingsReader(asRole(t, a.pool.(*pgxpool.Pool), "ratings_read"))
+	live := func() *BlitzLiveGame {
+		t.Helper()
+		ed, err := reader.BlitzEdition(context.Background(), b.slug, "2026")
+		if err != nil {
+			t.Fatalf("BlitzEdition: %v", err)
+		}
+		for _, m := range ed.Rounds[0].Matches {
+			if m.ID == matches[0] {
+				return m.Live
+			}
+		}
+		t.Fatalf("the edition has no match %d", matches[0])
+		return nil
+	}
+	ready(t, p, b, "ann", matches[0], reportsAt)
+	if g := live(); g != nil {
+		t.Errorf("Ann alone ready: %+v, want nothing shown", g)
+	}
+	ready(t, p, b, "bob", matches[0], reportsAt)
+	if g := live(); g == nil || g.State != "counting" {
+		t.Errorf("both ready: %+v, want counting", g)
+	}
+	clock = reportsAt.Add(time.Minute + time.Second)
+	runGames(t, a, mock, clock)
+	made := madeGame(t, mock)
+	if g := live(); g == nil || g.State != "running" || g.Number != 1 {
+		t.Errorf("being played: %+v, want game 1 running", g)
+	}
+	finished, score := "finished", 120
+	if err := mock.FinishGame(made.Code, []cge.ManagedGamePlayer{
+		{Seat: 1, Player: made.Players[0].Player, Result: &finished, Score: &score},
+		{Seat: 2, Player: made.Players[1].Player, Result: &finished, Score: &score},
+	}); err != nil {
+		t.Fatalf("FinishGame: %v", err)
+	}
+	runGames(t, a, mock, clock.Add(30*time.Minute))
+	if g := live(); g != nil {
+		t.Errorf("recorded: %+v, want nothing shown", g)
 	}
 }

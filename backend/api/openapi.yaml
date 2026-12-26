@@ -10927,8 +10927,13 @@ components:
     BlitzPublicMatch:
       description: Who plays whom and how it ended; b is null for the bye
       type: object
-      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games]
+      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live]
       properties:
+        live:
+          description: The match's game on CGE while it starts or is played; null otherwise
+          allOf:
+            - $ref: "#/components/schemas/BlitzLiveGame"
+          nullable: true
         slot:
           description: A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round
           type: integer
@@ -10975,6 +10980,23 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling rather than the game's outcome
           type: boolean
+    BlitzLiveGame:
+      description: A match's game on CGE between both players' ready and its result
+      type: object
+      required: [number, state, age]
+      properties:
+        number:
+          description: The game's number in its match, from 1
+          type: integer
+          minimum: 1
+        state:
+          description: starting while it counts down and is made; playing once CGE has started it
+          type: string
+          enum: [starting, playing]
+        age:
+          description: The Age the game is in, once CGE says
+          type: string
+          nullable: true
     BlitzPublicGame:
       description: One game of a match, with its own result
       type: object
@@ -11888,8 +11910,13 @@ components:
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
-      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game]
+      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge]
       properties:
+        cge:
+          description: How the match's games are made on CGE; null when its players make them themselves, and for a bye
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzCGE"
+          nullable: true
         best_of:
           description: The games the match is played as, 1 or 3 (agreed)
           type: integer
@@ -11939,6 +11966,60 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling
           type: boolean
+    MyBlitzCGE:
+      description: How a signed-in player's match has its games made on CGE, and where its latest game stands
+      type: object
+      required: [speed, ready_minutes, game]
+      properties:
+        speed:
+          type: string
+          enum: [superBlitz, liveBlitz, liveStandard, liveRelaxed]
+        ready_minutes:
+          description: How long a player's ready lasts, waiting for the opponent's
+          type: integer
+        game:
+          description: The latest game on CGE; null before either player said they were ready for one
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzCGEGame"
+          nullable: true
+    MyBlitzCGEGame:
+      description: Where a match's latest game on CGE stands, from the signed-in player's side
+      type: object
+      required: [number, state, my_ready_until, their_ready_until, starts_at, first, age]
+      properties:
+        number:
+          type: integer
+        state:
+          description: |
+            ready: waiting for the players' readies; counting: both ready, it
+            starts at starts_at; prepared and running: made on CGE; finished;
+            failed: CGE could not make or start it, so both say they are ready again
+          type: string
+          enum: [ready, counting, prepared, running, finished, failed]
+        my_ready_until:
+          description: Until when the player's ready lasts; null when they are not ready
+          type: string
+          format: date-time
+          nullable: true
+        their_ready_until:
+          description: Until when the opponent's ready lasts; null when they are not ready
+          type: string
+          format: date-time
+          nullable: true
+        starts_at:
+          description: When the game starts, once both are ready
+          type: string
+          format: date-time
+          nullable: true
+        first:
+          description: Who goes first, once the game is made
+          type: string
+          enum: [me, opponent]
+          nullable: true
+        age:
+          description: How far the game got (A, I, II, III, IV)
+          type: string
+          nullable: true
     MyBlitzGame:
       description: One game of a signed-in player's match, and what they may do with it now
       type: object

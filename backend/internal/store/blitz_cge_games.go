@@ -109,7 +109,7 @@ func (a *AdminStore) RunBlitzGames(ctx context.Context, games cge.GamesClient, n
 		if run.Wait > 0 {
 			return nil
 		}
-		return a.followBlitzGames(ctx, games, &run)
+		return a.followBlitzGames(ctx, games, now, &run)
 	})
 	return run, err
 }
@@ -168,7 +168,8 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 				}
 			}
 			if err := a.failBlitzGame(ctx, d.match, d.number, d.attempt); err != nil {
-				return err
+				slog.Warn("blitz: a game was not marked failed", "reference", reference, "err", err)
+				continue
 			}
 			run.Failed++
 			continue
@@ -189,7 +190,8 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 			case cgeRefused(err, http.StatusUnprocessableEntity, http.StatusBadRequest):
 				slog.Warn("blitz: CGE refused a game", "reference", reference, "err", cgeFault(err))
 				if err := a.failBlitzGame(ctx, d.match, d.number, d.attempt); err != nil {
-					return err
+					slog.Warn("blitz: a game was not marked failed", "reference", reference, "err", err)
+					continue
 				}
 				run.Failed++
 				continue
@@ -199,7 +201,18 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 			}
 			if _, err := a.pool.Exec(ctx, `UPDATE blitz_cge_games SET code = $4, first = $5, state = 'prepared' WHERE match_id = $1 AND number = $2 AND attempt = $3`,
 				d.match, d.number, d.attempt, game.Code, first); err != nil {
-				return fmt.Errorf("recording a blitz game's code: %w", err)
+				// Left as it is, the game would be made again under its reference each run: CGE's game is cancelled, and
+				// the attempt fails.
+				slog.Warn("blitz: a game's code was not recorded", "reference", reference, "err", err)
+				if _, err := games.CancelGame(ctx, game.Code); err != nil {
+					slog.Warn("blitz: cancelling an unrecorded game failed", "reference", reference, "err", cgeFault(err))
+				}
+				if err := a.failBlitzGame(ctx, d.match, d.number, d.attempt); err != nil {
+					slog.Warn("blitz: a game was not marked failed", "reference", reference, "err", err)
+					continue
+				}
+				run.Failed++
+				continue
 			}
 			d.code = &game.Code
 		}
@@ -218,7 +231,8 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 		}
 		if _, err := a.pool.Exec(ctx, `UPDATE blitz_cge_games SET state = 'running', started_at = $4 WHERE match_id = $1 AND number = $2 AND attempt = $3 AND state = 'prepared'`,
 			d.match, d.number, d.attempt, at); err != nil {
-			return fmt.Errorf("recording a started blitz game: %w", err)
+			slog.Warn("blitz: a started game was not recorded, to try again", "reference", reference, "err", err)
+			continue
 		}
 		run.Started++
 	}
@@ -249,7 +263,7 @@ func blitzFirst(number int, firstOfGame1 string, rng *rand.Rand) string {
 
 // followBlitzGames reads from CGE the games being played, records how far each got, and records the result of
 // each that finished: one CGE could not record stays finished for an organiser to enter by hand.
-func (a *AdminStore) followBlitzGames(ctx context.Context, games cge.GamesClient, run *BlitzGamesRun) error {
+func (a *AdminStore) followBlitzGames(ctx context.Context, games cge.GamesClient, now time.Time, run *BlitzGamesRun) error {
 	rows, err := a.pool.Query(ctx, `
 		SELECT g.match_id, g.number, g.attempt, g.code, g.state, coalesce(g.age, ''), g.first, g.starts_at, r.tournament_id, t.label
 		FROM blitz_cge_games g JOIN blitz_matches bm USING (match_id) JOIN blitz_rounds r USING (round_id)
@@ -313,7 +327,7 @@ func (a *AdminStore) followBlitzGames(ctx context.Context, games cge.GamesClient
 				slog.Warn("blitz: a finished game has no result to record", "game_code", p.code)
 				return nil
 			}
-			if err := recordCGEBlitzGame(ctx, tx, p.edID, p.edition, p.match, p.number, game); err != nil {
+			if err := recordCGEBlitzGame(ctx, tx, p.edID, p.edition, p.match, p.number, game, now); err != nil {
 				slog.Warn("blitz: a finished game was not recorded", "game_code", p.code, "err", err)
 				return nil
 			}
@@ -332,8 +346,9 @@ func (a *AdminStore) followBlitzGames(ctx context.Context, games cge.GamesClient
 var errBlitzRuled = errors.New("an organiser ruled on the match")
 
 // recordCGEBlitzGame records game in tx as recordBlitzGame does, inside a savepoint, so a game the match no longer
-// takes leaves the rest of tx standing. An organiser's ruling on the match stands (errBlitzRuled).
-func recordCGEBlitzGame(ctx context.Context, tx pgx.Tx, edID int64, edition string, match int64, number int, game BlitzGame) error {
+// takes leaves the rest of tx standing, and tells the organisers at now. An organiser's ruling on the match stands
+// (errBlitzRuled).
+func recordCGEBlitzGame(ctx context.Context, tx pgx.Tx, edID int64, edition string, match int64, number int, game BlitzGame, now time.Time) error {
 	return pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
 		var ruled bool
 		if err := sp.QueryRow(ctx, "SELECT ruling <> '' FROM blitz_matches WHERE match_id = $1 FOR UPDATE", match).Scan(&ruled); err != nil {
@@ -342,7 +357,10 @@ func recordCGEBlitzGame(ctx context.Context, tx pgx.Tx, edID int64, edition stri
 		if ruled {
 			return errBlitzRuled
 		}
-		return recordBlitzGame(ctx, sp, edID, edition, match, number, game)
+		if err := recordBlitzGame(ctx, sp, edID, edition, match, number, game); err != nil {
+			return err
+		}
+		return queueBlitzNotification(ctx, sp, "blitz_report", match, number, now)
 	})
 }
 
@@ -368,4 +386,36 @@ func blitzGameOf(g cge.ManagedGame, first string) (BlitzGame, bool) {
 		return BlitzGame{}, false
 	}
 	return out, true
+}
+
+// BlitzCGEGame is where the latest game of a match made on CGE stands: its number and state (ready, counting,
+// prepared, running, finished or failed), until when each side's ready lasts (nil for none, or lapsed), when it
+// starts once both are ready, who goes first ("a", "b", "" before it is made) and how far it got.
+type BlitzCGEGame struct {
+	Number                   int
+	State                    string
+	ReadyUntilA, ReadyUntilB *time.Time
+	StartsAt                 *time.Time
+	First, Age               string
+}
+
+// BlitzCGEGame reads, at now, where match's latest game made on CGE stands, nil before either player said they
+// were ready for one.
+func (r *RatingsReader) BlitzCGEGame(ctx context.Context, match int64, now time.Time) (*BlitzCGEGame, error) {
+	var g BlitzCGEGame
+	err := r.pool.QueryRow(ctx, `
+		SELECT g.number, g.state,
+		       CASE WHEN g.state = 'ready' AND g.ready_a + make_interval(mins => e.ready_minutes) > $2 THEN g.ready_a + make_interval(mins => e.ready_minutes) END,
+		       CASE WHEN g.state = 'ready' AND g.ready_b + make_interval(mins => e.ready_minutes) > $2 THEN g.ready_b + make_interval(mins => e.ready_minutes) END,
+		       g.starts_at, coalesce(g.first, ''), coalesce(g.age, '')
+		FROM blitz_cge_games g JOIN blitz_matches bm USING (match_id) JOIN blitz_rounds r USING (round_id)
+		JOIN blitz_editions e ON e.tournament_id = r.tournament_id
+		WHERE g.match_id = $1 ORDER BY g.number DESC LIMIT 1`, match, now).Scan(&g.Number, &g.State, &g.ReadyUntilA, &g.ReadyUntilB, &g.StartsAt, &g.First, &g.Age)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading match %d's game on CGE: %w", match, err)
+	}
+	return &g, nil
 }

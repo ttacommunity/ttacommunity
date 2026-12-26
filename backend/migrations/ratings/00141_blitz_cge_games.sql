@@ -24,6 +24,8 @@ CREATE TABLE blitz_cge_games (
     started_at timestamptz,
     finished_at timestamptz,
     age text CHECK (age IN ('A', 'I', 'II', 'III', 'IV')),
+    told_at timestamptz,
+    nudged_at timestamptz,
     PRIMARY KEY (match_id, number),
     CONSTRAINT blitz_cge_games_starts_check CHECK ((state = 'ready') = (starts_at IS NULL)),
     CONSTRAINT blitz_cge_games_code_check CHECK (state IN ('ready', 'counting', 'failed') OR (code IS NOT NULL AND first IS NOT NULL))
@@ -69,7 +71,7 @@ BEGIN
     IF g.state = 'failed' THEN
         UPDATE blitz_cge_games x
         SET attempt = g.attempt + 1, state = 'ready', ready_a = NULL, ready_b = NULL, starts_at = NULL, first = NULL,
-            code = NULL, started_at = NULL, finished_at = NULL, age = NULL
+            code = NULL, started_at = NULL, finished_at = NULL, age = NULL, told_at = NULL, nudged_at = NULL
         WHERE x.match_id = id AND x.number = n;
     ELSIF g.state <> 'ready' THEN
         RETURN 'started';
@@ -83,9 +85,12 @@ BEGIN
         WHERE x.match_id = id AND x.number = n;
         RETURN 'starting';
     END IF;
+    -- A fresh ready, not one repeated inside the player's own window, alerts the opponent again.
     UPDATE blitz_cge_games x
     SET ready_a = CASE WHEN side = 'a' THEN at END,
-        ready_b = CASE WHEN side = 'b' THEN at END
+        ready_b = CASE WHEN side = 'b' THEN at END,
+        nudged_at = CASE WHEN coalesce(CASE WHEN side = 'a' THEN x.ready_a ELSE x.ready_b END, '-infinity') > at - make_interval(mins => m.ready_minutes)
+                         THEN x.nudged_at END
     WHERE x.match_id = id AND x.number = n;
     RETURN 'ready';
 END

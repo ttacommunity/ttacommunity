@@ -48,7 +48,7 @@ export default function PulseNoticesSheet({ apiUrl, opener, onClose, sound, onSo
           <ReadyChecksHere apiUrl={apiUrl} wanted={devicesWanted} onWanted={onDevicesWanted} />
         </SheetSection>
         <SheetSection title={tr('On Discord')}>
-          <p><Tr text="A message from our bot needs a Discord sign-in and a place in the TTA Discord. Set it up in your <1>Pulse settings</1>." parts={[(words) => <a href="/account/?back=/pulse/#pulse">{words}</a>]} /></p>
+          <p><Tr text="A message from our bot needs a Discord sign-in and a place in the TTA Discord. Set it up in your <1>notification settings</1>." parts={[(words) => <a href="/account/?back=/pulse/#notifications">{words}</a>]} /></p>
         </SheetSection>
       </div>
     </Sheet>

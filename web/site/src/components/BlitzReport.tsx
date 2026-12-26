@@ -11,7 +11,11 @@ import { seemsSignedIn, sharedMe } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { answerBestOf, BEST_OF_LABELS, bestOfStatus, confirmReport, fetchMyBlitz, flagQuestion, flagReport, formFor, reportGame, reportLines, type BestOfAction, type MyBlitz, type MyBlitzMatch, type ReportLine } from '../lib/blitz-report';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
+import { readyFor, sayReady } from '../lib/blitz-ready';
+import GameSeats from './GameSeats';
+import GameStateAside from './GameStateAside';
 import Panel from './Panel';
+import ReadyBar from './ReadyBar';
 
 type Props = { apiUrl: string; slug: string; edition: string; onChanged: () => void; onSeen: (mine: MyBlitz | null) => void };
 
@@ -24,6 +28,7 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
   const [number, setNumber] = useState(1);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const load = useCallback(async () => {
     if (!seemsSignedIn(browserStorage())) {
       onSeen(null);
@@ -37,7 +42,20 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
   useEffect(() => {
     load().catch(() => undefined);
   }, [load]);
+  const onCGE = match !== null && readyFor(match, Date.now()) !== null;
+  useEffect(() => {
+    if (!onCGE) return;
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    const poll = window.setInterval(() => {
+      if (!document.hidden) load().catch(() => undefined);
+    }, 10_000);
+    return () => {
+      window.clearInterval(tick);
+      window.clearInterval(poll);
+    };
+  }, [onCGE, load]);
   if (match === null) return null;
+  const ready = readyFor(match, nowMs);
   const names = { a: match.a, b: match.b ?? '' };
   const done = async (result: { ok: true } | { ok: false; message: string }, text: string) => {
     setBusy(false);
@@ -71,6 +89,10 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
     setBusy(true);
     await done(await flagReport(apiUrl, slug, edition, match.id, n, reason), tr('Flagged for the organisers.'));
   };
+  const saidReady = async () => {
+    setBusy(true);
+    await done(await sayReady(apiUrl, slug, edition, match.id), tr('Ready confirmed! Stay tuned for your game to launch in the TTA app.'));
+  };
   const answer = async (a: BestOfAction) => {
     setBusy(true);
     await done(await answerBestOf(apiUrl, slug, edition, match.id, a), a === 'decline' ? tr('Declined: one game.') : tr('Saved.'));
@@ -91,6 +113,7 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
   const bestOf = bestOfStatus(match);
   const buttons = (l: ReportLine) =>
     form === null &&
+    match.cge === null &&
     l.actions.length > 0 && (
       <div className="report-row">
         {l.actions.includes('report') && (
@@ -112,9 +135,14 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
     );
   const first = lines[0];
   return (
-    <Panel id="your-game" title={tr('Your game, round {round}', { round: match.round })}>
+    <Panel
+      id="your-game"
+      title={tr('Your game, round {round}', { round: match.round })}
+      aside={ready !== null && ready.pill !== null && <GameStateAside state={ready.pill} age={ready.age} />}
+    >
       <p className="blitz-intro">
-        {match.b === null ? tr('{player}: bye', { player: names[match.me] }) : `${match.a} v ${match.b}`}. {oneGame ? first.text : bestOf}
+        {match.b === null ? tr('{player}: bye', { player: names[match.me] }) : `${match.a} v ${match.b}`}.{' '}
+        {oneGame ? first.text : bestOf}
         {oneGame && orderOf(first) !== '' && ` ${orderOf(first)}.`}
       </p>
       {oneGame && bestOf !== '' && <p className="blitz-intro">{bestOf}</p>}
@@ -129,7 +157,9 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
       )}
       {oneGame && buttons(first)}
       {!oneGame &&
-        lines.map((l) => (
+        lines
+          .filter((l) => l.text !== '')
+          .map((l) => (
           <div key={`${l.number}-${l.heading}`} className="report-game">
             <p className="blitz-intro">
               {l.heading !== '' && <strong>{l.heading}: </strong>}
@@ -139,6 +169,12 @@ export default function BlitzReport({ apiUrl, slug, edition, onChanged, onSeen }
             {buttons(l)}
           </div>
         ))}
+      {ready !== null && ready.text !== '' && (
+        <ReadyBar onReady={ready.canReady ? () => void saidReady() : undefined} busy={busy}>
+          {ready.text}
+        </ReadyBar>
+      )}
+      {ready !== null && ready.seats.length > 0 && <GameSeats seats={ready.seats} />}
       {form !== null && (
         <form className="report-form" onSubmit={(e) => void submit(e)}>
           <div className="report-row">

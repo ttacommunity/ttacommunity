@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alertsKept,
   connectCGEHref,
   defaultStandingsScope,
   formatCountdown,
@@ -467,5 +468,18 @@ describe('sit-out condolence notice', () => {
     dismissSitoutNotice('2026-12-23T18:30:00Z', true, storage);
     expect(storage.getItem(SITOUT_NOTICE_MUTED_KEY)).toBe('1');
     expect(shouldShowSitoutNotice({ sitout_priority: 3, last_sitout_at: '2026-12-23T19:00:00Z' }, storage)).toBe(false);
+  });
+});
+
+describe('alertsKept', () => {
+  const saved = { modes: ['3p' as const], fallback_modes: ['1v1' as const], partners: [], auto_requeue: true, notify_discord: true, notify_push: false };
+  it.each([
+    ['devices turned on, the rest kept', saved, { notifyPush: true }, { modes: ['3p'], fallbackModes: ['1v1'], autoRequeue: true, notifyDiscord: true, notifyPush: true }],
+    ['Discord turned off, the rest kept', saved, { notifyDiscord: false }, { modes: ['3p'], fallbackModes: ['1v1'], autoRequeue: true, notifyDiscord: false, notifyPush: false }],
+    ['nothing saved yet: the queue defaults', null, { notifyPush: true }, { modes: ['1v1'], fallbackModes: [], autoRequeue: false, notifyDiscord: false, notifyPush: true }],
+    ['no modes saved: the queue defaults', { ...saved, modes: [] as '3p'[], fallback_modes: [] as '1v1'[] }, { notifyPush: true }, { modes: ['1v1'], fallbackModes: [], autoRequeue: true, notifyDiscord: true, notifyPush: true }],
+  ])('%s', (_name, prefs, change, want) => {
+    const got = alertsKept(prefs, change);
+    expect({ modes: got.modes, fallbackModes: got.fallbackModes, ...got.choices }).toEqual(want);
   });
 });

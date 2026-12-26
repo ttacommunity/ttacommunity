@@ -70,3 +70,27 @@ func blitzGames(g store.BlitzGameSettings) BlitzGameSettings {
 	}
 	return out
 }
+
+// myBlitzCGE is how a match's games are made on CGE, with its latest game g (nil for none) from side me's view.
+func myBlitzCGE(settings store.BlitzGameSettings, g *store.BlitzCGEGame, me string) *MyBlitzCGE {
+	out := &MyBlitzCGE{Speed: MyBlitzCGESpeed(settings.Speed), ReadyMinutes: settings.ReadyMinutes}
+	if g == nil {
+		return out
+	}
+	game := &MyBlitzCGEGame{Number: g.Number, State: MyBlitzCGEGameState(g.State), StartsAt: g.StartsAt,
+		MyReadyUntil: g.ReadyUntilA, TheirReadyUntil: g.ReadyUntilB}
+	if me == "b" {
+		game.MyReadyUntil, game.TheirReadyUntil = g.ReadyUntilB, g.ReadyUntilA
+	}
+	switch g.First {
+	case me:
+		game.First = new(MyBlitzCGEGameFirst(MyBlitzCGEGameFirstMe))
+	case "a", "b":
+		game.First = new(MyBlitzCGEGameFirst(MyBlitzCGEGameFirstOpponent))
+	}
+	if g.Age != "" {
+		game.Age = &g.Age
+	}
+	out.Game = game
+	return out
+}

@@ -1,12 +1,13 @@
 /** Prominent card on the TTA Pulse lobby showing the signed-in player's active (prepared or running) match. */
 import { tr } from '@ttac/shared/i18n';
 import PulsePactReport from './PulsePactReport';
-import CopyCode from '@ttac/shared/CopyCode';
 import Inset from '@ttac/shared/Inset';
 import {
   gameAge,
   type PulseMatch,
 } from '../lib/pulse';
+import GameSeats from './GameSeats';
+import GameStateAside from './GameStateAside';
 import Panel from './Panel';
 import PlayerLink from './PlayerLink';
 
@@ -30,11 +31,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, mySeat, seasonRul
       title={tr('Your Current Game · {mode}', { mode: match.mode })}
       subtitle={`${match.game_name}${seasonRulesLabel ? ` · ${seasonRulesLabel}` : ''}`}
       aside={
-        <div className="pulse-board-aside">
-          <span className="pill">{match.state === 'prepared' ? tr('Launching') : tr('In progress')}</span>
-          {gameAge(match) !== null && <span className="tag">{gameAge(match)}</span>}
-          {match.game_code && <CopyCode code={match.game_code} />}
-        </div>
+        <GameStateAside state={match.state === 'prepared' ? tr('Launching') : tr('In progress')} age={gameAge(match)} code={match.game_code} />
       }
     >
       {match.mode === '2v2' ? (
@@ -58,16 +55,7 @@ export default function PulseCurrentMatchCard({ apiUrl, match, mySeat, seasonRul
           ))}
         </div>
       ) : (
-        <div className="pulse-current-seats">
-          {match.players.map((p) => (
-            <Inset key={p.seat}>
-              <span className="pulse-seat-chip">
-                <strong>{tr('Seat {seat}', { seat: p.seat })}</strong> · <PlayerLink name={p.player} />
-                {p.seat === mySeat && ` ${tr('(you)')}`}
-              </span>
-            </Inset>
-          ))}
-        </div>
+        <GameSeats seats={match.players.map((p) => ({ seat: p.seat, player: p.player, mine: p.seat === mySeat }))} />
       )}
 
       {match.mode === '2v2' && (

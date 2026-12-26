@@ -137,6 +137,13 @@ func (s *server) GetMyBlitzMatch(ctx context.Context, req GetMyBlitzMatchRequest
 		body.Match = myBlitzMatch(ed, l.Member.ID)
 		body.Reports = blitzReports(ed, l.Member.ID)
 	}
+	if body.Match != nil && body.Match.B != nil && ed.Games.Speed != "" {
+		g, err := s.ratings.BlitzCGEGame(ctx, body.Match.Id, s.now())
+		if err != nil {
+			return nil, err
+		}
+		body.Match.Cge = myBlitzCGE(ed.Games, g, string(body.Match.Me))
+	}
 	return GetMyBlitzMatch200JSONResponse{Body: body, Headers: GetMyBlitzMatch200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 

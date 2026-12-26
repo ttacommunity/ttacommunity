@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"ttacommunity/backend/internal/store"
 )
@@ -109,6 +111,55 @@ func TestSettingTheGamesIsRefusedWhenItShouldBe(t *testing.T) {
 			}
 			if len(f.notes)+len(f.audits) != 0 {
 				t.Errorf("a refused change still changed something: %q %q", f.notes, f.audits)
+			}
+		})
+	}
+}
+
+func (f *fakeRatings) BlitzCGEGame(context.Context, int64, time.Time) (*store.BlitzCGEGame, error) {
+	return f.cgeGame, nil
+}
+
+func TestAPlayerSeesTheirMatchsGameOnCGEFromTheirSide(t *testing.T) {
+	onCGE := func(ed *store.BlitzEdition, _ *store.BlitzMatch) {
+		ed.Games = store.BlitzGameSettings{Speed: "liveBlitz", CardSet: "mix", Rules: "digital", ReadyMinutes: 5}
+	}
+	annUntil, starts := time.Date(2026, 10, 13, 20, 5, 0, 0, time.UTC), time.Date(2026, 10, 13, 20, 6, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		account store.Account
+		edition *store.BlitzEdition
+		game    *store.BlitzCGEGame
+		want    map[string]string
+	}{
+		{"games made by the players", member(1008, "bob"), reportsEdition(nil), nil, map[string]string{"match.cge": `null`}},
+		{"nobody ready yet", member(1008, "bob"), reportsEdition(onCGE), nil, map[string]string{
+			"match.cge.speed": `"liveBlitz"`, "match.cge.ready_minutes": `5`, "match.cge.game": `null`}},
+		{"the opponent ready", member(1008, "bob"), reportsEdition(onCGE), &store.BlitzCGEGame{Number: 1, State: "ready", ReadyUntilA: &annUntil}, map[string]string{
+			"match.cge.game.my_ready_until": `null`, "match.cge.game.their_ready_until": `"2026-10-13T20:05:00Z"`}},
+		{"their own ready", member(1007, "Ann"), reportsEdition(onCGE), &store.BlitzCGEGame{Number: 1, State: "ready", ReadyUntilA: &annUntil}, map[string]string{
+			"match.cge.game.my_ready_until": `"2026-10-13T20:05:00Z"`, "match.cge.game.their_ready_until": `null`}},
+		{"counting down", member(1008, "bob"), reportsEdition(onCGE), &store.BlitzCGEGame{Number: 1, State: "counting", StartsAt: &starts}, map[string]string{
+			"match.cge.game.state": `"counting"`, "match.cge.game.starts_at": `"2026-10-13T20:06:00Z"`, "match.cge.game.first": `null`}},
+		{"running, they go first", member(1008, "bob"), reportsEdition(onCGE), &store.BlitzCGEGame{Number: 1, State: "running", First: "b", Age: "II"}, map[string]string{
+			"match.cge.game": `{"number": 1, "state": "running", "my_ready_until": null, "their_ready_until": null, "starts_at": null, "first": "me", "age": "II"}`}},
+		{"running, the opponent goes first", member(1008, "bob"), reportsEdition(onCGE), &store.BlitzCGEGame{Number: 1, State: "running", First: "a"}, map[string]string{
+			"match.cge.game.first": `"opponent"`, "match.cge.game.age": `null`}},
+		{"a bye", member(1009, "Cy"), reportsEdition(onCGE), nil, map[string]string{"match.b": `null`, "match.cge": `null`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeSignIns()
+			cookie := sessionFor(f, "token", tt.account)
+			rec := playerDoWith(t, &fakeRatings{blitzEdition: tt.edition, cgeGame: tt.game}, f, http.MethodGet, "/v1/me/blitz/us_open/2026", siteOrigin, "", cookie)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET = %d %s, want 200", rec.Code, rec.Body)
+			}
+			for path, want := range tt.want {
+				wantJSON(t, rec.Body.Bytes(), path, want)
+			}
+			if code, ok := jsonAt(rec.Body.Bytes(), "match.cge.game.code"); ok {
+				t.Errorf("the game's code = %v, want none until it is finished", code)
 			}
 		})
 	}

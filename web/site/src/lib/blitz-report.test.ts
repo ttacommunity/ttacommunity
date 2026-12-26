@@ -15,10 +15,12 @@ const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   best_of_actions: [],
   games: [],
   next_game: 1,
+  cge: null,
   ...extra,
 });
 const game = { share_code: 'REP-1', a_culture: 50, a_outcome: 'finished', a_turn: 2, b_culture: 40, b_outcome: 'finished', b_turn: 1, finished_at: '2026-10-14T19:30:00Z' } as const;
 const played = (number: number, extra: Partial<MyBlitzGame> = {}): MyBlitzGame => ({ number, result: 'a', game, report: null, reported_by: null, flag_reason: '', actions: [], ...extra });
+const cge: MyBlitzMatch['cge'] = { speed: 'liveBlitz', ready_minutes: 5, game: null };
 /** reported is a one-game match whose game side by reported, standing as report. */
 const reported = (by: 'a' | 'b', report: MyBlitzGame['report'], extra: Partial<MyBlitzGame> = {}) =>
   match({ result: 'a', next_game: null, games: [played(1, { report, reported_by: by, ...extra })] });
@@ -57,6 +59,14 @@ describe('reportLines', () => {
     ]);
     expect(reportLines(m)[1].text).toContain('You reported Bob won 40–50');
     expect(reportLines(m)[2].text).toContain('Not reported yet');
+  });
+
+  it.each([
+    ['a one-game match not played yet', match({ cge }), ['']],
+    ['a one-game match CGE recorded', match({ cge, result: 'a', next_game: null, games: [played(1)] }), ['Result: Ann won 50–40.']],
+    ['a best of 3 after game 1', match({ cge, best_of: 3, next_game: 2, games: [played(1)] }), ['Result: Ann won 50–40.']],
+  ])('reads a match whose games are made on CGE without reports: %s', (_name, m, texts) => {
+    expect(reportLines(m).map((l) => l.text)).toEqual(texts);
   });
 
   it('says when a best of 3 is decided by a ruling', () => {
@@ -143,6 +153,9 @@ describe('yourRow', () => {
     ["the opponent's proposal", match({ best_of_offered: true, proposed_by: 'a', best_of_actions: ['accept', 'decline'] }), 'Your game: answer the best-of-3 proposal'],
     ['the next game of a best of 3', match({ best_of: 3, games: [played(1, { report: 'confirmed', reported_by: 'a' })], next_game: 2 }), 'Your game: report it'],
     ['nothing to do', reported('a', 'confirmed'), 'Your game'],
+    ['a game on CGE to play', match({ cge }), 'Your game'],
+    ['a game on CGE being played', match({ cge: { ...cge, game: { number: 1, state: 'running', my_ready_until: null, their_ready_until: null, starts_at: null, first: 'me', age: 'I' } } }), 'Your game'],
+    ['a match on CGE decided', match({ cge, result: 'a', next_game: null, games: [played(1)] }), 'Your game'],
   ])('%s', (_name, m, label) => {
     expect(yourRow(m)).toEqual({ round: 3, sideA: 'Ann', label });
   });

@@ -289,7 +289,15 @@ seat 1: by lot in games 1 and 3, and in game 2 whoever went second in game 1.
 It follows the games being played and records each finished one as a result
 (below), with CGE's game code as its share code. These games reach us only
 this way, never through CGE's extract or sync. A game CGE refuses or cancels
-fails, and its players say they are ready again.
+fails, and its players say they are ready again. Each recorded game is posted
+to the endpoints taking `blitz_report`, as a player's report was, and the
+player's own match (`/v1/me/blitz/…`) and the edition's pairings say where
+its game stands; a game's code is shown only once it is finished. The players
+who chose Pulse's Discord or push alerts are told once when their opponent is
+ready (`blitz_cge_games.nudged_at`, again after a lapsed ready) and once when
+the game is starting (`told_at`). An organiser's reset fails the match's games
+on CGE, so a replay is a new game there. One game the step cannot record is
+logged and failed, and the others go on.
 
 **A result is a game.** A played game is written to `games` and `seats`
 under the edition's stage "Round N", from an `import_batches` row of

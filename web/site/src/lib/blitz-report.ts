@@ -67,6 +67,7 @@ type GameView = {
   reported_by: MyBlitzGame['reported_by'];
   flag_reason: string;
   actions: GameAction[];
+  cge: MyBlitzMatch['cge'];
 };
 
 /** gameStatus says where a game stands and what the player can do about it. */
@@ -75,6 +76,8 @@ function gameStatus(m: GameView): string {
   const result = resultSummary(m);
   const mineReported = m.reported_by === m.me;
   if (m.b === null) return tr('You have the bye this round.');
+  if (m.cge !== null && m.result === null) return '';
+  if (m.cge !== null && m.report === null) return tr('Result: {result}.', { result });
   if (m.result === null) {
     return m.actions.includes('report')
       ? tr('Not reported yet. Report your game once it is played: it counts at once, and your opponent can confirm or flag it.')
@@ -114,8 +117,9 @@ export function reportLines(m: MyBlitzMatch): ReportLine[] {
     return [line(1, '', v)];
   }
   const lines = m.games.map((g) => line(g.number, tr('Game {number}', { number: g.number }), ofGame(g)));
-  if (m.next_game !== null) lines.push(line(m.next_game, tr('Game {number}', { number: m.next_game }), unplayed(['report'])));
-  else if (m.result === null) lines.push(line(m.games.length + 1, tr('Game {number}', { number: m.games.length + 1 }), unplayed([])));
+  if (m.next_game !== null) {
+    if (m.cge === null) lines.push(line(m.next_game, tr('Game {number}', { number: m.next_game }), unplayed(['report'])));
+  } else if (m.result === null) lines.push(line(m.games.length + 1, tr('Game {number}', { number: m.games.length + 1 }), unplayed([])));
   if (m.ruled) lines.push({ number: 0, heading: '', text: tr('An organiser decided the match: {player} goes through.', { player: (m.result === 'a' ? m.a : m.b) ?? '' }), actions: [], game: null });
   return lines;
 }
@@ -172,6 +176,7 @@ export function formFor(game: BlitzPlayedGame | null, zone: string, today: strin
 /** yourRow marks the player's game in the pairings, saying what they may do with it; null for no game. */
 export function yourRow(m: MyBlitzMatch | null): YourRow | null {
   if (m === null) return null;
+  if (m.cge !== null) return { round: m.round, sideA: m.a, label: tr('Your game') };
   const actions = m.games.flatMap((g) => g.actions);
   const label = actions.includes('confirm')
     ? tr('Your game: confirm or flag it')

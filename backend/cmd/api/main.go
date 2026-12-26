@@ -146,7 +146,7 @@ func main() {
 	go sendNotifications(ctx, admins.AdminStore, ratings, admins.poster, admins.bot, admins.origin, signIns.SiteOrigin(), log)
 	go runPulseLoop(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
 	go runNewsPushLoop(ctx, admins.AdminStore, pushSender, log)
-	go runBlitzGames(ctx, admins.AdminStore, pulseGames, log)
+	go runBlitzGames(ctx, admins.AdminStore, pulseGames, pulseDM, pushSender, signIns.SiteOrigin(), log)
 	if os.Getenv("EMAIL_DEV_MAIL") != "" {
 		log.Warn("email sign-in prints its links for local development (EMAIL_DEV_MAIL)")
 	}

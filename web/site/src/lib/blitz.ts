@@ -78,9 +78,22 @@ export const BLITZ_GAME_COLUMNS: SortColumns<KeptMatch, GamesColumn> = {
   code: { value: ({ g }) => (coded(g) ? (g?.game.share_code ?? null) : null), first: 'asc' },
 };
 
-/** gamesOf lists a match's rows: each game of a best of 3, or the one game (null while unplayed) of any other match. */
+/** gamesOf lists a match's rows: each game of a best of 3 and the next one once it is on CGE (null), or the one game (null while unplayed) of any other match. */
 function gamesOf(m: BlitzMatch): (BlitzGame | null)[] {
-  return m.best_of === 3 && m.games.length > 0 ? m.games : [m.games[0] ?? null];
+  if (m.best_of !== 3 || m.games.length === 0) return [m.games[0] ?? null];
+  return m.live !== null && m.live.number > m.games.length ? [...m.games, null] : m.games;
+}
+
+/** playedTag tags a one-game match by resultTag, and a game played with no more to say as finished. */
+function playedTag(m: BlitzMatch, g: BlitzGame['game'] | null): string {
+  const tag = resultTag({ ...m, game: g });
+  return tag === '' && g !== null ? tr('Finished') : tag;
+}
+
+/** liveTag tags a match's game on CGE: starting, or in progress with its Age once CGE says. */
+function liveTag(live: NonNullable<BlitzMatch['live']>): string {
+  if (live.state === 'starting') return tr('Starting');
+  return live.age === null ? tr('In progress') : tr('In progress · Age {age}', { age: live.age });
 }
 
 /** blitzGames lists the games of rounds' matches (one row for a match not yet played), in the order given or by sort, as games-table rows narrowed by filter, with dates on the clocks of zone, the signed-in player's game marked and who reported each game, from reports: one page of them, the page and pages, and how many games (byes aside) and how many with a replay code the filter keeps. */
@@ -142,6 +155,7 @@ function bestOfTag(m: BlitzMatch, game: BlitzGame): string {
 function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | null, format: BlitzFormat, day: Intl.DateTimeFormat, report: BlitzMatchReport | null): GameRow {
   const g = game?.game ?? null;
   const bestOf = m.best_of === 3 && game !== null;
+  const live = game === null && m.live !== null ? m.live : null;
   const seat = (name: string, rating: number | null, seed: number | null, score: number | null, note: string, turn: string): GameSeat => ({
     label: seededName(name, seed),
     link: rating === null ? null : name,
@@ -155,11 +169,11 @@ function blitzRow(round: number, n: number, m: BlitzMatch, game: BlitzGame | nul
     key: bestOf ? `${round}-${n}-${game.number}` : `${round}-${n}`,
     date: g === null ? '' : day.format(new Date(g.finished_at)),
     context: matchTitle(round, format, m),
-    where: tr('Game {number}', { number: game?.number ?? 1 }),
-    tag: [bestOf ? bestOfTag(m, game) : resultTag({ ...m, game: g }), reportTag(report)].filter((t) => t !== '').join(' · '),
+    where: tr('Game {number}', { number: game?.number ?? live?.number ?? 1 }),
+    tag: live !== null ? liveTag(live) : [bestOf ? bestOfTag(m, game) : playedTag(m, g), reportTag(report)].filter((t) => t !== '').join(' · '),
     unplayed: m.b === null || (m.result !== null && g === null),
     seats,
-    code: g === null || g.share_code === '' ? null : g.share_code,
+    code: live !== null || g === null || g.share_code === '' ? null : g.share_code,
   };
 }
 

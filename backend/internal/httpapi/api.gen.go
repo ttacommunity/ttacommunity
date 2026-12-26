@@ -541,6 +541,24 @@ func (e BlitzGameSettingsSpeed) Valid() bool {
 	}
 }
 
+// Defines values for BlitzLiveGameState.
+const (
+	Playing  BlitzLiveGameState = "playing"
+	Starting BlitzLiveGameState = "starting"
+)
+
+// Valid indicates whether the value is a known member of the BlitzLiveGameState enum.
+func (e BlitzLiveGameState) Valid() bool {
+	switch e {
+	case Playing:
+		return true
+	case Starting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BlitzPairingMethod.
 const (
 	BlitzPairingMethodDutch         BlitzPairingMethod = "dutch"
@@ -1048,6 +1066,78 @@ func (e MovieSort) Valid() bool {
 	case MovieSortOldest:
 		return true
 	case MovieSortTitle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyBlitzCGESpeed.
+const (
+	MyBlitzCGESpeedLiveBlitz    MyBlitzCGESpeed = "liveBlitz"
+	MyBlitzCGESpeedLiveRelaxed  MyBlitzCGESpeed = "liveRelaxed"
+	MyBlitzCGESpeedLiveStandard MyBlitzCGESpeed = "liveStandard"
+	MyBlitzCGESpeedSuperBlitz   MyBlitzCGESpeed = "superBlitz"
+)
+
+// Valid indicates whether the value is a known member of the MyBlitzCGESpeed enum.
+func (e MyBlitzCGESpeed) Valid() bool {
+	switch e {
+	case MyBlitzCGESpeedLiveBlitz:
+		return true
+	case MyBlitzCGESpeedLiveRelaxed:
+		return true
+	case MyBlitzCGESpeedLiveStandard:
+		return true
+	case MyBlitzCGESpeedSuperBlitz:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyBlitzCGEGameFirst.
+const (
+	MyBlitzCGEGameFirstMe       MyBlitzCGEGameFirst = "me"
+	MyBlitzCGEGameFirstOpponent MyBlitzCGEGameFirst = "opponent"
+)
+
+// Valid indicates whether the value is a known member of the MyBlitzCGEGameFirst enum.
+func (e MyBlitzCGEGameFirst) Valid() bool {
+	switch e {
+	case MyBlitzCGEGameFirstMe:
+		return true
+	case MyBlitzCGEGameFirstOpponent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyBlitzCGEGameState.
+const (
+	MyBlitzCGEGameStateCounting MyBlitzCGEGameState = "counting"
+	MyBlitzCGEGameStateFailed   MyBlitzCGEGameState = "failed"
+	MyBlitzCGEGameStateFinished MyBlitzCGEGameState = "finished"
+	MyBlitzCGEGameStatePrepared MyBlitzCGEGameState = "prepared"
+	MyBlitzCGEGameStateReady    MyBlitzCGEGameState = "ready"
+	MyBlitzCGEGameStateRunning  MyBlitzCGEGameState = "running"
+)
+
+// Valid indicates whether the value is a known member of the MyBlitzCGEGameState enum.
+func (e MyBlitzCGEGameState) Valid() bool {
+	switch e {
+	case MyBlitzCGEGameStateCounting:
+		return true
+	case MyBlitzCGEGameStateFailed:
+		return true
+	case MyBlitzCGEGameStateFinished:
+		return true
+	case MyBlitzCGEGameStatePrepared:
+		return true
+	case MyBlitzCGEGameStateReady:
+		return true
+	case MyBlitzCGEGameStateRunning:
 		return true
 	default:
 		return false
@@ -3527,6 +3617,21 @@ type BlitzGameSide struct {
 	Turn int `json:"turn"`
 }
 
+// BlitzLiveGame A match's game on CGE between both players' ready and its result
+type BlitzLiveGame struct {
+	// Age The Age the game is in, once CGE says
+	Age *string `json:"age"`
+
+	// Number The game's number in its match, from 1
+	Number int `json:"number"`
+
+	// State starting while it counts down and is made; playing once CGE has started it
+	State BlitzLiveGameState `json:"state"`
+}
+
+// BlitzLiveGameState starting while it counts down and is made; playing once CGE has started it
+type BlitzLiveGameState string
+
 // BlitzMatchChange A match by entrant ids, b left out for the bye
 type BlitzMatchChange struct {
 	A int64 `json:"a"`
@@ -3676,6 +3781,9 @@ type BlitzPublicMatch struct {
 
 	// Games Its games so far, in order
 	Games []BlitzPublicGame `json:"games"`
+
+	// Live The match's game on CGE while it starts or is played; null otherwise
+	Live *BlitzLiveGame `json:"live"`
 
 	// Result Null until the match is decided (a bye never is)
 	Result *BlitzResult `json:"result"`
@@ -5602,6 +5710,51 @@ type MyBlitz struct {
 	Reports []BlitzMatchReport `json:"reports"`
 }
 
+// MyBlitzCGE How a signed-in player's match has its games made on CGE, and where its latest game stands
+type MyBlitzCGE struct {
+	// Game The latest game on CGE; null before either player said they were ready for one
+	Game *MyBlitzCGEGame `json:"game"`
+
+	// ReadyMinutes How long a player's ready lasts, waiting for the opponent's
+	ReadyMinutes int             `json:"ready_minutes"`
+	Speed        MyBlitzCGESpeed `json:"speed"`
+}
+
+// MyBlitzCGESpeed defines model for MyBlitzCGE.Speed.
+type MyBlitzCGESpeed string
+
+// MyBlitzCGEGame Where a match's latest game on CGE stands, from the signed-in player's side
+type MyBlitzCGEGame struct {
+	// Age How far the game got (A, I, II, III, IV)
+	Age *string `json:"age"`
+
+	// First Who goes first, once the game is made
+	First *MyBlitzCGEGameFirst `json:"first"`
+
+	// MyReadyUntil Until when the player's ready lasts; null when they are not ready
+	MyReadyUntil *time.Time `json:"my_ready_until"`
+	Number       int        `json:"number"`
+
+	// StartsAt When the game starts, once both are ready
+	StartsAt *time.Time `json:"starts_at"`
+
+	// State ready: waiting for the players' readies; counting: both ready, it
+	// starts at starts_at; prepared and running: made on CGE; finished;
+	// failed: CGE could not make or start it, so both say they are ready again
+	State MyBlitzCGEGameState `json:"state"`
+
+	// TheirReadyUntil Until when the opponent's ready lasts; null when they are not ready
+	TheirReadyUntil *time.Time `json:"their_ready_until"`
+}
+
+// MyBlitzCGEGameFirst Who goes first, once the game is made
+type MyBlitzCGEGameFirst string
+
+// MyBlitzCGEGameState ready: waiting for the players' readies; counting: both ready, it
+// starts at starts_at; prepared and running: made on CGE; finished;
+// failed: CGE could not make or start it, so both say they are ready again
+type MyBlitzCGEGameState string
+
 // MyBlitzGame One game of a signed-in player's match, and what they may do with it now
 type MyBlitzGame struct {
 	// Actions Correct their own report, or confirm or flag the opponent's; empty once players can no longer change it
@@ -5636,6 +5789,9 @@ type MyBlitzMatch struct {
 
 	// BestOfOffered Whether the round lets its matches be best of 3
 	BestOfOffered bool `json:"best_of_offered"`
+
+	// Cge How the match's games are made on CGE; null when its players make them themselves, and for a bye
+	Cge *MyBlitzCGE `json:"cge"`
 
 	// Games The match's games so far, in order, each with what the player may do with it
 	Games []MyBlitzGame `json:"games"`

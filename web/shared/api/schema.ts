@@ -6719,6 +6719,8 @@ export interface components {
         };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
+            /** @description The match's game on CGE while it starts or is played; null otherwise */
+            live: components["schemas"]["BlitzLiveGame"] | null;
             /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
             slot: number | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
@@ -6741,6 +6743,18 @@ export interface components {
             result: components["schemas"]["BlitzResult"] | null;
             /** @description Whether the result is the organisers' ruling rather than the game's outcome */
             ruled: boolean;
+        };
+        /** @description A match's game on CGE between both players' ready and its result */
+        BlitzLiveGame: {
+            /** @description The game's number in its match, from 1 */
+            number: number;
+            /**
+             * @description starting while it counts down and is made; playing once CGE has started it
+             * @enum {string}
+             */
+            state: "starting" | "playing";
+            /** @description The Age the game is in, once CGE says */
+            age: string | null;
         };
         /** @description One game of a match, with its own result */
         BlitzPublicGame: {
@@ -7301,6 +7315,8 @@ export interface components {
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
+            /** @description How the match's games are made on CGE; null when its players make them themselves, and for a bye */
+            cge: components["schemas"]["MyBlitzCGE"] | null;
             /** @description The games the match is played as, 1 or 3 (agreed) */
             best_of: number;
             /** @description Whether the round lets its matches be best of 3 */
@@ -7324,6 +7340,48 @@ export interface components {
             result: components["schemas"]["BlitzResult"] | null;
             /** @description Whether the result is the organisers' ruling */
             ruled: boolean;
+        };
+        /** @description How a signed-in player's match has its games made on CGE, and where its latest game stands */
+        MyBlitzCGE: {
+            /** @enum {string} */
+            speed: "superBlitz" | "liveBlitz" | "liveStandard" | "liveRelaxed";
+            /** @description How long a player's ready lasts, waiting for the opponent's */
+            ready_minutes: number;
+            /** @description The latest game on CGE; null before either player said they were ready for one */
+            game: components["schemas"]["MyBlitzCGEGame"] | null;
+        };
+        /** @description Where a match's latest game on CGE stands, from the signed-in player's side */
+        MyBlitzCGEGame: {
+            number: number;
+            /**
+             * @description ready: waiting for the players' readies; counting: both ready, it
+             *     starts at starts_at; prepared and running: made on CGE; finished;
+             *     failed: CGE could not make or start it, so both say they are ready again
+             * @enum {string}
+             */
+            state: "ready" | "counting" | "prepared" | "running" | "finished" | "failed";
+            /**
+             * Format: date-time
+             * @description Until when the player's ready lasts; null when they are not ready
+             */
+            my_ready_until: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the opponent's ready lasts; null when they are not ready
+             */
+            their_ready_until: string | null;
+            /**
+             * Format: date-time
+             * @description When the game starts, once both are ready
+             */
+            starts_at: string | null;
+            /**
+             * @description Who goes first, once the game is made
+             * @enum {string|null}
+             */
+            first: "me" | "opponent" | null;
+            /** @description How far the game got (A, I, II, III, IV) */
+            age: string | null;
         };
         /** @description One game of a signed-in player's match, and what they may do with it now */
         MyBlitzGame: {
@@ -18297,6 +18355,7 @@ export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const challengeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Challenge"]["set"]> = ["original", "expansion", "mix"];
 export const adminChallengeViewValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeView"]> = ["all", "unchecked", "checked", "unverified", "flagged", "bugged", "hidden"];
 export const adminChallengeEntrySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeEntry"]["source"]> = ["sheet", "web", "site"];
+export const blitzLiveGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzLiveGame"]["state"]> = ["starting", "playing"];
 export const blitzGameResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameResult"]> = ["a", "b", "draw"];
 export const blitzBestOfActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzBestOfAction"]> = ["propose", "accept", "decline", "withdraw"];
 export const blitzResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzResult"]> = ["a", "b", "draw", "double_loss"];
@@ -18308,6 +18367,9 @@ export const blitzGameSettingsSpeedValues: ReadonlyArray<FlattenedDeepRequired<c
 export const blitzGameSettingsCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
 export const blitzGameSettingsRulesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["rules"]> = ["digital", "boardgame"];
 export const blitzReportValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzReport"]> = ["reported", "confirmed", "flagged", "resolved"];
+export const myBlitzCGESpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGE"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed"];
+export const myBlitzCGEGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["state"]> = ["ready", "counting", "prepared", "running", "finished", "failed"];
+export const myBlitzCGEGameFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["first"]> = ["me", "opponent"];
 export const myBlitzGameActionsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzGame"]["actions"]> = ["report", "confirm", "flag"];
 export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Model"]> = ["glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"];
 export const formatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Format"]> = [0, 2, 3, 4];

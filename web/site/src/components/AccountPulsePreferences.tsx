@@ -1,8 +1,6 @@
-/** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound. */
+/** Account page section for saving default TTA Pulse game mode preferences, fixed 2v2 partner and ready-check sound; how ready checks reach the player is on the Notifications tab. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
-import { ColumnNote } from '@ttac/shared/Tip';
-import { TTA_DISCORD } from '../lib/links';
 import Inset from '@ttac/shared/Inset';
 import CheckOption from './CheckOption';
 import { useEffect, useState } from 'react';
@@ -11,8 +9,6 @@ import {
   clearMyPulsePreferences,
   fetchMyPulsePreferences,
   fetchMyPulseQueue,
-  discordChoice,
-  fetchMyPulseDiscord,
   fetchMyPulseTeams,
   normalizePartners,
   proposePulseTeamName,
@@ -20,10 +16,9 @@ import {
   respondPulseTeamName,
   saveMyPulsePreferences,
   STAY_QUEUED_HELP,
+  saveMyPulseAlerts,
   saveMyPulseQueue,
-  sendMyPulseTestDiscord,
   type MyPulseTeam,
-  type PulseDiscordStatus,
   type PulsePreferenceMode,
 } from '../lib/pulse';
 import {
@@ -38,11 +33,6 @@ interface Props {
   back?: string | null;
 }
 
-const CHECKING_DISCORD = { canTick: false, note: tr('Checking whether ready checks can reach you on Discord…'), link: null } as const;
-
-const DISCORD_NOTE =
-  tr("Ready checks come as a direct message from our bot. Discord only delivers it to members of the Through The Ages server who allow messages from its members: in Discord, open the server's menu, then Privacy Settings, and turn on Direct Messages. If the test is refused, that setting is usually why.");
-
 export default function AccountPulsePreferences({ apiUrl, back = null }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
@@ -53,41 +43,23 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
   const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({});
   const [teamBusy, setTeamBusy] = useState<string | null>(null);
   const [autoRequeue, setAutoRequeue] = useState(false);
-  const [notifyDiscord, setNotifyDiscord] = useState(false);
-  const [notifyPush, setNotifyPush] = useState(false);
-  const [discordStatus, setDiscordStatus] = useState<PulseDiscordStatus | null>(null);
-  const discord = discordStatus === null ? CHECKING_DISCORD : discordChoice(discordStatus);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'done' | 'refused'; text: string } | null>(null);
   const [readySound, setReadySound] = useState(() => isReadySoundEnabled());
-  const [discordTestCooldown, setDiscordTestCooldown] = useState(0);
-  const [discordTestBusy, setDiscordTestBusy] = useState(false);
-
-  useEffect(() => {
-    if (discordTestCooldown <= 0) return;
-    const id = window.setInterval(() => {
-      setDiscordTestCooldown((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [discordTestCooldown > 0]);
 
   useEffect(() => {
     let active = true;
     Promise.all([
       fetchMyPulsePreferences(apiUrl),
       fetchMyPulseTeams(apiUrl).catch(() => [] as MyPulseTeam[]),
-      fetchMyPulseDiscord(apiUrl),
     ])
-      .then(([prefs, myTeams, status]) => {
-        if (active) setDiscordStatus(status);
+      .then(([prefs, myTeams]) => {
         if (!active) return;
         if (prefs !== null && (prefs.modes.length > 0 || prefs.fallback_modes.length > 0)) {
           setModes(prefs.modes);
           setFallbackModes(prefs.fallback_modes);
           setPartners(normalizePartners(prefs.partners?.length ? prefs.partners : prefs.partner));
           setAutoRequeue(Boolean(prefs.auto_requeue));
-          setNotifyDiscord(Boolean(prefs.notify_discord));
-          setNotifyPush(Boolean(prefs.notify_push));
           setHasSaved(true);
         }
         setTeams(myTeams);
@@ -108,14 +80,17 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     setBusy(true);
     setOutcome(null);
     try {
-      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, { autoRequeue, notifyDiscord, notifyPush });
+      const alerts = await fetchMyPulsePreferences(apiUrl);
+      const saved = await saveMyPulsePreferences(apiUrl, modes, fallbackModes, partners, {
+        autoRequeue,
+        notifyDiscord: Boolean(alerts?.notify_discord),
+        notifyPush: Boolean(alerts?.notify_push),
+      });
       const savedPartners = normalizePartners(saved.partners?.length ? saved.partners : saved.partner);
       setModes(saved.modes);
       setFallbackModes(saved.fallback_modes);
       setPartners(savedPartners);
       setAutoRequeue(Boolean(saved.auto_requeue));
-      setNotifyDiscord(Boolean(saved.notify_discord));
-      setNotifyPush(Boolean(saved.notify_push));
       setHasSaved(true);
 
       // If already queued for the upcoming slot, apply the updated options to the live queue entry too.
@@ -137,13 +112,16 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
     setBusy(true);
     setOutcome(null);
     try {
+      const current = await fetchMyPulsePreferences(apiUrl);
       await clearMyPulsePreferences(apiUrl);
+      // Resetting the queue options keeps how ready checks reach the player, set on the Notifications tab.
+      if (current?.notify_discord || current?.notify_push) {
+        await saveMyPulseAlerts(apiUrl, { notifyDiscord: Boolean(current.notify_discord), notifyPush: Boolean(current.notify_push) });
+      }
       setModes(['1v1']);
       setFallbackModes([]);
       setPartners([]);
       setAutoRequeue(false);
-      setNotifyDiscord(false);
-      setNotifyPush(false);
       setHasSaved(false);
       setOutcome({ kind: 'done', text: tr('Saved TTA Pulse options cleared.') });
     } catch (err) {
@@ -183,55 +161,6 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
         />
       </div>
 
-      <div className="pulse-sound-option">
-        <CheckOption
-          label={tr('Ready checks as a Discord message')}
-          help={discord.note}
-          checked={notifyDiscord && discord.canTick}
-          disabled={busy || !discord.canTick}
-          onChange={setNotifyDiscord}
-        />
-        <ColumnNote note={DISCORD_NOTE} label={tr('About ready checks on Discord')} />
-        {discord.link === 'discord' && <a href={TTA_DISCORD}>{tr('Join the TTA Discord')}</a>}
-        {discord.link === 'sign-in' && <a href="#sign-in">{tr('Ways in')}</a>}
-        {notifyDiscord && discord.canTick && (
-          <button
-            type="button"
-            className="btn-quiet"
-            disabled={busy || discordTestBusy || discordTestCooldown > 0}
-            onClick={() => {
-              setDiscordTestBusy(true);
-              setOutcome(null);
-              void sendMyPulseTestDiscord(apiUrl)
-                .then(() => {
-                  setDiscordTestCooldown(30);
-                  setOutcome({ kind: 'done', text: tr('Test Discord DM sent! Check your Discord messages.') });
-                })
-                .catch((err) => {
-                  setOutcome({ kind: 'refused', text: err instanceof Error ? err.message : tr('Could not send test Discord DM.') });
-                })
-                .finally(() => setDiscordTestBusy(false));
-            }}
-          >
-            {discordTestBusy
-              ? tr('Sending…')
-              : discordTestCooldown > 0
-                ? tr('Test Discord DM ({seconds}s)', { seconds: discordTestCooldown })
-                : tr('Test Discord DM')}
-          </button>
-        )}
-      </div>
-
-      <div className="pulse-sound-option">
-        <CheckOption
-          label={tr('Ready checks to my devices')}
-          help={tr("Sends your ready checks to each phone or computer where Notifications on this device is ticked, on your account's Notifications tab. Without this, those devices get no ready checks.")}
-          checked={notifyPush}
-          disabled={busy}
-          onChange={setNotifyPush}
-        />
-      </div>
-
       <PulseSoundOption
         enabled={readySound}
         onChange={(on) => {
@@ -260,6 +189,9 @@ export default function AccountPulsePreferences({ apiUrl, back = null }: Props) 
             {tr('Reset defaults')}
           </button>
         )}
+        <a className="btn-quiet" href="#notifications">
+          {tr('Notification settings')}
+        </a>
         {back === '/pulse/' && (
           <a className="btn-quiet" href="/pulse/">
             {tr('Back to TTA Pulse')}

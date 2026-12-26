@@ -266,7 +266,8 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			       CASE WHEN o.kind IN ('sign_up', 'feed_failed', 'feed_recovered', 'twitch_live', 'twitch_ended', 'rss_item', 'youtube_live', 'youtube_ended',
 			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced') THEN true
 			            WHEN o.kind IN ('ratings_run', 'ratings_top10', 'ratings_list') THEN o.published_run_id IS NOT NULL
-			            WHEN o.kind = 'blitz_report' THEN bg.report IS NOT NULL
+			            WHEN o.kind = 'blitz_report' THEN bg.report IS NOT NULL OR EXISTS (SELECT 1 FROM blitz_cge_games cg
+			                 WHERE cg.match_id = bg.match_id AND cg.number = bg.number AND cg.state = 'finished')
 			            ELSE bg.report IS NOT DISTINCT FROM 'flagged' END,
 			       coalesce(am.tta_name, ''),
 			       coalesce((SELECT array_agg(DISTINCT l.provider ORDER BY l.provider) FROM logins l

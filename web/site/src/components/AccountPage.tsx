@@ -14,6 +14,7 @@ import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, backLab
 import { browserStorage } from '@ttac/shared/storage';
 import { sendEmailLink } from '../lib/email-sign-in';
 import AccountNews from './AccountNews';
+import AccountNotifications from './AccountNotifications';
 import AccountStats from './AccountStats';
 import Inset from '@ttac/shared/Inset';
 import KeptData from './KeptData';
@@ -133,14 +134,19 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
       ),
     },
     {
-      value: 'notifications' as const,
+      value: 'news' as const,
       label: (
         <>
-          {tr('Notifications')}
+          {tr('News')}
           <Count n={unread} what="unread" />
         </>
       ),
       panel: <AccountNews apiUrl={apiUrl} onUnread={setUnread} />,
+    },
+    {
+      value: 'notifications' as const,
+      label: tr('Notifications'),
+      panel: <AccountNotifications apiUrl={apiUrl} linked={state.kind === 'linked'} />,
     },
     {
       value: 'pulse' as const,

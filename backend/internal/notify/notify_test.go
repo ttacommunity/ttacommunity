@@ -36,6 +36,8 @@ func TestText(t *testing.T) {
 	byBob.ReportedBy = "Bob"
 	gameTwo := blitz("blitz_report", "b")
 	gameTwo.Game = 2
+	onCGE := blitz("blitz_report", "a")
+	onCGE.ReportedBy = ""
 	tests := []struct {
 		name string
 		n    store.Notification
@@ -57,6 +59,8 @@ func TestText(t *testing.T) {
 			"**Blitz result reported**: US Open 2026, round 2, game 2: Bob beat Ann, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a correction", corrected,
 			"**Blitz result corrected**: US Open 2026, round 2: Bob beat Ann, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a game CGE recorded", onCGE,
+			"**Blitz result**: US Open 2026, round 2: Ann beat Bob, on CGE. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a double loss", blitz("blitz_report", "double_loss"),
 			"**Blitz result reported**: US Open 2026, round 2: Ann and Bob both lost, reported by Ann. <" + admin + "/blitz/?t=us_open&e=2026>"},
 		{"a flag", blitz("blitz_flag", "a"),

@@ -107,6 +107,9 @@ func parts(n store.Notification, admin string) (string, string) {
 		return "Blitz report flagged", fmt.Sprintf("%s: %s says %s's report (%s) is wrong: %s. %s",
 			where, esc(flagger), esc(n.ReportedBy), how, esc(n.FlagReason), link)
 	}
+	if n.ReportedBy == "" {
+		return "Blitz result", fmt.Sprintf("%s: %s, on CGE. %s", where, how, link)
+	}
 	title := "Blitz result reported"
 	if n.Corrected {
 		title = "Blitz result corrected"

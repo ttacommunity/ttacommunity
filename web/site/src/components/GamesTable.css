@@ -54,12 +54,10 @@
   opacity: 0.7;
 }
 
-/* The signed-in player's own blitz game: a link to their report box (the row is singled out by the shared table). */
+/* The signed-in player's own blitz game: a tag linking to their game's panel (the row is singled out by the shared table). */
 .game-you {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--text-accent);
-  font-size: 0.85rem;
+  display: inline-block;
+  margin-left: 0.5rem;
 }
 
 .game-video {
