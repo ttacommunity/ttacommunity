@@ -278,11 +278,11 @@ three days before round 1's deadline, or when round 2 is paired if round 1
 has none. The database decides all of it (`sign_ups_state`, `blitz_join`,
 `blitz_fill`); Go and the pages pass it through.
 
-**Games made on CGE.** An edition given a speed (`blitz_editions.cge_speed`,
-with its card set, rules, reserve and ready window) has its games made
-through CGE's API, as Pulse's are. Each player of a match says they are
-ready for its next game (`blitz_ready`); a ready lasts the edition's window,
-and once both are ready inside it the game is due a minute later
+**Games made on CGE.** Every blitz game is made through CGE's API, as
+Pulse's are and at Pulse's settings (superBlitz, the mixed card set, digital
+rules), set in code. Each player of a match says they are ready for its next
+game (`blitz_ready`); a ready lasts five minutes (`blitz_ready_window`), and
+once both are ready inside it the game is due a minute later
 (`blitz_cge_games`). The api's blitz games step, one api at a time by an
 advisory lock, creates and starts each due game with the first player in
 seat 1: by lot in games 1 and 3, and in game 2 whoever went second in game 1.
@@ -297,8 +297,9 @@ who chose Pulse's Discord or push alerts are told once when their opponent is
 ready (`blitz_cge_games.nudged_at`, again after a lapsed ready) and once when
 the game is starting (`told_at`). An organiser's reset fails the match's games
 on CGE, so a replay is a new game there. One game the step cannot record is
-logged and failed, and the others go on. Players do not report games: a game
-made on CGE records itself, and an organiser enters any other.
+logged and failed, and the others go on. Players do not report games: each
+records itself, and an organiser may still enter a game by hand or rule on
+one played.
 
 **A result is a game.** A played game is written to `games` and `seats`
 under the edition's stage "Round N", from an `import_batches` row of

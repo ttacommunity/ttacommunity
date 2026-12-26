@@ -91,12 +91,12 @@ func (s *server) GetMyBlitzMatch(ctx context.Context, req GetMyBlitzMatchRequest
 	if l.Member != nil {
 		body.Match = myBlitzMatch(ed, l.Member.ID)
 	}
-	if body.Match != nil && body.Match.B != nil && ed.Games.Speed != "" {
+	if body.Match != nil && body.Match.B != nil {
 		g, err := s.ratings.BlitzCGEGame(ctx, body.Match.Id, s.now())
 		if err != nil {
 			return nil, err
 		}
-		body.Match.Cge = myBlitzCGE(ed.Games, g, string(body.Match.Me))
+		body.Match.Cge = myBlitzCGE(g, string(body.Match.Me))
 	}
 	return GetMyBlitzMatch200JSONResponse{Body: body, Headers: GetMyBlitzMatch200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
@@ -118,7 +118,7 @@ func blitzRefusal(err error) (int, string) {
 	case errors.Is(err, store.ErrBadBlitzBestOf):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, store.ErrBlitzRoundClosed), errors.Is(err, store.ErrBlitzGameNotNeeded),
-		errors.Is(err, store.ErrBlitzBestOfNotOffered), errors.Is(err, store.ErrBlitzBestOfClosed), errors.Is(err, store.ErrNoBlitzCGEGames),
+		errors.Is(err, store.ErrBlitzBestOfNotOffered), errors.Is(err, store.ErrBlitzBestOfClosed),
 		errors.Is(err, store.ErrBlitzGameStarted):
 		return http.StatusConflict, err.Error()
 	}

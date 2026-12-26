@@ -16,14 +16,10 @@ import (
 	"ttacommunity/backend/internal/cge"
 )
 
-// cgeGamesFixture is blitzPlayers's round one with its games made on CGE at liveBlitz and a 5-minute ready
-// window, and a mock CGE on clock whose codes are the test's own.
+// cgeGamesFixture is blitzPlayers's round one and a mock CGE on clock whose codes are the test's own.
 func cgeGamesFixture(t *testing.T, clock *time.Time) (*AdminStore, *PlayerStore, []int64, built, *cge.MockClient) {
 	t.Helper()
 	a, p, _, _, matches, b := blitzPlayers(t)
-	if err := a.SetBlitzGames(context.Background(), b.slug, "2026", BlitzGameSettings{Speed: "liveBlitz", CardSet: "mix", Rules: "digital", ReadyMinutes: 5}); err != nil {
-		t.Fatalf("SetBlitzGames: %v", err)
-	}
 	mock := cge.NewMockClient(func() time.Time { return *clock })
 	mock.CodePrefix(b.code("C"))
 	return a, p, matches, b, mock
@@ -83,8 +79,11 @@ func TestAGameStartsAMinuteAfterBothPlayersAreReadyAndRecordsItsResult(t *testin
 		t.Fatalf("after the countdown: %+v, want 1 started", run)
 	}
 	g := madeGame(t, mock)
-	if g.State != "running" || g.Settings.Speed != "liveBlitz" || len(g.Players) != 2 {
-		t.Fatalf("CGE's game = %+v, want a running liveBlitz game of two", g)
+	if g.State != "running" || len(g.Players) != 2 {
+		t.Fatalf("CGE's game = %+v, want a running game of two", g)
+	}
+	if s := g.Settings; s.Speed != "superBlitz" || s.CardSet != "mix" || s.Rules != "digital" || s.CustomReserveSeconds != nil {
+		t.Errorf("CGE's game settings = %+v, want Pulse's: superBlitz, mix, digital, the speed's own reserve", s)
 	}
 	firstPlayer := g.Players[0].Player.Login
 	finished, resigned, score := "finished", "resigned", 120
@@ -160,11 +159,6 @@ func TestReadyIsRefused(t *testing.T) {
 				t.Fatalf("AddBlitzRound(2): %v", err)
 			}
 		}, want: ErrBlitzRoundClosed},
-		{name: "games not made on CGE", before: func(t *testing.T, a *AdminStore, _ *PlayerStore, _ []int64, b built) {
-			if err := a.SetBlitzGames(context.Background(), b.slug, "2026", DefaultBlitzGames); err != nil {
-				t.Fatalf("SetBlitzGames: %v", err)
-			}
-		}, want: ErrNoBlitzCGEGames},
 		{name: "someone else's match", match: 1, want: ErrNotYourMatch},
 		{name: "the game is starting", before: func(t *testing.T, _ *AdminStore, p *PlayerStore, matches []int64, b built) {
 			ready(t, p, b, "ann", matches[0], playersAt.Add(-time.Minute))
@@ -257,25 +251,6 @@ func TestAGameCGERefusesFailsAndItsPlayersCanBeReadyAgain(t *testing.T) {
 	}
 	if attempt != 2 || state != "ready" {
 		t.Errorf("the game after the failure: attempt %d, %s; want attempt 2, ready", attempt, state)
-	}
-}
-
-func TestGameSettingsTheDatabaseRefuses(t *testing.T) {
-	tests := []struct {
-		name string
-		set  BlitzGameSettings
-	}{
-		{"an unknown speed", BlitzGameSettings{Speed: "asyncLong", CardSet: "mix", Rules: "digital", ReadyMinutes: 5}},
-		{"an unknown card set", BlitzGameSettings{Speed: "liveBlitz", CardSet: "mine", Rules: "digital", ReadyMinutes: 5}},
-		{"no ready window", BlitzGameSettings{Speed: "liveBlitz", CardSet: "mix", Rules: "digital", ReadyMinutes: 0}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			a, _, _, b := blitzWithEntrants(t)
-			if err := a.SetBlitzGames(context.Background(), b.slug, "2026", tt.set); !errors.Is(err, ErrBadBlitzGameSettings) {
-				t.Errorf("SetBlitzGames(%+v) = %v, want ErrBadBlitzGameSettings", tt.set, err)
-			}
-		})
 	}
 }
 

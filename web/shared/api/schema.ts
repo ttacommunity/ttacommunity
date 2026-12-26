@@ -2611,11 +2611,10 @@ export interface paths {
         put?: never;
         /**
          * Say you are ready for your match's next game, made on CGE
-         * @description The Origin must be the site. For a player of a match in an edition
-         *     whose games are made on CGE, while the match needs another game. A
-         *     player's ready lasts the edition's ready window; once both players
-         *     are ready inside it, the game is made on CGE and started a minute
-         *     later. Saying it again renews it; a game that could not be made can
+         * @description The Origin must be the site. For a player of a match, while the
+         *     match needs another game. A player's ready lasts five minutes; once
+         *     both players are ready inside it, the game is made on CGE, at TTA
+         *     Pulse's settings, and started a minute later. Saying it again renews it; a game that could not be made can
          *     be readied again.
          */
         post: operations["postMyBlitzReady"];
@@ -5021,28 +5020,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/admin/blitz/{tournament}/{edition}/games": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set how a blitz edition's games are made on CGE
-         * @description Audited. The Origin must be the admin site. Allowed at any time: a
-         *     game already starting keeps what it started with. With no speed,
-         *     players make their games themselves, and organisers record them.
-         */
-        put: operations["putAdminBlitzGames"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/best-of": {
         parameters: {
             query?: never;
@@ -6815,22 +6792,6 @@ export interface components {
          * @enum {string}
          */
         BlitzPairingOrder: "rating" | "lot" | "random";
-        /** @description How an edition's games are made on CGE */
-        BlitzGameSettings: {
-            /**
-             * @description CGE's speed for the games; null while players make their games themselves
-             * @enum {string|null}
-             */
-            speed: "superBlitz" | "liveBlitz" | "liveStandard" | "liveRelaxed" | null;
-            /** @enum {string} */
-            card_set: "original" | "rebalanced" | "expansion" | "mix";
-            /** @enum {string} */
-            rules: "digital" | "boardgame";
-            /** @description Each player's reserve, in seconds; null for the speed's own */
-            reserve_seconds: number | null;
-            /** @description How long a player's ready lasts, waiting for the opponent's */
-            ready_minutes: number;
-        };
         /** @description Where a player's ready stands */
         BlitzReady: {
             /** @description Whether both players are ready, so the game starts in a minute; false while it waits for the opponent */
@@ -6994,7 +6955,6 @@ export interface components {
             skips: number[];
         };
         AdminBlitzEdition: {
-            games: components["schemas"]["BlitzGameSettings"];
             /** @description Whether the site shows the tournament; its rounds are published only then */
             shown: boolean;
             /** @description The members the Discord thread messages tell players to ping, in the order added */
@@ -7187,7 +7147,7 @@ export interface components {
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
-            /** @description How the match's games are made on CGE; null when its players make them themselves, and for a bye */
+            /** @description Where the match's games on CGE stand; null for a bye */
             cge: components["schemas"]["MyBlitzCGE"] | null;
             /** @description The games the match is played as, 1 or 3 (agreed) */
             best_of: number;
@@ -7213,12 +7173,8 @@ export interface components {
             /** @description Whether the result is the organisers' ruling */
             ruled: boolean;
         };
-        /** @description How a signed-in player's match has its games made on CGE, and where its latest game stands */
+        /** @description Where a signed-in player's match stands with its games on CGE */
         MyBlitzCGE: {
-            /** @enum {string} */
-            speed: "superBlitz" | "liveBlitz" | "liveStandard" | "liveRelaxed";
-            /** @description How long a player's ready lasts, waiting for the opponent's */
-            ready_minutes: number;
             /** @description The latest game on CGE; null before either player said they were ready for one */
             game: components["schemas"]["MyBlitzCGEGame"] | null;
         };
@@ -17822,37 +17778,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    putAdminBlitzGames: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The edition's label, as admin lists it (a season) */
-                edition: components["parameters"]["BlitzEditionLabel"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlitzGameSettings"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     putAdminBlitzRoundBestOf: {
         parameters: {
             query?: never;
@@ -18099,10 +18024,6 @@ export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
-export const blitzGameSettingsSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed"];
-export const blitzGameSettingsCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
-export const blitzGameSettingsRulesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["rules"]> = ["digital", "boardgame"];
-export const myBlitzCGESpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGE"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed"];
 export const myBlitzCGEGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["state"]> = ["ready", "counting", "prepared", "running", "finished", "failed"];
 export const myBlitzCGEGameFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["first"]> = ["me", "opponent"];
 export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Model"]> = ["glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"];

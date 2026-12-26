@@ -24,7 +24,6 @@ func TestAnswerError(t *testing.T) {
 		{"not-offered", ErrBlitzBestOfNotOffered},
 		{"best-of-closed", ErrBlitzBestOfClosed},
 		{"bad-best-of", ErrBadBlitzBestOf},
-		{"no-cge-games", ErrNoBlitzCGEGames},
 		{"started", ErrBlitzGameStarted},
 	}
 	for _, tt := range tests {

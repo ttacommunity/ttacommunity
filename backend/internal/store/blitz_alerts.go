@@ -11,7 +11,7 @@ import (
 )
 
 // BlitzAlert is one player to tell of their blitz game: the edition (its series' slug and name, and its label), the
-// round and game, the opponent, the edition's ready window in minutes, and where to reach them (a Discord id, ""
+// round and game, the opponent, the ready window in minutes, and where to reach them (a Discord id, ""
 // for none, and devices).
 type BlitzAlert struct {
 	MemberID            int64
@@ -33,15 +33,14 @@ func (a *AdminStore) ClaimBlitzStartingAlerts(ctx context.Context, now time.Time
 			CROSS JOIN LATERAL (VALUES (bm.entry_a, bm.entry_b), (bm.entry_b, bm.entry_a)) e(entry_id, other))`)
 }
 
-// ClaimBlitzReadyAlerts marks at now each game one player is ready for, inside the edition's window, as nudged,
+// ClaimBlitzReadyAlerts marks at now each game one player is ready for, inside the ready window, as nudged,
 // once a ready, and returns an alert for the other player if they chose Discord or push alerts for Pulse.
 func (a *AdminStore) ClaimBlitzReadyAlerts(ctx context.Context, now time.Time) ([]BlitzAlert, error) {
 	return a.claimBlitzAlerts(ctx, now, `
 		marked AS (
 			UPDATE blitz_cge_games g SET nudged_at = $1
-			FROM blitz_matches m JOIN blitz_rounds r USING (round_id) JOIN blitz_editions ed ON ed.tournament_id = r.tournament_id
-			WHERE m.match_id = g.match_id AND g.state = 'ready' AND g.nudged_at IS NULL AND (g.ready_a IS NULL) <> (g.ready_b IS NULL)
-			  AND coalesce(g.ready_a, g.ready_b) + make_interval(mins => ed.ready_minutes) > $1
+			WHERE g.state = 'ready' AND g.nudged_at IS NULL AND (g.ready_a IS NULL) <> (g.ready_b IS NULL)
+			  AND coalesce(g.ready_a, g.ready_b) + blitz_ready_window() > $1
 			RETURNING g.match_id, g.number, g.ready_a IS NULL AS a_waits),
 		claimed AS (
 			SELECT k.match_id, k.number, CASE WHEN k.a_waits THEN bm.entry_a ELSE bm.entry_b END AS entry_id,
@@ -56,14 +55,13 @@ func (a *AdminStore) claimBlitzAlerts(ctx context.Context, now time.Time, claims
 	var alerts []BlitzAlert
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `WITH `+claims+`
-			SELECT x.member_id, s.slug, s.name, t.label, r.number, c.number, mo.tta_name, ed.ready_minutes,
+			SELECT x.member_id, s.slug, s.name, t.label, r.number, c.number, mo.tta_name, (extract(epoch FROM blitz_ready_window()) / 60)::int,
 			       CASE WHEN pref.notify_discord THEN coalesce((
 			           SELECT l.subject FROM accounts ac JOIN logins l ON l.account_id = ac.account_id
 			           WHERE ac.member_id = x.member_id AND l.provider = 'discord'
 			           ORDER BY l.signed_in_at DESC NULLS LAST, l.login_id DESC LIMIT 1), '') ELSE '' END,
 			       pref.notify_push
 			FROM claimed c JOIN blitz_matches bm USING (match_id) JOIN blitz_rounds r USING (round_id)
-			JOIN blitz_editions ed ON ed.tournament_id = r.tournament_id
 			JOIN tournaments t ON t.tournament_id = r.tournament_id JOIN series s ON s.series_id = t.series_id
 			JOIN blitz_entries x ON x.entry_id = c.entry_id
 			JOIN blitz_entries xo ON xo.entry_id = c.other JOIN members mo ON mo.member_id = xo.member_id

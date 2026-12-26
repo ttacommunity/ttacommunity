@@ -9,7 +9,7 @@ const game = (extra: Partial<MyBlitzCGEGame>): MyBlitzCGEGame => ({
 });
 const match = (g: MyBlitzCGEGame | null, extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   id: 21, round: 3, a: 'Ann', b: 'Bob', me: 'b', result: null, ruled: false, best_of: 1, best_of_offered: false, proposed_by: null,
-  best_of_actions: [], games: [], next_game: 1, cge: { speed: 'liveBlitz', ready_minutes: 5, game: g }, ...extra,
+  best_of_actions: [], games: [], next_game: 1, cge: { game: g }, ...extra,
 });
 
 describe('readyFor', () => {

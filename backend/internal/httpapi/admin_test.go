@@ -70,7 +70,6 @@ type fakeAdmins struct {
 	points   blitz.Scoring
 	pairing  store.BlitzPairing
 	// games is the blitz edition's game settings, the default while unset.
-	games *store.BlitzGameSettings
 	// ranksFixedBy is what fixed the blitz edition's starting ranks, "" before round 1.
 	ranksFixedBy string
 	rounds       []store.BlitzRound
