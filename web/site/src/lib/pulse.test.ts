@@ -34,6 +34,8 @@ import {
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
   slotClock,
+  groupMatchesByDay,
+  parsePlayerFilter,
 } from './pulse';
 import type { PulseState } from './pulse';
 
@@ -481,5 +483,49 @@ describe('alertsKept', () => {
   ])('%s', (_name, prefs, change, want) => {
     const got = alertsKept(prefs, change);
     expect({ modes: got.modes, fallbackModes: got.fallbackModes, ...got.choices }).toEqual(want);
+  });
+});
+
+describe('parsePlayerFilter', () => {
+  it('parses comma-separated names as ANY and + / and as ALL', () => {
+    expect(parsePlayerFilter('')).toEqual({ players: [], matchAll: false });
+    expect(parsePlayerFilter('  Alice  ')).toEqual({ players: ['Alice'], matchAll: false });
+    expect(parsePlayerFilter('Alice, Bob, alice')).toEqual({ players: ['Alice', 'Bob'], matchAll: false });
+    expect(parsePlayerFilter('Alice and Bob')).toEqual({ players: ['Alice', 'Bob'], matchAll: true });
+    expect(parsePlayerFilter('Alice + Bob + Carol')).toEqual({ players: ['Alice', 'Bob', 'Carol'], matchAll: true });
+  });
+});
+
+describe('groupMatchesByDay', () => {
+  const mkMatch = (id: number, finishedAt: string): PulseMatch => ({
+    match_id: id,
+    season_slug: 's1',
+    mode: '1v1',
+    game_code: null,
+    game_name: 'Pulse 1v1',
+    state: 'finished',
+    created_at: finishedAt,
+    finished_at: finishedAt,
+    ruling_note: '',
+    players: [],
+  });
+
+  it('groups matches by calendar day in the viewer timezone with Today/Yesterday labels', () => {
+    const nowMs = Date.parse('2026-12-26T20:00:00Z');
+    const groups = groupMatchesByDay(
+      [
+        mkMatch(1, '2026-12-26T18:00:00Z'),
+        mkMatch(2, '2026-12-26T09:00:00Z'),
+        mkMatch(3, '2026-12-25T23:30:00Z'),
+        mkMatch(4, '2026-12-20T12:00:00Z'),
+      ],
+      'UTC',
+      nowMs,
+    );
+    expect(groups.map((g) => ({ key: g.key, label: g.label, ids: g.matches.map((m) => m.match_id) }))).toEqual([
+      { key: '2026-12-26', label: 'Today', ids: [1, 2] },
+      { key: '2026-12-25', label: 'Yesterday', ids: [3] },
+      { key: '2026-12-20', label: expect.stringContaining('2026'), ids: [4] },
+    ]);
   });
 });

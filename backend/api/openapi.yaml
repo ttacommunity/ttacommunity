@@ -2786,7 +2786,7 @@ paths:
       description: |
         Returns recent Pulse matches with seated players, scores, computed 2v2
         team sums/outcomes and any moderator pact rulings. Optionally filtered
-        by season slug and mode.
+        by season slug, mode, and one or more player names, and paginated.
       parameters:
         - name: season
           in: query
@@ -2797,6 +2797,29 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/PulseMatchMode"
+        - name: player
+          in: query
+          description: Filter to matches containing these player names (case-insensitive).
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 6
+            items:
+              type: string
+              maxLength: 100
+        - name: match_all
+          in: query
+          description: When true, require all listed players in the same match; when false (default), match any listed player.
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
         - name: limit
           in: query
           schema:
@@ -17193,12 +17216,21 @@ components:
     PulseMatchList:
       type: object
       additionalProperties: false
-      required: [matches]
+      required: [matches, total, page, pages]
       properties:
         matches:
           type: array
           items:
             $ref: "#/components/schemas/PulseMatch"
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pages:
+          type: integer
+          minimum: 1
     PulsePactReportRequest:
       type: object
       additionalProperties: false
