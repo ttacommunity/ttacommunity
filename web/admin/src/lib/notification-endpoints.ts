@@ -25,20 +25,37 @@ export const TEXTS: { key: components['schemas']['FeedItemText']; label: string 
   { key: 'none', label: 'None: title only' },
 ];
 
-/** EVENTS are the events an endpoint may take, in the order the tab lists them. */
-export const EVENTS: { key: Event; label: string }[] = [
-  { key: 'sign_up', label: 'New players signing up' },
-  { key: 'feedback', label: 'Feedback and problems players send' },
-  { key: 'blitz_report', label: 'Blitz results from CGE' },
-  { key: 'feed_failing', label: 'Feeds failing or reading again' },
-  { key: 'ratings_run', label: 'New ratings published' },
-  { key: 'ratings_top10', label: 'Top 10 changes in new ratings' },
-  { key: 'ratings_list', label: 'Each month\u2019s new ratings, with their top 10' },
-  { key: 'blitz_round', label: 'Blitz rounds published' },
-  { key: 'blitz_finished', label: 'Blitz editions finished, with the podium' },
-  { key: 'blitz_reminder', label: 'Blitz deadline reminders' },
-  { key: 'blitz_sign_ups', label: 'Blitz sign-ups opening' },
+/** EventGroup is what an event is about, as the tab groups them. */
+export type EventGroup = 'Players' | 'Blitz' | 'Ratings' | 'Feeds';
+
+/** EVENTS are the events an endpoint may take, by group, in the order the tab lists them. */
+export const EVENTS: { key: Event; label: string; group: EventGroup }[] = [
+  { key: 'sign_up', label: 'New players', group: 'Players' },
+  { key: 'feedback', label: 'Player feedback', group: 'Players' },
+  { key: 'pulse_pact_report', label: 'Pulse pact reports', group: 'Players' },
+  { key: 'blitz_report', label: 'Blitz results', group: 'Blitz' },
+  { key: 'blitz_game_failed', label: 'Blitz games that failed', group: 'Blitz' },
+  { key: 'blitz_round', label: 'Blitz rounds', group: 'Blitz' },
+  { key: 'blitz_finished', label: 'Blitz podiums', group: 'Blitz' },
+  { key: 'blitz_reminder', label: 'Blitz deadline reminders', group: 'Blitz' },
+  { key: 'blitz_sign_ups', label: 'Blitz sign-ups', group: 'Blitz' },
+  { key: 'ratings_run', label: 'New ratings', group: 'Ratings' },
+  { key: 'ratings_top10', label: 'Top 10 changes', group: 'Ratings' },
+  { key: 'ratings_list', label: 'Monthly ratings', group: 'Ratings' },
+  { key: 'feed_failing', label: 'Feeds failing', group: 'Feeds' },
 ];
+
+/** eventChoices are the events an endpoint taking events could still add, by group in EVENTS's order; a group with none left is left out. */
+export function eventChoices(events: Event[]): { group: EventGroup; events: (typeof EVENTS)[number][] }[] {
+  const groups: { group: EventGroup; events: (typeof EVENTS)[number][] }[] = [];
+  for (const e of EVENTS) {
+    if (events.includes(e.key)) continue;
+    const last = groups.at(-1);
+    if (last?.group === e.group) last.events.push(e);
+    else groups.push({ group: e.group, events: [e] });
+  }
+  return groups;
+}
 
 /** THREADS is what a bot channel takes, as the tab says it. */
 const THREADS = 'A private thread for each blitz game';

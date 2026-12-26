@@ -551,3 +551,60 @@ func TestTheSiteShowsAMatchsGameWhileItStartsAndIsPlayed(t *testing.T) {
 		t.Errorf("recorded: %+v, want nothing shown", g)
 	}
 }
+
+func TestTheOrganisersHearOfEachGameThatFailsAndWhy(t *testing.T) {
+	tests := []struct {
+		name string
+		// before is done before both players say they are ready, prepare after.
+		before, prepare func(t *testing.T, a *AdminStore, mock *cge.MockClient, b built, match int64)
+		runAt           time.Duration
+		want            []string
+	}{
+		{"CGE refuses it", nil, func(_ *testing.T, _ *AdminStore, mock *cge.MockClient, b built, _ int64) {
+			mock.BlockPlayer(b.n("Ann"), "player_not_found")
+		}, 2 * time.Minute, []string{`blitz_game_failed us_open/2026 "US Open" round=1 Ann v Bob game=0 failure=refused`}},
+		{"not made within five minutes of its start", nil, nil,
+			time.Minute + blitzStartLimit + time.Second, []string{`blitz_game_failed us_open/2026 "US Open" round=1 Ann v Bob game=0 failure=late`}},
+		{"game 2 of a best of 3, refused", func(t *testing.T, a *AdminStore, mock *cge.MockClient, b built, match int64) {
+			exec(t, db(t), "agreeing best of 3", "UPDATE blitz_matches SET games = 3 WHERE match_id = $1", match)
+			game1 := BlitzGame{ShareCode: b.code("G1"), A: finished(50, 1), B: finished(40, 2), Finished: finishedAt}
+			if err := a.RecordBlitzGame(context.Background(), b.slug, "2026", match, 1, game1); err != nil {
+				t.Fatalf("RecordBlitzGame(game 1): %v", err)
+			}
+			mock.BlockPlayer(b.n("Ann"), "player_not_found")
+		}, nil, 2 * time.Minute, []string{`blitz_game_failed us_open/2026 "US Open" round=1 Ann v Bob game=2 failure=refused`}},
+		{"no longer needed, decided by hand", nil, func(t *testing.T, a *AdminStore, _ *cge.MockClient, b built, match int64) {
+			if err := a.RecordBlitzGame(context.Background(), b.slug, "2026", match, 1, aGame(b.code("HAND"))); err != nil {
+				t.Fatalf("RecordBlitzGame: %v", err)
+			}
+		}, 2 * time.Minute, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			alone(t) // the games step acts on every due game, and the outbox sends every due notification
+			clock := playersAt
+			a, p, matches, b, mock := cgeGamesFixture(t, &clock)
+			admin := NewAdminStore(asAdminLogin(t, a.pool.(*pgxpool.Pool)))
+			endpoint(t, admin, "Organisers", 1, "blitz_game_failed")
+			if tt.before != nil {
+				tt.before(t, a, mock, b, matches[0])
+			}
+			ready(t, p, b, "ann", matches[0], playersAt)
+			ready(t, p, b, "bob", matches[0], playersAt)
+			if tt.prepare != nil {
+				tt.prepare(t, a, mock, b, matches[0])
+			}
+			clock = playersAt.Add(tt.runAt)
+			if run := runGames(t, a, mock, clock); run.Failed != 1 {
+				t.Fatalf("games step: %+v, want the game marked failed", run)
+			}
+			got := sent(t, admin, clock)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("sent = %q, want %q", got, tt.want)
+			}
+			if again := sent(t, admin, clock.Add(time.Hour)); len(again) != 0 {
+				t.Errorf("sent again = %q, want each failure posted once", again)
+			}
+		})
+	}
+}

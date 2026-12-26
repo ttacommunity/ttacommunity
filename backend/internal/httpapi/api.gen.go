@@ -1326,24 +1326,28 @@ func (e NotificationEndpointKind) Valid() bool {
 
 // Defines values for NotificationEvent.
 const (
-	NotificationEventBlitzFinished NotificationEvent = "blitz_finished"
-	NotificationEventBlitzReminder NotificationEvent = "blitz_reminder"
-	NotificationEventBlitzReport   NotificationEvent = "blitz_report"
-	NotificationEventBlitzRound    NotificationEvent = "blitz_round"
-	NotificationEventBlitzSignUps  NotificationEvent = "blitz_sign_ups"
-	NotificationEventBlitzThreads  NotificationEvent = "blitz_threads"
-	NotificationEventFeedFailing   NotificationEvent = "feed_failing"
-	NotificationEventFeedback      NotificationEvent = "feedback"
-	NotificationEventRatingsList   NotificationEvent = "ratings_list"
-	NotificationEventRatingsRun    NotificationEvent = "ratings_run"
-	NotificationEventRatingsTop10  NotificationEvent = "ratings_top10"
-	NotificationEventSignUp        NotificationEvent = "sign_up"
+	NotificationEventBlitzFinished   NotificationEvent = "blitz_finished"
+	NotificationEventBlitzGameFailed NotificationEvent = "blitz_game_failed"
+	NotificationEventBlitzReminder   NotificationEvent = "blitz_reminder"
+	NotificationEventBlitzReport     NotificationEvent = "blitz_report"
+	NotificationEventBlitzRound      NotificationEvent = "blitz_round"
+	NotificationEventBlitzSignUps    NotificationEvent = "blitz_sign_ups"
+	NotificationEventBlitzThreads    NotificationEvent = "blitz_threads"
+	NotificationEventFeedFailing     NotificationEvent = "feed_failing"
+	NotificationEventFeedback        NotificationEvent = "feedback"
+	NotificationEventPulsePactReport NotificationEvent = "pulse_pact_report"
+	NotificationEventRatingsList     NotificationEvent = "ratings_list"
+	NotificationEventRatingsRun      NotificationEvent = "ratings_run"
+	NotificationEventRatingsTop10    NotificationEvent = "ratings_top10"
+	NotificationEventSignUp          NotificationEvent = "sign_up"
 )
 
 // Valid indicates whether the value is a known member of the NotificationEvent enum.
 func (e NotificationEvent) Valid() bool {
 	switch e {
 	case NotificationEventBlitzFinished:
+		return true
+	case NotificationEventBlitzGameFailed:
 		return true
 	case NotificationEventBlitzReminder:
 		return true
@@ -1358,6 +1362,8 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventFeedFailing:
 		return true
 	case NotificationEventFeedback:
+		return true
+	case NotificationEventPulsePactReport:
 		return true
 	case NotificationEventRatingsList:
 		return true

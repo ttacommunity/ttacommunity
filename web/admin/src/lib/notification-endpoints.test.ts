@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EVENTS, endpointChanged, endpointSetting, endpointStatus, ofKind, subscriptions, toggled, toggledFeed, withReminders } from './notification-endpoints';
+import { EVENTS, endpointChanged, eventChoices, endpointSetting, endpointStatus, ofKind, subscriptions, toggled, toggledFeed, withReminders } from './notification-endpoints';
 
 const SAVED = { name: 'Admins', kind: 'webhook' as const, channel_id: '', url: '', webhook_id: '100000000000000001', events: ['sign_up' as const], feeds: [2, 5], feed_options: [{ feed: 5, categories: [], keywords: ['tta'], was_live: true }], prefix: '', paused: false, forum: false, username: '', avatar_url: '', role_id: '', thread_id: '', blitz_reminder_hours: 24, colour: '#ff4500', text: 'full' as const, image: true };
 
 describe('notification endpoints', () => {
   it('offers every event the API knows', () => {
-    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'feedback', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups']);
+    expect(EVENTS.map((e) => e.key)).toEqual(['sign_up', 'feedback', 'pulse_pact_report', 'blitz_report', 'blitz_game_failed', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'ratings_run', 'ratings_top10', 'ratings_list', 'feed_failing']);
   });
 
   it.each([
@@ -83,10 +83,10 @@ describe('notification endpoints', () => {
 
   it.each([
     ['nothing', [], [], 'Nothing: no posts reach it'],
-    ['every event', ['sign_up', 'feedback', 'blitz_report', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
-    ['some events, in the tab\'s order', ['blitz_report', 'sign_up'] as const, [], 'New players signing up, Blitz results from CGE'],
+    ['every event', ['sign_up', 'feedback', 'pulse_pact_report', 'blitz_report', 'blitz_game_failed', 'feed_failing', 'ratings_run', 'ratings_top10', 'ratings_list', 'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups'] as const, [], 'every site event'],
+    ['some events, in the tab\'s order', ['blitz_report', 'sign_up'] as const, [], 'New players, Blitz results'],
     ['an RSS feed', [], [5], 'Other news on RSS'],
-    ['events and feeds', ['sign_up'] as const, [2, 5], 'New players signing up; Example news on RSS; Other news on RSS'],
+    ['events and feeds', ['sign_up'] as const, [2, 5], 'New players; Example news on RSS; Other news on RSS'],
     ['a Twitch streamer', [], [7], 'some_streamer on Twitch'],
     ['a feed since removed', [], [9], 'Nothing: no posts reach it'],
   ])('says what an endpoint takes: %s', (_, events, feeds, want) => {
@@ -154,5 +154,20 @@ describe('notification endpoints', () => {
 
   it('says a bot channel reminds the threads', () => {
     expect(subscriptions(['blitz_threads', 'blitz_reminder'], [], [])).toBe('A private thread for each blitz game, with deadline reminders');
+  });
+});
+
+describe('eventChoices', () => {
+  it.each([
+    ['none taken: every group', [], ['Players 3', 'Blitz 6', 'Ratings 3', 'Feeds 1']],
+    ['every player event taken: that group goes', ['sign_up', 'feedback', 'pulse_pact_report'] as const, ['Blitz 6', 'Ratings 3', 'Feeds 1']],
+    ['one taken: it leaves its group', ['blitz_report'] as const, ['Players 3', 'Blitz 5', 'Ratings 3', 'Feeds 1']],
+    ['every event taken: nothing left to add', EVENTS.map((e) => e.key), []],
+  ])('offers the events not taken, by group: %s', (_, events, want) => {
+    expect(eventChoices([...events]).map((g) => `${g.group} ${g.events.length}`)).toEqual(want);
+  });
+
+  it('leaves out the events taken', () => {
+    expect(eventChoices(['blitz_report'])[1].events.map((e) => e.key)).not.toContain('blitz_report');
   });
 });
