@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ type fakeTournaments struct {
 	hof      store.HallOfFame
 	summary  *store.AchievementSummary
 	records  []store.TournamentRecord
+	results  []store.PlayerResult
 	rows     []store.CommunityRow
 	layout   store.CommunityEditionLayout
 	editions []store.CommunityEdition
@@ -42,6 +44,12 @@ func (f *fakeTournaments) PlayerAchievements(_ context.Context, run int64, name 
 	f.calls++
 	f.gotRun, f.asked = run, name
 	return "Ann", f.summary, f.records, f.err
+}
+
+func (f *fakeTournaments) PlayerResults(_ context.Context, run int64, name string) (string, []store.PlayerResult, error) {
+	f.calls++
+	f.gotRun, f.asked = run, name
+	return "Ann", f.results, f.err
 }
 
 func (f *fakeTournaments) CommunityLeaderboard(_ context.Context, run int64, edition string) ([]store.CommunityRow, error) {
@@ -197,6 +205,7 @@ func TestTournamentRoutesRefuseWithoutReadingResults(t *testing.T) {
 		{"a series of a bad run", "/v1/runs/0/tournaments/international", http.StatusBadRequest, "bad parameter: run"},
 		{"the Hall of Fame of a bad run", "/v1/runs/0/tournaments", http.StatusBadRequest, "bad parameter: run"},
 		{"achievements of a bad run", "/v1/runs/0/players/ann/achievements", http.StatusBadRequest, "bad parameter: run"},
+		{"results of a bad run", "/v1/runs/0/players/ann/results", http.StatusBadRequest, "bad parameter: run"},
 		{"achievements of a long name", "/v1/runs/7/players/" + strings.Repeat("a", 201) + "/achievements", http.StatusBadRequest, "bad parameter: name"},
 		{"a leaderboard of a bad run", "/v1/runs/0/community/2024", http.StatusBadRequest, "bad parameter: run"},
 		{"an unknown leaderboard edition", "/v1/runs/7/community/2019", http.StatusNotFound, "no such community edition"},
@@ -222,6 +231,7 @@ func TestTournamentRoutesAnswerNotFound(t *testing.T) {
 	}{
 		{"/v1/runs/9/tournaments/international", store.ErrRunNotFound},
 		{"/v1/runs/9/tournaments", store.ErrRunNotFound},
+		{"/v1/runs/7/players/zed/results", store.ErrPlayerNotFound},
 		{"/v1/runs/7/players/zed/achievements", store.ErrRunNotFound},
 		{"/v1/runs/7/players/zed/achievements", store.ErrPlayerNotFound},
 		{"/v1/runs/9/community/2024", store.ErrRunNotFound},
@@ -278,6 +288,35 @@ func TestPlayerAchievements(t *testing.T) {
 	}
 	if rec.Header().Get("Cache-Control") != "public, max-age=300" || f.gotRun != 7 || f.asked != "ann" {
 		t.Errorf("GET achievements: Cache-Control %q, asked run %d for %q", rec.Header().Get("Cache-Control"), f.gotRun, f.asked)
+	}
+}
+
+func TestPlayerResultsGiveAMedalByNameAndNothingForWhatIsMissing(t *testing.T) {
+	place, field, rank := 1, 7, 11
+	finished := time.Date(2025, 11, 30, 0, 0, 0, 0, time.UTC)
+	f := &fakeTournaments{results: []store.PlayerResult{
+		{Slug: "wimbledon", Edition: "2025", Shown: true, Medal: 1, Place: &place, Field: &field, Finished: &finished, LastPlayed: finished, Rank: &rank},
+		{Slug: "wimbledon", Edition: "2026", Shown: true, LastPlayed: finished},
+	}}
+	rec, _ := serve(t, f, "/v1/runs/7/players/ann/results")
+	var got struct {
+		Results []struct {
+			Edition         string
+			Medal, Finished *string
+			Place, Rank     *int
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || len(got.Results) != 2 {
+		t.Fatalf("GET results: %d %s (%v), want 200 and 2 results", rec.Code, rec.Body, err)
+	}
+	if r := got.Results[0]; r.Medal == nil || *r.Medal != "gold" || r.Finished == nil || *r.Finished != "2025-11-30" || r.Rank == nil || *r.Rank != 11 {
+		t.Errorf("a finished result = %s, want gold, finished 2025-11-30, rank 11", rec.Body)
+	}
+	if r := got.Results[1]; r.Medal != nil || r.Finished != nil || r.Place != nil || r.Rank != nil {
+		t.Errorf("a running result = %s, want no medal, finish, place or rank", rec.Body)
+	}
+	if rec.Header().Get("Cache-Control") != "public, max-age=300" || f.gotRun != 7 || f.asked != "ann" {
+		t.Errorf("GET results: Cache-Control %q, asked run %d for %q", rec.Header().Get("Cache-Control"), f.gotRun, f.asked)
 	}
 }
 

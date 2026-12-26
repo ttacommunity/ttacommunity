@@ -271,6 +271,10 @@ func (f *fakeRatings) PlayerAchievements(context.Context, int64, string) (string
 	panic("not faked")
 }
 
+func (f *fakeRatings) PlayerResults(context.Context, int64, string) (string, []store.PlayerResult, error) {
+	panic("not faked")
+}
+
 // readsOnly is a Ratings with only the parts a test sets: any other read panics, and the mux answers 500.
 type readsOnly struct {
 	RunReads

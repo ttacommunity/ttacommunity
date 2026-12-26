@@ -33,7 +33,7 @@ import Message from '../components/Message';
 import { Flag, TitleBadge, VideosButton, VideosLink } from '../components/PlayerMarks';
 import PlayerLink from '../components/PlayerLink';
 import { titleCodeValues } from '@ttac/shared/api';
-import type { TitleCode, TournamentRecord } from '@ttac/shared/ratings';
+import type { TitleCode } from '@ttac/shared/ratings';
 import PageHeader from '@ttac/shared/PageHeader';
 import SubpageNav from '../components/SubpageNav.astro';
 import Panel from '../components/Panel';
@@ -58,6 +58,8 @@ import { SortButton, SortLink } from '@ttac/shared/SortHeader';
 import Place from '../components/Place';
 import GameType from '../components/GameType';
 import MedalResult from '../components/MedalResult';
+import Placings from '../components/Placings';
+import ResultsKey from '../components/ResultsKey';
 import { emptyGameForm } from '@ttac/shared/game-form';
 
 // The roles pages colour with (the palette is used only in tokens.css).
@@ -88,7 +90,6 @@ const colours = [
   'model-daneo-reset',
   'model-std',
 ];
-const sampleResult: TournamentRecord = { tournament: 'Sample Cup', season: '2026', division: 'Main', placement: '5 / 16', points: '', medal: null, details: '', finish_date: '2026-09-01', career: false };
 const fonts = [
   ['heading', 'Cinzel'],
   ['subheading', 'Marcellus'],
@@ -410,9 +411,12 @@ const rows = [
           <Place n={2} />
           <Place n={3} />
           <Place n={4} />
-          <MedalResult r={{ ...sampleResult, placement: '1 / 16', medal: 'gold' }} />
-          <MedalResult r={sampleResult} />
+          <MedalResult medal="gold">🥇 Champion</MedalResult>
+          <MedalResult medal={null}>5 / 16</MedalResult>
+          <Placings totals={{ placings: [2, 30, 15, 29], tableSize: 4 }} />
+          <Placings totals={{ placings: [8, 0, 0, 5], tableSize: 2 }} />
         </p>
+        <ResultsKey />
       </DesignSection>
 
       <DesignSection title="A list of suggestions">

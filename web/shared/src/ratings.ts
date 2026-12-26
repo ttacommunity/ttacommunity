@@ -64,6 +64,7 @@ export type Legend = components['schemas']['Legend'];
 export type PlayerAchievements = components['schemas']['PlayerAchievements'];
 export type AchievementSummary = NonNullable<components['schemas']['AchievementSummary']>;
 export type TournamentRecord = components['schemas']['TournamentRecord'];
+export type PlayerResult = components['schemas']['PlayerResult'];
 export type CommunityEdition = components['schemas']['CommunityEdition'];
 export type CommunityEditionItem = components['schemas']['CommunityEditionItem'];
 export type CommunityLeaderboard = components['schemas']['CommunityLeaderboard'];
@@ -572,6 +573,11 @@ async function get<T>(fetchFn: typeof fetch, base: string, path: string): Promis
     throw new RatingsApiError(res.status, (error ?? `request failed (${res.status})`) + ref);
   }
   return (await res.json()) as T;
+}
+
+/** Returns a player's results, one for each edition of a tournament they played in: the running ones, then the latest finished. */
+export async function playerResults(base: string, run: number, name: string, fetchFn: typeof fetch = fetch): Promise<PlayerResult[]> {
+  return (await get<components['schemas']['PlayerResults']>(fetchFn, base, playerPath(run, name, '/results'))).results;
 }
 
 /** Returns a player's tournament medal summary and every record their achievements page lists. */

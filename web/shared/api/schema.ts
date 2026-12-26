@@ -304,6 +304,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run}/players/{name}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One player's tournament results, one for each edition
+         * @description How the player did in every edition of a tournament they played in: a
+         *     season, a round of a ladder, or one of the editions CGE holds as one
+         *     season's stages. Those still running come first, then the latest
+         *     finished. Tiebreaks are left out. A tournament the site has no page
+         *     for is listed without a medal or a rank. Cached for five minutes.
+         */
+        get: operations["getPlayerResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/players/{name}/versus/{other}": {
         parameters: {
             query?: never;
@@ -8228,6 +8252,82 @@ export interface components {
             /** @description At most six, in the order the page features them */
             accolades: string[];
         } | null;
+        PlayerResults: {
+            /** Format: int64 */
+            run_id: number;
+            name: string;
+            results: components["schemas"]["PlayerResult"][];
+        };
+        /** @description How a player did in one edition of a tournament */
+        PlayerResult: {
+            slug: string;
+            tournament: string;
+            /** @enum {string} */
+            kind: "league" | "cup" | "ladder";
+            /** @description Whether the site has a page for the tournament; one without has no medal and no rank */
+            shown: boolean;
+            /** @description What the edition is called, such as "36", "2025" or a ladder's "Round 143" */
+            edition: string;
+            /** @description The label of the season it is in, by which the tournament's page finds it */
+            season: string;
+            /** @description What the tournament calls its seasons, empty for the default */
+            season_name: string;
+            /** @description What the tournament calls its stages, empty for the default */
+            stage_name: string;
+            /** @description The last stage the player played in, empty in an edition of one stage */
+            stage: string;
+            /** @description That stage's place among the edition's stages */
+            stage_number: number;
+            /** @description The last group the player played in */
+            group: string;
+            /** @description A league's division, empty where the run has no standings */
+            division: string;
+            /**
+             * @description How high the group is, counted from 1, the highest: its division
+             *     among those of its season, or its rung among those of a ladder's
+             *     round. Null when it has no order
+             */
+            level: number | null;
+            /** @description Whether the division's places are the tournament's podium */
+            top_division: boolean;
+            /** @description The player's place in their group's standings, null where the run has none */
+            place: number | null;
+            /** @description How many players the group's standings have */
+            field: number | null;
+            /** @enum {string|null} */
+            medal: "gold" | "silver" | "bronze" | null;
+            games: number;
+            /**
+             * @description How many games the player finished first, second, third and last
+             *     at the table. Losing a duel is last; a shared first is first
+             */
+            placings: number[];
+            /** @description The most players one of the games had */
+            table_size: number;
+            /** @description The other players of each game, added up */
+            opponents: number;
+            /**
+             * Format: double
+             * @description How many of the opponents finished below the player, one level with them counting a half
+             */
+            beaten: number;
+            /**
+             * Format: date
+             * @description The day of the edition's last game, null while it runs
+             */
+            finished: string | null;
+            /**
+             * Format: date
+             * @description The day of the player's last game in it
+             */
+            last_played: string;
+            /**
+             * @description The player's rank by the last ratings on or before the day it
+             *     finished, among everyone rated by then: GlickoD over all formats,
+             *     by the conservative rating. Null without one
+             */
+            rank: number | null;
+        };
         TournamentRecord: {
             tournament: string;
             season: string;
@@ -10877,6 +10977,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerAchievements"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPlayerResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+                /**
+                 * @description The player's name, as the leaderboard gives it. A name they went by
+                 *     before also finds them (the one who used it most recently, when
+                 *     several did); the answer carries the name they have now.
+                 */
+                name: components["parameters"]["PlayerName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's results */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerResults"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -18042,6 +18174,8 @@ export const calibrationRowModeValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const percentileStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PercentileStatus"]> = ["active", "all", "inactive"];
 export const ratingBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingBasis"]> = ["c_rating", "rating"];
 export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WinChanceRatingSource"]> = ["format", "all_formats", "default"];
+export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["kind"]> = ["league", "cup", "ladder"];
+export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];

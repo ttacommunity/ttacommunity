@@ -130,7 +130,7 @@ func TestRatingYearsCarryTheRunsRanks(t *testing.T) {
 				t.Fatalf("RatingYears = %+v, want 3 years", years)
 			}
 			if y := years[i]; y.Year != tt.year || !samePtr(y.Rank, tt.rank) || !samePtr(y.RankChange, tt.change) {
-				t.Errorf("year %d = %d, rank %v, change %v; want %d, %v, %v", i, y.Year, ptrText(y.Rank), ptrText(y.RankChange), tt.year, ptrText(tt.rank), ptrText(tt.change))
+				t.Errorf("year %d = %d, rank %v, change %v; want %d, %v, %v", i, y.Year, orNone(y.Rank), orNone(y.RankChange), tt.year, orNone(tt.rank), orNone(tt.change))
 			}
 		})
 	}

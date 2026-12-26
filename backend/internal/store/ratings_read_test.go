@@ -168,6 +168,7 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 			"TournamentSeries":     func() error { _, err := r.TournamentSeries(ctx, run, b.n("international")); return err },
 			"HallOfFame":           func() error { _, err := r.HallOfFame(ctx, run); return err },
 			"PlayerAchievements":   func() error { _, _, _, err := r.PlayerAchievements(ctx, run, b.n("Ann")); return err },
+			"PlayerResults":        func() error { _, _, err := r.PlayerResults(ctx, run, b.n("Ann")); return err },
 			"CommunityLeaderboard": func() error { _, err := r.CommunityLeaderboard(ctx, run, "2024"); return err },
 			"YearBoard":            func() error { _, err := r.YearBoard(ctx, run, 2025, "glicko2_daneo", 0); return err },
 			"Years":                func() error { _, err := r.Years(ctx, run); return err },

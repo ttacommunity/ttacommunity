@@ -22,3 +22,5 @@ func orNone(p *int) any {
 	}
 	return *p
 }
+
+func samePtr(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
