@@ -38,6 +38,7 @@ const data: MyData = {
     { address: 'ann@example.test', return_path: '/account/', created_at: '2026-10-21T12:00:00Z', expires_at: '2026-10-21T13:00:00Z', used_at: null, kept_until: '2026-10-23T12:00:00Z' },
   ],
   pulse: null,
+  feedback: [{ id: 4, kind: 'problem', message: 'The board is blank', page: '/ratings/', state: 'actioned', note: 'Fixed', sent_at: '2026-10-18T13:00:00Z', resolved_at: '2026-10-19T09:00:00Z' }],
 };
 
 const pulse: NonNullable<MyData['pulse']> = {
@@ -68,13 +69,13 @@ function fact(groups: KeptGroup[], groupId: string, listId: string, key: string)
 
 describe('keptGroups', () => {
   it('lists the player record and its challenge dominations first, as the part a player knows best, and leaves them out before a link', () => {
-    expect(keptGroups(data, ZONE, country).map((g) => g.id)).toEqual(['member', 'challenges', 'account', 'logins', 'sign-ups', 'sessions', 'links']);
-    expect(keptGroups({ ...data, member: null }, ZONE, country).map((g) => g.id)).toEqual(['account', 'logins', 'sign-ups', 'sessions', 'links']);
+    expect(keptGroups(data, ZONE, country).map((g) => g.id)).toEqual(['member', 'challenges', 'account', 'logins', 'sign-ups', 'sessions', 'links', 'feedback']);
+    expect(keptGroups({ ...data, member: null }, ZONE, country).map((g) => g.id)).toEqual(['account', 'logins', 'sign-ups', 'sessions', 'links', 'feedback']);
   });
 
   it('gives every group a rule saying when what it lists is removed', () => {
     const groups = keptGroups(data, ZONE, country);
-    expect(groups).toHaveLength(7);
+    expect(groups).toHaveLength(8);
     for (const g of groups) {
       const rules = [g.rule, ...g.lists.map((l) => l.rule)].filter((r) => r !== '');
       expect(rules.length, g.id).toBeGreaterThan(0);
@@ -192,9 +193,29 @@ describe('keptGroups', () => {
     expect(link.facts.find((f) => f.key === 'removed')?.value).toBe(at('2026-10-23T12:00:00Z'));
   });
 
+  it('gives each feedback sent its kind, what was written, the page, when, and how it stands', () => {
+    const f = group(keptGroups(data, ZONE, country), 'feedback').lists[0];
+    expect(f.title).toBe('A problem');
+    expect(f.facts.map((x) => [x.key, x.value])).toEqual([
+      ['message', 'The board is blank'],
+      ['page', '/ratings/'],
+      ['sent', at('2026-10-18T13:00:00Z')],
+      ['state', 'Actioned'],
+      ['note', 'Fixed'],
+      ['ruled', at('2026-10-19T09:00:00Z')],
+    ]);
+  });
+
+  it('leaves out when open feedback was ruled on, and a note never written', () => {
+    const open = { ...data, feedback: [{ ...data.feedback[0], kind: 'feedback' as const, state: 'open' as const, note: '', resolved_at: null }] };
+    const f = group(keptGroups(open, ZONE, country), 'feedback').lists[0];
+    expect([f.title, f.facts.map((x) => x.key), f.facts.find((x) => x.key === 'state')?.value]).toEqual(['Feedback', ['message', 'page', 'sent', 'state'], 'Open']);
+  });
+
   it.each([
     ['sign-ups', { sign_ups: [] }],
     ['links', { email_links: [] }],
+    ['feedback', { feedback: [] }],
   ])('says so when there are no %s', (id, change) => {
     const g = group(keptGroups({ ...data, ...change }, ZONE, country), id);
     expect(g.lists).toEqual([]);

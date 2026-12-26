@@ -4,7 +4,8 @@ import type { components } from '@ttac/shared/api';
 import Sheet, { SheetSection } from '@ttac/shared/Sheet';
 import Segmented from '@ttac/shared/Segmented';
 import * as req from '../lib/admin-requests';
-import { EVENTS, TEXTS, endpointChanged, endpointSetting, ofKind, toggled, toggledFeed, withReminders } from '../lib/notification-endpoints';
+import { TEXTS, endpointChanged, endpointSetting, ofKind, toggledFeed, withReminders } from '../lib/notification-endpoints';
+import EventPicker from './EventPicker';
 import { optionsFor, withOptions, type FeedChoice, type Kind } from '../lib/feeds';
 import FeedOptions from './FeedOptions';
 import { refused, type Outcome } from '../lib/outcome';
@@ -170,11 +171,7 @@ export default function EndpointSheet({ endpoint, groups, opener, onSaved, onClo
           </SheetSection>
           <SheetSection title="Site events">
             <div className="field-row">
-              {EVENTS.map(({ key, label }) => (
-                <label key={key}>
-                  <input type="checkbox" checked={draft.events.includes(key)} onChange={(e) => setDraft({ ...draft, events: toggled(draft.events, key, e.target.checked) })} /> {label}
-                </label>
-              ))}
+              <EventPicker events={draft.events} onChange={(events) => setDraft({ ...draft, events })} />
               {draft.events.includes('blitz_reminder') && (
                 <label>
                   Remind this many hours before a round&apos;s deadline (1 to 168)

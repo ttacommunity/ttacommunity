@@ -42,6 +42,7 @@
     "./tracks": "./src/tracks.ts",
     "./OutcomeNotice": "./src/OutcomeNotice.tsx",
     "./SortHeader": "./src/SortHeader.tsx",
+    "./AccountMenu": "./src/AccountMenu.tsx",
     "./Count": "./src/Count.tsx",
     "./Note": "./src/Note.tsx",
     "./Inset": "./src/Inset.tsx",

@@ -1,0 +1,18 @@
+/* The events an endpoint takes: the chosen ones' chips, then the list to add from beside its button. */
+.event-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.event-chips,
+.event-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.event-picker p {
+  margin: 0;
+}

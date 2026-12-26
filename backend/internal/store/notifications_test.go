@@ -64,6 +64,10 @@ func notificationLine(n Notification) string {
 	switch n.Kind {
 	case "sign_up":
 		return fmt.Sprintf("%s name=%s sign-ins=%s linked=%s", n.Kind, n.Name, strings.Join(n.SignIns, ","), n.LinkedHow)
+	case "blitz_game_failed":
+		return fmt.Sprintf("%s %s/%s %q round=%d %s v %s game=%d failure=%s", n.Kind, n.Slug, n.Edition, n.Series, n.Round, n.A, n.B, n.Game, n.Failure)
+	case "pulse_pact_report":
+		return fmt.Sprintf("%s %s reported %q in %s %q (%s): %q", n.Kind, n.Pact.Reporter, n.Pact.Accused, n.Pact.Mode, n.Pact.Game, n.Pact.Code, n.Pact.Note)
 	}
 	return fmt.Sprintf("%s %s/%s %q round=%d %s v %s result=%s", n.Kind, n.Slug, n.Edition, n.Series, n.Round, n.A, n.B, n.Result)
 }
