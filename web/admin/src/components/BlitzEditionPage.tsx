@@ -16,7 +16,6 @@ import PageHeader from '@ttac/shared/PageHeader';
 import AdminCard from './AdminCard';
 import SignUpsPanel from './SignUpsPanel';
 import { type Edition, type Props } from './BlitzEditionProps';
-import { FlaggedResults } from './BlitzFlaggedResults';
 import { RoundsPanel } from './BlitzRoundsPanel';
 import { EntrantsPanel, AddEntrantPanel } from './BlitzEntrantsPanel';
 import { EditionSettings } from './BlitzEditionSettings';
@@ -74,7 +73,6 @@ export default function BlitzEditionPage() {
               }
             />
             <Notice outcome={shownAt(outcome, 'page')} />
-            <FlaggedResults at={at} ed={ed.data} regions={regions} onReload={load} outcome={outcome} say={setOutcome} />
             <SignUpsPanel slug={at.slug} season={at.edition} shown={ed.data.shown} rounds={ed.data.rounds.length}
               entrants={ed.data.entrants.filter((e) => e.status === 'active').map((e) => ({ id: e.id, name: e.name }))} regions={regions} onEntered={load} />
             <EditionTabs at={at} ed={ed.data} regions={regions} countries={countries} onReload={load} outcome={outcome} say={setOutcome} />

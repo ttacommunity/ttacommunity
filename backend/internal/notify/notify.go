@@ -98,20 +98,7 @@ func parts(n store.Notification, admin string) (string, string) {
 		where += fmt.Sprintf(", game %d", n.Game)
 	}
 	link := fmt.Sprintf("<%s/blitz/?t=%s&e=%s>", admin, url.QueryEscape(n.Slug), url.QueryEscape(n.Edition))
-	how := outcome(n.Result, esc(n.A), esc(n.B))
-	if n.Kind == "blitz_flag" {
-		flagger := n.A
-		if n.ReportedBy == n.A {
-			flagger = n.B
-		}
-		return "Blitz report flagged", fmt.Sprintf("%s: %s says %s's report (%s) is wrong: %s. %s",
-			where, esc(flagger), esc(n.ReportedBy), how, esc(n.FlagReason), link)
-	}
-	title := "Blitz result reported"
-	if n.Corrected {
-		title = "Blitz result corrected"
-	}
-	return title, fmt.Sprintf("%s: %s, reported by %s. %s", where, how, esc(n.ReportedBy), link)
+	return "Blitz result", fmt.Sprintf("%s: %s, on CGE. %s", where, outcome(n.Result, esc(n.A), esc(n.B)), link)
 }
 
 // feedKinds name each kind of feed that can fail.

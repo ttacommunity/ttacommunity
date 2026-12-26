@@ -27,9 +27,11 @@ import (
 type fakeRatings struct {
 	// blitzEdition, when set, is what BlitzEdition answers for us_open 2026 (blitz_test.go).
 	blitzEdition *store.BlitzEdition
-	run          store.PublishedRun
-	runErr       error
-	lastGame     *time.Time
+	// cgeGame is what BlitzCGEGame answers for any match (blitz_cge_games_test.go).
+	cgeGame  *store.BlitzCGEGame
+	run      store.PublishedRun
+	runErr   error
+	lastGame *time.Time
 	// rated is what RatingsOf answers, by name.
 	rated    map[string]store.Rated
 	board    []store.LeaderboardRow

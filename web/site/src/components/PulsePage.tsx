@@ -63,6 +63,7 @@ import PulseMatchesPanel from './PulseMatchesPanel';
 import PulseSoundButton from './PulseSoundButton';
 import PulseNoticesSheet from './PulseNoticesSheet';
 import PulseOnboardingCard from './PulseOnboardingCard';
+import ReadyBar from './ReadyBar';
 import PulseQueueBanner from './PulseQueueBanner';
 import PulseSitoutSheet from './PulseSitoutSheet';
 import Waiting from './Waiting';
@@ -405,18 +406,11 @@ export default function PulsePage({ apiUrl }: Props) {
                 )}
                 <div role="status">
                   {countdown?.phase === 'ready_check' && isQueued && (
-                    <div className="pulse-ready-bar">
-                      <span>
-                        {isReady
-                          ? tr('You are locked in for this slot. Your game will start automatically in the TTA app.')
-                          : tr('Ready check open: confirm you are at your keyboard before the window closes.')}
-                      </span>
-                      {!isReady && (
-                        <button type="button" className="btn-antique" disabled={busy} onClick={handleReady}>
-                          {tr("I'm Ready")}
-                        </button>
-                      )}
-                    </div>
+                    <ReadyBar onReady={isReady ? undefined : handleReady} busy={busy}>
+                      {isReady
+                        ? tr('You are locked in for this slot. Your game will start automatically in the TTA app.')
+                        : tr('Ready check open: confirm you are at your keyboard before the window closes.')}
+                    </ReadyBar>
                   )}
                 </div>
               {onboarding.needsOnboarding ? (

@@ -49,6 +49,12 @@ func undecide(ctx context.Context, tx pgx.Tx, where string, value int64) ([]int6
 	if _, err := tx.Exec(ctx, "UPDATE blitz_matches m SET result = NULL, ruling = '', decided_at = NULL WHERE "+where, value); err != nil {
 		return nil, fmt.Errorf("clearing the results: %w", err)
 	}
+	// A game made on CGE is never made again under its reference: failed, its players' next ready is a new attempt.
+	if _, err := tx.Exec(ctx, `UPDATE blitz_cge_games g SET state = CASE g.state WHEN 'ready' THEN 'ready' ELSE 'failed' END,
+		ready_a = CASE g.state WHEN 'ready' THEN NULL ELSE g.ready_a END, ready_b = CASE g.state WHEN 'ready' THEN NULL ELSE g.ready_b END
+		FROM blitz_matches m WHERE g.match_id = m.match_id AND `+where, value); err != nil {
+		return nil, fmt.Errorf("clearing the games made on CGE: %w", err)
+	}
 	return games, nil
 }
 

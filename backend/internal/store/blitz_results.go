@@ -72,9 +72,6 @@ func (e *BlitzShareCodeError) Error() string {
 
 var blitzResults = []string{"a", "b", "draw", "double_loss"}
 
-// resolvesReports resolves the players' reports of match $1's games, if any, as an organiser's game or ruling does.
-const resolvesReports = "UPDATE blitz_match_games SET report = 'resolved' WHERE match_id = $1 AND report IS NOT NULL"
-
 var blitzOutcomes = []string{"finished", "resigned", "timed_out"}
 
 // validBlitzGame trims the share code and puts it in capitals ("" for none), and reports whether the game is within
@@ -236,104 +233,107 @@ func (a *AdminStore) RecordBlitzGame(ctx context.Context, slug, edition string, 
 	if !validBlitzGame(&g) {
 		return ErrBadBlitzGame
 	}
-	result, sideA, sideB, placeA, placeB := blitzOutcome(g)
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, edID int64) error {
-		m, err := pairedMatchOf(ctx, tx, edID, matchID)
-		if err != nil {
-			return err
-		}
-		var open string
-		if err := tx.QueryRow(ctx, "SELECT blitz_game_open($1, $2)", matchID, number).Scan(&open); err != nil {
-			return fmt.Errorf("checking the game: %w", err)
-		}
-		if err := gameOpenRefusal(open); err != nil {
-			return err
-		}
-		var gameID *int64
-		if err := tx.QueryRow(ctx, "SELECT game_id FROM blitz_match_games WHERE match_id = $1 AND number = $2", matchID, number).Scan(&gameID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("finding the game: %w", err)
-		}
-		var other int64
-		switch err := tx.QueryRow(ctx, "SELECT game_id FROM games WHERE share_code = nullif($1, '') AND game_id IS DISTINCT FROM $2", g.ShareCode, gameID).Scan(&other); {
-		case err == nil:
-			return &BlitzShareCodeError{GameID: other}
-		case !errors.Is(err, pgx.ErrNoRows):
-			return fmt.Errorf("checking the share code: %w", err)
-		}
-		playerA, err := blitzPlayer(ctx, tx, m.PlayerA, m.NameA)
-		if err != nil {
-			return err
-		}
-		playerB, err := blitzPlayer(ctx, tx, m.PlayerB, m.NameB)
-		if err != nil {
-			return err
-		}
-		groupID, err := blitzRoundGroup(ctx, tx, edID, m.Round)
-		if err != nil {
-			return err
-		}
-		name, source := blitzGameName(m.SeriesName, edition, m.Round, m.Games, number, matchID)
-		// A game's day is its finish's day in UTC, as for the games CGE's data brings.
-		date := g.Finished.UTC().Truncate(24 * time.Hour)
-		seats := []struct {
-			player int64
-			cge    *int32
-			side   BlitzSide
-			place  int
-		}{{playerA, m.CGEUserA, sideA, placeA}, {playerB, m.CGEUserB, sideB, placeB}}
-		if gameID == nil {
-			var batch int64
-			if err := tx.QueryRow(ctx, "INSERT INTO import_batches (source) VALUES ('admin') RETURNING batch_id").Scan(&batch); err != nil {
-				return fmt.Errorf("recording a game: %w", err)
-			}
-			gameID = new(int64)
-			if err := tx.QueryRow(ctx, `
-				INSERT INTO games (batch_id, source_file, source_line, name, date, finished_at, share_code, state, group_id)
-				VALUES ($1, $2, 0, $3, $4, $5, nullif($6, ''), 'played', $7) RETURNING game_id`,
-				batch, source, name, date, g.Finished, g.ShareCode, groupID).Scan(gameID); err != nil {
-				return fmt.Errorf("recording a game: %w", err)
-			}
-			for seat, s := range seats {
-				if _, err := tx.Exec(ctx, `
-					INSERT INTO seats (game_id, seat, player_id, outcome, culture, place, starting_position, cge_user)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-					*gameID, seat+1, s.player, s.side.Outcome, s.side.Culture, s.place, s.side.Turn-1, s.cge); err != nil {
-					return fmt.Errorf("recording a game's seats: %w", err)
-				}
-			}
-		} else {
-			if _, err := tx.Exec(ctx, "UPDATE games SET share_code = nullif($2, ''), date = $3, finished_at = $4, name = $5, group_id = $6 WHERE game_id = $1",
-				*gameID, g.ShareCode, date, g.Finished, name, groupID); err != nil {
-				return fmt.Errorf("correcting a game: %w", err)
-			}
-			for seat, s := range seats {
-				if _, err := tx.Exec(ctx, `
-					UPDATE seats SET player_id = $3, outcome = $4, culture = $5, place = $6, starting_position = $7, cge_user = $8
-					WHERE game_id = $1 AND seat = $2`,
-					*gameID, seat+1, s.player, s.side.Outcome, s.side.Culture, s.place, s.side.Turn-1, s.cge); err != nil {
-					return fmt.Errorf("correcting a game's seats: %w", err)
-				}
-			}
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO group_members (group_id, player_id) VALUES ($1, $2), ($1, $3) ON CONFLICT DO NOTHING", groupID, playerA, playerB); err != nil {
-			return fmt.Errorf("recording a game's players: %w", err)
-		}
-		if _, err := tx.Exec(ctx, "UPDATE blitz_match_games SET report = 'resolved' WHERE match_id = $1 AND number = $2 AND report IS NOT NULL", matchID, number); err != nil {
-			return fmt.Errorf("recording a result: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO blitz_match_games (match_id, number, game_id, result) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (match_id, number) DO UPDATE SET result = excluded.result`, matchID, number, *gameID, result); err != nil {
-			return fmt.Errorf("recording a result: %w", err)
-		}
-		if _, err := tx.Exec(ctx, "UPDATE blitz_matches SET ruling = '', proposed_by = NULL WHERE match_id = $1", matchID); err != nil {
-			return fmt.Errorf("recording a result: %w", err)
-		}
-		if _, err := tx.Exec(ctx, "SELECT blitz_match_result($1, now())", matchID); err != nil {
-			return fmt.Errorf("recording a result: %w", err)
-		}
-		return nil
+		return recordBlitzGame(ctx, tx, edID, edition, matchID, number, g)
 	})
+}
+
+// recordBlitzGame records the valid game g as game number of match matchID of edition edID (labelled edition) in tx,
+// as RecordBlitzGame does.
+func recordBlitzGame(ctx context.Context, tx pgx.Tx, edID int64, edition string, matchID int64, number int, g BlitzGame) error {
+	result, sideA, sideB, placeA, placeB := blitzOutcome(g)
+	m, err := pairedMatchOf(ctx, tx, edID, matchID)
+	if err != nil {
+		return err
+	}
+	var open string
+	if err := tx.QueryRow(ctx, "SELECT blitz_game_open($1, $2)", matchID, number).Scan(&open); err != nil {
+		return fmt.Errorf("checking the game: %w", err)
+	}
+	if err := gameOpenRefusal(open); err != nil {
+		return err
+	}
+	var gameID *int64
+	if err := tx.QueryRow(ctx, "SELECT game_id FROM blitz_match_games WHERE match_id = $1 AND number = $2", matchID, number).Scan(&gameID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("finding the game: %w", err)
+	}
+	var other int64
+	switch err := tx.QueryRow(ctx, "SELECT game_id FROM games WHERE share_code = nullif($1, '') AND game_id IS DISTINCT FROM $2", g.ShareCode, gameID).Scan(&other); {
+	case err == nil:
+		return &BlitzShareCodeError{GameID: other}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("checking the share code: %w", err)
+	}
+	playerA, err := blitzPlayer(ctx, tx, m.PlayerA, m.NameA)
+	if err != nil {
+		return err
+	}
+	playerB, err := blitzPlayer(ctx, tx, m.PlayerB, m.NameB)
+	if err != nil {
+		return err
+	}
+	groupID, err := blitzRoundGroup(ctx, tx, edID, m.Round)
+	if err != nil {
+		return err
+	}
+	name, source := blitzGameName(m.SeriesName, edition, m.Round, m.Games, number, matchID)
+	// A game's day is its finish's day in UTC, as for the games CGE's data brings.
+	date := g.Finished.UTC().Truncate(24 * time.Hour)
+	seats := []struct {
+		player int64
+		cge    *int32
+		side   BlitzSide
+		place  int
+	}{{playerA, m.CGEUserA, sideA, placeA}, {playerB, m.CGEUserB, sideB, placeB}}
+	if gameID == nil {
+		var batch int64
+		if err := tx.QueryRow(ctx, "INSERT INTO import_batches (source) VALUES ('admin') RETURNING batch_id").Scan(&batch); err != nil {
+			return fmt.Errorf("recording a game: %w", err)
+		}
+		gameID = new(int64)
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO games (batch_id, source_file, source_line, name, date, finished_at, share_code, state, group_id)
+			VALUES ($1, $2, 0, $3, $4, $5, nullif($6, ''), 'played', $7) RETURNING game_id`,
+			batch, source, name, date, g.Finished, g.ShareCode, groupID).Scan(gameID); err != nil {
+			return fmt.Errorf("recording a game: %w", err)
+		}
+		for seat, s := range seats {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO seats (game_id, seat, player_id, outcome, culture, place, starting_position, cge_user)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				*gameID, seat+1, s.player, s.side.Outcome, s.side.Culture, s.place, s.side.Turn-1, s.cge); err != nil {
+				return fmt.Errorf("recording a game's seats: %w", err)
+			}
+		}
+	} else {
+		if _, err := tx.Exec(ctx, "UPDATE games SET share_code = nullif($2, ''), date = $3, finished_at = $4, name = $5, group_id = $6 WHERE game_id = $1",
+			*gameID, g.ShareCode, date, g.Finished, name, groupID); err != nil {
+			return fmt.Errorf("correcting a game: %w", err)
+		}
+		for seat, s := range seats {
+			if _, err := tx.Exec(ctx, `
+				UPDATE seats SET player_id = $3, outcome = $4, culture = $5, place = $6, starting_position = $7, cge_user = $8
+				WHERE game_id = $1 AND seat = $2`,
+				*gameID, seat+1, s.player, s.side.Outcome, s.side.Culture, s.place, s.side.Turn-1, s.cge); err != nil {
+				return fmt.Errorf("correcting a game's seats: %w", err)
+			}
+		}
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO group_members (group_id, player_id) VALUES ($1, $2), ($1, $3) ON CONFLICT DO NOTHING", groupID, playerA, playerB); err != nil {
+		return fmt.Errorf("recording a game's players: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO blitz_match_games (match_id, number, game_id, result) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (match_id, number) DO UPDATE SET result = excluded.result`, matchID, number, *gameID, result); err != nil {
+		return fmt.Errorf("recording a result: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE blitz_matches SET ruling = '', proposed_by = NULL WHERE match_id = $1", matchID); err != nil {
+		return fmt.Errorf("recording a result: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT blitz_match_result($1, now())", matchID); err != nil {
+		return fmt.Errorf("recording a result: %w", err)
+	}
+	return nil
 }
 
 // RecordBlitzRuling decides a match by the organisers' ruling (a, b, draw or double_loss; a or b in the knockout)
@@ -354,9 +354,6 @@ func (a *AdminStore) RecordBlitzRuling(ctx context.Context, slug, edition string
 		}
 		if _, err := tx.Exec(ctx, "UPDATE blitz_matches SET result = $2, ruling = $3, decided_at = now(), proposed_by = NULL WHERE match_id = $1",
 			matchID, result, reason); err != nil {
-			return fmt.Errorf("recording a ruling: %w", err)
-		}
-		if _, err := tx.Exec(ctx, resolvesReports, matchID); err != nil {
 			return fmt.Errorf("recording a ruling: %w", err)
 		}
 		return nil

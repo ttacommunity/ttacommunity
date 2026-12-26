@@ -48,6 +48,9 @@ import TitleSelect from '../components/TitleSelect';
 import MinOppsField from '../components/MinOppsField';
 import NewerOlder from '@ttac/shared/NewerOlder';
 import CopyCode from '@ttac/shared/CopyCode';
+import GameSeats from '../components/GameSeats';
+import GameStateAside from '../components/GameStateAside';
+import ReadyBar from '../components/ReadyBar';
 import AssetsTable from '../components/AssetsTable';
 import GameSeatFields from '@ttac/shared/GameSeatFields';
 import GameCodeSample from '../components/GameCodeSample';
@@ -425,13 +428,26 @@ const rows = [
         </div>
       </DesignSection>
 
-      <DesignSection title="A player's game result">
-        <div class="report-row">
+      <DesignSection title="A game's result, as an organiser records it">
+        <div class="your-game-row">
           <GameCodeSample client:only="react" />
         </div>
-        <div class="report-row">
+        <div class="your-game-row">
           <GameSeatFields form={{ ...emptyGameForm('2026-09-01', 'Unknown'), b_outcome: 'resigned' }} who="b" name="Sample Player Two" onChange={() => {}} />
         </div>
+      </DesignSection>
+
+      <DesignSection title="A game made on CGE">
+        <p slot="about">A ready check with its button; a game's state, Age and code, on a panel's right; its seats, with who goes first.</p>
+        <ReadyBar onReady={() => {}}>Sample Player Two is ready and waiting for you.</ReadyBar>
+        <GameStateAside client:only="react" state="In progress" age="Age II" code="ABC123XY" />
+        <GameSeats
+          client:only="react"
+          seats={[
+            { seat: 1, player: 'Sample Player Two', mine: false, first: true },
+            { seat: 2, player: 'Sample Player One', mine: true },
+          ]}
+        />
       </DesignSection>
 
       <DesignSection title="Dialog">
@@ -538,7 +554,7 @@ const rows = [
         <Note title="Banned" tone="warning">
           <p>A warning: something that stops the reader, such as a ban.</p>
         </Note>
-        <SignInNote client:only="react" lead="Playing in this tournament?" text="<1>Sign in</1> to report your game’s result." />
+        <SignInNote client:only="react" lead="Playing in this tournament?" text="<1>Sign in</1> to play your game." />
       </DesignSection>
 
       <DesignSection title="Action outcomes">

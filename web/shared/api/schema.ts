@@ -1084,8 +1084,8 @@ export interface paths {
         };
         /**
          * A blitz edition's format and the entrants still in
-         * @description Never cached: its results change as players report them and
-         *     organisers record them, and each change shows on the next request.
+         * @description Never cached: its results change as CGE and organisers record them,
+         *     and each change shows on the next request.
          */
         get: operations["getBlitzEdition"];
         put?: never;
@@ -2562,84 +2562,12 @@ export interface paths {
          * Your match in a blitz edition's latest round, and what you may do with it
          * @description For a signed-in player linked to a member entered in a shown edition:
          *     their match in the latest round once it is published, as it stands
-         *     now, with the opponent's flag if any, and who reported each game of
-         *     the edition. Null and empty for anyone else; the match is null
-         *     before the round is published. Never cached.
+         *     now. Null for anyone else, and before the round is published.
+         *     Never cached.
          */
         get: operations["getMyBlitzMatch"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Report a game of your match, or correct your report
-         * @description Audited. The Origin must be the site. For a player of the match in
-         *     the latest round: it counts at once. The share code and each
-         *     player's turn are required.
-         *     Reporting again corrects it, until the opponent confirms or flags
-         *     it. Refused once an organiser has entered the game or ruled the
-         *     match, when the opponent reported it, and once the next round is
-         *     paired. A best-of-3 match takes its games in order, and no more once
-         *     they decide it; a one-game match takes game 1 only. Reporting game 1
-         *     lapses a proposal of best of 3 not yet accepted.
-         */
-        put: operations["putMyBlitzGame"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm your opponent's report of a game
-         * @description Audited. The Origin must be the site. Players can no longer change
-         *     the game; a mistake found later goes to the organisers.
-         */
-        post: operations["postMyBlitzConfirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Flag your opponent's report of a game as wrong
-         * @description Audited. The Origin must be the site. Players can no longer change
-         *     the game; admin shows the flag and its reason until an organiser
-         *     resolves it.
-         */
-        post: operations["postMyBlitzFlag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2658,7 +2586,7 @@ export interface paths {
         /**
          * Propose best of 3, answer your opponent's proposal, or withdraw your own
          * @description Audited. The Origin must be the site. For a player of a match in a
-         *     knockout round offering best of 3, before game 1 is reported: a
+         *     knockout round offering best of 3, before game 1 is recorded: a
          *     proposal waits for the opponent, who accepts or declines it; the
          *     proposer may withdraw it. A proposal answered by one of the
          *     opponent's is agreed. Once agreed, the match is best of 3: a win is
@@ -2666,6 +2594,31 @@ export interface paths {
          *     takes a match level after three games.
          */
         post: operations["postMyBlitzBestOf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say you are ready for your match's next game, made on CGE
+         * @description The Origin must be the site. For a player of a match in an edition
+         *     whose games are made on CGE, while the match needs another game. A
+         *     player's ready lasts the edition's ready window; once both players
+         *     are ready inside it, the game is made on CGE and started a minute
+         *     later. Saying it again renews it; a game that could not be made can
+         *     be readied again.
+         */
+        post: operations["postMyBlitzReady"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4760,8 +4713,7 @@ export interface paths {
          *     share code may be empty, for a game without one; one already on
          *     another game is refused, naming it. The match's ruling, if any, is
          *     cleared, and the match's result worked out again from its games. A
-         *     player's report it replaces is resolved: players can no longer
-         *     change it. A best-of-3 match takes its games in order, and no more
+         *     best-of-3 match takes its games in order, and no more
          *     once they decide it; a one-game match takes game 1 only.
          */
         put: operations["putAdminBlitzMatchGame"];
@@ -4786,8 +4738,8 @@ export interface paths {
          * Reset a match's result, as if never played
          * @description Audited. The Origin must be the admin site. Only in the latest
          *     round: the result, ruling and game go (with the game's seats, and
-         *     the "Round N" stage once it holds no game), with a player's report,
-         *     so the players may report it again. Resetting it again changes
+         *     the "Round N" stage once it holds no game), and a game made on CGE
+         *     is made again once its players are ready. Resetting it again changes
          *     nothing. A ratings run that included the game loses its
          *     rows for it; make a run again to bring its pages up to date.
          */
@@ -4881,33 +4833,10 @@ export interface paths {
          *     to one player, calls it a draw or a double loss, with its reason; a
          *     knockout match's ruling names who goes through. A game the match already has stays, overruled;
          *     recording the game again puts its result back. With no game, the ruling
-         *     is a forfeit: an unplayed round in the standings. A player's report
-         *     it overrules is resolved: players can no longer change it.
+         *     is a forfeit: an unplayed round in the standings.
          */
         put: operations["putAdminBlitzMatchRuling"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game}/keep": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Resolve a game's flagged report by keeping its result
-         * @description Audited. The Origin must be the admin site. The game stays as the
-         *     player reported it, and players still cannot change it; resetting
-         *     the match opens it to them again.
-         */
-        post: operations["postAdminBlitzMatchKeep"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5085,6 +5014,28 @@ export interface paths {
          *     order may only be what fixed them or random (409).
          */
         put: operations["putAdminBlitzPairing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/blitz/{tournament}/{edition}/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how a blitz edition's games are made on CGE
+         * @description Audited. The Origin must be the admin site. Allowed at any time: a
+         *     game already starting keeps what it started with. With no speed,
+         *     players make their games themselves, and organisers record them.
+         */
+        put: operations["putAdminBlitzGames"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5563,7 +5514,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "blitz_report" | "blitz_flag" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
+        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -6672,6 +6623,8 @@ export interface components {
         };
         /** @description Who plays whom and how it ended; b is null for the bye */
         BlitzPublicMatch: {
+            /** @description The match's game on CGE while it starts or is played; null otherwise */
+            live: components["schemas"]["BlitzLiveGame"] | null;
             /** @description A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round */
             slot: number | null;
             /** @description Whether it is the final round's match between the semi-finals' losers */
@@ -6694,6 +6647,18 @@ export interface components {
             result: components["schemas"]["BlitzResult"] | null;
             /** @description Whether the result is the organisers' ruling rather than the game's outcome */
             ruled: boolean;
+        };
+        /** @description A match's game on CGE between both players' ready and its result */
+        BlitzLiveGame: {
+            /** @description The game's number in its match, from 1 */
+            number: number;
+            /**
+             * @description starting while it counts down and is made; playing once CGE has started it
+             * @enum {string}
+             */
+            state: "starting" | "playing";
+            /** @description The Age the game is in, once CGE says */
+            age: string | null;
         };
         /** @description One game of a match, with its own result */
         BlitzPublicGame: {
@@ -6850,6 +6815,27 @@ export interface components {
          * @enum {string}
          */
         BlitzPairingOrder: "rating" | "lot" | "random";
+        /** @description How an edition's games are made on CGE */
+        BlitzGameSettings: {
+            /**
+             * @description CGE's speed for the games; null while players make their games themselves
+             * @enum {string|null}
+             */
+            speed: "superBlitz" | "liveBlitz" | "liveStandard" | "liveRelaxed" | null;
+            /** @enum {string} */
+            card_set: "original" | "rebalanced" | "expansion" | "mix";
+            /** @enum {string} */
+            rules: "digital" | "boardgame";
+            /** @description Each player's reserve, in seconds; null for the speed's own */
+            reserve_seconds: number | null;
+            /** @description How long a player's ready lasts, waiting for the opponent's */
+            ready_minutes: number;
+        };
+        /** @description Where a player's ready stands */
+        BlitzReady: {
+            /** @description Whether both players are ready, so the game starts in a minute; false while it waits for the opponent */
+            starting: boolean;
+        };
         /**
          * @description How an edition's Swiss rounds are paired: round 1's method and order,
          *     and the later rounds'. The starting ranks are fixed for everyone when
@@ -6913,18 +6899,11 @@ export interface components {
             /** Format: date-time */
             decided_at: string | null;
         };
-        /** @description One game of a match, with its own result and a player's report of it */
+        /** @description One game of a match, with its own result */
         AdminBlitzMatchGame: {
             number: number;
             result: components["schemas"]["BlitzGameResult"];
             game: components["schemas"]["BlitzPlayedGame"];
-            /**
-             * Format: int64
-             * @description The entrant who reported the game; null when no player did
-             */
-            reported_by: number | null;
-            report: components["schemas"]["BlitzReport"] | null;
-            flag_reason: string;
         };
         AdminBlitzRound: {
             /** @description 3 when the knockout round's matches may be best of 3, as their players agree; else 1 */
@@ -6975,8 +6954,6 @@ export interface components {
         };
         /** @description One edition of a blitz tournament as admin's list shows it */
         AdminBlitzEditionRow: {
-            /** @description How many players' reports are flagged and waiting for an organiser */
-            flagged: number;
             /** @description The winner of the knockout's final, by username; null until the final has a winner */
             champion: string | null;
             /** @description The latest published round's number, null before the first is published */
@@ -7017,6 +6994,7 @@ export interface components {
             skips: number[];
         };
         AdminBlitzEdition: {
+            games: components["schemas"]["BlitzGameSettings"];
             /** @description Whether the site shows the tournament; its rounds are published only then */
             shown: boolean;
             /** @description The members the Discord thread messages tell players to ping, in the order added */
@@ -7204,34 +7182,13 @@ export interface components {
              */
             turn: number;
         };
-        BlitzFlag: {
-            /** @description What is wrong with the reported result */
-            reason: string;
-        };
-        /**
-         * @description Where a player's report stands: reported (the reporter may still
-         *     correct it), confirmed by the opponent, flagged by the opponent, or
-         *     resolved by an organiser
-         * @enum {string}
-         */
-        BlitzReport: "reported" | "confirmed" | "flagged" | "resolved";
         MyBlitz: {
             match: components["schemas"]["MyBlitzMatch"] | null;
-            /** @description For a player entered in the edition, each game a player reported, in round order; empty for anyone else */
-            reports: components["schemas"]["BlitzMatchReport"][];
-        };
-        /** @description Who reported a match's game, the match named by its round and side a */
-        BlitzMatchReport: {
-            round: number;
-            /** @description The game's number in its match */
-            game: number;
-            a: string;
-            reported_by: string;
-            /** @description Whether the opponent confirmed the report */
-            confirmed: boolean;
         };
         /** @description A signed-in player's match, sides as the match names them, and what they may do with it now */
         MyBlitzMatch: {
+            /** @description How the match's games are made on CGE; null when its players make them themselves, and for a bye */
+            cge: components["schemas"]["MyBlitzCGE"] | null;
             /** @description The games the match is played as, 1 or 3 (agreed) */
             best_of: number;
             /** @description Whether the round lets its matches be best of 3 */
@@ -7242,7 +7199,7 @@ export interface components {
             best_of_actions: components["schemas"]["BlitzBestOfAction"][];
             /** @description The match's games so far, in order, each with what the player may do with it */
             games: components["schemas"]["MyBlitzGame"][];
-            /** @description The number of the game the player may report next; null when the match takes no more */
+            /** @description The number of the match's next game; null when the match takes no more */
             next_game: number | null;
             /** Format: int64 */
             id: number;
@@ -7256,16 +7213,53 @@ export interface components {
             /** @description Whether the result is the organisers' ruling */
             ruled: boolean;
         };
-        /** @description One game of a signed-in player's match, and what they may do with it now */
+        /** @description How a signed-in player's match has its games made on CGE, and where its latest game stands */
+        MyBlitzCGE: {
+            /** @enum {string} */
+            speed: "superBlitz" | "liveBlitz" | "liveStandard" | "liveRelaxed";
+            /** @description How long a player's ready lasts, waiting for the opponent's */
+            ready_minutes: number;
+            /** @description The latest game on CGE; null before either player said they were ready for one */
+            game: components["schemas"]["MyBlitzCGEGame"] | null;
+        };
+        /** @description Where a match's latest game on CGE stands, from the signed-in player's side */
+        MyBlitzCGEGame: {
+            number: number;
+            /**
+             * @description ready: waiting for the players' readies; counting: both ready, it
+             *     starts at starts_at; prepared and running: made on CGE; finished;
+             *     failed: CGE could not make or start it, so both say they are ready again
+             * @enum {string}
+             */
+            state: "ready" | "counting" | "prepared" | "running" | "finished" | "failed";
+            /**
+             * Format: date-time
+             * @description Until when the player's ready lasts; null when they are not ready
+             */
+            my_ready_until: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the opponent's ready lasts; null when they are not ready
+             */
+            their_ready_until: string | null;
+            /**
+             * Format: date-time
+             * @description When the game starts, once both are ready
+             */
+            starts_at: string | null;
+            /**
+             * @description Who goes first, once the game is made
+             * @enum {string|null}
+             */
+            first: "me" | "opponent" | null;
+            /** @description How far the game got (A, I, II, III, IV) */
+            age: string | null;
+        };
+        /** @description One game of a signed-in player's match */
         MyBlitzGame: {
             number: number;
             result: components["schemas"]["BlitzGameResult"];
             game: components["schemas"]["BlitzPlayedGame"];
-            report: components["schemas"]["BlitzReport"] | null;
-            reported_by: components["schemas"]["MatchSide"] | null;
-            flag_reason: string;
-            /** @description Correct their own report, or confirm or flag the opponent's; empty once players can no longer change it */
-            actions: ("report" | "confirm" | "flag")[];
         };
         BlitzRuling: {
             result: components["schemas"]["BlitzResult"];
@@ -13826,106 +13820,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    putMyBlitzGame: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The edition's label, as admin lists it (a season) */
-                edition: components["parameters"]["BlitzEditionLabel"];
-                match: components["parameters"]["BlitzMatchId"];
-                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
-                game: components["parameters"]["BlitzGameNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlitzGameRecord"];
-            };
-        };
-        responses: {
-            /** @description Recorded */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotYourMatch"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    postMyBlitzConfirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The edition's label, as admin lists it (a season) */
-                edition: components["parameters"]["BlitzEditionLabel"];
-                match: components["parameters"]["BlitzMatchId"];
-                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
-                game: components["parameters"]["BlitzGameNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Confirmed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotYourMatch"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    postMyBlitzFlag: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The edition's label, as admin lists it (a season) */
-                edition: components["parameters"]["BlitzEditionLabel"];
-                match: components["parameters"]["BlitzMatchId"];
-                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
-                game: components["parameters"]["BlitzGameNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlitzFlag"];
-            };
-        };
-        responses: {
-            /** @description Flagged */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["SignedOut"];
-            403: components["responses"]["NotYourMatch"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
     postMyBlitzBestOf: {
         parameters: {
             query?: never;
@@ -13953,6 +13847,36 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            403: components["responses"]["NotYourMatch"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postMyBlitzReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+                match: components["parameters"]["BlitzMatchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlitzReady"];
+                };
+            };
             401: components["responses"]["SignedOut"];
             403: components["responses"]["NotYourMatch"];
             404: components["responses"]["NotFound"];
@@ -17572,37 +17496,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    postAdminBlitzMatchKeep: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The tournament's slug */
-                tournament: components["parameters"]["AdminTournamentSlug"];
-                /** @description The edition's label, as admin lists it (a season) */
-                edition: components["parameters"]["BlitzEditionLabel"];
-                round: components["parameters"]["BlitzRoundId"];
-                match: components["parameters"]["BlitzMatchId"];
-                /** @description The game's number in its match, from 1; a match is one game unless its players agree to best of 3 */
-                game: components["parameters"]["BlitzGameNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Kept */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
     deleteAdminBlitzEntrant: {
         parameters: {
             query?: never;
@@ -17929,6 +17822,37 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    putAdminBlitzGames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The tournament's slug */
+                tournament: components["parameters"]["AdminTournamentSlug"];
+                /** @description The edition's label, as admin lists it (a season) */
+                edition: components["parameters"]["BlitzEditionLabel"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlitzGameSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     putAdminBlitzRoundBestOf: {
         parameters: {
             query?: never;
@@ -18152,7 +18076,7 @@ export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "blitz_flag", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -18167,6 +18091,7 @@ export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const challengeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Challenge"]["set"]> = ["original", "expansion", "mix"];
 export const adminChallengeViewValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeView"]> = ["all", "unchecked", "checked", "unverified", "flagged", "bugged", "hidden"];
 export const adminChallengeEntrySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeEntry"]["source"]> = ["sheet", "web", "site"];
+export const blitzLiveGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzLiveGame"]["state"]> = ["starting", "playing"];
 export const blitzGameResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameResult"]> = ["a", "b", "draw"];
 export const blitzBestOfActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzBestOfAction"]> = ["propose", "accept", "decline", "withdraw"];
 export const blitzResultValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzResult"]> = ["a", "b", "draw", "double_loss"];
@@ -18174,8 +18099,12 @@ export const seatOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const gameOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameOutcome"]> = ["finished", "resigned", "timed_out", "placing_only"];
 export const blitzPairingMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingMethod"]> = ["dutch", "dutch-timezone", "timezone", "rating", "random"];
 export const blitzPairingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzPairingOrder"]> = ["rating", "lot", "random"];
-export const blitzReportValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzReport"]> = ["reported", "confirmed", "flagged", "resolved"];
-export const myBlitzGameActionsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzGame"]["actions"]> = ["report", "confirm", "flag"];
+export const blitzGameSettingsSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed"];
+export const blitzGameSettingsCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];
+export const blitzGameSettingsRulesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BlitzGameSettings"]["rules"]> = ["digital", "boardgame"];
+export const myBlitzCGESpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGE"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed"];
+export const myBlitzCGEGameStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["state"]> = ["ready", "counting", "prepared", "running", "finished", "failed"];
+export const myBlitzCGEGameFirstValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyBlitzCGEGame"]["first"]> = ["me", "opponent"];
 export const modelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Model"]> = ["glicko2_daneo", "glicko2_daneo_softer", "glicko2_std"];
 export const formatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Format"]> = [0, 2, 3, 4];
 export const deltaWindowValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DeltaWindow"]> = ["last_update", "month", "quarter", "year"];

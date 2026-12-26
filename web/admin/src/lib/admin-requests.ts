@@ -140,6 +140,8 @@ export const setBlitzFormat = (slug: string, edition: string, format: Schemas['B
 export const setBlitzPoints = (slug: string, edition: string, points: Schemas['BlitzPoints']) => to(`${blitz(slug, edition)}/points`, 'PUT', points);
 /** resetBlitzPoints puts FIDE's points back. */
 export const resetBlitzPoints = (slug: string, edition: string) => to(`${blitz(slug, edition)}/points`, 'DELETE');
+/** setBlitzGames sets how an edition's games are made on CGE, or that players make them (no speed). */
+export const setBlitzGames = (slug: string, edition: string, games: Schemas['BlitzGameSettings']) => to(`${blitz(slug, edition)}/games`, 'PUT', games);
 /** setBlitzPairing sets how an edition's Swiss rounds are paired, round 1 and the rounds after it. */
 export const setBlitzPairing = (slug: string, edition: string, pairing: Schemas['BlitzPairingMethods']) => to(`${blitz(slug, edition)}/pairing`, 'PUT', pairing);
 /** pairBlitzRound pairs the edition's next round as a draft, by its pairing methods. */
@@ -176,9 +178,6 @@ export const setBlitzRoundBestOf = (slug: string, edition: string, round: number
 /** setBlitzMatchBestOf sets one match to one game or best of 3, as an organiser decides. */
 export const setBlitzMatchBestOf = (slug: string, edition: string, round: number, match: number, bestOf: number) =>
   to(`${blitz(slug, edition)}/rounds/${round}/matches/${match}/best-of`, 'PUT', { best_of: bestOf });
-/** keepBlitzReport resolves a game's flagged report by keeping its result. */
-export const keepBlitzReport = (slug: string, edition: string, round: number, match: number, number: number) =>
-  to(`${blitz(slug, edition)}/rounds/${round}/matches/${match}/games/${number}/keep`, 'POST');
 /** recordBlitzRuling decides a match by the organisers' ruling. */
 export const recordBlitzRuling = (slug: string, edition: string, round: number, match: number, ruling: Schemas['BlitzRuling']) =>
   to(`${blitz(slug, edition)}/rounds/${round}/matches/${match}/ruling`, 'PUT', ruling);

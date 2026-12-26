@@ -6,7 +6,6 @@ import { editionHref } from '@ttac/shared/blitz';
 import { ADMIN_EDITION_COLUMNS } from '../lib/blitz-page';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
 import { Loading } from './Notice';
-import Count from '@ttac/shared/Count';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
 
@@ -59,7 +58,6 @@ function EditionsTable({ editions }: { editions: AdminBlitzEditionRow[] }) {
               <a href={editionHref(r.tournament, r.edition)}>
                 {r.name} {r.edition}
               </a>
-              <Count n={r.flagged} what="flagged" />
             </th>
             <td>{r.edition}</td>
             <td>{formatLabel(r.format)}</td>

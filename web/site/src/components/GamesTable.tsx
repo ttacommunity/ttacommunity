@@ -72,7 +72,7 @@ export default function GamesTable({
                 <span className="cell-nowrap">{r.where}</span>
                 {r.tag !== '' && <span className="tag game-state">{r.tag}</span>}
                 {r.you !== undefined && (
-                  <a className="game-you" href="#your-game">
+                  <a className="tag game-you" href="#your-game">
                     {r.you}
                   </a>
                 )}

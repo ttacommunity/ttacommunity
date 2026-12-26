@@ -83,16 +83,6 @@ export function dataTabFrom(hash: string, role: Role): Panel {
   return dataTabs(role).find((t) => `#${t.hash}` === hash)?.panel ?? 'data';
 }
 
-/** tabCounts are the numbers beside tabs, when there are any: on Blitz, the players' reports flagged for an organiser. */
-export function tabCounts(flagged: number): Partial<Record<TabKey, number>> {
-  return flagged > 0 ? { blitz: flagged } : {};
-}
-
-/** flaggedReports counts the players' reports waiting for an organiser across every blitz edition. */
-export function flaggedReports(editions: readonly { flagged: number }[]): number {
-  return editions.reduce((n, e) => n + e.flagged, 0);
-}
-
 /** siteUrlFor returns the public Community Hub URL matching the admin host: localhost/127.0.0.1 for local dev, dev.ttacommunity.org for dev admin, else the production hub. */
 export function siteUrlFor(hostname: string = ''): string {
   if (hostname === '127.0.0.1' || hostname === 'localhost') return 'http://127.0.0.1:4321';

@@ -340,3 +340,32 @@ func TestTheSiteStandingsSharePlacesOnlyTheDrawSeparates(t *testing.T) {
 		})
 	}
 }
+
+func TestTheSiteShowsAMatchsGameOnCGEWhileItStartsAndIsPlayed(t *testing.T) {
+	tests := []struct {
+		name string
+		live *store.BlitzLiveGame
+		want string
+	}{
+		{"none", nil, `null`},
+		{"counting down", &store.BlitzLiveGame{Number: 1, State: "counting"}, `{"number": 1, "state": "starting", "age": null}`},
+		{"made, not started", &store.BlitzLiveGame{Number: 2, State: "prepared"}, `{"number": 2, "state": "starting", "age": null}`},
+		{"being played", &store.BlitzLiveGame{Number: 1, State: "running", Age: "II"}, `{"number": 1, "state": "playing", "age": "II"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ratings := &fakeRatings{run: store.PublishedRun{ID: 7}}
+			ed, _ := ratings.BlitzEdition(context.Background(), "us_open", "2026")
+			ed.Rounds[1].Matches[0].Live = tt.live
+			ratings.blitzEdition = &ed
+			rec, _ := serve(t, ratings, "/v1/blitz/us_open/2026")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET /v1/blitz/us_open/2026 = %d %s", rec.Code, rec.Body)
+			}
+			wantJSON(t, rec.Body.Bytes(), "rounds.1.matches.0.live", tt.want)
+			if code, ok := jsonAt(rec.Body.Bytes(), "rounds.1.matches.0.live.code"); ok {
+				t.Errorf("the game's code = %v, want none until it is finished", code)
+			}
+		})
+	}
+}

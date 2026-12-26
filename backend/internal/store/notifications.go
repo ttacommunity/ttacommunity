@@ -25,7 +25,7 @@ const NotificationPutOff = time.Minute
 // limiting the bot: it is tried again after NotificationPutOff without counting as a failed try.
 var ErrPutOff = errors.New("put off")
 
-// Notification is a notification as it is sent: its kind (sign_up, blitz_report, blitz_flag and the rest) and
+// Notification is a notification as it is sent: its kind (sign_up, blitz_report and the rest) and
 // what it tells of, read when it is sent.
 type Notification struct {
 	ID   int64
@@ -35,8 +35,7 @@ type Notification struct {
 	Name      string
 	SignIns   []string
 	LinkedHow string
-	// A blitz report or flag: the edition, round and players, the result as reported (a, b, draw or double_loss),
-	// who reported it, whether they corrected an earlier report, and the opponent's reason for a flag.
+	// A blitz result from CGE: the edition, round and players, and the result (a, b, draw or double_loss).
 	Slug, Series, Edition string
 	Round                 int
 	A, B, Result          string
@@ -44,12 +43,9 @@ type Notification struct {
 	// MatchID is the match of a blitz_thread (a game to make a private thread for) or blitz_deadline (one whose
 	// deadline moved); RoundID the round of a blitz_replaced, published again without some games given threads, or of a
 	// blitz_reminder.
-	Game       int
-	MatchID    int64
-	RoundID    int64
-	ReportedBy string
-	Corrected  bool
-	FlagReason string
+	Game    int
+	MatchID int64
+	RoundID int64
 	// An RSS item, posted to the endpoints taking FeedID. A feed failing or reading again: its kind (rss), its
 	// name (its title or else its address), and FeedError, why it failed.
 	FeedID             int64
@@ -142,17 +138,15 @@ type NotificationsSent struct {
 	Sent, Failed, GaveUp int
 }
 
-// queueNotification puts a notification of kind in the outbox, due at now, about what ref names: a new account for
-// sign_up, else a blitz match.
-func queueNotification(ctx context.Context, tx pgx.Tx, kind string, ref int64, now time.Time) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, account_id, match_id, created_at, next_at)
-		VALUES ($1, CASE WHEN $1 = 'sign_up' THEN $2::bigint END, CASE WHEN $1 IN ('blitz_report', 'blitz_flag') THEN $2::bigint END, $3, $3)`, kind, ref, now); err != nil {
+// queueSignUp puts a sign_up notification in the outbox, due at now, about the new account.
+func queueSignUp(ctx context.Context, tx pgx.Tx, account int64, now time.Time) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, account_id, created_at, next_at) VALUES ('sign_up', $1, $2, $2)`, account, now); err != nil {
 		return fmt.Errorf("queueing a notification: %w", err)
 	}
 	return nil
 }
 
-// queueBlitzNotification puts a blitz_report or blitz_flag notification in the outbox, due at now, about game
+// queueBlitzNotification puts a blitz_report notification in the outbox, due at now, about game
 // number of match matchID.
 func queueBlitzNotification(ctx context.Context, tx pgx.Tx, kind string, matchID int64, number int, now time.Time) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO notification_outbox (kind, match_id, game_number, created_at, next_at) VALUES ($1, $2, $3, $4, $4)`,
@@ -266,8 +260,8 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			       CASE WHEN o.kind IN ('sign_up', 'feed_failed', 'feed_recovered', 'twitch_live', 'twitch_ended', 'rss_item', 'youtube_live', 'youtube_ended',
 			                            'blitz_round', 'blitz_finished', 'blitz_reminder', 'blitz_sign_ups', 'blitz_thread', 'blitz_deadline', 'blitz_replaced') THEN true
 			            WHEN o.kind IN ('ratings_run', 'ratings_top10', 'ratings_list') THEN o.published_run_id IS NOT NULL
-			            WHEN o.kind = 'blitz_report' THEN bg.report IS NOT NULL
-			            ELSE bg.report IS NOT DISTINCT FROM 'flagged' END,
+			            ELSE EXISTS (SELECT 1 FROM blitz_cge_games cg
+			                 WHERE cg.match_id = bg.match_id AND cg.number = bg.number AND cg.state = 'finished') END,
 			       coalesce(am.tta_name, ''),
 			       coalesce((SELECT array_agg(DISTINCT l.provider ORDER BY l.provider) FROM logins l
 			                 WHERE l.account_id = o.account_id), '{}'),
@@ -275,10 +269,6 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			       coalesce(s.slug, ns.slug, ''), coalesce(s.name, ns.name, ''), coalesce(t.label, nt.label, ''), coalesce(r.number, nr.number, 0),
 			       coalesce(ma.tta_name, ''), coalesce(mb.tta_name, ''),
 			       coalesce(CASE WHEN bm.games > 1 THEN bg.result ELSE bm.result END, ''), CASE WHEN bm.games > 1 THEN bg.number ELSE 0 END,
-			       coalesce(mr.tta_name, ''),
-			       coalesce((SELECT count(*) FROM admin_audit au WHERE au.action = 'blitz.match.report' AND au.target = bm.match_id::text
-			                 AND coalesce((au.detail->>'game')::int, 1) = bg.number) > 1, false),
-			       coalesce(bg.flag_reason, ''),
 			       coalesce(o.feed_id, ts.feed_id, ri.feed_id, ys.feed_id, 0), coalesce(ff.last_error, ''),
 			       coalesce(o.twitch_stream_id, o.youtube_stream_id, 0), coalesce(tf.source, ''), coalesce(tf.display_name, ''), coalesce(ts.title, ''),
 			       coalesce(ts.category, ''), coalesce(ts.thumbnail_url, ''), coalesce(ts.started_at, o.created_at), ts.ended_at,
@@ -321,7 +311,6 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			LEFT JOIN series s ON s.series_id = t.series_id
 			LEFT JOIN blitz_entries xa ON xa.entry_id = bm.entry_a LEFT JOIN members ma ON ma.member_id = xa.member_id
 			LEFT JOIN blitz_entries xb ON xb.entry_id = bm.entry_b LEFT JOIN members mb ON mb.member_id = xb.member_id
-			LEFT JOIN blitz_entries xr ON xr.entry_id = bg.reported_by LEFT JOIN members mr ON mr.member_id = xr.member_id
 			WHERE o.next_at <= $1
 			ORDER BY o.notification_id
 			LIMIT $2
@@ -341,7 +330,7 @@ func (a *AdminStore) SendNotifications(ctx context.Context, now time.Time, limit
 			var d due
 			n := &d.n
 			if err := rows.Scan(&n.ID, &n.Kind, &d.ref, &d.attempts, &d.sentTo, &d.open, &n.Name, &n.SignIns, &n.LinkedHow, &n.Slug, &n.Series,
-				&n.Edition, &n.Round, &n.A, &n.B, &n.Result, &n.Game, &n.ReportedBy, &n.Corrected, &n.FlagReason,
+				&n.Edition, &n.Round, &n.A, &n.B, &n.Result, &n.Game,
 				&n.FeedID, &n.FeedError,
 				&n.StreamRef, &n.Twitch.Login, &n.Twitch.DisplayName, &n.Twitch.Title, &n.Twitch.Category, &n.Twitch.ThumbnailURL,
 				&n.Twitch.StartedAt, &n.Twitch.EndedAt, &n.Twitch.Posts, &n.FeedKind, &n.FeedName,

@@ -5,7 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
+	"ttacommunity/backend/internal/blitz"
 	"ttacommunity/backend/internal/store"
 )
 
@@ -100,4 +103,22 @@ func (s *server) PutAdminBlitzMatchReplacement(ctx context.Context, req PutAdmin
 		return nil, err
 	}
 	return PutAdminBlitzMatchReplacement204Response{}, nil
+}
+
+// blitzGame is the game an admin records, or the message refusing it: no game, or a finish
+// that cannot be read or is after now.
+func blitzGame(b *BlitzGameRecord, now time.Time) (store.BlitzGame, string) {
+	if b == nil {
+		return store.BlitzGame{}, "the game: share_code, a, b, finished_on, finished_time and zone"
+	}
+	finished, err := blitz.FinishedAt(b.FinishedOn.Format(time.DateOnly), b.FinishedTime, strings.TrimSpace(b.Zone))
+	if err == nil {
+		err = blitz.FinishedBy(finished, now)
+	}
+	if err != nil {
+		return store.BlitzGame{}, err.Error()
+	}
+	return store.BlitzGame{ShareCode: b.ShareCode, Finished: finished,
+		A: store.BlitzSide{Culture: b.A.Culture, Outcome: string(b.A.Outcome), Turn: b.A.Turn},
+		B: store.BlitzSide{Culture: b.B.Culture, Outcome: string(b.B.Outcome), Turn: b.B.Turn}}, ""
 }

@@ -16,8 +16,8 @@ export default function PushDevice({ apiUrl, onChange }: { apiUrl: string; onCha
         label={tr('Notifications on this device')}
         help={
           d.kind === 'push'
-            ? tr('Lets the site notify this phone or computer, even when the site is closed. What you are told about is chosen where each thing is, such as Ready checks to my devices in your Pulse settings.')
-            : tr('This browser can only show them while the site is open in a tab. What you are told about is chosen where each thing is, such as Ready checks to my devices in your Pulse settings.')
+            ? tr('Lets the site notify this phone or computer, even when the site is closed. What you are told about is chosen below.')
+            : tr('This browser can only show them while the site is open in a tab. What you are told about is chosen below.')
         }
         checked={d.on}
         disabled={d.busy}

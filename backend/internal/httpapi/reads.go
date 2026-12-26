@@ -60,6 +60,8 @@ type ChallengeReads interface {
 type BlitzReads interface {
 	BlitzEditions(ctx context.Context) ([]store.BlitzEditionRow, error)
 	BlitzEdition(ctx context.Context, slug, edition string) (store.BlitzEdition, error)
+	// BlitzCGEGame reads where a match's latest game on CGE stands, nil before anyone was ready for one.
+	BlitzCGEGame(ctx context.Context, match int64, now time.Time) (*store.BlitzCGEGame, error)
 }
 
 // RunReads are the reads every area shares: whether the database answers, the run the site shows, a run's last game.

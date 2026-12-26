@@ -1531,8 +1531,8 @@ paths:
       tags: [blitz]
       summary: A blitz edition's format and the entrants still in
       description: |
-        Never cached: its results change as players report them and
-        organisers record them, and each change shows on the next request.
+        Never cached: its results change as CGE and organisers record them,
+        and each change shows on the next request.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/BlitzEditionLabel"
@@ -3689,9 +3689,8 @@ paths:
       description: |
         For a signed-in player linked to a member entered in a shown edition:
         their match in the latest round once it is published, as it stands
-        now, with the opponent's flag if any, and who reported each game of
-        the edition. Null and empty for anyone else; the match is null
-        before the round is published. Never cached.
+        now. Null for anyone else, and before the round is published.
+        Never cached.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/BlitzEditionLabel"
@@ -3711,102 +3710,6 @@ paths:
           $ref: "#/components/responses/SignedOut"
         "404":
           $ref: "#/components/responses/NotFound"
-  /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}:
-    put:
-      operationId: putMyBlitzGame
-      tags: [players]
-      summary: Report a game of your match, or correct your report
-      description: |
-        Audited. The Origin must be the site. For a player of the match in
-        the latest round: it counts at once. The share code and each
-        player's turn are required.
-        Reporting again corrects it, until the opponent confirms or flags
-        it. Refused once an organiser has entered the game or ruled the
-        match, when the opponent reported it, and once the next round is
-        paired. A best-of-3 match takes its games in order, and no more once
-        they decide it; a one-game match takes game 1 only. Reporting game 1
-        lapses a proposal of best of 3 not yet accepted.
-      parameters:
-        - $ref: "#/components/parameters/AdminTournamentSlug"
-        - $ref: "#/components/parameters/BlitzEditionLabel"
-        - $ref: "#/components/parameters/BlitzMatchId"
-        - $ref: "#/components/parameters/BlitzGameNumber"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/BlitzGameRecord"
-      responses:
-        "204":
-          description: Recorded
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/NotYourMatch"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-  /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/confirm:
-    post:
-      operationId: postMyBlitzConfirm
-      tags: [players]
-      summary: Confirm your opponent's report of a game
-      description: |
-        Audited. The Origin must be the site. Players can no longer change
-        the game; a mistake found later goes to the organisers.
-      parameters:
-        - $ref: "#/components/parameters/AdminTournamentSlug"
-        - $ref: "#/components/parameters/BlitzEditionLabel"
-        - $ref: "#/components/parameters/BlitzMatchId"
-        - $ref: "#/components/parameters/BlitzGameNumber"
-      responses:
-        "204":
-          description: Confirmed
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/NotYourMatch"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-  /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag:
-    post:
-      operationId: postMyBlitzFlag
-      tags: [players]
-      summary: Flag your opponent's report of a game as wrong
-      description: |
-        Audited. The Origin must be the site. Players can no longer change
-        the game; admin shows the flag and its reason until an organiser
-        resolves it.
-      parameters:
-        - $ref: "#/components/parameters/AdminTournamentSlug"
-        - $ref: "#/components/parameters/BlitzEditionLabel"
-        - $ref: "#/components/parameters/BlitzMatchId"
-        - $ref: "#/components/parameters/BlitzGameNumber"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/BlitzFlag"
-      responses:
-        "204":
-          description: Flagged
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/SignedOut"
-        "403":
-          $ref: "#/components/responses/NotYourMatch"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
   /v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of:
     post:
       operationId: postMyBlitzBestOf
@@ -3814,7 +3717,7 @@ paths:
       summary: Propose best of 3, answer your opponent's proposal, or withdraw your own
       description: |
         Audited. The Origin must be the site. For a player of a match in a
-        knockout round offering best of 3, before game 1 is reported: a
+        knockout round offering best of 3, before game 1 is recorded: a
         proposal waits for the opponent, who accepts or declines it; the
         proposer may withdraw it. A proposal answered by one of the
         opponent's is agreed. Once agreed, the match is best of 3: a win is
@@ -3835,6 +3738,37 @@ paths:
           description: Answered
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "403":
+          $ref: "#/components/responses/NotYourMatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready:
+    post:
+      operationId: postMyBlitzReady
+      tags: [players]
+      summary: Say you are ready for your match's next game, made on CGE
+      description: |
+        The Origin must be the site. For a player of a match in an edition
+        whose games are made on CGE, while the match needs another game. A
+        player's ready lasts the edition's ready window; once both players
+        are ready inside it, the game is made on CGE and started a minute
+        later. Saying it again renews it; a game that could not be made can
+        be readied again.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+        - $ref: "#/components/parameters/BlitzMatchId"
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlitzReady"
         "401":
           $ref: "#/components/responses/SignedOut"
         "403":
@@ -7273,8 +7207,7 @@ paths:
         share code may be empty, for a game without one; one already on
         another game is refused, naming it. The match's ruling, if any, is
         cleared, and the match's result worked out again from its games. A
-        player's report it replaces is resolved: players can no longer
-        change it. A best-of-3 match takes its games in order, and no more
+        best-of-3 match takes its games in order, and no more
         once they decide it; a one-game match takes game 1 only.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
@@ -7309,8 +7242,8 @@ paths:
       description: |
         Audited. The Origin must be the admin site. Only in the latest
         round: the result, ruling and game go (with the game's seats, and
-        the "Round N" stage once it holds no game), with a player's report,
-        so the players may report it again. Resetting it again changes
+        the "Round N" stage once it holds no game), and a game made on CGE
+        is made again once its players are ready. Resetting it again changes
         nothing. A ratings run that included the game loses its
         rows for it; make a run again to bring its pages up to date.
       parameters:
@@ -7423,8 +7356,7 @@ paths:
         to one player, calls it a draw or a double loss, with its reason; a
         knockout match's ruling names who goes through. A game the match already has stays, overruled;
         recording the game again puts its result back. With no game, the ruling
-        is a forfeit: an unplayed round in the standings. A player's report
-        it overrules is resolved: players can no longer change it.
+        is a forfeit: an unplayed round in the standings.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/BlitzEditionLabel"
@@ -7447,32 +7379,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game}/keep:
-    post:
-      operationId: postAdminBlitzMatchKeep
-      tags: [admin]
-      summary: Resolve a game's flagged report by keeping its result
-      description: |
-        Audited. The Origin must be the admin site. The game stays as the
-        player reported it, and players still cannot change it; resetting
-        the match opens it to them again.
-      parameters:
-        - $ref: "#/components/parameters/AdminTournamentSlug"
-        - $ref: "#/components/parameters/BlitzEditionLabel"
-        - $ref: "#/components/parameters/BlitzRoundId"
-        - $ref: "#/components/parameters/BlitzMatchId"
-        - $ref: "#/components/parameters/BlitzGameNumber"
-      responses:
-        "204":
-          description: Kept
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
   /v1/admin/blitz/{tournament}/{edition}/entrants/{entrant}:
     patch:
       operationId: patchAdminBlitzEntrant
@@ -7762,6 +7668,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/blitz/{tournament}/{edition}/games:
+    put:
+      operationId: putAdminBlitzGames
+      tags: [admin]
+      summary: Set how a blitz edition's games are made on CGE
+      description: |
+        Audited. The Origin must be the admin site. Allowed at any time: a
+        game already starting keeps what it started with. With no speed,
+        players make their games themselves, and organisers record them.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/BlitzEditionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlitzGameSettings"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/best-of:
     put:
       operationId: putAdminBlitzRoundBestOf
@@ -8866,7 +8801,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, blitz_report, blitz_flag, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads]
+      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -10867,8 +10802,13 @@ components:
     BlitzPublicMatch:
       description: Who plays whom and how it ended; b is null for the bye
       type: object
-      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games]
+      required: [a, a_rating, a_seed, b, b_rating, b_seed, slot, third_place, result, ruled, best_of, games, live]
       properties:
+        live:
+          description: The match's game on CGE while it starts or is played; null otherwise
+          allOf:
+            - $ref: "#/components/schemas/BlitzLiveGame"
+          nullable: true
         slot:
           description: A knockout match's place in the bracket, from 0; the winners of slots 2k and 2k+1 meet in slot k next. Null in a Swiss round
           type: integer
@@ -10915,6 +10855,23 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling rather than the game's outcome
           type: boolean
+    BlitzLiveGame:
+      description: A match's game on CGE between both players' ready and its result
+      type: object
+      required: [number, state, age]
+      properties:
+        number:
+          description: The game's number in its match, from 1
+          type: integer
+          minimum: 1
+        state:
+          description: starting while it counts down and is made; playing once CGE has started it
+          type: string
+          enum: [starting, playing]
+        age:
+          description: The Age the game is in, once CGE says
+          type: string
+          nullable: true
     BlitzPublicGame:
       description: One game of a match, with its own result
       type: object
@@ -11102,6 +11059,42 @@ components:
         each round. Nothing but rating ever reads a rating
       type: string
       enum: [rating, lot, random]
+    BlitzGameSettings:
+      description: How an edition's games are made on CGE
+      type: object
+      additionalProperties: false
+      required: [speed, card_set, rules, reserve_seconds, ready_minutes]
+      properties:
+        speed:
+          description: CGE's speed for the games; null while players make their games themselves
+          type: string
+          nullable: true
+          enum: [superBlitz, liveBlitz, liveStandard, liveRelaxed]
+        card_set:
+          type: string
+          enum: [original, rebalanced, expansion, mix]
+        rules:
+          type: string
+          enum: [digital, boardgame]
+        reserve_seconds:
+          description: Each player's reserve, in seconds; null for the speed's own
+          type: integer
+          nullable: true
+          minimum: 60
+          maximum: 86400
+        ready_minutes:
+          description: How long a player's ready lasts, waiting for the opponent's
+          type: integer
+          minimum: 1
+          maximum: 60
+    BlitzReady:
+      description: Where a player's ready stands
+      type: object
+      required: [starting]
+      properties:
+        starting:
+          description: Whether both players are ready, so the game starts in a minute; false while it waits for the opponent
+          type: boolean
     BlitzPairingMethods:
       description: |
         How an edition's Swiss rounds are paired: round 1's method and order,
@@ -11209,9 +11202,9 @@ components:
           format: date-time
           nullable: true
     AdminBlitzMatchGame:
-      description: One game of a match, with its own result and a player's report of it
+      description: One game of a match, with its own result
       type: object
-      required: [number, result, game, reported_by, report, flag_reason]
+      required: [number, result, game]
       properties:
         number:
           type: integer
@@ -11219,17 +11212,6 @@ components:
           $ref: "#/components/schemas/BlitzGameResult"
         game:
           $ref: "#/components/schemas/BlitzPlayedGame"
-        reported_by:
-          description: The entrant who reported the game; null when no player did
-          type: integer
-          format: int64
-          nullable: true
-        report:
-          allOf:
-            - $ref: "#/components/schemas/BlitzReport"
-          nullable: true
-        flag_reason:
-          type: string
     AdminBlitzRound:
       type: object
       required: [id, number, kind, method, pairing_order, published_at, deadline, matches, reserve, best_of]
@@ -11316,11 +11298,8 @@ components:
     AdminBlitzEditionRow:
       description: One edition of a blitz tournament as admin's list shows it
       type: object
-      required: [tournament, name, edition, format, entrants, dropped, round, champion, flagged]
+      required: [tournament, name, edition, format, entrants, dropped, round, champion]
       properties:
-        flagged:
-          description: How many players' reports are flagged and waiting for an organiser
-          type: integer
         champion:
           description: The winner of the knockout's final, by username; null until the final has a winner
           type: string
@@ -11390,8 +11369,10 @@ components:
             type: integer
     AdminBlitzEdition:
       type: object
-      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, standings, champion, organisers, thread_text, shown]
+      required: [tournament, name, edition, format, points, fide_points, pairing, games, ranks_fixed_by, entrants, rounds, standings, champion, organisers, thread_text, shown]
       properties:
+        games:
+          $ref: "#/components/schemas/BlitzGameSettings"
         shown:
           description: Whether the site shows the tournament; its rounds are published only then
           type: boolean
@@ -11740,58 +11721,24 @@ components:
           type: integer
           minimum: 1
           maximum: 4
-    BlitzFlag:
-      type: object
-      additionalProperties: false
-      required: [reason]
-      properties:
-        reason:
-          description: What is wrong with the reported result
-          type: string
-          minLength: 1
-          maxLength: 500
-    BlitzReport:
-      description: |
-        Where a player's report stands: reported (the reporter may still
-        correct it), confirmed by the opponent, flagged by the opponent, or
-        resolved by an organiser
-      type: string
-      enum: [reported, confirmed, flagged, resolved]
     MyBlitz:
       type: object
-      required: [match, reports]
+      required: [match]
       properties:
         match:
           allOf:
             - $ref: "#/components/schemas/MyBlitzMatch"
           nullable: true
-        reports:
-          description: For a player entered in the edition, each game a player reported, in round order; empty for anyone else
-          type: array
-          items:
-            $ref: "#/components/schemas/BlitzMatchReport"
-    BlitzMatchReport:
-      description: Who reported a match's game, the match named by its round and side a
-      type: object
-      required: [round, game, a, reported_by, confirmed]
-      properties:
-        round:
-          type: integer
-        game:
-          description: The game's number in its match
-          type: integer
-        a:
-          type: string
-        reported_by:
-          type: string
-        confirmed:
-          description: Whether the opponent confirmed the report
-          type: boolean
     MyBlitzMatch:
       description: A signed-in player's match, sides as the match names them, and what they may do with it now
       type: object
-      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game]
+      required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge]
       properties:
+        cge:
+          description: How the match's games are made on CGE; null when its players make them themselves, and for a bye
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzCGE"
+          nullable: true
         best_of:
           description: The games the match is played as, 1 or 3 (agreed)
           type: integer
@@ -11816,7 +11763,7 @@ components:
           items:
             $ref: "#/components/schemas/MyBlitzGame"
         next_game:
-          description: The number of the game the player may report next; null when the match takes no more
+          description: The number of the match's next game; null when the match takes no more
           type: integer
           nullable: true
         id:
@@ -11841,10 +11788,64 @@ components:
         ruled:
           description: Whether the result is the organisers' ruling
           type: boolean
-    MyBlitzGame:
-      description: One game of a signed-in player's match, and what they may do with it now
+    MyBlitzCGE:
+      description: How a signed-in player's match has its games made on CGE, and where its latest game stands
       type: object
-      required: [number, result, game, report, reported_by, flag_reason, actions]
+      required: [speed, ready_minutes, game]
+      properties:
+        speed:
+          type: string
+          enum: [superBlitz, liveBlitz, liveStandard, liveRelaxed]
+        ready_minutes:
+          description: How long a player's ready lasts, waiting for the opponent's
+          type: integer
+        game:
+          description: The latest game on CGE; null before either player said they were ready for one
+          allOf:
+            - $ref: "#/components/schemas/MyBlitzCGEGame"
+          nullable: true
+    MyBlitzCGEGame:
+      description: Where a match's latest game on CGE stands, from the signed-in player's side
+      type: object
+      required: [number, state, my_ready_until, their_ready_until, starts_at, first, age]
+      properties:
+        number:
+          type: integer
+        state:
+          description: |
+            ready: waiting for the players' readies; counting: both ready, it
+            starts at starts_at; prepared and running: made on CGE; finished;
+            failed: CGE could not make or start it, so both say they are ready again
+          type: string
+          enum: [ready, counting, prepared, running, finished, failed]
+        my_ready_until:
+          description: Until when the player's ready lasts; null when they are not ready
+          type: string
+          format: date-time
+          nullable: true
+        their_ready_until:
+          description: Until when the opponent's ready lasts; null when they are not ready
+          type: string
+          format: date-time
+          nullable: true
+        starts_at:
+          description: When the game starts, once both are ready
+          type: string
+          format: date-time
+          nullable: true
+        first:
+          description: Who goes first, once the game is made
+          type: string
+          enum: [me, opponent]
+          nullable: true
+        age:
+          description: How far the game got (A, I, II, III, IV)
+          type: string
+          nullable: true
+    MyBlitzGame:
+      description: One game of a signed-in player's match
+      type: object
+      required: [number, result, game]
       properties:
         number:
           type: integer
@@ -11852,22 +11853,6 @@ components:
           $ref: "#/components/schemas/BlitzGameResult"
         game:
           $ref: "#/components/schemas/BlitzPlayedGame"
-        report:
-          allOf:
-            - $ref: "#/components/schemas/BlitzReport"
-          nullable: true
-        reported_by:
-          allOf:
-            - $ref: "#/components/schemas/MatchSide"
-          nullable: true
-        flag_reason:
-          type: string
-        actions:
-          description: Correct their own report, or confirm or flag the opponent's; empty once players can no longer change it
-          type: array
-          items:
-            type: string
-            enum: [report, confirm, flag]
     BlitzRuling:
       type: object
       additionalProperties: false

@@ -57,8 +57,7 @@ func (s *server) adminBlitzRound(r store.BlitzRound, ed store.BlitzEdition, rate
 		am := AdminBlitzMatch{Id: m.ID, A: m.A, B: m.B, Slot: m.Slot, ASeed: m.SeedA, BSeed: m.SeedB, ThirdPlace: m.ThirdPlace, Result: blitzResult(m),
 			Ruling: m.Ruling, DecidedAt: m.DecidedAt, BestOf: m.BestOf, ProposedBy: m.ProposedBy, Games: make([]AdminBlitzMatchGame, len(m.Games))}
 		for j, g := range m.Games {
-			am.Games[j] = AdminBlitzMatchGame{Number: g.Number, Result: BlitzGameResult(g.Result), Game: apiGame(g.Game),
-				ReportedBy: g.ReportedBy, Report: reportOf(g.Report), FlagReason: g.FlagReason}
+			am.Games[j] = AdminBlitzMatchGame{Number: g.Number, Result: BlitzGameResult(g.Result), Game: apiGame(g.Game)}
 		}
 		if m.B != nil {
 			a, b := byID[m.A], byID[*m.B]

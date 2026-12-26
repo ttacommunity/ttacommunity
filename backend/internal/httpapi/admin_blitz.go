@@ -72,7 +72,7 @@ func (s *server) adminBlitzEntrant(e store.BlitzEntrant, rated map[string]store.
 }
 
 func adminBlitzEditionRow(r store.BlitzEditionRow) AdminBlitzEditionRow {
-	return AdminBlitzEditionRow{Tournament: r.Slug, Name: r.Name, Edition: r.Edition, Entrants: r.Entrants, Dropped: r.Dropped, Flagged: r.Flagged,
+	return AdminBlitzEditionRow{Tournament: r.Slug, Name: r.Name, Edition: r.Edition, Entrants: r.Entrants, Dropped: r.Dropped,
 		Round: r.Round, Champion: r.Champion, Format: blitzFormat(r.Format)}
 }
 
@@ -105,7 +105,7 @@ func (s *server) GetAdminBlitzEdition(ctx context.Context, req GetAdminBlitzEdit
 	}
 	row := adminBlitzEditionRow(ed.BlitzEditionRow)
 	body := AdminBlitzEdition{Tournament: row.Tournament, Name: row.Name, Edition: row.Edition, Format: row.Format, Champion: row.Champion,
-		Points: blitzPoints(ed.Points), FidePoints: ed.Points == blitz.FIDEScoring, Pairing: blitzPairing(ed.Pairing), RanksFixedBy: ranksFixedByOf[RanksFixedBy](ed.RanksFixedBy),
+		Points: blitzPoints(ed.Points), FidePoints: ed.Points == blitz.FIDEScoring, Pairing: blitzPairing(ed.Pairing), Games: blitzGames(ed.Games), RanksFixedBy: ranksFixedByOf[RanksFixedBy](ed.RanksFixedBy),
 		Entrants: make([]AdminBlitzEntrant, len(ed.Entrants)), Rounds: make([]AdminBlitzRound, len(ed.Rounds)), Standings: blitzStandings(ed),
 		Organisers: make([]AdminBlitzOrganiser, len(ed.Organisers)), Shown: ed.Shown}
 	for i, o := range ed.Organisers {

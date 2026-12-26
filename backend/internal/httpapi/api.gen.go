@@ -246,16 +246,16 @@ func (e AdminPulseSeasonCreateCardSet) Valid() bool {
 
 // Defines values for AdminPulseSeasonCreateRules.
 const (
-	Boardgame AdminPulseSeasonCreateRules = "boardgame"
-	Digital   AdminPulseSeasonCreateRules = "digital"
+	AdminPulseSeasonCreateRulesBoardgame AdminPulseSeasonCreateRules = "boardgame"
+	AdminPulseSeasonCreateRulesDigital   AdminPulseSeasonCreateRules = "digital"
 )
 
 // Valid indicates whether the value is a known member of the AdminPulseSeasonCreateRules enum.
 func (e AdminPulseSeasonCreateRules) Valid() bool {
 	switch e {
-	case Boardgame:
+	case AdminPulseSeasonCreateRulesBoardgame:
 		return true
-	case Digital:
+	case AdminPulseSeasonCreateRulesDigital:
 		return true
 	default:
 		return false
@@ -285,37 +285,37 @@ func (e AdminPulseSeasonCreateSeating2v2) Valid() bool {
 
 // Defines values for AdminPulseSeasonCreateSpeed.
 const (
-	AsyncFaster   AdminPulseSeasonCreateSpeed = "asyncFaster"
-	AsyncLong     AdminPulseSeasonCreateSpeed = "asyncLong"
-	AsyncMedium   AdminPulseSeasonCreateSpeed = "asyncMedium"
-	AsyncStandard AdminPulseSeasonCreateSpeed = "asyncStandard"
-	LiveBlitz     AdminPulseSeasonCreateSpeed = "liveBlitz"
-	LiveRelaxed   AdminPulseSeasonCreateSpeed = "liveRelaxed"
-	LiveStandard  AdminPulseSeasonCreateSpeed = "liveStandard"
-	SuperBlitz    AdminPulseSeasonCreateSpeed = "superBlitz"
-	Unlimited     AdminPulseSeasonCreateSpeed = "unlimited"
+	AdminPulseSeasonCreateSpeedAsyncFaster   AdminPulseSeasonCreateSpeed = "asyncFaster"
+	AdminPulseSeasonCreateSpeedAsyncLong     AdminPulseSeasonCreateSpeed = "asyncLong"
+	AdminPulseSeasonCreateSpeedAsyncMedium   AdminPulseSeasonCreateSpeed = "asyncMedium"
+	AdminPulseSeasonCreateSpeedAsyncStandard AdminPulseSeasonCreateSpeed = "asyncStandard"
+	AdminPulseSeasonCreateSpeedLiveBlitz     AdminPulseSeasonCreateSpeed = "liveBlitz"
+	AdminPulseSeasonCreateSpeedLiveRelaxed   AdminPulseSeasonCreateSpeed = "liveRelaxed"
+	AdminPulseSeasonCreateSpeedLiveStandard  AdminPulseSeasonCreateSpeed = "liveStandard"
+	AdminPulseSeasonCreateSpeedSuperBlitz    AdminPulseSeasonCreateSpeed = "superBlitz"
+	AdminPulseSeasonCreateSpeedUnlimited     AdminPulseSeasonCreateSpeed = "unlimited"
 )
 
 // Valid indicates whether the value is a known member of the AdminPulseSeasonCreateSpeed enum.
 func (e AdminPulseSeasonCreateSpeed) Valid() bool {
 	switch e {
-	case AsyncFaster:
+	case AdminPulseSeasonCreateSpeedAsyncFaster:
 		return true
-	case AsyncLong:
+	case AdminPulseSeasonCreateSpeedAsyncLong:
 		return true
-	case AsyncMedium:
+	case AdminPulseSeasonCreateSpeedAsyncMedium:
 		return true
-	case AsyncStandard:
+	case AdminPulseSeasonCreateSpeedAsyncStandard:
 		return true
-	case LiveBlitz:
+	case AdminPulseSeasonCreateSpeedLiveBlitz:
 		return true
-	case LiveRelaxed:
+	case AdminPulseSeasonCreateSpeedLiveRelaxed:
 		return true
-	case LiveStandard:
+	case AdminPulseSeasonCreateSpeedLiveStandard:
 		return true
-	case SuperBlitz:
+	case AdminPulseSeasonCreateSpeedSuperBlitz:
 		return true
-	case Unlimited:
+	case AdminPulseSeasonCreateSpeedUnlimited:
 		return true
 	default:
 		return false
@@ -475,6 +475,90 @@ func (e BlitzGameResult) Valid() bool {
 	}
 }
 
+// Defines values for BlitzGameSettingsCardSet.
+const (
+	BlitzGameSettingsCardSetExpansion  BlitzGameSettingsCardSet = "expansion"
+	BlitzGameSettingsCardSetMix        BlitzGameSettingsCardSet = "mix"
+	BlitzGameSettingsCardSetOriginal   BlitzGameSettingsCardSet = "original"
+	BlitzGameSettingsCardSetRebalanced BlitzGameSettingsCardSet = "rebalanced"
+)
+
+// Valid indicates whether the value is a known member of the BlitzGameSettingsCardSet enum.
+func (e BlitzGameSettingsCardSet) Valid() bool {
+	switch e {
+	case BlitzGameSettingsCardSetExpansion:
+		return true
+	case BlitzGameSettingsCardSetMix:
+		return true
+	case BlitzGameSettingsCardSetOriginal:
+		return true
+	case BlitzGameSettingsCardSetRebalanced:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BlitzGameSettingsRules.
+const (
+	BlitzGameSettingsRulesBoardgame BlitzGameSettingsRules = "boardgame"
+	BlitzGameSettingsRulesDigital   BlitzGameSettingsRules = "digital"
+)
+
+// Valid indicates whether the value is a known member of the BlitzGameSettingsRules enum.
+func (e BlitzGameSettingsRules) Valid() bool {
+	switch e {
+	case BlitzGameSettingsRulesBoardgame:
+		return true
+	case BlitzGameSettingsRulesDigital:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BlitzGameSettingsSpeed.
+const (
+	BlitzGameSettingsSpeedLiveBlitz    BlitzGameSettingsSpeed = "liveBlitz"
+	BlitzGameSettingsSpeedLiveRelaxed  BlitzGameSettingsSpeed = "liveRelaxed"
+	BlitzGameSettingsSpeedLiveStandard BlitzGameSettingsSpeed = "liveStandard"
+	BlitzGameSettingsSpeedSuperBlitz   BlitzGameSettingsSpeed = "superBlitz"
+)
+
+// Valid indicates whether the value is a known member of the BlitzGameSettingsSpeed enum.
+func (e BlitzGameSettingsSpeed) Valid() bool {
+	switch e {
+	case BlitzGameSettingsSpeedLiveBlitz:
+		return true
+	case BlitzGameSettingsSpeedLiveRelaxed:
+		return true
+	case BlitzGameSettingsSpeedLiveStandard:
+		return true
+	case BlitzGameSettingsSpeedSuperBlitz:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BlitzLiveGameState.
+const (
+	Playing  BlitzLiveGameState = "playing"
+	Starting BlitzLiveGameState = "starting"
+)
+
+// Valid indicates whether the value is a known member of the BlitzLiveGameState enum.
+func (e BlitzLiveGameState) Valid() bool {
+	switch e {
+	case Playing:
+		return true
+	case Starting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BlitzPairingMethod.
 const (
 	BlitzPairingMethodDutch         BlitzPairingMethod = "dutch"
@@ -517,30 +601,6 @@ func (e BlitzPairingOrder) Valid() bool {
 	case BlitzPairingOrderRandom:
 		return true
 	case BlitzPairingOrderRating:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for BlitzReport.
-const (
-	BlitzReportConfirmed BlitzReport = "confirmed"
-	BlitzReportFlagged   BlitzReport = "flagged"
-	BlitzReportReported  BlitzReport = "reported"
-	BlitzReportResolved  BlitzReport = "resolved"
-)
-
-// Valid indicates whether the value is a known member of the BlitzReport enum.
-func (e BlitzReport) Valid() bool {
-	switch e {
-	case BlitzReportConfirmed:
-		return true
-	case BlitzReportFlagged:
-		return true
-	case BlitzReportReported:
-		return true
-	case BlitzReportResolved:
 		return true
 	default:
 		return false
@@ -988,21 +1048,72 @@ func (e MovieSort) Valid() bool {
 	}
 }
 
-// Defines values for MyBlitzGameActions.
+// Defines values for MyBlitzCGESpeed.
 const (
-	Confirm MyBlitzGameActions = "confirm"
-	Flag    MyBlitzGameActions = "flag"
-	Report  MyBlitzGameActions = "report"
+	MyBlitzCGESpeedLiveBlitz    MyBlitzCGESpeed = "liveBlitz"
+	MyBlitzCGESpeedLiveRelaxed  MyBlitzCGESpeed = "liveRelaxed"
+	MyBlitzCGESpeedLiveStandard MyBlitzCGESpeed = "liveStandard"
+	MyBlitzCGESpeedSuperBlitz   MyBlitzCGESpeed = "superBlitz"
 )
 
-// Valid indicates whether the value is a known member of the MyBlitzGameActions enum.
-func (e MyBlitzGameActions) Valid() bool {
+// Valid indicates whether the value is a known member of the MyBlitzCGESpeed enum.
+func (e MyBlitzCGESpeed) Valid() bool {
 	switch e {
-	case Confirm:
+	case MyBlitzCGESpeedLiveBlitz:
 		return true
-	case Flag:
+	case MyBlitzCGESpeedLiveRelaxed:
 		return true
-	case Report:
+	case MyBlitzCGESpeedLiveStandard:
+		return true
+	case MyBlitzCGESpeedSuperBlitz:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyBlitzCGEGameFirst.
+const (
+	MyBlitzCGEGameFirstMe       MyBlitzCGEGameFirst = "me"
+	MyBlitzCGEGameFirstOpponent MyBlitzCGEGameFirst = "opponent"
+)
+
+// Valid indicates whether the value is a known member of the MyBlitzCGEGameFirst enum.
+func (e MyBlitzCGEGameFirst) Valid() bool {
+	switch e {
+	case MyBlitzCGEGameFirstMe:
+		return true
+	case MyBlitzCGEGameFirstOpponent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyBlitzCGEGameState.
+const (
+	MyBlitzCGEGameStateCounting MyBlitzCGEGameState = "counting"
+	MyBlitzCGEGameStateFailed   MyBlitzCGEGameState = "failed"
+	MyBlitzCGEGameStateFinished MyBlitzCGEGameState = "finished"
+	MyBlitzCGEGameStatePrepared MyBlitzCGEGameState = "prepared"
+	MyBlitzCGEGameStateReady    MyBlitzCGEGameState = "ready"
+	MyBlitzCGEGameStateRunning  MyBlitzCGEGameState = "running"
+)
+
+// Valid indicates whether the value is a known member of the MyBlitzCGEGameState enum.
+func (e MyBlitzCGEGameState) Valid() bool {
+	switch e {
+	case MyBlitzCGEGameStateCounting:
+		return true
+	case MyBlitzCGEGameStateFailed:
+		return true
+	case MyBlitzCGEGameStateFinished:
+		return true
+	case MyBlitzCGEGameStatePrepared:
+		return true
+	case MyBlitzCGEGameStateReady:
+		return true
+	case MyBlitzCGEGameStateRunning:
 		return true
 	default:
 		return false
@@ -1165,7 +1276,6 @@ func (e NotificationEndpointKind) Valid() bool {
 // Defines values for NotificationEvent.
 const (
 	NotificationEventBlitzFinished NotificationEvent = "blitz_finished"
-	NotificationEventBlitzFlag     NotificationEvent = "blitz_flag"
 	NotificationEventBlitzReminder NotificationEvent = "blitz_reminder"
 	NotificationEventBlitzReport   NotificationEvent = "blitz_report"
 	NotificationEventBlitzRound    NotificationEvent = "blitz_round"
@@ -1182,8 +1292,6 @@ const (
 func (e NotificationEvent) Valid() bool {
 	switch e {
 	case NotificationEventBlitzFinished:
-		return true
-	case NotificationEventBlitzFlag:
 		return true
 	case NotificationEventBlitzReminder:
 		return true
@@ -2264,7 +2372,10 @@ type AdminBlitzEdition struct {
 
 	// Format How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none)
 	Format BlitzFormat `json:"format"`
-	Name   string      `json:"name"`
+
+	// Games How an edition's games are made on CGE
+	Games BlitzGameSettings `json:"games"`
+	Name  string            `json:"name"`
 
 	// Organisers The members the Discord thread messages tell players to ping, in the order added
 	Organisers []AdminBlitzOrganiser `json:"organisers"`
@@ -2312,9 +2423,6 @@ type AdminBlitzEditionRow struct {
 
 	// Entrants How many entrants are still in
 	Entrants int `json:"entrants"`
-
-	// Flagged How many players' reports are flagged and waiting for an organiser
-	Flagged int `json:"flagged"`
 
 	// Format How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none)
 	Format BlitzFormat `json:"format"`
@@ -2396,17 +2504,11 @@ type AdminBlitzMatch struct {
 	ZoneGapMinutes int  `json:"zone_gap_minutes"`
 }
 
-// AdminBlitzMatchGame One game of a match, with its own result and a player's report of it
+// AdminBlitzMatchGame One game of a match, with its own result
 type AdminBlitzMatchGame struct {
-	FlagReason string `json:"flag_reason"`
-
 	// Game A played game as recorded, each side as the match names them
 	Game   BlitzPlayedGame `json:"game"`
 	Number int             `json:"number"`
-	Report *BlitzReport    `json:"report"`
-
-	// ReportedBy The entrant who reported the game; null when no player did
-	ReportedBy *int64 `json:"reported_by"`
 
 	// Result Who won a game, or a draw
 	Result BlitzGameResult `json:"result"`
@@ -3384,12 +3486,6 @@ type BlitzEntrantIds struct {
 	Ids []int64 `json:"ids"`
 }
 
-// BlitzFlag defines model for BlitzFlag.
-type BlitzFlag struct {
-	// Reason What is wrong with the reported result
-	Reason string `json:"reason"`
-}
-
 // BlitzFormat How a blitz edition runs, Swiss rounds and then a knockout of that many players (0 for none)
 type BlitzFormat struct {
 	// KnockoutSize 0, 2, 4, 8, 16 or 32
@@ -3421,6 +3517,30 @@ type BlitzGameRecord struct {
 // BlitzGameResult Who won a game, or a draw
 type BlitzGameResult string
 
+// BlitzGameSettings How an edition's games are made on CGE
+type BlitzGameSettings struct {
+	CardSet BlitzGameSettingsCardSet `json:"card_set"`
+
+	// ReadyMinutes How long a player's ready lasts, waiting for the opponent's
+	ReadyMinutes int `json:"ready_minutes"`
+
+	// ReserveSeconds Each player's reserve, in seconds; null for the speed's own
+	ReserveSeconds *int                   `json:"reserve_seconds"`
+	Rules          BlitzGameSettingsRules `json:"rules"`
+
+	// Speed CGE's speed for the games; null while players make their games themselves
+	Speed *BlitzGameSettingsSpeed `json:"speed"`
+}
+
+// BlitzGameSettingsCardSet defines model for BlitzGameSettings.CardSet.
+type BlitzGameSettingsCardSet string
+
+// BlitzGameSettingsRules defines model for BlitzGameSettings.Rules.
+type BlitzGameSettingsRules string
+
+// BlitzGameSettingsSpeed CGE's speed for the games; null while players make their games themselves
+type BlitzGameSettingsSpeed string
+
 // BlitzGameSide defines model for BlitzGameSide.
 type BlitzGameSide struct {
 	// Culture Ignored (0) for a player who resigned or timed out
@@ -3434,25 +3554,27 @@ type BlitzGameSide struct {
 	Turn int `json:"turn"`
 }
 
+// BlitzLiveGame A match's game on CGE between both players' ready and its result
+type BlitzLiveGame struct {
+	// Age The Age the game is in, once CGE says
+	Age *string `json:"age"`
+
+	// Number The game's number in its match, from 1
+	Number int `json:"number"`
+
+	// State starting while it counts down and is made; playing once CGE has started it
+	State BlitzLiveGameState `json:"state"`
+}
+
+// BlitzLiveGameState starting while it counts down and is made; playing once CGE has started it
+type BlitzLiveGameState string
+
 // BlitzMatchChange A match by entrant ids, b left out for the bye
 type BlitzMatchChange struct {
 	A int64 `json:"a"`
 
 	// B Left out for the bye
 	B *int64 `json:"b,omitempty"`
-}
-
-// BlitzMatchReport Who reported a match's game, the match named by its round and side a
-type BlitzMatchReport struct {
-	A string `json:"a"`
-
-	// Confirmed Whether the opponent confirmed the report
-	Confirmed bool `json:"confirmed"`
-
-	// Game The game's number in its match
-	Game       int    `json:"game"`
-	ReportedBy string `json:"reported_by"`
-	Round      int    `json:"round"`
 }
 
 // BlitzOrganiserAdd The member to add as an organiser
@@ -3584,6 +3706,9 @@ type BlitzPublicMatch struct {
 	// Games Its games so far, in order
 	Games []BlitzPublicGame `json:"games"`
 
+	// Live The match's game on CGE while it starts or is played; null otherwise
+	Live *BlitzLiveGame `json:"live"`
+
 	// Result Null until the match is decided (a bye never is)
 	Result *BlitzResult `json:"result"`
 
@@ -3597,16 +3722,17 @@ type BlitzPublicMatch struct {
 	ThirdPlace bool `json:"third_place"`
 }
 
+// BlitzReady Where a player's ready stands
+type BlitzReady struct {
+	// Starting Whether both players are ready, so the game starts in a minute; false while it waits for the opponent
+	Starting bool `json:"starting"`
+}
+
 // BlitzReplacement Who drops out of a knockout match, and who takes their place, by entrant id
 type BlitzReplacement struct {
 	In  int64 `json:"in"`
 	Out int64 `json:"out"`
 }
-
-// BlitzReport Where a player's report stands: reported (the reporter may still
-// correct it), confirmed by the opponent, flagged by the opponent, or
-// resolved by an organiser
-type BlitzReport string
 
 // BlitzResult Who won, a draw, or a double loss
 type BlitzResult string
@@ -5498,29 +5624,62 @@ type MoviesRecheck struct {
 // MyBlitz defines model for MyBlitz.
 type MyBlitz struct {
 	Match *MyBlitzMatch `json:"match"`
-
-	// Reports For a player entered in the edition, each game a player reported, in round order; empty for anyone else
-	Reports []BlitzMatchReport `json:"reports"`
 }
 
-// MyBlitzGame One game of a signed-in player's match, and what they may do with it now
-type MyBlitzGame struct {
-	// Actions Correct their own report, or confirm or flag the opponent's; empty once players can no longer change it
-	Actions    []MyBlitzGameActions `json:"actions"`
-	FlagReason string               `json:"flag_reason"`
+// MyBlitzCGE How a signed-in player's match has its games made on CGE, and where its latest game stands
+type MyBlitzCGE struct {
+	// Game The latest game on CGE; null before either player said they were ready for one
+	Game *MyBlitzCGEGame `json:"game"`
 
+	// ReadyMinutes How long a player's ready lasts, waiting for the opponent's
+	ReadyMinutes int             `json:"ready_minutes"`
+	Speed        MyBlitzCGESpeed `json:"speed"`
+}
+
+// MyBlitzCGESpeed defines model for MyBlitzCGE.Speed.
+type MyBlitzCGESpeed string
+
+// MyBlitzCGEGame Where a match's latest game on CGE stands, from the signed-in player's side
+type MyBlitzCGEGame struct {
+	// Age How far the game got (A, I, II, III, IV)
+	Age *string `json:"age"`
+
+	// First Who goes first, once the game is made
+	First *MyBlitzCGEGameFirst `json:"first"`
+
+	// MyReadyUntil Until when the player's ready lasts; null when they are not ready
+	MyReadyUntil *time.Time `json:"my_ready_until"`
+	Number       int        `json:"number"`
+
+	// StartsAt When the game starts, once both are ready
+	StartsAt *time.Time `json:"starts_at"`
+
+	// State ready: waiting for the players' readies; counting: both ready, it
+	// starts at starts_at; prepared and running: made on CGE; finished;
+	// failed: CGE could not make or start it, so both say they are ready again
+	State MyBlitzCGEGameState `json:"state"`
+
+	// TheirReadyUntil Until when the opponent's ready lasts; null when they are not ready
+	TheirReadyUntil *time.Time `json:"their_ready_until"`
+}
+
+// MyBlitzCGEGameFirst Who goes first, once the game is made
+type MyBlitzCGEGameFirst string
+
+// MyBlitzCGEGameState ready: waiting for the players' readies; counting: both ready, it
+// starts at starts_at; prepared and running: made on CGE; finished;
+// failed: CGE could not make or start it, so both say they are ready again
+type MyBlitzCGEGameState string
+
+// MyBlitzGame One game of a signed-in player's match
+type MyBlitzGame struct {
 	// Game A played game as recorded, each side as the match names them
-	Game       BlitzPlayedGame `json:"game"`
-	Number     int             `json:"number"`
-	Report     *BlitzReport    `json:"report"`
-	ReportedBy *MatchSide      `json:"reported_by"`
+	Game   BlitzPlayedGame `json:"game"`
+	Number int             `json:"number"`
 
 	// Result Who won a game, or a draw
 	Result BlitzGameResult `json:"result"`
 }
-
-// MyBlitzGameActions defines model for MyBlitzGame.Actions.
-type MyBlitzGameActions string
 
 // MyBlitzMatch A signed-in player's match, sides as the match names them, and what they may do with it now
 type MyBlitzMatch struct {
@@ -5538,6 +5697,9 @@ type MyBlitzMatch struct {
 	// BestOfOffered Whether the round lets its matches be best of 3
 	BestOfOffered bool `json:"best_of_offered"`
 
+	// Cge How the match's games are made on CGE; null when its players make them themselves, and for a bye
+	Cge *MyBlitzCGE `json:"cge"`
+
 	// Games The match's games so far, in order, each with what the player may do with it
 	Games []MyBlitzGame `json:"games"`
 	Id    int64         `json:"id"`
@@ -5545,7 +5707,7 @@ type MyBlitzMatch struct {
 	// Me Which side the player is
 	Me MatchSide `json:"me"`
 
-	// NextGame The number of the game the player may report next; null when the match takes no more
+	// NextGame The number of the match's next game; null when the match takes no more
 	NextGame *int `json:"next_game"`
 
 	// ProposedBy Which side proposes best of 3, waiting for the other; null for none
@@ -8929,6 +9091,9 @@ type PostAdminBlitzEntrantsJSONRequestBody = NewBlitzEntrants
 // PatchAdminBlitzEntrantJSONRequestBody defines body for PatchAdminBlitzEntrant for application/json ContentType.
 type PatchAdminBlitzEntrantJSONRequestBody = BlitzEntrantChange
 
+// PutAdminBlitzGamesJSONRequestBody defines body for PutAdminBlitzGames for application/json ContentType.
+type PutAdminBlitzGamesJSONRequestBody = BlitzGameSettings
+
 // PostAdminBlitzOrganiserJSONRequestBody defines body for PostAdminBlitzOrganiser for application/json ContentType.
 type PostAdminBlitzOrganiserJSONRequestBody = BlitzOrganiserAdd
 
@@ -9127,12 +9292,6 @@ type AnswerDiscordInteractionJSONRequestBody = DiscordInteraction
 // PostMyBlitzBestOfJSONRequestBody defines body for PostMyBlitzBestOf for application/json ContentType.
 type PostMyBlitzBestOfJSONRequestBody = BlitzBestOfAnswer
 
-// PutMyBlitzGameJSONRequestBody defines body for PutMyBlitzGame for application/json ContentType.
-type PutMyBlitzGameJSONRequestBody = BlitzGameRecord
-
-// PostMyBlitzFlagJSONRequestBody defines body for PostMyBlitzFlag for application/json ContentType.
-type PostMyBlitzFlagJSONRequestBody = BlitzFlag
-
 // PostMyChallengeEntriesJSONRequestBody defines body for PostMyChallengeEntries for application/json ContentType.
 type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
 
@@ -9249,6 +9408,9 @@ type ServerInterface interface {
 	// PostAdminBlitzSkip Have an entrant sit out the next Swiss round
 	// (POST /v1/admin/blitz/{tournament}/{edition}/entrants/{entrant}/skip)
 	PostAdminBlitzSkip(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, entrant BlitzEntrantId)
+	// PutAdminBlitzGames Set how a blitz edition's games are made on CGE
+	// (PUT /v1/admin/blitz/{tournament}/{edition}/games)
+	PutAdminBlitzGames(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
 	// PostAdminBlitzOrganiser Add a member as an organiser of a blitz edition
 	// (POST /v1/admin/blitz/{tournament}/{edition}/organisers)
 	PostAdminBlitzOrganiser(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
@@ -9288,9 +9450,6 @@ type ServerInterface interface {
 	// PutAdminBlitzMatchGame Record a game of a match, or correct it
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game})
 	PutAdminBlitzMatchGame(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, round BlitzRoundId, match BlitzMatchId, game BlitzGameNumber)
-	// PostAdminBlitzMatchKeep Resolve a game's flagged report by keeping its result
-	// (POST /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game}/keep)
-	PostAdminBlitzMatchKeep(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, round BlitzRoundId, match BlitzMatchId, game BlitzGameNumber)
 	// PutAdminBlitzMatchReplacement Replace a knockout player who dropped
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/replacement)
 	PutAdminBlitzMatchReplacement(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, round BlitzRoundId, match BlitzMatchId)
@@ -9744,15 +9903,9 @@ type ServerInterface interface {
 	// PostMyBlitzBestOf Propose best of 3, answer your opponent's proposal, or withdraw your own
 	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of)
 	PostMyBlitzBestOf(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId)
-	// PutMyBlitzGame Report a game of your match, or correct your report
-	// (PUT /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game})
-	PutMyBlitzGame(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber)
-	// PostMyBlitzConfirm Confirm your opponent's report of a game
-	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/confirm)
-	PostMyBlitzConfirm(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber)
-	// PostMyBlitzFlag Flag your opponent's report of a game as wrong
-	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag)
-	PostMyBlitzFlag(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber)
+	// PostMyBlitzReady Say you are ready for your match's next game, made on CGE
+	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready)
+	PostMyBlitzReady(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId)
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(w http.ResponseWriter, r *http.Request)
@@ -10701,6 +10854,41 @@ func (siw *ServerInterfaceWrapper) PostAdminBlitzSkip(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// PutAdminBlitzGames operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminBlitzGames(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "edition" -------------
+	var edition BlitzEditionLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminBlitzGames(w, r, tournament, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostAdminBlitzOrganiser operation middleware
 func (siw *ServerInterfaceWrapper) PostAdminBlitzOrganiser(w http.ResponseWriter, r *http.Request) {
 
@@ -11237,68 +11425,6 @@ func (siw *ServerInterfaceWrapper) PutAdminBlitzMatchGame(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminBlitzMatchGame(w, r, tournament, edition, round, match, game)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PostAdminBlitzMatchKeep operation middleware
-func (siw *ServerInterfaceWrapper) PostAdminBlitzMatchKeep(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "tournament" -------------
-	var tournament AdminTournamentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "edition" -------------
-	var edition BlitzEditionLabel
-
-	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "round" -------------
-	var round BlitzRoundId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "round", r.PathValue("round"), &round, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "round", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "match" -------------
-	var match BlitzMatchId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "match", r.PathValue("match"), &match, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "game" -------------
-	var game BlitzGameNumber
-
-	err = runtime.BindStyledParameterWithOptions("simple", "game", r.PathValue("game"), &game, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PostAdminBlitzMatchKeep(w, r, tournament, edition, round, match, game)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15420,8 +15546,8 @@ func (siw *ServerInterfaceWrapper) PostMyBlitzBestOf(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
-// PutMyBlitzGame operation middleware
-func (siw *ServerInterfaceWrapper) PutMyBlitzGame(w http.ResponseWriter, r *http.Request) {
+// PostMyBlitzReady operation middleware
+func (siw *ServerInterfaceWrapper) PostMyBlitzReady(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -15453,123 +15579,8 @@ func (siw *ServerInterfaceWrapper) PutMyBlitzGame(w http.ResponseWriter, r *http
 		return
 	}
 
-	// ------------- Path parameter "game" -------------
-	var game BlitzGameNumber
-
-	err = runtime.BindStyledParameterWithOptions("simple", "game", r.PathValue("game"), &game, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutMyBlitzGame(w, r, tournament, edition, match, game)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PostMyBlitzConfirm operation middleware
-func (siw *ServerInterfaceWrapper) PostMyBlitzConfirm(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "tournament" -------------
-	var tournament AdminTournamentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "edition" -------------
-	var edition BlitzEditionLabel
-
-	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "match" -------------
-	var match BlitzMatchId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "match", r.PathValue("match"), &match, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "game" -------------
-	var game BlitzGameNumber
-
-	err = runtime.BindStyledParameterWithOptions("simple", "game", r.PathValue("game"), &game, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PostMyBlitzConfirm(w, r, tournament, edition, match, game)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PostMyBlitzFlag operation middleware
-func (siw *ServerInterfaceWrapper) PostMyBlitzFlag(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "tournament" -------------
-	var tournament AdminTournamentSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "edition" -------------
-	var edition BlitzEditionLabel
-
-	err = runtime.BindStyledParameterWithOptions("simple", "edition", r.PathValue("edition"), &edition, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "edition", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "match" -------------
-	var match BlitzMatchId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "match", r.PathValue("match"), &match, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "game" -------------
-	var game BlitzGameNumber
-
-	err = runtime.BindStyledParameterWithOptions("simple", "game", r.PathValue("game"), &game, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "game", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PostMyBlitzFlag(w, r, tournament, edition, match, game)
+		siw.Handler.PostMyBlitzReady(w, r, tournament, edition, match)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18970,10 +18981,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/nostradamus/{edition}/entry", wrapper.PostMyNostradamusEntry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/nostradamus/{edition}/rounds/{round}/answers", wrapper.PutMyNostradamusAnswers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}", wrapper.GetMyBlitzMatch)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}", wrapper.PutMyBlitzGame)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/confirm", wrapper.PostMyBlitzConfirm)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag", wrapper.PostMyBlitzFlag)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of", wrapper.PostMyBlitzBestOf)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready", wrapper.PostMyBlitzReady)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
@@ -19106,7 +19115,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/reset", wrapper.PostAdminBlitzReset)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/replacement", wrapper.PutAdminBlitzMatchReplacement)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/ruling", wrapper.PutAdminBlitzMatchRuling)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game}/keep", wrapper.PostAdminBlitzMatchKeep)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/entrants/{entrant}", wrapper.DeleteAdminBlitzEntrant)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/entrants/{entrant}", wrapper.PatchAdminBlitzEntrant)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/entrants/{entrant}/skip", wrapper.DeleteAdminBlitzSkip)
@@ -19118,6 +19126,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/points", wrapper.DeleteAdminBlitzPoints)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/points", wrapper.PutAdminBlitzPoints)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/pairing", wrapper.PutAdminBlitzPairing)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/games", wrapper.PutAdminBlitzGames)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/best-of", wrapper.PutAdminBlitzRoundBestOf)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/best-of", wrapper.PutAdminBlitzMatchBestOf)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/blitz/{tournament}/{edition}/rounds/{round}/deadline", wrapper.PutAdminBlitzRoundDeadline)
@@ -20870,6 +20879,84 @@ func (response PostAdminBlitzSkip409JSONResponse) VisitPostAdminBlitzSkipRespons
 	return err
 }
 
+type PutAdminBlitzGamesRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Edition    BlitzEditionLabel   `json:"edition"`
+	Body       *PutAdminBlitzGamesJSONRequestBody
+}
+
+type PutAdminBlitzGamesResponseObject interface {
+	VisitPutAdminBlitzGamesResponse(w http.ResponseWriter) error
+}
+
+type PutAdminBlitzGames204Response struct {
+}
+
+func (response PutAdminBlitzGames204Response) VisitPutAdminBlitzGamesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminBlitzGames400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminBlitzGames400JSONResponse) VisitPutAdminBlitzGamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzGames401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminBlitzGames401JSONResponse) VisitPutAdminBlitzGamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzGames403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminBlitzGames403JSONResponse) VisitPutAdminBlitzGamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminBlitzGames404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminBlitzGames404JSONResponse) VisitPutAdminBlitzGamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostAdminBlitzOrganiserRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Edition    BlitzEditionLabel   `json:"edition"`
@@ -21996,86 +22083,6 @@ func (response PutAdminBlitzMatchGame404JSONResponse) VisitPutAdminBlitzMatchGam
 type PutAdminBlitzMatchGame409JSONResponse struct{ ConflictJSONResponse }
 
 func (response PutAdminBlitzMatchGame409JSONResponse) VisitPutAdminBlitzMatchGameResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostAdminBlitzMatchKeepRequestObject struct {
-	Tournament AdminTournamentSlug `json:"tournament"`
-	Edition    BlitzEditionLabel   `json:"edition"`
-	Round      BlitzRoundId        `json:"round"`
-	Match      BlitzMatchId        `json:"match"`
-	Game       BlitzGameNumber     `json:"game"`
-}
-
-type PostAdminBlitzMatchKeepResponseObject interface {
-	VisitPostAdminBlitzMatchKeepResponse(w http.ResponseWriter) error
-}
-
-type PostAdminBlitzMatchKeep204Response struct {
-}
-
-func (response PostAdminBlitzMatchKeep204Response) VisitPostAdminBlitzMatchKeepResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PostAdminBlitzMatchKeep401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response PostAdminBlitzMatchKeep401JSONResponse) VisitPostAdminBlitzMatchKeepResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostAdminBlitzMatchKeep403JSONResponse struct{ ForbiddenJSONResponse }
-
-func (response PostAdminBlitzMatchKeep403JSONResponse) VisitPostAdminBlitzMatchKeepResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostAdminBlitzMatchKeep404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PostAdminBlitzMatchKeep404JSONResponse) VisitPostAdminBlitzMatchKeepResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostAdminBlitzMatchKeep409JSONResponse struct{ ConflictJSONResponse }
-
-func (response PostAdminBlitzMatchKeep409JSONResponse) VisitPostAdminBlitzMatchKeepResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32867,44 +32874,33 @@ func (response PostMyBlitzBestOf409JSONResponse) VisitPostMyBlitzBestOfResponse(
 	return err
 }
 
-type PutMyBlitzGameRequestObject struct {
+type PostMyBlitzReadyRequestObject struct {
 	Tournament AdminTournamentSlug `json:"tournament"`
 	Edition    BlitzEditionLabel   `json:"edition"`
 	Match      BlitzMatchId        `json:"match"`
-	Game       BlitzGameNumber     `json:"game"`
-	Body       *PutMyBlitzGameJSONRequestBody
 }
 
-type PutMyBlitzGameResponseObject interface {
-	VisitPutMyBlitzGameResponse(w http.ResponseWriter) error
+type PostMyBlitzReadyResponseObject interface {
+	VisitPostMyBlitzReadyResponse(w http.ResponseWriter) error
 }
 
-type PutMyBlitzGame204Response struct {
-}
+type PostMyBlitzReady200JSONResponse BlitzReady
 
-func (response PutMyBlitzGame204Response) VisitPutMyBlitzGameResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PutMyBlitzGame400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PutMyBlitzGame400JSONResponse) VisitPutMyBlitzGameResponse(w http.ResponseWriter) error {
+func (response PostMyBlitzReady200JSONResponse) VisitPostMyBlitzReadyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
+	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
 }
 
-type PutMyBlitzGame401JSONResponse struct{ SignedOutJSONResponse }
+type PostMyBlitzReady401JSONResponse struct{ SignedOutJSONResponse }
 
-func (response PutMyBlitzGame401JSONResponse) VisitPutMyBlitzGameResponse(w http.ResponseWriter) error {
+func (response PostMyBlitzReady401JSONResponse) VisitPostMyBlitzReadyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32917,9 +32913,9 @@ func (response PutMyBlitzGame401JSONResponse) VisitPutMyBlitzGameResponse(w http
 	return err
 }
 
-type PutMyBlitzGame403JSONResponse struct{ NotYourMatchJSONResponse }
+type PostMyBlitzReady403JSONResponse struct{ NotYourMatchJSONResponse }
 
-func (response PutMyBlitzGame403JSONResponse) VisitPutMyBlitzGameResponse(w http.ResponseWriter) error {
+func (response PostMyBlitzReady403JSONResponse) VisitPostMyBlitzReadyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -32931,9 +32927,9 @@ func (response PutMyBlitzGame403JSONResponse) VisitPutMyBlitzGameResponse(w http
 	return err
 }
 
-type PutMyBlitzGame404JSONResponse struct{ NotFoundJSONResponse }
+type PostMyBlitzReady404JSONResponse struct{ NotFoundJSONResponse }
 
-func (response PutMyBlitzGame404JSONResponse) VisitPutMyBlitzGameResponse(w http.ResponseWriter) error {
+func (response PostMyBlitzReady404JSONResponse) VisitPostMyBlitzReadyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -32946,181 +32942,9 @@ func (response PutMyBlitzGame404JSONResponse) VisitPutMyBlitzGameResponse(w http
 	return err
 }
 
-type PutMyBlitzGame409JSONResponse struct{ ConflictJSONResponse }
+type PostMyBlitzReady409JSONResponse struct{ ConflictJSONResponse }
 
-func (response PutMyBlitzGame409JSONResponse) VisitPutMyBlitzGameResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzConfirmRequestObject struct {
-	Tournament AdminTournamentSlug `json:"tournament"`
-	Edition    BlitzEditionLabel   `json:"edition"`
-	Match      BlitzMatchId        `json:"match"`
-	Game       BlitzGameNumber     `json:"game"`
-}
-
-type PostMyBlitzConfirmResponseObject interface {
-	VisitPostMyBlitzConfirmResponse(w http.ResponseWriter) error
-}
-
-type PostMyBlitzConfirm204Response struct {
-}
-
-func (response PostMyBlitzConfirm204Response) VisitPostMyBlitzConfirmResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PostMyBlitzConfirm401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response PostMyBlitzConfirm401JSONResponse) VisitPostMyBlitzConfirmResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzConfirm403JSONResponse struct{ NotYourMatchJSONResponse }
-
-func (response PostMyBlitzConfirm403JSONResponse) VisitPostMyBlitzConfirmResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzConfirm404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PostMyBlitzConfirm404JSONResponse) VisitPostMyBlitzConfirmResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzConfirm409JSONResponse struct{ ConflictJSONResponse }
-
-func (response PostMyBlitzConfirm409JSONResponse) VisitPostMyBlitzConfirmResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzFlagRequestObject struct {
-	Tournament AdminTournamentSlug `json:"tournament"`
-	Edition    BlitzEditionLabel   `json:"edition"`
-	Match      BlitzMatchId        `json:"match"`
-	Game       BlitzGameNumber     `json:"game"`
-	Body       *PostMyBlitzFlagJSONRequestBody
-}
-
-type PostMyBlitzFlagResponseObject interface {
-	VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error
-}
-
-type PostMyBlitzFlag204Response struct {
-}
-
-func (response PostMyBlitzFlag204Response) VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PostMyBlitzFlag400JSONResponse struct{ BadRequestJSONResponse }
-
-func (response PostMyBlitzFlag400JSONResponse) VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzFlag401JSONResponse struct{ SignedOutJSONResponse }
-
-func (response PostMyBlitzFlag401JSONResponse) VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzFlag403JSONResponse struct{ NotYourMatchJSONResponse }
-
-func (response PostMyBlitzFlag403JSONResponse) VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzFlag404JSONResponse struct{ NotFoundJSONResponse }
-
-func (response PostMyBlitzFlag404JSONResponse) VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PostMyBlitzFlag409JSONResponse struct{ ConflictJSONResponse }
-
-func (response PostMyBlitzFlag409JSONResponse) VisitPostMyBlitzFlagResponse(w http.ResponseWriter) error {
+func (response PostMyBlitzReady409JSONResponse) VisitPostMyBlitzReadyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -38443,6 +38267,9 @@ type StrictServerInterface interface {
 	// PostAdminBlitzSkip Have an entrant sit out the next Swiss round
 	// (POST /v1/admin/blitz/{tournament}/{edition}/entrants/{entrant}/skip)
 	PostAdminBlitzSkip(ctx context.Context, request PostAdminBlitzSkipRequestObject) (PostAdminBlitzSkipResponseObject, error)
+	// PutAdminBlitzGames Set how a blitz edition's games are made on CGE
+	// (PUT /v1/admin/blitz/{tournament}/{edition}/games)
+	PutAdminBlitzGames(ctx context.Context, request PutAdminBlitzGamesRequestObject) (PutAdminBlitzGamesResponseObject, error)
 	// PostAdminBlitzOrganiser Add a member as an organiser of a blitz edition
 	// (POST /v1/admin/blitz/{tournament}/{edition}/organisers)
 	PostAdminBlitzOrganiser(ctx context.Context, request PostAdminBlitzOrganiserRequestObject) (PostAdminBlitzOrganiserResponseObject, error)
@@ -38482,9 +38309,6 @@ type StrictServerInterface interface {
 	// PutAdminBlitzMatchGame Record a game of a match, or correct it
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game})
 	PutAdminBlitzMatchGame(ctx context.Context, request PutAdminBlitzMatchGameRequestObject) (PutAdminBlitzMatchGameResponseObject, error)
-	// PostAdminBlitzMatchKeep Resolve a game's flagged report by keeping its result
-	// (POST /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/games/{game}/keep)
-	PostAdminBlitzMatchKeep(ctx context.Context, request PostAdminBlitzMatchKeepRequestObject) (PostAdminBlitzMatchKeepResponseObject, error)
 	// PutAdminBlitzMatchReplacement Replace a knockout player who dropped
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/matches/{match}/replacement)
 	PutAdminBlitzMatchReplacement(ctx context.Context, request PutAdminBlitzMatchReplacementRequestObject) (PutAdminBlitzMatchReplacementResponseObject, error)
@@ -38938,15 +38762,9 @@ type StrictServerInterface interface {
 	// PostMyBlitzBestOf Propose best of 3, answer your opponent's proposal, or withdraw your own
 	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of)
 	PostMyBlitzBestOf(ctx context.Context, request PostMyBlitzBestOfRequestObject) (PostMyBlitzBestOfResponseObject, error)
-	// PutMyBlitzGame Report a game of your match, or correct your report
-	// (PUT /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game})
-	PutMyBlitzGame(ctx context.Context, request PutMyBlitzGameRequestObject) (PutMyBlitzGameResponseObject, error)
-	// PostMyBlitzConfirm Confirm your opponent's report of a game
-	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/confirm)
-	PostMyBlitzConfirm(ctx context.Context, request PostMyBlitzConfirmRequestObject) (PostMyBlitzConfirmResponseObject, error)
-	// PostMyBlitzFlag Flag your opponent's report of a game as wrong
-	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/games/{game}/flag)
-	PostMyBlitzFlag(ctx context.Context, request PostMyBlitzFlagRequestObject) (PostMyBlitzFlagResponseObject, error)
+	// PostMyBlitzReady Say you are ready for your match's next game, made on CGE
+	// (POST /v1/me/blitz/{tournament}/{edition}/matches/{match}/ready)
+	PostMyBlitzReady(ctx context.Context, request PostMyBlitzReadyRequestObject) (PostMyBlitzReadyResponseObject, error)
 	// PostMyChallengeEntries Submit your challenge dominations
 	// (POST /v1/me/challenges/entries)
 	PostMyChallengeEntries(ctx context.Context, request PostMyChallengeEntriesRequestObject) (PostMyChallengeEntriesResponseObject, error)
@@ -39877,6 +39695,40 @@ func (sh *strictHandler) PostAdminBlitzSkip(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// PutAdminBlitzGames operation middleware
+func (sh *strictHandler) PutAdminBlitzGames(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel) {
+	var request PutAdminBlitzGamesRequestObject
+
+	request.Tournament = tournament
+	request.Edition = edition
+
+	var body PutAdminBlitzGamesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminBlitzGames(ctx, request.(PutAdminBlitzGamesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminBlitzGames")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminBlitzGamesResponseObject); ok {
+		if err := validResponse.VisitPutAdminBlitzGamesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostAdminBlitzOrganiser operation middleware
 func (sh *strictHandler) PostAdminBlitzOrganiser(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel) {
 	var request PostAdminBlitzOrganiserRequestObject
@@ -40287,36 +40139,6 @@ func (sh *strictHandler) PutAdminBlitzMatchGame(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminBlitzMatchGameResponseObject); ok {
 		if err := validResponse.VisitPutAdminBlitzMatchGameResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PostAdminBlitzMatchKeep operation middleware
-func (sh *strictHandler) PostAdminBlitzMatchKeep(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, round BlitzRoundId, match BlitzMatchId, game BlitzGameNumber) {
-	var request PostAdminBlitzMatchKeepRequestObject
-
-	request.Tournament = tournament
-	request.Edition = edition
-	request.Round = round
-	request.Match = match
-	request.Game = game
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PostAdminBlitzMatchKeep(ctx, request.(PostAdminBlitzMatchKeepRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PostAdminBlitzMatchKeep")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PostAdminBlitzMatchKeepResponseObject); ok {
-		if err := validResponse.VisitPostAdminBlitzMatchKeepResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -44613,100 +44435,27 @@ func (sh *strictHandler) PostMyBlitzBestOf(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-// PutMyBlitzGame operation middleware
-func (sh *strictHandler) PutMyBlitzGame(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber) {
-	var request PutMyBlitzGameRequestObject
+// PostMyBlitzReady operation middleware
+func (sh *strictHandler) PostMyBlitzReady(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId) {
+	var request PostMyBlitzReadyRequestObject
 
 	request.Tournament = tournament
 	request.Edition = edition
 	request.Match = match
-	request.Game = game
-
-	var body PutMyBlitzGameJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PutMyBlitzGame(ctx, request.(PutMyBlitzGameRequestObject))
+		return sh.ssi.PostMyBlitzReady(ctx, request.(PostMyBlitzReadyRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutMyBlitzGame")
+		handler = middleware(handler, "PostMyBlitzReady")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PutMyBlitzGameResponseObject); ok {
-		if err := validResponse.VisitPutMyBlitzGameResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PostMyBlitzConfirm operation middleware
-func (sh *strictHandler) PostMyBlitzConfirm(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber) {
-	var request PostMyBlitzConfirmRequestObject
-
-	request.Tournament = tournament
-	request.Edition = edition
-	request.Match = match
-	request.Game = game
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PostMyBlitzConfirm(ctx, request.(PostMyBlitzConfirmRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PostMyBlitzConfirm")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PostMyBlitzConfirmResponseObject); ok {
-		if err := validResponse.VisitPostMyBlitzConfirmResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PostMyBlitzFlag operation middleware
-func (sh *strictHandler) PostMyBlitzFlag(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel, match BlitzMatchId, game BlitzGameNumber) {
-	var request PostMyBlitzFlagRequestObject
-
-	request.Tournament = tournament
-	request.Edition = edition
-	request.Match = match
-	request.Game = game
-
-	var body PostMyBlitzFlagJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.PostMyBlitzFlag(ctx, request.(PostMyBlitzFlagRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PostMyBlitzFlag")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PostMyBlitzFlagResponseObject); ok {
-		if err := validResponse.VisitPostMyBlitzFlagResponse(w); err != nil {
+	} else if validResponse, ok := response.(PostMyBlitzReadyResponseObject); ok {
+		if err := validResponse.VisitPostMyBlitzReadyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

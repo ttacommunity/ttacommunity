@@ -10,7 +10,7 @@ import * as req from '../lib/admin-requests';
 import { type AdminBlitzEntrant } from '../lib/blitz-page';
 import { publishWarning } from '../lib/blitz-deadlines';
 import { outcomeOf, refused, shownAt, succeeded } from '../lib/outcome';
-import { gameName, pairName, asChanges, byeTakers, gameView, matchView, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, matchColumns, nextPairing, type MatchColumn, resetsOf, newestFirst, openRound, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, reportNote, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzMatchGame, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
+import { pairName, asChanges, byeTakers, gameView, matchView, canDeleteRound, canResetEdition, decidedOnly, hiddenNote, matchColumns, nextPairing, type MatchColumn, resetsOf, newestFirst, openRound, pairAction, pairCounts, partnersFor, reconcilePending, replaceableSide, samePairs, shownAfter, unpaired, unsavedMatch, zoneGapLabel, type AdminBlitzMatch, type AdminBlitzRound, type Pending } from '../lib/blitz-rounds';
 import InfoTip from './InfoTip';
 import Notice, { NoticeRow } from './Notice';
 import Note from '@ttac/shared/Note';
@@ -157,15 +157,6 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
     if (!(await dialog.confirm({ heading: `Reset ${pair}?`, text: 'Its result, ruling and game go, as if never played.', action: 'Reset game', final: true }, opener))) return;
     setRecording(null);
     await run(req.resetBlitzResult(at.slug, at.edition, r.id, m.id), `${pair} reset.`, `match ${m.id}`);
-  };
-  const keepReport = async (r: AdminBlitzRound, m: AdminBlitzMatch, g: AdminBlitzMatchGame, opener: HTMLElement) => {
-    const pair = gameName(m, g, nameOf);
-    const sure = await dialog.confirm(
-      { heading: `Keep the reported result of ${pair}?`, text: 'The flag is resolved and the result stays as reported. Players still cannot change it; Reset opens it to them again.', action: 'Keep result' },
-      opener,
-    );
-    if (!sure) return;
-    await run(req.keepBlitzReport(at.slug, at.edition, r.id, m.id, g.number), `${pair}: report kept.`, `match ${m.id}`);
   };
   const setBestOf = async (r: AdminBlitzRound, m: AdminBlitzMatch, games: number) => {
     const pair = pairName(m, nameOf);
@@ -389,15 +380,6 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
                                 </span>
                               ))}
                             {m.ruling !== '' && <span className="row-detail muted">{m.ruling}</span>}
-                            {m.games.map(
-                              (g) =>
-                                reportNote(m, g, nameOf) !== '' && (
-                                  <span key={`note-${g.number}`} className={g.report === 'flagged' ? 'row-detail row-flagged' : 'row-detail muted'}>
-                                    {m.best_of === 3 && `Game ${g.number}: `}
-                                    {reportNote(m, g, nameOf)}
-                                  </span>
-                                ),
-                            )}
                             {m.proposed_by !== null && <span className="row-detail muted">{nameOf(m.proposed_by)} proposes best of 3</span>}
                           </td>
                           <td className="run-buttons">
@@ -414,14 +396,6 @@ export function RoundsPanel({ at, ed, regions, onReload, outcome, say }: Props) 
                                 {m.result === null ? 'Record' : 'Correct'}
                               </button>
                             )}
-                            {!changed(r) &&
-                              m.games
-                                .filter((g) => g.report === 'flagged')
-                                .map((g) => (
-                                  <button key={g.number} type="button" className="btn-antique" onClick={(e) => void keepReport(r, m, g, e.currentTarget)}>
-                                    {m.best_of === 3 ? `Keep game ${g.number}` : 'Keep'}
-                                  </button>
-                                ))}
                             {r.best_of === 3 && m.b !== null && m.id !== 0 && !changed(r) && (
                               <button type="button" className="btn-antique" onClick={() => void setBestOf(r, m, m.best_of === 3 ? 1 : 3)}>
                                 {m.best_of === 3 ? 'Make one game' : 'Make best of 3'}

@@ -191,7 +191,7 @@ func (s *server) GetBlitzEdition(ctx context.Context, req GetBlitzEditionRequest
 		for j, m := range r.Matches {
 			a := named[m.A]
 			pm := BlitzPublicMatch{A: a.Name, ARating: rating(a), Result: blitzResult(m), Ruled: m.Ruling != "",
-				BestOf: m.BestOf, Games: publicGames(m)}
+				BestOf: m.BestOf, Games: publicGames(m), Live: liveGame(m.Live)}
 			if m.DecidedAt != nil && (body.ResultsUpdatedAt == nil || m.DecidedAt.After(*body.ResultsUpdatedAt)) {
 				body.ResultsUpdatedAt = new(*m.DecidedAt)
 			}
@@ -205,4 +205,16 @@ func (s *server) GetBlitzEdition(ctx context.Context, req GetBlitzEditionRequest
 		body.Rounds[i] = pr
 	}
 	return GetBlitzEdition200JSONResponse{Body: body, Headers: GetBlitzEdition200ResponseHeaders{CacheControl: cacheNone}}, nil
+}
+
+// liveGame is a match's game on CGE for the site: starting until CGE starts it, then playing; nil for none.
+func liveGame(g *store.BlitzLiveGame) *BlitzLiveGame {
+	if g == nil {
+		return nil
+	}
+	out := BlitzLiveGame{Number: g.Number, State: Starting, Age: nullableText(g.Age)}
+	if g.State == "running" {
+		out.State = Playing
+	}
+	return &out
 }

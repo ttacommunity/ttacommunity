@@ -42,13 +42,10 @@ type SignIns interface {
 	DismissBanner(ctx context.Context, account, news int64) error
 	DismissNews(ctx context.Context, account, news int64) error
 	DismissedNews(ctx context.Context, account int64) ([]int64, error)
-	// ReportBlitzGame, ConfirmBlitzResult and FlagBlitzResult are a player's report of a game of their own blitz match,
-	// and the opponent's answer to it, as the session hashing to tokenHash; AnswerBlitzBestOf is their say on playing
-	// the match as best of 3.
-	ReportBlitzGame(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, number int, g store.BlitzGame, now time.Time) error
-	ConfirmBlitzResult(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, number int, now time.Time) error
-	FlagBlitzResult(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, number int, reason string, now time.Time) error
+	// AnswerBlitzBestOf is a player's say on playing their own blitz match as best of 3, as the session hashing to
+	// tokenHash; ReadyForBlitzGame says they are ready for its next game on CGE.
 	AnswerBlitzBestOf(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, answer string, now time.Time) error
+	ReadyForBlitzGame(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, now time.Time) (bool, error)
 	// SubmitChallengeEntries saves a player's own challenge entries, as the session hashing to tokenHash.
 	SubmitChallengeEntries(ctx context.Context, tokenHash []byte, entries []challenges.Submission, now time.Time) (int, error)
 	// MyNostradamus, RequestNostradamusEntry and SubmitNostradamusAnswers are a player's own Nostradamus: their status

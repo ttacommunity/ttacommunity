@@ -55,8 +55,6 @@ type BlitzEditionRow struct {
 	Slug, Name, Edition string
 	Format              BlitzFormat
 	Entrants, Dropped   int
-	// Flagged counts the players' reports flagged and waiting for an organiser.
-	Flagged int
 	// Points are what each outcome is worth, FIDE's until admin sets them.
 	Points blitz.Scoring
 	// Pairing is how its Swiss rounds are paired, DefaultBlitzPairing until admin sets it.
@@ -72,6 +70,8 @@ type BlitzEditionRow struct {
 	// Shown, whether the site shows it at all (its rounds are published only then).
 	Knockout, Bracket, Shown bool // SignUps is whether players may sign up, and until when.
 	SignUps                  SignUps
+	// Games is how its games are made on CGE; its Speed is "" while players make them themselves.
+	Games BlitzGameSettings
 }
 
 // BlitzEntrant is one sign-up: a member in an edition. Name, Player (the ratings' spelling, "" for a player
@@ -174,12 +174,11 @@ func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition s
 		       coalesce(e.points_forfeit_loss, $10), coalesce(e.points_bye, $11), coalesce(e.points_skip, $12),
 		       coalesce(e.pairing_first, $13), coalesce(e.pairing_later, $14), coalesce(e.pairing_first_order, $15),
 		       coalesce(e.pairing_later_order, $16), coalesce(e.ranks_fixed_by, ''),
+		       coalesce(e.cge_speed, ''), coalesce(e.cge_card_set, $17), coalesce(e.cge_rules, $18), e.cge_reserve_seconds, coalesce(e.ready_minutes, $19),
 		       (SELECT count(*) FROM blitz_entries x WHERE x.tournament_id = t.tournament_id AND x.status = 'active')::int,
 		       (SELECT count(*) FROM blitz_entries x WHERE x.tournament_id = t.tournament_id AND x.status = 'dropped')::int,
 		       (SELECT max(r.number) FROM blitz_rounds r WHERE r.tournament_id = t.tournament_id AND r.published_at IS NOT NULL),
 		       (SELECT max(r.number) FROM blitz_rounds r WHERE r.tournament_id = t.tournament_id),
-		       (SELECT count(*) FROM blitz_rounds r JOIN blitz_matches m USING (round_id) JOIN blitz_match_games g USING (match_id)
-		        WHERE r.tournament_id = t.tournament_id AND g.report = 'flagged')::int,
 		       `+blitzChampionOf+`,
 		       EXISTS (SELECT 1 FROM blitz_rounds r WHERE r.tournament_id = t.tournament_id AND r.kind = 'knockout' AND r.published_at IS NOT NULL),
 		       s.bracket, s.visible, `+signUpsColumns+`
@@ -188,7 +187,8 @@ func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition s
 		WHERE s.blitz AND (s.visible OR NOT $1) AND ($2 = '' OR (s.slug = $2 AND t.label = $3))
 		ORDER BY s.name, coalesce(substring(t.label FROM '^[0-9]+')::int, -1) DESC, t.label DESC`,
 		public, slug, edition, DefaultBlitzFormat.SwissRounds, DefaultBlitzFormat.KnockoutSize, fide.Win, fide.Draw, fide.Loss, fide.ForfeitWin,
-		fide.ForfeitLoss, fide.Bye, fide.Skip, DefaultBlitzPairing.First, DefaultBlitzPairing.Later, DefaultBlitzPairing.FirstOrder, DefaultBlitzPairing.LaterOrder)
+		fide.ForfeitLoss, fide.Bye, fide.Skip, DefaultBlitzPairing.First, DefaultBlitzPairing.Later, DefaultBlitzPairing.FirstOrder, DefaultBlitzPairing.LaterOrder,
+		DefaultBlitzGames.CardSet, DefaultBlitzGames.Rules, DefaultBlitzGames.ReadyMinutes)
 	if err != nil {
 		return nil, fmt.Errorf("listing blitz editions: %w", err)
 	}
@@ -196,7 +196,8 @@ func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition s
 		var r BlitzEditionRow
 		p := &r.Points
 		dest := []any{&r.Slug, &r.Name, &r.Edition, &r.Format.SwissRounds, &r.Format.KnockoutSize, &r.Format.ThirdPlace, &p.Win, &p.Draw, &p.Loss, &p.ForfeitWin,
-			&p.ForfeitLoss, &p.Bye, &p.Skip, &r.Pairing.First, &r.Pairing.Later, &r.Pairing.FirstOrder, &r.Pairing.LaterOrder, &r.RanksFixedBy, &r.Entrants, &r.Dropped, &r.Round, &r.PairedRound, &r.Flagged, &r.Champion, &r.Knockout, &r.Bracket, &r.Shown}
+			&p.ForfeitLoss, &p.Bye, &p.Skip, &r.Pairing.First, &r.Pairing.Later, &r.Pairing.FirstOrder, &r.Pairing.LaterOrder, &r.RanksFixedBy,
+			&r.Games.Speed, &r.Games.CardSet, &r.Games.Rules, &r.Games.ReserveSeconds, &r.Games.ReadyMinutes, &r.Entrants, &r.Dropped, &r.Round, &r.PairedRound, &r.Champion, &r.Knockout, &r.Bracket, &r.Shown}
 		err := row.Scan(append(dest, r.SignUps.into()...)...)
 		return r, err
 	})

@@ -171,7 +171,7 @@ The tables fall into these groups:
 | **Run results** | Everything a run computes, each row keyed by `run_id`: ratings and history per model and format, the 1v1 pairs, each player's record and rank per format and year and seat statistics, the analysis pages' counts, calibration, titles, tournament standings, boards, records and achievements, the community leaderboard | `player_ratings`, `rating_history`, `pairwise_matches`, `player_year_records`, `player_year_ranks`, `player_seat_stats`, `seat_tier_stats`, `run_format_counts`, `player_titles`, `tournament_standings`, `tournament_records`, `community_rankings` | engine |
 | **Admin** | Who may use admin and with which role; an audit of every admin change and of players' changes to their own sign-ins and blitz games, which names members and accounts by id and a change by the fields it set, never a member's details; admins read it on admin's Audit tab | `admins`, `admin_audit` | admin |
 | **Members and sign-in** | Everyone who takes part in what the community runs, and how players sign in: their accounts, each way in to one, sessions, tournament sign-ups waiting for an account to be linked, and emailed sign-in links | `members`, `accounts`, `logins`, `player_sessions`, `tournament_sign_ups`, `email_links` | load job, admin, players |
-| **Blitz** | Each blitz edition, its entrants, rounds and games, and the Swiss rounds an entrant skips | `blitz_editions`, `blitz_entries`, `blitz_waiting_list`, `blitz_rounds`, `blitz_matches`, `blitz_skips` | admin, players |
+| **Blitz** | Each blitz edition, its entrants, rounds and games, and the Swiss rounds an entrant skips | `blitz_editions`, `blitz_entries`, `blitz_waiting_list`, `blitz_rounds`, `blitz_matches`, `blitz_cge_games`, `blitz_skips` | admin, players |
 | **Challenges** | The single-player challenges, the dominations entered for them, and the weekly challenge's winners | `challenges`, `challenge_entries`, `challenge_weeks`, `challenge_week_places` | load job, admin, players |
 
 Patterns that hold across the schema:
@@ -208,7 +208,7 @@ Patterns that hold across the schema:
   only admin's tables (the api's admin routes); `ratings_player` may write
   only sign-ins, sessions and a linked member's
   country and zone (the api's player routes). Anything more a player may
-  do, such as reporting their own blitz game, is a `SECURITY DEFINER`
+  do, such as saying they are ready for their blitz game, is a `SECURITY DEFINER`
   function granted to `ratings_player` alone, which checks the session and
   that format's rules before it writes; the shared writer behind it,
   `write_game`, is granted to nobody. Reading is the same: a player sees
@@ -277,6 +277,28 @@ entrant's round 1 match and starting rank. Joining the list and swaps stop
 three days before round 1's deadline, or when round 2 is paired if round 1
 has none. The database decides all of it (`sign_ups_state`, `blitz_join`,
 `blitz_fill`); Go and the pages pass it through.
+
+**Games made on CGE.** An edition given a speed (`blitz_editions.cge_speed`,
+with its card set, rules, reserve and ready window) has its games made
+through CGE's API, as Pulse's are. Each player of a match says they are
+ready for its next game (`blitz_ready`); a ready lasts the edition's window,
+and once both are ready inside it the game is due a minute later
+(`blitz_cge_games`). The api's blitz games step, one api at a time by an
+advisory lock, creates and starts each due game with the first player in
+seat 1: by lot in games 1 and 3, and in game 2 whoever went second in game 1.
+It follows the games being played and records each finished one as a result
+(below), with CGE's game code as its share code. These games reach us only
+this way, never through CGE's extract or sync. A game CGE refuses or cancels
+fails, and its players say they are ready again. Each recorded game is posted
+to the endpoints taking `blitz_report`, and the
+player's own match (`/v1/me/blitz/…`) and the edition's pairings say where
+its game stands; a game's code is shown only once it is finished. The players
+who chose Pulse's Discord or push alerts are told once when their opponent is
+ready (`blitz_cge_games.nudged_at`, again after a lapsed ready) and once when
+the game is starting (`told_at`). An organiser's reset fails the match's games
+on CGE, so a replay is a new game there. One game the step cannot record is
+logged and failed, and the others go on. Players do not report games: a game
+made on CGE records itself, and an organiser enters any other.
 
 **A result is a game.** A played game is written to `games` and `seats`
 under the edition's stage "Round N", from an `import_batches` row of
@@ -395,7 +417,7 @@ weekly winners and submitting, linked by a row of tabs under the header.
   (a misspelling, or a member the import made) to the member it belongs to;
   each change writes its audit row. A linked
   player, not banned, submits their own through `submit_challenge_entries`,
-  which checks their session as `report_blitz_game` does. A proof must be a
+  which checks their session as `blitz_ready` does. A proof must be a
   message link in the TtA Discord server: `challenge_proof_url` in the
   database is the one place that rule lives, and writes the link the one
   way, for players' submissions and admins' corrections alike. The old site's entries
