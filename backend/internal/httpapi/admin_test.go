@@ -102,6 +102,10 @@ type fakeAdmins struct {
 
 	pulseReports    []store.PulsePactReportRow
 	pulseResolveErr error
+
+	// inbox is what Inbox answers; inboxAsked says it was asked (admin_inbox_test.go).
+	inbox      []store.InboxItem
+	inboxAsked bool
 }
 
 // fakeRuns are runs 4 (complete, published third, after a roll back), 5 (complete, published first),

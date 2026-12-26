@@ -1,9 +1,11 @@
-/** Admin's header, in the site's style: brand, admin's tabs grouped in click-open menus, the signed-in name opening Community Hub and sign-out, and the site's drawer on phones. */
+/** Admin's header, in the site's style: brand, admin's tabs grouped in click-open menus, the signed-in name with what waits in admin's inbox, opening it, Community Hub and sign-out, and the site's drawer on phones. */
 import { useEffect, useRef, useState } from 'react';
 import homeButton from '@ttac/shared/styles/img/home-button.webp';
 import { groupsFor, signOutHref, siteUrlFor, type TABS, type TabKey } from '../lib/admin-tabs';
 import Count from '@ttac/shared/Count';
-import AccountMenu from '@ttac/shared/AccountMenu';
+import AccountMenu, { type Waiting } from '@ttac/shared/AccountMenu';
+import * as req from '../lib/admin-requests';
+import { inboxWaiting, INBOX_CHANGED, type AdminInbox } from '../lib/inbox';
 
 /** AdminHeader shows tabs in groupsFor's menus (current marked, counts beside them) linking to admin's home; a menu with one tab is a plain link. */
 export default function AdminHeader({
@@ -27,6 +29,23 @@ export default function AdminHeader({
   useEffect(() => setHub(siteUrl ?? siteUrlFor(window.location.hostname)), [siteUrl]);
   const [signOut, setSignOut] = useState<string | null>(null);
   useEffect(() => setSignOut(signOutHref(window.location.hostname)), []);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
+  const signedIn = who !== undefined;
+  useEffect(() => {
+    if (!signedIn) return;
+    // Asked on load, when the window comes back, and when a page deals with something waiting.
+    const load = () =>
+      void req.send<AdminInbox>(req.inbox).then((res) => {
+        if (res.ok) setWaiting({ ...inboxWaiting(res.data), none: 'Nothing waiting' });
+      });
+    load();
+    window.addEventListener('focus', load);
+    window.addEventListener(INBOX_CHANGED, load);
+    return () => {
+      window.removeEventListener('focus', load);
+      window.removeEventListener(INBOX_CHANGED, load);
+    };
+  }, [signedIn]);
   const nav = useRef<HTMLElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const groups = groupsFor(tabs, counts);
@@ -167,7 +186,7 @@ export default function AdminHeader({
           </nav>
           <div className="header-controls">
             {who !== undefined ? (
-              <AccountMenu name={who.name} note={`Signed in as ${who.role}`} items={[{ label: 'Community Hub', href: hub, icon: 'hub' }, ...(signOut !== null ? [{ label: 'Sign out', href: signOut, icon: 'sign-out' as const }] : [])]} />
+              <AccountMenu name={who.name} note={`Signed in as ${who.role}`} waiting={waiting ?? undefined} items={[{ label: 'Community Hub', href: hub, icon: 'hub' }, ...(signOut !== null ? [{ label: 'Sign out', href: signOut, icon: 'sign-out' as const }] : [])]} />
             ) : (
               <a href={hub} onClick={close}>
                 Community Hub

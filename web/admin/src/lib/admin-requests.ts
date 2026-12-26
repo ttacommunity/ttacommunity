@@ -24,6 +24,8 @@ export function send<T>(r: Request): Promise<AdminResult<T>> {
 
 /** me is who is signed in to admin, and their role. */
 export const me = get('/api/me');
+/** inbox is what waits for an admin or organiser, by kind. */
+export const inbox = get('/api/inbox');
 /** tournaments lists every tournament and group. */
 export const tournaments = get('/api/tournaments');
 /** adminTournament is one tournament or group, with its seasons. */
