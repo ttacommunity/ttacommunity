@@ -57,3 +57,43 @@ func TestRatingYearsAreEachYearsEndItsHighestAndTheRatingItBeganOn(t *testing.T)
 		})
 	}
 }
+
+func TestRatingYearsCarryTheRunsRanks(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "rating year ranks")
+	run := publishedRun(t, pool)
+	ann, bob := b.n("Ann"), b.n("Bob")
+	for _, day := range []string{"2022-06-01", "2023-06-01", "2024-06-01"} {
+		addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, ann, day, 1600, 50)
+	}
+	addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, bob, "2023-06-01", 1500, 50)
+	exec(t, pool, "adding year ranks", `
+		INSERT INTO player_year_ranks (run_id, model_type, player_count, year, player_id, rank, both_years_rank_before, both_years_rank)
+		SELECT $1, v.model, v.format, v.year, p.player_id, v.rank, v.before, v.now
+		FROM (VALUES ($2, 'glicko2_daneo', 0, 2023, 67, NULL::int, NULL::int), ($2, 'glicko2_daneo', 0, 2024, 110, 61, 91),
+			($2, 'glicko2_std', 0, 2023, 5, 1, 1), ($2, 'glicko2_daneo', 2, 2023, 6, 1, 1), ($3, 'glicko2_daneo', 0, 2023, 7, 1, 1)
+		) v(name, model, format, year, rank, before, now) JOIN players p ON p.name = v.name`, run, ann, bob)
+
+	years, err := NewRatingsReader(asReader(t, pool)).RatingYears(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo")
+	if err != nil {
+		t.Fatalf("RatingYears: %v", err)
+	}
+	for i, tt := range []struct {
+		name         string
+		year         int
+		rank, change *int
+	}{
+		{"a year the run kept no rank for", 2022, nil, nil},
+		{"a year not compared with the one before", 2023, ptr(67), nil},
+		{"a fall among the players of both years", 2024, ptr(110), ptr(-30)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if len(years) != 3 {
+				t.Fatalf("RatingYears = %+v, want 3 years", years)
+			}
+			if y := years[i]; y.Year != tt.year || !samePtr(y.Rank, tt.rank) || !samePtr(y.RankChange, tt.change) {
+				t.Errorf("year %d = %d, rank %v, change %v; want %d, %v, %v", i, y.Year, ptrText(y.Rank), ptrText(y.RankChange), tt.year, ptrText(tt.rank), ptrText(tt.change))
+			}
+		})
+	}
+}

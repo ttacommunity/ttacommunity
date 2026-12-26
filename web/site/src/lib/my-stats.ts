@@ -6,7 +6,7 @@ import type { Format, Player, PlayerCareer, PlayerRating } from '@ttac/shared/ra
 import { AccountApiError, failureMessage } from './account';
 import { tournamentGameHref } from './catalogue-view';
 import { monthName } from './leaderboard-view';
-import { shownRating, unrankedReason } from './player-view';
+import { shownRating, unrankedReason, type ShownRating } from './player-view';
 
 export type MyStats = components['schemas']['MyStats'];
 export type MyFormatStats = components['schemas']['MyFormatStats'];
@@ -80,20 +80,52 @@ export type BestAndWorst = { best?: MyRatingYear; worst?: MyRatingYear; onlyFirs
 export function bestAndWorstYears(years: readonly MyRatingYear[], format: Format): BestAndWorst {
   const mine = years.filter((y) => y.format === format);
   if (mine.length === 1 && mine[0]?.first) return { onlyFirst: mine[0] };
+  return furthestMoved(mine, (y) => (y.first ? 0 : y.change));
+}
+
+/** bestAndWorstRankYears returns a format's years with the most places gained and lost among the players of both years, the earlier of equal ones; a year not compared with the one before is neither. */
+export function bestAndWorstRankYears(years: readonly MyRatingYear[], format: Format): BestAndWorst {
+  return furthestMoved(years.filter((y) => y.format === format), (y) => y.rank_change ?? 0);
+}
+
+/** furthestMoved returns the years that moved furthest up and down by moved, the earlier of equal ones; 0 is neither. */
+function furthestMoved(years: readonly MyRatingYear[], moved: (y: MyRatingYear) => number): BestAndWorst {
   const out: BestAndWorst = {};
-  for (const y of mine.filter((m) => !m.first)) {
-    if (y.change > 0 && (out.best === undefined || y.change > out.best.change)) out.best = y;
-    if (y.change < 0 && (out.worst === undefined || y.change < out.worst.change)) out.worst = y;
+  for (const y of years) {
+    if (moved(y) > 0 && (out.best === undefined || moved(y) > moved(out.best))) out.best = y;
+    if (moved(y) < 0 && (out.worst === undefined || moved(y) < moved(out.worst))) out.worst = y;
   }
   return out;
 }
 
-/** yearCards returns one year's rating, with its change, and its highest. */
-function yearCards(y: MyRatingYear): StatCard[] {
+/** YearRank is a year's rank as shown: its place, null when unranked, and the reason for that. */
+type YearRank = { place: number | null; reason: string };
+
+/**
+ * yearRank returns a year's rank: the finishing one, or, in the year of the month's ratings (list), the rank those give
+ * the player now, as All time and the ratings page show it. A year the run kept no rank for has none.
+ */
+function yearRank(y: MyRatingYear, now: ShownRating | undefined, list: Player['list']): YearRank | null {
+  if (y.rank === null) return null;
+  if (now === undefined || list === null || Number(list.month.slice(0, 4)) !== y.year) return { place: y.rank, reason: '' };
+  return { place: now.rank, reason: now.unlisted ? tr('ranked from next month’s ratings') : (unrankedReason(now) ?? '') };
+}
+
+/** rankNote says how a year moved the player's rank among those who played both years, or greets one the year before's board did not hold. */
+function rankNote(y: MyRatingYear): string {
+  if (y.rank_change === null) return y.first ? tr('new on the board') : tr('welcome back to the board');
+  if (y.rank_change === 0) return tr('unchanged among players in both years');
+  const places = count(Math.abs(y.rank_change));
+  return y.rank_change > 0 ? tr('up {places} among players in both years', { places }) : tr('down {places} among players in both years', { places });
+}
+
+/** yearCards returns one year's rating, with its change, its highest, and its rank when it has one. */
+function yearCards(y: MyRatingYear, rank: YearRank | null): StatCard[] {
   const change = y.first ? tr('{change} from 1500', { change: signed(y.change, 1) }) : tr('{change} over the year', { change: signed(y.change, 1) });
   return [
     { label: tr('Rating'), value: y.rating.toFixed(1), note: `±${y.rd.toFixed(1)} · ${change}` },
     { label: tr('Highest'), value: y.highest.toFixed(1), note: month(y.highest_on) },
+    ...(rank === null ? [] : [{ label: tr('Rank'), value: rank.place === null ? tr('Unranked') : `#${rank.place}`, note: rank.place === null ? rank.reason : rankNote(y) }]),
   ];
 }
 
@@ -105,18 +137,30 @@ function extremeCards(b: BestAndWorst): StatCard[] {
   ];
 }
 
+/** rankExtremeCards returns the boxes for the years with most places gained and lost, each with the rank it reached (rankOf), when it has one. */
+function rankExtremeCards(b: BestAndWorst, rankOf: (y: MyRatingYear) => YearRank | null): StatCard[] {
+  const card = (label: string, value: string, y: MyRatingYear) => {
+    const place = rankOf(y)?.place ?? null;
+    return { label, value, note: place === null ? tr('in {year}', { year: y.year }) : tr('to #{rank} in {year}', { rank: place, year: y.year }) };
+  };
+  const places = (y: MyRatingYear) => count(Math.abs(y.rank_change ?? 0));
+  return [
+    ...(b.best === undefined ? [] : [card(tr('Best year, rank'), tr('Up {places}', { places: places(b.best) }), b.best)]),
+    ...(b.worst === undefined ? [] : [card(tr('Worst year, rank'), tr('Down {places}', { places: places(b.worst) }), b.worst)]),
+  ];
+}
+
 /** loneFirstCard returns the box for a first year that is the player's only one. */
 function loneFirstCard(y: MyRatingYear): StatCard {
   return { label: tr('First year'), value: signed(y.change, 1), note: tr('from 1500 in {year}', { year: y.year }) };
 }
 
 /**
- * statSections returns one format's figures in sections, none with no games: Rating (under a year, that year's rating,
- * change and highest; under all time, the rating and rank in the format, when there is one: the run's monthly ones,
- * named by list's month, with the Live rating beside them, or the only ones of a run with no list; the highest with
- * its rank then and month, once known; and a first year that is the only one), Best and worst years (under all
- * time), Results (games, wins, ties, and each lower place the format has; every format together shows none), Culture,
- * Margins (those games everyone finished gave), Streaks, and Other (resignations and time-outs, the player's and opponents').
+ * statSections returns one format's figures in sections, none with no games: Rating (under a year, that year's, the
+ * current one ranked as the month's ratings rank it; under all time, the month's rating and rank with the Live rating
+ * beside them, the highest, and a first year that is the only one), Best and worst years (under all time, for rating
+ * and for rank), Results (every format together shows no lower places), Culture, Margins (of the games everyone
+ * finished), Streaks, and Other (resignations and time-outs, the player's and opponents').
  */
 export function statSections(
   f: MyFormatStats,
@@ -164,15 +208,19 @@ export function statSections(
   ];
   const rated = ratingCards(rating, list);
   if (rating !== undefined && peak !== null) rated.push({ label: tr('Highest'), value: peak.rating.toFixed(1), note: tr('Rank {rank} · {date}', { rank: peak.rank, date: month(peak.date) }) });
+  const now = shownRating(rating, list);
+  const rankOf = (y: MyRatingYear) => yearRank(y, now, list);
   const extremes = 'years' in byYear ? bestAndWorstYears(byYear.years, f.format) : {};
-  const shown = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year)) : rated;
+  const rankExtremes = 'years' in byYear ? rankExtremeCards(bestAndWorstRankYears(byYear.years, f.format), rankOf) : [];
+  const firstYearNote = tr('Best and worst years leave out your first year, which starts from 1500.');
+  const shown = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year, rankOf(byYear.year))) : rated;
   const lone = extremes.onlyFirst === undefined ? [] : [loneFirstCard(extremes.onlyFirst)];
   return [
     { title: tr('Rating'), cards: [...shown, ...lone] },
     {
       title: tr('Best and worst years'),
-      cards: extremeCards(extremes),
-      note: tr('Best and worst years leave out your first year, which starts from 1500.'),
+      cards: [...extremeCards(extremes), ...rankExtremes],
+      note: rankExtremes.length === 0 ? firstYearNote : `${firstYearNote} ${tr("Rank changes count only players who played both years, so players joining or leaving don't move you.")}`,
     },
     { title: tr('Results'), cards: results },
     { title: tr('Culture'), cards: culture },

@@ -18,7 +18,7 @@ type Props = { apiUrl: string; linked: boolean; playerName: string };
 
 /**
  * AccountStats asks for the player's figures once for each year chosen, and their public ratings once, and shows them for the
- * format and games chosen, every game of all time in every format at first; the current rating shows under all time only.
+ * format and games chosen, every game of all time in every format at first; the current rating shows under all time only, its rank under the current year too.
  */
 export default function AccountStats({ apiUrl, linked, playerName }: Props) {
   const [format, setFormat] = useState<Format>(0);
@@ -79,7 +79,7 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
   if (load.kind !== 'ready') return <Waiting load={load} what="your stats" form="inline" />;
   if (load.data === null) return <Inset form="line">{tr('You have no games in the ratings yet.')}</Inset>;
   const shown = figuresFor(load.data, ratedOnly, format);
-  const rating = rated === null || year !== null ? undefined : ratingIn(rated, model, format);
+  const rating = rated === null ? undefined : ratingIn(rated, model, format);
   const sections =
     shown === undefined
       ? []

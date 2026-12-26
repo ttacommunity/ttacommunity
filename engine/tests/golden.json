@@ -111,5 +111,10 @@
     "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
     "derived": "92cb7f64ad1dd02212f1e5d7f7c93d550c9dc118aa198dea7fffb56ee2db179b",
     "note": "a rating's games_played counts games, where it repeated the count of opponents; no rating moved"
+  },
+  "1.32.0": {
+    "ratings": "7bd8c2fe791acf6ee9ccf5d51ed29faf3749f22462e558ba01bada566b2e09b6",
+    "derived": "c58c661920309793089de315954a320f0b5a6de411816b5d4341ad704cfea212",
+    "note": "a run keeps each player's rank at every year's end, and their ranks that year and the year before among the players on both boards; no rating moved"
   }
 }
