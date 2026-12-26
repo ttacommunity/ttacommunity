@@ -7717,7 +7717,7 @@ export interface components {
             model: components["schemas"]["Model"];
             /** @description Oldest first */
             years: components["schemas"]["CareerYear"][];
-            /** @description The player's peak in `model` and the format; none without history there */
+            /** @description The player's peak in `model` and the format, up to the run's monthly ratings; none without history there */
             peak: components["schemas"]["CareerPeak"] | null;
         };
         CareerYear: {
@@ -9069,12 +9069,14 @@ export interface components {
             years: number[];
             /** @description The player's rating at the end of each year they were rated in, in the site's default model and each format, oldest first, whichever year was asked for; none with no run published */
             rating_years: components["schemas"]["MyRatingYear"][];
+            /** @description The rated games played since the current run's monthly ratings closed, those its Live rating adds, in every format together (0), then 2, 3 and 4 players, whichever year was asked for; none for a run with no monthly ratings */
+            month_games: components["schemas"]["FormatGames"][];
             /** @description Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games */
             formats: components["schemas"]["MyFormatStats"][];
             /** @description The same, for the games the current run rated only; with no run published, no games */
             rated: components["schemas"]["MyFormatStats"][];
         };
-        /** @description A player's rating in one format at the end of a year they were rated in, as that year's archive shows it */
+        /** @description A player's rating in one format at the end of a year they were rated in, as that year's archive shows it; in the current year, the month's rating, without the games played since */
         MyRatingYear: {
             format: components["schemas"]["Format"];
             year: number;
@@ -9099,7 +9101,7 @@ export interface components {
              * @description The first rating period of the year with the highest rating
              */
             highest_on: string;
-            /** @description The player's rank at the year's end, as that year's archive shows it by default; null when the run kept none */
+            /** @description The player's rank at the year's end, as that year's archive shows it by default, or, in the current year, by the month's ratings; null when the run kept none */
             rank: number | null;
             /** @description How many places the player rose since the year before (negative, fell), counted only among the players on both years' boards; null when the player was not on the year before's */
             rank_change: number | null;

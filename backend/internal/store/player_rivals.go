@@ -130,8 +130,8 @@ func (r *RatingsReader) PlayerCareer(ctx context.Context, run int64, asked strin
 
 // modelPeaks reads a player's history in one model and format, all to 0.1:
 // each year's highest and last rating, and the career peak (the first period
-// with the highest), ranked by conservative rating among that period's
-// ratings. The peak is nil without history.
+// with the highest, up to the run's monthly ratings), ranked by conservative
+// rating among that period's ratings. The peak is nil without history.
 func (r *RatingsReader) modelPeaks(ctx context.Context, run int64, player int64, format int, model string) (map[int]float64, map[int]float64, *CareerPeak, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT period_date, rating, c_rating FROM rating_history
@@ -147,7 +147,11 @@ func (r *RatingsReader) modelPeaks(ctx context.Context, run int64, player int64,
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading a player's history in run %d: %w", run, err)
 	}
-	yearPeak, yearEnd, peak, peakC := peaksOf(points)
+	listDay, err := r.RunListDay(ctx, run)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	yearPeak, yearEnd, peak, peakC := peaksOf(points, listDay)
 	if peak == nil {
 		return yearPeak, yearEnd, nil, nil
 	}
@@ -311,9 +315,9 @@ type periodRating struct {
 }
 
 // peaksOf returns, from a player's ratings oldest first, each year's highest and last rating and the career peak
-// (the first period at the highest), all to 0.1, with the peak's conservative rating. The peak is nil without
-// ratings.
-func peaksOf(points []periodRating) (yearPeak, yearEnd map[int]float64, peak *CareerPeak, peakC float64) {
+// (the first period at the highest), all to 0.1, with the peak's conservative rating. The career peak counts no period
+// after through, the last day of the month's ratings (nil counts them all), and is nil without ratings.
+func peaksOf(points []periodRating, through *time.Time) (yearPeak, yearEnd map[int]float64, peak *CareerPeak, peakC float64) {
 	yearPeak, yearEnd = map[int]float64{}, map[int]float64{}
 	for _, p := range points {
 		rating := round.Tenth(p.rating)
@@ -321,6 +325,9 @@ func peaksOf(points []periodRating) (yearPeak, yearEnd map[int]float64, peak *Ca
 			yearPeak[p.date.Year()] = rating
 		}
 		yearEnd[p.date.Year()] = rating
+		if through != nil && p.date.After(*through) {
+			continue
+		}
 		if peak == nil || rating > peak.Rating {
 			peak, peakC = &CareerPeak{Rating: rating, Date: p.date}, p.c
 		}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -15,7 +16,7 @@ import (
 // by year (the current run comes from RunReads).
 type MyStatsReads interface {
 	PlayedSeats(ctx context.Context, run, player int64) ([]store.PlayedSeat, error)
-	RatingYears(ctx context.Context, run, player int64, model string) ([]store.RatingYear, error)
+	RatingYears(ctx context.Context, run, player int64, model string, through *time.Time) ([]store.RatingYear, error)
 	PlaceMyFigures(ctx context.Context, figures ...[]store.GameFigures) error
 }
 
@@ -40,8 +41,19 @@ func (s *server) GetMyStats(ctx context.Context, req GetMyStatsRequestObject) (G
 		return nil, err
 	}
 	var ratingYears []store.RatingYear
+	monthGames := []FormatGames{}
 	if published {
-		if ratingYears, err = s.ratings.RatingYears(ctx, run.ID, l.Member.PlayerID, statsModel); err != nil {
+		listDay, err := s.ratings.RunListDay(ctx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		if listDay != nil {
+			games := store.RatedGamesAfter(seats, *listDay)
+			for _, f := range []Format{N0, N2, N3, N4} {
+				monthGames = append(monthGames, FormatGames{Format: f, Games: games[int(f)]})
+			}
+		}
+		if ratingYears, err = s.ratings.RatingYears(ctx, run.ID, l.Member.PlayerID, statsModel, listDay); err != nil {
 			return nil, err
 		}
 	}
@@ -57,7 +69,7 @@ func (s *server) GetMyStats(ctx context.Context, req GetMyStatsRequestObject) (G
 	if err := s.ratings.PlaceMyFigures(ctx, every, ratedOnly); err != nil {
 		return nil, err
 	}
-	out := MyStats{Player: l.Member.Player, Years: years, RatingYears: ratingYearsOf(ratingYears), Formats: formatStats(every), Rated: formatStats(ratedOnly)}
+	out := MyStats{Player: l.Member.Player, Years: years, RatingYears: ratingYearsOf(ratingYears), MonthGames: monthGames, Formats: formatStats(every), Rated: formatStats(ratedOnly)}
 	return GetMyStats200JSONResponse{Body: out, Headers: GetMyStats200ResponseHeaders{CacheControl: cacheNone}}, nil
 }
 

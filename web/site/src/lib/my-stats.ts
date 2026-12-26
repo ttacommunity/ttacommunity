@@ -1,7 +1,7 @@
 /** The account page's stats: the signed-in player's own figures from their games, as figure boxes. */
 import { dateLocale, tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
-import { count, score, signed, ordinal } from '@ttac/shared/numbers';
+import { count, counted, score, signed, ordinal } from '@ttac/shared/numbers';
 import type { Format, Player, PlayerCareer, PlayerRating } from '@ttac/shared/ratings';
 import { AccountApiError, failureMessage } from './account';
 import { tournamentGameHref } from './catalogue-view';
@@ -36,8 +36,20 @@ export function figuresFor(stats: MyStats, ratedOnly: boolean, format: Format): 
   return (ratedOnly ? stats.rated : stats.formats).find((f) => f.format === format);
 }
 
-/** ratingCards are the Rating section's boxes for a rating: the month's rating, the Live one and the month's rank; a player first rated since the month closed, or a run with no list, has one rating. */
-function ratingCards(rating: PlayerRating | undefined, list: Player['list']): StatCard[] {
+/** movedAsShown is how far a rating moved between two as the boxes write them, to 0.1, so the figures beside each other add up. */
+function movedAsShown(from: number, to: number): string {
+  return signed(Number(to.toFixed(1)) - Number(from.toFixed(1)), 1);
+}
+
+/** liveNote says how far the Live rating has moved from the month's, and the rated games behind it. */
+function liveNote(shown: ShownRating, games: number): string {
+  if (shown.liveNow === null) return tr('unchanged this month');
+  const change = movedAsShown(shown.rating, shown.liveNow.rating);
+  return games === 0 ? tr('{change} this month', { change }) : tr('{change} from {games} this month', { change, games: counted(games, 'game') });
+}
+
+/** ratingCards are the Rating section's boxes for a rating: the month's rating, the Live one, moved by monthGames games, and the month's rank; a player first rated since the month closed, or a run with no list, has one rating. */
+function ratingCards(rating: PlayerRating | undefined, list: Player['list'], monthGames: number): StatCard[] {
   const shown = shownRating(rating, list);
   if (shown === undefined) return [];
   const rank = shown.rank === null ? tr('Unranked') : `#${shown.rank}`;
@@ -52,7 +64,7 @@ function ratingCards(rating: PlayerRating | undefined, list: Player['list']): St
   const month = monthName(list.month);
   return [
     { label: tr('Rating'), value: shown.rating.toFixed(1), note: `${month} · ${spread}` },
-    { label: tr('Live rating'), value: (shown.liveNow?.rating ?? shown.rating).toFixed(1), note: shown.liveNow === null ? tr('unchanged this month') : tr('with this month’s games so far') },
+    { label: tr('Live rating'), value: (shown.liveNow?.rating ?? shown.rating).toFixed(1), note: liveNote(shown, monthGames) },
     { label: tr('Rank'), value: rank, note: unrankedReason(shown) ?? month },
   ];
 }
@@ -101,14 +113,39 @@ function furthestMoved(years: readonly MyRatingYear[], moved: (y: MyRatingYear) 
 /** YearRank is a year's rank as shown: its place, null when unranked, and the reason for that. */
 type YearRank = { place: number | null; reason: string };
 
+/** inYearOf says whether y is the year the month's ratings (list) are of, its rating then the month's. */
+function inYearOf(y: MyRatingYear, list: Player['list']): boolean {
+  return list !== null && Number(list.month.slice(0, 4)) === y.year;
+}
+
 /**
  * yearRank returns a year's rank: the finishing one, or, in the year of the month's ratings (list), the rank those give
  * the player now, as All time and the ratings page show it. A year the run kept no rank for has none.
  */
 function yearRank(y: MyRatingYear, now: ShownRating | undefined, list: Player['list']): YearRank | null {
   if (y.rank === null) return null;
-  if (now === undefined || list === null || Number(list.month.slice(0, 4)) !== y.year) return { place: y.rank, reason: '' };
-  return { place: now.rank, reason: now.unlisted ? tr('ranked from next month’s ratings') : (unrankedReason(now) ?? '') };
+  if (now === undefined || !inYearOf(y, list)) return { place: y.rank, reason: '' };
+  return { place: now.rank, reason: unrankedReason(now) ?? '' };
+}
+
+/**
+ * thisYearCards returns the box for the year of the month's ratings: how far the player's rating has moved since the
+ * end of the latest earlier year they were rated in, with their rank then and now. None in a first year, or in a year
+ * without a monthly rating yet.
+ */
+function thisYearCards(years: readonly MyRatingYear[], format: Format, now: ShownRating | undefined, list: Player['list']): StatCard[] {
+  const mine = years.filter((y) => y.format === format);
+  const at = mine.findIndex((y) => inYearOf(y, list));
+  const [current, before] = [mine[at], mine[at - 1]];
+  if (now === undefined || current === undefined || before === undefined) return [];
+  return [{ label: tr('This year'), value: signed(current.change, 1), note: thenAndNow(before, now.rank) }];
+}
+
+/** thenAndNow says a player's rank at the end of a year and now, or only the year for a run that kept no yearly ranks. */
+function thenAndNow({ year, rank: then }: MyRatingYear, now: number | null): string {
+  if (then === null) return tr('since the end of {year}', { year });
+  if (now === null) return tr('#{then} at the end of {year}, unranked now', { then, year });
+  return tr('#{then} at the end of {year}, #{now} now', { then, year, now });
 }
 
 /** rankNote says how a year moved the player's rank among those who played both years, or greets one the year before's board did not hold. */
@@ -119,11 +156,11 @@ function rankNote(y: MyRatingYear): string {
   return y.rank_change > 0 ? tr('up {places} among players in both years', { places }) : tr('down {places} among players in both years', { places });
 }
 
-/** yearCards returns one year's rating, with its change, its highest, and its rank when it has one. */
-function yearCards(y: MyRatingYear, rank: YearRank | null): StatCard[] {
+/** yearCards returns one year's rating, with its spread (rd) and change, its highest, and its rank when it has one. */
+function yearCards(y: MyRatingYear, rd: number, rank: YearRank | null): StatCard[] {
   const change = y.first ? tr('{change} from 1500', { change: signed(y.change, 1) }) : tr('{change} over the year', { change: signed(y.change, 1) });
   return [
-    { label: tr('Rating'), value: y.rating.toFixed(1), note: `±${y.rd.toFixed(1)} · ${change}` },
+    { label: tr('Rating'), value: y.rating.toFixed(1), note: `±${rd.toFixed(1)} · ${change}` },
     { label: tr('Highest'), value: y.highest.toFixed(1), note: month(y.highest_on) },
     ...(rank === null ? [] : [{ label: tr('Rank'), value: rank.place === null ? tr('Unranked') : `#${rank.place}`, note: rank.place === null ? rank.reason : rankNote(y) }]),
   ];
@@ -157,9 +194,9 @@ function loneFirstCard(y: MyRatingYear): StatCard {
 
 /**
  * statSections returns one format's figures in sections, none with no games: Rating (under a year, that year's, the
- * current one ranked as the month's ratings rank it; under all time, the month's rating and rank with the Live rating
- * beside them, the highest, and a first year that is the only one), Best and worst years (under all time, for rating
- * and for rank), Results (every format together shows no lower places), Culture, Margins (of the games everyone
+ * current one ranked as the month's ratings rank it; under all time, the month's rating and rank, the Live rating moved
+ * by monthGames games, the year so far, the highest, and a first year that is the only one), Best and worst years
+ * (under all time, for rating and for rank), Results (every format together shows no lower places), Culture, Margins (of the games everyone
  * finished), Streaks, and Other (resignations and time-outs, the player's and opponents').
  */
 export function statSections(
@@ -168,6 +205,7 @@ export function statSections(
   peak: PlayerCareer['peak'] = null,
   byYear: RatingByYear = { years: [] },
   list: Player['list'] = null,
+  monthGames = 0,
 ): StatSection[] {
   if (f.games === 0) return [];
   const share = (n: number) => {
@@ -206,14 +244,17 @@ export function statSections(
     { label: tr('Most games without a win'), value: count(f.longest_winless), note: '' },
     { label: tr('Current run'), value: count(f.current_run), note: f.current_run_won ? tr('wins in a row') : tr('without a win') },
   ];
-  const rated = ratingCards(rating, list);
-  if (rating !== undefined && peak !== null) rated.push({ label: tr('Highest'), value: peak.rating.toFixed(1), note: tr('Rank {rank} · {date}', { rank: peak.rank, date: month(peak.date) }) });
   const now = shownRating(rating, list);
+  const rated = ratingCards(rating, list, monthGames);
+  if ('years' in byYear) rated.push(...thisYearCards(byYear.years, f.format, now, list));
+  if (rating !== undefined && peak !== null) rated.push({ label: tr('Highest'), value: peak.rating.toFixed(1), note: tr('Rank {rank} · {date}', { rank: peak.rank, date: month(peak.date) }) });
   const rankOf = (y: MyRatingYear) => yearRank(y, now, list);
   const extremes = 'years' in byYear ? bestAndWorstYears(byYear.years, f.format) : {};
   const rankExtremes = 'years' in byYear ? rankExtremeCards(bestAndWorstRankYears(byYear.years, f.format), rankOf) : [];
   const firstYearNote = tr('Best and worst years leave out your first year, which starts from 1500.');
-  const shown = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year, rankOf(byYear.year))) : rated;
+  // A spread grows while a player is idle, so the current year's is the month's.
+  const spreadOf = (y: MyRatingYear) => (now !== undefined && inYearOf(y, list) ? now.rd : y.rd);
+  const shown = 'year' in byYear ? (byYear.year === undefined ? [] : yearCards(byYear.year, spreadOf(byYear.year), rankOf(byYear.year))) : rated;
   const lone = extremes.onlyFirst === undefined ? [] : [loneFirstCard(extremes.onlyFirst)];
   return [
     { title: tr('Rating'), cards: [...shown, ...lone] },

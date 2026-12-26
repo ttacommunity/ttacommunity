@@ -134,7 +134,7 @@ func TestPeaksOf(t *testing.T) {
 		{date: day("2024-06-30"), rating: 1650, c: 1590},
 		{date: day("2024-12-31"), rating: 1620, c: 1550},
 	}
-	yearPeak, yearEnd, peak, peakC := peaksOf(points)
+	yearPeak, yearEnd, peak, peakC := peaksOf(points, nil)
 	if want := map[int]float64{2023: 1650, 2024: 1650}; !maps.Equal(yearPeak, want) {
 		t.Errorf("year peaks = %v, want %v", yearPeak, want)
 	}
@@ -144,13 +144,25 @@ func TestPeaksOf(t *testing.T) {
 	if peak == nil || peak.Rating != 1650 || !peak.Date.Equal(day("2023-12-31")) || peakC != 1560 {
 		t.Errorf("peak = %+v at c %v; want 1650 on its first period, 2023-12-31, at c 1560", peak, peakC)
 	}
-	if yearPeak, yearEnd, peak, _ := peaksOf(nil); len(yearPeak) != 0 || len(yearEnd) != 0 || peak != nil {
+	if yearPeak, yearEnd, peak, _ := peaksOf(nil, nil); len(yearPeak) != 0 || len(yearEnd) != 0 || peak != nil {
 		t.Errorf("peaksOf(no history) = %v, %v, %v; want nothing", yearPeak, yearEnd, peak)
 	}
 }
 
+func TestPeaksOfTakesTheCareerPeakFromTheMonthsRatings(t *testing.T) {
+	points := []periodRating{{date: day("2026-11-30"), rating: 1650}, {date: day("2026-12-01"), rating: 1700}}
+	closed, before := day("2026-11-30"), day("2026-10-31")
+	yearPeak, _, peak, _ := peaksOf(points, &closed)
+	if peak == nil || peak.Rating != 1650 || yearPeak[2026] != 1700 {
+		t.Errorf("peak = %+v, 2026's %v; want the career's 1650 of 30 November, and the year's 1700", peak, yearPeak[2026])
+	}
+	if _, _, peak, _ := peaksOf(points, &before); peak != nil {
+		t.Errorf("peak of a player first rated since = %+v, want none", peak)
+	}
+}
+
 func TestPeaksOfRoundsToATenth(t *testing.T) {
-	_, _, peak, _ := peaksOf([]periodRating{{date: day("2024-01-31"), rating: 1600.04}, {date: day("2024-02-29"), rating: 1600.01}})
+	_, _, peak, _ := peaksOf([]periodRating{{date: day("2024-01-31"), rating: 1600.04}, {date: day("2024-02-29"), rating: 1600.01}}, nil)
 	if peak == nil || peak.Rating != 1600 || !peak.Date.Equal(day("2024-01-31")) {
 		t.Errorf("peak = %+v; want 1600.0 on 2024-01-31, the first period at the rounded highest", peak)
 	}

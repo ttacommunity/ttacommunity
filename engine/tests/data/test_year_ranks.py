@@ -114,3 +114,34 @@ def test_a_run_ranks_each_model_and_formats_last_ratings_without_hidden_players(
         ("glicko2_daneo", 2, "Ann", 2024, 1),
         ("glicko2_std", 0, "Ann", 2024, 1),
     }
+
+
+def test_the_current_years_ranks_stop_at_the_months_ratings(conn):
+    match_adder(conn)(("Ann", 3), ("Bob", 2), ("Cat", 1))
+    ids = {
+        r["name"]: r["player_id"]
+        for r in conn.execute("SELECT name, player_id FROM players").fetchall()
+    }
+    run_id = new_run(conn)
+    conn.execute(
+        "UPDATE rating_runs SET started_at = '2026-12-01 00:30+00' WHERE run_id = %s",
+        (run_id,),
+    )
+    for name, day, c_rating in [
+        ("Ann", "2025-06-01", 1500),
+        ("Bob", "2025-06-01", 1400),
+        ("Ann", "2026-11-30", 1500),
+        ("Bob", "2026-11-30", 1600),
+        ("Ann", "2026-12-01", 1700),
+        ("Cat", "2026-12-01", 1800),
+    ]:
+        add_history(conn, run_id, ids[name], day, c_rating)
+
+    derive_year_ranks(conn=conn, run_id=run_id)
+
+    rows = conn.execute(
+        "SELECT name, rank, both_years_rank_before, both_years_rank FROM player_year_ranks "
+        "JOIN players USING (player_id) WHERE run_id = %s AND year = 2026 ORDER BY rank",
+        (run_id,),
+    ).fetchall()
+    assert [tuple(r.values()) for r in rows] == [("Bob", 1, 2, 1), ("Ann", 2, 1, 2)]

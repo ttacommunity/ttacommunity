@@ -31,6 +31,20 @@ const none: MyFormatStats = {
   current_run_won: false,
 };
 
+const ratingYear = (year: number, change: number, more: Partial<MyRatingYear> = {}): MyRatingYear => ({
+  format: 0,
+  year,
+  rating: 1700 + change,
+  rd: 20,
+  change,
+  first: false,
+  highest: 1750,
+  highest_on: `${year}-11-30`,
+  rank: null,
+  rank_change: null,
+  ...more,
+});
+
 const played: MyFormatStats = {
   ...none,
   games: 200,
@@ -163,6 +177,7 @@ describe('figuresFor', () => {
     player: 'Ann',
     years: [2026],
     rating_years: [],
+    month_games: [],
     formats: [0, 2, 3, 4].map((format) => ({ ...played, format, games: 10 + format }) as MyFormatStats),
     rated: [0, 2, 3, 4].map((format) => ({ ...played, format, games: format }) as MyFormatStats),
   };
@@ -197,7 +212,7 @@ describe('statSections with the current rating', () => {
     [
       'the month\u2019s rating and rank, with Live beside them',
       { ...rating, list: listed },
-      [['Rating', '1740.5', 'December 2026 · ±60.2'], ['Live rating', '1731.2', 'with this month\u2019s games so far'], ['Rank', '#88', 'December 2026']],
+      [['Rating', '1740.5', 'December 2026 · ±60.2'], ['Live rating', '1731.2', '-9.3 from 5 games this month'], ['Rank', '#88', 'December 2026']],
     ],
     [
       'the same Live rating when nothing moved it',
@@ -207,7 +222,7 @@ describe('statSections with the current rating', () => {
     [
       'why the month has no rank',
       { ...rating, opponents: 12, list: { ...listed, rank: null } },
-      [['Rating', '1740.5', 'December 2026 · ±60.2'], ['Live rating', '1731.2', 'with this month\u2019s games so far'], ['Rank', 'Unranked', 'fewer than 30 opponents']],
+      [['Rating', '1740.5', 'December 2026 · ±60.2'], ['Live rating', '1731.2', '-9.3 from 5 games this month'], ['Rank', 'Unranked', 'fewer than 30 opponents']],
     ],
     [
       'a player first rated this month by their rating so far',
@@ -215,7 +230,44 @@ describe('statSections with the current rating', () => {
       [['Rating', '1731.2', 'Live · first rated this month'], ['Rank', 'Unranked', 'ranked from next month\u2019s ratings']],
     ],
   ])('shows, in a run with monthly ratings, %s', (_, r, want) => {
-    expect(statSections(played, r, null, undefined, december).find((s) => s.title === 'Rating')?.cards.map((c) => [c.label, c.value, c.note])).toEqual(want);
+    expect(statSections(played, r, null, undefined, december, 5).find((s) => s.title === 'Rating')?.cards.map((c) => [c.label, c.value, c.note])).toEqual(want);
+  });
+
+  it.each([
+    ['one game', 1740.52, 1752.9, 1, '+12.4 from 1 game this month'],
+    ['the difference of the ratings as shown, so the boxes add up', 1740.54, 1752.95, 2, '+12.5 from 2 games this month'],
+    ['a rating moved by no game of theirs', 1740.52, 1740.9, 0, '+0.4 this month'],
+  ])('says how far Live moved and the games behind it: %s', (_, month, live, games, want) => {
+    const r = { ...rating, rating: live, list: { ...listed, rating: month } };
+    const cards = statSections(played, r, null, undefined, december, games).find((s) => s.title === 'Rating')?.cards;
+    expect(cards?.find((c) => c.label === 'Live rating')?.note).toBe(want);
+  });
+
+  describe('the year so far, under all time', () => {
+    const now = { ...rating, rating: 1811.4, list: { ...listed, rating: 1799.02, rank: 98 } };
+    const lastYear = ratingYear(2025, 33.4, { rating: 1845.21, rank: 45 });
+    const thisYear = ratingYear(2026, -46.2, { rank: 100, rank_change: -53 });
+    const thisYearCard = (r: PlayerRating, years: MyRatingYear[]) => {
+      const c = statSections(played, r, null, { years }, december).find((s) => s.title === 'Rating')?.cards.find((x) => x.label === 'This year');
+      return c && [c.value, c.note];
+    };
+    it.each([
+      ['the month\u2019s rating against last year\u2019s, with the rank then and now', now, [lastYear, thisYear], ['-46.2', '#45 at the end of 2025, #98 now']],
+      ['the latest year rated in, after years away', now, [ratingYear(2023, 5, { rating: 1700, rank: 210 }), { ...thisYear, change: 99.02 }], ['+99.0', '#210 at the end of 2023, #98 now']],
+      ['no rank now', { ...now, opponents: 12, list: { ...now.list, rank: null } }, [lastYear, thisYear], ['-46.2', '#45 at the end of 2025, unranked now']],
+      ['a run that kept no yearly ranks', now, [{ ...lastYear, rank: null }, thisYear], ['-46.2', 'since the end of 2025']],
+      ['nothing in a first year, which has its own box', now, [ratingYear(2026, 299, { first: true })], undefined],
+      ['nothing in a year without games', now, [lastYear], undefined],
+      ['only the format asked about', now, [{ ...lastYear, format: 2 as const }, { ...thisYear, format: 2 as const }], undefined],
+    ])('shows %s', (_, r, years, want) => {
+      expect(thisYearCard(r, years)).toEqual(want);
+    });
+
+    it('agrees with the best year when that is this one', () => {
+      const rise = { ...thisYear, change: 44.6 };
+      const cards = statSections(played, now, null, { years: [lastYear, rise] }, december).flatMap((s) => s.cards);
+      expect(['This year', 'Best year'].map((label) => cards.find((c) => c.label === label)?.value)).toEqual(['+44.6', '+44.6']);
+    });
   });
 
   it('adds the highest rating, its rank then and its month', () => {
@@ -228,7 +280,7 @@ describe('statSections with the current rating', () => {
 });
 
 describe('fetchMyStats', () => {
-  const stats = { player: 'Ann', years: [2026], rating_years: [], formats: [none], rated: [none] };
+  const stats = { player: 'Ann', years: [2026], rating_years: [], month_games: [], formats: [none], rated: [none] };
   const answer = (status: number, body: unknown) => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
@@ -260,20 +312,6 @@ describe('fetchMyStats', () => {
   it('fails on any other answer', async () => {
     await expect(fetchMyStats('https://api.example', answer(500, { error: 'boom' }).fetchFn)).rejects.toThrow('boom');
   });
-});
-
-const ratingYear = (year: number, change: number, more: Partial<MyRatingYear> = {}): MyRatingYear => ({
-  format: 0,
-  year,
-  rating: 1700 + change,
-  rd: 20,
-  change,
-  first: false,
-  highest: 1750,
-  highest_on: `${year}-11-30`,
-  rank: null,
-  rank_change: null,
-  ...more,
 });
 
 describe('bestAndWorstYears', () => {
@@ -344,9 +382,15 @@ describe('statSections with ratings by year', () => {
       ['the rank All time shows, for the current year', now, thisYear, ['Rank', '#98', 'down 53 among players in both years']],
       ['the finishing rank, for a year before', now, ratingYear(2025, 10, { rank: 45, rank_change: 13 }), ['Rank', '#45', 'up 13 among players in both years']],
       ['no rank this month, and why', { ...now, opponents: 12, list: { ...onList, rank: null } }, thisYear, ['Rank', 'Unranked', 'fewer than 30 opponents']],
-      ['a player first rated this month', { ...now, list: null }, thisYear, ['Rank', 'Unranked', 'ranked from next month’s ratings']],
     ])('%s', (_, r, year, want) => {
       expect(rankIn(r, { year })).toEqual([want]);
+    });
+
+    it.each([
+      ['the current year, as All time shows it', thisYear, '±23.5 · -46.2 over the year'],
+      ['a year before, as it ended', ratingYear(2025, 10), '±20.0 · +10.0 over the year'],
+    ])('with the spread of %s', (_, year, want) => {
+      expect(statSections(played, now, null, { year }, list)[0]?.cards[0]?.note).toBe(want);
     });
 
     it('in the worst year too', () => {
@@ -354,7 +398,7 @@ describe('statSections with ratings by year', () => {
     });
 
     it('naming only the year when the player has no rank this month', () => {
-      expect(rankIn({ ...now, list: null }, { years: [thisYear] }, 'Best and worst years')).toEqual([['Worst year, rank', 'Down 53', 'in 2026']]);
+      expect(rankIn({ ...now, opponents: 12, list: { ...onList, rank: null } }, { years: [thisYear] }, 'Best and worst years')).toEqual([['Worst year, rank', 'Down 53', 'in 2026']]);
     });
   });
 
@@ -391,7 +435,7 @@ describe('statSections with ratings by year', () => {
 
 describe('ratingByYear', () => {
   const years = [ratingYear(2023, 20.9), ratingYear(2023, 5, { format: 2 }), ratingYear(2024, 4.6)];
-  const stats: MyStats = { player: 'Ann', years: [2024, 2023], rating_years: years, formats: [], rated: [] };
+  const stats: MyStats = { player: 'Ann', years: [2024, 2023], rating_years: years, month_games: [], formats: [], rated: [] };
   it.each([
     ['every year under all time', 0, null, { years }],
     ['the year in the format chosen', 2, 2023, { year: years[1] }],

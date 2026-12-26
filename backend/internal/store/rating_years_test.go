@@ -4,7 +4,9 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestRatingYearsAreEachYearsEndItsHighestAndTheRatingItBeganOn(t *testing.T) {
@@ -19,7 +21,7 @@ func TestRatingYearsAreEachYearsEndItsHighestAndTheRatingItBeganOn(t *testing.T)
 	addHistoryWithRD(t, pool, run, "glicko2_daneo", 2, ann, "2022-02-01", 1550, 90)
 	addHistoryWithRD(t, pool, run, "glicko2_std", 0, ann, "2023-01-01", 1800, 40)
 
-	got, err := NewRatingsReader(asReader(t, pool)).RatingYears(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo")
+	got, err := NewRatingsReader(asReader(t, pool)).RatingYears(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo", nil)
 	if err != nil {
 		t.Fatalf("RatingYears: %v", err)
 	}
@@ -58,6 +60,42 @@ func TestRatingYearsAreEachYearsEndItsHighestAndTheRatingItBeganOn(t *testing.T)
 	}
 }
 
+func TestRatingYearsStopAtTheMonthsRatings(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "rating years through")
+	run := publishedRun(t, pool)
+	ann, bob := b.n("Ann"), b.n("Bob")
+	addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, ann, "2025-06-01", 1600, 50)
+	addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, ann, "2026-11-30", 1620, 40)
+	addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, ann, "2026-12-01", 1700, 30)
+	addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, bob, "2026-12-01", 1550, 90)
+	closed := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+
+	for _, tt := range []struct {
+		name, player string
+		through      *time.Time
+		want         []float64
+	}{
+		{"the year's rating and highest are the month's", ann, &closed, []float64{1600, 1600, 1620, 1620}},
+		{"a run with no monthly ratings gives every period", ann, nil, []float64{1600, 1600, 1700, 1700}},
+		{"no year yet for a player first rated since", bob, &closed, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			years, err := NewRatingsReader(asReader(t, pool)).RatingYears(context.Background(), run, playerID(t, pool, tt.player), "glicko2_daneo", tt.through)
+			if err != nil {
+				t.Fatalf("RatingYears: %v", err)
+			}
+			var got []float64
+			for _, y := range years {
+				got = append(got, y.Rating, y.Highest)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("each year's rating and highest = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRatingYearsCarryTheRunsRanks(t *testing.T) {
 	pool := shared(t)
 	b := build(pool, "rating year ranks")
@@ -74,7 +112,7 @@ func TestRatingYearsCarryTheRunsRanks(t *testing.T) {
 			($2, 'glicko2_std', 0, 2023, 5, 1, 1), ($2, 'glicko2_daneo', 2, 2023, 6, 1, 1), ($3, 'glicko2_daneo', 0, 2023, 7, 1, 1)
 		) v(name, model, format, year, rank, before, now) JOIN players p ON p.name = v.name`, run, ann, bob)
 
-	years, err := NewRatingsReader(asReader(t, pool)).RatingYears(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo")
+	years, err := NewRatingsReader(asReader(t, pool)).RatingYears(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo", nil)
 	if err != nil {
 		t.Fatalf("RatingYears: %v", err)
 	}

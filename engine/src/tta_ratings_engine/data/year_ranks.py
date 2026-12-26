@@ -1,5 +1,6 @@
-"""Each player's rank at the end of each year they were rated in, as the year's archive ranks them, and their ranks
-that year and the year before among the players on both years' boards, so players joining or leaving move nobody."""
+"""Each player's rank at the end of each year they were rated in, as the year's archive ranks them (the current year's
+by the month's ratings), and their ranks that year and the year before among the players on both years' boards, so
+players joining or leaving move nobody."""
 
 from collections import defaultdict
 from collections.abc import Iterable
@@ -55,15 +56,17 @@ def year_ranks(ends: Iterable[YearEnd]) -> list[YearRank]:
 
 def derive_year_ranks(*, conn: DictConnection, run_id: int) -> None:
     """Replaces the run's year ranks in every model and format it rated, from its rating history, leaving out
-    hidden players as the archive does. Raises RunNotRunning."""
+    hidden players as the archive does. The year the run started in is ranked by the month's ratings, without the
+    games played since. Raises RunNotRunning."""
     boards: defaultdict[tuple[str, int], list[YearEnd]] = defaultdict(list)
     with conn.transaction():
         require_running(conn, run_id)
         rows = conn.execute(
             "SELECT DISTINCT ON (h.model_type, h.player_count, h.player_id, year) h.model_type, h.player_count, "
             "h.player_id, p.name, extract(year FROM h.period_date)::int AS year, h.c_rating "
-            "FROM rating_history h JOIN players p USING (player_id) "
-            "WHERE h.run_id = %s AND h.player_id NOT IN (SELECT player_id FROM hidden_players) "
+            "FROM rating_history h JOIN players p USING (player_id) JOIN rating_runs r USING (run_id) "
+            "WHERE h.run_id = %s AND h.period_date < date_trunc('month', r.started_at AT TIME ZONE 'UTC') "
+            "AND h.player_id NOT IN (SELECT player_id FROM hidden_players) "
             "ORDER BY h.model_type, h.player_count, h.player_id, year, h.period_date DESC",
             (run_id,),
         ).fetchall()
