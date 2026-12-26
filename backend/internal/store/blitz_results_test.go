@@ -146,10 +146,7 @@ func TestBlitzGamesThatCannotBeRecorded(t *testing.T) {
 	t.Run("blitz games that cannot be recorded", func(t *testing.T) {
 		a, _, ids, b := blitzWithEntrants(t)
 		ctx := context.Background()
-		eve, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Eve"), Zone: "UTC"}})
-		if err != nil {
-			t.Fatalf("AddBlitzEntrants(Eve): %v", err)
-		}
+		eve := enterBlitz(t, a.pool, b.slug, "2026", b.n("Eve"))
 		r1, err := a.AddBlitzRound(ctx, b.slug, "2026", BlitzRound{Method: "dutch", Order: "rating", Seed: 8, Matches: []BlitzMatch{{A: ids[0], B: &ids[1]}, {A: ids[2], B: &ids[3]}, {A: eve[0]}}})
 		if err != nil {
 			t.Fatalf("AddBlitzRound: %v", err)
@@ -266,10 +263,7 @@ func TestBlitzRulingsDecideAMatch(t *testing.T) {
 	t.Run("blitz rulings refuse a bye", func(t *testing.T) {
 		a, _, ids, b := blitzWithEntrants(t)
 		ctx := context.Background()
-		eve, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Eve"), Zone: "UTC"}})
-		if err != nil {
-			t.Fatalf("AddBlitzEntrants(Eve): %v", err)
-		}
+		eve := enterBlitz(t, a.pool, b.slug, "2026", b.n("Eve"))
 		r1, err := a.AddBlitzRound(ctx, b.slug, "2026", BlitzRound{Method: "dutch", Order: "rating", Seed: 8, Matches: []BlitzMatch{{A: ids[0], B: &ids[1]}, {A: ids[2], B: &ids[3]}, {A: eve[0]}}})
 		if err != nil {
 			t.Fatalf("AddBlitzRound: %v", err)

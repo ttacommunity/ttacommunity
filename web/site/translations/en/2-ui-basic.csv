@@ -277,6 +277,8 @@
 "Blitz","Sign up",""
 "Blitz","Your TTA username, as in the app",""
 "Blitz","Withdraw","Button: leave a tournament you signed up for"
+"Blitz","Join the waiting list","Button: sign up for a tournament that is full, to take a place when one comes free"
+"Blitz","Leave the waiting list","Button"
 "Blitz","{player} flagged your report",""
 "Blitz","You flagged this report",""
 "Blitz","Game {number}",""

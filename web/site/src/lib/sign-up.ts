@@ -8,35 +8,52 @@ import { AccountApiError, change, failureMessage, type Done } from './account';
 export type SignUps = components['schemas']['SignUps'];
 export type MySignUp = components['schemas']['MySignUp'];
 
-/** SignUpBox is what the box shows: nothing, a wait while it asks, a sign-in note, the way to sign up (linked, or with a TTA username), or where the player's sign-up stands. */
+/** SignUpBox is what the box shows: nothing, a wait while it asks, a sign-in note, a note to connect CGE first, the way to sign up (linked, or with a TTA username) or to join the waiting list, or where the player's sign-up stands. */
 export type SignUpBox =
   | { kind: 'hidden' }
   | { kind: 'checking' }
   | { kind: 'sign-in' }
+  | { kind: 'connect-cge' }
   | { kind: 'enter' }
+  | { kind: 'join-list' }
   | { kind: 'give-name' }
-  | { kind: 'entered' }
+  | { kind: 'entered'; canWithdraw: boolean }
+  | { kind: 'waiting'; place: number }
   | { kind: 'pending'; name: string; canWithdraw: boolean };
 
-/** signUpBox decides the box from the tournament's sign-ups and the viewer's (undefined while asking, null for nobody signed in): shown while they take entries, and after only to a player whose sign-up still waits for a link. */
-export function signUpBox(s: SignUps, mine: MySignUp | null | undefined): SignUpBox {
-  if (mine?.status === 'pending') return { kind: 'pending', name: mine.name ?? '', canWithdraw: s.taking };
-  if (!s.taking) return { kind: 'hidden' };
+/** signUpBox decides the box from the tournament's sign-ups, whether round 1 is paired, and the viewer's sign-up (undefined while asking, null for nobody signed in): shown while sign-ups are not closed, and after only to a player on the waiting list or whose sign-up still waits for a link. */
+export function signUpBox(s: SignUps, paired: boolean, mine: MySignUp | null | undefined): SignUpBox {
+  if (mine?.status === 'pending') return { kind: 'pending', name: mine.name ?? '', canWithdraw: s.state !== 'closed' };
+  if (mine?.status === 'waiting') return { kind: 'waiting', place: mine.place ?? 0 };
+  if (s.state === 'closed') return { kind: 'hidden' };
   if (mine === undefined) return { kind: 'checking' };
   if (mine === null) return { kind: 'sign-in' };
-  if (mine.status === 'entered') return { kind: 'entered' };
-  return mine.linked ? { kind: 'enter' } : { kind: 'give-name' };
+  if (mine.status === 'entered') return { kind: 'entered', canWithdraw: !paired };
+  if (!mine.cge) return { kind: 'connect-cge' };
+  if (!mine.linked) return { kind: 'give-name' };
+  return s.state === 'waiting' ? { kind: 'join-list' } : { kind: 'enter' };
 }
 
-/** countLine says how many have entered, and how many wait for their account to be linked. */
-export function countLine(entered: number, waiting: number): string {
-  if (entered === 0 && waiting === 0) return tr('No one has signed up yet.');
+/** countLine says how many have entered, how many are on the waiting list, and how many wait for their account to be linked. */
+export function countLine(entered: number, s: SignUps): string {
+  const { waiting, waiting_list: listed } = s;
+  if (entered === 0 && waiting === 0 && listed === 0) return tr('No one has signed up yet.');
   const players = entered === 0 ? tr('No one entered yet') : tr('{count} entered', { count: counted(entered, 'player') });
+  if (listed > 0 && waiting > 0) return tr('{players}, {listed} on the waiting list, and {waiting} waiting for their account to be linked.', { players, listed, waiting });
+  if (listed > 0) return tr('{players}, and {listed} on the waiting list.', { players, listed });
   return waiting === 0 ? `${players}.` : tr('{players}, and {waiting} waiting for their account to be linked.', { players, waiting });
 }
 
-/** closesLine says when sign-ups stop taking entries, in the viewer's zone, named. */
-export function closesLine(s: SignUps, zone: string): string {
+/** closesLine says when sign-ups stop taking entries, at the player limit or the closing time in the viewer's zone, named; once they are full, that sign-ups join the waiting list. Null once they are closed. */
+export function closesLine(s: SignUps, zone: string): string | null {
+  if (s.state === 'waiting') return tr('Sign-ups are full: players who sign up now join the waiting list, and take a place in turn when one comes free.');
+  if (s.state === 'closed') return null;
+  if (s.limit !== null) {
+    const limit = counted(s.limit, 'player');
+    return s.closes_at === null
+      ? tr('Sign-ups close at {limit}, or when round 1 is paired. After that, players join the waiting list.', { limit })
+      : tr('Sign-ups close at {limit}, on {time}, or when round 1 is paired. After that, players join the waiting list.', { limit, time: formatInstant(s.closes_at, zone) });
+  }
   return s.closes_at === null ? tr('Sign-ups close when round 1 is paired.') : tr('Sign-ups close on {time}, or when round 1 is paired.', { time: formatInstant(s.closes_at, zone) });
 }
 
@@ -57,7 +74,7 @@ export function signUp(base: string, slug: string, season: string, name: string 
   return change(fetchFn, base, 'PUT', path(slug, season), name === null ? {} : { tta_name: name.trim() });
 }
 
-/** withdraw takes the player out, or their sign-up waiting for a link. */
+/** withdraw takes the player out, off the waiting list, or their sign-up waiting for a link. */
 export function withdraw(base: string, slug: string, season: string, fetchFn: typeof fetch = fetch): Promise<Done> {
   return change(fetchFn, base, 'DELETE', path(slug, season));
 }

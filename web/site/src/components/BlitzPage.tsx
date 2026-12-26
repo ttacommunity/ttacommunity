@@ -173,8 +173,8 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
       {howPaired !== null && <HowPairedDialog ed={ed} opener={howPaired.opener} at={howPaired.at} onClose={() => setHowPaired(null)} />}
       <Panels>
         <BlitzReport apiUrl={apiUrl} slug={slug} edition={edition} onChanged={() => setAsked((n) => n + 1)} onSeen={setMine} />
-        <SignUpBox apiUrl={apiUrl} tournament={slug} season={edition} signUps={ed.sign_ups} entered={ed.entrants.length} onChanged={() => setAsked((n) => n + 1)} />
-        {ed.rounds.length === 0 && !ed.sign_ups.taking && (
+        <SignUpBox apiUrl={apiUrl} tournament={slug} season={edition} signUps={ed.sign_ups} entered={ed.entrants.length} paired={ed.rounds.length > 0} onChanged={() => setAsked((n) => n + 1)} />
+        {ed.rounds.length === 0 && ed.sign_ups.state === 'closed' && (
           <Panel id="blitz-not-started" title={tr('Pairing not started')}>
             <p className="blitz-intro">{tr("Round 1's pairings, the results and the standings appear here once the organisers publish them.")}</p>
           </Panel>

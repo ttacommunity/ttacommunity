@@ -67,7 +67,7 @@ describe('deadlineLabel', () => {
 });
 
 describe('organiserChoices', () => {
-  const person = (member: number | null, name: string, discord_name: string): Candidate => ({ member, name, player: '', discord_name, email: '', country: null, zone: null, banned: false });
+  const person = (member: number | null, name: string, discord_name: string): Candidate => ({ member, name, player: '', discord_name, email: '', country: null, zone: null, banned: false, cge: true });
   it('offers members by name with their Discord username, a player who is no member as not to pick, and leaves out who organises it already', () => {
     const found = [person(21, 'Carol', 'carol_tta'), person(22, 'Dave', ''), person(null, 'Ed', ''), person(23, 'Fay', 'fay')];
     expect(organiserChoices(found, [{ member: 23 }])).toEqual([

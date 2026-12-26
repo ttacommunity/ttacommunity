@@ -236,14 +236,19 @@ type BlitzAdmin interface {
 	// of them not in the edition.
 	People(ctx context.Context, q string, limit int) ([]store.Candidate, error)
 	BlitzCandidates(ctx context.Context, slug, edition, q string, limit int) ([]store.Candidate, error)
-	RemoveBlitzEntrant(ctx context.Context, slug, edition string, id int64) error
+	RemoveBlitzEntrant(ctx context.Context, slug, edition string, id int64, now time.Time) error
 	// SignUpsOf, PendingSignUps, SetSignUps, AcceptSignUp and RemoveSignUp are a tournament's sign-ups: reading them
-	// and those waiting for a link, opening or closing them, and entering or removing one waiting.
+	// and those waiting for a link, opening or closing them, and entering or removing one waiting. WaitingList,
+	// RemoveFromWaitingList and SwapInWaiting are its waiting list: reading it, taking a member off, and swapping one
+	// in for an entrant.
 	SignUpsOf(ctx context.Context, slug, edition string) (store.SignUps, error)
 	PendingSignUps(ctx context.Context, slug, edition string) ([]store.PendingSignUp, error)
 	SetSignUps(ctx context.Context, slug, edition string, s store.SignUps, now time.Time) error
 	AcceptSignUp(ctx context.Context, slug, edition string, id int64, now time.Time) error
 	RemoveSignUp(ctx context.Context, slug, edition string, id int64) error
+	WaitingList(ctx context.Context, slug, edition string) ([]store.WaitingPlayer, error)
+	RemoveFromWaitingList(ctx context.Context, slug, edition string, member int64) error
+	SwapInWaiting(ctx context.Context, slug, edition string, out, member int64, now time.Time) error
 	// SkipBlitzRound has an entrant sit out the next Swiss round and returns its number; UnskipBlitzRound undoes a
 	// skip of a round not yet published.
 	SkipBlitzRound(ctx context.Context, slug, edition string, id int64) (int, error)

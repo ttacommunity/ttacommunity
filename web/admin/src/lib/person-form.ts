@@ -14,27 +14,30 @@ export const emptyPerson: PersonDetails = { member: null, name: '', discord_name
 /** PersonChoice is someone the search offers, what it says of them, and the form picking them fills in. */
 export type PersonChoice = { key: string; label: string; detail: string; disabled: boolean; fill: PersonDetails };
 
-/** Taken says who the search may not offer: the names already entered in the edition, and whether every member is (when adding members). */
-export type Taken = { entered: readonly string[]; membersTaken: boolean };
+/** Taken says who the search may not offer: the names already entered in the edition, whether every member is (when adding members), and whether only a member signing in with CGE may be picked (when entering a blitz edition, whose games CGE makes). */
+export type Taken = { entered: readonly string[]; membersTaken: boolean; needsCGE?: boolean };
 
 /** candidateChoice offers a candidate: a member with their details, or a player the ratings know. */
-function candidateChoice(c: Candidate, membersTaken: boolean): PersonChoice {
+function candidateChoice(c: Candidate, taken: Taken): PersonChoice {
   const member = c.member !== null;
-  const what = !member ? 'in the ratings' : membersTaken ? 'member already' : 'member';
-  const parts = [what, c.country ?? '', c.banned ? 'banned' : ''].filter((p) => p !== '');
+  const what = !member ? 'in the ratings' : taken.membersTaken ? 'member already' : 'member';
+  const noCGE = taken.needsCGE === true && !c.cge;
+  const parts = [what, c.country ?? '', c.banned ? 'banned' : '', noCGE ? 'no CGE sign-in' : ''].filter((p) => p !== '');
   const fill = { ...emptyPerson, member: c.member, name: c.name, discord_name: c.discord_name, email: c.email, country: c.country ?? '', zone: c.zone ?? emptyPerson.zone };
-  return { key: member ? `member ${c.member}` : `player ${c.name}`, label: c.name, detail: parts.join(' · '), disabled: c.banned || (member && membersTaken), fill };
+  return { key: member ? `member ${c.member}` : `player ${c.name}`, label: c.name, detail: parts.join(' · '), disabled: c.banned || (member && taken.membersTaken) || noCGE, fill };
 }
 
 /** personChoices lists what the search offers: everyone found, then, for text of two characters or more that nobody found has as their name, adding it as a new player, or saying an entrant has it. */
 export function personChoices(found: readonly Candidate[], typed: string, taken: Taken): PersonChoice[] {
   const name = typed.trim();
-  const out = found.map((c) => candidateChoice(c, taken.membersTaken));
+  const out = found.map((c) => candidateChoice(c, taken));
   const same = (n: string) => n.toLowerCase() === name.toLowerCase();
   if (name.length < 2 || found.some((c) => same(c.name) || same(c.player))) return out;
   const entrant = taken.entered.find(same);
   if (entrant !== undefined) {
     out.push({ key: 'entered', label: entrant, detail: 'entered already', disabled: true, fill: emptyPerson });
+  } else if (taken.needsCGE === true) {
+    out.push({ key: 'new', label: `Add “${name}” as a new player`, detail: 'no CGE sign-in: they sign in with CGE on the site first', disabled: true, fill: emptyPerson });
   } else {
     out.push({ key: 'new', label: `Add “${name}” as a new player`, detail: 'not in the ratings', disabled: false, fill: { ...emptyPerson, name } });
   }

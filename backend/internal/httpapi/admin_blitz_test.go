@@ -200,6 +200,9 @@ func (f *fakeAdmins) AddBlitzEntrants(_ context.Context, slug, edition string, e
 		if strings.EqualFold(e.Name, "Ann") {
 			return nil, &store.BlitzEntrantExistsError{Names: []string{"Ann"}}
 		}
+		if e.Name == "Nocge" {
+			return nil, &store.BlitzNoCGEError{Names: []string{"Nocge"}}
+		}
 		if e.Name == "" {
 			return nil, store.ErrBadBlitzEntrant
 		}
@@ -271,7 +274,7 @@ func (f *fakeAdmins) played(id int64) bool {
 	return false
 }
 
-func (f *fakeAdmins) RemoveBlitzEntrant(_ context.Context, slug, edition string, id int64) error {
+func (f *fakeAdmins) RemoveBlitzEntrant(_ context.Context, slug, edition string, id int64, _ time.Time) error {
 	if slug != "us_open" || edition != "2026" {
 		return store.ErrNoBlitzEdition
 	}
@@ -319,7 +322,7 @@ func TestAnOrganiserFindsWhomToEnter(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET candidates = %d %s, want 200", rec.Code, rec.Body)
 	}
-	wantJSON(t, rec.Body.Bytes(), "0", `{"member": null, "name": "Ann", "player": "Ann", "country": "GB", "zone": null, "banned": false}`)
+	wantJSON(t, rec.Body.Bytes(), "0", `{"member": null, "name": "Ann", "player": "Ann", "country": "GB", "zone": null, "banned": false, "cge": false}`)
 	wantJSON(t, rec.Body.Bytes(), "1", `{"member": 101, "name": "anna", "discord_name": "anna#1", "country": null, "zone": "US East", "banned": true}`)
 	if want := `us_open 2026 "an" 5`; f.searched != want {
 		t.Errorf("searched = %s, want %s", f.searched, want)
@@ -457,6 +460,7 @@ func TestBlitzChangesAreRefusedWhenTheyShouldBe(t *testing.T) {
 		{"no entrants", http.MethodPost, "/v1/admin/blitz/us_open/2026/entrants", site, `{"entrants": []}`, http.StatusBadRequest, ""},
 		{"a zone that is not an IANA name", http.MethodPost, "/v1/admin/blitz/us_open/2026/entrants", site, `{"entrants": [{"name": "x", "zone": "UTC"}, {"name": "y", "zone": "EST"}]}`, http.StatusBadRequest, "row 2"},
 		{"a name already entered", http.MethodPost, "/v1/admin/blitz/us_open/2026/entrants", site, `{"entrants": [{"name": "ann", "zone": "UTC"}]}`, http.StatusConflict, "Ann"},
+		{"a player without a CGE sign-in", http.MethodPost, "/v1/admin/blitz/us_open/2026/entrants", site, `{"entrants": [{"name": "Nocge", "zone": "UTC"}]}`, http.StatusConflict, "Nocge"},
 		{"entrants for an unknown edition", http.MethodPost, "/v1/admin/blitz/us_open/2027/entrants", site, `{"entrants": [{"name": "x", "zone": "UTC"}]}`, http.StatusNotFound, ""},
 		{"an empty name", http.MethodPost, "/v1/admin/blitz/us_open/2026/entrants", site, `{"entrants": [{"name": "", "zone": "UTC"}]}`, http.StatusBadRequest, ""},
 		{"nothing to change", http.MethodPatch, "/v1/admin/blitz/us_open/2026/entrants/7", site, `{}`, http.StatusBadRequest, ""},

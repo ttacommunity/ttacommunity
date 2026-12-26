@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -133,6 +134,16 @@ func (e *BlitzEntrantExistsError) Error() string {
 	return "already entered: " + strings.Join(e.Names, ", ")
 }
 
+// BlitzNoCGEError names the members an admin tried to enter who do not sign in with CGE.
+type BlitzNoCGEError struct{ Names []string }
+
+func (e *BlitzNoCGEError) Error() string {
+	return "no CGE sign-in, so they cannot enter: " + strings.Join(e.Names, ", ")
+}
+
+// Unwrap makes a *BlitzNoCGEError an ErrNoCGESignIn.
+func (e *BlitzNoCGEError) Unwrap() error { return ErrNoCGESignIn }
+
 var blitzStatuses = []string{"active", "dropped"}
 
 // blitzChampionOf is the username of the winner of edition t's published final, the knockout round with one
@@ -171,8 +182,7 @@ func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition s
 		        WHERE r.tournament_id = t.tournament_id AND g.report = 'flagged')::int,
 		       `+blitzChampionOf+`,
 		       EXISTS (SELECT 1 FROM blitz_rounds r WHERE r.tournament_id = t.tournament_id AND r.kind = 'knockout' AND r.published_at IS NOT NULL),
-		       s.bracket, s.visible, t.sign_ups_open, t.sign_ups_close_at, coalesce(sign_ups_taking(t.tournament_id, now()), false),
-		       sign_ups_waiting(t.tournament_id)
+		       s.bracket, s.visible, `+signUpsColumns+`
 		FROM series s JOIN tournaments t USING (series_id)
 		LEFT JOIN blitz_editions e ON e.tournament_id = t.tournament_id
 		WHERE s.blitz AND (s.visible OR NOT $1) AND ($2 = '' OR (s.slug = $2 AND t.label = $3))
@@ -185,9 +195,10 @@ func blitzEditionRows(ctx context.Context, db conn, public bool, slug, edition s
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (BlitzEditionRow, error) {
 		var r BlitzEditionRow
 		p := &r.Points
-		return r, row.Scan(&r.Slug, &r.Name, &r.Edition, &r.Format.SwissRounds, &r.Format.KnockoutSize, &r.Format.ThirdPlace, &p.Win, &p.Draw, &p.Loss, &p.ForfeitWin,
-			&p.ForfeitLoss, &p.Bye, &p.Skip, &r.Pairing.First, &r.Pairing.Later, &r.Pairing.FirstOrder, &r.Pairing.LaterOrder, &r.RanksFixedBy, &r.Entrants, &r.Dropped, &r.Round, &r.PairedRound, &r.Flagged, &r.Champion, &r.Knockout, &r.Bracket, &r.Shown,
-			&r.SignUps.Open, &r.SignUps.ClosesAt, &r.SignUps.Taking, &r.SignUps.Waiting)
+		dest := []any{&r.Slug, &r.Name, &r.Edition, &r.Format.SwissRounds, &r.Format.KnockoutSize, &r.Format.ThirdPlace, &p.Win, &p.Draw, &p.Loss, &p.ForfeitWin,
+			&p.ForfeitLoss, &p.Bye, &p.Skip, &r.Pairing.First, &r.Pairing.Later, &r.Pairing.FirstOrder, &r.Pairing.LaterOrder, &r.RanksFixedBy, &r.Entrants, &r.Dropped, &r.Round, &r.PairedRound, &r.Flagged, &r.Champion, &r.Knockout, &r.Bracket, &r.Shown}
+		err := row.Scan(append(dest, r.SignUps.into()...)...)
+		return r, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing blitz editions: %w", err)
@@ -452,9 +463,10 @@ func entrantMember(ctx context.Context, tx pgx.Tx, e BlitzEntrant) (id int64, na
 	return id, name, nil
 }
 
-// AddBlitzEntrants enters members in an edition, all or none, and returns the entries' ids in order. An entrant
-// names a member by id or by name; an unknown name makes a member with the entrant's details. A member already in
-// the edition, or twice in the list, is a *BlitzEntrantExistsError naming each; a banned one is ErrMemberBanned.
+// AddBlitzEntrants enters members in an edition, all or none, whatever its player limit, and returns the entries'
+// ids in order. An entrant names a member by id or by name; an unknown name makes a member with the entrant's
+// details. A member already in the edition, or twice in the list, is a *BlitzEntrantExistsError naming each; a banned
+// one is ErrMemberBanned; one without a CGE sign-in (a new member has none) is a *BlitzNoCGEError naming each.
 func (a *AdminStore) AddBlitzEntrants(ctx context.Context, slug, edition string, entrants []BlitzEntrant) ([]int64, error) {
 	if err := cleanEntrants(entrants); err != nil {
 		return nil, err
@@ -466,11 +478,19 @@ func (a *AdminStore) AddBlitzEntrants(ctx context.Context, slug, edition string,
 			return err
 		}
 		seen := map[int64]bool{}
-		var twice []string
+		var twice, unconnected []string
 		for _, e := range entrants {
 			memberID, name, err := entrantMember(ctx, tx, e)
 			if err != nil {
 				return err
+			}
+			var cge bool
+			if err := tx.QueryRow(ctx, "SELECT member_signs_in_with_cge($1)", memberID).Scan(&cge); err != nil {
+				return fmt.Errorf("checking %s's CGE sign-in: %w", name, err)
+			}
+			if !cge {
+				unconnected = append(unconnected, name)
+				continue
 			}
 			var in bool
 			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM blitz_entries WHERE tournament_id = $1 AND member_id = $2)", id, memberID).Scan(&in); err != nil {
@@ -492,6 +512,10 @@ func (a *AdminStore) AddBlitzEntrants(ctx context.Context, slug, edition string,
 			slices.Sort(twice)
 			return &BlitzEntrantExistsError{Names: twice}
 		}
+		if len(unconnected) > 0 {
+			slices.Sort(unconnected)
+			return &BlitzNoCGEError{Names: unconnected}
+		}
 		return nil
 	})
 	if err != nil {
@@ -506,6 +530,8 @@ type Candidate struct {
 	MemberID                                        int64
 	Name, Player, DiscordName, Email, Country, Zone string
 	Banned                                          bool
+	// CGE is whether the member signs in with CGE, as entering an edition needs: never for a player who is no member.
+	CGE bool
 }
 
 // candidates finds up to limit members and players the ratings know who are no member, whose name, or ratings
@@ -516,17 +542,17 @@ func candidates(ctx context.Context, db conn, editionID int64, q string, limit i
 	rows, err := db.Query(ctx, `
 		WITH people AS (
 			SELECT m.member_id, m.tta_name AS name, coalesce(p.name, '') AS player, m.discord_name, m.email,
-			       coalesce(m.country_code, '') AS country, m.zone, m.banned,
+			       coalesce(m.country_code, '') AS country, m.zone, m.banned, member_signs_in_with_cge(m.member_id) AS cge,
 			       EXISTS (SELECT 1 FROM accounts a WHERE a.member_id = m.member_id)
 			         OR EXISTS (SELECT 1 FROM blitz_entries e WHERE e.member_id = m.member_id) AS known
 			FROM members m LEFT JOIN players p ON p.player_id = m.player_id
 			WHERE NOT EXISTS (SELECT 1 FROM blitz_entries e WHERE e.tournament_id = $1 AND e.member_id = m.member_id)
 			UNION ALL
-			SELECT 0, p.name, p.name, '', '', '', '', false, false
+			SELECT 0, p.name, p.name, '', '', '', '', false, false, false
 			FROM players p
 			WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.player_id = p.player_id OR lower(m.tta_name) = lower(p.name))
 		)
-		SELECT member_id, name, player, discord_name, email, country, zone, banned FROM people
+		SELECT member_id, name, player, discord_name, email, country, zone, banned, cge FROM people
 		WHERE strpos(lower(name), lower($2)) > 0 OR strpos(lower(player), lower($2)) > 0
 		ORDER BY CASE WHEN lower($2) IN (lower(name), lower(player)) THEN 0
 		              WHEN starts_with(lower(name), lower($2)) OR starts_with(lower(player), lower($2)) THEN 1
@@ -538,7 +564,8 @@ func candidates(ctx context.Context, db conn, editionID int64, q string, limit i
 	}
 	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Candidate, error) {
 		var c Candidate
-		return c, row.Scan(&c.MemberID, &c.Name, &c.Player, &c.DiscordName, &c.Email, &c.Country, &c.Zone, &c.Banned)
+		err := row.Scan(&c.MemberID, &c.Name, &c.Player, &c.DiscordName, &c.Email, &c.Country, &c.Zone, &c.Banned, &c.CGE)
+		return c, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("finding people: %w", err)
@@ -629,9 +656,9 @@ func blitzEntrantPlayed(ctx context.Context, tx pgx.Tx, edID, id int64) (bool, e
 }
 
 // RemoveBlitzEntrant removes an entrant who has not played, taking them out of the Swiss matches they are paired
-// in (their opponent is left unpaired), or returns ErrNoBlitzEdition, ErrNoBlitzEntrant, ErrBlitzEntrantPlayed, or
-// ErrBlitzEntrantInKnockout.
-func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition string, id int64) error {
+// in (their opponent is left unpaired); before round 1 is paired their place goes to the first waiting player at
+// now. It returns ErrNoBlitzEdition, ErrNoBlitzEntrant, ErrBlitzEntrantPlayed, or ErrBlitzEntrantInKnockout.
+func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition string, id int64, now time.Time) error {
 	return a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, edID int64) error {
 		var known, knockout bool
 		if err := tx.QueryRow(ctx, `
@@ -657,6 +684,9 @@ func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition strin
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM blitz_entries WHERE entry_id = $1", id); err != nil {
 			return fmt.Errorf("removing an entrant of %s %s: %w", slug, edition, err)
+		}
+		if _, err := tx.Exec(ctx, "SELECT blitz_fill($1, $2)", edID, now); err != nil {
+			return fmt.Errorf("filling %s %s's place: %w", slug, edition, err)
 		}
 		return nil
 	})

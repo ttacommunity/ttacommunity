@@ -187,7 +187,7 @@ func (s *server) PostAdminBlitzEntrants(ctx context.Context, req PostAdminBlitzE
 	var exists *store.BlitzEntrantExistsError
 	var member *store.MemberExistsError
 	switch {
-	case errors.As(err, &exists), errors.As(err, &member), errors.Is(err, store.ErrMemberBanned):
+	case errors.As(err, &exists), errors.As(err, &member), errors.Is(err, store.ErrMemberBanned), errors.Is(err, store.ErrNoCGESignIn):
 		return PostAdminBlitzEntrants409JSONResponse{conflict409(err.Error())}, nil
 	case errors.Is(err, store.ErrBadBlitzEntrant), errors.Is(err, store.ErrBadMember):
 		return PostAdminBlitzEntrants400JSONResponse{badRequest400(err.Error())}, nil
@@ -253,7 +253,7 @@ func (s *server) DeleteAdminBlitzEntrant(ctx context.Context, req DeleteAdminBli
 		return DeleteAdminBlitzEntrant404JSONResponse{notFound404("no such blitz edition")}, nil
 	}
 	err := s.admins.Change(ctx, func(tx Admins) error {
-		if err := tx.RemoveBlitzEntrant(ctx, req.Tournament, req.Edition, req.Entrant); err != nil {
+		if err := tx.RemoveBlitzEntrant(ctx, req.Tournament, req.Edition, req.Entrant, s.now()); err != nil {
 			return err
 		}
 		return tx.Audit(ctx, me.DiscordID, "blitz.entrant.remove", fmt.Sprint(req.Entrant), nil)
@@ -329,7 +329,7 @@ func candidatesOut(found []store.Candidate) []Candidate {
 	out := make([]Candidate, len(found))
 	for i, c := range found {
 		out[i] = Candidate{Name: c.Name, Player: c.Player, DiscordName: c.DiscordName, Email: c.Email,
-			Country: nullableText(c.Country), Zone: nullableText(c.Zone), Banned: c.Banned}
+			Country: nullableText(c.Country), Zone: nullableText(c.Zone), Banned: c.Banned, Cge: c.CGE}
 		if c.MemberID > 0 {
 			out[i].Member = &c.MemberID
 		}

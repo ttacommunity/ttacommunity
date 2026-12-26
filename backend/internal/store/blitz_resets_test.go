@@ -263,10 +263,7 @@ func TestAGameInARatingsRunIsResetToo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pool, a, b := blitzFixture(t)
 			ctx := context.Background()
-			ids, err := a.AddBlitzEntrants(ctx, b.slug, "2026", []BlitzEntrant{{Name: b.n("Ann"), Zone: "UTC"}, {Name: b.n("Bob"), Zone: "UTC"}})
-			if err != nil {
-				t.Fatalf("AddBlitzEntrants: %v", err)
-			}
+			ids := enterBlitz(t, a.pool, b.slug, "2026", b.n("Ann"), b.n("Bob"))
 			r, err := a.AddBlitzRound(ctx, b.slug, "2026", BlitzRound{Method: "dutch", Order: "rating", Seed: 1, Matches: []BlitzMatch{{A: ids[0], B: &ids[1]}}})
 			if err != nil {
 				t.Fatalf("AddBlitzRound: %v", err)

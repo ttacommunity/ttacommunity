@@ -38,10 +38,57 @@ func TestSignUpsRefusal(t *testing.T) {
 func TestSignUpError(t *testing.T) {
 	for refusal, want := range map[string]error{
 		"signed-out": ErrNoSession, "banned": ErrMemberBanned, "no-edition": ErrNoBlitzEdition,
-		"closed": ErrSignUpsClosed, "name-needed": ErrSignUpNameNeeded, "pending": nil, "entered": nil,
+		"closed": ErrSignUpsClosed, "name-needed": ErrSignUpNameNeeded, "no-cge": ErrNoCGESignIn, "paired": ErrWithdrawPaired, "pending": nil, "entered": nil, "waiting": nil,
+		"withdrawn": nil,
 	} {
 		if err := signUpError(refusal); !errors.Is(err, want) {
 			t.Errorf("signUpError(%s) = %v, want %v", refusal, err, want)
 		}
+	}
+	if err := signUpError("something new"); err == nil {
+		t.Errorf("signUpError(something new) = nil, want an error")
+	}
+}
+
+func TestLimitRefusal(t *testing.T) {
+	tests := []struct {
+		name    string
+		limit   *int
+		entered int
+		want    error
+	}{
+		{"no limit", nil, 40, nil},
+		{"at the players entered", new(8), 8, nil},
+		{"above them", new(32), 8, nil},
+		{"below them", new(7), 8, ErrSignUpsLimitBelow},
+		{"one player", new(1), 0, ErrBadSignUpsLimit},
+		{"over a thousand", new(1001), 0, ErrBadSignUpsLimit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := limitRefusal(tt.limit, tt.entered); !errors.Is(err, tt.want) {
+				t.Errorf("limitRefusal = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestSwapRefusal(t *testing.T) {
+	tests := []struct {
+		name                 string
+		waiting, cge, banned bool
+		want                 error
+	}{
+		{"waiting, with a CGE sign-in", true, true, false, nil},
+		{"not on the waiting list", false, true, false, ErrNotWaiting},
+		{"without a CGE sign-in", true, false, false, ErrNoCGESignIn},
+		{"banned", true, true, true, ErrMemberBanned},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := swapRefusal(tt.waiting, tt.cge, tt.banned); !errors.Is(err, tt.want) {
+				t.Errorf("swapRefusal = %v, want %v", err, tt.want)
+			}
+		})
 	}
 }

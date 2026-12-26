@@ -1,4 +1,4 @@
-/** The sign-up box any tournament page places: how many have signed up and when sign-ups close, then signing in, signing up (with a TTA username when the account is not linked) or withdrawing. It shows itself only while sign-ups take entries, or to a player whose sign-up waits for a link. */
+/** The sign-up box any tournament page places: how many have signed up and when sign-ups close, then signing in, signing up (with a TTA username when the account is not linked), joining or leaving the waiting list, or withdrawing. It shows itself while sign-ups are not closed, or to a player on the waiting list or whose sign-up waits for a link. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
@@ -20,14 +20,15 @@ type Props = {
   tournament: string;
   season: string;
   signUps: SignUps;
-  /** How many have entered so far. */
+  /** How many have entered so far, and whether round 1 is paired. */
   entered: number;
+  paired: boolean;
   /** Called after the player signs up or withdraws, so the page reads the tournament again. */
   onChanged: () => void;
 };
 
 /** SignUpBox reads the viewer's sign-up for the tournament and shows the box for it. */
-export default function SignUpBox({ apiUrl, tournament, season, signUps, entered, onChanged }: Props) {
+export default function SignUpBox({ apiUrl, tournament, season, signUps, entered, paired, onChanged }: Props) {
   const [mine, setMine] = useState<MySignUp | null | undefined>(undefined);
   const [searching, setSearching] = useState(false);
   const players = usePlayerSearch(apiUrl, searching);
@@ -45,9 +46,9 @@ export default function SignUpBox({ apiUrl, tournament, season, signUps, entered
   };
   return (
     <SignUpPanel
-      box={signUpBox(signUps, mine)}
-      count={countLine(entered, signUps.waiting)}
-      closes={signUps.taking ? closesLine(signUps, viewerZone()) : null}
+      box={signUpBox(signUps, paired, mine)}
+      count={countLine(entered, signUps)}
+      closes={closesLine(signUps, viewerZone())}
       onEnter={async () => after(await signUp(apiUrl, tournament, season, null))}
       onGiveName={async (name) => after(await signUp(apiUrl, tournament, season, name))}
       onWithdraw={async () => after(await withdraw(apiUrl, tournament, season))}
@@ -89,9 +90,17 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
     <Panel icon="✍️" title={tr('Sign up')} subtitle={count}>
       {closes !== null && <p className="sign-up-closes">{closes}</p>}
       {box.kind === 'sign-in' && <SignInNote lead={tr('Want to play?')} text="<1>Sign in</1> to sign up." />}
+      {box.kind === 'connect-cge' && (
+        <Note><Tr text="Games are made on CGE for your CGE login: connect your CGE account on <1>your account page</1> to sign up." parts={[(words) => <a href="/account/#sign-in">{words}</a>]} /></Note>
+      )}
       {box.kind === 'enter' && (
         <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onEnter)}>
           {tr('Sign up')}
+        </button>
+      )}
+      {box.kind === 'join-list' && (
+        <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onEnter)}>
+          {tr('Join the waiting list')}
         </button>
       )}
       {box.kind === 'give-name' && (
@@ -108,9 +117,19 @@ export function SignUpPanel({ box, count, closes, onEnter, onGiveName, onWithdra
       )}
       {box.kind === 'entered' && (
         <p className="sign-up-row">
-          <span>{tr('You are signed up.')}</span>
+          <span>{box.canWithdraw ? tr('You are signed up.') : tr('You are signed up. To withdraw now, ask the organisers.')}</span>
+          {box.canWithdraw && (
+            <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onWithdraw)}>
+              {tr('Withdraw')}
+            </button>
+          )}
+        </p>
+      )}
+      {box.kind === 'waiting' && (
+        <p className="sign-up-row">
+          <span>{tr('You are number {place} on the waiting list. You are entered when a place comes free for you.', { place: box.place })}</span>
           <button type="button" className="btn-antique" disabled={busy} onClick={() => void act(onWithdraw)}>
-            {tr('Withdraw')}
+            {tr('Leave the waiting list')}
           </button>
         </p>
       )}

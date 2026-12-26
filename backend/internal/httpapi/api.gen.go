@@ -1083,6 +1083,7 @@ const (
 	MySignUpStatusEntered MySignUpStatus = "entered"
 	MySignUpStatusNone    MySignUpStatus = "none"
 	MySignUpStatusPending MySignUpStatus = "pending"
+	MySignUpStatusWaiting MySignUpStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the MySignUpStatus enum.
@@ -1093,6 +1094,8 @@ func (e MySignUpStatus) Valid() bool {
 	case MySignUpStatusNone:
 		return true
 	case MySignUpStatusPending:
+		return true
+	case MySignUpStatusWaiting:
 		return true
 	default:
 		return false
@@ -1711,6 +1714,27 @@ func (e Series) Valid() bool {
 	case RoyalLeague:
 		return true
 	case Worlds:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SignUpsState.
+const (
+	SignUpsStateClosed   SignUpsState = "closed"
+	SignUpsStateEntering SignUpsState = "entering"
+	SignUpsStateWaiting  SignUpsState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the SignUpsState enum.
+func (e SignUpsState) Valid() bool {
+	switch e {
+	case SignUpsStateClosed:
+		return true
+	case SignUpsStateEntering:
+		return true
+	case SignUpsStateWaiting:
 		return true
 	default:
 		return false
@@ -2955,10 +2979,12 @@ type AdminSignUps struct {
 	// Pending The sign-ups waiting for their account to be linked, oldest first
 	Pending []AdminPendingSignUp `json:"pending"`
 
-	// SignUps A tournament's sign-ups: admin's switch, the closing time, and
-	// whether they take entries now (open, before the closing time, and
-	// before a blitz edition's round 1 is paired)
+	// SignUps A tournament's sign-ups: admin's switch, the closing time, the player
+	// limit, and where they stand now
 	SignUps SignUps `json:"sign_ups"`
+
+	// WaitingList The waiting list, in the order they joined it
+	WaitingList []AdminWaitingPlayer `json:"waiting_list"`
 }
 
 // AdminStage defines model for AdminStage.
@@ -3161,6 +3187,17 @@ type AdminVideoChannel struct {
 	VideosFound int `json:"videos_found"`
 }
 
+// AdminWaitingPlayer defines model for AdminWaitingPlayer.
+type AdminWaitingPlayer struct {
+	// Cge Whether they still sign in with CGE, as entering needs
+	Cge      bool      `json:"cge"`
+	JoinedAt time.Time `json:"joined_at"`
+	Member   int64     `json:"member"`
+
+	// Name The member's TTA username
+	Name string `json:"name"`
+}
+
 // Agreement defines model for Agreement.
 type Agreement struct {
 	// Format Players per game. 0 is every format together
@@ -3259,9 +3296,8 @@ type BlitzEdition struct {
 	// Rounds The published rounds, first first
 	Rounds []BlitzRound `json:"rounds"`
 
-	// SignUps A tournament's sign-ups: admin's switch, the closing time, and
-	// whether they take entries now (open, before the closing time, and
-	// before a blitz edition's round 1 is paired)
+	// SignUps A tournament's sign-ups: admin's switch, the closing time, the player
+	// limit, and where they stand now
 	SignUps SignUps `json:"sign_ups"`
 
 	// Standings By rank: points, then the tie-breaks in order (Direct Encounter,
@@ -3834,6 +3870,9 @@ type CalibrationRowMode string
 type Candidate struct {
 	// Banned A banned member, who cannot be entered
 	Banned bool `json:"banned"`
+
+	// Cge Whether the member signs in with CGE, without which nobody is entered; false for a player who is no member
+	Cge bool `json:"cge"`
 
 	// Country A two-letter country code, null for none
 	Country     *string `json:"country"`
@@ -5974,11 +6013,17 @@ type MyRatingYear struct {
 
 // MySignUp Where a player's sign-up for a tournament stands
 type MySignUp struct {
+	// Cge Whether the player's account signs in with CGE, as signing up needs
+	Cge bool `json:"cge"`
+
 	// Linked Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
 	Linked bool `json:"linked"`
 
 	// Name The TTA username a pending sign-up gave; null otherwise
-	Name   *string        `json:"name"`
+	Name *string `json:"name"`
+
+	// Place The player's place on the waiting list, from 1; null unless waiting
+	Place  *int           `json:"place"`
 	Status MySignUpStatus `json:"status"`
 }
 
@@ -7533,22 +7578,44 @@ type SignUpGiven struct {
 	TtaName *string `json:"tta_name,omitempty"`
 }
 
-// SignUps A tournament's sign-ups: admin's switch, the closing time, and
-// whether they take entries now (open, before the closing time, and
-// before a blitz edition's round 1 is paired)
+// SignUps A tournament's sign-ups: admin's switch, the closing time, the player
+// limit, and where they stand now
 type SignUps struct {
 	// ClosesAt When they stop taking entries; null for no closing time
 	ClosesAt *time.Time `json:"closes_at"`
-	Open     bool       `json:"open"`
-	Taking   bool       `json:"taking"`
+
+	// Limit The most players entered before sign-ups join the waiting list; null for no limit
+	Limit *int `json:"limit"`
+	Open  bool `json:"open"`
+
+	// State entering while they take entries (open, before the closing time
+	// and the limit, and before a blitz edition's round 1 is paired);
+	// waiting once an edition with a limit stops, while its waiting
+	// list takes players (until three days before round 1's deadline,
+	// or round 2 being paired when it has none); else closed
+	State SignUpsState `json:"state"`
+
+	// Taking Whether state is entering
+	Taking bool `json:"taking"`
 
 	// Waiting How many sign-ups wait for their account to be linked; who they are is not shown
 	Waiting int `json:"waiting"`
+
+	// WaitingList How many are on the waiting list; who they are is shown to admin only
+	WaitingList int `json:"waiting_list"`
 }
 
-// SignUpsSetting Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none
+// SignUpsState entering while they take entries (open, before the closing time
+// and the limit, and before a blitz edition's round 1 is paired);
+// waiting once an edition with a limit stops, while its waiting
+// list takes players (until three days before round 1's deadline,
+// or round 2 being paired when it has none); else closed
+type SignUpsState string
+
+// SignUpsSetting Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none, and a player limit or none
 type SignUpsSetting struct {
 	Closes *BlitzDeadlineSet `json:"closes,omitempty"`
+	Limit  *int              `json:"limit,omitempty"`
 	Open   bool              `json:"open"`
 }
 
@@ -8053,6 +8120,12 @@ type VideoTagging struct {
 
 // VideoTaggingBy Who decided
 type VideoTaggingBy string
+
+// WaitingSwap The entrant a waiting member takes the place of
+type WaitingSwap struct {
+	// Out The entrant's id
+	Out int64 `json:"out"`
+}
 
 // WinChance defines model for WinChance.
 type WinChance struct {
@@ -9019,6 +9092,9 @@ type PatchAdminSeasonJSONRequestBody = SeasonChange
 // PutAdminSignUpsJSONRequestBody defines body for PutAdminSignUps for application/json ContentType.
 type PutAdminSignUpsJSONRequestBody = SignUpsSetting
 
+// PostAdminWaitingSwapJSONRequestBody defines body for PostAdminWaitingSwap for application/json ContentType.
+type PostAdminWaitingSwapJSONRequestBody = WaitingSwap
+
 // PostAdminTwitchFeedJSONRequestBody defines body for PostAdminTwitchFeed for application/json ContentType.
 type PostAdminTwitchFeedJSONRequestBody = NewTwitchFeed
 
@@ -9543,6 +9619,12 @@ type ServerInterface interface {
 	// PostAdminSignUpAccept Enter a sign-up waiting for its account to be linked
 	// (POST /v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}/accept)
 	PostAdminSignUpAccept(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel, signUp SignUpId)
+	// DeleteAdminWaiting Take a member off a season's waiting list
+	// (DELETE /v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member})
+	DeleteAdminWaiting(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel, member MemberId)
+	// PostAdminWaitingSwap Swap a waiting member in for an entrant who has played nothing
+	// (POST /v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap)
+	PostAdminWaitingSwap(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel, member MemberId)
 	// GetAdminTwitchFeeds The Twitch streamers whose streams going live are posted to Discord (admins only)
 	// (GET /v1/admin/twitch-feeds)
 	GetAdminTwitchFeeds(w http.ResponseWriter, r *http.Request)
@@ -14191,6 +14273,94 @@ func (siw *ServerInterfaceWrapper) PostAdminSignUpAccept(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAdminSignUpAccept(w, r, tournament, season, signUp)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminWaiting operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminWaiting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "season" -------------
+	var season AdminSeasonLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "season", r.PathValue("season"), &season, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var member MemberId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &member, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminWaiting(w, r, tournament, season, member)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminWaitingSwap operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminWaitingSwap(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament AdminTournamentSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "season" -------------
+	var season AdminSeasonLabel
+
+	err = runtime.BindStyledParameterWithOptions("simple", "season", r.PathValue("season"), &season, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var member MemberId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &member, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminWaitingSwap(w, r, tournament, season, member)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18892,6 +19062,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}", wrapper.PatchAdminSeason)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups", wrapper.GetAdminSignUps)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups", wrapper.PutAdminSignUps)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}", wrapper.DeleteAdminWaiting)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap", wrapper.PostAdminWaitingSwap)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}", wrapper.DeleteAdminSignUp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}/accept", wrapper.PostAdminSignUpAccept)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/groups", wrapper.GetAdminSeasonGroups)
@@ -30577,6 +30749,178 @@ func (response PostAdminSignUpAccept409JSONResponse) VisitPostAdminSignUpAcceptR
 	return err
 }
 
+type DeleteAdminWaitingRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Season     AdminSeasonLabel    `json:"season"`
+	Member     MemberId            `json:"member"`
+}
+
+type DeleteAdminWaitingResponseObject interface {
+	VisitDeleteAdminWaitingResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminWaiting204Response struct {
+}
+
+func (response DeleteAdminWaiting204Response) VisitDeleteAdminWaitingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminWaiting400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteAdminWaiting400JSONResponse) VisitDeleteAdminWaitingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWaiting401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminWaiting401JSONResponse) VisitDeleteAdminWaitingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWaiting403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminWaiting403JSONResponse) VisitDeleteAdminWaitingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWaiting404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminWaiting404JSONResponse) VisitDeleteAdminWaitingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWaitingSwapRequestObject struct {
+	Tournament AdminTournamentSlug `json:"tournament"`
+	Season     AdminSeasonLabel    `json:"season"`
+	Member     MemberId            `json:"member"`
+	Body       *PostAdminWaitingSwapJSONRequestBody
+}
+
+type PostAdminWaitingSwapResponseObject interface {
+	VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error
+}
+
+type PostAdminWaitingSwap204Response struct {
+}
+
+func (response PostAdminWaitingSwap204Response) VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAdminWaitingSwap400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminWaitingSwap400JSONResponse) VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWaitingSwap401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminWaitingSwap401JSONResponse) VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWaitingSwap403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminWaitingSwap403JSONResponse) VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWaitingSwap404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostAdminWaitingSwap404JSONResponse) VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWaitingSwap409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostAdminWaitingSwap409JSONResponse) VisitPostAdminWaitingSwapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminTwitchFeedsRequestObject struct {
 }
 
@@ -38469,6 +38813,12 @@ type StrictServerInterface interface {
 	// PostAdminSignUpAccept Enter a sign-up waiting for its account to be linked
 	// (POST /v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}/accept)
 	PostAdminSignUpAccept(ctx context.Context, request PostAdminSignUpAcceptRequestObject) (PostAdminSignUpAcceptResponseObject, error)
+	// DeleteAdminWaiting Take a member off a season's waiting list
+	// (DELETE /v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member})
+	DeleteAdminWaiting(ctx context.Context, request DeleteAdminWaitingRequestObject) (DeleteAdminWaitingResponseObject, error)
+	// PostAdminWaitingSwap Swap a waiting member in for an entrant who has played nothing
+	// (POST /v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap)
+	PostAdminWaitingSwap(ctx context.Context, request PostAdminWaitingSwapRequestObject) (PostAdminWaitingSwapResponseObject, error)
 	// GetAdminTwitchFeeds The Twitch streamers whose streams going live are posted to Discord (admins only)
 	// (GET /v1/admin/twitch-feeds)
 	GetAdminTwitchFeeds(ctx context.Context, request GetAdminTwitchFeedsRequestObject) (GetAdminTwitchFeedsResponseObject, error)
@@ -43225,6 +43575,69 @@ func (sh *strictHandler) PostAdminSignUpAccept(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAdminSignUpAcceptResponseObject); ok {
 		if err := validResponse.VisitPostAdminSignUpAcceptResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminWaiting operation middleware
+func (sh *strictHandler) DeleteAdminWaiting(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel, member MemberId) {
+	var request DeleteAdminWaitingRequestObject
+
+	request.Tournament = tournament
+	request.Season = season
+	request.Member = member
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminWaiting(ctx, request.(DeleteAdminWaitingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminWaiting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminWaitingResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminWaitingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminWaitingSwap operation middleware
+func (sh *strictHandler) PostAdminWaitingSwap(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, season AdminSeasonLabel, member MemberId) {
+	var request PostAdminWaitingSwapRequestObject
+
+	request.Tournament = tournament
+	request.Season = season
+	request.Member = member
+
+	var body PostAdminWaitingSwapJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminWaitingSwap(ctx, request.(PostAdminWaitingSwapRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminWaitingSwap")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminWaitingSwapResponseObject); ok {
+		if err := validResponse.VisitPostAdminWaitingSwapResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

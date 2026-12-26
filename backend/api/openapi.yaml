@@ -3497,9 +3497,11 @@ paths:
       summary: Whether you are signed up for a tournament
       description: |
         For a signed-in player: entered (their member is an entrant),
-        pending (their sign-up waits for their account to be linked, under
-        the TTA username they gave) or none. Only blitz editions take
-        sign-ups so far. Never cached.
+        waiting (on the waiting list, with their place), pending (their
+        sign-up waits for their account to be linked, under the TTA username
+        they gave) or none, and whether their account signs in with CGE, as
+        signing up needs. Only blitz editions take sign-ups so far. Never
+        cached.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -3524,13 +3526,16 @@ paths:
       tags: [players]
       summary: Sign up for a tournament
       description: |
-        The Origin must be the site. While the tournament takes entries
-        (open, before its closing time, and before a blitz edition's round 1
-        is paired): a player linked to a member is entered; an unlinked one
-        gives their TTA username, and their sign-up waits for the account to
-        be linked, asking admins to link it to that name. Signing up again
-        is the same. A banned member is 403, a tournament the site does not
-        show 404, one not taking entries 409.
+        The Origin must be the site. The account must sign in with CGE
+        (409 otherwise). While the tournament takes entries (open, before
+        its closing time and its player limit, and before a blitz edition's
+        round 1 is paired) a player linked to a member is entered; once an
+        edition with a limit stops taking entries, they join its waiting
+        list, until three days before round 1's deadline (until round 2 is
+        paired when round 1 has none). An unlinked player gives their TTA
+        username, and their sign-up waits for the account to be linked.
+        Signing up again is the same. A banned member is 403, a tournament
+        the site does not show 404, one whose sign-ups are closed 409.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -3565,10 +3570,12 @@ paths:
       tags: [players]
       summary: Withdraw from a tournament
       description: |
-        The Origin must be the site. While the tournament takes entries:
-        takes the player's entry out, and their pending sign-up.
-        Withdrawing again is the same. Refused
-        as signing up is.
+        The Origin must be the site. Takes the player off the waiting list
+        at any time; while sign-ups are not closed and round 1 is not
+        paired, takes their entry out, its place going to the first player
+        waiting, and their pending sign-up. An entrant once round 1 is
+        paired is 409: an organiser takes them out. Withdrawing again is the
+        same. Otherwise refused as signing up is.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
         - $ref: "#/components/parameters/AdminSeasonLabel"
@@ -6455,7 +6462,9 @@ paths:
         Only blitz editions take sign-ups so far (400 for another). Opening
         needs the tournament shown on the site and no round paired (409),
         and a closing time, when given, that can be read and is in the
-        future (400). Opening closed sign-ups posts blitz_sign_ups to the
+        future (400). A player limit is 2 to 1000 (400) and never below the
+        players entered (409); room it gives goes to the waiting list, first
+        come first, until round 1 is paired. Opening closed sign-ups posts blitz_sign_ups to the
         endpoints taking it, each time; a new closing time for open ones
         posts nothing. Audited. The Origin must be the admin site.
       parameters:
@@ -6470,6 +6479,63 @@ paths:
       responses:
         "204":
           description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}:
+    delete:
+      operationId: deleteAdminWaiting
+      tags: [admin]
+      summary: Take a member off a season's waiting list
+      description: Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/AdminSeasonLabel"
+        - $ref: "#/components/parameters/MemberId"
+      responses:
+        "204":
+          description: Taken off
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap:
+    post:
+      operationId: postAdminWaitingSwap
+      tags: [admin]
+      summary: Swap a waiting member in for an entrant who has played nothing
+      description: |
+        Once round 1 is paired, before round 2 is, and until three days
+        before round 1's deadline (409 otherwise): the member comes off the
+        waiting list and takes over the entrant's round 1 match and starting
+        rank, and the entrant is removed. 409 for an entrant who has played
+        (a result, or a published bye), or a member without a CGE sign-in
+        or banned; 404 for a member not on the waiting list or an unknown
+        entrant. Audited. The Origin must be the admin site.
+      parameters:
+        - $ref: "#/components/parameters/AdminTournamentSlug"
+        - $ref: "#/components/parameters/AdminSeasonLabel"
+        - $ref: "#/components/parameters/MemberId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WaitingSwap"
+      responses:
+        "204":
+          description: Swapped in
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6508,8 +6574,9 @@ paths:
       summary: Enter a sign-up waiting for its account to be linked
       description: |
         Enters a sign-up whose account is linked by now (by signing in with
-        CGE), whether or not sign-ups still take entries. 409 for an account
-        not linked yet or a banned member. Audited.
+        CGE), whether or not sign-ups still take entries or its limit is
+        reached. 409 for an account not linked yet, a member without a CGE
+        sign-in, or a banned member. Audited.
         The Origin must be the admin site.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
@@ -11844,7 +11911,7 @@ components:
     Candidate:
       description: Someone admin may add or enter, a member or a player the ratings know, with what is known of them
       type: object
-      required: [member, name, player, discord_name, email, country, zone, banned]
+      required: [member, name, player, discord_name, email, country, zone, banned, cge]
       properties:
         member:
           description: The member's id, null for a player the ratings know who is no member yet
@@ -11871,6 +11938,9 @@ components:
           nullable: true
         banned:
           description: A banned member, who cannot be entered
+          type: boolean
+        cge:
+          description: Whether the member signs in with CGE, without which nobody is entered; false for a player who is no member
           type: boolean
     Region:
       description: A zone a member may have besides an IANA one
@@ -15315,11 +15385,10 @@ components:
           format: date-time
     SignUps:
       description: |
-        A tournament's sign-ups: admin's switch, the closing time, and
-        whether they take entries now (open, before the closing time, and
-        before a blitz edition's round 1 is paired)
+        A tournament's sign-ups: admin's switch, the closing time, the player
+        limit, and where they stand now
       type: object
-      required: [open, closes_at, taking, waiting]
+      required: [open, closes_at, limit, state, taking, waiting, waiting_list]
       properties:
         open:
           type: boolean
@@ -15328,18 +15397,40 @@ components:
           type: string
           format: date-time
           nullable: true
+        limit:
+          description: The most players entered before sign-ups join the waiting list; null for no limit
+          type: integer
+          nullable: true
+        state:
+          description: |
+            entering while they take entries (open, before the closing time
+            and the limit, and before a blitz edition's round 1 is paired);
+            waiting once an edition with a limit stops, while its waiting
+            list takes players (until three days before round 1's deadline,
+            or round 2 being paired when it has none); else closed
+          type: string
+          enum: [entering, waiting, closed]
         taking:
+          description: Whether state is entering
           type: boolean
         waiting:
           description: How many sign-ups wait for their account to be linked; who they are is not shown
           type: integer
+        waiting_list:
+          description: How many are on the waiting list; who they are is shown to admin only
+          type: integer
     SignUpsSetting:
-      description: Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none
+      description: Sign-ups opened or closed, with a closing time (a day and a time on a zone's clocks) or none, and a player limit or none
       type: object
       required: [open]
       properties:
         open:
           type: boolean
+        limit:
+          type: integer
+          minimum: 2
+          maximum: 1000
+          nullable: true
         closes:
           allOf:
             - $ref: "#/components/schemas/BlitzDeadlineSet"
@@ -15354,29 +15445,67 @@ components:
     MySignUp:
       description: Where a player's sign-up for a tournament stands
       type: object
-      required: [status, name, linked]
+      required: [status, name, linked, cge, place]
       properties:
         linked:
           description: Whether the player's account is linked to a member; an unlinked one gives their TTA username to sign up
           type: boolean
+        cge:
+          description: Whether the player's account signs in with CGE, as signing up needs
+          type: boolean
         status:
           type: string
-          enum: [none, entered, pending]
+          enum: [none, entered, waiting, pending]
+        place:
+          description: The player's place on the waiting list, from 1; null unless waiting
+          type: integer
+          nullable: true
         name:
           description: The TTA username a pending sign-up gave; null otherwise
           type: string
           nullable: true
     AdminSignUps:
       type: object
-      required: [sign_ups, pending]
+      required: [sign_ups, pending, waiting_list]
       properties:
         sign_ups:
           $ref: "#/components/schemas/SignUps"
+        waiting_list:
+          description: The waiting list, in the order they joined it
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminWaitingPlayer"
         pending:
           description: The sign-ups waiting for their account to be linked, oldest first
           type: array
           items:
             $ref: "#/components/schemas/AdminPendingSignUp"
+    AdminWaitingPlayer:
+      type: object
+      required: [member, name, joined_at, cge]
+      properties:
+        member:
+          type: integer
+          format: int64
+        name:
+          description: The member's TTA username
+          type: string
+        joined_at:
+          type: string
+          format: date-time
+        cge:
+          description: Whether they still sign in with CGE, as entering needs
+          type: boolean
+    WaitingSwap:
+      description: The entrant a waiting member takes the place of
+      type: object
+      required: [out]
+      properties:
+        out:
+          description: The entrant's id
+          type: integer
+          format: int64
+          minimum: 1
     AdminPendingSignUp:
       type: object
       required: [id, account, name, signed_up_at, linked]

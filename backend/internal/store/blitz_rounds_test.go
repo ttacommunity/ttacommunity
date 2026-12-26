@@ -12,12 +12,7 @@ import (
 func blitzWithEntrants(t *testing.T) (*AdminStore, *RatingsReader, []int64, built) {
 	t.Helper()
 	pool, a, b := blitzFixture(t)
-	ids, err := a.AddBlitzEntrants(context.Background(), b.slug, "2026", []BlitzEntrant{
-		{Name: b.n("Ann"), Zone: "UTC"}, {Name: b.n("Bob"), Zone: "UTC"}, {Name: b.n("Cy"), Zone: "UTC"}, {Name: b.n("Dee"), Zone: "UTC"},
-	})
-	if err != nil {
-		t.Fatalf("AddBlitzEntrants: %v", err)
-	}
+	ids := enterBlitz(t, a.pool, b.slug, "2026", b.n("Ann"), b.n("Bob"), b.n("Cy"), b.n("Dee"))
 	shown := true
 	if err := a.SetTournament(context.Background(), b.slug, TournamentSettings{Visible: &shown}); err != nil {
 		t.Fatalf("SetTournament(visible): %v", err)

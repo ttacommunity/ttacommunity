@@ -51,9 +51,13 @@ export const setFormatSummary = (slug: string, text: string) => to(tournament(sl
 export const setStories = (slug: string, stories: Schemas['Story'][]) => to(tournament(slug), 'PATCH', { stories });
 /** addSeason adds a season with no games yet, its label trimmed. */
 export const addSeason = (slug: string, label: string) => to(`${tournament(slug)}/seasons`, 'POST', { label: label.trim() });
-/** setSignUps opens or closes a season's sign-ups, closing at a day and a time on a zone's clocks, or with no closing time (null). */
-export const setSignUps = (slug: string, label: string, open: boolean, closes: Schemas['BlitzDeadlineSet'] | null) =>
-  to(`${season(slug, label)}/sign-ups`, 'PUT', { open, closes });
+/** setSignUps opens or closes a season's sign-ups, closing at a day and a time on a zone's clocks, or with no closing time (null), and at a player limit, or none (null). */
+export const setSignUps = (slug: string, label: string, open: boolean, closes: Schemas['BlitzDeadlineSet'] | null, limit: number | null) =>
+  to(`${season(slug, label)}/sign-ups`, 'PUT', { open, closes, limit });
+/** removeWaiting takes a member off a season's waiting list. */
+export const removeWaiting = (slug: string, label: string, member: number) => to(`${season(slug, label)}/waiting-list/${member}`, 'DELETE');
+/** swapWaiting swaps a member on the waiting list in for the entrant out, who has played nothing. */
+export const swapWaiting = (slug: string, label: string, member: number, out: number) => to(`${season(slug, label)}/waiting-list/${member}/swap`, 'POST', { out });
 /** acceptSignUp enters a sign-up whose account is linked by now. */
 export const acceptSignUp = (slug: string, label: string, id: number) => to(`${season(slug, label)}/sign-ups/${id}/accept`, 'POST');
 /** removeSignUp removes a sign-up waiting for its account to be linked. */
