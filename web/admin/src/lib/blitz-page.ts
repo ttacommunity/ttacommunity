@@ -2,6 +2,7 @@
 import type { components } from '@ttac/shared/api';
 import { EDITION_COLUMNS, ENTRANT_COLUMNS, formatLabel, pairingSummary, pointsList, type BlitzPoints, type EditionRow, type EntrantRow, type PairingMethods, ORDERS, needsOrder, type PairingOrder } from '@ttac/shared/blitz';
 import type { SortColumns } from '@ttac/shared/sort';
+import { plural } from '@ttac/shared/numbers';
 import { organisersSummary, threadTextSummary } from './blitz-deadlines';
 
 type Schemas = components['schemas'];
@@ -64,6 +65,7 @@ export function settingsRows(ed: {
   points: BlitzPoints;
   fide_points: boolean;
   pairing: PairingMethods;
+  games: GameSettings;
   organisers: readonly { name: string }[];
   thread_text: { edited: boolean };
 }): { key: string; value: string }[] {
@@ -71,9 +73,27 @@ export function settingsRows(ed: {
     { key: 'Format', value: formatLabel(ed.format) },
     { key: 'Points', value: pointsSummary(ed.points, ed.fide_points) },
     { key: 'Pairing', value: pairingSummary(ed.pairing) },
+    { key: 'Games', value: gamesSummary(ed.games) },
     { key: 'Organisers', value: organisersSummary(ed.organisers) },
     { key: 'Thread text', value: threadTextSummary(ed.thread_text) },
   ];
+}
+
+/** GameSettings is how an edition's games are made on CGE. */
+export type GameSettings = components['schemas']['BlitzGameSettings'];
+
+/** GAME_SPEEDS, CARD_SETS and GAME_RULES are what CGE may make an edition's games at. */
+export const GAME_SPEEDS = ['superBlitz', 'liveBlitz', 'liveStandard', 'liveRelaxed'] as const satisfies readonly NonNullable<GameSettings['speed']>[];
+export const CARD_SETS = ['mix', 'expansion', 'rebalanced', 'original'] as const satisfies readonly GameSettings['card_set'][];
+export const GAME_RULES = ['digital', 'boardgame'] as const satisfies readonly GameSettings['rules'][];
+
+/** gamesSummary says in a line how an edition's games are made: by its players, or on CGE with its settings and how long a ready lasts. */
+export function gamesSummary(g: GameSettings): string {
+  if (g.speed === null) {
+    return 'Players make their games and report them';
+  }
+  const reserve = g.reserve_seconds === null ? '' : `, ${g.reserve_seconds} s reserve`;
+  return `Made on CGE: ${g.speed}, ${g.card_set}, ${g.rules}${reserve}; a ready lasts ${g.ready_minutes} ${plural(g.ready_minutes, 'minute')}`;
 }
 
 /** ADMIN_ENTRANT_COLUMNS are the entrants table's sortable columns: the site's, then starting rank, Discord name, email, country, status and skips, an empty value last. */

@@ -56,6 +56,14 @@ func (f *fakeSignIns) AnswerBlitzBestOf(_ context.Context, hash []byte, slug, ed
 	return nil
 }
 
+func (f *fakeSignIns) ReadyForBlitzGame(_ context.Context, hash []byte, slug, edition string, match int64, _ time.Time) (bool, error) {
+	if f.reportErr != nil {
+		return false, f.reportErr
+	}
+	f.notes = append(f.notes, fmt.Sprintf("ready %s %s %d by %s", slug, edition, match, f.sessions[string(hash)].Username))
+	return f.readyStarts, nil
+}
+
 // playerDoWith is playerDo for a route that also reads ratings.
 func playerDoWith(t *testing.T, ratings Ratings, signIns SignIns, method, path, origin, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()

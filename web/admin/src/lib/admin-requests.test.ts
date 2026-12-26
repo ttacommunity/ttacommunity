@@ -68,6 +68,7 @@ describe('admin requests', () => {
     ["an edition's points", req.setBlitzPoints('us_open', '2026', { win: 3, draw: 1, loss: 0, forfeit_win: 3, forfeit_loss: 0, bye: 3, skip: 0 }), '/api/blitz/us_open/2026/points', 'PUT', { win: 3, draw: 1, loss: 0, forfeit_win: 3, forfeit_loss: 0, bye: 3, skip: 0 }],
     ["FIDE's points again", req.resetBlitzPoints('us_open', '2026'), '/api/blitz/us_open/2026/points', 'DELETE', undefined],
     ["an edition's pairing", req.setBlitzPairing('us_open', '2026', { first: 'dutch', later: 'dutch-timezone', first_order: 'lot', later_order: 'lot' }), '/api/blitz/us_open/2026/pairing', 'PUT', { first: 'dutch', later: 'dutch-timezone', first_order: 'lot', later_order: 'lot' }],
+    ["how an edition's games are made", req.setBlitzGames('us_open', '2026', { speed: 'liveBlitz', card_set: 'mix', rules: 'digital', reserve_seconds: null, ready_minutes: 5 }), '/api/blitz/us_open/2026/games', 'PUT', { speed: 'liveBlitz', card_set: 'mix', rules: 'digital', reserve_seconds: null, ready_minutes: 5 }],
     ['pairing a round', req.pairBlitzRound('us_open', '2026'), '/api/blitz/us_open/2026/rounds', 'POST', undefined],
     ["a round's unpaired players", req.proposeBlitzPairing('us_open', '2026', 101, { keep: [{ a: 7, b: 8 }] }), '/api/blitz/us_open/2026/rounds/101/pairing', 'POST', { keep: [{ a: 7, b: 8 }] }],
     ["a round's matches by hand", req.setBlitzRoundMatches('us_open', '2026', 101, [{ a: 7, b: 8 }, { a: 9 }]), '/api/blitz/us_open/2026/rounds/101/matches', 'PUT', { matches: [{ a: 7, b: 8 }, { a: 9 }] }],

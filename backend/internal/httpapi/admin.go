@@ -284,6 +284,8 @@ type BlitzAdmin interface {
 	// SetBlitzThreadText replaces what the edition's thread messages say; ResetBlitzThreadText puts back the default.
 	SetBlitzThreadText(ctx context.Context, slug, edition string, t store.BlitzThreadText) error
 	ResetBlitzThreadText(ctx context.Context, slug, edition string) error
+	// SetBlitzGames sets how the edition's games are made on CGE.
+	SetBlitzGames(ctx context.Context, slug, edition string, g store.BlitzGameSettings) error
 	// SetBlitzPairing sets how the edition's Swiss rounds are paired.
 	SetBlitzPairing(ctx context.Context, slug, edition string, p store.BlitzPairing) error
 	// SetBlitzStartingRanks gives the entries named their starting ranks, the others' kept, and records what fixed them.

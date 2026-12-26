@@ -68,11 +68,11 @@ var exportColumns = map[string][]string{
 // load add-admin), the rows a load refused (load history, which no view
 // needs), the syncs with CGE's API, when each month's rating list was published, blitz tournaments' Discord threads and their texts and the rounds posted to
 // Discord, the news admins post, players' accounts and the news each dismissed, sign-ins, sessions, sign-ups waiting for a link, blitz waiting lists and emailed links, and admin's notification
-// endpoints with the blitz reminders queued for them, feeds, the posts, streams and items seen and the notifications waiting to be sent, Movies and its live streams, and the Discord bot and its
-// commands, Pulse, and the members who want news on their devices. A backup restores them in this order, after ExportTables.
+// endpoints with the blitz reminders queued for them, feeds, the posts, streams and items seen and the notifications waiting to be sent, Movies and its live streams, the Discord bot and its
+// commands, Pulse, the members who want news on their devices, and where each blitz game made on CGE stands. A backup restores them in this order, after ExportTables.
 var NotExported = []string{"refused_rows", "cge_syncs", "cge_tournament_syncs", "rating_lists", "admins", "admin_audit", "blitz_thread_texts", "blitz_discord_threads",
 	"blitz_round_posts", "news", "accounts", "news_dismissals", "logins", "tournament_sign_ups", "blitz_waiting_list", "player_sessions", "email_links", "notification_endpoints", "blitz_reminders", "feeds", "notification_feed_subscriptions", "twitch_subscriptions", "twitch_streams", "twitch_posts", "twitch_messages", "rss_items", "notification_outbox", "video_channels", "videos", "video_tagging", "video_tags", "youtube_streams", "youtube_posts", "discord_bot", "discord_commands",
-	"pulse_seasons", "pulse_slots", "pulse_preferences", "push_subscriptions", "pulse_teams", "pulse_queue_entries", "pulse_sitout_priority", "pulse_matches", "pulse_match_players", "pulse_pact_reports", "news_push_members"}
+	"pulse_seasons", "pulse_slots", "pulse_preferences", "push_subscriptions", "pulse_teams", "pulse_queue_entries", "pulse_sitout_priority", "pulse_matches", "pulse_match_players", "pulse_pact_reports", "news_push_members", "blitz_cge_games"}
 
 // SchemaTables are the tables a migration fills, the same in every database at one schema version, so neither an
 // export nor a backup holds them: the seat analysis' skill tiers.

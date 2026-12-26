@@ -163,7 +163,8 @@ func reportRefusal(err error) (int, string) {
 	case errors.Is(err, store.ErrBadBlitzBestOf):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, store.ErrBlitzRoundClosed), errors.Is(err, store.ErrBlitzResultLocked), errors.Is(err, store.ErrBlitzGameNotNeeded),
-		errors.Is(err, store.ErrBlitzBestOfNotOffered), errors.Is(err, store.ErrBlitzBestOfClosed):
+		errors.Is(err, store.ErrBlitzBestOfNotOffered), errors.Is(err, store.ErrBlitzBestOfClosed), errors.Is(err, store.ErrNoBlitzCGEGames),
+		errors.Is(err, store.ErrBlitzGameStarted):
 		return http.StatusConflict, err.Error()
 	}
 	return 0, ""

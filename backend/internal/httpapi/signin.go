@@ -49,6 +49,7 @@ type SignIns interface {
 	ConfirmBlitzResult(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, number int, now time.Time) error
 	FlagBlitzResult(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, number int, reason string, now time.Time) error
 	AnswerBlitzBestOf(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, answer string, now time.Time) error
+	ReadyForBlitzGame(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, now time.Time) (bool, error)
 	// SubmitChallengeEntries saves a player's own challenge entries, as the session hashing to tokenHash.
 	SubmitChallengeEntries(ctx context.Context, tokenHash []byte, entries []challenges.Submission, now time.Time) (int, error)
 	// MyNostradamus, RequestNostradamusEntry and SubmitNostradamusAnswers are a player's own Nostradamus: their status

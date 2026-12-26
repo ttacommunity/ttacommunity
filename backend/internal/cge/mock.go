@@ -23,6 +23,7 @@ type MockClient struct {
 	blocked map[string]string
 	changed map[string]time.Time
 	failing map[string][]error
+	prefix  string
 }
 
 // NewMockClient returns an empty MockClient using the provided clock (or time.Now).
@@ -38,6 +39,14 @@ func NewMockClient(now func() time.Time) *MockClient {
 		changed: make(map[string]time.Time),
 		failing: make(map[string][]error),
 	}
+}
+
+// CodePrefix starts the codes of the games made after it with prefix, so mocks sharing a database make distinct
+// codes.
+func (m *MockClient) CodePrefix(prefix string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prefix = strings.ToUpper(prefix)
 }
 
 // FailNext makes the next call of op ("create", "start", "cancel" or "list") return err instead of acting.
@@ -88,7 +97,7 @@ func (m *MockClient) CreateGame(_ context.Context, req CreateGameRequest) (Manag
 	}
 
 	m.seq++
-	code := fmt.Sprintf("MOCK%04d", m.seq)
+	code := fmt.Sprintf("%sMOCK%04d", m.prefix, m.seq)
 	players := make([]ManagedGamePlayer, len(req.Players))
 	for i, login := range req.Players {
 		players[i] = ManagedGamePlayer{Seat: i + 1, Player: Player{Login: login}}

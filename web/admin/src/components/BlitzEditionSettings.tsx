@@ -1,8 +1,8 @@
-/** The settings of a blitz edition's page: their summary, and the cards that set its organisers, thread text, points, pairing and format. */
+/** The settings of a blitz edition's page: their summary, and the cards that set its organisers, thread text, points, pairing, games and format. */
 import { useState, type SubmitEvent } from 'react';
 import { FIRST_METHODS, LATER_METHODS, ORDERS, PAIRING_METHODS, fixedByLabel, formatLabel, pairingSummary, ranksFixedBy, methodText, type PairingMethod } from '@ttac/shared/blitz';
 import * as req from '../lib/admin-requests';
-import { editionFormatWarnings, formatAdvice, formatLocks, pairingFields, pointsChanged, pointsForm, pointsFrom, settingsRows, type PointsForm } from '../lib/blitz-page';
+import { CARD_SETS, GAME_RULES, GAME_SPEEDS, editionFormatWarnings, formatAdvice, formatLocks, gamesSummary, pairingFields, pointsChanged, pointsForm, pointsFrom, settingsRows, type PointsForm } from '../lib/blitz-page';
 import { organiserChoices, threadTextSavable, type ThreadText } from '../lib/blitz-deadlines';
 import { outcomeOf, shownAt } from '../lib/outcome';
 import Notice from './Notice';
@@ -42,6 +42,8 @@ export function EditionSettings(props: Props) {
         <PointsPanel key={JSON.stringify(props.ed.points)} {...props} />
         <h4>Pairing</h4>
         <PairingPanel key={JSON.stringify(props.ed.pairing)} {...props} />
+        <h4>Games</h4>
+        <GamesPanel key={JSON.stringify(props.ed.games)} {...props} />
         <h4>Organisers</h4>
         <OrganisersPanel {...props} />
         <h4>Thread text</h4>
@@ -258,6 +260,87 @@ function PairingPanel({ at, ed, onReload, outcome, say }: Props) {
       )}
       {fixed !== null && <p className="muted round-hint">Starting ranks were fixed {fixed} when round 1 was paired: the Entrants tab shows them. To fix them again, delete the edition&apos;s rounds.</p>}
       <p className="muted round-hint">Nobody meets the same opponent twice. The next round paired follows this; rounds already paired keep their method and order.</p>
+    </>
+  );
+}
+
+/** GamesPanel sets how the edition's games are made: by its players, or on CGE at a speed, card set, rules and reserve, with how long a player's ready lasts. Keyed by the saved settings, so a save starts the form again from them. */
+function GamesPanel({ at, ed, onReload, outcome, say }: Props) {
+  const [games, setGames] = useState(ed.games);
+  const save = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const r = await req.send(req.setBlitzGames(at.slug, at.edition, games));
+    say(outcomeOf(r, `Games saved: ${gamesSummary(games)}.`, 'games'));
+    await onReload();
+  };
+  const onCGE = games.speed !== null;
+  return (
+    <>
+      <form className="admin-add" onSubmit={(e) => void save(e)}>
+        <label>
+          Made by
+          <select
+            className="input-antique"
+            value={games.speed ?? ''}
+            onChange={(e) => setGames({ ...games, speed: GAME_SPEEDS.find((s) => s === e.target.value) ?? null })}
+          >
+            <option value="">the players</option>
+            {GAME_SPEEDS.map((s) => (
+              <option key={s} value={s}>
+                CGE, {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        {onCGE && (
+          <>
+            <label>
+              Card set
+              <select className="input-antique" value={games.card_set} onChange={(e) => setGames({ ...games, card_set: CARD_SETS.find((c) => c === e.target.value) ?? games.card_set })}>
+                {CARD_SETS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Rules
+              <select className="input-antique" value={games.rules} onChange={(e) => setGames({ ...games, rules: GAME_RULES.find((r) => r === e.target.value) ?? games.rules })}>
+                {GAME_RULES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Reserve seconds
+              <input
+                className="input-antique"
+                type="number"
+                min={60}
+                max={86400}
+                value={games.reserve_seconds ?? ''}
+                onChange={(e) => setGames({ ...games, reserve_seconds: e.target.value === '' ? null : Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              Ready lasts (minutes)
+              <input className="input-antique" type="number" min={1} max={60} value={games.ready_minutes} onChange={(e) => setGames({ ...games, ready_minutes: Number(e.target.value) })} />
+            </label>
+          </>
+        )}
+        <button type="submit" className="btn-antique">
+          Save
+        </button>
+      </form>
+      <Notice outcome={shownAt(outcome, 'games')} onClose={() => say(null)} />
+      <p className="muted round-hint">
+        {onCGE
+          ? 'Once both players say they are ready, inside the ready time, the game is made on CGE and starts a minute later, and its result is recorded when it finishes. Game 1 and game 3 go first by lot; in game 2 the other player goes first. A blank reserve is the speed’s own.'
+          : 'Players agree a time, play on CGE and report each game with its share code.'}
+      </p>
     </>
   );
 }

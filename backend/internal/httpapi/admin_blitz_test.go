@@ -36,6 +36,10 @@ func (f *fakeAdmins) blitzRow() store.BlitzEditionRow {
 		row.Points = f.points
 	}
 	row.Pairing = store.DefaultBlitzPairing
+	row.Games = store.DefaultBlitzGames
+	if f.games != nil {
+		row.Games = *f.games
+	}
 	if f.pairing != (store.BlitzPairing{}) {
 		row.Pairing = f.pairing
 	}
@@ -161,6 +165,18 @@ func (f *fakeAdmins) SetBlitzPairing(_ context.Context, slug, edition string, p 
 	}
 	f.pairing = p
 	f.notes = append(f.notes, "pairing "+p.First+"/"+p.Later+"/"+p.FirstOrder+"/"+p.LaterOrder)
+	return nil
+}
+
+func (f *fakeAdmins) SetBlitzGames(_ context.Context, slug, edition string, g store.BlitzGameSettings) error {
+	if slug != "us_open" || edition != "2026" {
+		return store.ErrNoBlitzEdition
+	}
+	if g.ReadyMinutes < 1 {
+		return store.ErrBadBlitzGameSettings
+	}
+	f.games = &g
+	f.notes = append(f.notes, fmt.Sprintf("games %q %s %s %v %d", g.Speed, g.CardSet, g.Rules, g.ReserveSeconds, g.ReadyMinutes))
 	return nil
 }
 

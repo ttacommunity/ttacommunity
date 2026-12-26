@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_EDITION_COLUMNS, ADMIN_ENTRANT_COLUMNS, editionFormatWarnings, formatAdvice, formatLocks, pointsChanged, pointsForm, pointsFrom, pointsSummary, settingsRows, pairingFields } from './blitz-page';
+import { ADMIN_EDITION_COLUMNS, ADMIN_ENTRANT_COLUMNS, editionFormatWarnings, formatAdvice, formatLocks, pointsChanged, pointsForm, pointsFrom, pointsSummary, settingsRows, pairingFields, gamesSummary } from './blitz-page';
 import { sortRows } from '@ttac/shared/sort';
 import { formatLabel, pairingSummary } from '@ttac/shared/blitz';
 import { organisersSummary, threadTextSummary } from './blitz-deadlines';
@@ -66,15 +66,28 @@ describe('pointsForm and pointsFrom', () => {
   });
 });
 
+describe('gamesSummary', () => {
+  const made = { speed: 'liveBlitz', card_set: 'mix', rules: 'digital', reserve_seconds: null, ready_minutes: 5 } as const;
+  it.each([
+    ['players making their own games', { ...made, speed: null }, 'Players make their games and report them'],
+    ['games made on CGE', made, 'Made on CGE: liveBlitz, mix, digital; a ready lasts 5 minutes'],
+    ['a reserve and a one-minute ready', { ...made, reserve_seconds: 600, ready_minutes: 1 }, 'Made on CGE: liveBlitz, mix, digital, 600 s reserve; a ready lasts 1 minute'],
+  ])('sums up %s', (_name, games, want) => {
+    expect(gamesSummary(games)).toBe(want);
+  });
+});
+
 describe('settingsRows', () => {
   it('sums up the format, points, pairing, organisers and thread text, in that order', () => {
     const points = { win: 1, draw: 0.5, loss: 0, forfeit_win: 1, forfeit_loss: 0, bye: 1, skip: 0 };
     const pairing = { first: 'dutch', later: 'rating', first_order: 'rating', later_order: 'rating' } as const;
-    const ed = { format: { swiss_rounds: 8, knockout_size: 8, third_place: false }, points, fide_points: true, pairing, organisers: [{ name: 'Carol' }], thread_text: { edited: true } };
+    const games = { speed: null, card_set: 'mix', rules: 'digital', reserve_seconds: null, ready_minutes: 5 } as const;
+    const ed = { format: { swiss_rounds: 8, knockout_size: 8, third_place: false }, points, fide_points: true, pairing, games, organisers: [{ name: 'Carol' }], thread_text: { edited: true } };
     expect(settingsRows(ed)).toEqual([
       { key: 'Format', value: formatLabel(ed.format) },
       { key: 'Points', value: pointsSummary(points, true) },
       { key: 'Pairing', value: pairingSummary(pairing) },
+      { key: 'Games', value: gamesSummary(games) },
       { key: 'Organisers', value: organisersSummary(ed.organisers) },
       { key: 'Thread text', value: threadTextSummary(ed.thread_text) },
     ]);
