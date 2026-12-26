@@ -73,6 +73,87 @@ func (e AdminChallengeView) Valid() bool {
 	}
 }
 
+// Defines values for AdminFeedbackKind.
+const (
+	AdminFeedbackKindFeedback AdminFeedbackKind = "feedback"
+	AdminFeedbackKindProblem  AdminFeedbackKind = "problem"
+)
+
+// Valid indicates whether the value is a known member of the AdminFeedbackKind enum.
+func (e AdminFeedbackKind) Valid() bool {
+	switch e {
+	case AdminFeedbackKindFeedback:
+		return true
+	case AdminFeedbackKindProblem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminFeedbackState.
+const (
+	AdminFeedbackStateActioned   AdminFeedbackState = "actioned"
+	AdminFeedbackStateBacklogged AdminFeedbackState = "backlogged"
+	AdminFeedbackStateDenied     AdminFeedbackState = "denied"
+	AdminFeedbackStateOpen       AdminFeedbackState = "open"
+)
+
+// Valid indicates whether the value is a known member of the AdminFeedbackState enum.
+func (e AdminFeedbackState) Valid() bool {
+	switch e {
+	case AdminFeedbackStateActioned:
+		return true
+	case AdminFeedbackStateBacklogged:
+		return true
+	case AdminFeedbackStateDenied:
+		return true
+	case AdminFeedbackStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminFeedbackResolveState.
+const (
+	AdminFeedbackResolveStateActioned   AdminFeedbackResolveState = "actioned"
+	AdminFeedbackResolveStateBacklogged AdminFeedbackResolveState = "backlogged"
+	AdminFeedbackResolveStateDenied     AdminFeedbackResolveState = "denied"
+)
+
+// Valid indicates whether the value is a known member of the AdminFeedbackResolveState enum.
+func (e AdminFeedbackResolveState) Valid() bool {
+	switch e {
+	case AdminFeedbackResolveStateActioned:
+		return true
+	case AdminFeedbackResolveStateBacklogged:
+		return true
+	case AdminFeedbackResolveStateDenied:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminInboxItemKind.
+const (
+	AdminInboxItemKindFeedback         AdminInboxItemKind = "feedback"
+	AdminInboxItemKindPulsePactReports AdminInboxItemKind = "pulse_pact_reports"
+)
+
+// Valid indicates whether the value is a known member of the AdminInboxItemKind enum.
+func (e AdminInboxItemKind) Valid() bool {
+	switch e {
+	case AdminInboxItemKindFeedback:
+		return true
+	case AdminInboxItemKindPulsePactReports:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminNostradamusEntrantBotRule.
 const (
 	AdminNostradamusEntrantBotRuleEmpty       AdminNostradamusEntrantBotRule = ""
@@ -754,6 +835,24 @@ func (e FeedOptionMatch) Valid() bool {
 	}
 }
 
+// Defines values for FeedbackRequestKind.
+const (
+	FeedbackRequestKindFeedback FeedbackRequestKind = "feedback"
+	FeedbackRequestKindProblem  FeedbackRequestKind = "problem"
+)
+
+// Valid indicates whether the value is a known member of the FeedbackRequestKind enum.
+func (e FeedbackRequestKind) Valid() bool {
+	switch e {
+	case FeedbackRequestKindFeedback:
+		return true
+	case FeedbackRequestKindProblem:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Format.
 const (
 	N0 Format = 0
@@ -1030,6 +1129,48 @@ func (e MyBlitzCGEGameState) Valid() bool {
 	}
 }
 
+// Defines values for MyDataFeedbackKind.
+const (
+	MyDataFeedbackKindFeedback MyDataFeedbackKind = "feedback"
+	MyDataFeedbackKindProblem  MyDataFeedbackKind = "problem"
+)
+
+// Valid indicates whether the value is a known member of the MyDataFeedbackKind enum.
+func (e MyDataFeedbackKind) Valid() bool {
+	switch e {
+	case MyDataFeedbackKindFeedback:
+		return true
+	case MyDataFeedbackKindProblem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyDataFeedbackState.
+const (
+	MyDataFeedbackStateActioned   MyDataFeedbackState = "actioned"
+	MyDataFeedbackStateBacklogged MyDataFeedbackState = "backlogged"
+	MyDataFeedbackStateDenied     MyDataFeedbackState = "denied"
+	MyDataFeedbackStateOpen       MyDataFeedbackState = "open"
+)
+
+// Valid indicates whether the value is a known member of the MyDataFeedbackState enum.
+func (e MyDataFeedbackState) Valid() bool {
+	switch e {
+	case MyDataFeedbackStateActioned:
+		return true
+	case MyDataFeedbackStateBacklogged:
+		return true
+	case MyDataFeedbackStateDenied:
+		return true
+	case MyDataFeedbackStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MyNostradamusStatus.
 const (
 	MyNostradamusStatusAccepted  MyNostradamusStatus = "accepted"
@@ -1192,6 +1333,7 @@ const (
 	NotificationEventBlitzSignUps  NotificationEvent = "blitz_sign_ups"
 	NotificationEventBlitzThreads  NotificationEvent = "blitz_threads"
 	NotificationEventFeedFailing   NotificationEvent = "feed_failing"
+	NotificationEventFeedback      NotificationEvent = "feedback"
 	NotificationEventRatingsList   NotificationEvent = "ratings_list"
 	NotificationEventRatingsRun    NotificationEvent = "ratings_run"
 	NotificationEventRatingsTop10  NotificationEvent = "ratings_top10"
@@ -1214,6 +1356,8 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventBlitzThreads:
 		return true
 	case NotificationEventFeedFailing:
+		return true
+	case NotificationEventFeedback:
 		return true
 	case NotificationEventRatingsList:
 		return true
@@ -2553,6 +2697,64 @@ type AdminChallengeViewCount struct {
 	// bugged; hidden. Every view but all and hidden leaves hidden entries out.
 	View AdminChallengeView `json:"view"`
 }
+
+// AdminFeedback defines model for AdminFeedback.
+type AdminFeedback struct {
+	CreatedAt time.Time         `json:"created_at"`
+	Id        int64             `json:"id"`
+	Kind      AdminFeedbackKind `json:"kind"`
+	Message   string            `json:"message"`
+
+	// Note The team's note to the player
+	Note string `json:"note"`
+
+	// Page The site's page it was sent from, a path; empty for none
+	Page string `json:"page"`
+
+	// Player The sender's TTA username, empty while their account is not linked
+	Player     string             `json:"player"`
+	ResolvedAt *time.Time         `json:"resolved_at"`
+	State      AdminFeedbackState `json:"state"`
+}
+
+// AdminFeedbackKind defines model for AdminFeedback.Kind.
+type AdminFeedbackKind string
+
+// AdminFeedbackState defines model for AdminFeedback.State.
+type AdminFeedbackState string
+
+// AdminFeedbackList defines model for AdminFeedbackList.
+type AdminFeedbackList struct {
+	Items []AdminFeedback `json:"items"`
+}
+
+// AdminFeedbackResolve defines model for AdminFeedbackResolve.
+type AdminFeedbackResolve struct {
+	// Note The team's note to the player, up to 1,000 characters
+	Note  *string                   `json:"note,omitempty"`
+	State AdminFeedbackResolveState `json:"state"`
+}
+
+// AdminFeedbackResolveState defines model for AdminFeedbackResolve.State.
+type AdminFeedbackResolveState string
+
+// AdminInbox defines model for AdminInbox.
+type AdminInbox struct {
+	// Items Each kind with something open, by kind; a kind with nothing open is left out
+	Items []AdminInboxItem `json:"items"`
+}
+
+// AdminInboxItem defines model for AdminInboxItem.
+type AdminInboxItem struct {
+	// Count How many of the kind are open
+	Count int `json:"count"`
+
+	// Kind What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
+	Kind AdminInboxItemKind `json:"kind"`
+}
+
+// AdminInboxItemKind What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
+type AdminInboxItemKind string
 
 // AdminMe defines model for AdminMe.
 type AdminMe struct {
@@ -4879,6 +5081,21 @@ type FeedOption struct {
 // FeedOptionMatch all, the default, posts a stream that passes both lists; any, one that passes either
 type FeedOptionMatch string
 
+// FeedbackRequest defines model for FeedbackRequest.
+type FeedbackRequest struct {
+	// Kind feedback, or problem: something wrong with the site
+	Kind FeedbackRequestKind `json:"kind"`
+
+	// Message What the player wrote, 1 to 2,000 characters once trimmed
+	Message string `json:"message"`
+
+	// Page The site's page it was sent from, as a path starting with /
+	Page string `json:"page"`
+}
+
+// FeedbackRequestKind feedback, or problem: something wrong with the site
+type FeedbackRequestKind string
+
 // Format Players per game. 0 is every format together
 type Format int
 
@@ -5632,6 +5849,9 @@ type MyData struct {
 	// EmailLinks The sign-in links emailed for the account or to its email address, kept 48 hours, oldest first
 	EmailLinks []MyDataEmailLink `json:"email_links"`
 
+	// Feedback The feedback the account sent, newest first. It goes when the account is deleted
+	Feedback []MyDataFeedback `json:"feedback"`
+
 	// Logins Every way into the account, by provider
 	Logins []MyDataLogin `json:"logins"`
 	Member *MyDataMember `json:"member"`
@@ -5684,6 +5904,28 @@ type MyDataEmailLink struct {
 	ReturnPath string     `json:"return_path"`
 	UsedAt     *time.Time `json:"used_at"`
 }
+
+// MyDataFeedback Feedback the account sent
+type MyDataFeedback struct {
+	Id      int64              `json:"id"`
+	Kind    MyDataFeedbackKind `json:"kind"`
+	Message string             `json:"message"`
+
+	// Note The team's note to the player; empty for none
+	Note string `json:"note"`
+
+	// Page The site's page it was sent from; empty for none
+	Page       string              `json:"page"`
+	ResolvedAt *time.Time          `json:"resolved_at"`
+	SentAt     time.Time           `json:"sent_at"`
+	State      MyDataFeedbackState `json:"state"`
+}
+
+// MyDataFeedbackKind defines model for MyDataFeedback.Kind.
+type MyDataFeedbackKind string
+
+// MyDataFeedbackState defines model for MyDataFeedback.State.
+type MyDataFeedbackState string
 
 // MyDataLogin A way into the account, with everything kept about it
 type MyDataLogin struct {
@@ -5795,6 +6037,12 @@ type MyDetailsChange struct {
 
 	// Zone An IANA time zone, a region (US East) or Unknown
 	Zone *string `json:"zone,omitempty"`
+}
+
+// MyFeedbackList defines model for MyFeedbackList.
+type MyFeedbackList struct {
+	// Items Newest first
+	Items []MyDataFeedback `json:"items"`
 }
 
 // MyFormatStats A player's figures from their played games in one format
@@ -9018,6 +9266,9 @@ type PatchAdminCommunityEditionJSONRequestBody = CommunityEditionPatch
 // PutAdminDiscordCommandJSONRequestBody defines body for PutAdminDiscordCommand for application/json ContentType.
 type PutAdminDiscordCommandJSONRequestBody = DiscordCommandSetting
 
+// PostAdminFeedbackResolveJSONRequestBody defines body for PostAdminFeedbackResolve for application/json ContentType.
+type PostAdminFeedbackResolveJSONRequestBody = AdminFeedbackResolve
+
 // PostAdminGameChangeJSONRequestBody defines body for PostAdminGameChange for application/json ContentType.
 type PostAdminGameChangeJSONRequestBody = GameChangeRequest
 
@@ -9170,6 +9421,9 @@ type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
 
 // PatchMyDetailsJSONRequestBody defines body for PatchMyDetails for application/json ContentType.
 type PatchMyDetailsJSONRequestBody = MyDetailsChange
+
+// PostMyFeedbackJSONRequestBody defines body for PostMyFeedback for application/json ContentType.
+type PostMyFeedbackJSONRequestBody = FeedbackRequest
 
 // PostMyEmailLoginJSONRequestBody defines body for PostMyEmailLogin for application/json ContentType.
 type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
@@ -9380,6 +9634,15 @@ type ServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(w http.ResponseWriter, r *http.Request)
+	// GetAdminFeedback List players' feedback, open first
+	// (GET /v1/admin/feedback)
+	GetAdminFeedback(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminFeedback Delete feedback, for admins only
+	// (DELETE /v1/admin/feedback/{feedback_id})
+	DeleteAdminFeedback(w http.ResponseWriter, r *http.Request, feedbackId int64)
+	// PostAdminFeedbackResolve Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
+	// (POST /v1/admin/feedback/{feedback_id}/resolve)
+	PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request, feedbackId int64)
 	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(w http.ResponseWriter, r *http.Request)
@@ -9404,6 +9667,9 @@ type ServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(w http.ResponseWriter, r *http.Request, bucket ImageBucketName, key string)
+	// GetAdminInbox What waits for an admin or organiser, by kind
+	// (GET /v1/admin/inbox)
+	GetAdminInbox(w http.ResponseWriter, r *http.Request)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(w http.ResponseWriter, r *http.Request)
@@ -9785,6 +10051,12 @@ type ServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(w http.ResponseWriter, r *http.Request)
+	// GetMyFeedback The feedback the signed-in player sent, newest first, with how each stands and the team's note
+	// (GET /v1/me/feedback)
+	GetMyFeedback(w http.ResponseWriter, r *http.Request)
+	// PostMyFeedback Send feedback or report a problem with the site
+	// (POST /v1/me/feedback)
+	PostMyFeedback(w http.ResponseWriter, r *http.Request)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(w http.ResponseWriter, r *http.Request)
@@ -11883,6 +12155,72 @@ func (siw *ServerInterfaceWrapper) GetAdminExport(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminFeedback operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminFeedback operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feedback_id" -------------
+	var feedbackId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feedback_id", r.PathValue("feedback_id"), &feedbackId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feedback_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminFeedback(w, r, feedbackId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminFeedbackResolve operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feedback_id" -------------
+	var feedbackId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feedback_id", r.PathValue("feedback_id"), &feedbackId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feedback_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminFeedbackResolve(w, r, feedbackId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAdminGameChanges operation middleware
 func (siw *ServerInterfaceWrapper) GetAdminGameChanges(w http.ResponseWriter, r *http.Request) {
 
@@ -12083,6 +12421,20 @@ func (siw *ServerInterfaceWrapper) DeleteAdminImage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAdminImage(w, r, bucket, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminInbox operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminInbox(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminInbox(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15467,6 +15819,34 @@ func (siw *ServerInterfaceWrapper) PatchMyDetails(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyFeedback operation middleware
+func (siw *ServerInterfaceWrapper) GetMyFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyFeedback operation middleware
+func (siw *ServerInterfaceWrapper) PostMyFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyEmailLogin operation middleware
 func (siw *ServerInterfaceWrapper) PostMyEmailLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -18780,10 +19160,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/stats", wrapper.GetPulseStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/feedback", wrapper.GetMyFeedback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/feedback", wrapper.PostMyFeedback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.GetAdminPulseSeasons)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.PostAdminPulseSeason)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/pulse/seasons/{slug}", wrapper.PatchAdminPulseSeason)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/feedback", wrapper.GetAdminFeedback)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/feedback/{feedback_id}", wrapper.DeleteAdminFeedback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/feedback/{feedback_id}/resolve", wrapper.PostAdminFeedbackResolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/teams", wrapper.GetAdminPulseTeams)
@@ -18818,6 +19203,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}", wrapper.GetMyBlitzMatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of", wrapper.PostMyBlitzBestOf)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready", wrapper.PostMyBlitzReady)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/inbox", wrapper.GetAdminInbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
@@ -23342,6 +23728,203 @@ func (response GetAdminExport403JSONResponse) VisitGetAdminExportResponse(w http
 	return err
 }
 
+type GetAdminFeedbackRequestObject struct {
+}
+
+type GetAdminFeedbackResponseObject interface {
+	VisitGetAdminFeedbackResponse(w http.ResponseWriter) error
+}
+
+type GetAdminFeedback200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminFeedback200JSONResponse struct {
+	Body    AdminFeedbackList
+	Headers GetAdminFeedback200ResponseHeaders
+}
+
+func (response GetAdminFeedback200JSONResponse) VisitGetAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeedback401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminFeedback401JSONResponse) VisitGetAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeedback403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminFeedback403JSONResponse) VisitGetAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminFeedbackRequestObject struct {
+	FeedbackId int64 `json:"feedback_id"`
+}
+
+type DeleteAdminFeedbackResponseObject interface {
+	VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminFeedback204Response struct {
+}
+
+func (response DeleteAdminFeedback204Response) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminFeedback401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminFeedback401JSONResponse) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminFeedback403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminFeedback403JSONResponse) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminFeedback404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminFeedback404JSONResponse) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolveRequestObject struct {
+	FeedbackId int64 `json:"feedback_id"`
+	Body       *PostAdminFeedbackResolveJSONRequestBody
+}
+
+type PostAdminFeedbackResolveResponseObject interface {
+	VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error
+}
+
+type PostAdminFeedbackResolve204Response struct {
+}
+
+func (response PostAdminFeedbackResolve204Response) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAdminFeedbackResolve400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminFeedbackResolve400JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolve401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminFeedbackResolve401JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolve403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminFeedbackResolve403JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolve404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostAdminFeedbackResolve404JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminGameChangesRequestObject struct {
 }
 
@@ -24071,6 +24654,65 @@ func (response DeleteAdminImage503JSONResponse) VisitDeleteAdminImageResponse(w 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInboxRequestObject struct {
+}
+
+type GetAdminInboxResponseObject interface {
+	VisitGetAdminInboxResponse(w http.ResponseWriter) error
+}
+
+type GetAdminInbox200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminInbox200JSONResponse struct {
+	Body    AdminInbox
+	Headers GetAdminInbox200ResponseHeaders
+}
+
+func (response GetAdminInbox200JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInbox401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminInbox401JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInbox403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminInbox403JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32883,6 +33525,117 @@ func (response PatchMyDetails403JSONResponse) VisitPatchMyDetailsResponse(w http
 	return err
 }
 
+type GetMyFeedbackRequestObject struct {
+}
+
+type GetMyFeedbackResponseObject interface {
+	VisitGetMyFeedbackResponse(w http.ResponseWriter) error
+}
+
+type GetMyFeedback200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyFeedback200JSONResponse struct {
+	Body    MyFeedbackList
+	Headers GetMyFeedback200ResponseHeaders
+}
+
+func (response GetMyFeedback200JSONResponse) VisitGetMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFeedback401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyFeedback401JSONResponse) VisitGetMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyFeedbackRequestObject struct {
+	Body *PostMyFeedbackJSONRequestBody
+}
+
+type PostMyFeedbackResponseObject interface {
+	VisitPostMyFeedbackResponse(w http.ResponseWriter) error
+}
+
+type PostMyFeedback204ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyFeedback204Response struct {
+	Headers PostMyFeedback204ResponseHeaders
+}
+
+func (response PostMyFeedback204Response) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyFeedback400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyFeedback400JSONResponse) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyFeedback401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyFeedback401JSONResponse) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyFeedback409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostMyFeedback409JSONResponse) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyEmailLoginRequestObject struct {
 	Body *PostMyEmailLoginJSONRequestBody
 }
@@ -38122,6 +38875,15 @@ type StrictServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(ctx context.Context, request GetAdminExportRequestObject) (GetAdminExportResponseObject, error)
+	// GetAdminFeedback List players' feedback, open first
+	// (GET /v1/admin/feedback)
+	GetAdminFeedback(ctx context.Context, request GetAdminFeedbackRequestObject) (GetAdminFeedbackResponseObject, error)
+	// DeleteAdminFeedback Delete feedback, for admins only
+	// (DELETE /v1/admin/feedback/{feedback_id})
+	DeleteAdminFeedback(ctx context.Context, request DeleteAdminFeedbackRequestObject) (DeleteAdminFeedbackResponseObject, error)
+	// PostAdminFeedbackResolve Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
+	// (POST /v1/admin/feedback/{feedback_id}/resolve)
+	PostAdminFeedbackResolve(ctx context.Context, request PostAdminFeedbackResolveRequestObject) (PostAdminFeedbackResolveResponseObject, error)
 	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(ctx context.Context, request GetAdminGameChangesRequestObject) (GetAdminGameChangesResponseObject, error)
@@ -38146,6 +38908,9 @@ type StrictServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(ctx context.Context, request DeleteAdminImageRequestObject) (DeleteAdminImageResponseObject, error)
+	// GetAdminInbox What waits for an admin or organiser, by kind
+	// (GET /v1/admin/inbox)
+	GetAdminInbox(ctx context.Context, request GetAdminInboxRequestObject) (GetAdminInboxResponseObject, error)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(ctx context.Context, request GetAdminMeRequestObject) (GetAdminMeResponseObject, error)
@@ -38527,6 +39292,12 @@ type StrictServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(ctx context.Context, request PatchMyDetailsRequestObject) (PatchMyDetailsResponseObject, error)
+	// GetMyFeedback The feedback the signed-in player sent, newest first, with how each stands and the team's note
+	// (GET /v1/me/feedback)
+	GetMyFeedback(ctx context.Context, request GetMyFeedbackRequestObject) (GetMyFeedbackResponseObject, error)
+	// PostMyFeedback Send feedback or report a problem with the site
+	// (POST /v1/me/feedback)
+	PostMyFeedback(ctx context.Context, request PostMyFeedbackRequestObject) (PostMyFeedbackResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(ctx context.Context, request PostMyEmailLoginRequestObject) (PostMyEmailLoginResponseObject, error)
@@ -40453,6 +41224,89 @@ func (sh *strictHandler) GetAdminExport(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
+// GetAdminFeedback operation middleware
+func (sh *strictHandler) GetAdminFeedback(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminFeedbackRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminFeedback(ctx, request.(GetAdminFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminFeedbackResponseObject); ok {
+		if err := validResponse.VisitGetAdminFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminFeedback operation middleware
+func (sh *strictHandler) DeleteAdminFeedback(w http.ResponseWriter, r *http.Request, feedbackId int64) {
+	var request DeleteAdminFeedbackRequestObject
+
+	request.FeedbackId = feedbackId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminFeedback(ctx, request.(DeleteAdminFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminFeedbackResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminFeedbackResolve operation middleware
+func (sh *strictHandler) PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request, feedbackId int64) {
+	var request PostAdminFeedbackResolveRequestObject
+
+	request.FeedbackId = feedbackId
+
+	var body PostAdminFeedbackResolveJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminFeedbackResolve(ctx, request.(PostAdminFeedbackResolveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminFeedbackResolve")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminFeedbackResolveResponseObject); ok {
+		if err := validResponse.VisitPostAdminFeedbackResolveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAdminGameChanges operation middleware
 func (sh *strictHandler) GetAdminGameChanges(w http.ResponseWriter, r *http.Request) {
 	var request GetAdminGameChangesRequestObject
@@ -40668,6 +41522,30 @@ func (sh *strictHandler) DeleteAdminImage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAdminImageResponseObject); ok {
 		if err := validResponse.VisitDeleteAdminImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminInbox operation middleware
+func (sh *strictHandler) GetAdminInbox(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminInboxRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminInbox(ctx, request.(GetAdminInboxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminInbox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminInboxResponseObject); ok {
+		if err := validResponse.VisitGetAdminInboxResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -44261,6 +45139,61 @@ func (sh *strictHandler) PatchMyDetails(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchMyDetailsResponseObject); ok {
 		if err := validResponse.VisitPatchMyDetailsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyFeedback operation middleware
+func (sh *strictHandler) GetMyFeedback(w http.ResponseWriter, r *http.Request) {
+	var request GetMyFeedbackRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyFeedback(ctx, request.(GetMyFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyFeedbackResponseObject); ok {
+		if err := validResponse.VisitGetMyFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyFeedback operation middleware
+func (sh *strictHandler) PostMyFeedback(w http.ResponseWriter, r *http.Request) {
+	var request PostMyFeedbackRequestObject
+
+	var body PostMyFeedbackJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyFeedback(ctx, request.(PostMyFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyFeedbackResponseObject); ok {
+		if err := validResponse.VisitPostMyFeedbackResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

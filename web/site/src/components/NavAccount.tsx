@@ -1,15 +1,18 @@
-/** The nav's account link: Sign in, or who is signed in, leading to the account page with the way back to this one, and for admins and organisers a link to admin. It asks the api only in a browser that has signed in. */
+/** The nav's account: Sign in, leading to the account page with the way back to this one, or the signed-in name opening the menu of accountMenu. It asks the api only in a browser that has signed in. */
 import { tr } from '@ttac/shared/i18n';
 import { useEffect, useState } from 'react';
-import { accountHref, fetchMe, navLabel, rememberSignedIn, seemsSignedIn, sharedMe, showsAdminLink, withoutSignInParam } from '../lib/account';
+import AccountMenu from '@ttac/shared/AccountMenu';
+import { shownZone, viewerZone } from '@ttac/shared/time';
+import FeedbackSheet from './FeedbackSheet';
+import { accountHref, accountMenu, fetchMe, navLabel, rememberSignedIn, seemsSignedIn, sharedMe, withoutSignInParam, type Me } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
 import { countText, type NavCount } from '../lib/nav';
 
-/** NavAccount marks a sign-in that just finished, then names whoever is signed in. */
+/** NavAccount marks a sign-in that just finished, then names whoever is signed in, with their menu. */
 export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: string; adminUrl: string; current: boolean }) {
-  const [label, setLabel] = useState(() => tr('Sign in'));
-  const [admin, setAdmin] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
   const [href, setHref] = useState('/account/');
+  const [feedbackFrom, setFeedbackFrom] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const store = browserStorage();
     const signin = new URLSearchParams(window.location.search).get('signin');
@@ -27,8 +30,7 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
       sharedMe(apiUrl)
         .then((me) => {
           if (me === null) rememberSignedIn(store, false);
-          setLabel(me === null ? tr('Sign in') : navLabel(me));
-          setAdmin(showsAdminLink(me));
+          setMe(me);
           showCount('movies', me?.unseen_movies ?? 0);
           showCount('news', me?.unseen_news ?? 0);
         })
@@ -54,12 +56,18 @@ export default function NavAccount({ apiUrl, adminUrl, current }: { apiUrl: stri
     if (seemsSignedIn(store)) showWho();
     return stop;
   }, [apiUrl]);
+  const items = accountMenu(me, href, adminUrl, setFeedbackFrom);
+  if (items === null) {
+    return (
+      <a href={href} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined}>
+        {tr('Sign in')}
+      </a>
+    );
+  }
   return (
     <>
-      <a href={href} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined}>
-        {label}
-      </a>
-      {admin && <a href={adminUrl}>{tr('Admin')}</a>}
+      <AccountMenu name={navLabel(me)} items={items} current={current} />
+      {feedbackFrom !== null && <FeedbackSheet apiUrl={apiUrl} zone={shownZone(me?.zone ?? '', viewerZone())} opener={feedbackFrom} onClose={() => setFeedbackFrom(null)} />}
     </>
   );
 }

@@ -1,9 +1,4 @@
 /* Admin's own rules; panels, the table and buttons are the shared theme's (rating-card, leaderboard-table, btn-antique). */
-/* Who is signed in, in the header beside Community Hub (in the menu on a phone). */
-.header-signed-in {
-  color: var(--text-soft);
-  font-size: 0.85rem;
-}
 .rating-card.admin-card {
   min-width: 0;
   padding: 1.25rem 1.5rem;
