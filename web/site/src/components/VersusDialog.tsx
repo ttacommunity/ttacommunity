@@ -18,12 +18,13 @@ import { formatName } from '../lib/leaderboard-display';
 import { FORMATS } from '../lib/leaderboard-view';
 import { useLoad } from './useLoad';
 import { TRACKS } from '@ttac/shared/tracks';
+import { fetchPulseMatchesPage } from '../lib/pulse';
+import { buildPulseVersus } from '../lib/pulse-profile';
 import './ViewBar.css';
 import ScrollTable from './ScrollTable';
 import { narrow } from './SideDrawer';
 
-// Head-to-head offers every track but Pulse.
-const TRACK_OPTIONS = TRACKS.filter((t) => t.value !== 'pulse').map((t) => ({ value: t.value, label: t.name, tooltip: t.desc }));
+const TRACK_OPTIONS = TRACKS.map((t) => ({ value: t.value, label: t.name, tooltip: t.desc }));
 
 const FORMAT_OPTIONS: { value: Format; label: string }[] = FORMATS.map((f) => ({ value: f, label: formatName(f) }));
 
@@ -57,6 +58,14 @@ export default function VersusDialog({
 
   const state = useLoad(JSON.stringify([runId, initialTrack, track, name, other, ratingFilter]), async () => {
     if (!ratingFilter.rated && !ratingFilter.unrated) return { run_id: runId, name, other, matches: [] };
+    if (track === 'pulse') {
+      const res = await fetchPulseMatchesPage(apiUrl, {
+        players: [name, other],
+        matchAll: true,
+        limit: 100,
+      });
+      return buildPulseVersus(name, other, res.matches);
+    }
     const id = track === initialTrack ? runId : (await currentRun(apiUrl, track)).run_id;
     return playerVersus(apiUrl, id, name, other, ratingFilter.unrated, ratingFilter.rated);
   });
