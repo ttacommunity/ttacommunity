@@ -29,7 +29,7 @@ export const sections: readonly NavSection[] = [
     label: 'Ratings',
     pages: [
       { label: 'Leaderboard', href: '/ratings/', description: 'Every rated player, by format' },
-      { label: 'Win Chance', href: '/ratings/winchance/', description: 'Predicted finishing odds for a 2- to 4-player table' },
+      { label: 'Compare players', href: '/ratings/compare/', description: 'Results, head to head, ratings and win chance, side by side' },
       { label: 'Model analysis', href: '/ratings/analysis/', description: 'How well the ratings predict results' },
       { label: 'Methodology', href: '/ratings/methodology/', description: 'How the ratings are worked out' },
       { label: 'FAQ & guide', href: '/ratings/faq/', description: 'The questions players ask' },

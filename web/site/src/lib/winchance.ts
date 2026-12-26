@@ -1,4 +1,4 @@
-/** Pure helpers for the Win Chance page: URL state, seat reordering, the predicted order, recent form, and probability/uncertainty formatting. */
+/** Pure helpers for the odds of a table: seat reordering, the predicted order, recent form, and probability/uncertainty formatting. */
 import { tr } from '@ttac/shared/i18n';
 import type { components } from '@ttac/shared/api';
 
@@ -6,52 +6,6 @@ export type WinChanceResponse = components['schemas']['WinChance'];
 export type WinChancePlayer = components['schemas']['WinChancePlayer'];
 export type WinChancePlace = components['schemas']['WinChancePlace'];
 export type WinChanceRatingSource = components['schemas']['WinChanceRatingSource'];
-
-/** parsePlayersParam reads up to 4 distinct non-empty player names from a query string. */
-export function parsePlayersParam(search: string): string[] {
-  const params = new URLSearchParams(search);
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of params.getAll('player')) {
-    const name = raw.trim();
-    if (name === '') continue;
-    const key = name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(name);
-    if (out.length === 4) break;
-  }
-  return out;
-}
-
-/** parseRecentFormParam returns true unless the query string turns recent form off (form=0). */
-export function parseRecentFormParam(search: string): boolean {
-  return new URLSearchParams(search).get('form') !== '0';
-}
-
-/** parseSeatedParam returns true when the query string asks for the players' seats in the order given (seated=1). */
-export function parseSeatedParam(search: string): boolean {
-  return new URLSearchParams(search).get('seated') === '1';
-}
-
-/** parseH2HParam returns true when the query string enables pairwise head-to-head adjustments (h2h=1). */
-export function parseH2HParam(search: string): boolean {
-  return new URLSearchParams(search).get('h2h') === '1';
-}
-
-/** winChanceHref builds a shareable /ratings/winchance/ URL for the selected players, recent-form toggle, seating, and H2H toggle. */
-export function winChanceHref(players: readonly string[], recentForm = true, seated = false, h2h = false): string {
-  const params = new URLSearchParams();
-  for (const p of players) {
-    const name = p.trim();
-    if (name !== '') params.append('player', name);
-  }
-  if (!recentForm) params.set('form', '0');
-  if (seated) params.set('seated', '1');
-  if (h2h) params.set('h2h', '1');
-  const qs = params.toString();
-  return qs === '' ? '/ratings/winchance/' : `/ratings/winchance/?${qs}`;
-}
 
 /** formNote returns the recent form shown under the indexth player's rating, in rating points ("form +3.2"), or null
  * when form is not weighted or the player has none. */
@@ -61,20 +15,20 @@ export function formNote(data: Pick<WinChanceResponse, 'form' | 'form_offsets'>,
   return `${tr('form')} ${offset >= 0 ? '+' : ''}${offset.toFixed(1)}`;
 }
 
-/** addPlayer appends name if under 4 players and not already present (case-insensitive). */
-export function addPlayer(players: readonly string[], raw: string): string[] {
-  const name = raw.trim();
-  if (name === '' || players.length >= 4) return [...players];
-  if (players.some((p) => p.toLowerCase() === name.toLowerCase())) return [...players];
-  return [...players, name];
-}
-
 /** movePlayer swaps a player from index `from` to index `to` when both are in bounds. */
 export function movePlayer(players: readonly string[], from: number, to: number): string[] {
   if (from === to || from < 0 || to < 0 || from >= players.length || to >= players.length) return [...players];
   const next = [...players];
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item);
+  return next;
+}
+
+/** seatLast swaps the player at index, whom a table of that many seats leaves out, with the one in its last seat. */
+export function seatLast(players: readonly string[], index: number, seats: number): string[] {
+  const next = [...players];
+  if (index < seats || index >= players.length) return next;
+  [next[seats - 1], next[index]] = [next[index], next[seats - 1]];
   return next;
 }
 

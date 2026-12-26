@@ -158,16 +158,15 @@ describe('the results page’s address', () => {
     expect(resultsHref('a b', ['Wimbledon', 'Cup & Co'])).toBe('/ratings/results/?player=a+b&tournament=Wimbledon&tournament=Cup+%26+Co');
   });
   it.each([
-    ['players and tournaments', 'player=Ann&player=Bob&tournament=Cup&tournament=League', { players: ['Ann', 'Bob'], tournaments: ['Cup', 'League'], everyEdition: false }],
-    ['a name given twice, once', 'player=Ann&player=ann&tournament=Cup&tournament=cup', { players: ['Ann'], tournaments: ['Cup'], everyEdition: false }],
-    ['no more than eight players', 'player=A&player=B&player=C&player=D&player=E&player=F&player=G&player=H&player=I', { players: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], tournaments: [], everyEdition: false }],
-    ['every edition', 'player=Ann&player=Bob&editions=all', { players: ['Ann', 'Bob'], tournaments: [], everyEdition: true }],
-    ['nothing', '', { players: [], tournaments: [], everyEdition: false }],
+    ['a player and tournaments', 'player=Ann&tournament=Cup&tournament=League', { player: 'Ann', tournaments: ['Cup', 'League'] }],
+    ['a tournament given twice, once', 'player=Ann&tournament=Cup&tournament=cup', { player: 'Ann', tournaments: ['Cup'] }],
+    ['the first of several players', 'player=Ann&player=Bob', { player: 'Ann', tournaments: [] }],
+    ['nothing', '', { player: '', tournaments: [] }],
   ])('reads %s', (_, query, want) => {
     expect(parseResultsView(new URLSearchParams(query))).toEqual(want);
   });
   it('writes back what it reads', () => {
-    const query = 'player=Ann&player=Bob&tournament=Cup&editions=all';
+    const query = 'player=Ann&tournament=Cup&tournament=League';
     expect(resultsParams(parseResultsView(new URLSearchParams(query))).toString()).toBe(query);
   });
 });

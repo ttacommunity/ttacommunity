@@ -59,6 +59,7 @@ import Place from '../components/Place';
 import GameType from '../components/GameType';
 import MedalResult from '../components/MedalResult';
 import Placings from '../components/Placings';
+import WinLossDraw from '../components/WinLossDraw';
 import ResultsKey from '../components/ResultsKey';
 import { emptyGameForm } from '@ttac/shared/game-form';
 
@@ -415,6 +416,7 @@ const rows = [
           <MedalResult medal={null}>5 / 16</MedalResult>
           <Placings totals={{ placings: [2, 30, 15, 29], tableSize: 4 }} />
           <Placings totals={{ placings: [8, 0, 0, 5], tableSize: 2 }} />
+          <span><WinLossDraw wins={21} losses={14} draws={1} /></span>
         </p>
         <ResultsKey />
       </DesignSection>

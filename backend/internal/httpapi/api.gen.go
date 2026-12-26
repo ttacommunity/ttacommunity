@@ -5199,6 +5199,29 @@ type HallWins struct {
 	Wins float64 `json:"wins"`
 }
 
+// HeadToHead defines model for HeadToHead.
+type HeadToHead struct {
+	// Format Players per game. 0 is every format together
+	Format Format           `json:"format"`
+	Pairs  []HeadToHeadPair `json:"pairs"`
+
+	// Players The players' names, in the order asked
+	Players []string `json:"players"`
+	RunId   int64    `json:"run_id"`
+}
+
+// HeadToHeadPair defines model for HeadToHeadPair.
+type HeadToHeadPair struct {
+	Draws  int    `json:"draws"`
+	Games  int    `json:"games"`
+	Losses int    `json:"losses"`
+	Name   string `json:"name"`
+	Other  string `json:"other"`
+
+	// Wins Games in which name finished ahead of other
+	Wins int `json:"wins"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status string `json:"status"`
@@ -8930,6 +8953,14 @@ type GetCatalogueStageGroupsParams struct {
 	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
 }
 
+// GetHeadToHeadParams defines parameters for GetHeadToHead.
+type GetHeadToHeadParams struct {
+	Format *Format `form:"format,omitempty" json:"format,omitempty"`
+
+	// Player Between 2 and 8 distinct player names
+	Player []string `form:"player" json:"player"`
+}
+
 // GetHistoryParams defines parameters for GetHistory.
 type GetHistoryParams struct {
 	Model  *Model      `form:"model,omitempty" json:"model,omitempty"`
@@ -10096,6 +10127,9 @@ type ServerInterface interface {
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(w http.ResponseWriter, r *http.Request, run RunId, edition CommunityEdition)
+	// GetHeadToHead The record between each two of the players named
+	// (GET /v1/runs/{run}/head-to-head)
+	GetHeadToHead(w http.ResponseWriter, r *http.Request, run RunId, params GetHeadToHeadParams)
 	// GetHistory The past board a leaderboard delta window compares with
 	// (GET /v1/runs/{run}/history)
 	GetHistory(w http.ResponseWriter, r *http.Request, run RunId, params GetHistoryParams)
@@ -17501,6 +17535,61 @@ func (siw *ServerInterfaceWrapper) GetCommunityLeaderboard(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// GetHeadToHead operation middleware
+func (siw *ServerInterfaceWrapper) GetHeadToHead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHeadToHeadParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "player" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "player", r.URL.Query(), &params.Player, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "player"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "player", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHeadToHead(w, r, run, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHistory operation middleware
 func (siw *ServerInterfaceWrapper) GetHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -18885,6 +18974,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/distribution", wrapper.GetDistribution)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/agreement", wrapper.GetAgreement)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/activity", wrapper.GetActivity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/head-to-head", wrapper.GetHeadToHead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/winchance", wrapper.GetWinChance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/seats", wrapper.GetSeatAnalysis)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/percentiles", wrapper.GetRatingPercentiles)
@@ -36855,6 +36945,67 @@ func (response GetCommunityLeaderboard404JSONResponse) VisitGetCommunityLeaderbo
 	return err
 }
 
+type GetHeadToHeadRequestObject struct {
+	Run    RunId `json:"run"`
+	Params GetHeadToHeadParams
+}
+
+type GetHeadToHeadResponseObject interface {
+	VisitGetHeadToHeadResponse(w http.ResponseWriter) error
+}
+
+type GetHeadToHead200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetHeadToHead200JSONResponse struct {
+	Body    HeadToHead
+	Headers GetHeadToHead200ResponseHeaders
+}
+
+func (response GetHeadToHead200JSONResponse) VisitGetHeadToHeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeadToHead400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetHeadToHead400JSONResponse) VisitGetHeadToHeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeadToHead404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetHeadToHead404JSONResponse) VisitGetHeadToHeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHistoryRequestObject struct {
 	Run    RunId `json:"run"`
 	Params GetHistoryParams
@@ -38938,6 +39089,9 @@ type StrictServerInterface interface {
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(ctx context.Context, request GetCommunityLeaderboardRequestObject) (GetCommunityLeaderboardResponseObject, error)
+	// GetHeadToHead The record between each two of the players named
+	// (GET /v1/runs/{run}/head-to-head)
+	GetHeadToHead(ctx context.Context, request GetHeadToHeadRequestObject) (GetHeadToHeadResponseObject, error)
 	// GetHistory The past board a leaderboard delta window compares with
 	// (GET /v1/runs/{run}/history)
 	GetHistory(ctx context.Context, request GetHistoryRequestObject) (GetHistoryResponseObject, error)
@@ -46122,6 +46276,33 @@ func (sh *strictHandler) GetCommunityLeaderboard(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCommunityLeaderboardResponseObject); ok {
 		if err := validResponse.VisitGetCommunityLeaderboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHeadToHead operation middleware
+func (sh *strictHandler) GetHeadToHead(w http.ResponseWriter, r *http.Request, run RunId, params GetHeadToHeadParams) {
+	var request GetHeadToHeadRequestObject
+
+	request.Run = run
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetHeadToHead(ctx, request.(GetHeadToHeadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHeadToHead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHeadToHeadResponseObject); ok {
+		if err := validResponse.VisitGetHeadToHeadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

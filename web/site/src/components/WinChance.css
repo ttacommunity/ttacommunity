@@ -1,0 +1,4 @@
+/* The odds' layout: each chance's band on a line of its own. */
+.winchance-band {
+  display: block;
+}

@@ -536,6 +536,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run}/head-to-head": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The record between each two of the players named
+         * @description For 2 to 8 players, how often each two of them met in games the run
+         *     rated, in one format (0 is all), and who finished ahead. Every pair
+         *     is given, those who never met with 0 games. Cached for five minutes.
+         */
+        get: operations["getHeadToHead"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/winchance": {
         parameters: {
             query?: never;
@@ -7663,6 +7685,23 @@ export interface components {
             /** Format: double */
             score: number;
         };
+        HeadToHead: {
+            /** Format: int64 */
+            run_id: number;
+            format: components["schemas"]["Format"];
+            /** @description The players' names, in the order asked */
+            players: string[];
+            pairs: components["schemas"]["HeadToHeadPair"][];
+        };
+        HeadToHeadPair: {
+            name: string;
+            other: string;
+            games: number;
+            /** @description Games in which name finished ahead of other */
+            wins: number;
+            losses: number;
+            draws: number;
+        };
         PlayerRivals: {
             /** Format: int64 */
             run_id: number;
@@ -11284,6 +11323,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getHeadToHead: {
+        parameters: {
+            query: {
+                format?: components["parameters"]["Format"];
+                /** @description Between 2 and 8 distinct player names */
+                player: string[];
+            };
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each pair's record */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeadToHead"];
                 };
             };
             400: components["responses"]["BadRequest"];

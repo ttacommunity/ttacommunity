@@ -16,13 +16,11 @@ import PlayerLink from './PlayerLink';
 import ResultsKey from './ResultsKey';
 import ScrollTable from './ScrollTable';
 import { usePaged } from './usePaged';
+import type { PlayerResults } from './usePlayersResults';
 import './AchievementsPage.css';
 
-/** Compared is a player and their results in the tournaments chosen. */
-export type Compared = { name: string; results: readonly PlayerResult[] };
-
 interface Props {
-  players: readonly Compared[];
+  players: readonly PlayerResults[];
   everyEdition: boolean;
 }
 
@@ -76,7 +74,7 @@ export default function ResultsComparison({ players, everyEdition }: Props) {
 }
 
 /** Summary is what each player's results in the editions listed add up to, a column a player. */
-function Summary({ players, editions }: { players: readonly Compared[]; editions: readonly ComparedEdition[] }) {
+function Summary({ players, editions }: { players: readonly PlayerResults[]; editions: readonly ComparedEdition[] }) {
   const results = players.map((_, i) => editions.flatMap((e) => e.results[i] ?? []));
   const totals = results.map(resultTotals);
   const ahead = timesAhead(editions, players.length);

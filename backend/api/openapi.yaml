@@ -754,6 +754,44 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/head-to-head:
+    get:
+      operationId: getHeadToHead
+      tags: [ratings]
+      summary: The record between each two of the players named
+      description: |
+        For 2 to 8 players, how often each two of them met in games the run
+        rated, in one format (0 is all), and who finished ahead. Every pair
+        is given, those who never met with 0 games. Cached for five minutes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/Format"
+        - name: player
+          in: query
+          required: true
+          description: Between 2 and 8 distinct player names
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 2
+            maxItems: 8
+            items:
+              type: string
+      responses:
+        "200":
+          description: Each pair's record
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeadToHead"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/winchance:
     get:
       operationId: getWinChance
@@ -12485,6 +12523,41 @@ components:
         score:
           type: number
           format: double
+    HeadToHead:
+      type: object
+      required: [run_id, format, players, pairs]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        format:
+          $ref: "#/components/schemas/Format"
+        players:
+          description: The players' names, in the order asked
+          type: array
+          items:
+            type: string
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeadToHeadPair"
+    HeadToHeadPair:
+      type: object
+      required: [name, other, games, wins, losses, draws]
+      properties:
+        name:
+          type: string
+        other:
+          type: string
+        games:
+          type: integer
+        wins:
+          description: Games in which name finished ahead of other
+          type: integer
+        losses:
+          type: integer
+        draws:
+          type: integer
     PlayerRivals:
       type: object
       required: [run_id, name, format, rivals]

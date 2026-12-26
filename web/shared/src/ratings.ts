@@ -16,6 +16,7 @@ export type PlayerHistory = components['schemas']['PlayerHistory'];
 export type PlayerMatches = components['schemas']['PlayerMatches'];
 export type PlayerMatch = components['schemas']['PlayerMatch'];
 export type Rival = components['schemas']['Rival'];
+export type HeadToHead = components['schemas']['HeadToHead'];
 export type PlayerRivals = components['schemas']['PlayerRivals'];
 export type PlayerCareer = components['schemas']['PlayerCareer'];
 export type CareerYear = components['schemas']['CareerYear'];
@@ -260,6 +261,12 @@ export async function playerMatches(
   if (unrated) query.set('unrated', 'true');
   if (!rated) query.set('rated', 'false');
   return get<PlayerMatches>(fetchFn, base, playerPath(run, name, `/matches?${query}`));
+}
+
+/** Returns the record between each two of 2 to 8 players, in one format's rated games. */
+export async function headToHead(base: string, run: number, players: readonly string[], format: Format, fetchFn: typeof fetch = fetch): Promise<HeadToHead> {
+  const query = new URLSearchParams([...players.map((name) => ['player', name]), ['format', String(format)]]);
+  return get<HeadToHead>(fetchFn, base, `/v1/runs/${run}/head-to-head?${query}`);
 }
 
 /** Returns a player's record against the opponents they met most, in one format; rated and unrated choose which games count. */

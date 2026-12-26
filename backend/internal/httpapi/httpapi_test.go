@@ -223,6 +223,10 @@ func (f *fakeRatings) PlayerRivals(context.Context, int64, string, int, bool, bo
 	return "", nil, nil
 }
 
+func (f *fakeRatings) HeadToHead(context.Context, int64, []string, int) ([]string, []store.Pair, error) {
+	return nil, nil, nil
+}
+
 func (f *fakeRatings) TournamentSeries(context.Context, int64, string) (store.TournamentSeries, error) {
 	panic("not faked")
 }

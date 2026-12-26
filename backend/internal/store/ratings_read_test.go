@@ -184,6 +184,10 @@ func TestEveryReaderAnswersAPublishedRunAndRefusesAnUnpublishedOne(t *testing.T)
 				return err
 			},
 			"PlayerRivals": func() error { _, _, err := r.PlayerRivals(ctx, run, b.n("Ann"), 0, true, false); return err },
+			"HeadToHead": func() error {
+				_, _, err := r.HeadToHead(ctx, run, []string{b.n("Ann"), b.n("Bob")}, 0)
+				return err
+			},
 			"PlayerCareer": func() error { _, _, _, err := r.PlayerCareer(ctx, run, b.n("Ann"), 0, "glicko2_daneo"); return err },
 			"Versus":       func() error { _, _, _, err := r.Versus(ctx, run, b.n("Ann"), b.n("Bob"), true, false); return err },
 			"PlayerMatrix": func() error { _, _, err := r.PlayerMatrix(ctx, run, b.n("Ann"), 0, nil); return err },

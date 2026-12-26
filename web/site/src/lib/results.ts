@@ -154,37 +154,33 @@ export function medalsText({ gold, silver, bronze }: Medals): string {
   return parts.filter(([, n]) => n > 0).map(([icon, n]) => `${icon} ${n}`).join('   ') || '—';
 }
 
-/** The most players the results page compares, a column each: enough for a whole league group. */
-export const MAX_COMPARED = 8;
+/** ResultsView is what the results page shows: a player's results ('' before one is chosen) in the tournaments named or, with none, in all. */
+export type ResultsView = { player: string; tournaments: string[] };
 
-/** ResultsView is what the results page shows: a player's results, or several players' side by side, in the tournaments named or, with none, in all. */
-export type ResultsView = {
-  players: string[];
-  tournaments: string[];
-  /** With several players: every edition one of them played in, not only those they all did. */
-  everyEdition: boolean;
-};
-
-/** withName adds a name to a list, unless it is there in any case. */
+/** withName adds a name to a list, unless it is blank or there in any case. */
 export function withName(names: readonly string[], name: string): string[] {
-  return name === '' || names.some((n) => n.toLowerCase() === name.toLowerCase()) ? [...names] : [...names, name];
+  const added = name.trim();
+  return added === '' || names.some((n) => n.toLowerCase() === added.toLowerCase()) ? [...names] : [...names, added];
+}
+
+/** namesIn reads every name an address gives under key, each once. */
+export function namesIn(params: URLSearchParams, key: string): string[] {
+  return params.getAll(key).reduce<string[]>(withName, []);
 }
 
 /** parseResultsView reads the results page's address. */
 export function parseResultsView(params: URLSearchParams): ResultsView {
-  const names = (key: string) => params.getAll(key).reduce<string[]>(withName, []);
-  return { players: names('player').slice(0, MAX_COMPARED), tournaments: names('tournament'), everyEdition: params.get('editions') === 'all' };
+  return { player: namesIn(params, 'player')[0] ?? '', tournaments: namesIn(params, 'tournament') };
 }
 
 /** resultsParams writes the results page's address. */
-export function resultsParams({ players, tournaments, everyEdition }: ResultsView): URLSearchParams {
-  const pairs = [...players.map((name) => ['player', name]), ...tournaments.map((name) => ['tournament', name])];
-  return new URLSearchParams(everyEdition ? [...pairs, ['editions', 'all']] : pairs);
+export function resultsParams({ player, tournaments }: ResultsView): URLSearchParams {
+  return new URLSearchParams([...(player === '' ? [] : [['player', player]]), ...tournaments.map((name) => ['tournament', name])]);
 }
 
 /** resultsHref links to a player's results, in tournaments when any are named. */
 export function resultsHref(player: string, tournaments: string[] = []): string {
-  return `/ratings/results/?${resultsParams({ players: [player], tournaments, everyEdition: false })}`;
+  return `/ratings/results/?${resultsParams({ player, tournaments })}`;
 }
 
 /** ComparedEdition is an edition with each player's result in it, null for one who did not play; edition is any one of those. */

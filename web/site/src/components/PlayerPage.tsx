@@ -22,7 +22,9 @@ import {
 import CareerBox from './CareerBox';
 import RatingChart from './RatingChart';
 import VersusDialog from './VersusDialog';
+import WinLossDraw from './WinLossDraw';
 import PlayerOptionsDrawer from './PlayerOptionsDrawer';
+import { compareHref } from '../lib/compare';
 import * as show from '../lib/leaderboard-display';
 import { DEFAULT_VIEW, listLine } from '../lib/leaderboard-view';
 import { recall } from '../lib/remembered';
@@ -602,19 +604,18 @@ function Rivals({
                   <strong>{r.games}</strong>
                 </td>
                 <td>
-                  <span className="wld-num win">{r.wins}</span> - <span className="wld-num loss">{r.losses}</span> -{' '}
-                  <span className="wld-num draw">{r.draws}</span>
+                  <WinLossDraw wins={r.wins} losses={r.losses} draws={r.draws} />
                 </td>
                 <td>
                   <strong className={r.win_rate >= 50 ? 'rival-rate good' : 'rival-rate bad'}>{r.win_rate.toFixed(1)}%</strong>
                 </td>
                 <td className="rival-actions">
                   <button type="button" className="btn-antique btn-compact" onClick={(e) => setVersus({ other: r.name, opener: e.currentTarget })}>
-                    <span aria-hidden="true">⚔️</span> {tr('Compare')}
+                    <span aria-hidden="true">⚔️</span> {tr('Head to head')}
                   </button>
                   {state.kind === 'ready' && (
                     <a
-                      href={`/ratings/winchance/?player=${encodeURIComponent(state.data.name)}&player=${encodeURIComponent(r.name)}`}
+                      href={compareHref({ players: [state.data.name, r.name], tab: 'win-chance' })}
                       className="btn-antique btn-compact"
                     >
                       <span aria-hidden="true">🎲</span> {tr('Odds')}
