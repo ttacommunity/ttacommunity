@@ -1,0 +1,8 @@
+---
+import { PUBLIC_API_URL } from 'astro:env/client';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import ComparePage from '../../../components/ComparePage';
+---
+<SiteLayout title="Compare Players | Through the Ages" description="Compare up to eight players' tournament results side by side, and see the odds when 2 to 4 of them share a table.">
+  <ComparePage client:only="react" apiUrl={PUBLIC_API_URL} />
+</SiteLayout>

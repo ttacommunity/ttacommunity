@@ -28,13 +28,13 @@ func ChanceText(c float64) string {
 	return fmt.Sprintf("%d%%", int(min(99, max(1, math.Round(c*100)))))
 }
 
-// WinChanceURL is the site's Win Chance page for names, in turn order, with seated asking for their seats as given.
+// WinChanceURL is the site's Win Chance tab for names, in turn order, with seated asking for their seats as given.
 func WinChanceURL(site string, names []string, seated bool) string {
-	q := url.Values{"player": names}
+	q := url.Values{"player": names, "tab": {"win-chance"}}
 	if seated {
 		q.Set("seated", "1")
 	}
-	return strings.TrimSuffix(site, "/") + "/ratings/winchance/?" + q.Encode()
+	return strings.TrimSuffix(site, "/") + "/ratings/compare/?" + q.Encode()
 }
 
 // WinChanceText is the reply for players, in turn order: a heading, then the predicted finishing order (order, indexes

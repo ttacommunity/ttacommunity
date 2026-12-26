@@ -136,6 +136,7 @@ export type ChartMode = 'continuous' | 'softer' | 'all';
 export type ChartCurve = 'expected' | 'conservative' | 'all';
 export type ChartScale = 'perspective' | 'linear';
 export type ChartTiers = 'on' | 'off';
+export type ChartMedals = 'on' | 'off';
 
 export interface ChartSeriesLine {
   key: string;
@@ -694,6 +695,7 @@ export function seatDeltaClass(delta: number): 'delta-pos' | 'delta-neg' | 'delt
 export interface ChartOptionsState {
   scale: ChartScale;
   tiers: ChartTiers;
+  medals: ChartMedals;
   mode: ChartMode;
   curve: ChartCurve;
   engines: ReadonlySet<string>;
@@ -705,6 +707,7 @@ export function hasProfileOptions(view: PlayerView, chart: ChartOptionsState): b
   const chartActive =
     chart.scale !== 'perspective' ||
     chart.tiers !== 'on' ||
+    chart.medals !== 'on' ||
     chart.mode !== 'continuous' ||
     chart.curve !== 'expected' ||
     chart.engines.size !== 1 ||

@@ -7,12 +7,8 @@
   color: var(--text-main);
 }
 
-.ach-category-filters {
+.ach-filters {
   margin: 0.75rem 0 1rem 0;
-}
-
-.ach-sub-tabs {
-  margin: 1rem 0;
 }
 
 .records-table .ach-date {
@@ -28,6 +24,9 @@
 .records-table .ach-strong {
   font-weight: 600;
 }
+.records-table .ach-record {
+  white-space: nowrap;
+}
 .records-table .ach-career-tournament {
   font-weight: 700;
   color: var(--text-accent);
@@ -40,15 +39,15 @@
   color: var(--text-muted);
   font-size: var(--size-table-cell);
 }
+.records-table .ach-compared .ach-details {
+  display: block;
+  white-space: nowrap;
+}
 .records-table .ach-empty {
   text-align: center;
   color: var(--text-muted);
   padding: 2rem;
 }
-.ach-muted {
-  color: var(--text-muted);
-}
-
 .tournament-cge-link {
   display: inline-flex;
   align-items: center;
@@ -70,94 +69,6 @@
   opacity: 0.75;
 }
 
-/* Tournament Overview & Drilldown Table */
-.ach-row-clickable {
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.ach-row-clickable:hover {
-  background-color: var(--accent-wash-subtle);
-}
-.ach-tournament-name-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 600;
-}
-.ach-category-icon {
-  font-size: 1.1rem;
-  line-height: 1;
-}
-.ach-tournament-title {
-  color: var(--text-main);
-}
-.ach-row-clickable:hover .ach-tournament-title {
-  color: var(--text-accent);
-}
-.ach-best-tier {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.ach-division-label {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-.ach-record-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.record-stat {
-  font-family: var(--font-stats);
-  font-size: 0.88rem;
-  color: var(--text-bright);
-  font-weight: 600;
-}
-.ach-action-head {
-  text-align: right;
-  width: 90px;
-}
-.ach-action-cell {
-  text-align: right;
-}
-.ach-drilldown-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 1.25rem;
-}
-.ach-drilldown-info {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  flex-wrap: wrap;
-}
-.ach-drilldown-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.ach-drilldown-name {
-  font-family: var(--font-heading);
-  color: var(--text-accent);
-  font-size: 1.2rem;
-  margin: 0;
-}
-.ach-drilldown-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-@media (max-width: 768px) {
-  .medals-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.75rem;
-  }
+.ach-intro {
+  margin: 1rem 0;
 }

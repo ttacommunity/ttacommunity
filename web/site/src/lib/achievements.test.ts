@@ -2,28 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { AchievementSummary, TournamentRecord } from '@ttac/shared/ratings';
 import {
   achievementsHref,
-  bestResultsPerTournament,
-  canonicalTournamentName,
   careerCells,
   careerResult,
   cgeTournamentUrl,
   formatTournamentDisplay,
   honorRoll,
-  isPromotion,
   isQnD,
-  majorBestResults,
-  playedAndWon,
   matchesFilter,
-  matchesTournamentFilter,
   recordCategory,
-  seasonCells,
-  seasonDisplay,
   sortCareer,
-  sortSeasons,
-  sortTournaments,
   totalTitles,
   tournamentCategory,
-  tournamentOverviews,
 } from './achievements';
 
 const summary = (s: Partial<AchievementSummary>): AchievementSummary => ({
@@ -75,27 +64,6 @@ describe('totalTitles', () => {
   });
 });
 
-describe('cells', () => {
-  it('show a season row as its table does, a missing medal or points as a dash', () => {
-    expect(seasonCells(rec({ medal: 'gold', points: '' }))).toEqual([
-      '2024-01-02',
-      'TCL Round 31',
-      'Tournament',
-      'Main',
-      '⚡🥇 1 / 2',
-      'Competed in Main',
-    ]);
-    expect(seasonCells(rec({ medal: null }))[4]).toBe('1 / 2');
-    expect(careerCells(rec({ career: true, season: 'Career (2 seasons)', medal: null, placement: '1 / 2' }))).toEqual([
-      'TCL Round 31',
-      'Career (2 seasons)',
-      'Main',
-      '1 / 2',
-      'Competed in Main',
-    ]);
-  });
-});
-
 describe('careerResult', () => {
   it.each([
     ['1x 1st, 0x 2nd, 0x 3rd', '🥇 1'],
@@ -109,7 +77,7 @@ describe('careerResult', () => {
 });
 
 describe('matchesFilter', () => {
-  const r = seasonCells(rec({ medal: 'silver' }));
+  const r = careerCells(rec({ medal: 'silver' }));
 
   it.each([
     ['text in another case', 'COMPETED IN', true],
@@ -118,24 +86,6 @@ describe('matchesFilter', () => {
     ['no filter', '', true],
   ])("matches a row's text ignoring case, but not across two cells: %s", (_name, filter, want) => {
     expect(matchesFilter(r, filter)).toBe(want);
-  });
-});
-
-describe('sortSeasons', () => {
-  const rows = [
-    rec({ finish_date: '2024-01-02', placement: '10 / 12', tournament: 'b' }),
-    rec({ finish_date: '2025-08-14', placement: '2 / 7', tournament: 'a' }),
-    rec({ finish_date: '2023-05-01', placement: '1 / 4', tournament: 'C' }),
-  ];
-
-  it('orders placements by their first number, as upstream', () => {
-    expect(sortSeasons(rows, 4, 'asc').map((r) => r.placement)).toEqual(['1 / 4', '2 / 7', '10 / 12']);
-    expect(sortSeasons(rows, 4, 'desc').map((r) => r.placement)).toEqual(['10 / 12', '2 / 7', '1 / 4']);
-  });
-
-  it('orders the date and text columns as text, ignoring case', () => {
-    expect(sortSeasons(rows, 0, 'asc').map((r) => r.finish_date)).toEqual(['2023-05-01', '2024-01-02', '2025-08-14']);
-    expect(sortSeasons(rows, 1, 'asc').map((r) => r.tournament)).toEqual(['a', 'b', 'C']);
   });
 });
 
@@ -213,34 +163,6 @@ describe('formatTournamentDisplay', () => {
   });
 });
 
-describe('canonicalTournamentName', () => {
-  it.each([
-    ['World Championship 2024', 'World Championship'],
-    ['World Championship 2', 'World Championship'],
-    ['Worlds 1', 'World Championship'],
-    ['Royal League', 'Royal League'],
-    ['RL_tb_s09', 'Royal League'],
-    ['RL_3w_tb_s08 Duke', 'Royal League'],
-    ['RL_s07', 'Royal League'],
-    ['Quick and Dirty Stage 91', 'Quick and Dirty'],
-    ['Q&D 2p Stage 12', 'Quick and Dirty'],
-    ['Quick and Dirty (Q&D)', 'Quick and Dirty'],
-    ['International S02', 'International Championship'],
-    ['Intermezzo S01', 'Intermezzo Championship'],
-  ])('maps %s -> %s', (raw, want) => {
-    expect(canonicalTournamentName(raw)).toBe(want);
-  });
-});
-
-describe('seasonDisplay', () => {
-  it('formats season displays consistently', () => {
-    expect(seasonDisplay(rec({ tournament: 'World Championship 2024', season: 'Championship' }))).toBe('2024');
-    expect(seasonDisplay(rec({ tournament: 'World Championship 2', season: 'Stage 1' }))).toBe('Edition 2 (Stage 1)');
-    expect(seasonDisplay(rec({ tournament: 'RL_tb_s09', season: 'Season 9 Tiebreaks' }))).toBe('Season 9 Tiebreaks');
-    expect(seasonDisplay(rec({ tournament: 'Quick and Dirty Stage 91', season: 'Season 31', division: 'group 1' }))).toBe('Season 31 (Stage 91)');
-  });
-});
-
 describe('isQnD', () => {
   it('detects all Q&D variants', () => {
     expect(isQnD('Quick and Dirty Stage 91')).toBe(true);
@@ -271,224 +193,5 @@ describe('tournamentCategory', () => {
     ['Random Community Tournament', 'community'],
   ])('categorizes %s as %s', (tournament, want) => {
     expect(tournamentCategory(tournament)).toBe(want);
-  });
-});
-
-describe('isPromotion', () => {
-  it('identifies 1st place finishes in lower divisions as promotions', () => {
-    expect(isPromotion(rec({ tournament: 'Royal League', division: 'King', placement: '1 / 8' }))).toBe(true);
-    expect(isPromotion(rec({ tournament: 'Royal League', division: 'Archduke', placement: '1 / 8' }))).toBe(true);
-    expect(isPromotion(rec({ tournament: 'International', division: 'Tier 2', placement: '1 / 4' }))).toBe(true);
-  });
-
-  it('rejects top division wins or non-1st placements', () => {
-    expect(isPromotion(rec({ tournament: 'Royal League', division: 'Emperor', placement: '1 / 8' }))).toBe(false);
-    expect(isPromotion(rec({ tournament: 'Royal League', division: 'King', placement: '2 / 8' }))).toBe(false);
-    expect(isPromotion(rec({ tournament: 'Royal League', division: 'Archduke', placement: '3 / 8' }))).toBe(false);
-  });
-
-  it('never treats Q&D wins as promotions', () => {
-    expect(isPromotion(rec({ tournament: 'Quick and Dirty', division: 'group 1', placement: '1 / 4' }))).toBe(false);
-    expect(isPromotion(rec({ tournament: 'Quick and Dirty Stage 91', division: 'group 2', placement: '1 / 4' }))).toBe(false);
-    expect(isPromotion(rec({ tournament: 'Q&D 2p Stage 12', division: 'group 3', placement: '1 / 2' }))).toBe(false);
-  });
-});
-
-describe('bestResultsPerTournament', () => {
-  it('picks the single best result per tournament series', () => {
-    const records = [
-      rec({ tournament: 'Royal League', season: 'Season 1', division: 'Baron', placement: '1 / 8' }),
-      rec({ tournament: 'Royal League', season: 'Season 4', division: 'Emperor', placement: '2 / 8', medal: 'silver' }),
-      rec({ tournament: 'Royal League', season: 'Season 9', division: 'Emperor', placement: '1 / 8', medal: 'gold' }),
-      rec({ tournament: 'Wimbledon 2024', season: '2024', division: 'Main', placement: '9 / 128' }),
-      rec({ tournament: 'Wimbledon 2025', season: '2025', division: 'Main', placement: '1 / 256', medal: 'gold' }),
-    ];
-    const best = bestResultsPerTournament(records);
-    expect(best).toHaveLength(2);
-    expect(best.find((b) => b.tournament.includes('Royal League'))?.placement).toBe('1 / 8');
-    expect(best.find((b) => b.tournament.includes('Royal League'))?.medal).toBe('gold');
-    expect(best.find((b) => b.tournament.includes('Wimbledon'))?.medal).toBe('gold');
-  });
-});
-
-describe('playedAndWon', () => {
-  it.each([
-    { name: 'several of each', details: 'Competed in King: 7 matches played, 6 victories (85.7% win rate)', want: { played: 7, won: 6 } },
-    { name: 'one of each, as runs since 1.16 write it', details: 'Competed in Main: 1 match played, 1 victory (100.0% win rate)', want: { played: 1, won: 1 } },
-    { name: 'one of each, as older runs wrote it', details: 'Competed in Main: 1 matches played, 1 victories (100.0% win rate)', want: { played: 1, won: 1 } },
-    { name: 'a stage line', details: 'Advanced to Stage 3 • 12 matches played, 1 victory (8.3% win rate)', want: { played: 12, won: 1 } },
-    { name: 'a line without counts', details: 'Champion by forfeit', want: null },
-  ])('$name', ({ details, want }) => {
-    expect(playedAndWon(details)).toEqual(want);
-  });
-});
-
-describe('majorBestResults', () => {
-  it('extracts peak divisions and parses total matches and win rate', () => {
-    const records = [
-      rec({
-        tournament: 'Royal League',
-        season: 'Season 6',
-        division: 'King',
-        placement: '1 / 8',
-        details: 'Competed in King: 7 matches played, 6 victories (85.7% win rate)',
-      }),
-      rec({
-        tournament: 'International Championship',
-        season: 'Season 25',
-        division: 'Division 2',
-        placement: '2 / 4',
-        details: 'Competed in Division 2: 6 matches played, 3 victories (50.0% win rate)',
-      }),
-    ];
-    const res = majorBestResults(records);
-    expect(res.rl?.division).toBe('King');
-    expect(res.ic?.division).toBe('Division 2');
-    expect(res.im).toBeNull();
-    expect(res.totalMatches).toBe(13);
-    expect(res.winRate).toBeCloseTo(69.2, 1);
-  });
-
-  it.each([
-    ['a higher league tier over a better place below it', 'International Championship', [['Bronze 22', '1 / 7'], ['Platinum 3', '5 / 7']], 'Platinum 3'],
-    ['Grandmaster over Master', 'International Championship', [['Master 1', '1 / 7'], ['Grandmaster', '6 / 7']], 'Grandmaster'],
-    ['Bronze over Wood', 'International Championship', [['Wood 1', '1 / 7'], ['Bronze 3', '7 / 7']], 'Bronze 3'],
-    ['the better place within one tier', 'International Championship', [['Gold 8', '2 / 7'], ['Gold 2', '1 / 7']], 'Gold 2'],
-    ['Division 2 over Division 12', 'International Championship', [['Division 12', '1 / 4'], ['Division 2', '4 / 4']], 'Division 2'],
-    ['Diamond over Platinum in the Intermezzo', 'Intermezzo Championship', [['Platinum 1', '1 / 6'], ['Diamond', '4 / 6']], 'Diamond'],
-    ['Prince over Baron', 'Royal League', [['Baron 4', '1 / 8'], ['Prince', '8 / 8']], 'Prince'],
-    ['Count over Viscount', 'Royal League', [['Viscount 2', '1 / 8'], ['Count 5', '8 / 8']], 'Count 5'],
-    ['Baron over Knight', 'Royal League', [['Knight 9', '1 / 8'], ['Baron 1', '8 / 8']], 'Baron 1'],
-  ])('picks %s', (_name, tournament, seasons, want) => {
-    const records = seasons.map(([division, placement], i) => rec({ tournament, season: `Season ${i + 1}`, division, placement }));
-    const res = majorBestResults(records);
-    const best = tournament === 'Royal League' ? res.rl : tournament.startsWith('Intermezzo') ? res.im : res.ic;
-    expect(best?.division).toBe(want);
-  });
-});
-
-describe('tournamentOverviews', () => {
-  it('aggregates multiple seasons into one entry per tournament with cumulative matches', () => {
-    const records = [
-      rec({
-        tournament: 'Royal League',
-        season: 'Season 8',
-        division: 'King',
-        placement: '1 / 8',
-        details: 'Competed in King: 7 matches played, 6 victories (85.7% win rate)',
-      }),
-      rec({
-        tournament: 'Royal League',
-        season: 'Season 9',
-        division: 'Emperor',
-        placement: '1 / 8',
-        medal: 'gold',
-        details: 'Competed in Emperor: 7 matches played, 7 victories (100.0% win rate)',
-      }),
-      rec({
-        tournament: 'RL_tb_s09',
-        season: 'Season 9 Tiebreaks',
-        division: 'Tiebreak',
-        placement: '1 / 2',
-        details: 'Competed in Tiebreak: 1 matches played, 1 victories (100.0% win rate)',
-      }),
-      rec({
-        tournament: 'World Championship 2024',
-        season: 'Championship',
-        division: 'Championship',
-        placement: '47 / 1120',
-        details: 'Competed in Championship: 32 matches played, 21 victories (65.6% win rate)',
-      }),
-      rec({
-        tournament: 'World Championship 2',
-        season: 'Stage 1',
-        division: 'stage 1',
-        placement: '1 / 800',
-        details: 'Competed in stage 1: 8 matches played, 8 victories (100.0% win rate)',
-      }),
-      rec({
-        tournament: 'Quick and Dirty Stage 90',
-        season: 'Stage 90',
-        division: 'group 1',
-        placement: '2 / 3',
-        details: 'Competed in Main: 1 matches played, 0 victories (0.0% win rate)',
-      }),
-      rec({
-        tournament: 'Quick and Dirty Stage 91',
-        season: 'Stage 91',
-        division: 'group 2',
-        placement: '3 / 4',
-        details: 'Competed in Main: 1 matches played, 0 victories (0.0% win rate)',
-      }),
-    ];
-    const overviews = tournamentOverviews(records);
-    expect(overviews).toHaveLength(3);
-
-    const rl = overviews.find((o) => o.tournament === 'Royal League');
-    expect(rl).toBeDefined();
-    expect(rl?.seasonsCount).toBe(3);
-    expect(rl?.totalMatches).toBe(15);
-    expect(rl?.wins).toBe(14);
-    expect(rl?.losses).toBe(1);
-    expect(rl?.bestRecord.division).toBe('Emperor');
-    expect(rl?.bestRecord.medal).toBe('gold');
-
-    const wc = overviews.find((o) => o.tournament === 'World Championship');
-    expect(wc).toBeDefined();
-    expect(wc?.seasonsCount).toBe(2);
-    expect(wc?.totalMatches).toBe(40);
-    expect(wc?.wins).toBe(29);
-    expect(wc?.losses).toBe(11);
-
-    const qd = overviews.find((o) => o.tournament === 'Quick and Dirty');
-    expect(qd).toBeDefined();
-    expect(qd?.seasonsCount).toBe(2);
-    expect(qd?.totalMatches).toBe(2);
-    expect(qd?.wins).toBe(0);
-    expect(qd?.losses).toBe(2);
-  });
-
-  it('picks the furthest World Championship stage over an earlier stage with a better placement', () => {
-    const overviews = tournamentOverviews([
-      rec({ tournament: 'World Championship 2', season: 'Stage 1', division: 'stage 1', placement: '1 / 800' }),
-      rec({ tournament: 'World Championship 2', season: 'Stage 6', division: 'stage 6', placement: '3 / 16' }),
-      rec({ tournament: 'World Championship 2024', season: 'Championship', division: 'Stage 4', placement: '47 / 1120' }),
-    ]);
-    expect(overviews[0].bestRecord.division).toBe('stage 6');
-    expect(overviews[0].bestRecord.placement).toBe('3 / 16');
-
-    const withFinal = tournamentOverviews([
-      rec({ tournament: 'World Championship 2024', season: 'Championship', division: 'Stage 8', placement: '4 / 1120' }),
-      rec({ tournament: 'World Championship', season: '2024', division: 'Championship Final', placement: '4 / 4' }),
-    ]);
-    expect(withFinal[0].bestRecord.division).toBe('Championship Final');
-  });
-});
-
-describe('sortTournaments', () => {
-  it('sorts by seasons count, match record, or tournament name', () => {
-    const list = tournamentOverviews([
-      rec({ tournament: 'Alpha', season: 'Season 1', details: '10 matches played, 8 victories' }),
-      rec({ tournament: 'Beta', season: 'Season 1', details: '5 matches played, 1 victories' }),
-      rec({ tournament: 'Beta', season: 'Season 2', details: '5 matches played, 2 victories' }),
-    ]);
-    const bySeasonsDesc = sortTournaments(list, 1, 'desc');
-    expect(bySeasonsDesc[0].tournament).toBe('Beta');
-
-    const byNameAsc = sortTournaments(list, 0, 'asc');
-    expect(byNameAsc[0].tournament).toBe('Alpha');
-  });
-});
-
-describe('matchesTournamentFilter', () => {
-  it('matches by tournament name, display name, division, or placement', () => {
-    const list = tournamentOverviews([
-      rec({ tournament: 'Royal League', division: 'Emperor', placement: '1 / 8' }),
-    ]);
-    const t = list[0];
-    expect(matchesTournamentFilter(t, 'Royal')).toBe(true);
-    expect(matchesTournamentFilter(t, 'Emperor')).toBe(true);
-    expect(matchesTournamentFilter(t, '1 / 8')).toBe(true);
-    expect(matchesTournamentFilter(t, 'Nonexistent')).toBe(false);
   });
 });

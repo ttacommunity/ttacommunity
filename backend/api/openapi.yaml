@@ -456,6 +456,34 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/players/{name}/results:
+    get:
+      operationId: getPlayerResults
+      tags: [ratings]
+      summary: One player's tournament results, one for each edition
+      description: |
+        How the player did in every edition of a tournament they played in: a
+        season, a round of a ladder, or one of the editions CGE holds as one
+        season's stages. Those still running come first, then the latest
+        finished. Tiebreaks are left out. A tournament the site has no page
+        for is listed without a medal or a rank. Cached for five minutes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/PlayerName"
+      responses:
+        "200":
+          description: The player's results
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerResults"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/players/{name}/versus/{other}:
     get:
       operationId: getPlayerVersus
@@ -722,6 +750,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Activity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/head-to-head:
+    get:
+      operationId: getHeadToHead
+      tags: [ratings]
+      summary: The record between each two of the players named
+      description: |
+        For 2 to 8 players, how often each two of them met in games the run
+        rated, in one format (0 is all), and who finished ahead. Every pair
+        is given, those who never met with 0 games. Cached for five minutes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/Format"
+        - name: player
+          in: query
+          required: true
+          description: Between 2 and 8 distinct player names
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 2
+            maxItems: 8
+            items:
+              type: string
+      responses:
+        "200":
+          description: Each pair's record
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeadToHead"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -12457,6 +12523,41 @@ components:
         score:
           type: number
           format: double
+    HeadToHead:
+      type: object
+      required: [run_id, format, players, pairs]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        format:
+          $ref: "#/components/schemas/Format"
+        players:
+          description: The players' names, in the order asked
+          type: array
+          items:
+            type: string
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeadToHeadPair"
+    HeadToHeadPair:
+      type: object
+      required: [name, other, games, wins, losses, draws]
+      properties:
+        name:
+          type: string
+        other:
+          type: string
+        games:
+          type: integer
+        wins:
+          description: Games in which name finished ahead of other
+          type: integer
+        losses:
+          type: integer
+        draws:
+          type: integer
     PlayerRivals:
       type: object
       required: [run_id, name, format, rivals]
@@ -13484,6 +13585,117 @@ components:
           type: array
           items:
             type: string
+    PlayerResults:
+      type: object
+      required: [run_id, name, results]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlayerResult"
+    PlayerResult:
+      description: How a player did in one edition of a tournament
+      type: object
+      required: [slug, tournament, kind, shown, edition, season, season_name, stage_name, stage, stage_number, group, division, level, top_division, place, field, medal, games, placings, table_size, opponents, beaten, finished, last_played, rank]
+      properties:
+        slug:
+          type: string
+        tournament:
+          type: string
+        kind:
+          type: string
+          enum: [league, cup, ladder]
+        shown:
+          description: Whether the site has a page for the tournament; one without has no medal and no rank
+          type: boolean
+        edition:
+          description: What the edition is called, such as "36", "2025" or a ladder's "Round 143"
+          type: string
+        season:
+          description: The label of the season it is in, by which the tournament's page finds it
+          type: string
+        season_name:
+          description: What the tournament calls its seasons, empty for the default
+          type: string
+        stage_name:
+          description: What the tournament calls its stages, empty for the default
+          type: string
+        stage:
+          description: The last stage the player played in, empty in an edition of one stage
+          type: string
+        stage_number:
+          description: That stage's place among the edition's stages
+          type: integer
+        group:
+          description: The last group the player played in
+          type: string
+        division:
+          description: A league's division, empty where the run has no standings
+          type: string
+        level:
+          description: |
+            How high the group is, counted from 1, the highest: its division
+            among those of its season, or its rung among those of a ladder's
+            round. Null when it has no order
+          type: integer
+          nullable: true
+        top_division:
+          description: Whether the division's places are the tournament's podium
+          type: boolean
+        place:
+          description: The player's place in their group's standings, null where the run has none
+          type: integer
+          nullable: true
+        field:
+          description: How many players the group's standings have
+          type: integer
+          nullable: true
+        medal:
+          type: string
+          enum: [gold, silver, bronze]
+          nullable: true
+        games:
+          type: integer
+        placings:
+          description: |
+            How many games the player finished first, second, third and last
+            at the table. Losing a duel is last; a shared first is first
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: integer
+        table_size:
+          description: The most players one of the games had
+          type: integer
+        opponents:
+          description: The other players of each game, added up
+          type: integer
+        beaten:
+          description: How many of the opponents finished below the player, one level with them counting a half
+          type: number
+          format: double
+        finished:
+          description: The day of the edition's last game, null while it runs
+          type: string
+          format: date
+          nullable: true
+        last_played:
+          description: The day of the player's last game in it
+          type: string
+          format: date
+        rank:
+          description: |
+            The player's rank by the last ratings on or before the day it
+            finished, among everyone rated by then: GlickoD over all formats,
+            by the conservative rating. Null without one
+          type: integer
+          nullable: true
     TournamentRecord:
       type: object
       required: [tournament, season, division, placement, points, medal, details, finish_date, career]
