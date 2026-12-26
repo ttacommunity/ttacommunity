@@ -1,8 +1,9 @@
-/** Admin's header, in the site's style: brand, admin's tabs grouped in click-open menus, Community Hub, sign-out, and the site's drawer on phones. */
+/** Admin's header, in the site's style: brand, admin's tabs grouped in click-open menus, the signed-in name opening Community Hub and sign-out, and the site's drawer on phones. */
 import { useEffect, useRef, useState } from 'react';
 import homeButton from '@ttac/shared/styles/img/home-button.webp';
 import { groupsFor, signOutHref, siteUrlFor, type TABS, type TabKey } from '../lib/admin-tabs';
 import Count from '@ttac/shared/Count';
+import AccountMenu from '@ttac/shared/AccountMenu';
 
 /** AdminHeader shows tabs in groupsFor's menus (current marked, counts beside them) linking to admin's home; a menu with one tab is a plain link. */
 export default function AdminHeader({
@@ -165,15 +166,13 @@ export default function AdminHeader({
             </ul>
           </nav>
           <div className="header-controls">
-            {who !== undefined && (
-              <span className="header-signed-in">
-                Signed in as <strong>{who.name}</strong> ({who.role})
-              </span>
+            {who !== undefined ? (
+              <AccountMenu name={who.name} note={`Signed in as ${who.role}`} items={[{ label: 'Community Hub', href: hub, icon: 'hub' }, ...(signOut !== null ? [{ label: 'Sign out', href: signOut, icon: 'sign-out' as const }] : [])]} />
+            ) : (
+              <a href={hub} onClick={close}>
+                Community Hub
+              </a>
             )}
-            <a href={hub} onClick={close}>
-              Community Hub
-            </a>
-            {signOut !== null && <a href={signOut}>Sign out</a>}
           </div>
         </div>
       </div>
