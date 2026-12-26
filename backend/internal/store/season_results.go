@@ -18,11 +18,12 @@ type SeasonResults struct {
 	Games                  []SeasonGame
 }
 
-// SeasonGame is one played game: its stage and group ("" for none), its number in the group (0 when not known) and
-// its players, best place first.
+// SeasonGame is one played game: its stage and group ("" for none), its number in the group (0 when not known),
+// CGE's name for it where the group's numbers are not CGE's (see cgeNames), and its players, best place first.
 type SeasonGame struct {
 	Stage, Group string
 	Number       int
+	CGEName      string
 	Seats        []SeasonSeat
 }
 
@@ -55,7 +56,7 @@ func (a *AdminStore) SeasonResults(ctx context.Context, slug, season string) (Se
 		           array_agg(s.culture ORDER BY s.place, s.seat) AS cultures,
 		           array_agg(coalesce(s.outcome, '') ORDER BY s.place, s.seat) AS outcomes
 		    FROM g JOIN seats s USING (game_id) JOIN players p USING (player_id) GROUP BY s.game_id)
-		SELECT g.tournament, g.tournament_noun, d.day, g.stage, g.group_name, coalesce(g.game_number, 0), x.players, x.positions, x.cultures, x.outcomes
+		SELECT g.game_id, g.tournament, g.tournament_noun, d.day, g.stage, g.group_name, coalesce(g.game_number, 0), x.players, x.positions, x.cultures, x.outcomes
 		FROM g JOIN stage_day d USING (stage_id) JOIN x USING (game_id)
 		ORDER BY g.stage_id, g.group_id, g.game_number NULLS LAST, g.date, g.game_id`, slug, season)
 	if err != nil {
@@ -67,7 +68,7 @@ func (a *AdminStore) SeasonResults(ctx context.Context, slug, season string) (Se
 		var players, outcomes []string
 		var positions []int
 		var cultures []float64
-		err := row.Scan(&out.Tournament, &out.SeasonWord, &r.day, &r.game.Stage, &r.game.Group, &r.game.Number, &players, &positions, &cultures, &outcomes)
+		err := row.Scan(&r.id, &out.Tournament, &out.SeasonWord, &r.day, &r.game.Stage, &r.game.Group, &r.game.Number, &players, &positions, &cultures, &outcomes)
 		for i := range players {
 			r.game.Seats = append(r.game.Seats, SeasonSeat{Player: players[i], Position: positions[i], Culture: cultures[i], Outcome: outcomes[i]})
 		}
@@ -79,12 +80,24 @@ func (a *AdminStore) SeasonResults(ctx context.Context, slug, season string) (Se
 	if len(read) == 0 {
 		return SeasonResults{}, ErrNoTournament
 	}
+	ids := make([]int64, len(read))
+	for i, r := range read {
+		ids[i] = r.id
+	}
+	names, err := cgeNames(ctx, a.pool, ids)
+	if err != nil {
+		return SeasonResults{}, err
+	}
+	for i := range read {
+		read[i].game.CGEName = names[read[i].id]
+	}
 	out.Games = inSeasonOrder(read)
 	return out, nil
 }
 
 // seasonGameRow is one game and the day its stage is placed by.
 type seasonGameRow struct {
+	id   int64
 	day  time.Time
 	game SeasonGame
 }

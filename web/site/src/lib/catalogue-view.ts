@@ -161,8 +161,9 @@ export function shownName(name: string, rated: boolean): string {
   return rated ? name : tr('{name} (Not Rated)', { name });
 }
 
-/** gameWhere writes where a game sits in its season: "Stage 2 · Lower 17 · game 5", leaving out what the game's name lacks. */
-export function gameWhere(g: { stage: string; group: string; game: number | null }): string {
+/** gameWhere writes where a game sits in its season: "Stage 2 · Lower 17 · game 5", leaving out what the game's name lacks, or CGE's name for it where its number here is not CGE's. */
+export function gameWhere(g: { stage: string; group: string; game: number | null; cge_name: string | null }): string {
+  if (g.cge_name !== null) return g.cge_name;
   return [g.stage, g.group, g.game === null ? '' : `game ${g.game}`].filter((part) => part !== '').join(' · ');
 }
 

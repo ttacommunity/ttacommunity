@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -119,6 +120,22 @@ func (a *AdminStore) GameChanges(ctx context.Context) ([]GameChange, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading game changes: %w", err)
+	}
+	var games []*ChangedGame
+	var ids []int64
+	for _, c := range got {
+		for _, g := range []*ChangedGame{c.Game, c.Added} {
+			if g != nil {
+				games, ids = append(games, g), append(ids, g.ID)
+			}
+		}
+	}
+	names, err := cgeNames(ctx, a.pool, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range games {
+		g.Name = cmp.Or(names[g.ID], g.Name)
 	}
 	return got, nil
 }

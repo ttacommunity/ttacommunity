@@ -45,9 +45,11 @@ type CatalogueGame struct {
 	Date                 time.Time
 	Season, Stage, Group string
 	Game                 int
-	State                string
-	Code                 string
-	Seats                []GameSeat
+	// CGEName is CGE's name for the game where the group's numbers are not CGE's (see cgeNames), else "".
+	CGEName string
+	State   string
+	Code    string
+	Seats   []GameSeat
 	// Rated is whether the game counts towards ratings: played, in a rated tournament, season and player count.
 	Rated bool
 	// Videos counts the Movies videos that show the game.
@@ -170,6 +172,17 @@ func (r *RatingsReader) CatalogueGames(ctx context.Context, run int64, slug stri
 	})
 	if err != nil {
 		return fail("games", err)
+	}
+	ids := make([]int64, len(got.Games))
+	for i, g := range got.Games {
+		ids[i] = g.ID
+	}
+	names, err := cgeNames(ctx, r.pool, ids)
+	if err != nil {
+		return fail("games' names", err)
+	}
+	for i := range got.Games {
+		got.Games[i].CGEName = names[got.Games[i].ID]
 	}
 	if err := r.maskNames(ctx, seatNamesOf(got.Games)); err != nil {
 		return fail("hidden players", err)

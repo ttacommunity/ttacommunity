@@ -90,10 +90,11 @@ describe('shownName', () => {
 
 describe('gameWhere', () => {
   it.each([
-    ['all three', { stage: 'Stage 2', group: 'Lower 17', game: 5 }, 'Stage 2 · Lower 17 · game 5'],
-    ['no stage', { stage: '', group: 'Bronze 3', game: 7 }, 'Bronze 3 · game 7'],
-    ['a stage only', { stage: 'Stage 1', group: '', game: null }, 'Stage 1'],
-    ['none of them', { stage: '', group: '', game: null }, ''],
+    ['all three', { stage: 'Stage 2', group: 'Lower 17', game: 5, cge_name: null }, 'Stage 2 · Lower 17 · game 5'],
+    ['no stage', { stage: '', group: 'Bronze 3', game: 7, cge_name: null }, 'Bronze 3 · game 7'],
+    ['a stage only', { stage: 'Stage 1', group: '', game: null, cge_name: null }, 'Stage 1'],
+    ['none of them', { stage: '', group: '', game: null, cge_name: null }, ''],
+    ["CGE's name", { stage: 'Stage 1', group: 'Pool', game: 1181, cge_name: 'WC 2027 Stage 1A 2p Game 1' }, 'WC 2027 Stage 1A 2p Game 1'],
   ])('names the stage, group and game a game sits in: %s', (_name, where, want) => {
     expect(gameWhere(where)).toBe(want);
   });
@@ -301,6 +302,7 @@ describe('catalogueGameRow', () => {
     stage: 'Stage 5',
     group: 'group 1',
     game: 1,
+    cge_name: null,
     state: 'played',
     rated: true,
     replay_code: 'COJOSAPOMA',

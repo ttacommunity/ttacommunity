@@ -20,6 +20,7 @@ describe('feed-data', () => {
       stage: '',
       group: 'Emperor',
       game: 1,
+      cge_name: null,
       state: 'played',
       replay_code: 'abc1234',
       rated: true,

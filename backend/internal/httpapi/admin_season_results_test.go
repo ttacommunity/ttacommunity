@@ -19,7 +19,7 @@ func (f *fakeAdmins) SeasonResults(_ context.Context, slug, season string) (stor
 		{Stage: "Stage 1", Group: "Duke 1", Number: 2, Seats: []store.SeasonSeat{
 			{Player: "Ann", Position: 3, Culture: 210.5, Outcome: "finished"}, {Player: "=Bob", Position: 1, Culture: 0, Outcome: "finished"},
 			{Player: "Cy", Position: 4, Outcome: "resigned"}, {Player: "Dee", Position: 2, Outcome: "timed_out"}}},
-		{Seats: []store.SeasonSeat{{Player: "Ann", Culture: 150}, {Player: "Bob", Outcome: "placing_only"}}},
+		{Number: 7, CGEName: "Stage 1A 2p Game 1", Seats: []store.SeasonSeat{{Player: "Ann", Culture: 150}, {Player: "Bob", Outcome: "placing_only"}}},
 	}}, nil
 }
 
@@ -44,7 +44,7 @@ func TestAdminSeasonResultsAsCSV(t *testing.T) {
 				"Player 1,Starting position 1,Score 1,Player 2,Starting position 2,Score 2," +
 				"Player 3,Starting position 3,Score 3,Player 4,Starting position 4,Score 4\r\n" +
 				"Royal League,2017–,Stage 1,Duke 1,2,4,Ann,3,210.5,'=Bob,1,0,Cy,4,resigned,Dee,2,timed out\r\n" +
-				"Royal League,2017–,,,,2,Ann,,150,Bob,,,,,,,,\r\n"
+				"Royal League,2017–,,,Stage 1A 2p Game 1,2,Ann,,150,Bob,,,,,,,,\r\n"
 			if got := rec.Body.String(); got != want {
 				t.Errorf("body =\n%q\nwant\n%q", got, want)
 			}
