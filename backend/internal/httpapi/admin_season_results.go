@@ -7,6 +7,8 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"mime"
+	"regexp"
 	"strconv"
 
 	"ttacommunity/backend/internal/store"
@@ -14,6 +16,9 @@ import (
 
 // mostPlayers is how many players the file has columns for.
 const mostPlayers = 4
+
+// fileNameUnfit are the characters a file name cannot hold on some system, each run of them made one dash.
+var fileNameUnfit = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
 
 // GetAdminSeasonResultsCsv returns a season's played games as a CSV file named after the season.
 func (s *server) GetAdminSeasonResultsCsv(ctx context.Context, req GetAdminSeasonResultsCsvRequestObject) (GetAdminSeasonResultsCsvResponseObject, error) {
@@ -40,13 +45,17 @@ func (s *server) GetAdminSeasonResultsCsv(ctx context.Context, req GetAdminSeaso
 	if err := w.Error(); err != nil {
 		return nil, err
 	}
-	name := fmt.Sprintf("%s-%s-results.csv", req.Tournament, fileNameUnsafe.ReplaceAllString(req.Season, "-"))
+	word := results.SeasonWord
+	if word == "" {
+		word = "Season"
+	}
+	name := fileNameUnfit.ReplaceAllString(fmt.Sprintf("%s - %s %s - Results.csv", results.Tournament, word, req.Season), "-")
 	return GetAdminSeasonResultsCsv200TextcsvResponse{
 		Body:          &body,
 		ContentLength: int64(body.Len()),
 		Headers: GetAdminSeasonResultsCsv200ResponseHeaders{
 			CacheControl:       cacheNone,
-			ContentDisposition: fmt.Sprintf("attachment; filename=%q", name),
+			ContentDisposition: mime.FormatMediaType("attachment", map[string]string{"filename": name}),
 		},
 	}, nil
 }

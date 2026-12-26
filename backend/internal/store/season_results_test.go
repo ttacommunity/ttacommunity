@@ -28,10 +28,14 @@ func TestSeasonResultsOrdersAWholeSeasonsPlayedGames(t *testing.T) {
 		game{b.n("running"), slug, "10", "Round 1", "Duke 2", 11, day("2026-01-02")},
 		game{b.n("other season"), slug, "9", "Round 1", "Duke 2", 1, day("2025-01-02")})
 	setGameState(t, pool, b.n("running"), "running")
+	exec(t, pool, "naming its seasons", "UPDATE series SET tournament_noun = 'Edition' WHERE slug = $1", slug)
 
 	got, err := NewAdminStore(asAdminLogin(t, pool)).SeasonResults(context.Background(), slug, "10")
 	if err != nil {
 		t.Fatalf("SeasonResults: %v", err)
+	}
+	if got.SeasonWord != "Edition" {
+		t.Errorf("SeasonWord = %q, want %q", got.SeasonWord, "Edition")
 	}
 	type place struct {
 		Stage, Group string
