@@ -8,6 +8,7 @@ import {
   playerCareer,
   playerHistory,
   playerMatches,
+  playerResults,
   playerRivals,
   playerSeats,
   type Format,
@@ -16,6 +17,7 @@ import {
   type PlayerCareer,
   type PlayerHistory,
   type PlayerMatches,
+  type PlayerResult,
   type PlayerRivals,
   type PlayerSeatStats,
 } from '@ttac/shared/ratings';
@@ -48,6 +50,7 @@ import {
   visibleRivals,
   type ChartCurve,
   type FormatCard,
+  type ChartMedals,
   type ChartMode,
   type ChartScale,
   type ChartTiers,
@@ -93,6 +96,8 @@ const ADDRESS: Address<PlayerView> = {
   remembers: (v) => ({ ...DEFAULT_VIEW, ...recall(browserStorage()), engine: v.engine, reset: v.reset, format: v.format }),
 };
 
+const NO_RESULTS: readonly PlayerResult[] = [];
+
 /** Shows the player named in the address. Every choice is part of the address, so a view can be shared. */
 export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const { view, go, replace, linkTo } = useAddressView(ADDRESS);
@@ -100,6 +105,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [scale, setScale] = useState<ChartScale>('perspective');
   const [tiers, setTiers] = useState<ChartTiers>('on');
+  const [medals, setMedals] = useState<ChartMedals>('on');
   const [mode, setMode] = useState<ChartMode>('continuous');
   const [curve, setCurve] = useState<ChartCurve>('expected');
   const [engines, setEngines] = useState<Set<string>>(() => new Set(['glicko2_daneo']));
@@ -164,6 +170,10 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
     `${runId}|${name}`,
     runId === null ? null : () => playerAchievements(apiUrl, runId, name),
   );
+  const results = useLoad<readonly PlayerResult[]>(
+    `${runId}|${name}`,
+    runId === null ? null : () => playerResults(apiUrl, runId, name),
+  );
   const [seatsFilter, setSeatsFilter] = useState<GameRatingFilter>({ rated: true, unrated: false });
   const seats = useLoad<PlayerSeatStats>(
     `${runId}|${name}|${seatsFilter.rated}|${seatsFilter.unrated}`,
@@ -189,11 +199,12 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
   const p = profile.data;
   const provisional = isProvisional(p, view.format);
   const gamesInFormat = p.games.find((g) => g.format === view.format)?.games ?? 0;
-  const chartOptions = { scale, tiers, mode, curve, engines };
+  const chartOptions = { scale, tiers, medals, mode, curve, engines };
   const activeOptions = hasProfileOptions(view, chartOptions);
   const resetOptions = () => {
     setScale('perspective');
     setTiers('on');
+    setMedals('on');
     setMode('continuous');
     setCurve('expected');
     setEngines(new Set(['glicko2_daneo']));
@@ -231,6 +242,8 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           history={history.kind === 'ready' ? history.data : null}
           options={chartOptions}
           setEngines={setEngines}
+          setMedals={setMedals}
+          results={results.kind === 'ready' ? results.data : NO_RESULTS}
           liveAfter={p.list?.through ?? null}
         />
 
@@ -264,6 +277,7 @@ export default function PlayerPage({ apiUrl }: { apiUrl: string }) {
           chart={chartOptions}
           setScale={setScale}
           setTiers={setTiers}
+          setMedals={setMedals}
           setMode={setMode}
           setCurve={setCurve}
           setEngines={chooseEngines}

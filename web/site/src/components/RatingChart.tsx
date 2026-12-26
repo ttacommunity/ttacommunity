@@ -1,6 +1,6 @@
 /** Upstream's rating trajectory chart: models, continuous or season reset, expected or conservative. */
 import { tr } from '@ttac/shared/i18n';
-import { useEffect, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   CategoryScale,
   Chart,
@@ -31,17 +31,21 @@ declare module 'chart.js' {
 }
 import { chartTheme, documentTokens } from '../lib/chart-theme';
 import { drawTierBands, tierSpans } from '../lib/tier-bands';
-import type { PlayerHistory } from '@ttac/shared/ratings';
+import { medalMarks, medalsSummary, type MedalMark } from '../lib/medal-marks';
+import type { PlayerHistory, PlayerResult } from '@ttac/shared/ratings';
 import Panel from './Panel';
 import {
   chartData,
   chartTicks,
   labelGap,
   chartYScale,
+  goldenTimeWarp,
+  linearTimeWarp,
   runYears,
   isLivePoint,
   pointTitle,
   type ChartData,
+  type ChartMedals,
   type ChartOptionsState,
   type ChartScale,
   type ChartTick,
@@ -108,6 +112,11 @@ const tierBandsPlugin: Plugin<'line'> = {
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Legend, Tooltip, tierBandsPlugin);
 
+/** The medals' name in the legend, which tells them from the rating lines. */
+const MEDALS = tr('Medals');
+/** A better medal's mark is larger, so they differ by more than colour. */
+const MEDAL_LOOK = { gold: { colour: '--medal-gold', radius: 7 }, silver: { colour: '--medal-silver', radius: 6 }, bronze: { colour: '--medal-bronze', radius: 5 } } as const;
+
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /** summary describes each line's first and latest value, the chart's text alternative. */
@@ -126,20 +135,27 @@ export default function RatingChart({
   history,
   options,
   setEngines,
+  setMedals,
+  results,
   liveAfter,
 }: {
   history: PlayerHistory | null;
   options: ChartOptionsState;
   setEngines: Dispatch<SetStateAction<Set<string>>>;
+  setMedals: Dispatch<SetStateAction<ChartMedals>>;
+  /** The player's tournament results, whose medals are marked. */
+  results: readonly PlayerResult[];
   /** The last day of the run's monthly list: a later point is Live, and marked. Null for a run that kept none. */
   liveAfter: string | null;
 }) {
-  const { scale, tiers, mode, curve, engines } = options;
+  const { scale, tiers, medals, mode, curve, engines } = options;
   const after = useRef(liveAfter);
   after.current = liveAfter;
   const canvas = useRef<HTMLCanvasElement>(null);
   const chart = useRef<Chart<'line'> | null>(null);
   const hiddenLabels = useRef<Set<string>>(new Set());
+  // Counts the legend's clicks, so the medals move to a line still shown.
+  const [legendClicks, setLegendClicks] = useState(0);
   const prevEngines = useRef<ReadonlySet<string> | null>(null);
 
   const data = useMemo(() => (history === null ? null : chartData(history, mode, curve, scale)), [history, mode, curve, scale]);
@@ -197,12 +213,17 @@ export default function RatingChart({
         interaction: { mode: 'nearest', intersect: false },
         plugins: {
           legend: {
-            labels: { ...theme.legend, boxWidth: 20 },
+            labels: { ...theme.legend, boxWidth: 20, sort: (a, b) => (a.datasetIndex ?? 0) - (b.datasetIndex ?? 0) },
             onClick: (_e, legendItem, legend) => {
               const index = legendItem.datasetIndex;
               if (index === undefined) return;
               const ci = legend.chart;
               const label = ci.data.datasets[index]?.label;
+              if (label === MEDALS) {
+                setMedals((m) => (m === 'on' ? 'off' : 'on'));
+                return;
+              }
+              setLegendClicks((n) => n + 1);
               const line = data?.lines[index];
               const engine = line?.key.split('-')[0];
               if (ci.isDatasetVisible(index)) {
@@ -231,9 +252,10 @@ export default function RatingChart({
             callbacks: {
               title: (items) => {
                 const raw = items[0]?.raw as { date?: string } | undefined;
-                return pointTitle(raw?.date, after.current);
+                return items[0]?.dataset.label === MEDALS ? (raw?.date ?? '') : pointTitle(raw?.date, after.current);
               },
               label: (item) => {
+                if (item.dataset.label === MEDALS) return (item.raw as MedalMark).lines;
                 const raw = item.raw as { rawY?: number | null; y?: number | null } | undefined;
                 const val = raw?.rawY !== undefined && raw?.rawY !== null ? raw.rawY : item.parsed.y;
                 return ` ${item.dataset.label}: ${val}`;
@@ -361,8 +383,34 @@ export default function RatingChart({
       spanGaps: true,
       hidden: hiddenLabels.current.has(line.label),
     }));
+    const { minDate, maxDate } = data;
+    const under = c.data.datasets.find((d) => !d.hidden)?.data as unknown as { x: number; y: number }[] | undefined;
+    const warp = scale === 'perspective' ? goldenTimeWarp : linearTimeWarp;
+    const marks = minDate && maxDate ? medalMarks(results, under ?? [], (date) => warp(date, minDate, maxDate)) : [];
+    if (marks.length > 0) {
+      const colours = marks.map((m) => documentTokens(MEDAL_LOOK[m.medal].colour));
+      const size = c.width < 500 ? 0.75 : 1;
+      c.data.datasets.push({
+        label: MEDALS,
+        data: marks as unknown as number[],
+        showLine: false,
+        backgroundColor: documentTokens('--medal-gold'),
+        borderColor: documentTokens('--surface-well'),
+        pointBackgroundColor: colours,
+        pointBorderColor: documentTokens('--surface-well'),
+        pointBorderWidth: 1.5,
+        pointRadius: marks.map((m) => MEDAL_LOOK[m.medal].radius * size),
+        pointHoverRadius: 9,
+        clip: 8,
+        order: -1,
+        hidden: medals === 'off',
+      });
+    }
+    // An open tooltip may be about a mark that is gone.
+    c.setActiveElements([]);
+    c.tooltip?.setActiveElements([], { x: 0, y: 0 });
     c.update('none');
-  }, [data, scale, yScale, tiers, engines, liveAfter]);
+  }, [data, scale, yScale, tiers, engines, liveAfter, results, medals, legendClicks]);
 
   return (
     <Panel
@@ -383,7 +431,7 @@ export default function RatingChart({
           <canvas ref={canvas} />
         )}
       </div>
-      {data !== null && !empty && <p className="visually-hidden">{summary(data)}</p>}
+      {data !== null && !empty && <p className="visually-hidden">{[summary(data), medalsSummary(results)].filter((s) => s !== '').join('. ')}</p>}
     </Panel>
   );
 }
