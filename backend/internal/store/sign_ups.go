@@ -338,7 +338,10 @@ func (a *AdminStore) SwapInWaiting(ctx context.Context, slug, edition string, ou
 		if err := tx.QueryRow(ctx, "SELECT round_id FROM blitz_rounds WHERE tournament_id = $1 AND number = 1", edID).Scan(&round); err != nil {
 			return fmt.Errorf("swapping into %s %s: %w", slug, edition, err)
 		}
-		return queueRoundThreads(ctx, tx, round)
+		if err := queueRoundThreads(ctx, tx, round); err != nil {
+			return err
+		}
+		return queueEditionReplacedThreads(ctx, tx, edID)
 	})
 }
 

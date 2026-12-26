@@ -337,3 +337,63 @@ func TestAnEntrantWithdrawsOnlyUntilRoundOneIsPaired(t *testing.T) {
 		}
 	})
 }
+
+func TestTheThreadOfAGameAnEntrantLeavesIsClosed(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		leave func(t *testing.T, a *AdminStore, b built, ids []int64, ivy int64)
+	}{
+		{"an entrant removed", func(t *testing.T, a *AdminStore, b built, ids []int64, _ int64) {
+			if err := a.RemoveBlitzEntrant(context.Background(), b.slug, "2026", ids[0], signUpAt); err != nil {
+				t.Fatalf("RemoveBlitzEntrant: %v", err)
+			}
+		}},
+		{"an entrant swapped out", func(t *testing.T, a *AdminStore, b built, ids []int64, ivy int64) {
+			if err := a.SwapInWaiting(context.Background(), b.slug, "2026", ids[0], ivy, signUpAt); err != nil {
+				t.Fatalf("SwapInWaiting: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, p, _, ids, b := signUpsFixture(t)
+			ctx := context.Background()
+			limitSignUps(t, b, a, 4)
+			signUpAs(t, p, b, cgePlayer(t, a, p, b, "Ivy", "100000000000000007"))
+			pairRoundOne(t, b, a, ids)
+			ed := usOpen2026(t, b, a)
+			exec(t, db(t), "publishing round 1", "UPDATE blitz_rounds SET published_at = $2, deadline = $3, deadline_zone = 'UTC' WHERE tournament_id = $1 AND number = 1",
+				ed, signUpAt, signUpAt.Add(7*24*time.Hour))
+			var endpoint, round int64
+			if err := db(t).QueryRow(ctx, `INSERT INTO notification_endpoints (name, kind, url, channel_id, events, created_at)
+				VALUES ($1, 'bot_channel', '', '100000000000000001', ARRAY['blitz_threads'], now()) RETURNING endpoint_id`, b.n("threads")).Scan(&endpoint); err != nil {
+				t.Fatalf("adding an endpoint: %v", err)
+			}
+			t.Cleanup(func() {
+				exec(t, db(t), "removing the endpoint", "DELETE FROM notification_endpoints WHERE endpoint_id = $1", endpoint)
+			})
+			exec(t, db(t), "giving Ann and Bob's game a thread", `INSERT INTO blitz_discord_threads (tournament_id, number, entry_low, entry_high, endpoint_id, thread_id, made_at, posted_at)
+				VALUES ($1, 1, least($2::bigint, $3::bigint), greatest($2::bigint, $3::bigint), $4, '100000000000000002', $5, $5)`, ed, ids[0], ids[1], endpoint, signUpAt)
+			if err := db(t).QueryRow(ctx, "SELECT round_id FROM blitz_rounds WHERE tournament_id = $1 AND number = 1", ed).Scan(&round); err != nil {
+				t.Fatalf("reading round 1: %v", err)
+			}
+			list, err := a.WaitingList(ctx, b.slug, "2026")
+			if err != nil || len(list) != 1 {
+				t.Fatalf("WaitingList = %+v, %v; want Ivy", list, err)
+			}
+			tt.leave(t, a, b, ids, list[0].MemberID)
+			threads, err := a.ReplacedBlitzThreads(ctx, round, endpoint)
+			if err != nil || !slices.Equal(threads, []string{"100000000000000002"}) {
+				t.Errorf("ReplacedBlitzThreads = %q, %v; want Ann and Bob's thread", threads, err)
+			}
+			var queued int
+			if err := db(t).QueryRow(ctx, "SELECT count(*) FROM notification_outbox WHERE kind = 'blitz_replaced' AND round_id = $1", round).Scan(&queued); err != nil {
+				t.Fatalf("reading the outbox: %v", err)
+			}
+			if queued != 1 {
+				t.Errorf("blitz_replaced notices for round 1 = %d, want 1", queued)
+			}
+		})
+	}
+}

@@ -5,6 +5,8 @@
 -- +goose Up
 ALTER TABLE tournaments ADD COLUMN sign_ups_limit integer CHECK (sign_ups_limit BETWEEN 2 AND 1000);
 GRANT UPDATE (sign_ups_limit) ON tournaments TO ratings_admin;
+-- A game's Discord thread outlives an entrant removed or swapped out, so the bot can close it.
+ALTER TABLE blitz_discord_threads DROP CONSTRAINT blitz_discord_threads_entry_low_fkey, DROP CONSTRAINT blitz_discord_threads_entry_high_fkey;
 
 CREATE TABLE blitz_waiting_list (
     tournament_id bigint NOT NULL REFERENCES blitz_editions ON DELETE CASCADE,
@@ -308,6 +310,12 @@ GRANT EXECUTE ON FUNCTION member_signs_in_with_cge(bigint), blitz_join(bigint, b
 GRANT EXECUTE ON FUNCTION my_blitz_waiting_place(bytea, timestamptz, text, text) TO ratings_player;
 
 -- +goose Down
+DELETE FROM blitz_discord_threads d
+WHERE NOT EXISTS (SELECT 1 FROM blitz_entries e WHERE e.entry_id = d.entry_low)
+   OR NOT EXISTS (SELECT 1 FROM blitz_entries e WHERE e.entry_id = d.entry_high);
+ALTER TABLE blitz_discord_threads
+    ADD CONSTRAINT blitz_discord_threads_entry_low_fkey FOREIGN KEY (entry_low) REFERENCES blitz_entries ON DELETE CASCADE,
+    ADD CONSTRAINT blitz_discord_threads_entry_high_fkey FOREIGN KEY (entry_high) REFERENCES blitz_entries ON DELETE CASCADE;
 DROP FUNCTION my_blitz_waiting_place(bytea, timestamptz, text, text);
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION enter_pending_sign_ups(account bigint, at timestamptz) RETURNS integer

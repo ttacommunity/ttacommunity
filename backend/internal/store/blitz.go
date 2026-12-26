@@ -688,7 +688,7 @@ func (a *AdminStore) RemoveBlitzEntrant(ctx context.Context, slug, edition strin
 		if _, err := tx.Exec(ctx, "SELECT blitz_fill($1, $2)", edID, now); err != nil {
 			return fmt.Errorf("filling %s %s's place: %w", slug, edition, err)
 		}
-		return nil
+		return queueEditionReplacedThreads(ctx, tx, edID)
 	})
 }
 

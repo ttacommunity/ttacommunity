@@ -120,6 +120,25 @@ func queueReplacedThreads(ctx context.Context, tx pgx.Tx, roundID int64) error {
 	return nil
 }
 
+// queueEditionReplacedThreads queues a blitz_replaced for each published round of edition edID that has a thread of
+// a game it no longer has: after an entrant is removed or swapped out.
+func queueEditionReplacedThreads(ctx context.Context, tx pgx.Tx, edID int64) error {
+	rows, err := tx.Query(ctx, "SELECT round_id FROM blitz_rounds WHERE tournament_id = $1 AND published_at IS NOT NULL ORDER BY number", edID)
+	if err != nil {
+		return fmt.Errorf("reading edition %d's rounds: %w", edID, err)
+	}
+	rounds, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return fmt.Errorf("reading edition %d's rounds: %w", edID, err)
+	}
+	for _, r := range rounds {
+		if err := queueReplacedThreads(ctx, tx, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ReplacedBlitzThreads returns the ids of endpoint's threads of round roundID's number, not closed, whose games the
 // round no longer has.
 func (a *AdminStore) ReplacedBlitzThreads(ctx context.Context, roundID, endpoint int64) ([]string, error) {
