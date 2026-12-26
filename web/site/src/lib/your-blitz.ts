@@ -44,21 +44,19 @@ type GameView = {
   result: BlitzResult | null;
   ruled: boolean;
   game: BlitzPlayedGame | null;
-  cge: MyBlitzMatch['cge'];
 };
 
-/** gameStatus says where a game stands: '' for one on CGE not yet played, whose state the box shows beside it. */
+/** gameStatus says where a game stands: '' for one not yet played, whose state the box shows beside it. */
 function gameStatus(m: GameView): string {
   if (m.b === null) return tr('You have the bye this round.');
-  if (m.result === null) return m.cge !== null ? '' : tr('An organiser records this game once it is played.');
-  const result = resultSummary(m);
-  return m.cge !== null ? tr('Result: {result}.', { result }) : tr('An organiser recorded this result: {result}.', { result });
+  if (m.result === null) return '';
+  return tr('Result: {result}.', { result: resultSummary(m) });
 }
 
 /** GameLine is one line of the player's box: the game it is about (0 for the match), its heading ('' in a one-game match), what it says, and the game played (null for none yet). */
 export type GameLine = { number: number; heading: string; text: string; game: BlitzPlayedGame | null };
 
-/** gameLines says where the player's match stands, game by game: one line for a one-game match (or a bye); for a best of 3, a line per game played, one for the next game when an organiser records it (on CGE the ready bar shows it), and the organisers' ruling if they decided it. */
+/** gameLines says where the player's match stands, game by game: one line for a one-game match (or a bye); for a best of 3, a line per game played (the ready bar shows the next), and the organisers' ruling if they decided it. */
 export function gameLines(m: MyBlitzMatch): GameLine[] {
   const unplayed: GameView = { ...m, result: null, ruled: false, game: null };
   const ofGame = (g: MyBlitzGame): GameView => ({ ...m, ...g, ruled: false });
@@ -68,10 +66,6 @@ export function gameLines(m: MyBlitzMatch): GameLine[] {
     return [line(1, '', { ...(g === undefined ? unplayed : ofGame(g)), result: m.result, ruled: m.ruled })];
   }
   const lines = m.games.map((g) => line(g.number, tr('Game {number}', { number: g.number }), ofGame(g)));
-  if (m.result === null && !m.ruled && m.cge === null) {
-    const next = m.next_game ?? m.games.length + 1;
-    lines.push(line(next, tr('Game {number}', { number: next }), unplayed));
-  }
   if (m.ruled) lines.push({ number: 0, heading: '', text: tr('An organiser decided the match: {player} goes through.', { player: (m.result === 'a' ? m.a : m.b) ?? '' }), game: null });
   return lines;
 }
@@ -94,9 +88,8 @@ export function bestOfStatus(m: MyBlitzMatch): string {
   return '';
 }
 
-/** yourRow marks the player's game in the pairings, asking for their answer while the opponent proposes best of 3; null for no game. */
+/** yourRow marks the player's game in the pairings; null for no game. */
 export function yourRow(m: MyBlitzMatch | null): YourRow | null {
   if (m === null) return null;
-  const label = m.cge === null && m.best_of_actions.includes('accept') ? tr('Your game: answer the best-of-3 proposal') : tr('Your game');
-  return { round: m.round, sideA: m.a, label };
+  return { round: m.round, sideA: m.a, label: tr('Your game') };
 }

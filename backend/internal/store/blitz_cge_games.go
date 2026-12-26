@@ -1,5 +1,5 @@
-// Blitz games made on CGE: an edition's game settings, a player saying they are ready, and the step that creates,
-// starts and follows the games and records each result.
+// Blitz games made on CGE: a player saying they are ready, and the step that creates, starts and follows the games
+// and records each result.
 package store
 
 import (
@@ -13,56 +13,20 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"ttacommunity/backend/internal/cge"
 )
 
-// BlitzGameSettings is how an edition's games are made on CGE: its speed ("" while players make them themselves),
-// card set, rules, reserve in seconds (nil for the speed's own), and how many minutes a player's ready lasts.
-type BlitzGameSettings struct {
-	Speed, CardSet, Rules string
-	ReserveSeconds        *int
-	ReadyMinutes          int
-}
-
-// DefaultBlitzGames is an edition's game settings until admin sets them: players make their games themselves.
-var DefaultBlitzGames = BlitzGameSettings{CardSet: "mix", Rules: "digital", ReadyMinutes: 5}
-
-// ErrBadBlitzGameSettings means game settings the database refuses.
-var ErrBadBlitzGameSettings = errors.New("games on CGE take a speed (superBlitz, liveBlitz, liveStandard or liveRelaxed) or none, " +
-	"a card set (original, rebalanced, expansion or mix), rules (digital or boardgame), a reserve of 60 to 86,400 seconds or none, " +
-	"and a ready window of 1 to 60 minutes")
-
-// ErrNoBlitzCGEGames means a player said they were ready in an edition whose games are not made on CGE.
-var ErrNoBlitzCGEGames = errors.New("this tournament's games are not made here: agree a time with your opponent")
+// BlitzGames is how every blitz game is made on CGE: at Pulse's speed, card set and rules, with the speed's own reserve.
+var BlitzGames = struct{ Speed, CardSet, Rules string }{Speed: "superBlitz", CardSet: "mix", Rules: "digital"}
 
 // ErrBlitzGameStarted means a player said they were ready for a game already starting or being played.
 var ErrBlitzGameStarted = errors.New("this game is already starting")
 
-// SetBlitzGames sets how an edition's games are made on CGE, or returns ErrBadBlitzGameSettings or ErrNoBlitzEdition.
-// A game already starting keeps the settings it started with.
-func (a *AdminStore) SetBlitzGames(ctx context.Context, slug, edition string, g BlitzGameSettings) error {
-	err := a.inBlitzEdition(ctx, slug, edition, func(tx pgx.Tx, id int64) error {
-		_, err := tx.Exec(ctx, `
-			UPDATE blitz_editions SET cge_speed = nullif($2, ''), cge_card_set = $3, cge_rules = $4, cge_reserve_seconds = $5, ready_minutes = $6
-			WHERE tournament_id = $1`, id, g.Speed, g.CardSet, g.Rules, g.ReserveSeconds, g.ReadyMinutes)
-		return err
-	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23514" {
-		return ErrBadBlitzGameSettings
-	}
-	if err != nil && !errors.Is(err, ErrNoBlitzEdition) {
-		return fmt.Errorf("setting %s %s's games: %w", slug, edition, err)
-	}
-	return err
-}
-
 // ReadyForBlitzGame says the player whose session hashes to tokenHash is ready, at now, for the next game of their
 // match matchID in the shown edition. It reports whether the game is now starting (both players are ready), or
 // returns ErrNoSession, ErrNotLinked, ErrMemberBanned, ErrNoBlitzEdition, ErrNoBlitzMatch, ErrNotYourMatch,
-// ErrBlitzBye, ErrBlitzRoundClosed, ErrNoBlitzCGEGames, ErrBlitzGameNotNeeded or ErrBlitzGameStarted.
+// ErrBlitzBye, ErrBlitzRoundClosed, ErrBlitzGameNotNeeded or ErrBlitzGameStarted.
 func (s *PlayerStore) ReadyForBlitzGame(ctx context.Context, tokenHash []byte, slug, edition string, matchID int64, now time.Time) (bool, error) {
 	var got string
 	if err := s.pool.QueryRow(ctx, "SELECT blitz_ready($1, $2, $3, $4, $5)", tokenHash, now, slug, edition, matchID).Scan(&got); err != nil {
@@ -115,7 +79,7 @@ func (a *AdminStore) RunBlitzGames(ctx context.Context, games cge.GamesClient, n
 }
 
 // dueBlitzGame is a game whose countdown has ended: its match, number and attempt, its code and first player once
-// created, when it was due, the edition's settings, the names it is made under, its players' usernames, and who
+// created, when it was due, the names it is made under, its players' usernames, and who
 // went first in the match's game 1 ("" when not known), and whether the match still needs the game: nobody
 // recorded it or decided the match meanwhile.
 type dueBlitzGame struct {
@@ -123,7 +87,6 @@ type dueBlitzGame struct {
 	number, attempt int
 	code, first     *string
 	startsAt        time.Time
-	settings        BlitzGameSettings
 	series, edition string
 	round, games    int
 	loginA, loginB  *string
@@ -135,14 +98,13 @@ type dueBlitzGame struct {
 func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient, now time.Time, rng *rand.Rand, run *BlitzGamesRun) error {
 	rows, err := a.pool.Query(ctx, `
 		SELECT g.match_id, g.number, g.attempt, g.code, g.first, g.starts_at,
-		       coalesce(e.cge_speed, ''), e.cge_card_set, e.cge_rules, e.cge_reserve_seconds, s.name, t.label, r.number, bm.games, ma.tta_name, mb.tta_name,
+		       s.name, t.label, r.number, bm.games, ma.tta_name, mb.tta_name,
 		       coalesce((SELECT CASE st.starting_position WHEN 0 THEN 'a' WHEN 1 THEN 'b' END
 		                 FROM blitz_match_games mg JOIN seats st ON st.game_id = mg.game_id AND st.seat = 1
 		                 WHERE mg.match_id = g.match_id AND mg.number = 1), ''),
 		       bm.ruling = '' AND bm.result IS NULL AND NOT EXISTS (SELECT 1 FROM blitz_match_games mg WHERE mg.match_id = g.match_id AND mg.number = g.number)
 		FROM blitz_cge_games g JOIN blitz_matches bm USING (match_id) JOIN blitz_rounds r USING (round_id)
-		JOIN blitz_editions e ON e.tournament_id = r.tournament_id JOIN tournaments t ON t.tournament_id = r.tournament_id
-		JOIN series s ON s.series_id = t.series_id
+		JOIN tournaments t ON t.tournament_id = r.tournament_id JOIN series s ON s.series_id = t.series_id
 		JOIN blitz_entries xa ON xa.entry_id = bm.entry_a LEFT JOIN members ma ON ma.member_id = xa.member_id
 		JOIN blitz_entries xb ON xb.entry_id = bm.entry_b LEFT JOIN members mb ON mb.member_id = xb.member_id
 		WHERE g.state IN ('counting', 'prepared') AND g.starts_at <= $1
@@ -152,15 +114,14 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 	}
 	due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (dueBlitzGame, error) {
 		var d dueBlitzGame
-		return d, r.Scan(&d.match, &d.number, &d.attempt, &d.code, &d.first, &d.startsAt, &d.settings.Speed, &d.settings.CardSet, &d.settings.Rules,
-			&d.settings.ReserveSeconds, &d.series, &d.edition, &d.round, &d.games, &d.loginA, &d.loginB, &d.firstOfGame1, &d.needed)
+		return d, r.Scan(&d.match, &d.number, &d.attempt, &d.code, &d.first, &d.startsAt, &d.series, &d.edition, &d.round, &d.games, &d.loginA, &d.loginB, &d.firstOfGame1, &d.needed)
 	})
 	if err != nil {
 		return fmt.Errorf("reading due blitz games: %w", err)
 	}
 	for _, d := range due {
 		reference := fmt.Sprintf("blitz-%d-%d-%d", d.match, d.number, d.attempt)
-		if !d.needed || now.Sub(d.startsAt) > blitzStartLimit || d.settings.Speed == "" || d.loginA == nil || d.loginB == nil {
+		if !d.needed || now.Sub(d.startsAt) > blitzStartLimit || d.loginA == nil || d.loginB == nil {
 			if d.code != nil {
 				if _, err := games.CancelGame(ctx, *d.code); err != nil && !cgeRefused(err, http.StatusConflict, http.StatusNotFound) {
 					slog.Warn("blitz: cancelling an unstarted game failed", "reference", reference, "err", cgeFault(err))
@@ -181,8 +142,8 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 				players = []string{*d.loginB, *d.loginA}
 			}
 			name, _ := blitzGameName(d.series, d.edition, d.round, d.games, d.number, d.match)
-			game, err := games.CreateGame(ctx, cge.CreateGameRequest{Players: players, Speed: d.settings.Speed, CardSet: d.settings.CardSet,
-				Rules: d.settings.Rules, CustomReserveSeconds: d.settings.ReserveSeconds, Name: name, Reference: reference})
+			game, err := games.CreateGame(ctx, cge.CreateGameRequest{Players: players, Speed: BlitzGames.Speed, CardSet: BlitzGames.CardSet,
+				Rules: BlitzGames.Rules, Name: name, Reference: reference})
 			switch {
 			case cgeRefused(err, http.StatusTooManyRequests):
 				run.Wait = cgeWait(err)
@@ -405,11 +366,10 @@ func (r *RatingsReader) BlitzCGEGame(ctx context.Context, match int64, now time.
 	var g BlitzCGEGame
 	err := r.pool.QueryRow(ctx, `
 		SELECT g.number, g.state,
-		       CASE WHEN g.state = 'ready' AND g.ready_a + make_interval(mins => e.ready_minutes) > $2 THEN g.ready_a + make_interval(mins => e.ready_minutes) END,
-		       CASE WHEN g.state = 'ready' AND g.ready_b + make_interval(mins => e.ready_minutes) > $2 THEN g.ready_b + make_interval(mins => e.ready_minutes) END,
+		       CASE WHEN g.state = 'ready' AND g.ready_a + blitz_ready_window() > $2 THEN g.ready_a + blitz_ready_window() END,
+		       CASE WHEN g.state = 'ready' AND g.ready_b + blitz_ready_window() > $2 THEN g.ready_b + blitz_ready_window() END,
 		       g.starts_at, coalesce(g.first, ''), coalesce(g.age, '')
-		FROM blitz_cge_games g JOIN blitz_matches bm USING (match_id) JOIN blitz_rounds r USING (round_id)
-		JOIN blitz_editions e ON e.tournament_id = r.tournament_id
+		FROM blitz_cge_games g
 		WHERE g.match_id = $1 ORDER BY g.number DESC LIMIT 1`, match, now).Scan(&g.Number, &g.State, &g.ReadyUntilA, &g.ReadyUntilB, &g.StartsAt, &g.First, &g.Age)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

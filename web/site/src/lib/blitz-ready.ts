@@ -13,7 +13,7 @@ export type Seat = { seat: number; player: string; mine: boolean; first: boolean
 /** Ready is what the panel shows: its pill (null for none), a line, whether the player may say they are ready, and once the game is made, its seats and age. */
 export type Ready = { pill: string | null; text: string; canReady: boolean; seats: Seat[]; age: string | null };
 
-/** readyFor reads at now (ms) where the match's next game on CGE stands, for its panel; null when its games are not made on CGE, or it needs none. */
+/** readyFor reads at now (ms) where the match's next game on CGE stands, for its panel; null for a bye, or when it needs none. */
 export function readyFor(m: MyBlitzMatch, now: number): Ready | null {
   if (m.cge === null || m.b === null) return null;
   const g = m.cge.game;

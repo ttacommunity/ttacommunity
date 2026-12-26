@@ -57,8 +57,6 @@ func answerError(got, want string) error {
 		return ErrBlitzBestOfClosed
 	case "bad-best-of":
 		return ErrBadBlitzBestOf
-	case "no-cge-games":
-		return ErrNoBlitzCGEGames
 	case "started":
 		return ErrBlitzGameStarted
 	}

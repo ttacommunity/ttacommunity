@@ -15,18 +15,17 @@ const match = (extra: Partial<MyBlitzMatch> = {}): MyBlitzMatch => ({
   best_of_actions: [],
   games: [],
   next_game: 1,
-  cge: null,
+  cge: { game: null },
   ...extra,
 });
 const game = { share_code: 'REP-1', a_culture: 50, a_outcome: 'finished', a_turn: 2, b_culture: 40, b_outcome: 'finished', b_turn: 1, finished_at: '2026-10-14T19:30:00Z' } as const;
 const played = (number: number, extra: Partial<MyBlitzGame> = {}): MyBlitzGame => ({ number, result: 'a', game, ...extra });
-const cge: MyBlitzMatch['cge'] = { speed: 'liveBlitz', ready_minutes: 5, game: null };
 
 describe('gameLines', () => {
   it.each([
-    ['not played yet', match(), 'An organiser records this game once it is played.'],
-    ["an organiser's game", match({ result: 'a', next_game: null, games: [played(1)] }), 'An organiser recorded this result: Ann won 50–40.'],
-    ["an organiser's ruling", match({ result: 'b', ruled: true, next_game: null }), 'An organiser recorded this result: Bob won by forfeit.'],
+    ['not played yet, its state beside it', match(), ''],
+    ['played', match({ result: 'a', next_game: null, games: [played(1)] }), 'Result: Ann won 50–40.'],
+    ["decided by an organiser's ruling", match({ result: 'b', ruled: true, next_game: null }), 'Result: Bob won by forfeit.'],
     ['a bye', match({ b: null, me: 'a', next_game: null }), 'You have the bye this round.'],
   ] as const)('reads a one-game match %s as one line', (_name, m, text) => {
     const lines = gameLines(m);
@@ -35,23 +34,12 @@ describe('gameLines', () => {
     expect(lines[0].text).toBe(text);
   });
 
-  it('gives a best of 3 an organiser records a line for each game, and one for the next', () => {
+  it('gives a best of 3 a line for each game played, the ready bar showing the next', () => {
     const m = match({ best_of: 3, games: [played(1), played(2, { result: 'b' })], next_game: 3 });
-    expect(gameLines(m).map((l) => [l.number, l.heading])).toEqual([
-      [1, 'Game 1'],
-      [2, 'Game 2'],
-      [3, 'Game 3'],
+    expect(gameLines(m).map((l) => [l.number, l.heading, l.text])).toEqual([
+      [1, 'Game 1', 'Result: Ann won 50–40.'],
+      [2, 'Game 2', 'Result: Bob won 40–50.'],
     ]);
-    expect(gameLines(m)[1].text).toBe('An organiser recorded this result: Bob won 40–50.');
-    expect(gameLines(m)[2].text).toBe('An organiser records this game once it is played.');
-  });
-
-  it.each([
-    ['a one-game match not played yet', match({ cge }), ['']],
-    ['a one-game match CGE recorded', match({ cge, result: 'a', next_game: null, games: [played(1)] }), ['Result: Ann won 50–40.']],
-    ['a best of 3 after game 1', match({ cge, best_of: 3, next_game: 2, games: [played(1)] }), ['Result: Ann won 50–40.']],
-  ])('reads a match whose games are made on CGE: %s', (_name, m, texts) => {
-    expect(gameLines(m).map((l) => l.text)).toEqual(texts);
   });
 
   it('says when a best of 3 is decided by a ruling', () => {
@@ -97,12 +85,9 @@ describe('the requests', () => {
 describe('yourRow', () => {
   it.each([
     ['to be played', match(), 'Your game'],
-    ["the opponent's proposal", match({ best_of_offered: true, proposed_by: 'a', best_of_actions: ['accept', 'decline'] }), 'Your game: answer the best-of-3 proposal'],
+    ["the opponent's proposal", match({ best_of_offered: true, proposed_by: 'a', best_of_actions: ['accept', 'decline'] }), 'Your game'],
     ['the next game of a best of 3', match({ best_of: 3, games: [played(1)], next_game: 2 }), 'Your game'],
     ['played', match({ result: 'a', next_game: null, games: [played(1)] }), 'Your game'],
-    ['a game on CGE to play', match({ cge }), 'Your game'],
-    ['a game on CGE being played', match({ cge: { ...cge, game: { number: 1, state: 'running', my_ready_until: null, their_ready_until: null, starts_at: null, first: 'me', age: 'I' } } }), 'Your game'],
-    ['a match on CGE decided', match({ cge, result: 'a', next_game: null, games: [played(1)] }), 'Your game'],
   ])('%s', (_name, m, label) => {
     expect(yourRow(m)).toEqual({ round: 3, sideA: 'Ann', label });
   });

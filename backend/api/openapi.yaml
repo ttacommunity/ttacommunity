@@ -3752,11 +3752,10 @@ paths:
       tags: [players]
       summary: Say you are ready for your match's next game, made on CGE
       description: |
-        The Origin must be the site. For a player of a match in an edition
-        whose games are made on CGE, while the match needs another game. A
-        player's ready lasts the edition's ready window; once both players
-        are ready inside it, the game is made on CGE and started a minute
-        later. Saying it again renews it; a game that could not be made can
+        The Origin must be the site. For a player of a match, while the
+        match needs another game. A player's ready lasts five minutes; once
+        both players are ready inside it, the game is made on CGE, at TTA
+        Pulse's settings, and started a minute later. Saying it again renews it; a game that could not be made can
         be readied again.
       parameters:
         - $ref: "#/components/parameters/AdminTournamentSlug"
@@ -7668,35 +7667,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-  /v1/admin/blitz/{tournament}/{edition}/games:
-    put:
-      operationId: putAdminBlitzGames
-      tags: [admin]
-      summary: Set how a blitz edition's games are made on CGE
-      description: |
-        Audited. The Origin must be the admin site. Allowed at any time: a
-        game already starting keeps what it started with. With no speed,
-        players make their games themselves, and organisers record them.
-      parameters:
-        - $ref: "#/components/parameters/AdminTournamentSlug"
-        - $ref: "#/components/parameters/BlitzEditionLabel"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/BlitzGameSettings"
-      responses:
-        "204":
-          description: Saved
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /v1/admin/blitz/{tournament}/{edition}/rounds/{round}/best-of:
     put:
       operationId: putAdminBlitzRoundBestOf
@@ -11059,34 +11029,6 @@ components:
         each round. Nothing but rating ever reads a rating
       type: string
       enum: [rating, lot, random]
-    BlitzGameSettings:
-      description: How an edition's games are made on CGE
-      type: object
-      additionalProperties: false
-      required: [speed, card_set, rules, reserve_seconds, ready_minutes]
-      properties:
-        speed:
-          description: CGE's speed for the games; null while players make their games themselves
-          type: string
-          nullable: true
-          enum: [superBlitz, liveBlitz, liveStandard, liveRelaxed]
-        card_set:
-          type: string
-          enum: [original, rebalanced, expansion, mix]
-        rules:
-          type: string
-          enum: [digital, boardgame]
-        reserve_seconds:
-          description: Each player's reserve, in seconds; null for the speed's own
-          type: integer
-          nullable: true
-          minimum: 60
-          maximum: 86400
-        ready_minutes:
-          description: How long a player's ready lasts, waiting for the opponent's
-          type: integer
-          minimum: 1
-          maximum: 60
     BlitzReady:
       description: Where a player's ready stands
       type: object
@@ -11369,10 +11311,8 @@ components:
             type: integer
     AdminBlitzEdition:
       type: object
-      required: [tournament, name, edition, format, points, fide_points, pairing, games, ranks_fixed_by, entrants, rounds, standings, champion, organisers, thread_text, shown]
+      required: [tournament, name, edition, format, points, fide_points, pairing, ranks_fixed_by, entrants, rounds, standings, champion, organisers, thread_text, shown]
       properties:
-        games:
-          $ref: "#/components/schemas/BlitzGameSettings"
         shown:
           description: Whether the site shows the tournament; its rounds are published only then
           type: boolean
@@ -11735,7 +11675,7 @@ components:
       required: [id, round, a, b, me, result, ruled, best_of, best_of_offered, proposed_by, best_of_actions, games, next_game, cge]
       properties:
         cge:
-          description: How the match's games are made on CGE; null when its players make them themselves, and for a bye
+          description: Where the match's games on CGE stand; null for a bye
           allOf:
             - $ref: "#/components/schemas/MyBlitzCGE"
           nullable: true
@@ -11789,16 +11729,10 @@ components:
           description: Whether the result is the organisers' ruling
           type: boolean
     MyBlitzCGE:
-      description: How a signed-in player's match has its games made on CGE, and where its latest game stands
+      description: Where a signed-in player's match stands with its games on CGE
       type: object
-      required: [speed, ready_minutes, game]
+      required: [game]
       properties:
-        speed:
-          type: string
-          enum: [superBlitz, liveBlitz, liveStandard, liveRelaxed]
-        ready_minutes:
-          description: How long a player's ready lasts, waiting for the opponent's
-          type: integer
         game:
           description: The latest game on CGE; null before either player said they were ready for one
           allOf:
