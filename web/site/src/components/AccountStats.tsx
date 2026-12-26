@@ -83,7 +83,7 @@ export default function AccountStats({ apiUrl, linked, playerName }: Props) {
   const sections =
     shown === undefined
       ? []
-      : statSections(shown, rating, year === null ? (peaks[format] ?? null) : null, ratingByYear(load.data, format, year), rated?.list ?? null);
+      : statSections(shown, rating, year === null ? (peaks[format] ?? null) : null, ratingByYear(load.data, format, year), rated?.list ?? null, load.data.month_games.find((g) => g.format === format)?.games);
   return (
     <section id="account-stats">
       <ViewBar>

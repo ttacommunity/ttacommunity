@@ -40,12 +40,14 @@ func (y RatingYear) Change() float64 {
 
 // RatingYears returns a player's years in a model of a run, in each format, oldest first: each year's last period
 // as the year's archive shows it, its highest rating (the first period with it), and the rating at the end of the
-// latest earlier year the player was rated in. The ranks are the run's own; a run that kept none gives none.
-func (r *RatingsReader) RatingYears(ctx context.Context, run, player int64, model string) ([]RatingYear, error) {
+// latest earlier year the player was rated in. Periods after through, the last day of the month's ratings, are left
+// out (nil leaves out none), so the current year ends on the month's rating. The ranks are the run's own; a run that kept none gives none.
+func (r *RatingsReader) RatingYears(ctx context.Context, run, player int64, model string, through *time.Time) ([]RatingYear, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH h AS (
 			SELECT player_count, extract(year FROM period_date)::int AS year, period_date, rating, rd
-			FROM rating_history WHERE run_id = $1 AND model_type = $2 AND player_id = $3),
+			FROM rating_history WHERE run_id = $1 AND model_type = $2 AND player_id = $3
+				AND ($4::date IS NULL OR period_date <= $4)),
 		ends AS (
 			SELECT DISTINCT ON (player_count, year) player_count, year, rating, rd FROM h
 			ORDER BY player_count, year, period_date DESC),
@@ -58,7 +60,7 @@ func (r *RatingsReader) RatingYears(ctx context.Context, run, player int64, mode
 		FROM ends e JOIN tops t USING (player_count, year)
 		LEFT JOIN player_year_ranks k ON k.run_id = $1 AND k.model_type = $2 AND k.player_id = $3
 			AND k.player_count = e.player_count AND k.year = e.year
-		ORDER BY e.player_count, e.year`, run, model, player)
+		ORDER BY e.player_count, e.year`, run, model, player, through)
 	if err != nil {
 		return nil, fmt.Errorf("reading a player's rating years: %w", err)
 	}

@@ -5992,7 +5992,7 @@ type MyPushDevices struct {
 	Devices []MyPushDevice `json:"devices"`
 }
 
-// MyRatingYear A player's rating in one format at the end of a year they were rated in, as that year's archive shows it
+// MyRatingYear A player's rating in one format at the end of a year they were rated in, as that year's archive shows it; in the current year, the month's rating, without the games played since
 type MyRatingYear struct {
 	// Change How far the rating moved over the year, from the end of the latest earlier year rated in, or from the starting rating of 1500 in a first year
 	Change float64 `json:"change"`
@@ -6009,7 +6009,7 @@ type MyRatingYear struct {
 	// HighestOn The first rating period of the year with the highest rating
 	HighestOn openapi_types.Date `json:"highest_on"`
 
-	// Rank The player's rank at the year's end, as that year's archive shows it by default; null when the run kept none
+	// Rank The player's rank at the year's end, as that year's archive shows it by default, or, in the current year, by the month's ratings; null when the run kept none
 	Rank *int `json:"rank"`
 
 	// RankChange How many places the player rose since the year before (negative, fell), counted only among the players on both years' boards; null when the player was not on the year before's
@@ -6042,6 +6042,9 @@ type MySignUpStatus string
 type MyStats struct {
 	// Formats Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games
 	Formats []MyFormatStats `json:"formats"`
+
+	// MonthGames The rated games played since the current run's monthly ratings closed, those its Live rating adds, in every format together (0), then 2, 3 and 4 players, whichever year was asked for; none for a run with no monthly ratings
+	MonthGames []FormatGames `json:"month_games"`
 
 	// Player The name on the ratings pages
 	Player string `json:"player"`
@@ -6557,7 +6560,7 @@ type PlayerCareer struct {
 	Model Model  `json:"model"`
 	Name  string `json:"name"`
 
-	// Peak The player's peak in `model` and the format; none without history there
+	// Peak The player's peak in `model` and the format, up to the run's monthly ratings; none without history there
 	Peak  *CareerPeak `json:"peak"`
 	RunId int64       `json:"run_id"`
 

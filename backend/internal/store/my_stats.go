@@ -126,6 +126,19 @@ func SeatsInYear(seats []PlayedSeat, year int) []PlayedSeat {
 	return out
 }
 
+// RatedGamesAfter returns how many of the seats' games the run rated were played after day, by players in the game (0 is
+// every format together).
+func RatedGamesAfter(seats []PlayedSeat, day time.Time) map[int]int {
+	games := map[int]int{}
+	for _, s := range seats {
+		if s.Rated && s.Date.After(day) {
+			games[0]++
+			games[s.Players]++
+		}
+	}
+	return games
+}
+
 // PlayedYears returns each year with a game among seats, newest first.
 func PlayedYears(seats []PlayedSeat) []int {
 	var years []int

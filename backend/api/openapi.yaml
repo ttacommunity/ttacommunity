@@ -12591,7 +12591,7 @@ components:
           items:
             $ref: "#/components/schemas/CareerYear"
         peak:
-          description: The player's peak in `model` and the format; none without history there
+          description: The player's peak in `model` and the format, up to the run's monthly ratings; none without history there
           nullable: true
           allOf:
             - $ref: "#/components/schemas/CareerPeak"
@@ -15012,7 +15012,7 @@ components:
     MyStats:
       description: A signed-in player's figures from their played games
       type: object
-      required: [player, years, rating_years, formats, rated]
+      required: [player, years, rating_years, month_games, formats, rated]
       properties:
         player:
           description: The name on the ratings pages
@@ -15027,6 +15027,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MyRatingYear"
+        month_games:
+          description: The rated games played since the current run's monthly ratings closed, those its Live rating adds, in every format together (0), then 2, 3 and 4 players, whichever year was asked for; none for a run with no monthly ratings
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatGames"
         formats:
           description: Every played game, in every format together (0), then 2, 3 and 4 players, each present even with no games
           type: array
@@ -15038,7 +15043,7 @@ components:
           items:
             $ref: "#/components/schemas/MyFormatStats"
     MyRatingYear:
-      description: A player's rating in one format at the end of a year they were rated in, as that year's archive shows it
+      description: A player's rating in one format at the end of a year they were rated in, as that year's archive shows it; in the current year, the month's rating, without the games played since
       type: object
       required: [format, year, rating, rd, change, first, highest, highest_on, rank, rank_change]
       properties:
@@ -15068,7 +15073,7 @@ components:
           type: string
           format: date
         rank:
-          description: The player's rank at the year's end, as that year's archive shows it by default; null when the run kept none
+          description: The player's rank at the year's end, as that year's archive shows it by default, or, in the current year, by the month's ratings; null when the run kept none
           type: integer
           nullable: true
         rank_change:

@@ -315,6 +315,24 @@ func TestAYearsRunsOfWinsStopAtItsEdges(t *testing.T) {
 	}
 }
 
+func TestRatedGamesAfterCountsEachFormatsRatedGames(t *testing.T) {
+	rated := func(day string, players int) PlayedSeat {
+		s := wonOn(day, 1)
+		s.Rated, s.Players = true, players
+		return s
+	}
+	unrated := rated("2026-12-05", 2)
+	unrated.Rated = false
+	seats := []PlayedSeat{rated("2026-11-30", 2), rated("2026-12-01", 2), rated("2026-12-20", 2), rated("2026-12-20", 4), unrated}
+
+	got := RatedGamesAfter(seats, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC))
+	for format, want := range map[int]int{0: 3, 2: 2, 3: 0, 4: 1} {
+		if got[format] != want {
+			t.Errorf("RatedGamesAfter 30 November, format %d = %d, want %d: rated games from 1 December", format, got[format], want)
+		}
+	}
+}
+
 func TestPlayedYearsAreEachYearWithGamesNewestFirst(t *testing.T) {
 	seats := []PlayedSeat{wonOn("2024-03-01", 1), lostOn("2026-01-01", 1), wonOn("2024-12-31", 1), wonOn("2022-06-01", 1)}
 	if got, want := PlayedYears(seats), []int{2026, 2024, 2022}; !slices.Equal(got, want) {
