@@ -13,21 +13,26 @@ import (
 )
 
 // GamePlace is where a game sits: its tournament's slug, name and season word ("" for the default), its season and
-// whether that is the tournament's only one, its stage ("" for a season's main stage), group and number (0 for none).
+// whether that is the tournament's only one, its stage ("" for a season's main stage), group and number
+// (0 for none), and CGE's name for it where the group's numbers are not CGE's (see cgeNames).
 type GamePlace struct {
 	Tournament, TournamentName, SeasonWord string
 	Season                                 string
 	OnlySeason                             bool
 	Stage, Group                           string
 	Number                                 int
+	CGEName                                string
 }
 
 // yearFirst matches a season label that starts with a year, which reads without the season word.
 var yearFirst = regexp.MustCompile(`^\d{4}\b`)
 
 // Name names the game as "Tournament Season · Stage · Group · game N", leaving out what is empty, a group named as
-// its stage, and a tournament's only season when it is "1".
+// its stage, and a tournament's only season when it is "1"; or as CGE does where the numbers here are not CGE's.
 func (p GamePlace) Name() string {
+	if p.CGEName != "" {
+		return p.CGEName
+	}
 	head := p.TournamentName
 	if season := seasonTitle(p.SeasonWord, p.Season); season != "" && (!p.OnlySeason || p.Season != "1") {
 		head += " " + season
@@ -47,6 +52,10 @@ func (p GamePlace) Name() string {
 
 // gamePlaces returns where each of the games ids sits, by id.
 func (r *RatingsReader) gamePlaces(ctx context.Context, ids []int64) (map[int64]GamePlace, error) {
+	names, err := cgeNames(ctx, r.pool, ids)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT g.game_id, se.slug, se.name, coalesce(se.tournament_noun, ''), t.label,
 		       NOT EXISTS (SELECT 1 FROM tournaments o WHERE o.series_id = t.series_id AND o.tournament_id <> t.tournament_id),
@@ -62,6 +71,7 @@ func (r *RatingsReader) gamePlaces(ctx context.Context, ids []int64) (map[int64]
 	var p GamePlace
 	_, err = pgx.ForEachRow(rows, []any{&id, &p.Tournament, &p.TournamentName, &p.SeasonWord, &p.Season, &p.OnlySeason,
 		&p.Stage, &p.Group, &p.Number}, func() error {
+		p.CGEName = names[id]
 		got[id] = p
 		return nil
 	})

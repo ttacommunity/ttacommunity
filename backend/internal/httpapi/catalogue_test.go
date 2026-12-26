@@ -191,13 +191,13 @@ func TestCatalogueGames(t *testing.T) {
 	f := &fakeCatalogue{games: store.CatalogueGames{Total: 2, Coded: 1, Page: 1, Pages: 1, Groups: []string{"Final"}, Games: []store.CatalogueGame{
 		{ID: 9, Date: d, Season: "2024", Stage: "Stage 7", Group: "Final", Game: 1, State: "played", Code: "HEKANUJIMA", Videos: 2,
 			Seats: []store.GameSeat{{Name: "alder440", Score: 112, Outcome: "finished"}, {Name: "kittiwake", Score: -5, Outcome: "timed_out"}}},
-		{ID: 8, Date: d, Season: "2024", Stage: "Stage 7", State: "never_played", Seats: []store.GameSeat{{Name: "ann", Score: 0}}},
+		{ID: 8, Date: d, Season: "2024", Stage: "Stage 7", CGEName: "Stage 7B Game 1", State: "never_played", Seats: []store.GameSeat{{Name: "ann", Score: 0}}},
 	}}}
 	rec, _ := serve(t, f, "/v1/runs/7/catalogue/wimbledon/games?season=2024&stage=Stage+7&group=Final&player=alder440&coded=true&state=played&page=2&game=9")
 	want := `{"coded":1,"games":[` +
-		`{"date":"2025-02-24","game":1,"group":"Final","match_id":9,"rated":false,"replay_code":"HEKANUJIMA","season":"2024",` +
+		`{"cge_name":null,"date":"2025-02-24","game":1,"group":"Final","match_id":9,"rated":false,"replay_code":"HEKANUJIMA","season":"2024",` +
 		`"seats":[{"name":"alder440","outcome":"finished","score":112},{"name":"kittiwake","outcome":"timed_out","score":-5}],"stage":"Stage 7","state":"played","videos":2},` +
-		`{"date":"2025-02-24","game":null,"group":"","match_id":8,"rated":false,"replay_code":null,"season":"2024",` +
+		`{"cge_name":"Stage 7B Game 1","date":"2025-02-24","game":null,"group":"","match_id":8,"rated":false,"replay_code":null,"season":"2024",` +
 		`"seats":[{"name":"ann","outcome":null,"score":0}],"stage":"Stage 7","state":"never_played","videos":0}],` +
 		`"groups":["Final"],"page":1,"pages":1,"run_id":7,"slug":"wimbledon","total":2}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {

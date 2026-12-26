@@ -3981,7 +3981,9 @@ type CatalogueEntry struct {
 
 // CatalogueGame defines model for CatalogueGame.
 type CatalogueGame struct {
-	Date openapi_types.Date `json:"date"`
+	// CgeName CGE's name for the game, to show in place of its group and number where the group's numbers are not CGE's (one group here holds several of CGE's); null elsewhere
+	CgeName *string            `json:"cge_name"`
+	Date    openapi_types.Date `json:"date"`
 
 	// Game The game's number in its group, or null when its name gives none
 	Game *int `json:"game"`
@@ -4981,7 +4983,7 @@ type GamePlace struct {
 	Game  *int   `json:"game"`
 	Group string `json:"group"`
 
-	// Name "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out
+	// Name "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out. Or CGE's name for the game, where the group's numbers are not CGE's
 	Name string `json:"name"`
 
 	// Season The season's label

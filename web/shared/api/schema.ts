@@ -4342,7 +4342,8 @@ export interface paths {
         /**
          * A season's played games as a CSV file (admins and organisers)
          * @description One row for each played game: tournament, season, stage, group, game
-         *     number and players in the game, then each player in finishing order
+         *     number (CGE's name for the game where the group's numbers are not
+         *     CGE's) and players in the game, then each player in finishing order
          *     with their starting position (from 1) and score, which is their
          *     culture, "resigned" or "timed out". What is not known is empty: a
          *     game's number, a starting position, or the score of a player only
@@ -8672,6 +8673,8 @@ export interface components {
             group: string;
             /** @description The game's number in its group, or null when its name gives none */
             game: number | null;
+            /** @description CGE's name for the game, to show in place of its group and number where the group's numbers are not CGE's (one group here holds several of CGE's); null elsewhere */
+            cge_name: string | null;
             /** @description A never-played game had no player; an unconfirmed one has a result in doubt. Neither is rated */
             state: components["schemas"]["GameState"];
             replay_code: string | null;
@@ -8801,7 +8804,7 @@ export interface components {
             group: string;
             /** @description The game's number in its group, or null when it has none */
             game: number | null;
-            /** @description "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out */
+            /** @description "Tournament Season · Stage · Group · game N": a year label without the season word, and an empty part, a group named as its stage or a tournament's only season "1" left out. Or CGE's name for the game, where the group's numbers are not CGE's */
             name: string;
         };
         GameRecord: {

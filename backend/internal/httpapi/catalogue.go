@@ -276,6 +276,9 @@ func (s *server) GetCatalogueGames(ctx context.Context, req GetCatalogueGamesReq
 		if g.Game > 0 {
 			out.Game = &g.Game
 		}
+		if g.CGEName != "" {
+			out.CgeName = &g.CGEName
+		}
 		if g.Code != "" {
 			out.ReplayCode = &g.Code
 		}

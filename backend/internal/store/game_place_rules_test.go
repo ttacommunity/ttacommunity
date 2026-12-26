@@ -42,6 +42,9 @@ func TestGamePlaceName(t *testing.T) {
 		{"no group and no number",
 			GamePlace{TournamentName: "World Championship", Season: "2026", Stage: "Stage 8"},
 			"World Championship 2026 · Stage 8"},
+		{"CGE's name where the numbers are not CGE's",
+			GamePlace{TournamentName: "World Championship", Season: "2027", Stage: "Stage 1", Group: "Pool", Number: 1181, CGEName: "WC 2027 Stage 1A 2p Game 1"},
+			"WC 2027 Stage 1A 2p Game 1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

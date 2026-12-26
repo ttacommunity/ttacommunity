@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -61,6 +62,11 @@ func (a *AdminStore) GameByCode(ctx context.Context, code string) (ChangeableGam
 		return ChangeableGame{}, fmt.Errorf("finding the game coded %s: %w", code, err)
 	}
 	g.Seats = seatEntries(players, places, outcomes, cultures)
+	names, err := cgeNames(ctx, a.pool, []int64{g.ID})
+	if err != nil {
+		return ChangeableGame{}, err
+	}
+	g.Name = cmp.Or(names[g.ID], g.Name)
 	return g, nil
 }
 

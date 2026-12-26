@@ -68,9 +68,14 @@ func seasonResultsHeader() []string {
 	return header
 }
 
-// seasonResultsRow writes one game's row, as wide as the header.
+// seasonResultsRow writes one game's row, as wide as the header: the game by its number, or by CGE's name where the
+// numbers here are not CGE's.
 func seasonResultsRow(tournament, season string, g store.SeasonGame) []string {
-	row := []string{text(tournament), text(season), text(g.Stage), text(g.Group), known(g.Number), strconv.Itoa(len(g.Seats))}
+	number := known(g.Number)
+	if g.CGEName != "" {
+		number = text(g.CGEName)
+	}
+	row := []string{text(tournament), text(season), text(g.Stage), text(g.Group), number, strconv.Itoa(len(g.Seats))}
 	for i := range mostPlayers {
 		if i >= len(g.Seats) {
 			row = append(row, "", "", "")
