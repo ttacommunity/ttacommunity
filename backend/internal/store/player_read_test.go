@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -204,5 +205,54 @@ func TestPlayerHasTheirFiguresAndActiveRankInTheRunsList(t *testing.T) {
 	}
 	if _, got := listOf(new); got != nil {
 		t.Errorf("New, first rated since the list closed, has list figures %+v; want none", got)
+	}
+}
+
+func TestMonthEndsTakesEachMonthsLastRatingForTheTwelveMonthsToTheList(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "monthends")
+	ann := b.n("Ann")
+	addPlayers(t, pool, ann)
+	run := publishedRun(t, pool)
+	for _, h := range []struct {
+		model  string
+		format int
+		day    string
+		rating float64
+	}{
+		{"glicko2_daneo", 0, "2025-11-30", 1400}, // thirteen months before the list: left out
+		{"glicko2_daneo", 0, "2025-12-02", 1500},
+		{"glicko2_daneo", 0, "2026-02-05", 1510},
+		{"glicko2_daneo", 0, "2026-02-26", 1520}, // February's last
+		{"glicko2_daneo", 0, "2026-11-30", 1600},
+		{"glicko2_daneo", 0, "2026-12-03", 1650}, // after the list: Live, not a month's end
+		{"glicko2_std", 0, "2026-11-30", 1900},
+		{"glicko2_daneo", 2, "2026-11-30", 1800},
+	} {
+		addHistoryWithRD(t, pool, run, h.model, h.format, ann, h.day, h.rating, 50)
+	}
+
+	got, err := NewRatingsReader(asReader(t, pool)).MonthEnds(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo", 0, day("2026-11-30"))
+	if err != nil {
+		t.Fatalf("MonthEnds: %v", err)
+	}
+	want := []MonthEnd{{"2025-12", 1500}, {"2026-01", 1500}, {"2026-02", 1520}, {"2026-03", 1520}, {"2026-04", 1520},
+		{"2026-05", 1520}, {"2026-06", 1520}, {"2026-07", 1520}, {"2026-08", 1520}, {"2026-09", 1520}, {"2026-10", 1520}, {"2026-11", 1600}}
+	if !slices.Equal(got, want) {
+		t.Errorf("MonthEnds = %v, want %v", got, want)
+	}
+}
+
+func TestMonthEndsStartsAtThePlayersFirstRatedMonth(t *testing.T) {
+	pool := shared(t)
+	b := build(pool, "monthendsnew")
+	ann := b.n("Ann")
+	addPlayers(t, pool, ann)
+	run := publishedRun(t, pool)
+	addHistoryWithRD(t, pool, run, "glicko2_daneo", 0, ann, "2026-10-12", 1550, 80)
+
+	got, err := NewRatingsReader(asReader(t, pool)).MonthEnds(context.Background(), run, playerID(t, pool, ann), "glicko2_daneo", 0, day("2026-11-30"))
+	if want := []MonthEnd{{"2026-10", 1550}, {"2026-11", 1550}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("MonthEnds = %v, %v; want %v", got, err, want)
 	}
 }

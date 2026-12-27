@@ -7251,6 +7251,37 @@ type PlayerSeatStats struct {
 	Unrated bool `json:"unrated"`
 }
 
+// PlayerSummary A player in the current published run, in the site's default model, and in the current Pulse season
+type PlayerSummary struct {
+	Country *string `json:"country"`
+
+	// History The player's monthly Rating in all formats together at the end of each of the last 12 months they were rated in, oldest first, the last the current one; none for a run with no monthly ratings
+	History    []SummaryMonth      `json:"history"`
+	LastPlayed *openapi_types.Date `json:"last_played"`
+
+	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+	List *RatingList `json:"list"`
+
+	// Name The player's name as stored, whatever case was asked for
+	Name string `json:"name"`
+
+	// ProfileUrl The player's page on the site
+	ProfileUrl string `json:"profile_url"`
+
+	// PublishedAt When the run was published
+	PublishedAt time.Time `json:"published_at"`
+
+	// Pulse The current TTA Pulse season, the one the Pulse page opens on; null when there is none
+	Pulse *SummaryPulse `json:"pulse"`
+
+	// Ratings Every format the player is rated in, all formats together (0) first
+	Ratings []SummaryRating `json:"ratings"`
+	RunId   int64           `json:"run_id"`
+
+	// Title The tournament title the run derived for the player, if any
+	Title *Title `json:"title"`
+}
+
 // PlayerVersus defines model for PlayerVersus.
 type PlayerVersus struct {
 	Matches []VersusMatch `json:"matches"`
@@ -8259,6 +8290,81 @@ type Story struct {
 	Player string `json:"player"`
 	Text   string `json:"text"`
 	Title  string `json:"title"`
+}
+
+// SummaryFigures The Live rating, after every game the run rated, this month's so far included
+type SummaryFigures struct {
+	// Rank The player's rank among those the default leaderboard shows; null when they are not one
+	Rank   *int    `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
+}
+
+// SummaryMonth defines model for SummaryMonth.
+type SummaryMonth struct {
+	// Month The month, as YYYY-MM
+	Month string `json:"month"`
+
+	// Rating The rating at the month's end
+	Rating float64 `json:"rating"`
+}
+
+// SummaryMonthly The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none
+type SummaryMonthly struct {
+	// Rank The player's rank among those the default leaderboard shows; null when they are not one
+	Rank   *int    `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
+}
+
+// SummaryPulse The current TTA Pulse season, the one the Pulse page opens on; null when there is none
+type SummaryPulse struct {
+	// Modes Every leaderboard mode, overall first, as the Pulse page's tabs
+	Modes []SummaryPulseMode `json:"modes"`
+
+	// Season The season's slug
+	Season     string `json:"season"`
+	SeasonName string `json:"season_name"`
+}
+
+// SummaryPulseMode defines model for SummaryPulseMode.
+type SummaryPulseMode struct {
+	Mode PulseLeaderboardMode `json:"mode"`
+
+	// Standing The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season
+	Standing *SummaryPulseStanding `json:"standing"`
+}
+
+// SummaryPulseStanding The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season
+type SummaryPulseStanding struct {
+	Draws  int `json:"draws"`
+	Losses int `json:"losses"`
+
+	// Provisional Whether the player is still playing their calibration games
+	Provisional bool `json:"provisional"`
+	Rank        int  `json:"rank"`
+
+	// Rating The rating the leaderboard ranks by and shows first, the conservative one
+	Rating float64 `json:"rating"`
+	Wins   int     `json:"wins"`
+}
+
+// SummaryRating A player's monthly Rating in one format, with Live beside it
+type SummaryRating struct {
+	// Format Players per game. 0 is every format together
+	Format Format `json:"format"`
+
+	// Games The games the run rated for the player in this format
+	Games int `json:"games"`
+
+	// Live The Live rating, after every game the run rated, this month's so far included
+	Live SummaryFigures `json:"live"`
+
+	// Rating The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none
+	Rating *SummaryMonthly `json:"rating"`
+
+	// WinRate Percent, 0 to 100, over the games the run rated
+	WinRate float64 `json:"win_rate"`
 }
 
 // SyncRecord The newest sync recorded; null when none ever was
@@ -10434,6 +10540,9 @@ type ServerInterface interface {
 	// GetNostradamusGame A Nostradamus game's rounds and standings
 	// (GET /v1/nostradamus/{edition})
 	GetNostradamusGame(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug)
+	// GetPlayerSummary A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+	// (GET /v1/players/{name}/summary)
+	GetPlayerSummary(w http.ResponseWriter, r *http.Request, name PlayerName)
 	// GetPulseState Current TTA Pulse season, upcoming half-hour slot and queue counts
 	// (GET /v1/pulse)
 	GetPulseState(w http.ResponseWriter, r *http.Request)
@@ -17139,6 +17248,32 @@ func (siw *ServerInterfaceWrapper) GetNostradamusGame(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetPlayerSummary operation middleware
+func (siw *ServerInterfaceWrapper) GetPlayerSummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name PlayerName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlayerSummary(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPulseState operation middleware
 func (siw *ServerInterfaceWrapper) GetPulseState(w http.ResponseWriter, r *http.Request) {
 
@@ -19533,6 +19668,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/versus/{other}", wrapper.GetPlayerVersus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/matrix", wrapper.GetPlayerMatrix)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/seats", wrapper.GetPlayerSeats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/players/{name}/summary", wrapper.GetPlayerSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/years", wrapper.GetYears)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/years/{year}/leaderboard", wrapper.GetYearLeaderboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/calibration", wrapper.GetCalibration)
@@ -36901,6 +37037,81 @@ func (response GetNostradamusGame404JSONResponse) VisitGetNostradamusGameRespons
 	return err
 }
 
+type GetPlayerSummaryRequestObject struct {
+	Name PlayerName `json:"name"`
+}
+
+type GetPlayerSummaryResponseObject interface {
+	VisitGetPlayerSummaryResponse(w http.ResponseWriter) error
+}
+
+type GetPlayerSummary200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPlayerSummary200JSONResponse struct {
+	Body    PlayerSummary
+	Headers GetPlayerSummary200ResponseHeaders
+}
+
+func (response GetPlayerSummary200JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerSummary400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPlayerSummary400JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerSummary404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPlayerSummary404JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerSummary503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response GetPlayerSummary503JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPulseStateRequestObject struct {
 }
 
@@ -40051,6 +40262,9 @@ type StrictServerInterface interface {
 	// GetNostradamusGame A Nostradamus game's rounds and standings
 	// (GET /v1/nostradamus/{edition})
 	GetNostradamusGame(ctx context.Context, request GetNostradamusGameRequestObject) (GetNostradamusGameResponseObject, error)
+	// GetPlayerSummary A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+	// (GET /v1/players/{name}/summary)
+	GetPlayerSummary(ctx context.Context, request GetPlayerSummaryRequestObject) (GetPlayerSummaryResponseObject, error)
 	// GetPulseState Current TTA Pulse season, upcoming half-hour slot and queue counts
 	// (GET /v1/pulse)
 	GetPulseState(ctx context.Context, request GetPulseStateRequestObject) (GetPulseStateResponseObject, error)
@@ -46962,6 +47176,32 @@ func (sh *strictHandler) GetNostradamusGame(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetNostradamusGameResponseObject); ok {
 		if err := validResponse.VisitGetNostradamusGameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPlayerSummary operation middleware
+func (sh *strictHandler) GetPlayerSummary(w http.ResponseWriter, r *http.Request, name PlayerName) {
+	var request GetPlayerSummaryRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPlayerSummary(ctx, request.(GetPlayerSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlayerSummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPlayerSummaryResponseObject); ok {
+		if err := validResponse.VisitGetPlayerSummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
