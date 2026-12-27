@@ -40,7 +40,8 @@ type PlayerResult struct {
 	Medal int
 	Games int
 	playing
-	// Finished is the day of the edition's last game, nil while it runs.
+	// Finished is the day of the edition's last game, nil while it runs. A league's top division is over once the
+	// season's podium is decided, though other divisions still play.
 	Finished *time.Time
 	// LastPlayed is the day of the player's last game in it.
 	LastPlayed time.Time
@@ -95,7 +96,8 @@ type playerStanding struct {
 	level                         *int
 	top                           bool
 	place, field, played          int
-	finished                      bool
+	// finished is whether the season's podium is decided.
+	finished bool
 }
 
 // stageEdition is a finished edition of a tournament whose stages run in editions: its number, the number of its
@@ -259,6 +261,7 @@ func playerResults(name string, groups []playedGroup, standings []playerStanding
 	})
 	at := map[key]int{}
 	got := []PlayerResult{}
+	var seasonLast []time.Time // of each result's season
 	for _, g := range groups {
 		k := key{slug: g.slug, season: g.seasonID}
 		r := PlayerResult{Slug: g.slug, Tournament: g.name, Kind: g.kind, Shown: g.shown, Edition: g.season, Season: g.season,
@@ -291,6 +294,7 @@ func playerResults(name string, groups []playedGroup, standings []playerStanding
 		if !ok {
 			i = len(got)
 			at[k], got = i, append(got, r)
+			seasonLast = append(seasonLast, g.seasonLast)
 		}
 		x := &got[i]
 		x.Stage, x.StageNumber, x.Group, x.LastPlayed, x.Finished = stage, number, g.group, g.last, finished
@@ -302,8 +306,11 @@ func playerResults(name string, groups []playedGroup, standings []playerStanding
 		if s := mainStanding(standings, x.Slug, x.Season); s != nil {
 			x.Group, x.Division, x.Level, x.TopDivision = s.group, s.division, s.level, s.top
 			x.Place, x.Field = &s.place, &s.field
-			if !s.finished {
+			switch {
+			case !s.finished:
 				x.Finished = nil
+			case s.top && x.Finished == nil:
+				x.Finished = &seasonLast[i]
 			}
 		}
 		if x.Finished == nil || !x.Shown {

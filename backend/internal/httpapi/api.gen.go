@@ -7097,7 +7097,9 @@ type PlayerResult struct {
 	// Field How many players the group's standings have
 	Field *int `json:"field"`
 
-	// Finished The day of the edition's last game, null while it runs
+	// Finished The day of the edition's last game, null while it runs. A league's
+	// top division is over once the season's podium is decided, though
+	// other divisions still play
 	Finished *openapi_types.Date `json:"finished"`
 	Games    int                 `json:"games"`
 

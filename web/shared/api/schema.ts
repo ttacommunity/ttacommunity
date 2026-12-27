@@ -8489,7 +8489,9 @@ export interface components {
             beaten: number;
             /**
              * Format: date
-             * @description The day of the edition's last game, null while it runs
+             * @description The day of the edition's last game, null while it runs. A league's
+             *     top division is over once the season's podium is decided, though
+             *     other divisions still play
              */
             finished: string | null;
             /**
