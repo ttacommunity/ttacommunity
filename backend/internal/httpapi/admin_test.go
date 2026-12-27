@@ -233,6 +233,7 @@ func (*fakeAdmins) Tournament(_ context.Context, slug string) (store.AdminTourna
 	if slug != "worlds" {
 		return store.AdminTournament{}, store.ErrNoTournament
 	}
+	sortDate, firstGame := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
 	return store.AdminTournament{Slug: "worlds", Name: "World Championship", Visible: true, Rated: true, Community: true, Blitz: true, Bracket: true, CardShown: true, HallPanel: true,
 		Regulations: "Mine.", CGERegulations: "CGE's.", FormatSummary: "Knockout.",
 		Card: store.Card{Icon: "🏆", Tagline: "Annual World Championship", Summary: "The pinnacle.", Subtitle: "4-Player", Cadence: "Annual"},
@@ -240,7 +241,7 @@ func (*fakeAdmins) Tournament(_ context.Context, slug string) (store.AdminTourna
 		Stories:           []store.Story{{Player: "alder440", Badge: "Reigning World Champion", Title: "2025", Text: "Won."}},
 		RatedPlayerCounts: []int{3, 4},
 		Divisions:         []store.Division{{Name: "Final", Tier: 1}, {Name: "Semi-final", Tier: 2}}, SuperGM: true, RecordMinGames: 3,
-		Seasons: []store.AdminSeason{{Label: "2025", OriginalName: "2025 Edition", Rated: true, InChampions: true, InCommunity: true, RunHere: true, Organiser: "Ember_Wolf", CGEOrganiser: "Lantern_Keeper", TimeoutPenalty: -1, MissedRoundPoints: 4, Games: 3, Finished: 2, Players: 5, Stages: []store.AdminStage{{Label: "Stage 1", OriginalName: "Groups", Note: "n", Number: 1, Games: 2, Finished: 1, Players: 5}},
+		Seasons: []store.AdminSeason{{Label: "2025", OriginalName: "2025 Edition", Rated: true, InChampions: true, InCommunity: true, RunHere: true, Organiser: "Ember_Wolf", CGEOrganiser: "Lantern_Keeper", SortDate: &sortDate, FirstGame: &firstGame, TimeoutPenalty: -1, MissedRoundPoints: 4, Games: 3, Finished: 2, Players: 5, Stages: []store.AdminStage{{Label: "Stage 1", OriginalName: "Groups", Note: "n", Number: 1, Games: 2, Finished: 1, Players: 5}},
 			Podium: []store.PodiumEntry{{Place: 1, Name: "alder440"}}, PodiumNote: "CGE",
 			Suggested: []store.PodiumEntry{{Place: 1, Name: "birch550"}}, SuggestedFrom: "final_stage"}}}, nil
 }
@@ -353,6 +354,17 @@ func (f *fakeAdmins) ChangeSeason(ctx context.Context, slug, season string, c st
 				return store.ErrNoTournament
 			}
 			f.notes = append(f.notes, fmt.Sprintf("season %s organiser %s", season, *c.Organiser))
+			return nil
+		}},
+		{c.SortDate != nil, func() error {
+			if season == "1999" {
+				return store.ErrNoTournament
+			}
+			f.notes = append(f.notes, fmt.Sprintf("season %s sorted by %s", season, c.SortDate.Format(time.DateOnly)))
+			return nil
+		}},
+		{c.ClearSortDate, func() error {
+			f.notes = append(f.notes, fmt.Sprintf("season %s sorted by its first game", season))
 			return nil
 		}},
 		{c.TimeoutPenalty != nil, func() error { return f.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},

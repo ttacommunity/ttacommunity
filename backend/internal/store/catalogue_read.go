@@ -638,7 +638,8 @@ func (r *RatingsReader) shownStories(ctx context.Context, slug string) ([]Story,
 }
 
 // seasonsWithPodiums returns each of slugs that has a season as a CatalogueTournament with its name, kind, nouns
-// and seasons in order, each with its span and podium; and each one's season ids, in the same order.
+// and seasons in order (by the sort date admin set, else their first game), each with its span and podium; and
+// each one's season ids, in the same order.
 func (r *RatingsReader) seasonsWithPodiums(ctx context.Context, run int64, slugs []string) (map[string]*CatalogueTournament, map[string][]int64, error) {
 	got := map[string]*CatalogueTournament{}
 	ids := map[string][]int64{}
@@ -659,7 +660,7 @@ func (r *RatingsReader) seasonsWithPodiums(ctx context.Context, run int64, slugs
 		SELECT t.slug, s.tournament_id, se.label, s.games, s.players, s.first_game, s.last_game
 		FROM catalogue_spans s JOIN series t USING (series_id) JOIN tournaments se ON se.tournament_id = s.tournament_id
 		WHERE s.run_id = $2 AND t.slug = ANY($1) AND s.stage_id IS NULL
-		ORDER BY t.slug, s.first_game, se.label`, slugs, run)
+		ORDER BY t.slug, coalesce(se.sort_date, s.first_game), se.label`, slugs, run)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading seasons: %w", err)
 	}

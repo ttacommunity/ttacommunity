@@ -14,6 +14,7 @@ import OrganiserBox from './OrganiserBox';
 import PodiumBox from './PodiumBox';
 import RenameForm from './RenameForm';
 import SeasonPointsBox from './SeasonPointsBox';
+import SortDateBox from './SortDateBox';
 import StagesTable from './StagesTable';
 import { counted } from '@ttac/shared/numbers';
 import { PlacedRefusal, SaveWord } from './SaveBar';
@@ -192,6 +193,7 @@ export default function SeasonsCard({
             {seasonPointsShown(t, se.label).map((setting) => (
               <SeasonPointsBox key={setting} slug={t.slug} season={se.label} setting={setting} initial={se[setting]} />
             ))}
+            <SortDateBox slug={t.slug} season={se.label} initial={se.sort_date ?? ''} firstGame={se.first_game} />
             <OrganiserBox slug={t.slug} season={se.label} initial={se.organiser} cge={se.cge_organiser} />
             <NoteBox slug={t.slug} season={se.label} stage="" initial={se.note} />
             <PodiumBox

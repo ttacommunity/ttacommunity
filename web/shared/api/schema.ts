@@ -6127,6 +6127,16 @@ export interface components {
             seasons: components["schemas"]["AdminSeason"][];
         };
         AdminSeason: {
+            /**
+             * Format: date
+             * @description The date it is placed by among the tournament's seasons, as admin set it; null for its first game's
+             */
+            sort_date: string | null;
+            /**
+             * Format: date
+             * @description Its first game's date, which places it while admin sets no sort date; null for none
+             */
+            first_game: string | null;
             /** @description Its games, across its stages (a season without stages keeps them in one, unnamed, that stages leaves out) */
             games: number;
             /** @description Its games that were played, counted as games is */
@@ -6354,6 +6364,13 @@ export interface components {
             podium?: components["schemas"]["PodiumSetting"];
             /** @description Removes its podium set by hand */
             clear_podium?: boolean;
+            /**
+             * Format: date
+             * @description The date it is placed by among the tournament's seasons, instead of its first game's
+             */
+            sort_date?: string;
+            /** @description Removes its sort date, so its first game places it again */
+            clear_sort_date?: boolean;
             /** @description Move the season into another tournament (its slug) */
             move_to_tournament?: string;
             /**

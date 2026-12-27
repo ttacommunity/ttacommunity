@@ -88,6 +88,9 @@ export function setNote(slug: string, label: string, stage: string, note: string
 }
 /** setOrganiser saves who organised a season, trimmed; an empty name removes it. */
 export const setOrganiser = (slug: string, label: string, name: string) => to(season(slug, label), 'PATCH', { organiser: name.trim() });
+/** setSortDate places a season among its tournament's seasons by day (YYYY-MM-DD); an empty day places it by its first game again. */
+export const setSortDate = (slug: string, label: string, day: string) =>
+  to(season(slug, label), 'PATCH', day === '' ? { clear_sort_date: true } : { sort_date: day });
 /** setSeasonPoints sets a season's time-out penalty or its points for each round a late entrant missed. */
 export const setSeasonPoints = (slug: string, label: string, setting: 'timeout_penalty' | 'missed_round_points', points: number) =>
   to(season(slug, label), 'PATCH', { [setting]: points });

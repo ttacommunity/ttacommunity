@@ -65,6 +65,7 @@ func (s *server) GetAdminTournament(ctx context.Context, req GetAdminTournamentR
 		}
 		seasons[j] = AdminSeason{Label: se.Label, OriginalName: se.OriginalName, Note: se.Note, HasGames: se.HasGames, Rated: se.Rated,
 			InChampions: se.InChampions, InCommunity: se.InCommunity, RunHere: se.RunHere, Organiser: se.Organiser, CgeOrganiser: se.CGEOrganiser,
+			SortDate: dateOf(se.SortDate), FirstGame: dateOf(se.FirstGame),
 			TimeoutPenalty: se.TimeoutPenalty, MissedRoundPoints: se.MissedRoundPoints, Stages: stages,
 			Podium: podiumEntries(se.Podium), PodiumNote: se.PodiumNote, SuggestedPodium: podiumEntries(se.Suggested),
 			SuggestedFrom: AdminSeasonSuggestedFrom(se.SuggestedFrom), Games: se.Games, Finished: se.Finished, Players: se.Players}
@@ -202,6 +203,8 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		return store.SeasonChange{}, "a season's label is at most 64 characters"
 	case b.Podium != nil && b.ClearPodium != nil && *b.ClearPodium:
 		return store.SeasonChange{}, "set a podium or clear it, not both"
+	case b.SortDate != nil && b.ClearSortDate != nil && *b.ClearSortDate:
+		return store.SeasonChange{}, "set a sort date or clear it, not both"
 	case b.Podium != nil && (len(b.Podium.Podium) == 0 || len(b.Podium.Podium) > 8 || len(b.Podium.Note) > 500):
 		return store.SeasonChange{}, "a podium has one to eight players and a note of at most 500 characters"
 	case b.Note != nil && len(*b.Note) > 2000:
@@ -223,7 +226,11 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		}
 	}
 	c := store.SeasonChange{Rated: b.Rated, InChampions: b.InChampions, InCommunity: b.InCommunity, RunHere: b.RunHere,
-		TimeoutPenalty: b.TimeoutPenalty, MissedRoundPoints: b.MissedRoundPoints, Note: b.Note, ClearPodium: b.ClearPodium != nil && *b.ClearPodium}
+		TimeoutPenalty: b.TimeoutPenalty, MissedRoundPoints: b.MissedRoundPoints, Note: b.Note, ClearPodium: b.ClearPodium != nil && *b.ClearPodium,
+		ClearSortDate: b.ClearSortDate != nil && *b.ClearSortDate}
+	if b.SortDate != nil {
+		c.SortDate = &b.SortDate.Time
+	}
 	if p := b.Podium; p != nil {
 		podium := make([]store.PodiumEntry, len(p.Podium))
 		for i, e := range p.Podium {
@@ -258,7 +265,7 @@ func seasonChange(season string, b *SeasonChange) (store.SeasonChange, string) {
 		c.StageLabels = *b.StageLabels
 	}
 	if c.Podium == nil && !c.ClearPodium && c.Rated == nil && c.InChampions == nil && c.InCommunity == nil && c.RunHere == nil &&
-		c.Organiser == nil && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
+		c.Organiser == nil && c.SortDate == nil && !c.ClearSortDate && c.TimeoutPenalty == nil && c.MissedRoundPoints == nil && c.Note == nil && len(c.StageNotes) == 0 && c.MoveToTournament == nil &&
 		c.NewSeason == nil && len(c.StageLabels) == 0 {
 		return store.SeasonChange{}, "nothing to change"
 	}

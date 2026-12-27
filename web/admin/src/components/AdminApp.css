@@ -77,8 +77,9 @@
   flex: 1;
   min-width: 0;
 }
-/* A box for a number is short, as the points boxes are. */
-.setting > input[inputmode] {
+/* A box for a number or a date is short, as the points boxes are. */
+.setting > input[inputmode],
+.setting > input[type='date'] {
   flex: 0 1 auto;
 }
 .setting > select {

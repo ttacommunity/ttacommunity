@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -182,6 +183,8 @@ type SeasonChange struct {
 	InCommunity    *bool
 	RunHere        *bool
 	Organiser      *string
+	SortDate       *time.Time
+	ClearSortDate  bool
 	TimeoutPenalty *float64
 	// MissedRoundPoints is the points a player who joins late is given for each stage before their first game.
 	MissedRoundPoints *float64
@@ -208,6 +211,8 @@ func (a *AdminStore) ChangeSeason(ctx context.Context, slug, season string, c Se
 			{c.InCommunity != nil, func() error { return tx.SetSeasonInCommunity(ctx, slug, season, *c.InCommunity) }},
 			{c.RunHere != nil, func() error { return tx.SetSeasonRunHere(ctx, slug, season, *c.RunHere) }},
 			{c.Organiser != nil, func() error { return tx.SetSeasonOrganiser(ctx, slug, season, *c.Organiser) }},
+			{c.SortDate != nil, func() error { return tx.SetSeasonSortDate(ctx, slug, season, c.SortDate) }},
+			{c.ClearSortDate, func() error { return tx.SetSeasonSortDate(ctx, slug, season, nil) }},
 			{c.TimeoutPenalty != nil, func() error { return tx.SetSeasonPenalty(ctx, slug, season, *c.TimeoutPenalty) }},
 			{c.MissedRoundPoints != nil, func() error { return tx.SetSeasonMissedRoundPoints(ctx, slug, season, *c.MissedRoundPoints) }},
 			{c.Note != nil, func() error { return tx.SetNote(ctx, slug, season, "", *c.Note) }},
@@ -250,6 +255,20 @@ func (a *AdminStore) SetSeasonInChampions(ctx context.Context, slug, season stri
 		WHERE t.series_id = se.series_id AND t.slug = $1 AND se.label = $2`, slug, season, in)
 	if err != nil {
 		return fmt.Errorf("setting whether %s %s is among the champions: %w", slug, season, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoTournament
+	}
+	return nil
+}
+
+// SetSeasonSortDate sets the date a season is placed by among its tournament's seasons, nil for its first game's,
+// or returns ErrNoTournament for a season that does not exist.
+func (a *AdminStore) SetSeasonSortDate(ctx context.Context, slug, season string, day *time.Time) error {
+	tag, err := a.pool.Exec(ctx, `UPDATE tournaments se SET sort_date = $3 FROM series t
+		WHERE t.series_id = se.series_id AND t.slug = $1 AND se.label = $2`, slug, season, day)
+	if err != nil {
+		return fmt.Errorf("setting %s %s's sort date: %w", slug, season, err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNoTournament

@@ -3270,6 +3270,9 @@ type AdminSeason struct {
 	// Finished Its games that were played, counted as games is
 	Finished int `json:"finished"`
 
+	// FirstGame Its first game's date, which places it while admin sets no sort date; null for none
+	FirstGame *openapi_types.Date `json:"first_game"`
+
 	// Games Its games, across its stages (a season without stages keeps them in one, unnamed, that stages leaves out)
 	Games int `json:"games"`
 
@@ -3304,8 +3307,11 @@ type AdminSeason struct {
 	Rated bool `json:"rated"`
 
 	// RunHere It is run on this site, CGE only advertising it; its CGE tournament gives its page, never its stages, games or settings
-	RunHere bool         `json:"run_here"`
-	Stages  []AdminStage `json:"stages"`
+	RunHere bool `json:"run_here"`
+
+	// SortDate The date it is placed by among the tournament's seasons, as admin set it; null for its first game's
+	SortDate *openapi_types.Date `json:"sort_date"`
+	Stages   []AdminStage        `json:"stages"`
 
 	// SuggestedFrom Where the suggestion comes from; recorded (the organisers' placements), final_stage (its one-group final's games, by game points then culture), or empty for none
 	SuggestedFrom AdminSeasonSuggestedFrom `json:"suggested_from"`
@@ -8029,6 +8035,9 @@ type SeasonChange struct {
 	// ClearPodium Removes its podium set by hand
 	ClearPodium *bool `json:"clear_podium,omitempty"`
 
+	// ClearSortDate Removes its sort date, so its first game places it again
+	ClearSortDate *bool `json:"clear_sort_date,omitempty"`
+
 	// InChampions Its winner is listed among the champions
 	InChampions *bool `json:"in_champions,omitempty"`
 
@@ -8057,6 +8066,9 @@ type SeasonChange struct {
 
 	// RunHere It is run on this site, so CGE's loads take its CGE tournament's page and never its stages, games or settings
 	RunHere *bool `json:"run_here,omitempty"`
+
+	// SortDate The date it is placed by among the tournament's seasons, instead of its first game's
+	SortDate *openapi_types.Date `json:"sort_date,omitempty"`
 
 	// StageLabels New names by stage label ("" is its main stage), trimmed, 1 to 64 characters; a stage's note goes with
 	// it. A name another stage of the season has, or one another rename here gives up, is refused. Applied
