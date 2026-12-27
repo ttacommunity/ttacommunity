@@ -10565,6 +10565,8 @@ export interface components {
             /** @description The seat's place in a finished free-for-all match, as the ratings count it: a ruled forfeit last, then seats that timed out, the rest by CGE's standing; equal seats share a place. Null in 2v2 and until the match finishes */
             place?: number | null;
             rating_delta?: number | null;
+            /** @description Change in conservative rating (r - 3*RD) from this match; null until the match finishes */
+            conservative_delta?: number | null;
             delta_provisional?: boolean;
         };
         PulseMatch: {

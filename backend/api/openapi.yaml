@@ -17744,6 +17744,10 @@ components:
         rating_delta:
           type: number
           nullable: true
+        conservative_delta:
+          type: number
+          nullable: true
+          description: Change in conservative rating (r - 3*RD) from this match; null until the match finishes
         delta_provisional:
           type: boolean
     PulseMatch:

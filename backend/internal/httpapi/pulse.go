@@ -709,16 +709,17 @@ func toPulseMatch(m store.PulseMatchRow) PulseMatch {
 	players := make([]PulseMatchPlayer, len(m.Players))
 	for j, p := range m.Players {
 		players[j] = PulseMatchPlayer{
-			Seat:             p.Seat,
-			Player:           p.PlayerName,
-			Team:             p.Team,
-			IsFixedPair:      p.IsFixedPair,
-			Result:           p.Result,
-			Standing:         p.Standing,
-			Score:            p.Score,
-			Place:            p.Place,
-			RatingDelta:      floatPtr32(p.RatingDelta),
-			DeltaProvisional: boolPtr(p.DeltaProvisional),
+			Seat:              p.Seat,
+			Player:            p.PlayerName,
+			Team:              p.Team,
+			IsFixedPair:       p.IsFixedPair,
+			Result:            p.Result,
+			Standing:          p.Standing,
+			Score:             p.Score,
+			Place:             p.Place,
+			RatingDelta:       floatPtr32(p.RatingDelta),
+			ConservativeDelta: floatPtr32(p.ConservativeDelta),
+			DeltaProvisional:  boolPtr(p.DeltaProvisional),
 		}
 	}
 	var teamOutcome *PulseMatchTeamOutcome
