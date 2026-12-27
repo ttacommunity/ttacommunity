@@ -400,6 +400,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players/{name}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+         * @description The player in the current published run, in the site's default
+         *     model: their monthly Rating in each format with Live beside it,
+         *     their monthly Rating at the end of each of the last 12 months, and
+         *     their standing in each mode of the current Pulse season. The player
+         *     is found as the player route finds them. Players whose CGE accounts
+         *     are deleted or banned return 404. Cached for five minutes, as the
+         *     player route.
+         */
+        get: operations["getPlayerSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/years": {
         parameters: {
             query?: never;
@@ -7713,6 +7739,96 @@ export interface components {
             games: components["schemas"]["FormatGames"][];
             ratings: components["schemas"]["PlayerRating"][];
         };
+        /** @description A player in the current published run, in the site's default model, and in the current Pulse season */
+        PlayerSummary: {
+            /** Format: int64 */
+            run_id: number;
+            /**
+             * Format: date-time
+             * @description When the run was published
+             */
+            published_at: string;
+            list: components["schemas"]["RatingList"];
+            /** @description The player's name as stored, whatever case was asked for */
+            name: string;
+            country: string | null;
+            title: components["schemas"]["Title"];
+            /** Format: date */
+            last_played: string | null;
+            /** @description The player's page on the site */
+            profile_url: string;
+            /** @description Every format the player is rated in, all formats together (0) first */
+            ratings: components["schemas"]["SummaryRating"][];
+            /** @description The player's monthly Rating in all formats together at the end of each of the last 12 months they were rated in, oldest first, the last the current one; none for a run with no monthly ratings */
+            history: components["schemas"]["SummaryMonth"][];
+            pulse: components["schemas"]["SummaryPulse"];
+        };
+        /** @description A player's monthly Rating in one format, with Live beside it */
+        SummaryRating: {
+            format: components["schemas"]["Format"];
+            rating: components["schemas"]["SummaryMonthly"];
+            live: components["schemas"]["SummaryFigures"];
+            /** @description The games the run rated for the player in this format */
+            games: number;
+            /**
+             * Format: double
+             * @description Percent, 0 to 100, over the games the run rated
+             */
+            win_rate: number;
+        };
+        /** @description The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none */
+        SummaryMonthly: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** @description The player's rank among those the default leaderboard shows; null when they are not one */
+            rank: number | null;
+        } | null;
+        /** @description The Live rating, after every game the run rated, this month's so far included */
+        SummaryFigures: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** @description The player's rank among those the default leaderboard shows; null when they are not one */
+            rank: number | null;
+        };
+        SummaryMonth: {
+            /** @description The month, as YYYY-MM */
+            month: string;
+            /**
+             * Format: double
+             * @description The rating at the month's end
+             */
+            rating: number;
+        };
+        /** @description The current TTA Pulse season, the one the Pulse page opens on; null when there is none */
+        SummaryPulse: {
+            /** @description The season's slug */
+            season: string;
+            season_name: string;
+            /** @description Every leaderboard mode, overall first, as the Pulse page's tabs */
+            modes: components["schemas"]["SummaryPulseMode"][];
+        } | null;
+        SummaryPulseMode: {
+            mode: components["schemas"]["PulseLeaderboardMode"];
+            standing: components["schemas"]["SummaryPulseStanding"];
+        };
+        /** @description The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season */
+        SummaryPulseStanding: {
+            /**
+             * Format: double
+             * @description The rating the leaderboard ranks by and shows first, the conservative one
+             */
+            rating: number;
+            rank: number;
+            /** @description Whether the player is still playing their calibration games */
+            provisional: boolean;
+            wins: number;
+            losses: number;
+            draws: number;
+        } | null;
         /** @description The player's best title over their career, if any */
         Peak: {
             code: components["schemas"]["TitleCode"];
@@ -11409,6 +11525,37 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPlayerSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The player's name, as the leaderboard gives it. A name they went by
+                 *     before also finds them (the one who used it most recently, when
+                 *     several did); the answer carries the name they have now.
+                 */
+                name: components["parameters"]["PlayerName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's summary */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerSummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getYears: {

@@ -83,7 +83,9 @@ type BoardReads interface {
 // PlayerReads are player.go's reads.
 type PlayerReads interface {
 	Player(ctx context.Context, run int64, name string) (store.Player, error)
+	PlayerIn(ctx context.Context, run int64, name string, models []string) (store.Player, error)
 	PlayerHistory(ctx context.Context, run int64, name string, format int) (string, []store.HistoryPoint, error)
+	MonthEnds(ctx context.Context, run, player int64, model string, format int, through time.Time) ([]store.MonthEnd, error)
 	PlayerMatches(ctx context.Context, run int64, name string, format, page int, rated, unrated bool) (string, store.MatchPage, error)
 	RatingsOf(ctx context.Context, run int64, model string, format int, names []string) (map[string]store.Rated, error)
 	HistoricalRatingsOf(ctx context.Context, run int64, model string, format int, at []store.PlayerAt) (map[store.PlayerAt]store.Rated, error)
