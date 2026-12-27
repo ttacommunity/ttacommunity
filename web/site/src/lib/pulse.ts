@@ -878,3 +878,42 @@ export function groupMatchesByDay(
   }
   return groups;
 }
+
+/** calibrationBadge formats a provisional player's or pair's calibration badge, appending * when a per-opponent cap applies. */
+export function calibrationBadge(credits: number, target: number, maxPerOpp: number): string {
+  return maxPerOpp > 0 ? `${credits}/${target}*` : `${credits}/${target}`;
+}
+
+/** calibrationTooltip explains a provisional player's or opposing pair's calibration progress and opponent-variety rule. */
+export function calibrationTooltip(
+  credits: number,
+  target: number,
+  opponents: number,
+  maxPerOpp: number,
+  isPair = false,
+): string {
+  if (maxPerOpp <= 0) {
+    return tr('Uncalibrated — {credits}/{target} calibration games played.', { credits, target });
+  }
+  const minOpp = Math.ceil(target / maxPerOpp);
+  if (isPair) {
+    return opponents === 1
+      ? tr(
+          'Uncalibrated — {credits}/{target} calibration credits across 1 opposing pair. At most {cap} games per opposing pair count (at least {minOpp} opposing pairs needed).',
+          { credits, target, cap: maxPerOpp, minOpp },
+        )
+      : tr(
+          'Uncalibrated — {credits}/{target} calibration credits across {opponents} opposing pairs. At most {cap} games per opposing pair count (at least {minOpp} opposing pairs needed).',
+          { credits, target, opponents, cap: maxPerOpp, minOpp },
+        );
+  }
+  return opponents === 1
+    ? tr(
+        'Uncalibrated — {credits}/{target} calibration credits across 1 opponent. At most {cap} games per opponent count (at least {minOpp} opponents needed).',
+        { credits, target, cap: maxPerOpp, minOpp },
+      )
+    : tr(
+        'Uncalibrated — {credits}/{target} calibration credits across {opponents} opponents. At most {cap} games per opponent count (at least {minOpp} opponents needed).',
+        { credits, target, opponents, cap: maxPerOpp, minOpp },
+      );
+}

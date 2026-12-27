@@ -11,8 +11,10 @@ import (
 )
 
 const (
-	// CalibrationThreshold is the default number of games before a player is ranked (Overall, 1v1, 2v2).
+	// CalibrationThreshold is the default number of calibration credits before a player is ranked (Overall, 1v1, 2v2).
 	CalibrationThreshold = 5
+	// CalibrationMaxPerOpponent caps how many 1v1 (or 2v2 opposing-pair) games against the same opponent count toward calibration.
+	CalibrationMaxPerOpponent = 2
 	// CalibrationThreshold3p is the calibration game count for 3p tables.
 	CalibrationThreshold3p = 4
 	// CalibrationThreshold4p is the calibration game count for 4p tables.
@@ -36,6 +38,16 @@ func CalibrationThresholdForMode(mode MatchMode) int {
 		return CalibrationThreshold3p
 	default:
 		return CalibrationThreshold
+	}
+}
+
+// CalibrationMaxPerOpponentForMode returns 2 for overall/1v1/2v2 and 0 (no per-opponent cap) for 3p/4p.
+func CalibrationMaxPerOpponentForMode(mode MatchMode) int {
+	switch mode {
+	case Match3p, Match4p:
+		return 0
+	default:
+		return CalibrationMaxPerOpponent
 	}
 }
 
@@ -111,56 +123,59 @@ type MatchDelta struct {
 
 // StandingRow is one player's seasonal ranking entry.
 type StandingRow struct {
-	Rank               int
-	PlayerID           int64
-	Name               string
-	Rating             float64
-	RD                 *float64
-	ConservativeRating float64
-	InactivityTier     int
-	InactivityPenalty  float64
-	Provisional        bool
-	CalibrationGames   int
-	CalibrationTarget  int
-	RangeLow           *float64
-	RangeHigh          *float64
-	RawRangeLow        *float64
-	RawRangeHigh       *float64
-	Games              int
-	Wins               int
-	Draws              int
-	Losses             int
+	Rank                 int
+	PlayerID             int64
+	Name                 string
+	Rating               float64
+	RD                   *float64
+	ConservativeRating   float64
+	InactivityTier       int
+	InactivityPenalty    float64
+	Provisional          bool
+	CalibrationGames     int
+	CalibrationTarget    int
+	CalibrationOpponents int
+	RangeLow             *float64
+	RangeHigh            *float64
+	RawRangeLow          *float64
+	RawRangeHigh         *float64
+	Games                int
+	Wins                 int
+	Draws                int
+	Losses               int
 }
 
 // PairStandingRow is one fixed 2v2 pair's seasonal ranking entry.
 type PairStandingRow struct {
-	Rank               int
-	PlayerA            string
-	PlayerB            string
-	TeamName           *string
-	Rating             float64
-	RD                 *float64
-	ConservativeRating float64
-	InactivityTier     int
-	InactivityPenalty  float64
-	Provisional        bool
-	CalibrationGames   int
-	CalibrationTarget  int
-	Games              int
-	Wins               int
-	Draws              int
-	Losses             int
+	Rank                 int
+	PlayerA              string
+	PlayerB              string
+	TeamName             *string
+	Rating               float64
+	RD                   *float64
+	ConservativeRating   float64
+	InactivityTier       int
+	InactivityPenalty    float64
+	Provisional          bool
+	CalibrationGames     int
+	CalibrationTarget    int
+	CalibrationOpponents int
+	Games                int
+	Wins                 int
+	Draws                int
+	Losses               int
 }
 
 // SeasonStandings holds individual rankings, fixed-pair rankings, and per-match rating deltas.
 type SeasonStandings struct {
-	Individual         []StandingRow
-	Pairs              []PairStandingRow
-	MatchDeltas        map[MatchPlayerKey]MatchDelta
-	CalibratedCount    int
-	CalibrationTarget  int
-	ConservativeFactor float64
-	MaxInactivityTier  int
+	Individual                []StandingRow
+	Pairs                     []PairStandingRow
+	MatchDeltas               map[MatchPlayerKey]MatchDelta
+	CalibratedCount           int
+	CalibrationTarget         int
+	CalibrationMaxPerOpponent int
+	ConservativeFactor        float64
+	MaxInactivityTier         int
 	// Settled is false when the calibration solver hit its limit of rounds before the priors stopped moving.
 	Settled bool
 }
@@ -178,6 +193,9 @@ type ratingState struct {
 	rd             float64
 	vol            float64
 	games          int
+	calCredits     int
+	oppGames       map[int64]int
+	oppPairGames   map[pairKey]int
 	wins           int
 	draws          int
 	losses         int
@@ -231,9 +249,43 @@ func (g *RatingEngine) RateMode(mode MatchMode, matches []FinishedMatch, asOf ti
 // and !asOf.Before(sealAt), all pre-seal calibration priors are finalized strictly on matches
 // finished before sealAt, and matches finished at or after sealAt are rated forward-only so no
 // pre-seal rating or match delta ever shifts again.
+func (st *ratingState) recordFFACalibration(opps []int64, maxPerOpp int) {
+	if st.oppGames == nil {
+		st.oppGames = make(map[int64]int, len(opps))
+	}
+	for _, id := range opps {
+		st.oppGames[id]++
+	}
+	if maxPerOpp <= 0 || len(opps) > 1 {
+		st.calCredits++
+		return
+	}
+	if len(opps) == 1 && st.oppGames[opps[0]] <= maxPerOpp {
+		st.calCredits++
+	}
+}
+
+func (st *ratingState) record2v2Calibration(oppPair pairKey, maxPerOpp int) {
+	if st.oppPairGames == nil {
+		st.oppPairGames = make(map[pairKey]int)
+	}
+	st.oppPairGames[oppPair]++
+	if maxPerOpp <= 0 || st.oppPairGames[oppPair] <= maxPerOpp {
+		st.calCredits++
+	}
+}
+
+func (st *ratingState) distinctOpponents() int {
+	if len(st.oppPairGames) > 0 {
+		return len(st.oppPairGames)
+	}
+	return len(st.oppGames)
+}
+
 func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings {
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
+	maxPerOpp := CalibrationMaxPerOpponentForMode(mode)
 	sealed := !sealAt.IsZero() && !asOf.IsZero() && !asOf.Before(sealAt)
 
 	if sealed {
@@ -245,25 +297,25 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 				postSeal = append(postSeal, m)
 			}
 		}
-		indivPriors, pairPriors, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, true)
-		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, nil, false, true, maxTier, calTarget)
+		indivPriors, pairPriors, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, maxPerOpp, true)
+		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, nil, false, true, maxTier, calTarget, maxPerOpp)
 		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget)
-		standings := buildStandings(pass, nil, nil, asOf, maxTier, calTarget)
+		standings := buildStandings(pass, nil, nil, asOf, maxTier, calTarget, maxPerOpp)
 		standings.Settled = settled
 		return standings
 	}
 
 	// Solve converged batch calibration priors via damped fixed-point relaxation (alpha = 0.5).
-	indivPriors, pairPriors, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, false)
+	indivPriors, pairPriors, settled := solveCalibratedPriors(matches, nil, maxTier, calTarget, maxPerOpp, false)
 
-	// Final pass: calibrated players hold their converged prior across games 1..calTarget
-	// (preventing double valuation) and update chronologically from game calTarget+1 onward.
-	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, false, maxTier, calTarget)
+	// Final pass: calibrated players hold their converged prior throughout their calibration window
+	// (preventing double valuation) and update chronologically once calibrated.
+	pass2 := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, nil, false, false, maxTier, calTarget, maxPerOpp)
 
-	// Identify players still uncalibrated (< calTarget games before the 2-week cutoff).
+	// Identify players still uncalibrated (< calTarget credits before the 2-week cutoff).
 	uncalPlayers := make(map[int64]*ratingState)
 	for id, st := range pass2.indiv {
-		if st.games < calTarget {
+		if st.calCredits < calTarget {
 			uncalPlayers[id] = st
 		}
 	}
@@ -278,38 +330,39 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 			lowOverrides[id] = priorSnapshot{rating: lo, rd: calRD, vol: 0.06}
 			highOverrides[id] = priorSnapshot{rating: hi, rd: calRD, vol: 0.06}
 		}
-		lowIndiv, lowPair, lowSettled := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, false)
-		highIndiv, highPair, highSettled := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, false)
+		lowIndiv, lowPair, lowSettled := solveCalibratedPriors(matches, lowOverrides, maxTier, calTarget, maxPerOpp, false)
+		highIndiv, highPair, highSettled := solveCalibratedPriors(matches, highOverrides, maxTier, calTarget, maxPerOpp, false)
 		settled = settled && lowSettled && highSettled
-		lp := runPass(true, true, matches, updateGlicko2, lowIndiv, lowPair, lowOverrides, false, false, maxTier, calTarget)
-		hp := runPass(true, true, matches, updateGlicko2, highIndiv, highPair, highOverrides, false, false, maxTier, calTarget)
+		lp := runPass(true, true, matches, updateGlicko2, lowIndiv, lowPair, lowOverrides, false, false, maxTier, calTarget, maxPerOpp)
+		hp := runPass(true, true, matches, updateGlicko2, highIndiv, highPair, highOverrides, false, false, maxTier, calTarget, maxPerOpp)
 		lowPass, highPass = &lp, &hp
 	}
 
-	standings := buildStandings(pass2, lowPass, highPass, asOf, maxTier, calTarget)
+	standings := buildStandings(pass2, lowPass, highPass, asOf, maxTier, calTarget, maxPerOpp)
 	standings.Settled = settled
 	return standings
 }
 
 // solveCalibratedPriors finds fixed-point batch calibration priors using damped relaxation (alpha = 0.5), running
-// until no prior moves by half a point in a round. It reports false when 500 rounds did not settle them.
+// until no prior moves by 0.01 points in a round. It reports false when 500 rounds did not settle them.
 func solveCalibratedPriors(
 	matches []FinishedMatch,
 	oppOverrides map[int64]priorSnapshot,
 	maxTier int,
 	calTarget int,
+	maxPerOpp int,
 	finalizeAll bool,
 ) (map[int64]priorSnapshot, map[pairKey]priorSnapshot, bool) {
 	const (
 		maxIter    = 500
 		relaxAlpha = 0.5
-		tolerance  = 0.5
+		tolerance  = 0.01
 	)
 	var indivPriors map[int64]priorSnapshot
 	var pairPriors map[pairKey]priorSnapshot
 
 	for it := 0; it < maxIter; it++ {
-		pass := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, oppOverrides, true, finalizeAll, maxTier, calTarget)
+		pass := runPass(true, true, matches, updateGlicko2, indivPriors, pairPriors, oppOverrides, true, finalizeAll, maxTier, calTarget, maxPerOpp)
 		if len(pass.calibratedIndiv) == 0 && len(pass.calibratedPairs) == 0 {
 			return pass.calibratedIndiv, pass.calibratedPairs, true
 		}
@@ -550,6 +603,7 @@ func runPass(
 	finalizeAll bool,
 	maxTier int,
 	calTarget int,
+	maxPerOpp int,
 ) passResult {
 	res := passResult{
 		indiv:           make(map[int64]*ratingState),
@@ -593,7 +647,7 @@ func runPass(
 	// snapIndiv returns the (rating, RD) other participants see for st:
 	// during st's calibration window, use oppOverrides (for band passes) or converged indivPriors.
 	snapIndiv := func(st *ratingState) (float64, float64) {
-		if st.games < calTarget {
+		if st.calCredits < calTarget {
 			if pr, ok := oppOverrides[st.id]; ok {
 				return pr.rating, pr.rd
 			}
@@ -604,7 +658,7 @@ func runPass(
 		return st.rating, st.rd
 	}
 	snapPair := func(k pairKey, st *ratingState) (float64, float64) {
-		if st.games < calTarget {
+		if st.calCredits < calTarget {
 			if pr, ok := pairPriors[k]; ok {
 				return pr.rating, pr.rd
 			}
@@ -635,9 +689,9 @@ func runPass(
 		}
 
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, batchCal, getIndiv, getPair, updater, snapIndiv, snapPair, indivPriors, pairPriors, calGroupsIndiv, calGroupsPairs, anyUncal, maxTier, calTarget, &res)
+			apply2v2Match(m, batchCal, getIndiv, getPair, updater, snapIndiv, snapPair, indivPriors, pairPriors, calGroupsIndiv, calGroupsPairs, anyUncal, maxTier, calTarget, maxPerOpp, &res)
 		} else {
-			applyFFAMatch(m, batchCal, getIndiv, updater, snapIndiv, indivPriors, calGroupsIndiv, anyUncal, maxTier, calTarget, &res)
+			applyFFAMatch(m, batchCal, getIndiv, updater, snapIndiv, indivPriors, calGroupsIndiv, anyUncal, maxTier, calTarget, maxPerOpp, &res)
 		}
 	}
 
@@ -645,7 +699,7 @@ func runPass(
 		for id, groups := range calGroupsIndiv {
 			rB, rdB, volB, bDeltas := updateGlicko2Batch(1500, 350, 0.06, groups)
 			st := res.indiv[id]
-			if capturePriors && (st.games >= calTarget || (finalizeAll && st.games > 0)) {
+			if capturePriors && (st.calCredits >= calTarget || (finalizeAll && st.games > 0)) {
 				res.calibratedIndiv[id] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
 			}
 			if !capturePriors {
@@ -663,7 +717,7 @@ func runPass(
 		for k, groups := range calGroupsPairs {
 			rB, rdB, volB, _ := updateGlicko2Batch(1500, 350, 0.06, groups)
 			st := res.pairs[k]
-			if capturePriors && (st.games >= calTarget || (finalizeAll && st.games > 0)) {
+			if capturePriors && (st.calCredits >= calTarget || (finalizeAll && st.games > 0)) {
 				res.calibratedPairs[k] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
 			}
 			if !capturePriors {
@@ -704,9 +758,9 @@ func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(
 	snapPair := func(_ pairKey, st *ratingState) (float64, float64) { return st.rating, st.rd }
 	for _, m := range matches {
 		if m.Mode == Match2v2 {
-			apply2v2Match(m, false, getIndiv, getPair, updater, snapIndiv, snapPair, nil, nil, nil, nil, false, maxTier, calTarget, res)
+			apply2v2Match(m, false, getIndiv, getPair, updater, snapIndiv, snapPair, nil, nil, nil, nil, false, maxTier, calTarget, 0, res)
 		} else {
-			applyFFAMatch(m, false, getIndiv, updater, snapIndiv, nil, nil, false, maxTier, calTarget, res)
+			applyFFAMatch(m, false, getIndiv, updater, snapIndiv, nil, nil, false, maxTier, calTarget, 0, res)
 		}
 	}
 }
@@ -718,6 +772,7 @@ func buildStandings(
 	asOf time.Time,
 	maxTier int,
 	calTarget int,
+	maxPerOpp int,
 ) SeasonStandings {
 	indRows := make([]StandingRow, 0, len(pass.indiv))
 	calibratedCount := 0
@@ -731,11 +786,11 @@ func buildStandings(
 			rd = &v
 			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
-		provisional := st.games < calTarget
+		provisional := st.calCredits < calTarget
 		if !provisional {
 			calibratedCount++
 		}
-		calGames := st.games
+		calGames := st.calCredits
 		if calGames > calTarget {
 			calGames = calTarget
 		}
@@ -759,24 +814,25 @@ func buildStandings(
 		}
 
 		indRows = append(indRows, StandingRow{
-			PlayerID:           st.id,
-			Name:               st.name,
-			Rating:             round1(st.rating),
-			RD:                 rd,
-			ConservativeRating: round1(cons),
-			InactivityTier:     tier,
-			InactivityPenalty:  penalty,
-			Provisional:        provisional,
-			CalibrationGames:   calGames,
-			CalibrationTarget:  calTarget,
-			RangeLow:           rangeLow,
-			RangeHigh:          rangeHigh,
-			RawRangeLow:        rawLow,
-			RawRangeHigh:       rawHigh,
-			Games:              st.games,
-			Wins:               st.wins,
-			Draws:              st.draws,
-			Losses:             st.losses,
+			PlayerID:             st.id,
+			Name:                 st.name,
+			Rating:               round1(st.rating),
+			RD:                   rd,
+			ConservativeRating:   round1(cons),
+			InactivityTier:       tier,
+			InactivityPenalty:    penalty,
+			Provisional:          provisional,
+			CalibrationGames:     calGames,
+			CalibrationTarget:    calTarget,
+			CalibrationOpponents: st.distinctOpponents(),
+			RangeLow:             rangeLow,
+			RangeHigh:            rangeHigh,
+			RawRangeLow:          rawLow,
+			RawRangeHigh:         rawHigh,
+			Games:                st.games,
+			Wins:                 st.wins,
+			Draws:                st.draws,
+			Losses:               st.losses,
 		})
 	}
 	slices.SortFunc(indRows, func(a, b StandingRow) int {
@@ -819,26 +875,27 @@ func buildStandings(
 			rd = &v
 			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
-		provisional := st.games < calTarget
-		calGames := st.games
+		provisional := st.calCredits < calTarget
+		calGames := st.calCredits
 		if calGames > calTarget {
 			calGames = calTarget
 		}
 		pairRows = append(pairRows, PairStandingRow{
-			PlayerA:            st.name,
-			PlayerB:            st.nameB,
-			Rating:             round1(st.rating),
-			RD:                 rd,
-			ConservativeRating: round1(cons),
-			InactivityTier:     tier,
-			InactivityPenalty:  penalty,
-			Provisional:        provisional,
-			CalibrationGames:   calGames,
-			CalibrationTarget:  calTarget,
-			Games:              st.games,
-			Wins:               st.wins,
-			Draws:              st.draws,
-			Losses:             st.losses,
+			PlayerA:              st.name,
+			PlayerB:              st.nameB,
+			Rating:               round1(st.rating),
+			RD:                   rd,
+			ConservativeRating:   round1(cons),
+			InactivityTier:       tier,
+			InactivityPenalty:    penalty,
+			Provisional:          provisional,
+			CalibrationGames:     calGames,
+			CalibrationTarget:    calTarget,
+			CalibrationOpponents: st.distinctOpponents(),
+			Games:                st.games,
+			Wins:                 st.wins,
+			Draws:                st.draws,
+			Losses:               st.losses,
 		})
 	}
 	slices.SortFunc(pairRows, func(a, b PairStandingRow) int {
@@ -868,13 +925,14 @@ func buildStandings(
 	}
 
 	return SeasonStandings{
-		Individual:         indRows,
-		Pairs:              pairRows,
-		MatchDeltas:        pass.deltas,
-		CalibratedCount:    calibratedCount,
-		CalibrationTarget:  calTarget,
-		ConservativeFactor: ConservativeMultiplier,
-		MaxInactivityTier:  maxTier,
+		Individual:                indRows,
+		Pairs:                     pairRows,
+		MatchDeltas:               pass.deltas,
+		CalibratedCount:           calibratedCount,
+		CalibrationTarget:         calTarget,
+		CalibrationMaxPerOpponent: maxPerOpp,
+		ConservativeFactor:        ConservativeMultiplier,
+		MaxInactivityTier:         maxTier,
 	}
 }
 
@@ -893,6 +951,7 @@ func applyFFAMatch(
 	anyUncal bool,
 	maxTier int,
 	calTarget int,
+	maxPerOpp int,
 	res *passResult,
 ) {
 	n := len(m.Players)
@@ -936,7 +995,7 @@ func applyFFAMatch(
 		}
 
 		st := states[i]
-		if batchCal && st.games < calTarget {
+		if batchCal && st.calCredits < calTarget {
 			calGroupsIndiv[st.id] = append(calGroupsIndiv[st.id], matchOppGroup{
 				matchID:     m.MatchID,
 				provisional: anyUncal,
@@ -944,13 +1003,20 @@ func applyFFAMatch(
 			})
 		}
 		_, hasPrior := indivPriors[st.id]
-		if !(batchCal && hasPrior && st.games < calTarget) {
+		if !(batchCal && hasPrior && st.calCredits < calTarget) {
 			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 			before := st.rating
 			updater(st, opps)
 			res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
 		}
 
+		oppIDs := make([]int64, 0, n-1)
+		for j := 0; j < n; j++ {
+			if j != i {
+				oppIDs = append(oppIDs, states[j].id)
+			}
+		}
+		st.recordFFACalibration(oppIDs, maxPerOpp)
 		st.games++
 		recordActivity(st, m.FinishedAt, maxTier)
 
@@ -1016,6 +1082,7 @@ func apply2v2Match(
 	anyUncal bool,
 	maxTier int,
 	calTarget int,
+	maxPerOpp int,
 	res *passResult,
 ) {
 	var t1, t2 []FinishedPlayer
@@ -1070,7 +1137,11 @@ func apply2v2Match(
 	// w_match = (1/sqrt(2)) * g(phi_teammate) for Bayesian teammate clarity + dilution.
 	sqrt2 := math.Sqrt(2.0)
 	invSqrt2 := 1.0 / sqrt2
-	updateTeamIndiv := func(team []*ratingState, snapRD [2]float64, ownTeamR, oppR, oppRD, score float64) {
+	updateTeamIndiv := func(team []*ratingState, oppTeam []*ratingState, snapRD [2]float64, ownTeamR, oppR, oppRD, score float64) {
+		oppPair := pairKey{low: oppTeam[0].id, high: oppTeam[1].id}
+		if oppPair.low > oppPair.high {
+			oppPair.low, oppPair.high = oppPair.high, oppPair.low
+		}
 		for i, st := range team {
 			mateRD := snapRD[1-i]
 			wTeam := glickoG(mateRD / glickoScale)
@@ -1083,7 +1154,7 @@ func apply2v2Match(
 				selfRating:    ownTeamR,
 				hasSelfRating: true,
 			}}
-			if batchCal && st.games < calTarget {
+			if batchCal && st.calCredits < calTarget {
 				calGroupsIndiv[st.id] = append(calGroupsIndiv[st.id], matchOppGroup{
 					matchID:     m.MatchID,
 					provisional: anyUncal,
@@ -1091,18 +1162,19 @@ func apply2v2Match(
 				})
 			}
 			_, hasPrior := indivPriors[st.id]
-			if !(batchCal && hasPrior && st.games < calTarget) {
+			if !(batchCal && hasPrior && st.calCredits < calTarget) {
 				key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
 				before := st.rating
 				updater(st, opps)
 				res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
 			}
+			st.record2v2Calibration(oppPair, maxPerOpp)
 			recordWDL(st, score, m.FinishedAt, maxTier)
 		}
 	}
 
-	updateTeamIndiv(t1States, t1SnapRD, t1AvgR, t2AvgR, t2QuadRD, s1Score)
-	updateTeamIndiv(t2States, t2SnapRD, t2AvgR, t1AvgR, t1QuadRD, s2Score)
+	updateTeamIndiv(t1States, t2States, t1SnapRD, t1AvgR, t2AvgR, t2QuadRD, s1Score)
+	updateTeamIndiv(t2States, t1States, t2SnapRD, t2AvgR, t1AvgR, t1QuadRD, s2Score)
 
 	// Fixed pairs are rated as atomic N=1 units against the opposing pair or random team average.
 	t1Fixed := t1[0].IsFixedPair && t1[1].IsFixedPair
@@ -1122,9 +1194,9 @@ func apply2v2Match(
 			p2 = getPair(t2[0], t2[1])
 			p2R, p2RD = snapPair(k2, p2)
 		}
-		updateFixedPair := func(k pairKey, st *ratingState, oppR, oppRD, score float64) {
+		updateFixedPair := func(k pairKey, oppK pairKey, st *ratingState, oppR, oppRD, score float64) {
 			opps := []oppOutcome{{rating: oppR, rd: oppRD, score: score, teamScale: 1.0, weight: 1.0}}
-			if batchCal && st.games < calTarget {
+			if batchCal && st.calCredits < calTarget {
 				calGroupsPairs[k] = append(calGroupsPairs[k], matchOppGroup{
 					matchID:     m.MatchID,
 					provisional: anyUncal,
@@ -1132,16 +1204,25 @@ func apply2v2Match(
 				})
 			}
 			_, hasPrior := pairPriors[k]
-			if !(batchCal && hasPrior && st.games < calTarget) {
+			if !(batchCal && hasPrior && st.calCredits < calTarget) {
 				updater(st, opps)
 			}
+			st.record2v2Calibration(oppK, maxPerOpp)
 			recordWDL(st, score, m.FinishedAt, maxTier)
 		}
+		oppK1 := pairKey{low: t2States[0].id, high: t2States[1].id}
+		if oppK1.low > oppK1.high {
+			oppK1.low, oppK1.high = oppK1.high, oppK1.low
+		}
+		oppK2 := pairKey{low: t1States[0].id, high: t1States[1].id}
+		if oppK2.low > oppK2.high {
+			oppK2.low, oppK2.high = oppK2.high, oppK2.low
+		}
 		if p1 != nil {
-			updateFixedPair(k1, p1, p2R, p2RD, s1Score)
+			updateFixedPair(k1, oppK1, p1, p2R, p2RD, s1Score)
 		}
 		if p2 != nil {
-			updateFixedPair(k2, p2, p1R, p1RD, s2Score)
+			updateFixedPair(k2, oppK2, p2, p1R, p1RD, s2Score)
 		}
 	}
 }

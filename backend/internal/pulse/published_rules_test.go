@@ -10,6 +10,11 @@ func TestTheCalibrationGamesAreAsTheGuideSays(t *testing.T) {
 			t.Errorf("calibration in %s = %d games, the guide and FAQ say %d", mode, got, want)
 		}
 	}
+	for mode, want := range map[MatchMode]int{MatchOverall: 2, Match1v1: 2, Match2v2: 2, Match3p: 0, Match4p: 0} {
+		if got := CalibrationMaxPerOpponentForMode(mode); got != want {
+			t.Errorf("max calibration games per opponent in %s = %d, the guide and FAQ say %d", mode, got, want)
+		}
+	}
 }
 
 func TestTheInactivityTiersAreAsTheGuideSays(t *testing.T) {

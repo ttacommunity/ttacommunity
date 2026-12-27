@@ -7015,15 +7015,16 @@ type PulseDiscordStatusState string
 
 // PulseLeaderboard defines model for PulseLeaderboard.
 type PulseLeaderboard struct {
-	CalibratedCount    int                    `json:"calibrated_count"`
-	CalibrationTarget  int                    `json:"calibration_target"`
-	ConservativeFactor float32                `json:"conservative_factor"`
-	Entries            []PulseStandingRow     `json:"entries"`
-	MaxInactivityTier  int                    `json:"max_inactivity_tier"`
-	Mode               PulseLeaderboardMode   `json:"mode"`
-	Pairs              []PulsePairStandingRow `json:"pairs"`
-	SeasonName         string                 `json:"season_name"`
-	SeasonSlug         string                 `json:"season_slug"`
+	CalibratedCount           int                    `json:"calibrated_count"`
+	CalibrationMaxPerOpponent int                    `json:"calibration_max_per_opponent"`
+	CalibrationTarget         int                    `json:"calibration_target"`
+	ConservativeFactor        float32                `json:"conservative_factor"`
+	Entries                   []PulseStandingRow     `json:"entries"`
+	MaxInactivityTier         int                    `json:"max_inactivity_tier"`
+	Mode                      PulseLeaderboardMode   `json:"mode"`
+	Pairs                     []PulsePairStandingRow `json:"pairs"`
+	SeasonName                string                 `json:"season_name"`
+	SeasonSlug                string                 `json:"season_slug"`
 }
 
 // PulseLeaderboardMode defines model for PulseLeaderboardMode.
@@ -7112,15 +7113,16 @@ type PulsePactReportRequest struct {
 
 // PulsePairStandingRow defines model for PulsePairStandingRow.
 type PulsePairStandingRow struct {
-	CalibrationGames   int     `json:"calibration_games"`
-	CalibrationTarget  int     `json:"calibration_target"`
-	ConservativeRating float32 `json:"conservative_rating"`
-	Draws              int     `json:"draws"`
-	Games              int     `json:"games"`
-	InactivityPenalty  float32 `json:"inactivity_penalty"`
-	InactivityTier     int     `json:"inactivity_tier"`
-	Losses             int     `json:"losses"`
-	PlayerA            string  `json:"player_a"`
+	CalibrationGames     int     `json:"calibration_games"`
+	CalibrationOpponents int     `json:"calibration_opponents"`
+	CalibrationTarget    int     `json:"calibration_target"`
+	ConservativeRating   float32 `json:"conservative_rating"`
+	Draws                int     `json:"draws"`
+	Games                int     `json:"games"`
+	InactivityPenalty    float32 `json:"inactivity_penalty"`
+	InactivityTier       int     `json:"inactivity_tier"`
+	Losses               int     `json:"losses"`
+	PlayerA              string  `json:"player_a"`
 
 	// PlayerACountry A two-letter country code, null for none
 	PlayerACountry *string `json:"player_a_country,omitempty"`
@@ -7237,9 +7239,10 @@ type PulseSlotSummary struct {
 
 // PulseStandingRow defines model for PulseStandingRow.
 type PulseStandingRow struct {
-	CalibrationGames   int     `json:"calibration_games"`
-	CalibrationTarget  int     `json:"calibration_target"`
-	ConservativeRating float32 `json:"conservative_rating"`
+	CalibrationGames     int     `json:"calibration_games"`
+	CalibrationOpponents int     `json:"calibration_opponents"`
+	CalibrationTarget    int     `json:"calibration_target"`
+	ConservativeRating   float32 `json:"conservative_rating"`
 
 	// Country A two-letter country code, null for none
 	Country           *string  `json:"country,omitempty"`

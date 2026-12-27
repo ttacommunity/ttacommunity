@@ -29,6 +29,7 @@ const sampleBoard: PulseLeaderboard = {
   mode: 'overall',
   calibrated_count: 10,
   calibration_target: 5,
+  calibration_max_per_opponent: 2,
   conservative_factor: 3,
   max_inactivity_tier: 4,
   entries: [
@@ -44,6 +45,7 @@ const sampleBoard: PulseLeaderboard = {
       provisional: false,
       calibration_games: 5,
       calibration_target: 5,
+      calibration_opponents: 3,
       games: 3,
       wins: 2,
       draws: 0,

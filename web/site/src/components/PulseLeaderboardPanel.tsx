@@ -5,7 +5,7 @@ import Message from './Message';
 import ScrollTable from './ScrollTable';
 import ViewBar from './ViewBar';
 import CheckOption from './CheckOption';
-import { ColumnNote } from '@ttac/shared/Tip';
+import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import { useEffect, useState } from 'react';
 import Segmented, { type Option } from '@ttac/shared/Segmented';
 import {
@@ -17,6 +17,8 @@ import {
   type PulseSeasonInfo,
   type StandingsScope,
   bandPlace,
+  calibrationBadge,
+  calibrationTooltip,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
@@ -131,9 +133,10 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   }, [apiUrl, mode, season, seasonKnown, refreshKey]);
 
   const calTarget = board?.calibration_target ?? 5;
+  const maxPerOpp = board?.calibration_max_per_opponent ?? (mode === '3p' || mode === '4p' ? 0 : 2);
   const scopeOptions: Option<StandingsScope>[] = [
     { value: 'all', label: tr('All players') },
-    { value: 'ranked', label: tr('Ranked ({count}+)', { count: calTarget }) },
+    { value: 'ranked', label: maxPerOpp > 0 ? tr('Ranked ({count}*)', { count: calTarget }) : tr('Ranked ({count}+)', { count: calTarget }) },
   ];
 
   const scope: StandingsScope = scopeOverride ?? defaultStandingsScope(board?.calibrated_count ?? 0);
@@ -152,7 +155,9 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       subtitle={
         mode === 'overall'
           ? tr('Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).')
-          : tr('GlickoD with {count}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.', { count: calTarget })
+          : maxPerOpp > 0
+            ? tr('GlickoD with {count}-credit calibration (max {cap} per opponent), conservative ranking (r − 3·RD), and inactivity tiers.', { count: calTarget, cap: maxPerOpp })
+            : tr('GlickoD with {count}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.', { count: calTarget })
       }
     >
       <ViewBar
@@ -200,7 +205,9 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       {load.kind === 'ready' && !hasRows && (
         <Message form="inline">
           {totalCount > 0 && scope === 'ranked'
-            ? tr('No players have finished {count} calibration games in {mode} yet. Choose "All players" to see provisional entries.', { count: board?.calibration_target ?? 5, mode })
+            ? maxPerOpp > 0
+              ? tr('No players have finished {count} calibration credits in {mode} yet. Choose "All players" to see provisional entries.', { count: calTarget, mode })
+              : tr('No players have finished {count} calibration games in {mode} yet. Choose "All players" to see provisional entries.', { count: calTarget, mode })
             : tr('No finished {mode} matches in this season yet.', { mode })}
         </Message>
       )}
@@ -215,7 +222,13 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               <th className="col-start">
                 {showPairs ? tr('Fixed Pair') : tr('Player')}
                 <ColumnNote
-                  note={tr('A figure such as 2/{count} beside a name is calibration games played of the {count} needed; unranked until then.', { count: calTarget })}
+                  note={
+                    maxPerOpp > 0
+                      ? showPairs
+                        ? tr('A badge such as 2/{count}* beside a team shows calibration credits toward the {count} needed: at most {cap} games per opposing pair count (at least {minOpp} opposing pairs). Unranked until calibrated.', { count: calTarget, cap: maxPerOpp, minOpp: Math.ceil(calTarget / maxPerOpp) })
+                        : tr('A badge such as 2/{count}* beside a name shows calibration credits toward the {count} needed: at most {cap} games per opponent count (at least {minOpp} opponents). Unranked until calibrated.', { count: calTarget, cap: maxPerOpp, minOpp: Math.ceil(calTarget / maxPerOpp) })
+                      : tr('A figure such as 2/{count} beside a name is calibration games played of the {count} needed; unranked until then.', { count: calTarget })
+                  }
                 />
               </th>
               <th className="num cell-nowrap">
@@ -263,9 +276,11 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                             <span className="pulse-pair-team-name">
                               <strong>{p.team_name}</strong>
                               {p.provisional && (
-                                <span className={`${statusClass('calibration')} pulse-prov-tag`}>
-                                  {p.calibration_games}/{p.calibration_target}
-                                </span>
+                                <Tip note={calibrationTooltip(p.calibration_games, p.calibration_target, p.calibration_opponents, maxPerOpp, true)}>
+                                  <span className={`${statusClass('calibration')} pulse-prov-tag`}>
+                                    {calibrationBadge(p.calibration_games, p.calibration_target, maxPerOpp)}
+                                  </span>
+                                </Tip>
                               )}
                             </span>
                             <span className="pulse-mode-detail">
@@ -278,9 +293,11 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                             <Flag country={p.player_a_country ?? null} /> <PlayerLink name={p.player_a} ranking="pulse" /> &amp;{' '}
                             <Flag country={p.player_b_country ?? null} /> <PlayerLink name={p.player_b} ranking="pulse" />
                             {p.provisional && (
-                              <span className={`${statusClass('calibration')} pulse-prov-tag`}>
-                                {p.calibration_games}/{p.calibration_target}
-                              </span>
+                              <Tip note={calibrationTooltip(p.calibration_games, p.calibration_target, p.calibration_opponents, maxPerOpp, true)}>
+                                <span className={`${statusClass('calibration')} pulse-prov-tag`}>
+                                  {calibrationBadge(p.calibration_games, p.calibration_target, maxPerOpp)}
+                                </span>
+                              </Tip>
                             )}
                           </>
                         )}
@@ -318,9 +335,11 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       <td className="col-start">
                         <Flag country={r.country ?? null} /> <PlayerLink name={r.player} ranking="pulse" />
                         {r.provisional && (
-                          <span className={`${statusClass('calibration')} pulse-prov-tag`}>
-                            {r.calibration_games}/{r.calibration_target}
-                          </span>
+                          <Tip note={calibrationTooltip(r.calibration_games, r.calibration_target, r.calibration_opponents, maxPerOpp)}>
+                            <span className={`${statusClass('calibration')} pulse-prov-tag`}>
+                              {calibrationBadge(r.calibration_games, r.calibration_target, maxPerOpp)}
+                            </span>
+                          </Tip>
                         )}
                       </td>
                       <td className="num cell-nowrap">

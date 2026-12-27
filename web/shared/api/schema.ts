@@ -10371,6 +10371,7 @@ export interface components {
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
+            calibration_opponents: number;
             range_low?: number | null;
             range_high?: number | null;
             raw_range_low?: number | null;
@@ -10397,6 +10398,7 @@ export interface components {
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
+            calibration_opponents: number;
             games: number;
             wins: number;
             draws: number;
@@ -10408,6 +10410,7 @@ export interface components {
             mode: components["schemas"]["PulseLeaderboardMode"];
             calibrated_count: number;
             calibration_target: number;
+            calibration_max_per_opponent: number;
             conservative_factor: number;
             max_inactivity_tier: number;
             entries: components["schemas"]["PulseStandingRow"][];

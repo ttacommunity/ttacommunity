@@ -27,6 +27,8 @@ import {
   myFailedMatch,
   seatPlace,
   bandPlace,
+  calibrationBadge,
+  calibrationTooltip,
   seasonTerms,
   slotIsOver,
   discordChoice,
@@ -527,5 +529,67 @@ describe('groupMatchesByDay', () => {
       { key: '2026-12-25', label: 'Yesterday', ids: [3] },
       { key: '2026-12-20', label: expect.stringContaining('2026'), ids: [4] },
     ]);
+  });
+});
+
+describe('calibrationBadge', () => {
+  it.each([
+    { name: 'capped mode appends asterisk', credits: 2, target: 5, maxPerOpp: 2, want: '2/5*' },
+    { name: 'uncapped 3p mode omits asterisk', credits: 2, target: 4, maxPerOpp: 0, want: '2/4' },
+    { name: 'uncapped 4p mode omits asterisk', credits: 1, target: 3, maxPerOpp: 0, want: '1/3' },
+  ])('$name', ({ credits, target, maxPerOpp, want }) => {
+    expect(calibrationBadge(credits, target, maxPerOpp)).toBe(want);
+  });
+});
+
+describe('calibrationTooltip', () => {
+  it.each([
+    {
+      name: 'capped individual with singular opponent',
+      credits: 2,
+      target: 5,
+      opponents: 1,
+      maxPerOpp: 2,
+      isPair: false,
+      want: 'Uncalibrated — 2/5 calibration credits across 1 opponent. At most 2 games per opponent count (at least 3 opponents needed).',
+    },
+    {
+      name: 'capped individual with multiple opponents',
+      credits: 4,
+      target: 5,
+      opponents: 2,
+      maxPerOpp: 2,
+      isPair: false,
+      want: 'Uncalibrated — 4/5 calibration credits across 2 opponents. At most 2 games per opponent count (at least 3 opponents needed).',
+    },
+    {
+      name: 'capped pair with singular opposing pair',
+      credits: 1,
+      target: 5,
+      opponents: 1,
+      maxPerOpp: 2,
+      isPair: true,
+      want: 'Uncalibrated — 1/5 calibration credits across 1 opposing pair. At most 2 games per opposing pair count (at least 3 opposing pairs needed).',
+    },
+    {
+      name: 'capped pair with multiple opposing pairs',
+      credits: 3,
+      target: 5,
+      opponents: 2,
+      maxPerOpp: 2,
+      isPair: true,
+      want: 'Uncalibrated — 3/5 calibration credits across 2 opposing pairs. At most 2 games per opposing pair count (at least 3 opposing pairs needed).',
+    },
+    {
+      name: 'uncapped mode shows game count',
+      credits: 2,
+      target: 4,
+      opponents: 2,
+      maxPerOpp: 0,
+      isPair: false,
+      want: 'Uncalibrated — 2/4 calibration games played.',
+    },
+  ])('$name', ({ credits, target, opponents, maxPerOpp, isPair, want }) => {
+    expect(calibrationTooltip(credits, target, opponents, maxPerOpp, isPair)).toBe(want);
   });
 });

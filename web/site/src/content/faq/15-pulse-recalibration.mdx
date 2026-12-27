@@ -22,7 +22,7 @@ import Panel from '../../components/Panel';
     </li>
   </ul>
   <p>
-    In short, recalibration ensures your standing reflects <strong>how strong your opponents actually were</strong>, not merely what the placeholder $1500$ label said on the day you met them.
+    In short, recalibration ensures your standing reflects <strong>how strong your opponents actually were</strong>, not merely what the placeholder $1500$ label said on the day you met them. In the main <a href="#recalibration-15">Glicko-D study</a>, recalibrating newcomer priors demonstrably improved the model's predictive accuracy across historical games. It would be simpler if every game's points were frozen the instant it ended — but accepting a little temporary fluidity early in a season is a far fairer trade-off than letting early luck of the draw decide the podium.
   </p>
 </Panel>
 
@@ -32,7 +32,7 @@ import Panel from '../../components/Panel';
   </p>
   <ul class="faq-list">
     <li>
-      <strong>Calibration Windows:</strong> Every player completes a short calibration period — <strong>5 games</strong> in Overall, <code>1v1</code>, and <code>2v2</code>; <strong>4 games</strong> in <code>3p</code>; and <strong>3 games</strong> in <code>4p</code>. Until you finish those games, you appear as provisional (unranked) on the leaderboard.
+      <strong>Calibration Windows (<code>x/5*</code>):</strong> In Overall, <code>1v1</code>, and <code>2v2</code>, you need <strong>5 calibration credits</strong> — and <strong>at most 2 games per opponent</strong> (or per opposing pair in <code>2v2</code>) count toward those 5 credits, so you must face at least <strong>3 distinct opponents</strong> before graduating. Extra rematches are <em>not</em> thrown away: they still count normally in the Glicko-2 rating math and stay inside your calibration batch until you graduate. In <code>3p</code> (<strong>4 games</strong>) and <code>4p</code> (<strong>3 games</strong>), every match already includes multiple distinct opponents, so plain game counts apply. Until you graduate, you appear as provisional (unranked) on the leaderboard.
     </li>
     <li>
       <strong>Order-Independent Batch Calibration:</strong> Your calibration games are evaluated together as a <strong>single Glicko-2 rating period</strong> rather than one game at a time. Going <code>W–L–W–W</code> produces the exact same calibrated rating as <code>W–W–W–L</code>, and each calibration match in Recent Matches displays its exact additive share of your total change.
@@ -41,20 +41,122 @@ import Panel from '../../components/Panel';
       <strong>Converged Equilibrium (No Overshoot):</strong> Early in a season, two uncalibrated players often meet each other repeatedly. A naive two-pass update can overshoot (pushing one player too low in Pass 1, then under-crediting the winner in Pass 2). Pulse solves calibration priors with <strong>damped fixed-point relaxation</strong> ($\alpha = 0.5$) until all calibrated ratings settle at a self-consistent equilibrium — the exact same safeguard used in main Glicko-D.
     </li>
     <li>
-      <strong>No Double Valuation:</strong> Once calibrated, your converged calibration rating anchors your first $N$ games, and normal chronological Glicko-2 updates resume cleanly from game $N + 1$ onward.
+      <strong>No Double Valuation:</strong> Once calibrated, your converged calibration rating anchors your entire calibration batch, and normal chronological Glicko-2 updates resume cleanly from your next match onward.
     </li>
   </ul>
 </Panel>
 
+<Panel icon="📋" title="Case Studies: Why Recalibration & Opponent Variety Matter" stripe="bronze" holds="text">
+  <h3>Case Study 1: Late Strong Newcomer (Worked Log)</h3>
+  <p>
+    In a small calibrated pool, established top contender <strong>Anna</strong> faces newcomer <strong>Dan</strong> in Dan's opening game, and Dan wins:
+  </p>
+  <table class="leaderboard-table">
+    <thead>
+      <tr>
+        <th class="col-start">Moment</th>
+        <th class="col-start">Player</th>
+        <th class="num">Raw Rating</th>
+        <th class="num">RD</th>
+        <th class="num">Game 1 Delta</th>
+        <th class="col-center">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="col-start">After Dan's Game 1</td>
+        <td class="col-start">Anna</td>
+        <td class="num">1693.9</td>
+        <td class="num">156.4</td>
+        <td class="num">−69.2</td>
+        <td class="col-center"><code>provisional</code></td>
+      </tr>
+      <tr>
+        <td class="col-start">After Dan's Game 1</td>
+        <td class="col-start">Dan</td>
+        <td class="num">1826.4</td>
+        <td class="num">283.4</td>
+        <td class="num">+326.4</td>
+        <td class="col-center"><code>provisional</code></td>
+      </tr>
+      <tr>
+        <td class="col-start">After Dan finishes 5–0 (5 opponents)</td>
+        <td class="col-start">Anna</td>
+        <td class="num">1716.7</td>
+        <td class="num">150.4</td>
+        <td class="num">−46.4</td>
+        <td class="col-center">settled (+22.8 restored)</td>
+      </tr>
+      <tr>
+        <td class="col-start">After Dan finishes 5–0 (5 opponents)</td>
+        <td class="col-start">Dan</td>
+        <td class="num">1841.4</td>
+        <td class="num">163.6</td>
+        <td class="num">+108.7</td>
+        <td class="col-center">calibrated</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Once Dan proves he is much stronger than the starting $1500$ label across 5 distinct opponents, Anna's Game 1 penalty shrinks from <code>−69.2</code> to <code>−46.4</code> — restoring <strong>22.8 points</strong> retroactively — and the <code>provisional</code> tag clears. Meanwhile, Dan's Game 1 delta becomes his additive share (<code>+108.7</code>) of his 5-game batch rating period.
+  </p>
+
+  <h3>Case Study 2: The Rematch Island Problem</h3>
+  <p>
+    What happens if two newcomers, <strong>Alice</strong> and <strong>Bob</strong>, play 5 games only against each other and nobody else? The fixed-point solver still converges smoothly — <em>but</em> it cannot tell "a strong veteran beating an average player" apart from "an average player beating a beginner." Under a plain 5-game rule, both would graduate and receive a low uncertainty ($\mathrm{RD} \approx 156\text{–}175$) with no link to the rest of the pool:
+  </p>
+  <table class="leaderboard-table">
+    <thead>
+      <tr>
+        <th class="col-start">Alice vs. Bob (5 games)</th>
+        <th class="num">Alice Raw (RD)</th>
+        <th class="num">Bob Raw (RD)</th>
+        <th class="col-center">Plain 5-game rule</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="col-start">5–0</td>
+        <td class="num">1703.1 (174.8)</td>
+        <td class="num">1296.9 (174.8)</td>
+        <td class="col-center">Both ranked (isolated)</td>
+      </tr>
+      <tr>
+        <td class="col-start">4–1</td>
+        <td class="num">1609.0 (161.2)</td>
+        <td class="num">1391.0 (161.2)</td>
+        <td class="col-center">Both ranked (isolated)</td>
+      </tr>
+      <tr>
+        <td class="col-start">3–2</td>
+        <td class="num">1534.7 (156.1)</td>
+        <td class="num">1465.3 (156.1)</td>
+        <td class="col-center">Both ranked (isolated)</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Capping calibration credit at <strong>2 games per opponent</strong> (the <code>x/5*</code> rule) stops rematch islands cleanly without requiring newcomers in smaller pools to hunt down 5 completely different opponents right away.
+  </p>
+</Panel>
+
 <Panel icon="❓" title="Common Questions & Confusing Cases" stripe="bronze" holds="text">
   <ul class="faq-list">
+    <li>
+      <strong>"What does the asterisk in <code>2/5*</code> mean?"</strong><br />
+      It marks a calibration credit count where <strong>at most 2 games against the same opponent</strong> (or opposing pair in <code>2v2</code>) count toward the 5 credits needed to be ranked — so you need at least 3 distinct opponents. Your 3rd and later games against the same opponent still count in the rating math; they simply do not advance the counter until you face someone else. Hover or focus the badge on the leaderboard or your profile to see your exact credits and distinct opponents faced.
+    </li>
+    <li>
+      <strong>"Can losing to an uncalibrated player ever be beneficial?"</strong><br />
+      For your <strong>raw rating</strong>, winning always beats losing. Under conservative ranking ($r - 3 \cdot \mathrm{RD}$), allowing someone to calibrate off 5 rematches against a single opponent previously created a loophole: if you were 4–0 against an uncalibrated opponent who had played nobody else, throwing Game 5 boosted their calibrated rating enough — and shrank your own RD enough — to push your conservative score higher than winning Game 5. Requiring at least <strong>3 distinct opponents (<code>x/5*</code>)</strong> closes that loophole. (Note that under $r - 3 \cdot \mathrm{RD}$, any high-RD player losing to a much stronger opponent — calibrated or not — can occasionally see a small net bump in conservative score because $3 \cdot \mathrm{RD}$ shrinks slightly faster than the raw rating drops.)
+    </li>
     <li>
       <strong>"Why did my rating shift slightly even though I didn't play?"</strong><br />
       One of your past opponents — who was still calibrating when you played them — just finished calibrating (or played another game that moved their estimate). In a very small early-season pool, you can also see a small <strong>second-order ripple</strong>: if you played Opponent A during A's calibration window, and A's own calibration included an uncalibrated Opponent B, then when B finishes calibrating, A's prior settles slightly and ripples into your games against A. As the player pool fills out and players calibrate, these ripples shrink to a few points and then vanish.
     </li>
     <li>
       <strong>"What is the blue Rating Band, and why can two players' bands overlap even when one can't pass the other?"</strong><br />
-      Whenever you have faced a still-uncalibrated opponent, the leaderboard shows a blue <strong>Rating Band</strong> estimating your pessimistic-to-optimistic conservative rating once your uncalibrated opponents settle (modeled at realistic freshly-calibrated uncertainty: $\mathrm{RD} \approx 175$ for 5-game tracks, $185$ for <code>3p</code>, $195$ for <code>4p</code>). However, if two players share an uncalibrated opponent (directly or indirectly), that opponent cannot finish <em>both</em> weak and strong at the same time — so you cannot pair Player A's low end with Player B's high end. The band is where your score is headed, not where it is today, so today's score can sit just outside it; the dot in the band marks where today's score falls.
+      Whenever you have faced a still-uncalibrated opponent, the leaderboard shows a blue <strong>Rating Band</strong> estimating your pessimistic-to-optimistic conservative rating once your uncalibrated opponents settle (modeled at realistic freshly-calibrated uncertainty: $\mathrm{RD} \approx 175$ for 5-credit tracks, $185$ for <code>3p</code>, $195$ for <code>4p</code>). However, if two players share an uncalibrated opponent (directly or indirectly), that opponent cannot finish <em>both</em> weak and strong at the same time — so you cannot pair Player A's low end with Player B's high end. The band is where your score is headed, not where it is today, so today's score can sit just outside it; the dot in the band marks where today's score falls.
     </li>
     <li>
       <strong>"Why are some match deltas tinted blue with a <code>provisional</code> tag?"</strong><br />
@@ -72,10 +174,13 @@ import Panel from '../../components/Panel';
       <strong>The Cost:</strong> Ratings are not permanently "frozen" the instant a match ends while opponents are still calibrating. Seeing a rating adjust retroactively can feel unfamiliar if you are used to traditional ladders where every game's points are carved in stone immediately. Pulse mitigates this by surfacing the blue <strong>Rating Band</strong> and <code>provisional</code> tags so you always know which games can still shift and by how much.
     </li>
     <li>
-      <strong>The Benefit:</strong> The standings stay remarkably resilient against early-season luck of the draw and against strong newcomers or smurfs entering mid-season and wildly swinging a tight race.
+      <strong>The Benefit:</strong> The standings stay remarkably resilient against early-season luck of the draw and against strong newcomers entering mid-season and wildly swinging a tight race.
     </li>
     <li>
-      <strong>The 2-Week Season Seal &amp; Entry Cutoff:</strong> Two weeks before a season ends, all remaining uncalibrated players are finalized at their current game count and <strong>new entries for the current season close</strong> (only players with at least one finished match in the season may queue during the final two weeks; newcomers can enter when the next season opens). Every provisional tag and Rating Band clears at that point so the closing two weeks of the title race are played purely among established season competitors with no last-minute retroactive surprises.
+      <strong>The 2-Week Season Seal &amp; Entry Cutoff:</strong> Two weeks before a season ends, all remaining uncalibrated players are finalized at their current game count and <strong>new entries for the current season close</strong> (only players with at least one finished match in the season may queue during the final two weeks; newcomers can enter when the next season opens). Every provisional tag and open Rating Band slider disappears at that point so the closing two weeks of the title race are played purely among established season competitors with no last-minute retroactive surprises.
+    </li>
+    <li>
+      <strong>One Account Per Player (No Smurfs):</strong> Pulse recalibration relies on every entrant playing under <strong>one account only</strong>. Smurf or alternate accounts artificially inject uncalibrated outliers into the rating graph, distort early calibration priors for everyone they meet, and fundamentally undermine the fairness of the system — smurfing is strictly forbidden and may lead to season disqualification or a Pulse ban.
     </li>
   </ul>
 </Panel>

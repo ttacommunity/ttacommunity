@@ -120,23 +120,31 @@ func TestRatingEngine3pPairwiseRanking(t *testing.T) {
 func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	st1, st2 := 1, 2
-	var matches []FinishedMatch
-	// Alpha & Beta play 5 games (Alpha wins 4, Beta wins 1) -> both calibrated.
-	for i := 0; i < 5; i++ {
-		w, l := int64(1), int64(2)
-		wn, ln := "Alpha", "Beta"
-		if i == 2 {
-			w, l, wn, ln = 2, 1, "Beta", "Alpha"
-		}
-		matches = append(matches, FinishedMatch{
-			MatchID:    int64(100 + i),
+	mk1v1 := func(id int64, offset time.Duration, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
 			Mode:       Match1v1,
-			FinishedAt: t0.Add(time.Duration(i) * time.Hour),
+			FinishedAt: t0.Add(offset),
 			Players: []FinishedPlayer{
-				{PlayerID: w, Name: wn, Result: "finished", Standing: &st1, Score: intPtr(200)},
-				{PlayerID: l, Name: ln, Result: "finished", Standing: &st2, Score: intPtr(150)},
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &st1, Score: intPtr(200)},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &st2, Score: intPtr(150)},
 			},
-		})
+		}
+	}
+	// Alpha & Beta each play 5 games across 3 distinct opponents (2+2+1 against Beta/Delta/Epsilon) -> both calibrated.
+	matches := []FinishedMatch{
+		mk1v1(100, 0, 1, "Alpha", 2, "Beta"),
+		mk1v1(101, 1*time.Hour, 1, "Alpha", 2, "Beta"),
+		mk1v1(102, 2*time.Hour, 1, "Alpha", 4, "Delta"),
+		mk1v1(103, 3*time.Hour, 4, "Delta", 1, "Alpha"),
+		mk1v1(104, 4*time.Hour, 1, "Alpha", 5, "Epsilon"),
+		mk1v1(105, 4*time.Hour+10*time.Minute, 2, "Beta", 4, "Delta"),
+		mk1v1(106, 4*time.Hour+20*time.Minute, 2, "Beta", 4, "Delta"),
+		mk1v1(107, 4*time.Hour+30*time.Minute, 2, "Beta", 5, "Epsilon"),
+		mk1v1(108, 4*time.Hour+40*time.Minute, 4, "Delta", 5, "Epsilon"),
+		mk1v1(109, 4*time.Hour+50*time.Minute, 4, "Delta", 5, "Epsilon"),
+		mk1v1(110, 5*time.Hour, 5, "Epsilon", 1, "Alpha"),
+		mk1v1(111, 5*time.Hour+10*time.Minute, 5, "Epsilon", 2, "Beta"),
 	}
 	// Alpha also beats uncalibrated Gamma (only 1 game).
 	matches = append(matches, FinishedMatch{
@@ -152,15 +160,16 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 	eng := NewRatingEngine()
 	now := t0.Add(7 * time.Hour)
 	out := eng.RateAt(matches, now)
-	if out.CalibratedCount != 2 {
-		t.Fatalf("CalibratedCount = %d, want 2", out.CalibratedCount)
+	if out.CalibratedCount != 4 {
+		t.Fatalf("CalibratedCount = %d, want 4", out.CalibratedCount)
 	}
-	// Ranked players come first (Alpha #1, Beta #2), provisional Gamma last with Rank 0.
+	// Ranked players come first (Alpha #1), provisional Gamma last with Rank 0.
 	if out.Individual[0].Name != "Alpha" || out.Individual[0].Rank != 1 || out.Individual[0].Provisional {
 		t.Fatalf("row[0] = %+v, want calibrated Alpha rank 1", out.Individual[0])
 	}
-	if out.Individual[2].Name != "Gamma" || out.Individual[2].Rank != 0 || !out.Individual[2].Provisional || out.Individual[2].CalibrationGames != 1 {
-		t.Fatalf("row[2] = %+v, want provisional Gamma rank 0 (1/5)", out.Individual[2])
+	gamma := out.Individual[len(out.Individual)-1]
+	if gamma.Name != "Gamma" || gamma.Rank != 0 || !gamma.Provisional || gamma.CalibrationGames != 1 || gamma.CalibrationOpponents != 1 {
+		t.Fatalf("last row = %+v, want provisional Gamma rank 0 (1/5, 1 opp)", gamma)
 	}
 	// Alpha faced uncalibrated Gamma -> has a provisional sensitivity range and match 199 delta is provisional.
 	if out.Individual[0].RangeLow == nil || out.Individual[0].RangeHigh == nil || *out.Individual[0].RangeHigh <= *out.Individual[0].RangeLow {
@@ -211,8 +220,8 @@ func TestRatingEngine5GameCalibrationRangesAndInactivity(t *testing.T) {
 	if sealed.Individual[0].RangeLow != nil || sealed.Individual[0].RangeHigh != nil {
 		t.Errorf("Alpha range after season end = (%v, %v), want nil", sealed.Individual[0].RangeLow, sealed.Individual[0].RangeHigh)
 	}
-	if !sealed.Individual[2].Provisional || sealed.Individual[2].Rank != 0 {
-		t.Errorf("Gamma (<5 games) should remain unranked on final podium: %+v", sealed.Individual[2])
+	if !sealed.Individual[len(sealed.Individual)-1].Provisional || sealed.Individual[len(sealed.Individual)-1].Rank != 0 {
+		t.Errorf("Gamma (<5 games) should remain unranked on final podium: %+v", sealed.Individual[len(sealed.Individual)-1])
 	}
 }
 
@@ -220,28 +229,31 @@ func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 	eng := NewRatingEngine()
 	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	st1, st2 := 1, 2
-
-	// Two provisional players (4/5 games each, 3-1 record) facing each other.
-	matches := make([]FinishedMatch, 0, 4)
-	for i := 0; i < 4; i++ {
-		p1Standing, p2Standing := st1, st2
-		if i == 3 {
-			p1Standing, p2Standing = st2, st1
-		}
-		matches = append(matches, FinishedMatch{
-			MatchID:    int64(i + 1),
+	mk1v1 := func(id int64, offset time.Duration, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
 			Mode:       Match1v1,
-			FinishedAt: t0.Add(time.Duration(i) * time.Hour),
+			FinishedAt: t0.Add(offset),
 			Players: []FinishedPlayer{
-				{PlayerID: 1, Name: "Alpha", Result: "finished", Standing: &p1Standing, Score: intPtr(180)},
-				{PlayerID: 2, Name: "Beta", Result: "finished", Standing: &p2Standing, Score: intPtr(160)},
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &st1, Score: intPtr(180)},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &st2, Score: intPtr(160)},
 			},
-		})
+		}
 	}
 
-	got := eng.RateMode(Match1v1, matches, t0.Add(5*time.Hour), false)
-	if len(got.Individual) != 2 {
-		t.Fatalf("individual len = %d, want 2", len(got.Individual))
+	// Two provisional players (4/5 credits each across 2 opponents: 2 vs each other, 2 vs Delta).
+	matches := []FinishedMatch{
+		mk1v1(1, 0, 1, "Alpha", 2, "Beta"),
+		mk1v1(2, 1*time.Hour, 1, "Alpha", 2, "Beta"),
+		mk1v1(3, 2*time.Hour, 1, "Alpha", 4, "Delta"),
+		mk1v1(4, 3*time.Hour, 4, "Delta", 1, "Alpha"),
+		mk1v1(5, 4*time.Hour, 2, "Beta", 4, "Delta"),
+		mk1v1(6, 5*time.Hour, 2, "Beta", 4, "Delta"),
+	}
+
+	got := eng.RateMode(Match1v1, matches, t0.Add(6*time.Hour), false)
+	if len(got.Individual) != 3 {
+		t.Fatalf("individual len = %d, want 3", len(got.Individual))
 	}
 	for _, row := range got.Individual {
 		if !row.Provisional {
@@ -256,30 +268,19 @@ func TestProvisionalPlayersShowOpponentCalibrationBand(t *testing.T) {
 		}
 	}
 
-	// Now Beta plays a 5th game against newcomer Gamma (1/5): Beta calibrates (5/5),
-	// so Alpha (4/5) and Gamma (1/5) only faced calibrated Beta (no band),
-	// while calibrated Beta faced uncalibrated Alpha & Gamma and MUST show a rating band.
-	matches = append(matches, FinishedMatch{
-		MatchID:    5,
-		Mode:       Match1v1,
-		FinishedAt: t0.Add(6 * time.Hour),
-		Players: []FinishedPlayer{
-			{PlayerID: 2, Name: "Beta", Result: "resigned", Standing: &st2, Score: intPtr(-9)},
-			{PlayerID: 3, Name: "Gamma", Result: "finished", Standing: &st1, Score: intPtr(32)},
-		},
-	})
+	// Now Beta plays a 5th credit against newcomer Gamma (1/5): Beta calibrates (5/5* across 3 opponents),
+	// so Beta shows a band while Alpha and Delta remain provisional with uncalibrated opponents.
+	matches = append(matches, mk1v1(7, 6*time.Hour, 3, "Gamma", 2, "Beta"))
 	after := eng.RateMode(Match1v1, matches, t0.Add(7*time.Hour), false)
 	byName := make(map[string]StandingRow, len(after.Individual))
 	for _, r := range after.Individual {
 		byName[r.Name] = r
 	}
 	if b := byName["Beta"]; b.Provisional || b.RangeLow == nil || b.RangeHigh == nil || *b.RangeHigh <= *b.RangeLow {
-		t.Errorf("calibrated Beta (5 games vs uncalibrated opponents) = %+v, want non-nil band", b)
+		t.Errorf("calibrated Beta (5 credits vs uncalibrated opponents) = %+v, want non-nil band", b)
 	}
-	for _, name := range []string{"Alpha", "Gamma"} {
-		if r := byName[name]; r.RangeLow != nil || r.RangeHigh != nil {
-			t.Errorf("%s only faced calibrated Beta, got range (%v, %v), want nil", name, r.RangeLow, r.RangeHigh)
-		}
+	if g := byName["Gamma"]; g.RangeLow != nil || g.RangeHigh != nil {
+		t.Errorf("Gamma only faced calibrated Beta, got range (%v, %v), want nil", g.RangeLow, g.RangeHigh)
 	}
 }
 
@@ -300,7 +301,8 @@ func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
 		}
 	}
 
-	// Order 1: Alpha beats Beta in G1, loses G2, wins G3 & G4 (3-1), plus G5/G6 (Beta vs Gamma 1-1) & G7 (Alpha beats Delta).
+	// Order 1: Alpha beats Beta in G1, loses G2, wins G3 & G4 (3-1), plus Alpha vs Delta (G7, G8) & Alpha vs Gamma (G9);
+	// Beta vs Gamma (G5, G6) and Beta vs Delta (G10) give both Alpha & Beta >= 3 opponents and 5 calibration credits.
 	order1 := []FinishedMatch{
 		makeGame(1, 0, 1, "Alpha", 2, "Beta"),
 		makeGame(2, 10*time.Minute, 2, "Beta", 1, "Alpha"),
@@ -309,6 +311,9 @@ func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
 		makeGame(5, 70*time.Hour, 3, "Gamma", 2, "Beta"),
 		makeGame(6, 71*time.Hour, 2, "Beta", 3, "Gamma"),
 		makeGame(7, 74*time.Hour, 1, "Alpha", 4, "Delta"),
+		makeGame(8, 75*time.Hour, 1, "Alpha", 4, "Delta"),
+		makeGame(9, 76*time.Hour, 1, "Alpha", 3, "Gamma"),
+		makeGame(10, 77*time.Hour, 4, "Delta", 2, "Beta"),
 	}
 	// Order 2: Same 4 Alpha-Beta outcomes, but Beta's win is in G4 instead of G2 (W-W-W-L).
 	order2 := []FinishedMatch{
@@ -319,9 +324,12 @@ func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
 		makeGame(5, 70*time.Hour, 3, "Gamma", 2, "Beta"),
 		makeGame(6, 71*time.Hour, 2, "Beta", 3, "Gamma"),
 		makeGame(7, 74*time.Hour, 1, "Alpha", 4, "Delta"),
+		makeGame(8, 75*time.Hour, 1, "Alpha", 4, "Delta"),
+		makeGame(9, 76*time.Hour, 1, "Alpha", 3, "Gamma"),
+		makeGame(10, 77*time.Hour, 4, "Delta", 2, "Beta"),
 	}
 
-	now := t0.Add(75 * time.Hour)
+	now := t0.Add(78 * time.Hour)
 	out1 := eng.RateMode(Match1v1, order1, now, false)
 	out2 := eng.RateMode(Match1v1, order2, now, false)
 
@@ -334,9 +342,9 @@ func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
 	}
 	m1, m2 := byName(out1.Individual), byName(out2.Individual)
 
-	// 1. Damped convergence avoids cobweb overshoot: 4-1 Alpha is well above 2-4 Beta (>120 raw gap).
+	// 1. Damped convergence avoids cobweb overshoot: 6-1 Alpha is well above 2-5 Beta (>120 raw gap).
 	if m1["Alpha"].Rating < 1600 {
-		t.Errorf("Alpha (4-1) rating = %.1f, want >= 1600", m1["Alpha"].Rating)
+		t.Errorf("Alpha (6-1) rating = %.1f, want >= 1600", m1["Alpha"].Rating)
 	}
 	if gap := m1["Alpha"].Rating - m1["Beta"].Rating; gap < 120 {
 		t.Errorf("Alpha - Beta gap = %.1f (%.1f vs %.1f), want >= 120", gap, m1["Alpha"].Rating, m1["Beta"].Rating)
@@ -348,22 +356,24 @@ func TestBatchCalibrationDampedAndOrderIndependent(t *testing.T) {
 			m1["Alpha"].Rating, m1["Beta"].Rating, m2["Alpha"].Rating, m2["Beta"].Rating)
 	}
 
-	// 3. Additive batch deltas: Alpha's 3 wins vs Beta have identical delta and all 5 sum to Rating - 1500.
+	// 3. Additive batch deltas: Alpha's 3 wins vs Beta have identical delta and all 7 batch games sum to Rating - 1500.
 	d1 := out1.MatchDeltas[MatchPlayerKey{MatchID: 1, PlayerID: 1}].Delta
 	d2 := out1.MatchDeltas[MatchPlayerKey{MatchID: 2, PlayerID: 1}].Delta
 	d3 := out1.MatchDeltas[MatchPlayerKey{MatchID: 3, PlayerID: 1}].Delta
 	d4 := out1.MatchDeltas[MatchPlayerKey{MatchID: 4, PlayerID: 1}].Delta
 	d7 := out1.MatchDeltas[MatchPlayerKey{MatchID: 7, PlayerID: 1}].Delta
+	d8 := out1.MatchDeltas[MatchPlayerKey{MatchID: 8, PlayerID: 1}].Delta
+	d9 := out1.MatchDeltas[MatchPlayerKey{MatchID: 9, PlayerID: 1}].Delta
 	if d1 != d3 || d1 != d4 {
 		t.Errorf("Alpha wins vs Beta deltas = (%.1f, %.1f, %.1f), want identical batch contributions", d1, d3, d4)
 	}
-	sumDelta := d1 + d2 + d3 + d4 + d7
+	sumDelta := d1 + d2 + d3 + d4 + d7 + d8 + d9
 	wantSum := m1["Alpha"].Rating - 1500.0
 	if diff := sumDelta - wantSum; diff < -0.5 || diff > 0.5 {
 		t.Errorf("sum of Alpha calibration deltas = %.1f, want %.1f (Rating - 1500)", sumDelta, wantSum)
 	}
 
-	// 4. Both calibrated players faced an uncalibrated opponent -> both have non-empty Rating Bands.
+	// 4. Both calibrated players faced uncalibrated opponents (Gamma, Delta) -> both have non-empty Rating Bands.
 	for _, name := range []string{"Alpha", "Beta"} {
 		r := m1[name]
 		if r.RangeLow == nil || r.RangeHigh == nil || *r.RangeHigh <= *r.RangeLow {
@@ -506,5 +516,321 @@ func Test2v2ExpectedResultCountsTeammateRating(t *testing.T) {
 	if !(gainWithWeakMate > gainWithStrongMate+10) {
 		t.Errorf("2v2 expected score should use team average: gainWithWeakMate = %.2f, gainWithStrongMate = %.2f",
 			gainWithWeakMate, gainWithStrongMate)
+	}
+}
+
+func TestOpponentVarietyCalibration(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	s1, s2, s3, s4 := 1, 2, 3, 4
+	mk1v1 := func(id int64, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: base.Add(time.Duration(id) * 30 * time.Minute),
+			Players: []FinishedPlayer{
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &s1, Score: intPtr(190)},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &s2, Score: intPtr(150)},
+			},
+		}
+	}
+	findRow := func(out SeasonStandings, id int64) StandingRow {
+		t.Helper()
+		for _, r := range out.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d not found", id)
+		return StandingRow{}
+	}
+
+	eng := NewRatingEngine()
+	now := base.Add(24 * time.Hour)
+
+	tests := []struct {
+		name      string
+		mode      MatchMode
+		matches   []FinishedMatch
+		playerID  int64
+		wantProv  bool
+		wantCreds int
+		wantOpps  int
+		wantMax   int
+	}{
+		{
+			name: "1v1 5 games vs 1 opponent stays provisional",
+			mode: Match1v1,
+			matches: []FinishedMatch{
+				mk1v1(1, 1, "Alice", 2, "Bob"),
+				mk1v1(2, 1, "Alice", 2, "Bob"),
+				mk1v1(3, 1, "Alice", 2, "Bob"),
+				mk1v1(4, 2, "Bob", 1, "Alice"),
+				mk1v1(5, 1, "Alice", 2, "Bob"),
+			},
+			playerID:  1,
+			wantProv:  true,
+			wantCreds: 2,
+			wantOpps:  1,
+			wantMax:   2,
+		},
+		{
+			name: "1v1 5 games across 3 opponents calibrates",
+			mode: Match1v1,
+			matches: []FinishedMatch{
+				mk1v1(1, 1, "Alice", 2, "Bob"),
+				mk1v1(2, 1, "Alice", 2, "Bob"),
+				mk1v1(3, 1, "Alice", 3, "Cara"),
+				mk1v1(4, 3, "Cara", 1, "Alice"),
+				mk1v1(5, 1, "Alice", 4, "Dan"),
+			},
+			playerID:  1,
+			wantProv:  false,
+			wantCreds: 5,
+			wantOpps:  3,
+			wantMax:   2,
+		},
+		{
+			name: "1v1 6 games across 2 opponents stays provisional",
+			mode: Match1v1,
+			matches: []FinishedMatch{
+				mk1v1(1, 1, "Alice", 2, "Bob"),
+				mk1v1(2, 1, "Alice", 2, "Bob"),
+				mk1v1(3, 1, "Alice", 2, "Bob"),
+				mk1v1(4, 1, "Alice", 2, "Bob"),
+				mk1v1(5, 1, "Alice", 3, "Cara"),
+				mk1v1(6, 3, "Cara", 1, "Alice"),
+			},
+			playerID:  1,
+			wantProv:  true,
+			wantCreds: 4,
+			wantOpps:  2,
+			wantMax:   2,
+		},
+		{
+			name: "overall 3p table adds 1 credit not 2",
+			mode: MatchOverall,
+			matches: []FinishedMatch{
+				mk1v1(1, 1, "Alice", 2, "Bob"),
+				mk1v1(2, 1, "Alice", 2, "Bob"),
+				mk1v1(3, 1, "Alice", 2, "Bob"),
+				{
+					MatchID:    4,
+					Mode:       Match3p,
+					FinishedAt: base.Add(4 * time.Hour),
+					Players: []FinishedPlayer{
+						{PlayerID: 1, Name: "Alice", Result: "finished", Standing: &s1, Score: intPtr(200)},
+						{PlayerID: 3, Name: "Cara", Result: "finished", Standing: &s2, Score: intPtr(160)},
+						{PlayerID: 4, Name: "Dan", Result: "finished", Standing: &s3, Score: intPtr(130)},
+					},
+				},
+			},
+			playerID:  1,
+			wantProv:  true,
+			wantCreds: 3,
+			wantOpps:  3,
+			wantMax:   2,
+		},
+		{
+			name: "3p calibrates on 4 games vs same opponents",
+			mode: Match3p,
+			matches: func() []FinishedMatch {
+				var ms []FinishedMatch
+				for i := int64(1); i <= 4; i++ {
+					ms = append(ms, FinishedMatch{
+						MatchID:    i,
+						Mode:       Match3p,
+						FinishedAt: base.Add(time.Duration(i) * time.Hour),
+						Players: []FinishedPlayer{
+							{PlayerID: 1, Name: "Alice", Result: "finished", Standing: &s1, Score: intPtr(200)},
+							{PlayerID: 2, Name: "Bob", Result: "finished", Standing: &s2, Score: intPtr(160)},
+							{PlayerID: 3, Name: "Cara", Result: "finished", Standing: &s3, Score: intPtr(130)},
+						},
+					})
+				}
+				return ms
+			}(),
+			playerID:  1,
+			wantProv:  false,
+			wantCreds: 4,
+			wantOpps:  2,
+			wantMax:   0,
+		},
+		{
+			name: "4p calibrates on 3 games vs same opponents",
+			mode: Match4p,
+			matches: func() []FinishedMatch {
+				var ms []FinishedMatch
+				for i := int64(1); i <= 3; i++ {
+					ms = append(ms, FinishedMatch{
+						MatchID:    i,
+						Mode:       Match4p,
+						FinishedAt: base.Add(time.Duration(i) * time.Hour),
+						Players: []FinishedPlayer{
+							{PlayerID: 1, Name: "Alice", Result: "finished", Standing: &s1, Score: intPtr(200)},
+							{PlayerID: 2, Name: "Bob", Result: "finished", Standing: &s2, Score: intPtr(170)},
+							{PlayerID: 3, Name: "Cara", Result: "finished", Standing: &s3, Score: intPtr(150)},
+							{PlayerID: 4, Name: "Dan", Result: "finished", Standing: &s4, Score: intPtr(120)},
+						},
+					})
+				}
+				return ms
+			}(),
+			playerID:  1,
+			wantProv:  false,
+			wantCreds: 3,
+			wantOpps:  3,
+			wantMax:   0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := eng.RateMode(tt.mode, tt.matches, now, false)
+			if out.CalibrationMaxPerOpponent != tt.wantMax {
+				t.Errorf("CalibrationMaxPerOpponent = %d, want %d", out.CalibrationMaxPerOpponent, tt.wantMax)
+			}
+			row := findRow(out, tt.playerID)
+			if row.Provisional != tt.wantProv {
+				t.Errorf("Provisional = %v, want %v", row.Provisional, tt.wantProv)
+			}
+			if row.CalibrationGames != tt.wantCreds {
+				t.Errorf("CalibrationGames = %d, want %d", row.CalibrationGames, tt.wantCreds)
+			}
+			if row.CalibrationOpponents != tt.wantOpps {
+				t.Errorf("CalibrationOpponents = %d, want %d", row.CalibrationOpponents, tt.wantOpps)
+			}
+			if tt.wantProv && row.Rank != 0 {
+				t.Errorf("provisional Rank = %d, want 0", row.Rank)
+			}
+		})
+	}
+}
+
+func TestGraduating7thGameKeepsAll7InCalibrationBatch(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	s1, s2 := 1, 2
+	mk1v1 := func(id int64, wID int64, wName string, lID int64, lName string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match1v1,
+			FinishedAt: base.Add(time.Duration(id) * 30 * time.Minute),
+			Players: []FinishedPlayer{
+				{PlayerID: wID, Name: wName, Result: "finished", Standing: &s1, Score: intPtr(190)},
+				{PlayerID: lID, Name: lName, Result: "finished", Standing: &s2, Score: intPtr(150)},
+			},
+		}
+	}
+	matches := []FinishedMatch{
+		mk1v1(1, 1, "Alice", 2, "Bob"),
+		mk1v1(2, 1, "Alice", 2, "Bob"),
+		mk1v1(3, 1, "Alice", 2, "Bob"),
+		mk1v1(4, 1, "Alice", 2, "Bob"),
+		mk1v1(5, 1, "Alice", 3, "Cara"),
+		mk1v1(6, 3, "Cara", 1, "Alice"),
+		mk1v1(7, 1, "Alice", 4, "Dan"),
+	}
+	out := NewRatingEngine().RateMode(Match1v1, matches, base.Add(10*time.Hour), false)
+	var alice StandingRow
+	for _, r := range out.Individual {
+		if r.PlayerID == 1 {
+			alice = r
+		}
+	}
+	if alice.Provisional || alice.CalibrationGames != 5 || alice.CalibrationOpponents != 3 {
+		t.Fatalf("Alice = %+v, want calibrated (5 credits, 3 opps)", alice)
+	}
+	var sum float64
+	for id := int64(1); id <= 7; id++ {
+		sum += out.MatchDeltas[MatchPlayerKey{MatchID: id, PlayerID: 1}].Delta
+	}
+	want := alice.Rating - 1500.0
+	if diff := sum - want; diff < -0.5 || diff > 0.5 {
+		t.Errorf("sum of Alice's 7 batch deltas = %.1f, want %.1f (Rating - 1500)", sum, want)
+	}
+}
+
+func Test2v2OpponentPairCalibrationCap(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	mk2v2 := func(id int64, o1, o2 int64, n1, n2 string) FinishedMatch {
+		return FinishedMatch{
+			MatchID:    id,
+			Mode:       Match2v2,
+			FinishedAt: base.Add(time.Duration(id) * time.Hour),
+			Players: []FinishedPlayer{
+				{PlayerID: 1, Name: "A1", Team: 1, IsFixedPair: true, Result: "finished", Score: intPtr(200)},
+				{PlayerID: 2, Name: "A2", Team: 1, IsFixedPair: true, Result: "finished", Score: intPtr(190)},
+				{PlayerID: o1, Name: n1, Team: 2, IsFixedPair: true, Result: "finished", Score: intPtr(150)},
+				{PlayerID: o2, Name: n2, Team: 2, IsFixedPair: true, Result: "finished", Score: intPtr(140)},
+			},
+		}
+	}
+	// 5 games against the exact same opposing pair (B1, B2) -> capped at 2 credits for both individuals and fixed pair.
+	matches := []FinishedMatch{
+		mk2v2(1, 3, 4, "B1", "B2"),
+		mk2v2(2, 3, 4, "B1", "B2"),
+		mk2v2(3, 3, 4, "B1", "B2"),
+		mk2v2(4, 3, 4, "B1", "B2"),
+		mk2v2(5, 3, 4, "B1", "B2"),
+	}
+	eng := NewRatingEngine()
+	out := eng.RateMode(Match2v2, matches, base.Add(10*time.Hour), false)
+	for _, r := range out.Individual {
+		if !r.Provisional || r.CalibrationGames != 2 || r.CalibrationOpponents != 1 {
+			t.Errorf("individual %s = %+v, want provisional 2/5 across 1 opposing pair", r.Name, r)
+		}
+	}
+	for _, p := range out.Pairs {
+		if !p.Provisional || p.CalibrationGames != 2 || p.CalibrationOpponents != 1 {
+			t.Errorf("pair %s+%s = %+v, want provisional 2/5 across 1 opposing pair", p.PlayerA, p.PlayerB, p)
+		}
+	}
+
+	// Add 2 games vs (C1, C2) and 1 game vs (D1, D2) -> pair (A1, A2) and its players calibrate (5 credits, 3 opposing pairs).
+	matches = append(matches,
+		mk2v2(6, 5, 6, "C1", "C2"),
+		mk2v2(7, 5, 6, "C1", "C2"),
+		mk2v2(8, 7, 8, "D1", "D2"),
+	)
+	after := eng.RateMode(Match2v2, matches, base.Add(12*time.Hour), false)
+	foundPair := false
+	for _, p := range after.Pairs {
+		if p.PlayerA == "A1" && p.PlayerB == "A2" {
+			foundPair = true
+			if p.Provisional || p.CalibrationGames != 5 || p.CalibrationOpponents != 3 {
+				t.Errorf("pair A1+A2 = %+v, want calibrated 5/5 across 3 opposing pairs", p)
+			}
+		}
+	}
+	if !foundPair {
+		t.Fatal("pair A1+A2 not found")
+	}
+}
+
+func TestSeasonSealFinalizesRepeated1v1OpponentPriors(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	sealAt := base.Add(14 * 24 * time.Hour)
+	s1, s2 := 1, 2
+	var matches []FinishedMatch
+	for i := int64(1); i <= 5; i++ {
+		matches = append(matches, FinishedMatch{
+			MatchID:    i,
+			Mode:       Match1v1,
+			FinishedAt: base.Add(time.Duration(i) * time.Hour),
+			Players: []FinishedPlayer{
+				{PlayerID: 1, Name: "Alice", Result: "finished", Standing: &s1, Score: intPtr(190)},
+				{PlayerID: 2, Name: "Bob", Result: "finished", Standing: &s2, Score: intPtr(150)},
+			},
+		})
+	}
+	sealed := NewRatingEngine().RateModeAtSeal(Match1v1, matches, sealAt, sealAt)
+	for _, r := range sealed.Individual {
+		if r.RangeLow != nil || r.RangeHigh != nil {
+			t.Errorf("%s range after seal = (%v, %v), want nil", r.Name, r.RangeLow, r.RangeHigh)
+		}
+	}
+	for id := int64(1); id <= 5; id++ {
+		if sealed.MatchDeltas[MatchPlayerKey{MatchID: id, PlayerID: 1}].Provisional {
+			t.Errorf("match %d delta should be finalized after seal", id)
+		}
 	}
 }
