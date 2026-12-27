@@ -11,7 +11,7 @@
   "author": "Erisa A <erisa@erisa.uk>",
   "license": "MIT",
   "dependencies": {
-    "hono": "^4.13.27",
+    "hono": "^5.0.3",
     "jose": "^6.2.19"
   },
   "devDependencies": {
