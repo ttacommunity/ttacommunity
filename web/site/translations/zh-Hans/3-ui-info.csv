@@ -4,6 +4,7 @@
 "Several pages","Copy the game code {code}","","复制对局代码 {code}","","",""
 "Several pages","Move {name} up","","上移 {name}","","",""
 "Several pages","Move {name} down","","下移 {name}","","",""
+"Several pages","Place of {name}","","{name} 的位置","","",""
 "Several pages","Hide all scores","","隐藏所有得分","","",""
 "Several pages","Reveal all scores","","显示所有得分","","",""
 "Several pages","Showing page <1>{page}</1> of <2>{pages}</2>","","第 <1>{page}</1> 页，共 <2>{pages}</2> 页","","",""

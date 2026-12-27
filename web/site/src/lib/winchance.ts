@@ -15,15 +15,6 @@ export function formNote(data: Pick<WinChanceResponse, 'form' | 'form_offsets'>,
   return `${tr('form')} ${offset >= 0 ? '+' : ''}${offset.toFixed(1)}`;
 }
 
-/** movePlayer swaps a player from index `from` to index `to` when both are in bounds. */
-export function movePlayer(players: readonly string[], from: number, to: number): string[] {
-  if (from === to || from < 0 || to < 0 || from >= players.length || to >= players.length) return [...players];
-  const next = [...players];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item);
-  return next;
-}
-
 /** seatLast swaps the player at index, whom a table of that many seats leaves out, with the one in its last seat. */
 export function seatLast(players: readonly string[], index: number, seats: number): string[] {
   const next = [...players];

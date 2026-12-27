@@ -48,15 +48,6 @@ export function storiesChanged(saved: readonly Story[], list: readonly Story[]):
   return JSON.stringify(list) !== JSON.stringify(saved);
 }
 
-/** movedStory returns list with story i moved by one place (-1 up, 1 down), unchanged past either end. */
-export function movedStory(list: readonly Story[], i: number, by: number): Story[] {
-  const j = i + by;
-  if (j < 0 || j >= list.length) return [...list];
-  const next = [...list];
-  [next[i], next[j]] = [next[j], next[i]];
-  return next;
-}
-
 /** editedStory returns list with one field of story i set to value. */
 export function editedStory(list: readonly Story[], i: number, field: keyof Story, value: string): Story[] {
   return list.map((s, j) => (j === i ? { ...s, [field]: value } : s));
