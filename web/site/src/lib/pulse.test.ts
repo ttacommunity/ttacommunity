@@ -29,7 +29,9 @@ import {
   bandPlace,
   calibrationBadge,
   calibrationTooltip,
+  formatStandingRecord,
   modeMasteryTooltip,
+  recordColumnLabel,
   seasonTerms,
   slotIsOver,
   discordChoice,
@@ -623,5 +625,27 @@ describe('modeMasteryTooltip', () => {
     },
   ])('$name', ({ bonus, b1, b3, b4, want }) => {
     expect(modeMasteryTooltip(bonus, b1, b3, b4)).toBe(want);
+  });
+});
+
+describe('recordColumnLabel and formatStandingRecord', () => {
+  it.each([
+    { mode: 'overall' as const, want: 'W–D–L' },
+    { mode: '1v1' as const, want: 'W–D–L' },
+    { mode: '2v2' as const, want: 'W–D–L' },
+    { mode: '3p' as const, want: '1st–2nd–3rd' },
+    { mode: '4p' as const, want: '1st–2nd–3rd–4th' },
+  ])('label for $mode', ({ mode, want }) => {
+    expect(recordColumnLabel(mode)).toBe(want);
+  });
+
+  it.each([
+    { name: '3p with placements', mode: '3p' as const, row: { wins: 2, draws: 0, losses: 1, placements: [2, 1, 0] }, want: '2–1–0' },
+    { name: '4p with placements', mode: '4p' as const, row: { wins: 1, draws: 0, losses: 3, placements: [1, 1, 1, 1] }, want: '1–1–1–1' },
+    { name: '3p missing placements falls back to W-D-L', mode: '3p' as const, row: { wins: 1, draws: 0, losses: 2 }, want: '1–0–2' },
+    { name: '1v1 uses W-D-L', mode: '1v1' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
+    { name: 'overall uses W-D-L', mode: 'overall' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
+  ])('$name', ({ mode, row, want }) => {
+    expect(formatStandingRecord(mode, row)).toBe(want);
   });
 });

@@ -621,6 +621,11 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 	}
 	entries := make([]PulseStandingRow, len(board.Individual))
 	for i, r := range board.Individual {
+		var placements *[]int
+		if len(r.Placements) > 0 {
+			p := r.Placements
+			placements = &p
+		}
 		entries[i] = PulseStandingRow{
 			Rank:                 r.Rank,
 			Player:               r.Name,
@@ -634,6 +639,7 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			ModeBest1v1:          r.ModeBest1v1,
 			ModeBest3p:           r.ModeBest3p,
 			ModeBest4p:           r.ModeBest4p,
+			Placements:           placements,
 			Provisional:          r.Provisional,
 			CalibrationGames:     r.CalibrationGames,
 			CalibrationTarget:    r.CalibrationTarget,

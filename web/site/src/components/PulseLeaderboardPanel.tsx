@@ -19,7 +19,9 @@ import {
   bandPlace,
   calibrationBadge,
   calibrationTooltip,
+  formatStandingRecord,
   modeMasteryTooltip,
+  recordColumnLabel,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
@@ -270,7 +272,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 <ColumnNote note={tr('Inactivity Penalty tier (0–{count}): +1 per idle week, −1 per game played.', { count: board.max_inactivity_tier })} />
               </th>
               <th className="num cell-nowrap">{tr('Games')}</th>
-              <th className="num cell-nowrap">W–D–L</th>
+              <th className="num cell-nowrap">{showPairs ? 'W–D–L' : recordColumnLabel(mode)}</th>
             </tr>
           </thead>
           <tbody>
@@ -386,7 +388,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       </td>
                       <td className="num cell-nowrap">{r.games}</td>
                       <td className="num cell-nowrap">
-                        {r.wins}–{r.draws}–{r.losses}
+                        {formatStandingRecord(mode, r)}
                       </td>
                     </tr>
                   );

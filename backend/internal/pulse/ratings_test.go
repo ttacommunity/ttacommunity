@@ -990,3 +990,86 @@ func TestModeMasteryBonusOnOverall(t *testing.T) {
 		t.Fatalf("player A overall row = %+v, want non-nil band and ModeBest3p=1", a)
 	}
 }
+
+func TestPlacementCountsFor3pAnd4p(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	now := base.Add(24 * time.Hour)
+	pl := func(id int64, name, result string, standing int) FinishedPlayer {
+		s := standing
+		return FinishedPlayer{PlayerID: id, Name: name, Result: result, Standing: &s}
+	}
+	findRow := func(out SeasonStandings, id int64) StandingRow {
+		t.Helper()
+		for _, r := range out.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d not found", id)
+		return StandingRow{}
+	}
+
+	tests := []struct {
+		name    string
+		mode    MatchMode
+		matches []FinishedMatch
+		want    map[int64][]int
+	}{
+		{
+			name: "3p tracks 1st 2nd 3rd including ties and timeouts",
+			mode: Match3p,
+			matches: []FinishedMatch{
+				{MatchID: 1, Mode: Match3p, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 1), pl(3, "C", "finished", 3)}},
+				{MatchID: 2, Mode: Match3p, FinishedAt: base.Add(time.Hour), Players: []FinishedPlayer{pl(2, "B", "finished", 1), pl(1, "A", "timed_out", 2), pl(3, "C", "finished", 3)}},
+			},
+			want: map[int64][]int{
+				1: {1, 0, 1},
+				2: {2, 0, 0},
+				3: {0, 1, 1},
+			},
+		},
+		{
+			name: "4p tracks 1st 2nd 3rd 4th",
+			mode: Match4p,
+			matches: []FinishedMatch{
+				{MatchID: 1, Mode: Match4p, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3), pl(4, "D", "finished", 4)}},
+				{MatchID: 2, Mode: Match4p, FinishedAt: base.Add(time.Hour), Players: []FinishedPlayer{pl(4, "D", "finished", 1), pl(1, "A", "finished", 2), pl(2, "B", "finished", 3), pl(3, "C", "finished", 4)}},
+			},
+			want: map[int64][]int{
+				1: {1, 1, 0, 0},
+				2: {0, 1, 1, 0},
+				3: {0, 0, 1, 1},
+				4: {1, 0, 0, 1},
+			},
+		},
+		{
+			name: "1v1 leaves placements nil",
+			mode: Match1v1,
+			matches: []FinishedMatch{
+				{MatchID: 1, Mode: Match1v1, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)}},
+			},
+			want: map[int64][]int{1: nil, 2: nil},
+		},
+		{
+			name: "overall leaves placements nil",
+			mode: MatchOverall,
+			matches: []FinishedMatch{
+				{MatchID: 1, Mode: Match3p, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)}},
+			},
+			want: map[int64][]int{1: nil, 2: nil, 3: nil},
+		},
+	}
+
+	eng := NewRatingEngine()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := eng.RateMode(tt.mode, tt.matches, now, false)
+			for id, want := range tt.want {
+				got := findRow(out, id).Placements
+				if !slices.Equal(got, want) {
+					t.Errorf("player %d Placements = %v, want %v", id, got, want)
+				}
+			}
+		})
+	}
+}

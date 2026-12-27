@@ -949,3 +949,24 @@ export function modeMasteryTooltip(
     },
   );
 }
+
+/** recordColumnLabel returns the standings record column heading for mode (placements for 3p/4p, W–D–L otherwise). */
+export function recordColumnLabel(mode: PulseLeaderboardMode): string {
+  if (mode === '3p') return '1st–2nd–3rd';
+  if (mode === '4p') return '1st–2nd–3rd–4th';
+  return 'W–D–L';
+}
+
+/** formatStandingRecord formats finishing placements for 3p/4p when present, or W–D–L otherwise. */
+export function formatStandingRecord(
+  mode: PulseLeaderboardMode,
+  row: { wins: number; draws: number; losses: number; placements?: readonly number[] },
+): string {
+  if (mode === '3p' && row.placements?.length === 3) {
+    return row.placements.join('–');
+  }
+  if (mode === '4p' && row.placements?.length === 4) {
+    return row.placements.join('–');
+  }
+  return `${row.wins}–${row.draws}–${row.losses}`;
+}

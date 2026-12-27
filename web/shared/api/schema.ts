@@ -10384,6 +10384,7 @@ export interface components {
             wins: number;
             draws: number;
             losses: number;
+            placements?: number[];
         };
         PulsePairStandingRow: {
             rank: number;

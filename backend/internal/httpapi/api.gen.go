@@ -7255,6 +7255,7 @@ type PulseStandingRow struct {
 	ModeBest3p        *int     `json:"mode_best_3p,omitempty"`
 	ModeBest4p        *int     `json:"mode_best_4p,omitempty"`
 	ModeBonus         float32  `json:"mode_bonus"`
+	Placements        *[]int   `json:"placements,omitempty"`
 	Player            string   `json:"player"`
 	Provisional       bool     `json:"provisional"`
 	RangeHigh         *float32 `json:"range_high,omitempty"`

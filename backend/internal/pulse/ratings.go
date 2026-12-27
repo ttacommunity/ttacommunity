@@ -175,6 +175,7 @@ type StandingRow struct {
 	Wins                 int
 	Draws                int
 	Losses               int
+	Placements           []int
 }
 
 // PairStandingRow is one fixed 2v2 pair's seasonal ranking entry.
@@ -237,6 +238,7 @@ type ratingState struct {
 	bestPlace1v1   int
 	bestPlace3p    int
 	bestPlace4p    int
+	places         [4]int
 }
 
 type priorSnapshot struct {
@@ -867,6 +869,13 @@ func buildStandings(
 			}
 		}
 
+		var placements []int
+		if mode == Match3p {
+			placements = []int{st.places[0], st.places[1], st.places[2]}
+		} else if mode == Match4p {
+			placements = []int{st.places[0], st.places[1], st.places[2], st.places[3]}
+		}
+
 		indRows = append(indRows, StandingRow{
 			PlayerID:             st.id,
 			Name:                 st.name,
@@ -891,6 +900,7 @@ func buildStandings(
 			Wins:                 st.wins,
 			Draws:                st.draws,
 			Losses:               st.losses,
+			Placements:           placements,
 		})
 	}
 	slices.SortFunc(indRows, func(a, b StandingRow) int {
@@ -1094,18 +1104,23 @@ func applyFFAMatch(
 			st.losses++
 		}
 	}
-	recordModeMastery(m, states)
+	places := Places(m.Players, m.RulingForfeitPlayerID)
+	for i, pl := range places {
+		if pl >= 1 && pl <= 4 {
+			states[i].places[pl-1]++
+		}
+	}
+	recordModeMastery(m, states, places)
 }
 
 func isForfeitOrTimeout(p FinishedPlayer, forfeitPID *int64) bool {
 	return p.Result == "timed_out" || (forfeitPID != nil && p.PlayerID == *forfeitPID)
 }
 
-func recordModeMastery(m FinishedMatch, states []*ratingState) {
+func recordModeMastery(m FinishedMatch, states []*ratingState, places []int) {
 	if m.Mode != Match1v1 && m.Mode != Match3p && m.Mode != Match4p {
 		return
 	}
-	places := Places(m.Players, m.RulingForfeitPlayerID)
 	for i, p := range m.Players {
 		if isForfeitOrTimeout(p, m.RulingForfeitPlayerID) {
 			continue

@@ -11,6 +11,7 @@ import {
   calibrationBadge,
   calibrationTooltip,
   fetchPulseLeaderboard,
+  formatStandingRecord,
   fetchPulseMatchesPage,
   fetchPulseSeasons,
   type PulseLeaderboard,
@@ -211,7 +212,7 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
                       </span>
                     </div>
                     <div className="pulse-mode-detail">
-                      {row.games} {row.games === 1 ? 'game' : 'games'} · {row.wins}–{row.draws}–{row.losses}
+                      {row.games} {row.games === 1 ? 'game' : 'games'} · {formatStandingRecord(m, row)}
                       {row.provisional && (
                         <>
                           {' '}

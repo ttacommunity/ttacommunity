@@ -17561,6 +17561,11 @@ components:
           type: integer
         losses:
           type: integer
+        placements:
+          type: array
+          items:
+            type: integer
+            minimum: 0
     PulsePairStandingRow:
       type: object
       additionalProperties: false
