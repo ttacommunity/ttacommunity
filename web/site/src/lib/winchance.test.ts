@@ -3,7 +3,6 @@ import {
   formNote,
   formatBand,
   formatChance,
-  movePlayer,
   seatLast,
   placeLabel,
   playerNote,
@@ -13,10 +12,6 @@ import {
 } from './winchance';
 
 describe('winchance helpers', () => {
-  it('reorders players', () => {
-    expect(movePlayer(['Alice', 'Bob', 'Carol'], 2, 0)).toEqual(['Carol', 'Alice', 'Bob']);
-  });
-
   it.each([
     ['swaps a player left out with the one in the last seat', 5, ['Ann', 'Bob', 'Cat', 'Fay', 'Eve', 'Dan']],
     ['leaves the table as it is for a player already seated', 1, ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay']],

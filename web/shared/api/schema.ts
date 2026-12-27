@@ -2843,6 +2843,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/card-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lists of cards the site shows, each in its order
+         * @description All tournaments first (group ""), with the top-level cards turned on, then each group's page, by the
+         *     group's name, with the shown tournaments and groups in it.
+         */
+        get: operations["getAdminCardOrder"];
+        /**
+         * Put one list's cards in the order given
+         * @description The cards are put in that order among the places they hold, so a card the list does not show keeps its
+         *     own. Admins and organisers may; it is audited. The Origin must be the admin site.
+         */
+        put: operations["putAdminCardOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/tournaments": {
         parameters: {
             query?: never;
@@ -8745,6 +8771,27 @@ export interface components {
             /** Format: date */
             last_game: string | null;
         };
+        /** @description One list of cards the site shows, in its order */
+        CardList: {
+            /** @description The group whose page shows it, by slug; "" for All tournaments */
+            group: string;
+            /** @description The group's name; "" for All tournaments */
+            name: string;
+            cards: components["schemas"]["OrderedCard"][];
+        };
+        /** @description One card of a list, a tournament or a group */
+        OrderedCard: {
+            slug: string;
+            name: string;
+            is_group: boolean;
+        };
+        /** @description A list's cards in the order to show them */
+        CardOrder: {
+            /** @description The group whose page shows them, by slug; "" for All tournaments */
+            group: string;
+            /** @description The slugs of cards directly in the group, each once */
+            cards: string[];
+        };
         /** @description A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates */
         CatalogueEntry: components["schemas"]["SeasonSpan"] & {
             slug: string;
@@ -8753,6 +8800,8 @@ export interface components {
             parent: string;
             /** @description Every Tournament shows its card when it is at the top level, in no group */
             card_shown: boolean;
+            /** @description Its card's place among the cards in its group, or at the top level; the lowest first */
+            place: number;
             /** @description Its seasons are shown as a bracket (getSeasonBracket) */
             bracket: boolean;
             card: components["schemas"]["TournamentCard"];
@@ -8768,6 +8817,8 @@ export interface components {
             parent: string;
             /** @description Every Tournament shows its card when it is at the top level */
             card_shown: boolean;
+            /** @description Its card's place among the cards in its parent group, or at the top level; the lowest first */
+            place: number;
             card: components["schemas"]["TournamentCard"];
             /** @description The players of the run's played games in the shown tournaments under it, each counted once */
             players: number;
@@ -14646,6 +14697,55 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminCardOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardList"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putAdminCardOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardOrder"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getAdminTournaments: {

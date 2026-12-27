@@ -149,6 +149,11 @@
   gap: 0.75rem;
   margin-top: 1rem;
 }
+/* Card order's list choice: no wider than the card, however long a group's name. */
+.card-order-pick {
+  max-width: 100%;
+  grid-template-columns: minmax(0, auto);
+}
 .admin-add h3 {
   width: 100%;
   font-family: var(--font-heading);

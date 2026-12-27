@@ -5,11 +5,11 @@ import { catalogueChildren, everyTournamentCards, groupPath, groupRows, ownOrGro
 const card = { icon: '', tagline: '', summary: '', subtitle: '', cadence: '' };
 
 function entry(slug: string, parent: string, more: Partial<CatalogueEntry> = {}): CatalogueEntry {
-  return { slug, name: slug, parent, card_shown: true, seasons: 1, games: 1, players: 1, first_game: null, last_game: null, rankings: [], bracket: false, card, ...more };
+  return { slug, name: slug, parent, card_shown: true, place: 1, seasons: 1, games: 1, players: 1, first_game: null, last_game: null, rankings: [], bracket: false, card, ...more };
 }
 
-function group(slug: string, parent: string): CatalogueGroup {
-  return { slug, name: slug, parent, card_shown: true, card, players: 1 };
+function group(slug: string, parent: string, more: Partial<CatalogueGroup> = {}): CatalogueGroup {
+  return { slug, name: slug, parent, card_shown: true, place: 1, card, players: 1, ...more };
 }
 
 // circuit > inner > a; circuit > b; lone in no group.
@@ -30,6 +30,14 @@ describe('catalogueChildren', () => {
     ['a tournament, which holds nothing', 'a', []],
   ])('%s', (_case, parent, want) => {
     expect(names(catalogueChildren(tree, parent))).toEqual(want);
+  });
+
+  it.each([
+    ['by place, groups and tournaments together', [3, 1, 2], ['b', 'inner[]', 'a']],
+    ['by name where places tie', [1, 1, 1], ['a', 'b', 'inner[]']],
+  ])('orders the cards %s', (_case, [a, b, inner], want) => {
+    const t: Tree = { tournaments: [entry('a', 'top', { place: a }), entry('b', 'top', { place: b })], groups: [group('top', ''), group('inner', 'top', { place: inner })] };
+    expect(names(catalogueChildren(t, 'top'))).toEqual(want);
   });
 });
 

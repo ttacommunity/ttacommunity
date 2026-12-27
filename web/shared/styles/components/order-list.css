@@ -1,0 +1,24 @@
+/* OrderList's layout: one row an item, stacked, no wider than a name and its buttons need. */
+.order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 28rem;
+}
+
+.order-list-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* A row's place, typed over to move it: as wide as three digits, as tall as the row's buttons. */
+.order-list-place {
+  width: 3.5rem;
+  height: var(--control-height-compact);
+  text-align: center;
+}

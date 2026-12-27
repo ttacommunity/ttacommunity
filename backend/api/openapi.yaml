@@ -4099,6 +4099,54 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/admin/card-order:
+    get:
+      operationId: getAdminCardOrder
+      tags: [admin]
+      summary: The lists of cards the site shows, each in its order
+      description: |
+        All tournaments first (group ""), with the top-level cards turned on, then each group's page, by the
+        group's name, with the shown tournaments and groups in it.
+      responses:
+        "200":
+          description: The lists
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CardList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: putAdminCardOrder
+      tags: [admin]
+      summary: Put one list's cards in the order given
+      description: |
+        The cards are put in that order among the places they hold, so a card the list does not show keeps its
+        own. Admins and organisers may; it is audited. The Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CardOrder"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/tournaments:
     get:
       operationId: getAdminTournaments
@@ -14345,12 +14393,52 @@ components:
           type: string
           format: date
           nullable: true
+    CardList:
+      description: One list of cards the site shows, in its order
+      type: object
+      required: [group, name, cards]
+      properties:
+        group:
+          description: The group whose page shows it, by slug; "" for All tournaments
+          type: string
+        name:
+          description: The group's name; "" for All tournaments
+          type: string
+        cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderedCard"
+    OrderedCard:
+      description: One card of a list, a tournament or a group
+      type: object
+      required: [slug, name, is_group]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        is_group:
+          type: boolean
+    CardOrder:
+      description: A list's cards in the order to show them
+      type: object
+      required: [group, cards]
+      properties:
+        group:
+          description: The group whose page shows them, by slug; "" for All tournaments
+          type: string
+        cards:
+          description: The slugs of cards directly in the group, each once
+          type: array
+          maxItems: 500
+          items:
+            type: string
     CatalogueEntry:
       description: A tournament as the catalogue names it, with its seasons and games; one with none yet has no dates
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [slug, name, parent, card_shown, seasons, rankings, card, bracket]
+          required: [slug, name, parent, card_shown, place, seasons, rankings, card, bracket]
           properties:
             slug:
               type: string
@@ -14362,6 +14450,9 @@ components:
             card_shown:
               description: Every Tournament shows its card when it is at the top level, in no group
               type: boolean
+            place:
+              description: Its card's place among the cards in its group, or at the top level; the lowest first
+              type: integer
             bracket:
               description: Its seasons are shown as a bracket (getSeasonBracket)
               type: boolean
@@ -14377,7 +14468,7 @@ components:
     CatalogueGroup:
       description: A group of tournaments, such as a circuit or a tournament's editions, as admin arranges them
       type: object
-      required: [slug, name, parent, card_shown, card, players]
+      required: [slug, name, parent, card_shown, place, card, players]
       properties:
         slug:
           type: string
@@ -14389,6 +14480,9 @@ components:
         card_shown:
           description: Every Tournament shows its card when it is at the top level
           type: boolean
+        place:
+          description: Its card's place among the cards in its parent group, or at the top level; the lowest first
+          type: integer
         card:
           $ref: "#/components/schemas/TournamentCard"
         players:

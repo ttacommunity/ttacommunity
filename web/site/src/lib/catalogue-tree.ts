@@ -10,14 +10,15 @@ export type Tree = { tournaments: readonly CatalogueEntry[]; groups: readonly Ca
 /** A card on Every Tournament or a group's page: a group with the shown tournaments under it, or a tournament. */
 export type TreeCard = { kind: 'group'; group: CatalogueGroup; tournaments: CatalogueEntry[] } | { kind: 'tournament'; entry: CatalogueEntry };
 
-/** catalogueChildren returns the cards directly under parent ("" for the top level), by name. */
+/** catalogueChildren returns the cards directly under parent ("" for the top level), in the order admin gave them, by name where it gave none. */
 export function catalogueChildren(tree: Tree, parent: string): TreeCard[] {
   const groups: TreeCard[] = tree.groups
     .filter((g) => g.parent === parent)
     .map((group) => ({ kind: 'group', group, tournaments: tournamentsUnder(tree, group.slug) }));
   const tournaments: TreeCard[] = tree.tournaments.filter((t) => t.parent === parent).map((entry) => ({ kind: 'tournament', entry }));
   const name = (c: TreeCard) => (c.kind === 'group' ? c.group.name : c.entry.name);
-  return [...groups, ...tournaments].sort((a, b) => name(a).localeCompare(name(b)));
+  const place = (c: TreeCard) => (c.kind === 'group' ? c.group.place : c.entry.place);
+  return [...groups, ...tournaments].sort((a, b) => place(a) - place(b) || name(a).localeCompare(name(b)));
 }
 
 /** everyTournamentCards returns Every Tournament's cards: those at the top level whose card admin has turned on. */

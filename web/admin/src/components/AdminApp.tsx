@@ -19,6 +19,7 @@ import StandingsCheckPanel from './StandingsCheckPanel';
 import GameChangesPanel from './GameChangesPanel';
 import DataTabs from './DataTabs';
 import TitlesPanel from './TitlesPanel';
+import CardOrderPanel from './CardOrderPanel';
 import BadgesPanel from './BadgesPanel';
 import NotificationsPanel from './NotificationsPanel';
 import NewsPanel from './NewsPanel';
@@ -99,6 +100,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
   switch (p) {
     case 'tournaments':
       return <Tournaments />;
+    case 'cards':
+      return <CardOrderPanel />;
     case 'community':
       return <CommunityPanel />;
     case 'blitz':

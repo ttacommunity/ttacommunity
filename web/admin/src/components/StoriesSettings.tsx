@@ -1,5 +1,6 @@
 /** A tournament's stories, edited and saved together. */
-import { addedStory, canAddStory, editedStory, movedStory, removedStory, storiesChanged } from '../lib/admin-edits';
+import { addedStory, canAddStory, editedStory, removedStory, storiesChanged } from '../lib/admin-edits';
+import { moved } from '@ttac/shared/move';
 import { useState } from 'react';
 import * as req from '../lib/admin-requests';
 import type { AdminTournament } from '../lib/admin-api';
@@ -19,7 +20,7 @@ export default function StoriesSettings({ t, onReload }: { t: AdminTournament; o
   const saving = useSave();
   const changed = storiesChanged(t.stories, list);
   const set = (i: number, field: keyof Story, value: string) => setList(editedStory(list, i, field, value));
-  const move = (i: number, by: number) => setList(movedStory(list, i, by));
+  const move = (i: number, by: number) => setList(moved(list, i, i + by));
   const save = async () => {
     const r = await saving.run(() => req.send(req.setStories(t.slug, list)), { done: 'Saved. The tournament page shows them at once.' });
     if (r?.ok) await onReload();
