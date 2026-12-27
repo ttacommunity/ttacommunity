@@ -26,17 +26,18 @@ var (
 
 // PulseMatchPlayerRow is one seated player in a Pulse match.
 type PulseMatchPlayerRow struct {
-	Seat             int
-	PlayerID         int64
-	PlayerName       string
-	Team             *int
-	IsFixedPair      bool
-	Result           *string
-	Standing         *int
-	Score            *int
-	Place            *int // the seat's place in a finished free-for-all match, ranked as the ratings rank it
-	RatingDelta      *float64
-	DeltaProvisional bool
+	Seat              int
+	PlayerID          int64
+	PlayerName        string
+	Team              *int
+	IsFixedPair       bool
+	Result            *string
+	Standing          *int
+	Score             *int
+	Place             *int // the seat's place in a finished free-for-all match, ranked as the ratings rank it
+	RatingDelta       *float64
+	ConservativeDelta *float64
+	DeltaProvisional  bool
 }
 
 // PulseMatchRow is one Pulse match with its seated players, computed 2v2 totals and any ruling.
@@ -303,7 +304,9 @@ func (r *RatingsReader) pulseMatchesQuery(ctx context.Context, whereClause, seas
 			key := pulse.MatchPlayerKey{MatchID: matches[i].MatchID, PlayerID: matches[i].Players[j].PlayerID}
 			if d, found := deltas[key]; found {
 				v := d.Delta
+				cv := d.ConservativeDelta
 				matches[i].Players[j].RatingDelta = &v
+				matches[i].Players[j].ConservativeDelta = &cv
 				matches[i].Players[j].DeltaProvisional = d.Provisional
 			}
 		}

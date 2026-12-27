@@ -7418,8 +7418,10 @@ type PulseMatchMode string
 
 // PulseMatchPlayer defines model for PulseMatchPlayer.
 type PulseMatchPlayer struct {
-	DeltaProvisional *bool `json:"delta_provisional,omitempty"`
-	IsFixedPair      bool  `json:"is_fixed_pair"`
+	// ConservativeDelta Change in conservative rating (r - 3*RD) from this match; null until the match finishes
+	ConservativeDelta *float32 `json:"conservative_delta,omitempty"`
+	DeltaProvisional  *bool    `json:"delta_provisional,omitempty"`
+	IsFixedPair       bool     `json:"is_fixed_pair"`
 
 	// Place The seat's place in a finished free-for-all match, as the ratings count it: a ruled forfeit last, then seats that timed out, the rest by CGE's standing; equal seats share a place. Null in 2v2 and until the match finishes
 	Place       *int     `json:"place,omitempty"`

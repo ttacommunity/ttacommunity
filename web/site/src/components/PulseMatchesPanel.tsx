@@ -7,7 +7,7 @@ import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { statusClass } from '@ttac/shared/status';
 import { browserStorage } from '@ttac/shared/storage';
 import { formatTime, viewerZone } from '@ttac/shared/time';
-import { ColumnNote } from '@ttac/shared/Tip';
+import Tip, { ColumnNote } from '@ttac/shared/Tip';
 import {
   PULSE_MATCHES_PER_PAGE,
   fetchPulseMatchesPage,
@@ -111,18 +111,25 @@ export function PulseMatchListView({
                   <div className="pulse-match-players">
                     {m.players.map((p) => {
                       const tone = seatOutcomeTone(m, p, spoilerFree);
-                      const deltaText = !spoilerFree && m.state === 'finished' ? formatRatingDelta(p.rating_delta) : null;
-                      const isProvDelta = deltaText !== null && Boolean(p.delta_provisional);
-                      const deltaClass =
-                        p.rating_delta != null && p.rating_delta > 0
+                      const rawDeltaText = !spoilerFree && m.state === 'finished' ? formatRatingDelta(p.rating_delta) : null;
+                      const consDeltaText = !spoilerFree && m.state === 'finished' ? formatRatingDelta(p.conservative_delta) : null;
+                      const isProvDelta = (rawDeltaText !== null || consDeltaText !== null) && Boolean(p.delta_provisional);
+                      const deltaClass = (value: number | null | undefined) =>
+                        value != null && value > 0
                           ? isProvDelta
                             ? 'pulse-delta-pos-provisional'
                             : 'pulse-delta-pos'
-                          : p.rating_delta != null && p.rating_delta < 0
+                          : value != null && value < 0
                             ? isProvDelta
                               ? 'pulse-delta-neg-provisional'
                               : 'pulse-delta-neg'
                             : 'pulse-mode-detail';
+                      const tipNote =
+                        consDeltaText !== null && rawDeltaText !== null
+                          ? `Conservative rating (leaderboard score, r − 3·RD): ${consDeltaText} · Raw rating (r): ${rawDeltaText}`
+                          : rawDeltaText !== null
+                            ? `Raw rating change (r): ${rawDeltaText}`
+                            : undefined;
                       return (
                         <span key={p.seat} className={`pulse-seat-chip pulse-seat-${tone}${isProvDelta ? ' pulse-seat-provisional' : ''}`}>
                           {m.mode === '2v2' && p.team != null ? (
@@ -134,7 +141,17 @@ export function PulseMatchListView({
                           )}
                           <PlayerLink name={p.player} ranking="pulse" />
                           {!spoilerFree && m.state === 'finished' && formatSeatScore(p)}
-                          {deltaText !== null && <span className={`pulse-delta ${deltaClass}`}>{deltaText}</span>}
+                          {consDeltaText !== null && rawDeltaText !== null ? (
+                            <Tip note={tipNote}>
+                              <span className="pulse-delta-pair">
+                                <span className={`pulse-delta-main ${deltaClass(p.conservative_delta)}`}>C {consDeltaText}</span>
+                                <span className="pulse-delta-sep" aria-hidden="true">·</span>
+                                <span className={`pulse-delta-sub ${deltaClass(p.rating_delta)}`}>r {rawDeltaText}</span>
+                              </span>
+                            </Tip>
+                          ) : (
+                            rawDeltaText !== null && <span className={`pulse-delta ${deltaClass(p.rating_delta)}`}>{rawDeltaText}</span>
+                          )}
                           {isProvDelta && (
                             <span className={`${statusClass('calibration')} pulse-prov-tag`}>{tr('provisional')}</span>
                           )}

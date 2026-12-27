@@ -193,6 +193,33 @@
   font-weight: 600;
 }
 
+.pulse-delta-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: 0.3rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 5px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-stats);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pulse-delta-main {
+  font-weight: 700;
+}
+
+.pulse-delta-sub {
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.pulse-delta-sep {
+  color: var(--border-subtle);
+}
+
 .pulse-delta-pos {
   color: var(--win);
 }

@@ -118,8 +118,9 @@ type MatchPlayerKey struct {
 // MatchDelta holds one player's rating change in a finished match and whether
 // any participant in that match is still uncalibrated (< 5 games).
 type MatchDelta struct {
-	Delta       float64
-	Provisional bool
+	Delta             float64
+	ConservativeDelta float64
+	Provisional       bool
 }
 
 const (
@@ -808,10 +809,16 @@ func runPass(
 				res.calibratedIndiv[id] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
 			}
 			if !capturePriors {
+				perGameRD := 0.0
+				if len(groups) > 0 {
+					perGameRD = (rdB - 350.0) / float64(len(groups))
+				}
 				for _, grp := range groups {
+					rawD := bDeltas[grp.matchID]
 					res.deltas[MatchPlayerKey{MatchID: grp.matchID, PlayerID: id}] = MatchDelta{
-						Delta:       round1(bDeltas[grp.matchID]),
-						Provisional: grp.provisional,
+						Delta:             round1(rawD),
+						ConservativeDelta: round1(rawD - ConservativeMultiplier*perGameRD),
+						Provisional:       grp.provisional,
 					}
 				}
 				if _, hasPrior := indivPriors[id]; !hasPrior {
@@ -1404,9 +1411,13 @@ func applyFFAMatch(
 		_, hasPrior := indivPriors[st.id]
 		if !(batchCal && hasPrior && st.calCredits < calTarget) {
 			key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
-			before := st.rating
+			before, beforeRD := st.rating, st.rd
 			updater(st, opps)
-			res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
+			res.deltas[key] = MatchDelta{
+				Delta:             round1(st.rating - before),
+				ConservativeDelta: round1((st.rating - ConservativeMultiplier*st.rd) - (before - ConservativeMultiplier*beforeRD)),
+				Provisional:       anyUncal,
+			}
 		}
 
 		oppIDs := make([]int64, 0, n-1)
@@ -1569,9 +1580,13 @@ func apply2v2Match(
 			_, hasPrior := indivPriors[st.id]
 			if !(batchCal && hasPrior && st.calCredits < calTarget) {
 				key := MatchPlayerKey{MatchID: m.MatchID, PlayerID: st.id}
-				before := st.rating
+				before, beforeRD := st.rating, st.rd
 				updater(st, opps)
-				res.deltas[key] = MatchDelta{Delta: round1(st.rating - before), Provisional: anyUncal}
+				res.deltas[key] = MatchDelta{
+					Delta:             round1(st.rating - before),
+					ConservativeDelta: round1((st.rating - ConservativeMultiplier*st.rd) - (before - ConservativeMultiplier*beforeRD)),
+					Provisional:       anyUncal,
+				}
 			}
 			st.record2v2Calibration(oppPair, maxPerOpp)
 			recordWDL(st, score, m.FinishedAt, maxTier)
