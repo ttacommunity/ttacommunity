@@ -230,7 +230,7 @@ func stageFor(ctx context.Context, tx pgx.Tx, plan CGEPlan, in CGEInput, g cgeex
 
 // makeStage makes our stage for CGE tournament cge's stage number, which we hold none for, and returns it, or 0
 // when a league's season cannot be told from its other stages: "Stage N" of the tournament the catalogue links,
-// else a season of the linked series, else of a hidden series of its own, made when needed (named name, added to
+// else a season of the linked series, its stage named as those of its other seasons, else of a hidden series of its own, made when needed (named name, added to
 // series and counted in seriesAdded).
 func makeStage(ctx context.Context, tx pgx.Tx, linked map[int]int64, cge, number int, name string, seriesAdded *int) (int64, error) {
 	var stage int64
@@ -271,6 +271,11 @@ func makeStage(ctx context.Context, tx pgx.Tx, linked map[int]int64, cge, number
 	}
 	if tournament != nil {
 		if stageLabel, err = linkedStageLabel(ctx, tx, *tournament, cge, name, number); err != nil {
+			return 0, err
+		}
+	}
+	if tournament == nil && !hidden {
+		if stageLabel, err = seasonStageLabel(ctx, tx, cge); err != nil {
 			return 0, err
 		}
 	}
@@ -436,6 +441,14 @@ func seasonOffsets(ctx context.Context, tx pgx.Tx, cge int) ([]int, error) {
 		}
 	}
 	return offsets, nil
+}
+
+// seasonStageLabel names a new season's stage of CGE tournament cge as its stages in the league's other seasons are
+// all named ("2-way tiebreak"); empty when they differ, or there are none.
+func seasonStageLabel(ctx context.Context, tx pgx.Tx, cge int) (string, error) {
+	var label string
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN count(DISTINCT label) = 1 THEN min(label) ELSE '' END FROM stages WHERE cge_tournament = $1`, cge).Scan(&label)
+	return label, err
 }
 
 // numberedSeason is a season's label and a CGE stage number it holds.
