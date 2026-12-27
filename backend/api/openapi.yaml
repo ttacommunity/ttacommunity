@@ -595,8 +595,8 @@ paths:
       summary: A player's ratings, recent trend and Pulse standing in one small answer, for widgets
       description: |
         The player in the current published run, in the site's default
-        model: their monthly Rating in each format with Live beside it,
-        their monthly Rating at the end of each of the last 12 months, and
+        model: their monthly Rating in each format with Live beside it and
+        its value at the end of each of the last 12 months, and
         their standing in each mode of the current Pulse season. The player
         is found as the player route finds them. Players whose CGE accounts
         are deleted or banned return 404. Cached for five minutes, as the
@@ -12586,7 +12586,7 @@ components:
     PlayerSummary:
       description: A player in the current published run, in the site's default model, and in the current Pulse season
       type: object
-      required: [run_id, published_at, list, name, country, title, last_played, profile_url, ratings, history, pulse]
+      required: [run_id, published_at, list, name, country, title, last_played, profile_url, ratings, pulse]
       properties:
         run_id:
           type: integer
@@ -12618,19 +12618,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SummaryRating"
-        history:
-          description: >-
-            The player's monthly Rating in all formats together at the end of each of the last 12 months they
-            were rated in, oldest first, the last the current one; none for a run with no monthly ratings
-          type: array
-          items:
-            $ref: "#/components/schemas/SummaryMonth"
         pulse:
           $ref: "#/components/schemas/SummaryPulse"
     SummaryRating:
       description: A player's monthly Rating in one format, with Live beside it
       type: object
-      required: [format, rating, live, games, win_rate]
+      required: [format, rating, live, games, win_rate, history]
       properties:
         format:
           $ref: "#/components/schemas/Format"
@@ -12645,6 +12638,13 @@ components:
           description: Percent, 0 to 100, over the games the run rated
           type: number
           format: double
+        history:
+          description: >-
+            The player's monthly Rating in this format at the end of each of the last 12 months they were
+            rated in it, oldest first, the last the current one; none for a run with no monthly ratings
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryMonth"
     SummaryMonthly:
       description: >-
         The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first

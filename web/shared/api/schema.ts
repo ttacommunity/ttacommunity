@@ -410,8 +410,8 @@ export interface paths {
         /**
          * A player's ratings, recent trend and Pulse standing in one small answer, for widgets
          * @description The player in the current published run, in the site's default
-         *     model: their monthly Rating in each format with Live beside it,
-         *     their monthly Rating at the end of each of the last 12 months, and
+         *     model: their monthly Rating in each format with Live beside it and
+         *     its value at the end of each of the last 12 months, and
          *     their standing in each mode of the current Pulse season. The player
          *     is found as the player route finds them. Players whose CGE accounts
          *     are deleted or banned return 404. Cached for five minutes, as the
@@ -7759,8 +7759,6 @@ export interface components {
             profile_url: string;
             /** @description Every format the player is rated in, all formats together (0) first */
             ratings: components["schemas"]["SummaryRating"][];
-            /** @description The player's monthly Rating in all formats together at the end of each of the last 12 months they were rated in, oldest first, the last the current one; none for a run with no monthly ratings */
-            history: components["schemas"]["SummaryMonth"][];
             pulse: components["schemas"]["SummaryPulse"];
         };
         /** @description A player's monthly Rating in one format, with Live beside it */
@@ -7775,6 +7773,8 @@ export interface components {
              * @description Percent, 0 to 100, over the games the run rated
              */
             win_rate: number;
+            /** @description The player's monthly Rating in this format at the end of each of the last 12 months they were rated in it, oldest first, the last the current one; none for a run with no monthly ratings */
+            history: components["schemas"]["SummaryMonth"][];
         };
         /** @description The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none */
         SummaryMonthly: {

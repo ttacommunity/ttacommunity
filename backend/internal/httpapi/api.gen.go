@@ -7253,10 +7253,7 @@ type PlayerSeatStats struct {
 
 // PlayerSummary A player in the current published run, in the site's default model, and in the current Pulse season
 type PlayerSummary struct {
-	Country *string `json:"country"`
-
-	// History The player's monthly Rating in all formats together at the end of each of the last 12 months they were rated in, oldest first, the last the current one; none for a run with no monthly ratings
-	History    []SummaryMonth      `json:"history"`
+	Country    *string             `json:"country"`
 	LastPlayed *openapi_types.Date `json:"last_played"`
 
 	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
@@ -8356,6 +8353,9 @@ type SummaryRating struct {
 
 	// Games The games the run rated for the player in this format
 	Games int `json:"games"`
+
+	// History The player's monthly Rating in this format at the end of each of the last 12 months they were rated in it, oldest first, the last the current one; none for a run with no monthly ratings
+	History []SummaryMonth `json:"history"`
 
 	// Live The Live rating, after every game the run rated, this month's so far included
 	Live SummaryFigures `json:"live"`

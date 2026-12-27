@@ -1,4 +1,4 @@
-// A player's summary for widgets: the monthly Rating with Live beside it, the last twelve months, and Pulse.
+// A player's summary for widgets: the monthly Rating with Live beside it, its last twelve months, and Pulse.
 package httpapi
 
 import (
@@ -44,7 +44,7 @@ func (s *server) GetPlayerSummary(ctx context.Context, req GetPlayerSummaryReque
 
 	body := PlayerSummary{
 		RunId: run.ID, PublishedAt: run.PublishedAt, Name: p.Name, Country: p.Country,
-		ProfileUrl: discordbot.PlayerURL(s.signIns.SiteOrigin(), p.Name), Ratings: summaryRatings(p), History: []SummaryMonth{},
+		ProfileUrl: discordbot.PlayerURL(s.signIns.SiteOrigin(), p.Name), Ratings: summaryRatings(p),
 	}
 	if p.Title != nil {
 		body.Title = &Title{Code: TitleCode(p.Title.Code), Count: p.Title.Count, Reason: p.Title.Reason}
@@ -59,12 +59,14 @@ func (s *server) GetPlayerSummary(ctx context.Context, req GetPlayerSummaryReque
 		}
 		body.List = &RatingList{Month: leaderboardview.ListMonth(*p.ListDay), Through: openapi_types.Date{Time: *p.ListDay},
 			PublishedAt: published, CorrectedAt: corrected}
-		months, err := s.ratings.MonthEnds(ctx, run.ID, p.ID, summaryModel, 0, *p.ListDay)
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range months {
-			body.History = append(body.History, SummaryMonth{Month: m.Month, Rating: m.Rating})
+		for i := range body.Ratings {
+			months, err := s.ratings.MonthEnds(ctx, run.ID, p.ID, summaryModel, int(body.Ratings[i].Format), *p.ListDay)
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range months {
+				body.Ratings[i].History = append(body.Ratings[i].History, SummaryMonth{Month: m.Month, Rating: m.Rating})
+			}
 		}
 	}
 	if body.Pulse, err = s.summaryPulse(ctx, p.ID); err != nil {
@@ -73,13 +75,13 @@ func (s *server) GetPlayerSummary(ctx context.Context, req GetPlayerSummaryReque
 	return GetPlayerSummary200JSONResponse{Body: body, Headers: GetPlayerSummary200ResponseHeaders{CacheControl: cacheRun}}, nil
 }
 
-// summaryRatings returns the player's ratings, by format as the store orders them.
+// summaryRatings returns the player's ratings, by format as the store orders them, each with no months yet.
 func summaryRatings(p store.Player) []SummaryRating {
 	out := []SummaryRating{}
 	for _, r := range p.Ratings {
 		rating := SummaryRating{
 			Format: Format(r.Format), Games: p.Games[r.Format], WinRate: r.WinRate,
-			Live: SummaryFigures{Rating: r.Rating, Rd: r.RD, Rank: r.Rank},
+			Live: SummaryFigures{Rating: r.Rating, Rd: r.RD, Rank: r.Rank}, History: []SummaryMonth{},
 		}
 		if r.List != nil {
 			rating.Rating = &SummaryMonthly{Rating: r.List.Rating, Rd: r.List.RD, Rank: r.List.Rank}

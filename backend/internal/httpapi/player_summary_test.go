@@ -18,7 +18,7 @@ import (
 
 type fakeSummary struct {
 	fakePlayers
-	months      []store.MonthEnd
+	months      map[int][]store.MonthEnd
 	monthsAsked []string
 	boards      map[string]store.PulseLeaderboard
 	models      []string
@@ -31,7 +31,7 @@ func (f *fakeSummary) PlayerIn(ctx context.Context, run int64, name string, mode
 
 func (f *fakeSummary) MonthEnds(_ context.Context, run, player int64, model string, format int, through time.Time) ([]store.MonthEnd, error) {
 	f.monthsAsked = append(f.monthsAsked, fmt.Sprintf("%d %d %s %d %s", run, player, model, format, through.Format(time.DateOnly)))
-	return f.months, nil
+	return f.months[format], nil
 }
 
 func (f *fakeSummary) PulseLeaderboard(_ context.Context, season, mode string, _ time.Time) (store.PulseLeaderboard, error) {
@@ -81,9 +81,9 @@ func TestPlayerSummaryGivesTheMonthlyRatingWithLiveBesideItInTheDefaultModel(t *
 	}
 	s := decodeSummary(t, summaryOf(t, f, "ann"))
 
-	want := `[{"format":0,"games":9,"live":{"rank":3,"rating":1820,"rd":45},"rating":{"rank":4,"rating":1800,"rd":47},"win_rate":61},` +
-		`{"format":2,"games":6,"live":{"rank":9,"rating":1700,"rd":60},"rating":{"rank":null,"rating":1690,"rd":61},"win_rate":50},` +
-		`{"format":3,"games":3,"live":{"rank":null,"rating":1550,"rd":120},"rating":null,"win_rate":33.3}]`
+	want := `[{"format":0,"games":9,"history":[],"live":{"rank":3,"rating":1820,"rd":45},"rating":{"rank":4,"rating":1800,"rd":47},"win_rate":61},` +
+		`{"format":2,"games":6,"history":[],"live":{"rank":9,"rating":1700,"rd":60},"rating":{"rank":null,"rating":1690,"rd":61},"win_rate":50},` +
+		`{"format":3,"games":3,"history":[],"live":{"rank":null,"rating":1550,"rd":120},"rating":null,"win_rate":33.3}]`
 	if got, _ := json.Marshal(s.Ratings); string(got) != want {
 		t.Errorf("ratings = %s\nwant %s", got, want)
 	}
@@ -92,28 +92,38 @@ func TestPlayerSummaryGivesTheMonthlyRatingWithLiveBesideItInTheDefaultModel(t *
 	}
 }
 
-func TestPlayerSummaryHistoryEndsAtTheMonthlyRatings(t *testing.T) {
+func TestPlayerSummaryGivesEachFormatItsOwnMonthsToTheMonthlyRatings(t *testing.T) {
 	listDay := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name      string
 		listDay   *time.Time
 		wantAsked string
-		want      int
+		want      string
 	}{
-		{name: "a run with monthly ratings", listDay: &listDay, wantAsked: "7 41 glicko2_daneo 0 2026-11-30", want: 2},
-		{name: "a run that kept none", want: 0},
+		{name: "a run with monthly ratings", listDay: &listDay,
+			wantAsked: "7 41 glicko2_daneo 0 2026-11-30,7 41 glicko2_daneo 3 2026-11-30",
+			want:      `[[{"month":"2026-10","rating":1780},{"month":"2026-11","rating":1800}],[{"month":"2026-11","rating":1550}]]`},
+		{name: "a run that kept none", want: `[[],[]]`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := summaryPlayer()
 			f.player.ListDay = tt.listDay
-			f.months = []store.MonthEnd{{Month: "2026-10", Rating: 1780}, {Month: "2026-11", Rating: 1800}}
+			f.player.Ratings = []store.PlayerRating{{Model: "glicko2_daneo", Format: 0}, {Model: "glicko2_daneo", Format: 3}}
+			f.months = map[int][]store.MonthEnd{
+				0: {{Month: "2026-10", Rating: 1780}, {Month: "2026-11", Rating: 1800}},
+				3: {{Month: "2026-11", Rating: 1550}},
+			}
 			s := decodeSummary(t, summaryOf(t, f, "ann"))
 			if got := strings.Join(f.monthsAsked, ","); got != tt.wantAsked {
 				t.Errorf("MonthEnds asked for %q, want %q", got, tt.wantAsked)
 			}
-			if len(s.History) != tt.want {
-				t.Errorf("history = %+v, want %d months", s.History, tt.want)
+			var histories [][]SummaryMonth
+			for _, r := range s.Ratings {
+				histories = append(histories, r.History)
+			}
+			if got, _ := json.Marshal(histories); string(got) != tt.want {
+				t.Errorf("histories by format = %s, want %s", got, tt.want)
 			}
 		})
 	}
