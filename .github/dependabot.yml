@@ -26,10 +26,6 @@ updates:
     groups:
       go:
         patterns: ['*']
-    # age 1.4 deprecates the X25519 keys our backups are encrypted to; patches still come.
-    ignore:
-      - dependency-name: filippo.io/age
-        update-types: [version-update:semver-minor, version-update:semver-major]
 
   - package-ecosystem: uv
     directory: /engine

@@ -13,9 +13,9 @@ import (
 	"ttacommunity/backend/internal/backup"
 )
 
-func newIdentity(t *testing.T) *age.X25519Identity {
+func newIdentity(t *testing.T) *age.HybridIdentity {
 	t.Helper()
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,12 +23,17 @@ func newIdentity(t *testing.T) *age.X25519Identity {
 }
 
 func TestRecipientFromRefusesAMissingOrWrongKey(t *testing.T) {
+	x25519, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name, value string
 	}{
 		{"no recipient", ""},
 		{"a recipient that is not an age key", "age1notakey"},
 		{"a private key as the recipient", newIdentity(t).String()},
+		{"a key that is not post-quantum", x25519.Recipient().String()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
