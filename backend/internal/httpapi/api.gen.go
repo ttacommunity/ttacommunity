@@ -1921,6 +1921,51 @@ func (e SeatOutcome) Valid() bool {
 	}
 }
 
+// Defines values for SeedingDeal.
+const (
+	SeedingDealPots     SeedingDeal = "pots"
+	SeedingDealRandom   SeedingDeal = "random"
+	SeedingDealSnake    SeedingDeal = "snake"
+	SeedingDealTogether SeedingDeal = "together"
+)
+
+// Valid indicates whether the value is a known member of the SeedingDeal enum.
+func (e SeedingDeal) Valid() bool {
+	switch e {
+	case SeedingDealPots:
+		return true
+	case SeedingDealRandom:
+		return true
+	case SeedingDealSnake:
+		return true
+	case SeedingDealTogether:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeedingOrder.
+const (
+	SeedingOrderPasted  SeedingOrder = "pasted"
+	SeedingOrderRandom  SeedingOrder = "random"
+	SeedingOrderRatings SeedingOrder = "ratings"
+)
+
+// Valid indicates whether the value is a known member of the SeedingOrder enum.
+func (e SeedingOrder) Valid() bool {
+	switch e {
+	case SeedingOrderPasted:
+		return true
+	case SeedingOrderRandom:
+		return true
+	case SeedingOrderRatings:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Series.
 const (
 	GrandSlams    Series = "grand_slams"
@@ -8155,6 +8200,100 @@ type SeatWinrateRow struct {
 	Wins int `json:"wins"`
 }
 
+// SeededPlayer defines model for SeededPlayer.
+type SeededPlayer struct {
+	// Games The games they played in the last 12 months
+	Games int    `json:"games"`
+	Given string `json:"given"`
+
+	// Group Their group from 1, null when the players do not fill the groups
+	Group *int `json:"group"`
+
+	// Known Whether they are a player here
+	Known bool `json:"known"`
+
+	// Name Their name now, or the one given when they are not a player here
+	Name string `json:"name"`
+
+	// Rank Their rank in the official ratings, null for none
+	Rank *int `json:"rank"`
+
+	// TimedOut The games they timed out of in the last 12 months
+	TimedOut int `json:"timed_out"`
+
+	// Timeouts The seasons they timed out in, newest first, in the last 12 months and in every season of the tournament asked for
+	Timeouts []SeededTimeouts `json:"timeouts"`
+
+	// TournamentGames The games they played in every season of the tournament asked for, 0 with none asked for
+	TournamentGames int `json:"tournament_games"`
+
+	// TournamentTimedOut The games they timed out of in every season of the tournament asked for, 0 with none asked for
+	TournamentTimedOut int `json:"tournament_timed_out"`
+}
+
+// SeededTimeouts defines model for SeededTimeouts.
+type SeededTimeouts struct {
+	// Games The games they timed out of in it
+	Games int `json:"games"`
+
+	// Last Whether it is among the last two seasons played of the tournament asked for
+	Last   bool   `json:"last"`
+	Season string `json:"season"`
+
+	// Tournament The tournament's name
+	Tournament string `json:"tournament"`
+}
+
+// Seeding defines model for Seeding.
+type Seeding struct {
+	// Csv The same seeding as the text of a CSV file, with a byte-order mark (seed, player, rank and group)
+	Csv string `json:"csv"`
+
+	// Players The players in seeding order
+	Players []SeededPlayer `json:"players"`
+
+	// RatingsMonth The month of the official ratings the ranks come from, null when there are none
+	RatingsMonth *openapi_types.Date `json:"ratings_month"`
+
+	// Repeated The names left out, being of a player named already
+	Repeated []string `json:"repeated"`
+}
+
+// SeedingDeal How seeds are dealt into groups: snake (one to each group in turn, then
+// back the other way); pots (as many players as groups in each, best
+// first, each group taking one of each by lot); together (the best in
+// group 1); or random (all by lot)
+type SeedingDeal string
+
+// SeedingOrder What orders the seeds: the official ratings, players with none after
+// the rest by lot; a lot; or the order the names were pasted in
+type SeedingOrder string
+
+// SeedingRequest defines model for SeedingRequest.
+type SeedingRequest struct {
+	// Deal How seeds are dealt into groups: snake (one to each group in turn, then
+	// back the other way); pots (as many players as groups in each, best
+	// first, each group taking one of each by lot); together (the best in
+	// group 1); or random (all by lot)
+	Deal SeedingDeal `json:"deal"`
+
+	// GroupSize The players a group holds, 2 to 64
+	GroupSize int `json:"group_size"`
+
+	// Groups How many groups to deal them into; 0 for none, only seeding them
+	Groups int `json:"groups"`
+
+	// Names The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters
+	Names string `json:"names"`
+
+	// Ordering What orders the seeds: the official ratings, players with none after
+	// the rest by lot; a lot; or the order the names were pasted in
+	Ordering SeedingOrder `json:"ordering"`
+
+	// Tournament The slug of the tournament to look for timeouts in; left out for none
+	Tournament *string `json:"tournament,omitempty"`
+}
+
 // Series A tournament series
 type Series string
 
@@ -9805,6 +9944,9 @@ type PostAdminRunJSONRequestBody = StartRunRequest
 // PatchAdminRunJSONRequestBody defines body for PatchAdminRun for application/json ContentType.
 type PatchAdminRunJSONRequestBody = RunProtection
 
+// PostAdminSeedingJSONRequestBody defines body for PostAdminSeeding for application/json ContentType.
+type PostAdminSeedingJSONRequestBody = SeedingRequest
+
 // PutAdminTitleJSONRequestBody defines body for PutAdminTitle for application/json ContentType.
 type PutAdminTitleJSONRequestBody = TitleSetting
 
@@ -10302,6 +10444,9 @@ type ServerInterface interface {
 	// PostAdminRunStop Stop the rating run that is going (admins only)
 	// (POST /v1/admin/runs/{run}/stop)
 	PostAdminRunStop(w http.ResponseWriter, r *http.Request, run AdminRunId)
+	// PostAdminSeeding Seed a list of players and deal them into groups (admins and organisers)
+	// (POST /v1/admin/seeding)
+	PostAdminSeeding(w http.ResponseWriter, r *http.Request)
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(w http.ResponseWriter, r *http.Request)
@@ -14536,6 +14681,20 @@ func (siw *ServerInterfaceWrapper) PostAdminRunStop(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAdminRunStop(w, r, run)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminSeeding operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminSeeding(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminSeeding(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19996,6 +20155,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/waiting-list/{member}/swap", wrapper.PostAdminWaitingSwap)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}", wrapper.DeleteAdminSignUp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/sign-ups/{sign_up}/accept", wrapper.PostAdminSignUpAccept)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/seeding", wrapper.PostAdminSeeding)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/groups", wrapper.GetAdminSeasonGroups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons/{season}/results.csv", wrapper.GetAdminSeasonResultsCsv)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}/seasons", wrapper.PostAdminSeason)
@@ -30479,6 +30639,96 @@ func (response PostAdminRunStop503JSONResponse) VisitPostAdminRunStopResponse(w 
 	return err
 }
 
+type PostAdminSeedingRequestObject struct {
+	Body *PostAdminSeedingJSONRequestBody
+}
+
+type PostAdminSeedingResponseObject interface {
+	VisitPostAdminSeedingResponse(w http.ResponseWriter) error
+}
+
+type PostAdminSeeding200ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostAdminSeeding200JSONResponse struct {
+	Body    Seeding
+	Headers PostAdminSeeding200ResponseHeaders
+}
+
+func (response PostAdminSeeding200JSONResponse) VisitPostAdminSeedingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSeeding400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminSeeding400JSONResponse) VisitPostAdminSeedingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSeeding401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminSeeding401JSONResponse) VisitPostAdminSeedingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSeeding403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminSeeding403JSONResponse) VisitPostAdminSeedingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSeeding404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostAdminSeeding404JSONResponse) VisitPostAdminSeedingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminStandingsCheckRequestObject struct {
 }
 
@@ -40195,6 +40445,9 @@ type StrictServerInterface interface {
 	// PostAdminRunStop Stop the rating run that is going (admins only)
 	// (POST /v1/admin/runs/{run}/stop)
 	PostAdminRunStop(ctx context.Context, request PostAdminRunStopRequestObject) (PostAdminRunStopResponseObject, error)
+	// PostAdminSeeding Seed a list of players and deal them into groups (admins and organisers)
+	// (POST /v1/admin/seeding)
+	PostAdminSeeding(ctx context.Context, request PostAdminSeedingRequestObject) (PostAdminSeedingResponseObject, error)
 	// GetAdminStandingsCheck CGE's standings tables checked against the games held
 	// (GET /v1/admin/standings-check)
 	GetAdminStandingsCheck(ctx context.Context, request GetAdminStandingsCheckRequestObject) (GetAdminStandingsCheckResponseObject, error)
@@ -44601,6 +44854,37 @@ func (sh *strictHandler) PostAdminRunStop(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAdminRunStopResponseObject); ok {
 		if err := validResponse.VisitPostAdminRunStopResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminSeeding operation middleware
+func (sh *strictHandler) PostAdminSeeding(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminSeedingRequestObject
+
+	var body PostAdminSeedingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminSeeding(ctx, request.(PostAdminSeedingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminSeeding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminSeedingResponseObject); ok {
+		if err := validResponse.VisitPostAdminSeedingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

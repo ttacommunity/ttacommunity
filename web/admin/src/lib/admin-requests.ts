@@ -37,6 +37,9 @@ export const adminTournament = (slug: string) => get(tournament(slug));
 /** signUps lists a season's sign-ups. */
 export const signUps = (slug: string, label: string) => get(`${season(slug, label)}/sign-ups`);
 
+/** seed seeds the players named and deals them into groups, storing nothing. */
+export const seed = (body: Schemas['SeedingRequest']) => to('/api/seeding', 'POST', body);
+
 /** setTournament changes the settings given. */
 export const setTournament = (slug: string, patch: Schemas['TournamentSettings']) => to(tournament(slug), 'PATCH', patch);
 /** moveInto puts a tournament or group in the group parent, or out of every group for "". */

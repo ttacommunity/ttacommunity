@@ -20,6 +20,17 @@ const mostPlayers = 4
 // fileNameUnfit are the characters a file name cannot hold on some system, each run of them made one dash.
 var fileNameUnfit = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
 
+// csvFile writes rows as a CSV file for a spreadsheet: a byte-order mark, so it reads UTF-8 names correctly, and CRLF lines.
+func csvFile(rows [][]string) (*bytes.Buffer, error) {
+	body := bytes.NewBufferString("\ufeff")
+	w := csv.NewWriter(body)
+	w.UseCRLF = true
+	if err := w.WriteAll(rows); err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
 // GetAdminSeasonResultsCsv returns a season's played games as a CSV file named after the season.
 func (s *server) GetAdminSeasonResultsCsv(ctx context.Context, req GetAdminSeasonResultsCsvRequestObject) (GetAdminSeasonResultsCsvResponseObject, error) {
 	results, err := s.admins.SeasonResults(ctx, req.Tournament, req.Season)
@@ -29,20 +40,12 @@ func (s *server) GetAdminSeasonResultsCsv(ctx context.Context, req GetAdminSeaso
 	if err != nil {
 		return nil, err
 	}
-	var body bytes.Buffer
-	body.WriteString("\ufeff") // a byte-order mark, so spreadsheets read UTF-8 names correctly
-	w := csv.NewWriter(&body)
-	w.UseCRLF = true
-	if err := w.Write(seasonResultsHeader()); err != nil {
-		return nil, err
-	}
+	rows := [][]string{seasonResultsHeader()}
 	for _, g := range results.Games {
-		if err := w.Write(seasonResultsRow(results.Tournament, req.Season, g)); err != nil {
-			return nil, err
-		}
+		rows = append(rows, seasonResultsRow(results.Tournament, req.Season, g))
 	}
-	w.Flush()
-	if err := w.Error(); err != nil {
+	body, err := csvFile(rows)
+	if err != nil {
 		return nil, err
 	}
 	word := results.SeasonWord
@@ -51,7 +54,7 @@ func (s *server) GetAdminSeasonResultsCsv(ctx context.Context, req GetAdminSeaso
 	}
 	name := fileNameUnfit.ReplaceAllString(fmt.Sprintf("%s - %s %s - Results.csv", results.Tournament, word, req.Season), "-")
 	return GetAdminSeasonResultsCsv200TextcsvResponse{
-		Body:          &body,
+		Body:          body,
 		ContentLength: int64(body.Len()),
 		Headers: GetAdminSeasonResultsCsv200ResponseHeaders{
 			CacheControl:       cacheNone,

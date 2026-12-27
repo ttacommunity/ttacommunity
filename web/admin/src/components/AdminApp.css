@@ -162,6 +162,8 @@
 }
 .admin-add label:not(.check-inline) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100%;
   gap: 0.25rem;
   color: var(--text-soft);
   font-size: 0.85rem;
@@ -249,6 +251,9 @@
 }
 .podium-places .podium-note input {
   width: 100%;
+}
+.admin-add select {
+  max-width: 100%;
 }
 .admin-add .title-reason {
   flex: 1 1 16rem;

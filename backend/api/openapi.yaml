@@ -6875,6 +6875,41 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/seeding:
+    post:
+      operationId: postAdminSeeding
+      tags: [admin]
+      summary: Seed a list of players and deal them into groups (admins and organisers)
+      description: |
+        Stores nothing: asking again draws its lots again. A name is the
+        player so named now, else the one who last went by it; one that is
+        nobody's here is seeded too, as a team's is. The players are dealt
+        only when they fill the groups. 404 for an unknown tournament. The
+        Origin must be the admin site.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeedingRequest"
+      responses:
+        "200":
+          description: The seeding
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seeding"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/tournaments/{tournament}/seasons/{season}/groups:
     get:
       operationId: getAdminSeasonGroups
@@ -16196,6 +16231,115 @@ components:
           description: The TTA username a pending sign-up gave; null otherwise
           type: string
           nullable: true
+    SeedingOrder:
+      description: |
+        What orders the seeds: the official ratings, players with none after
+        the rest by lot; a lot; or the order the names were pasted in
+      type: string
+      enum: [ratings, random, pasted]
+    SeedingDeal:
+      description: |
+        How seeds are dealt into groups: snake (one to each group in turn, then
+        back the other way); pots (as many players as groups in each, best
+        first, each group taking one of each by lot); together (the best in
+        group 1); or random (all by lot)
+      type: string
+      enum: [snake, pots, together, random]
+    SeedingRequest:
+      type: object
+      additionalProperties: false
+      required: [names, groups, group_size, ordering, deal]
+      properties:
+        names:
+          description: The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters
+          type: string
+        groups:
+          description: How many groups to deal them into; 0 for none, only seeding them
+          type: integer
+        group_size:
+          description: The players a group holds, 2 to 64
+          type: integer
+        ordering:
+          $ref: "#/components/schemas/SeedingOrder"
+        deal:
+          $ref: "#/components/schemas/SeedingDeal"
+        tournament:
+          description: The slug of the tournament to look for timeouts in; left out for none
+          type: string
+    Seeding:
+      type: object
+      required: [ratings_month, repeated, players, csv]
+      properties:
+        ratings_month:
+          description: The month of the official ratings the ranks come from, null when there are none
+          type: string
+          format: date
+          nullable: true
+        repeated:
+          description: The names left out, being of a player named already
+          type: array
+          items:
+            type: string
+        players:
+          description: The players in seeding order
+          type: array
+          items:
+            $ref: "#/components/schemas/SeededPlayer"
+        csv:
+          description: The same seeding as the text of a CSV file, with a byte-order mark (seed, player, rank and group)
+          type: string
+    SeededPlayer:
+      type: object
+      required: [name, given, known, rank, group, timed_out, games, tournament_timed_out, tournament_games, timeouts]
+      properties:
+        name:
+          description: Their name now, or the one given when they are not a player here
+          type: string
+        given:
+          type: string
+        known:
+          description: Whether they are a player here
+          type: boolean
+        rank:
+          description: Their rank in the official ratings, null for none
+          type: integer
+          nullable: true
+        group:
+          description: Their group from 1, null when the players do not fill the groups
+          type: integer
+          nullable: true
+        timed_out:
+          description: The games they timed out of in the last 12 months
+          type: integer
+        games:
+          description: The games they played in the last 12 months
+          type: integer
+        tournament_timed_out:
+          description: The games they timed out of in every season of the tournament asked for, 0 with none asked for
+          type: integer
+        tournament_games:
+          description: The games they played in every season of the tournament asked for, 0 with none asked for
+          type: integer
+        timeouts:
+          description: The seasons they timed out in, newest first, in the last 12 months and in every season of the tournament asked for
+          type: array
+          items:
+            $ref: "#/components/schemas/SeededTimeouts"
+    SeededTimeouts:
+      type: object
+      required: [tournament, season, games, last]
+      properties:
+        tournament:
+          description: The tournament's name
+          type: string
+        season:
+          type: string
+        games:
+          description: The games they timed out of in it
+          type: integer
+        last:
+          description: Whether it is among the last two seasons played of the tournament asked for
+          type: boolean
     AdminSignUps:
       type: object
       required: [sign_ups, pending, waiting_list]
