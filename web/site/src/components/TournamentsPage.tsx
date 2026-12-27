@@ -1,9 +1,11 @@
 /** The Tournaments page: every tournament with games, or one tournament's champions, stages and games. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
-import { useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import SubTabs, { useHash, type Tab } from '@ttac/shared/SubTabs';
+import { hashTab } from '@ttac/shared/tabs';
 import SortHeader, { useSort } from '@ttac/shared/SortHeader';
-import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueGroup, type CatalogueSeason } from '@ttac/shared/ratings';
+import { catalogue, catalogueTournament, currentRun, tournamentSeries, type Catalogue, type CatalogueGroup, type CatalogueSeason, type CatalogueTournament } from '@ttac/shared/ratings';
 import { catalogueChildren, cardTitle, everyTournamentCards, groupPath, groupRows, ownOrGroupCard, tournamentsUnder, type Tree, type TreeCard } from '../lib/catalogue-tree';
 import { MAJORS, majorName } from '../lib/tournament-series';
 import { SeriesSections } from './TournamentSeriesPage';
@@ -38,6 +40,9 @@ import { statusClass } from '@ttac/shared/status';
 import { seasonStatus, stageDetail, stateLabel, stateTone, statusLine } from '../lib/progress';
 import StageGroupsSheet from './StageGroupsSheet';
 import HelpButton from './HelpButton';
+import SeasonTables from './SeasonTables';
+import { hasTables, parseTablesView, pickable, tablesHref } from '../lib/season-tables';
+import { openingTab, TOURNAMENT_TABS, type TournamentTab } from '../lib/tournament-tabs';
 
 /** TournamentsPage shows the group or tournament the address names (?t=), or the list of every tournament. */
 export default function TournamentsPage({ apiUrl }: { apiUrl: string }) {
@@ -226,16 +231,12 @@ function CgeList({ data }: { data: Catalogue }) {
 
 /** TournamentDetail is a tournament's page; tree, once loaded, names the groups it sits in. */
 function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string; tree: Tree | null }) {
-  const [pick, setPick] = useState<{ season: string; n: number }>({ season: '', n: 0 });
   const content = MAJORS.find((m) => m.slug === slug);
   const load = useFound(slug, () => currentRun(apiUrl).then((r) => catalogueTournament(apiUrl, r.run_id, slug).then((t) => ({ run: r.run_id, t }))));
-  const records = useLoad(String(content?.slug), content === undefined ? null : () => currentRun(apiUrl).then((r) => tournamentSeries(apiUrl, r.run_id, content.slug)));
   if (load.kind === 'missing') return <Missing />;
   if (load.kind !== 'ready') return <Waiting load={load} what="this tournament" />;
   const { run, t } = load.data;
   const games = t.seasons.reduce((n, s) => n + s.games, 0);
-  const staged = t.seasons.filter((s) => s.stages.length > 1 || s.stages[0]?.label !== '');
-  const pickSeason = (season: string) => setPick((p) => ({ season, n: p.n + 1 }));
   const box = regulationsBox(t);
   const regulations = box === null ? null : <RegulationsPanel box={box} rated={t.rated} />;
   const path = tree === null ? [] : groupPath(tree, tree.tournaments.find((e) => e.slug === t.slug)?.parent ?? '');
@@ -274,38 +275,86 @@ function TournamentDetail({ apiUrl, slug, tree }: { apiUrl: string; slug: string
           <StoriesPanel stories={t.stories} />
         </Panels>
       ) : (
-        <Panels>
-          <Champions seasons={t.seasons} podium={hasPodiums(t.seasons)} onPick={pickSeason} word={t.season_name} stageWord={t.stage_name} rated={t.rated} />
-          {content !== undefined && (
-            <SeriesSections
-              content={content}
-              data={records.kind === 'ready' ? records.data : null}
-              waiting={waitingText(records, 'the records') ?? ''}
-              regulations={regulations}
-              stories={t.stories}
-            />
-          )}
-          {content === undefined && (
-            <div className="content-two-col">
-              {regulations}
-              <TrophyboardPanel rows={t.ladder ? ladderBoard(t.top_tier_wins) : podiumBoard(t.seasons)} waiting={tr('Loading the records…')} />
-            </div>
-          )}
-          {content === undefined && <StoriesPanel stories={t.stories} />}
-          {content === undefined && (
-            <GameRecordsPanel
-              records={t.game_records}
-              waiting={tr('Loading the records…')}
-              title={tr('Highest Single-Match Scores ({name})', { name: t.name })}
-              intro={tr('Historic single-match cultural scoring peaks achieved in this tournament, from its official match logs with full opponent matchups.')}
-              slug={t.slug}
-            />
-          )}
-          <Stages apiUrl={apiUrl} run={run} slug={t.slug} seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
-          <TournamentGames apiUrl={apiUrl} run={run} slug={t.slug} seasons={t.seasons} players={t.players} pick={pick} seasonWord={t.season_name} stageWord={t.stage_name} />
-        </Panels>
+        <TournamentTabs apiUrl={apiUrl} run={run} t={t} regulations={regulations} />
       )}
     </>
+  );
+}
+
+/** TournamentTabs is what a tournament with seasons holds, a part to a tab; a tab asks for its data once it is first opened. */
+function TournamentTabs({ apiUrl, run, t, regulations }: { apiUrl: string; run: number; t: CatalogueTournament; regulations: ReactNode }) {
+  const [opening] = useState(() => openingTab(window.location.hash, new URLSearchParams(window.location.search)));
+  const [hash, setHash] = useHash();
+  const chosen = hashTab(TOURNAMENT_TABS, hash) ?? opening;
+  const [opened, setOpened] = useState<readonly TournamentTab[]>([chosen]);
+  if (!opened.includes(chosen)) setOpened([...opened, chosen]);
+  const [pick, setPick] = useState<{ season: string; n: number }>({ season: '', n: 0 });
+  const pickSeason = (season: string) => {
+    setHash('games');
+    setPick((p) => ({ season, n: p.n + 1 }));
+  };
+  const staged = t.seasons.filter((s) => s.stages.length > 1 || s.stages[0]?.label !== '');
+  const podium = hasPodiums(t.seasons);
+  const tabled = hasTables(t.slug) ? t.seasons.filter((s) => s.tables) : [];
+  const tabs: Tab<TournamentTab>[] = [
+    {
+      value: 'champions',
+      label: podium ? tr('Champions') : tr(plural(t.seasons.length, t.season_name)),
+      panel: (
+        <Panels>
+          <Champions seasons={t.seasons} podium={podium} onPick={pickSeason} word={t.season_name} stageWord={t.stage_name} rated={t.rated} tables={tabled.length > 0 ? t.slug : undefined} />
+          <Stages apiUrl={apiUrl} run={run} slug={t.slug} seasons={staged} seasonWord={t.season_name} stageWord={t.stage_name} rated={t.rated} />
+        </Panels>
+      ),
+    },
+    ...(tabled.length > 0 ? [{ value: 'tables' as const, label: tr('Season tables'), panel: <TablesPanel apiUrl={apiUrl} run={run} slug={t.slug} seasons={tabled} word={t.season_name} /> }] : []),
+    {
+      value: 'games',
+      label: tr('Games'),
+      panel: <TournamentGames apiUrl={apiUrl} run={run} slug={t.slug} seasons={t.seasons} players={t.players} pick={pick} seasonWord={t.season_name} stageWord={t.stage_name} />,
+    },
+    { value: 'records', label: tr('Records'), panel: <Records apiUrl={apiUrl} run={run} t={t} /> },
+    ...(regulations !== null ? [{ value: 'rules' as const, label: tr('Rules'), panel: regulations }] : []),
+  ];
+  return <SubTabs name={tr('Tournament')} label={tr('Show')} tabs={tabs.map((tab) => (opened.includes(tab.value) ? tab : { ...tab, panel: null }))} chosen={chosen} onChoose={setHash} />;
+}
+
+/** Records is a tournament's trophyboard, stories and best seasons and games. */
+function Records({ apiUrl, run, t }: { apiUrl: string; run: number; t: CatalogueTournament }) {
+  const content = MAJORS.find((m) => m.slug === t.slug);
+  const records = useLoad(String(content?.slug), content === undefined ? null : () => tournamentSeries(apiUrl, run, content.slug));
+  return (
+    <Panels>
+      {content !== undefined ? (
+        <SeriesSections content={content} data={records.kind === 'ready' ? records.data : null} waiting={waitingText(records, 'the records') ?? ''} stories={t.stories} />
+      ) : (
+        <>
+          <TrophyboardPanel rows={t.ladder ? ladderBoard(t.top_tier_wins) : podiumBoard(t.seasons)} waiting={tr('Loading the records…')} />
+          <StoriesPanel stories={t.stories} />
+          <GameRecordsPanel
+            records={t.game_records}
+            waiting={tr('Loading the records…')}
+            title={tr('Highest Single-Match Scores ({name})', { name: t.name })}
+            intro={tr('Historic single-match cultural scoring peaks achieved in this tournament, from its official match logs with full opponent matchups.')}
+            slug={t.slug}
+          />
+        </>
+      )}
+    </Panels>
+  );
+}
+
+/** TablesPanel is the tables of one season: the one the address names, brought into view, or the latest. */
+function TablesPanel({ apiUrl, run, slug, seasons, word }: { apiUrl: string; run: number; slug: string; seasons: CatalogueSeason[]; word: string }) {
+  const [asked] = useState(() => parseTablesView(new URLSearchParams(window.location.search)));
+  const [season, setSeason] = useState(asked?.season ?? seasons[seasons.length - 1]?.label ?? '');
+  const panel = useRef<HTMLElement>(null);
+  const at = season === asked?.season ? asked : undefined;
+  const toPanel = () => panel.current?.scrollIntoView({ block: 'start' });
+  return (
+    <Panel id="tables" title={tr('Season tables')} ref={panel} aside={<SeasonPick id="tables-season" seasons={pickable(seasons, asked?.season)} value={season} word={word} onChange={setSeason} />}>
+      <SeasonTables apiUrl={apiUrl} run={run} slug={slug} season={season} group={at?.group} player={at?.player} onLoaded={at?.group === '' ? toPanel : undefined} />
+    </Panel>
   );
 }
 
@@ -317,8 +366,11 @@ function Champions({
   word,
   stageWord,
   rated,
+  tables,
 }: {
   seasons: CatalogueSeason[];
+  /** The tournament's slug, when its seasons have tables to link to. */
+  tables?: string;
   podium: boolean;
   onPick: (season: string) => void;
   word: string;
@@ -379,6 +431,12 @@ function Champions({
                   <button type="button" className="btn-text" onClick={() => onPick(s.label)} title={tr('Show the games of {label}', { label: seasonName(s.label, word) })}>
                     {seasonName(s.label, word)}
                   </button>
+                  {tables !== undefined && s.tables && (
+                    <>
+                      {' · '}
+                      <a href={tablesHref(tables, { season: s.label })}>{tr('Tables')}</a>
+                    </>
+                  )}
                 </td>
                 <td className="cell-nowrap">
                   {s.progress === null ? <span className="cell-muted">—</span> : <span className={statusClass(stateTone(s.progress.state))}>{stateLabel(s.progress.state)}</span>}{' '}

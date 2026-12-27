@@ -761,6 +761,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs/{run}/catalogue/{tournament}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A league season's tables, group by group
+         * @description The standings of every group of the season: the highest division
+         *     first and tiebreaker groups last, each group in place order, the top
+         *     division's in the order of the season's podium. A running group also
+         *     lists its players who have not finished a game, without a place. A
+         *     player whose CGE account is deleted or banned is named "Deleted
+         *     player". A season without standings, and a hidden tournament, are not
+         *     found. Cached for five minutes.
+         */
+        get: operations["getCatalogueSeasonTables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/catalogue/{tournament}/games": {
         parameters: {
             query?: never;
@@ -8711,6 +8737,45 @@ export interface components {
             stage: string;
             groups: components["schemas"]["StageGroup"][];
         };
+        SeasonTables: {
+            /** Format: int64 */
+            run_id: number;
+            slug: string;
+            season: string;
+            groups: components["schemas"]["GroupTable"][];
+        };
+        /** @description The standings of one group of a league's season */
+        GroupTable: {
+            name: string;
+            division: string;
+            /** @description Whether its places are the season's podium */
+            top_division: boolean;
+            /** @description Whether it only settles places level in another group */
+            tiebreaker: boolean;
+            finished: boolean;
+            players: components["schemas"]["TableRow"][];
+        };
+        /** @description A player's line in a group's table */
+        TableRow: {
+            name: string;
+            /** @description Null for a player of a running group who has not finished a game */
+            place: number | null;
+            /**
+             * @description The player's medal on the season's podium, null for none
+             * @enum {string|null}
+             */
+            medal: "gold" | "silver" | "bronze" | null;
+            /** Format: double */
+            points: number;
+            games: number;
+            /**
+             * @description How many games the player finished first, second, third and last
+             *     at the table. Losing a duel is last; a shared first is first
+             */
+            placings: number[];
+            /** @description The most players one of the games had, 0 without a game */
+            table_size: number;
+        };
         /** @description A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates */
         CatalogueStage: components["schemas"]["SeasonSpan"] & {
             label: string;
@@ -8740,6 +8805,8 @@ export interface components {
             stages_total: number | null;
             /** @description A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds */
             bracket: boolean;
+            /** @description The run has standings of its groups, for getCatalogueSeasonTables */
+            tables: boolean;
             /** @description Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off */
             in_champions: boolean;
             /** @description A note shown beside the season, such as what a special season was, or null */
@@ -11773,6 +11840,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StageGroups"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCatalogueSeasonTables: {
+        parameters: {
+            query: {
+                season: string;
+            };
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+                tournament: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The season's tables */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonTables"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -18574,6 +18670,7 @@ export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<co
 export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["kind"]> = ["league", "cup", "ladder"];
 export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
+export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];

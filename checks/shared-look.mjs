@@ -15,6 +15,7 @@ const KEPT = new Map([
   ['site/src/components/GamesTable.css|.games-filters select', 'undoes the capitals the filters inherit, so the select looks as the shared field'],
   ['site/src/components/PlayerSearch.css|.search-input-wrapper .input-antique', "room for the search icon inside the field (PlayerSearch's own CSS)"],
   ['admin/src/components/AdminApp.css|.rating-card.admin-card', "admin's card (AdminCard) on the shared panel"],
+  ['admin/src/components/AdminApp.css|.rating-card.tabs-card', "the tabs' card (SubTabs), at the padding of admin's cards"],
   ['admin/src/components/AdminApp.css|.multi-pick > summary', "MultiPick's summary is drawn as a field, so it has no marker"],
 ]);
 

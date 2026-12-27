@@ -1,5 +1,6 @@
 /* Admin's own rules; panels, the table and buttons are the shared theme's (rating-card, leaderboard-table, btn-antique). */
-.rating-card.admin-card {
+.rating-card.admin-card,
+.rating-card.tabs-card {
   min-width: 0;
   padding: 1.25rem 1.5rem;
 }
@@ -23,7 +24,8 @@
   margin-bottom: 1rem;
 }
 @media (max-width: 600px) {
-  .rating-card.admin-card {
+  .rating-card.admin-card,
+  .rating-card.tabs-card {
     padding: 1rem 0.75rem;
   }
 }
@@ -123,7 +125,7 @@
 .note-status {
   color: var(--text-muted);
 }
-.rating-card.admin-card + .rating-card.admin-card {
+.rating-card.admin-card + .rating-card:is(.admin-card, .tabs-card) {
   margin-top: 1.5rem;
 }
 /* A notice under a table row stays whole and in view while a wide table scrolls sideways: as wide as the table's visible part, less the cell's padding. */

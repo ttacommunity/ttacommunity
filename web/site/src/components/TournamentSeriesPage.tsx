@@ -94,22 +94,24 @@ export function SeriesSections({
   content: Major;
   data: TournamentSeries | null;
   waiting: string;
-  regulations: ReactNode;
+  /** The rules beside the trophyboard; left out where the page shows them elsewhere. */
+  regulations?: ReactNode;
   stories: readonly StoryView[];
 }) {
   const honours = content.slug === 'grand_slams';
+  const board = (
+    <TrophyboardPanel rows={data?.board ?? null} waiting={waiting} mark={(b) => <TitleMark row={b} series={content.slug} />} honours={honours} />
+  );
   return (
     <>
-      <div className="content-two-col">
-        {regulations}
-
-        <TrophyboardPanel
-          rows={data?.board ?? null}
-          waiting={waiting}
-          mark={(b) => <TitleMark row={b} series={content.slug} />}
-          honours={honours}
-        />
-      </div>
+      {regulations === undefined ? (
+        board
+      ) : (
+        <div className="content-two-col">
+          {regulations}
+          {board}
+        </div>
+      )}
 
       <StoriesPanel stories={stories} />
 

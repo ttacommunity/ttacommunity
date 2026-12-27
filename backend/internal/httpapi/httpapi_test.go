@@ -259,6 +259,10 @@ func (f *fakeRatings) CatalogueStageGroups(context.Context, int64, string, strin
 	panic("not faked")
 }
 
+func (f *fakeRatings) SeasonTables(context.Context, int64, string, string) ([]store.GroupTable, error) {
+	panic("not faked")
+}
+
 func (f *fakeRatings) CatalogueGames(context.Context, int64, string, store.CatalogueGamesFilter) (store.CatalogueGames, error) {
 	panic("not faked")
 }

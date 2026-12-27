@@ -12,6 +12,7 @@ import { RevealButton, SpoilerButton } from '../components/Spoilers';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
+import TabsSample from '../components/TabsSample';
 import ViewBar, { FormatPick, YearPick } from '../components/ViewBar';
 import DialogSamples from '../components/DialogSamples';
 import OptionsSample from '../components/OptionsSample';
@@ -169,9 +170,13 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Button rows">
-        <p slot="about">A choice sets what a page shows (the format bar); tabs choose a part of a page; a filter picks one of many. All wrap on a phone.</p>
-        <Segmented label="Sample tabs" look="tabs" options={[{ value: 'seasons', label: 'Seasons' }, { value: 'highlights', label: 'Highlights' }]} value="seasons" onChange={() => {}} />
+        <p slot="about">A choice sets what a page shows (the format bar); a filter picks one of many. Both wrap on a phone. Tabs, which choose a part of a page, come with their card: see the next section.</p>
         <Segmented label="Sample filter" look="filter" options={[{ value: 'all', label: 'All' }, { value: 'majors', label: 'Majors' }, { value: 'ladders', label: 'Ladders' }]} value="all" onChange={() => {}} />
+      </DesignSection>
+
+      <DesignSection title="A page's tabs" onPage>
+        <p slot="about">Tabs and what they show are one card, <code>SubTabs</code>, which draws it. Never put the tabs on the page's background, or in a card of your own. A <code>Panel</code> inside is a section of that card.</p>
+        <TabsSample client:only="react" />
       </DesignSection>
 
       <DesignSection title="Toggle group">

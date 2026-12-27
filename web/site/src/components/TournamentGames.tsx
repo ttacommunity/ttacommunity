@@ -35,10 +35,11 @@ export default function TournamentGames({
   const [linked] = useState(() => linkedGames(new URLSearchParams(window.location.search)));
   const [filter, setFilter] = useState<GamesFilter>(linked.filter);
   const panel = useRef<HTMLElement>(null);
+  /** The pick last scrolled to, once its games showed. */
+  const scrolledTo = useRef(0);
   useEffect(() => {
     if (pick.n === 0) return;
     setFilter({ season: pick.season, page: 1 });
-    panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [pick]);
   const load = useLoad(JSON.stringify([run, slug, filter]), () => catalogueGames(apiUrl, run, slug, filter));
 
@@ -46,6 +47,12 @@ export default function TournamentGames({
   const stages = season !== undefined && (season.stages.length > 1 || season.stages[0]?.label !== '') ? season.stages : [];
   const data = load.kind === 'ready' ? load.data : null;
   const narrow = (next: Partial<GamesFilter>) => setFilter((f) => ({ ...f, ...next, page: next.page ?? 1, game: undefined }));
+  const showing = data !== null && pick.n > 0 && filter.season === pick.season;
+  useEffect(() => {
+    if (!showing || scrolledTo.current === pick.n) return;
+    scrolledTo.current = pick.n;
+    panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [showing, pick]);
   const reached = data !== null && filter.game !== undefined;
   useEffect(() => {
     if (reached) document.getElementById('chosen-game')?.scrollIntoView({ block: 'center' });

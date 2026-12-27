@@ -22,6 +22,7 @@
     "./styles/*": "./styles/*",
     "./Segmented": "./src/Segmented.tsx",
     "./SubTabs": "./src/SubTabs.tsx",
+    "./in-tabs": "./src/in-tabs.ts",
     "./ToggleGroup": "./src/ToggleGroup.tsx",
     "./Tip": "./src/Tip.tsx",
     "./tooltip": "./src/tooltip.ts",
