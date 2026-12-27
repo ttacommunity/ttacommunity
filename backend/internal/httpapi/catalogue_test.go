@@ -21,6 +21,7 @@ type fakeCatalogue struct {
 	err                 error
 	gotSlug             string
 	groups              []store.StageGroup
+	tables              []store.GroupTable
 	gotStage            [2]string
 	gotFilter           store.CatalogueGamesFilter
 	gotPlayed, gotShown int
@@ -54,6 +55,12 @@ func (f *fakeCatalogue) CatalogueStageGroups(_ context.Context, run int64, slug,
 	f.calls++
 	f.gotRun, f.gotSlug, f.gotStage = run, slug, [2]string{season, stage}
 	return f.groups, f.err
+}
+
+func (f *fakeCatalogue) SeasonTables(_ context.Context, run int64, slug, season string) ([]store.GroupTable, error) {
+	f.calls++
+	f.gotRun, f.gotSlug, f.gotStage = run, slug, [2]string{season}
+	return f.tables, f.err
 }
 
 func (f *fakeCatalogue) CatalogueTournament(_ context.Context, run int64, slug string) (store.CatalogueTournament, error) {
@@ -361,6 +368,41 @@ func TestCatalogueStageGroupsRefusesWhatItCannotFind(t *testing.T) {
 		{"a stage too long", "/v1/runs/7/catalogue/wimbledon/groups?season=1&stage=" + strings.Repeat("x", 65), nil, http.StatusBadRequest},
 		{"a bad tournament", "/v1/runs/7/catalogue/Wimbledon/groups?season=1", nil, http.StatusBadRequest},
 		{"an unknown stage", "/v1/runs/7/catalogue/wimbledon/groups?season=1&stage=Stage+9", store.ErrTournamentNotFound, http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCatalogue{err: tt.err}
+			rec, _ := serve(t, f, tt.path)
+			if rec.Code != tt.want || (tt.want == http.StatusBadRequest && f.calls != 0) {
+				t.Errorf("GET %s = %d after %d store calls, want %d and a refused request never reaching the store", tt.path, rec.Code, f.calls, tt.want)
+			}
+		})
+	}
+}
+
+func TestCatalogueSeasonTables(t *testing.T) {
+	first := 1
+	f := &fakeCatalogue{tables: []store.GroupTable{{Name: "Gold 1", Division: "Gold", Top: true, Rows: []store.TableRow{
+		{Name: "wren", Place: &first, Points: 4.5, Games: 7, Placings: [4]int{4, 1, 0, 2}, TableSize: 4, Medal: 1}, {Name: "Deleted player"}}}}}
+	rec, _ := serve(t, f, "/v1/runs/7/catalogue/league/tables?season=3")
+	if rec.Code != http.StatusOK || f.gotRun != 7 || f.gotSlug != "league" || f.gotStage[0] != "3" {
+		t.Fatalf("GET a season's tables = %d %s; asked run %d, %q, %q", rec.Code, rec.Body, f.gotRun, f.gotSlug, f.gotStage[0])
+	}
+	wantJSON(t, rec.Body.Bytes(), "groups", `[{"name":"Gold 1","division":"Gold","top_division":true,"tiebreaker":false,"finished":false,"players":[
+		{"name":"wren","place":1,"medal":"gold","points":4.5,"games":7,"placings":[4,1,0,2],"table_size":4},
+		{"name":"Deleted player","place":null,"medal":null,"points":0,"games":0,"placings":[0,0,0,0],"table_size":0}]}]`)
+}
+
+func TestCatalogueSeasonTablesRefusesWhatItCannotFind(t *testing.T) {
+	tests := []struct {
+		name, path string
+		err        error
+		want       int
+	}{
+		{"no season", "/v1/runs/7/catalogue/league/tables", nil, http.StatusBadRequest},
+		{"a season too long", "/v1/runs/7/catalogue/league/tables?season=" + strings.Repeat("x", 65), nil, http.StatusBadRequest},
+		{"a bad tournament", "/v1/runs/7/catalogue/League/tables?season=1", nil, http.StatusBadRequest},
+		{"a season without standings", "/v1/runs/7/catalogue/league/tables?season=9", store.ErrTournamentNotFound, http.StatusNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

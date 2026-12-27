@@ -585,6 +585,16 @@ def test_a_series_without_its_rules_is_refused(change, match):
             id="a Royal League game its name does not place takes the catalogue's season and group",
         ),
         pytest.param(
+            [game(f"Royal League Stage 10 - {group} game 1", ("ann", 90), ("bob", 80), catalogue="royal_league",
+                  season="10", group=group, stage="3-way tiebreak") for group in ("Emperor, pl.5-7", "Best Duke", "Decider")],
+            {},
+            {},
+            [{"division": "Emperor", "group": "Emperor, pl.5-7", "tiebreak": True, "in_records": True},
+             {"division": "Duke", "group": "Best Duke", "tiebreak": True, "in_records": False},
+             {"division": None, "group": None, "tiebreak": True}],
+            id="a tiebreak its name does not place takes the division its CGE group names",
+        ),
+        pytest.param(
             [game("International Championship Stage 1 - Wood 7 game 3", ("ann", 90), ("bob", 80),
                   catalogue="international", season="10", group="Wood 7")],
             {},
@@ -962,10 +972,10 @@ def test_a_seasons_podium_waits_for_its_top_division_and_its_finish_date_for_eve
     assert record_dates(r) == {finish}
 
 
-def open_group(group, catalogue="international", season="30"):
+def open_group(group, catalogue="international", season="30", stage=""):
     """Returns a group CGE has not finished, as derive_tournaments reads it: it names no game and no player."""
     return {"match_id": None, "tournament": "", "group_label": group, "players": [], "player_ids": [],
-            "catalogue_slug": catalogue, "catalogue_season": season, "catalogue_stage": ""}  # fmt: skip
+            "catalogue_slug": catalogue, "catalogue_season": season, "catalogue_stage": stage}  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -989,9 +999,13 @@ def test_a_seasons_podium_waits_for_a_top_division_group_cge_has_not_finished(
 @pytest.mark.parametrize(
     ("playoff", "podium"),
     [
-        pytest.param("RL_tb_s09 - Emperor pl.1-2 game 1", False, id="the top division's"),
-        pytest.param("RL_tb_s09 game 1", False, id="one naming no division"),
-        pytest.param("RL_tb_s09 - Knight 1 game 1", True, id="a lower division's"),
+        pytest.param(unplayed("RL_tb_s09 - Emperor pl.1-2 game 1", "cat", "dan"), False, id="the top division's"),
+        pytest.param(unplayed("RL_tb_s09 game 1", "cat", "dan"), False, id="one naming no division"),
+        pytest.param(unplayed("RL_tb_s09 - Knight 1 game 1", "cat", "dan"), True, id="a lower division's"),
+        pytest.param(open_group("Emperor, pl.1-2", "royal_league", "9", "2-way tiebreak"), False,
+                     id="the top division's, as CGE names its group"),
+        pytest.param(open_group("Marquess 1, pl.1-3", "royal_league", "9", "3-way tiebreak"), True,
+                     id="a lower division's, as CGE names its group"),
     ],
 )  # fmt: skip
 def test_a_royal_league_podium_waits_for_a_playoff_that_could_decide_it(
@@ -999,7 +1013,7 @@ def test_a_royal_league_podium_waits_for_a_playoff_that_could_decide_it(
 ):
     games = [game(rl(n), ("ann", 90), ("bob", 80)) for n in range(1, 4)]
 
-    r = results(*games, waiting=[unplayed(playoff, "cat", "dan")])
+    r = results(*games, waiting=[playoff])
 
     assert {x[10] for x in r.standings if x[1] == "royal_league"} == {podium}
 

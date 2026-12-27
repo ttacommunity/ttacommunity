@@ -1,4 +1,4 @@
-/** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, four tabs: notifications, the news for the player; their own stats; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account. A first sign-in lands here, with the way back to the page it started from. */
+/** The account page: how to sign in, with Discord, an emailed link, Microsoft, Google or a CGE account; once signed in, its tabs: the player's own stats; the news for them; notifications; TTA Pulse; the ways in, connecting a CGE account (which links them to their TTA username), the player's own country and zone and, linked, any ban, and signing out; the data we keep and deleting the account; help and feedback. A first sign-in lands here, with the way back to the page it started from. */
 import { tr } from '@ttac/shared/i18n';
 import Tr from '@ttac/shared/Tr';
 import { useEffect, useState, type SubmitEvent } from 'react';
@@ -8,7 +8,7 @@ import { useDialog } from '@ttac/shared/Dialog';
 import OutcomeNotice from '@ttac/shared/OutcomeNotice';
 import { errorText, type Load } from '@ttac/shared/load';
 import { PROVIDER_NAMES } from '@ttac/shared/providers';
-import { knownZones, viewerZone } from '@ttac/shared/time';
+import { knownZones, shownZone, viewerZone } from '@ttac/shared/time';
 import { countryNames, type Country } from '@ttac/shared/countries';
 import { ACCOUNT_TABS, accountState, accountTab, addWayInHref, addEmail, backLabel, backPath, banNotice, cgeAccount, changeMyDetails, deleteAccount, deleteQuestion, draftChanged, fetchCountries, fetchMe, isFirstSignIn, needsContact, rememberSignedIn, removeQuestion, removeWayIn, saveOutcome, sharedMe, signedInAs, signInHref, signInNotice, signInReturn, SIGNERS, signOut, suggestedCountry, waysIn, withoutSignInParam, zoneOptions, type AccountState, type Done, type Draft, type Me, type AccountTab, type SaveOutcome, type Signer } from '../lib/account';
 import { browserStorage } from '@ttac/shared/storage';
@@ -17,6 +17,7 @@ import AccountNews from './AccountNews';
 import AccountNotifications from './AccountNotifications';
 import AccountStats from './AccountStats';
 import Inset from '@ttac/shared/Inset';
+import AccountFeedback from './AccountFeedback';
 import KeptData from './KeptData';
 import Turnstile from './Turnstile';
 import Waiting from './Waiting';
@@ -25,6 +26,7 @@ import Count from '@ttac/shared/Count';
 import Note from '@ttac/shared/Note';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from './Panel';
+import PanelHeader from './PanelHeader';
 import Panels from './Panels';
 import AccountPulsePreferences from './AccountPulsePreferences';
 
@@ -113,11 +115,13 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
   const [dataOpened, setDataOpened] = useState(false);
   const [statsOpened, setStatsOpened] = useState(false);
   const [pulseOpened, setPulseOpened] = useState(false);
+  const [helpOpened, setHelpOpened] = useState(false);
   const [unread, setUnread] = useState(0);
   useEffect(() => {
     if (shown === 'data') setDataOpened(true);
     if (shown === 'stats') setStatsOpened(true);
     if (shown === 'pulse') setPulseOpened(true);
+    if (shown === 'help') setHelpOpened(true);
   }, [shown]);
   if (me === null || state.kind === 'signed-out') return <SignIn apiUrl={apiUrl} turnstileSitekey={turnstileSitekey} returnTo={returnTo} />;
   const who = signedInAs(me);
@@ -181,23 +185,33 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
         </Panel>
       ),
     },
+    {
+      value: 'help' as const,
+      label: tr('Help & feedback'),
+      panel: helpOpened && <AccountFeedback apiUrl={apiUrl} back={back} zone={shownZone(me.zone, viewerZone())} />,
+    },
   ];
   return (
-    <Panel
-      id="account-who"
-      title={first ? tr('Welcome, {name}', { name: me.display_name || me.username }) : who.heading}
-      aside={
-        state.kind === 'linked' && state.playerHref !== null && (
-          <a className="btn-antique" href={state.playerHref}>
-            {tr('Your player page')}
-          </a>
-        )
+    <SubTabs
+      headingId="account-who"
+      head={
+        <>
+          <PanelHeader id="account-who" title={first ? tr('Welcome, {name}', { name: me.display_name || me.username }) : who.heading}>
+            {state.kind === 'linked' && state.playerHref !== null && (
+              <a className="btn-antique" href={state.playerHref}>
+                {tr('Your player page')}
+              </a>
+            )}
+          </PanelHeader>
+          {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
+          {first && <p>{tr('You are signed in. Add your details now, or go back and add them any time from this page.')}</p>}
+        </>
       }
-    >
-      {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
-      {first && <p>{tr('You are signed in. Add your details now, or go back and add them any time from this page.')}</p>}
-      <SubTabs label={tr('Your account')} tabs={tabs} chosen={shown} onChoose={setHash} />
-    </Panel>
+      label={tr('Your account')}
+      tabs={tabs}
+      chosen={shown}
+      onChoose={setHash}
+    />
   );
 }
 

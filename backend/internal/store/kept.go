@@ -20,7 +20,18 @@ type KeptData struct {
 	Sessions   []KeptSession
 	EmailLinks []KeptEmailLink
 	// Pulse is nil until the account's member has a player.
-	Pulse *KeptPulse
+	Pulse    *KeptPulse
+	Feedback []KeptFeedback
+}
+
+// KeptFeedback is feedback the account sent: its number, its kind, the message, the page it came from, its state with
+// the team's note, and when it was sent and last ruled on.
+type KeptFeedback struct {
+	ID                         int64
+	Kind, Message, Page, State string
+	Note                       string
+	CreatedAt                  time.Time
+	ResolvedAt                 *time.Time
 }
 
 // KeptPulse is what TTA Pulse holds of a player: the modes saved, preferred and fallback, their partners by name
@@ -119,6 +130,9 @@ func (s *PlayerStore) KeptData(ctx context.Context, tokenHash []byte, now time.T
 		if k.EmailLinks, err = keptEmailLinks(ctx, tx, account); err != nil {
 			return err
 		}
+		if k.Feedback, err = keptFeedback(ctx, tx, tokenHash, now); err != nil {
+			return err
+		}
 		k.Pulse, err = keptPulse(ctx, tx, tokenHash, now)
 		return err
 	})
@@ -195,6 +209,19 @@ func keptSignUps(ctx context.Context, tx pgx.Tx, tokenHash []byte, now time.Time
 		var u KeptSignUp
 		err := r.Scan(&u.Tournament, &u.Name, &u.SignedUpAt)
 		return u, err
+	})
+}
+
+// keptFeedback is the feedback the account of the session hashing to tokenHash sent, newest first.
+func keptFeedback(ctx context.Context, q conn, tokenHash []byte, now time.Time) ([]KeptFeedback, error) {
+	rows, err := q.Query(ctx, "SELECT feedback_id, kind, message, page, state, note, created_at, resolved_at FROM own_feedback($1, $2)", tokenHash, now)
+	if err != nil {
+		return nil, fmt.Errorf("reading feedback: %w", err)
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (KeptFeedback, error) {
+		var f KeptFeedback
+		err := r.Scan(&f.ID, &f.Kind, &f.Message, &f.Page, &f.State, &f.Note, &f.CreatedAt, &f.ResolvedAt)
+		return f, err
 	})
 }
 

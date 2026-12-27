@@ -124,7 +124,7 @@ func (s *server) GetCatalogueTournament(ctx context.Context, req GetCatalogueTou
 	}
 	for _, season := range t.Seasons {
 		out := CatalogueSeason{
-			Label: season.Label, Bracket: season.Bracket, InChampions: season.InChampions, Games: season.Span.Games, Players: season.Span.Players,
+			Label: season.Label, Bracket: season.Bracket, Tables: season.Tables, InChampions: season.InChampions, Games: season.Span.Games, Players: season.Span.Players,
 			Stages: make([]CatalogueStage, 0, len(season.Stages)), Podium: make([]PodiumPlace, 0, len(season.Podium)),
 			CgePages: make([]string, 0, len(season.CGE)), Progress: cgeProgress(season.Progress),
 			CurrentStage: season.CurrentStage, StagesTotal: season.StagesTotal,
@@ -206,6 +206,41 @@ func (s *server) GetCatalogueStageGroups(ctx context.Context, req GetCatalogueSt
 	}
 	return GetCatalogueStageGroups200JSONResponse{
 		Body: body, Headers: GetCatalogueStageGroups200ResponseHeaders{CacheControl: cacheRun},
+	}, nil
+}
+
+// GetCatalogueSeasonTables returns the standings of every group of a league's season.
+func (s *server) GetCatalogueSeasonTables(ctx context.Context, req GetCatalogueSeasonTablesRequestObject) (GetCatalogueSeasonTablesResponseObject, error) {
+	switch {
+	case req.Run < 1:
+		return GetCatalogueSeasonTables400JSONResponse{badRequestBody("bad parameter: run")}, nil
+	case !tournamentSlug.MatchString(req.Tournament):
+		return GetCatalogueSeasonTables400JSONResponse{badRequestBody("bad parameter: tournament")}, nil
+	case req.Params.Season == "" || len(req.Params.Season) > 64:
+		return GetCatalogueSeasonTables400JSONResponse{badRequestBody("bad parameter: season")}, nil
+	}
+	groups, err := s.ratings.SeasonTables(ctx, req.Run, req.Tournament, req.Params.Season)
+	if nf, ok := notFound(err); ok {
+		return GetCatalogueSeasonTables404JSONResponse{nf}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	body := SeasonTables{RunId: req.Run, Slug: req.Tournament, Season: req.Params.Season, Groups: make([]GroupTable, 0, len(groups))}
+	for _, g := range groups {
+		table := GroupTable{Name: g.Name, Division: g.Division, TopDivision: g.Top, Tiebreaker: g.Tiebreaker, Finished: g.Finished, Players: make([]TableRow, 0, len(g.Rows))}
+		for _, r := range g.Rows {
+			row := TableRow{Name: r.Name, Place: r.Place, Points: r.Points, Games: r.Games, Placings: r.Placings[:], TableSize: r.TableSize}
+			if medal, ok := medals[r.Medal]; ok {
+				m := TableRowMedal(medal)
+				row.Medal = &m
+			}
+			table.Players = append(table.Players, row)
+		}
+		body.Groups = append(body.Groups, table)
+	}
+	return GetCatalogueSeasonTables200JSONResponse{
+		Body: body, Headers: GetCatalogueSeasonTables200ResponseHeaders{CacheControl: cacheRun},
 	}, nil
 }
 

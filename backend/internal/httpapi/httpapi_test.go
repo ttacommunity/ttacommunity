@@ -115,8 +115,16 @@ func (f *fakeRatings) Player(context.Context, int64, string) (store.Player, erro
 	return store.Player{}, nil
 }
 
+func (f *fakeRatings) PlayerIn(context.Context, int64, string, []string) (store.Player, error) {
+	return store.Player{}, nil
+}
+
 func (f *fakeRatings) PlayerHistory(context.Context, int64, string, int) (string, []store.HistoryPoint, error) {
 	return "", nil, nil
+}
+
+func (f *fakeRatings) MonthEnds(context.Context, int64, int64, string, int, time.Time) ([]store.MonthEnd, error) {
+	return nil, nil
 }
 
 func (f *fakeRatings) PlayerMatches(context.Context, int64, string, int, int, bool, bool) (string, store.MatchPage, error) {
@@ -256,6 +264,10 @@ func (f *fakeRatings) CatalogueTournament(context.Context, int64, string) (store
 }
 
 func (f *fakeRatings) CatalogueStageGroups(context.Context, int64, string, string, string) ([]store.StageGroup, error) {
+	panic("not faked")
+}
+
+func (f *fakeRatings) SeasonTables(context.Context, int64, string, string) ([]store.GroupTable, error) {
 	panic("not faked")
 }
 

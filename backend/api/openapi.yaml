@@ -588,6 +588,37 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/players/{name}/summary:
+    get:
+      operationId: getPlayerSummary
+      tags: [ratings]
+      summary: A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+      description: |
+        The player in the current published run, in the site's default
+        model: their monthly Rating in each format with Live beside it and
+        its value at the end of each of the last 12 months, and
+        their standing in each mode of the current Pulse season. The player
+        is found as the player route finds them. Players whose CGE accounts
+        are deleted or banned return 404. Cached for five minutes, as the
+        player route.
+      parameters:
+        - $ref: "#/components/parameters/PlayerName"
+      responses:
+        "200":
+          description: The player's summary
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/runs/{run}/years:
     get:
       operationId: getYears
@@ -1137,6 +1168,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StageGroups"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/catalogue/{tournament}/tables:
+    get:
+      operationId: getCatalogueSeasonTables
+      tags: [tournaments]
+      summary: A league season's tables, group by group
+      description: |
+        The standings of every group of the season: the highest division
+        first and tiebreaker groups last, each group in place order, the top
+        division's in the order of the season's podium. A running group also
+        lists its players who have not finished a game, without a place. A
+        player whose CGE account is deleted or banned is named "Deleted
+        player". A season without standings, and a hidden tournament, are not
+        found. Cached for five minutes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - name: tournament
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9_]{0,63}$"
+        - name: season
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The season's tables
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeasonTables"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -2836,6 +2909,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseMatchList"
+  /v1/me/feedback:
+    get:
+      operationId: getMyFeedback
+      tags: [players]
+      summary: The feedback the signed-in player sent, newest first, with how each stands and the team's note
+      responses:
+        "200":
+          description: The player's feedback
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyFeedbackList"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+    post:
+      operationId: postMyFeedback
+      tags: [players]
+      summary: Send feedback or report a problem with the site
+      description: |
+        The Origin must be the site. For a signed-in player, linked or not: keeps the feedback for admins and
+        organisers and posts it to the webhooks taking the feedback event. A player has at most three open at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRequest"
+      responses:
+        "204":
+          description: Feedback kept
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/SignedOut"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/me/pulse/matches/{match_id}/pact-report:
     post:
       operationId: postMyPulsePactReport
@@ -2954,6 +3069,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PulseSeasonInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/feedback:
+    get:
+      operationId: getAdminFeedback
+      tags: [admin]
+      summary: List players' feedback, open first
+      description: For admins and organisers. The open feedback, newest first, then the backlogged, then the 200 last actioned or denied.
+      responses:
+        "200":
+          description: Players' feedback
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminFeedbackList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/feedback/{feedback_id}:
+    delete:
+      operationId: deleteAdminFeedback
+      tags: [admin]
+      summary: Delete feedback, for admins only
+      parameters:
+        - name: feedback_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Feedback deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/feedback/{feedback_id}/resolve:
+    post:
+      operationId: postAdminFeedbackResolve
+      tags: [admin]
+      summary: Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
+      parameters:
+        - name: feedback_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminFeedbackResolve"
+      responses:
+        "204":
+          description: Feedback ruled on
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -3865,6 +4052,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/admin/inbox:
+    get:
+      operationId: getAdminInbox
+      tags: [admin]
+      summary: What waits for an admin or organiser, by kind
+      description: |
+        Each kind with something open, and how many: worked out from what is
+        open now, so a kind drops out once everything in it is dealt with.
+        Never cached.
+      responses:
+        "200":
+          description: The kinds with something open
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminInbox"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/me:
     get:
       operationId: getAdminMe
@@ -8860,7 +9070,7 @@ components:
     NotificationEvent:
       description: What a notification tells of, which an endpoint chooses among
       type: string
-      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads]
+      enum: [sign_up, blitz_report, feed_failing, ratings_run, ratings_top10, ratings_list, blitz_round, blitz_finished, blitz_reminder, blitz_sign_ups, blitz_threads, feedback, pulse_pact_report, blitz_game_failed]
     NotificationEndpointKind:
       description: A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
       type: string
@@ -10121,6 +10331,27 @@ components:
         type: number
         format: double
         minimum: 0
+    AdminInbox:
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: Each kind with something open, by kind; a kind with nothing open is left out
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminInboxItem"
+    AdminInboxItem:
+      type: object
+      required: [kind, count]
+      properties:
+        kind:
+          description: "What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on"
+          type: string
+          enum: [feedback, pulse_pact_reports]
+        count:
+          description: How many of the kind are open
+          type: integer
+          minimum: 1
     AdminMe:
       type: object
       required: [name, role, roles_from_discord]
@@ -12352,6 +12583,158 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlayerRating"
+    PlayerSummary:
+      description: A player in the current published run, in the site's default model, and in the current Pulse season
+      type: object
+      required: [run_id, published_at, list, name, country, title, last_played, profile_url, ratings, pulse]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        published_at:
+          description: When the run was published
+          type: string
+          format: date-time
+        list:
+          $ref: "#/components/schemas/RatingList"
+        name:
+          description: The player's name as stored, whatever case was asked for
+          type: string
+        country:
+          type: string
+          pattern: "^[A-Z]{2}$"
+          nullable: true
+        title:
+          $ref: "#/components/schemas/Title"
+        last_played:
+          type: string
+          format: date
+          nullable: true
+        profile_url:
+          description: The player's page on the site
+          type: string
+        ratings:
+          description: Every format the player is rated in, all formats together (0) first
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryRating"
+        pulse:
+          $ref: "#/components/schemas/SummaryPulse"
+    SummaryRating:
+      description: A player's monthly Rating in one format, with Live beside it
+      type: object
+      required: [format, rating, live, games, win_rate, history]
+      properties:
+        format:
+          $ref: "#/components/schemas/Format"
+        rating:
+          $ref: "#/components/schemas/SummaryMonthly"
+        live:
+          $ref: "#/components/schemas/SummaryFigures"
+        games:
+          description: The games the run rated for the player in this format
+          type: integer
+        win_rate:
+          description: Percent, 0 to 100, over the games the run rated
+          type: number
+          format: double
+        history:
+          description: >-
+            The player's monthly Rating in this format at the end of each of the last 12 months they were
+            rated in it, oldest first, the last the current one; none for a run with no monthly ratings
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryMonth"
+    SummaryMonthly:
+      description: >-
+        The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first
+        rated since they closed, and in a run that kept none
+      type: object
+      nullable: true
+      required: [rating, rd, rank]
+      properties:
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        rank:
+          description: The player's rank among those the default leaderboard shows; null when they are not one
+          type: integer
+          nullable: true
+    SummaryFigures:
+      description: The Live rating, after every game the run rated, this month's so far included
+      type: object
+      required: [rating, rd, rank]
+      properties:
+        rating:
+          type: number
+          format: double
+        rd:
+          type: number
+          format: double
+        rank:
+          description: The player's rank among those the default leaderboard shows; null when they are not one
+          type: integer
+          nullable: true
+    SummaryMonth:
+      type: object
+      required: [month, rating]
+      properties:
+        month:
+          description: The month, as YYYY-MM
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+        rating:
+          description: The rating at the month's end
+          type: number
+          format: double
+    SummaryPulse:
+      description: The current TTA Pulse season, the one the Pulse page opens on; null when there is none
+      type: object
+      nullable: true
+      required: [season, season_name, modes]
+      properties:
+        season:
+          description: The season's slug
+          type: string
+        season_name:
+          type: string
+        modes:
+          description: Every leaderboard mode, overall first, as the Pulse page's tabs
+          type: array
+          items:
+            $ref: "#/components/schemas/SummaryPulseMode"
+    SummaryPulseMode:
+      type: object
+      required: [mode, standing]
+      properties:
+        mode:
+          $ref: "#/components/schemas/PulseLeaderboardMode"
+        standing:
+          $ref: "#/components/schemas/SummaryPulseStanding"
+    SummaryPulseStanding:
+      description: The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season
+      type: object
+      nullable: true
+      required: [rating, rank, provisional, wins, losses, draws]
+      properties:
+        rating:
+          description: The rating the leaderboard ranks by and shows first, the conservative one
+          type: number
+          format: double
+        rank:
+          type: integer
+        provisional:
+          description: Whether the player is still playing their calibration games
+          type: boolean
+        wins:
+          type: integer
+        losses:
+          type: integer
+        draws:
+          type: integer
     Peak:
       description: The player's best title over their career, if any
       type: object
@@ -13704,7 +14087,10 @@ components:
           type: number
           format: double
         finished:
-          description: The day of the edition's last game, null while it runs
+          description: |
+            The day of the edition's last game, null while it runs. A league's
+            top division is over once the season's podium is decided, though
+            other divisions still play
           type: string
           format: date
           nullable: true
@@ -14160,6 +14546,75 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StageGroup"
+    SeasonTables:
+      type: object
+      required: [run_id, slug, season, groups]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        season:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupTable"
+    GroupTable:
+      description: The standings of one group of a league's season
+      type: object
+      required: [name, division, top_division, tiebreaker, finished, players]
+      properties:
+        name:
+          type: string
+        division:
+          type: string
+        top_division:
+          description: Whether its places are the season's podium
+          type: boolean
+        tiebreaker:
+          description: Whether it only settles places level in another group
+          type: boolean
+        finished:
+          type: boolean
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/TableRow"
+    TableRow:
+      description: A player's line in a group's table
+      type: object
+      required: [name, place, medal, points, games, placings, table_size]
+      properties:
+        name:
+          type: string
+        place:
+          description: Null for a player of a running group who has not finished a game
+          type: integer
+          nullable: true
+        medal:
+          description: The player's medal on the season's podium, null for none
+          type: string
+          enum: [gold, silver, bronze]
+          nullable: true
+        points:
+          type: number
+          format: double
+        games:
+          type: integer
+        placings:
+          description: |
+            How many games the player finished first, second, third and last
+            at the table. Losing a duel is last; a shared first is first
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: integer
+        table_size:
+          description: The most players one of the games had, 0 without a game
+          type: integer
     CatalogueStage:
       description: A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates
       allOf:
@@ -14200,7 +14655,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, progress, current_stage, stages_total]
+          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, tables, progress, current_stage, stages_total]
           properties:
             label:
               type: string
@@ -14219,6 +14674,9 @@ components:
               nullable: true
             bracket:
               description: A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds
+              type: boolean
+            tables:
+              description: The run has standings of its groups, for getCatalogueSeasonTables
               type: boolean
             in_champions:
               description: Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off
@@ -15428,10 +15886,15 @@ components:
     MyData:
       description: Everything we keep about the signed-in player
       type: object
-      required: [account, logins, member, sign_ups, sessions, email_links, pulse]
+      required: [account, logins, member, sign_ups, sessions, email_links, pulse, feedback]
       properties:
         account:
           $ref: "#/components/schemas/MyDataAccount"
+        feedback:
+          description: The feedback the account sent, newest first. It goes when the account is deleted
+          type: array
+          items:
+            $ref: "#/components/schemas/MyDataFeedback"
         pulse:
           allOf:
             - $ref: "#/components/schemas/MyDataPulse"
@@ -15716,6 +16179,44 @@ components:
         signed_up_at:
           type: string
           format: date-time
+    MyFeedbackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: Newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/MyDataFeedback"
+    MyDataFeedback:
+      description: Feedback the account sent
+      type: object
+      required: [id, kind, message, page, state, note, sent_at, resolved_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum: [feedback, problem]
+        message:
+          type: string
+        page:
+          description: The site's page it was sent from; empty for none
+          type: string
+        state:
+          type: string
+          enum: [open, backlogged, actioned, denied]
+        note:
+          description: The team's note to the player; empty for none
+          type: string
+        sent_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
     MyDataSession:
       description: A session, which ends and is removed 30 days after its last use
       type: object
@@ -17294,6 +17795,71 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminPulseReport"
+    FeedbackRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, message, page]
+      properties:
+        kind:
+          description: "feedback, or problem: something wrong with the site"
+          type: string
+          enum: [feedback, problem]
+        message:
+          description: What the player wrote, 1 to 2,000 characters once trimmed
+          type: string
+        page:
+          description: The site's page it was sent from, as a path starting with /
+          type: string
+    AdminFeedbackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminFeedback"
+    AdminFeedback:
+      type: object
+      required: [id, player, kind, message, page, state, note, created_at, resolved_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        player:
+          description: The sender's TTA username, empty while their account is not linked
+          type: string
+        kind:
+          type: string
+          enum: [feedback, problem]
+        message:
+          type: string
+        page:
+          description: The site's page it was sent from, a path; empty for none
+          type: string
+        state:
+          type: string
+          enum: [open, backlogged, actioned, denied]
+        note:
+          description: The team's note to the player
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+    AdminFeedbackResolve:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [backlogged, actioned, denied]
+        note:
+          description: The team's note to the player, up to 1,000 characters
+          type: string
     AdminPulseReportResolve:
       type: object
       additionalProperties: false

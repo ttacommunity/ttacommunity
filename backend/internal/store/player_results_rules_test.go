@@ -141,6 +141,31 @@ func TestAPlayersPlaceIsTheirMainGroups(t *testing.T) {
 	}
 }
 
+func TestATopDivisionsResultIsOverOnceItsPodiumIsDecided(t *testing.T) {
+	for _, tt := range []struct {
+		name               string
+		top, decided, over bool
+		finished           string
+	}{
+		{name: "the top division, its podium decided while CGE runs the season", top: true, decided: true, finished: "2024-01-31"},
+		{name: "the top division, its podium not decided", top: true},
+		{name: "a lower division while CGE runs the season", decided: true},
+		{name: "a lower division of a season CGE has finished", decided: true, over: true, finished: "2024-01-31"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			group := played("10", "", "2024-01-31", func(g *playedGroup) { g.over = tt.over })
+			standing := playerStanding{slug: "cup", season: "10", top: tt.top, place: 1, field: 8, played: 7, finished: tt.decided}
+			finished := ""
+			if got := playerResults("Ann", []playedGroup{group}, []playerStanding{standing}, nil, nil, nil)[0]; got.Finished != nil {
+				finished = got.Finished.Format("2006-01-02")
+			}
+			if finished != tt.finished {
+				t.Errorf("finished = %q, want %q", finished, tt.finished)
+			}
+		})
+	}
+}
+
 func TestResultsRunningComeFirstThenTheLatestFinished(t *testing.T) {
 	season := func(id int64, over bool) func(*playedGroup) {
 		return func(g *playedGroup) { g.seasonID, g.over = id, over }

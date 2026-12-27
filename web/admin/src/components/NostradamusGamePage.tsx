@@ -23,7 +23,6 @@ import PeoplePick from './PeoplePick';
 import ZonePick from './ZonePick';
 import './AdminApp.css';
 import AdminTable from './AdminTable';
-import AdminCard from './AdminCard';
 import FieldGroup from './FieldGroup';
 
 type Game = components['schemas']['AdminNostradamusGame'];
@@ -75,18 +74,17 @@ export default function NostradamusGamePage() {
               <FinishedSwitch game={game.data} onReload={load} say={setOutcome} />
             </PageHeader>
             <Notice outcome={shownAt(outcome, 'page')} />
-            <AdminCard label="Rounds, members and standings">
-              <SubTabs<View>
-                label="Show"
-                tabs={[
-                  { value: 'rounds', label: 'Rounds', panel: <RoundsTab game={game.data} regions={regions} onReload={load} outcome={outcome} say={setOutcome} /> },
-                  { value: 'members', label: 'Members', panel: <MembersTab game={game.data} regions={regions} countries={countries} onReload={load} outcome={outcome} say={setOutcome} /> },
-                  { value: 'standings', label: 'Standings', panel: <StandingsTab game={game.data} /> },
-                ]}
-                chosen={hashTab<View>(['rounds', 'members', 'standings'], hash)}
-                onChoose={setHash}
-              />
-            </AdminCard>
+            <SubTabs<View>
+              name="Rounds, members and standings"
+              label="Show"
+              tabs={[
+                { value: 'rounds', label: 'Rounds', panel: <RoundsTab game={game.data} regions={regions} onReload={load} outcome={outcome} say={setOutcome} /> },
+                { value: 'members', label: 'Members', panel: <MembersTab game={game.data} regions={regions} countries={countries} onReload={load} outcome={outcome} say={setOutcome} /> },
+                { value: 'standings', label: 'Standings', panel: <StandingsTab game={game.data} /> },
+              ]}
+              chosen={hashTab<View>(['rounds', 'members', 'standings'], hash)}
+              onChoose={setHash}
+            />
           </>
         )}
     </AdminPage>

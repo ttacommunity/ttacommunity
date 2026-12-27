@@ -23,6 +23,7 @@ const gamesPerPage = 30
 
 // Player is one player's details and ratings in a run.
 type Player struct {
+	ID         int64
 	Name       string
 	Country    *string
 	Title      *Title
@@ -158,12 +159,17 @@ func (r *RatingsReader) resolve(ctx context.Context, run int64, asked string) (n
 // Player returns a player's details, games per format (0 is all) and ratings
 // in PlayerPageModels, in a published run.
 func (r *RatingsReader) Player(ctx context.Context, run int64, asked string) (Player, error) {
+	return r.PlayerIn(ctx, run, asked, PlayerPageModels)
+}
+
+// PlayerIn is Player with ratings in models alone.
+func (r *RatingsReader) PlayerIn(ctx context.Context, run int64, asked string, models []string) (Player, error) {
 	who, err := r.resolve(ctx, run, asked)
 	if err != nil {
 		return Player{}, err
 	}
 	name := who.Name
-	p := Player{Name: name}
+	p := Player{ID: who.ID, Name: name}
 
 	var title, reason, peak *string
 	var count, peakYear *int
@@ -257,7 +263,7 @@ WITH run_info AS (
 			AND w.player_count = r.player_count AND w.delta_window = 'list' AND w.player_id = r.player_id,
 			run_info info, list_info li
 		WHERE r.run_id = $1 AND r.player_id = $2 AND r.model_type = ANY($3)
-		ORDER BY r.model_type, r.player_count`, run, who.ID, PlayerPageModels)
+		ORDER BY r.model_type, r.player_count`, run, who.ID, models)
 	if err != nil {
 		return Player{}, fmt.Errorf("reading a player's ratings in run %d: %w", run, err)
 	}
@@ -304,6 +310,40 @@ func (r *RatingsReader) PlayerHistory(ctx context.Context, run int64, asked stri
 		return "", nil, fmt.Errorf("reading a player's history in run %d: %w", run, err)
 	}
 	return who.Name, points, nil
+}
+
+// MonthEnd is a player's rating at the end of a month (in "YYYY-MM" format).
+type MonthEnd struct {
+	Month  string
+	Rating float64
+}
+
+// summaryMonths is how many months' ends MonthEnds returns.
+const summaryMonths = 12
+
+// MonthEnds returns a player's rating in a run's model and format at the end of each of the twelve months to the
+// one through falls in, oldest first, from the latest period on or before each month's last day; months before
+// they were first rated are left out.
+func (r *RatingsReader) MonthEnds(ctx context.Context, run, player int64, model string, format int, through time.Time) ([]MonthEnd, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT to_char(m.start, 'YYYY-MM'), h.rating
+		FROM generate_series(date_trunc('month', $5::date) - make_interval(months => $6 - 1), date_trunc('month', $5::date),
+			interval '1 month') AS m(start)
+		JOIN LATERAL (
+			SELECT rating FROM rating_history
+			WHERE run_id = $1 AND player_id = $2 AND player_count = $4 AND model_type = $3
+			  AND period_date < m.start + interval '1 month'
+			ORDER BY period_date DESC LIMIT 1
+		) h ON true
+		ORDER BY m.start`, run, player, model, format, through, summaryMonths)
+	if err != nil {
+		return nil, fmt.Errorf("reading a player's months in run %d: %w", run, err)
+	}
+	months, err := pgx.CollectRows(rows, pgx.RowToStructByPos[MonthEnd])
+	if err != nil {
+		return nil, fmt.Errorf("reading a player's months in run %d: %w", run, err)
+	}
+	return months, nil
 }
 
 // PlayerMatches returns the stored name and one page of the games for a

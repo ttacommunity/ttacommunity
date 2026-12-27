@@ -79,6 +79,9 @@ export type CatalogueStage = components['schemas']['CatalogueStage'];
 export type CatalogueGames = components['schemas']['CatalogueGames'];
 export type CGEProgress = components['schemas']['CGEProgress'];
 export type StageGroups = components['schemas']['StageGroups'];
+export type SeasonTables = components['schemas']['SeasonTables'];
+export type GroupTable = components['schemas']['GroupTable'];
+export type TableRow = components['schemas']['TableRow'];
 export type LadderWin = components['schemas']['LadderWin'];
 export type EditionRules = components['schemas']['EditionRules'];
 export type CatalogueGame = components['schemas']['CatalogueGame'];
@@ -445,6 +448,11 @@ export async function catalogueTournament(base: string, run: number, slug: strin
 /** Returns the groups of one stage of a tournament's season, each with how far it has got and its players. */
 export async function stageGroups(base: string, run: number, slug: string, season: string, stage: string, fetchFn: typeof fetch = fetch): Promise<StageGroups> {
   return get<StageGroups>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/groups?${new URLSearchParams({ season, stage })}`);
+}
+
+/** Returns a league season's tables: the standings of every group, the highest division first. */
+export async function seasonTables(base: string, run: number, slug: string, season: string, fetchFn: typeof fetch = fetch): Promise<SeasonTables> {
+  return get<SeasonTables>(fetchFn, base, `/v1/runs/${run}/catalogue/${encodeURIComponent(slug)}/tables?${new URLSearchParams({ season })}`);
 }
 
 /** Returns a season of a tournament shown as a bracket: its rounds, groups and where each player went next. */

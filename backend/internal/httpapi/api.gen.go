@@ -73,6 +73,87 @@ func (e AdminChallengeView) Valid() bool {
 	}
 }
 
+// Defines values for AdminFeedbackKind.
+const (
+	AdminFeedbackKindFeedback AdminFeedbackKind = "feedback"
+	AdminFeedbackKindProblem  AdminFeedbackKind = "problem"
+)
+
+// Valid indicates whether the value is a known member of the AdminFeedbackKind enum.
+func (e AdminFeedbackKind) Valid() bool {
+	switch e {
+	case AdminFeedbackKindFeedback:
+		return true
+	case AdminFeedbackKindProblem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminFeedbackState.
+const (
+	AdminFeedbackStateActioned   AdminFeedbackState = "actioned"
+	AdminFeedbackStateBacklogged AdminFeedbackState = "backlogged"
+	AdminFeedbackStateDenied     AdminFeedbackState = "denied"
+	AdminFeedbackStateOpen       AdminFeedbackState = "open"
+)
+
+// Valid indicates whether the value is a known member of the AdminFeedbackState enum.
+func (e AdminFeedbackState) Valid() bool {
+	switch e {
+	case AdminFeedbackStateActioned:
+		return true
+	case AdminFeedbackStateBacklogged:
+		return true
+	case AdminFeedbackStateDenied:
+		return true
+	case AdminFeedbackStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminFeedbackResolveState.
+const (
+	AdminFeedbackResolveStateActioned   AdminFeedbackResolveState = "actioned"
+	AdminFeedbackResolveStateBacklogged AdminFeedbackResolveState = "backlogged"
+	AdminFeedbackResolveStateDenied     AdminFeedbackResolveState = "denied"
+)
+
+// Valid indicates whether the value is a known member of the AdminFeedbackResolveState enum.
+func (e AdminFeedbackResolveState) Valid() bool {
+	switch e {
+	case AdminFeedbackResolveStateActioned:
+		return true
+	case AdminFeedbackResolveStateBacklogged:
+		return true
+	case AdminFeedbackResolveStateDenied:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminInboxItemKind.
+const (
+	AdminInboxItemKindFeedback         AdminInboxItemKind = "feedback"
+	AdminInboxItemKindPulsePactReports AdminInboxItemKind = "pulse_pact_reports"
+)
+
+// Valid indicates whether the value is a known member of the AdminInboxItemKind enum.
+func (e AdminInboxItemKind) Valid() bool {
+	switch e {
+	case AdminInboxItemKindFeedback:
+		return true
+	case AdminInboxItemKindPulsePactReports:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminNostradamusEntrantBotRule.
 const (
 	AdminNostradamusEntrantBotRuleEmpty       AdminNostradamusEntrantBotRule = ""
@@ -754,6 +835,24 @@ func (e FeedOptionMatch) Valid() bool {
 	}
 }
 
+// Defines values for FeedbackRequestKind.
+const (
+	FeedbackRequestKindFeedback FeedbackRequestKind = "feedback"
+	FeedbackRequestKindProblem  FeedbackRequestKind = "problem"
+)
+
+// Valid indicates whether the value is a known member of the FeedbackRequestKind enum.
+func (e FeedbackRequestKind) Valid() bool {
+	switch e {
+	case FeedbackRequestKindFeedback:
+		return true
+	case FeedbackRequestKindProblem:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Format.
 const (
 	N0 Format = 0
@@ -1030,6 +1129,48 @@ func (e MyBlitzCGEGameState) Valid() bool {
 	}
 }
 
+// Defines values for MyDataFeedbackKind.
+const (
+	MyDataFeedbackKindFeedback MyDataFeedbackKind = "feedback"
+	MyDataFeedbackKindProblem  MyDataFeedbackKind = "problem"
+)
+
+// Valid indicates whether the value is a known member of the MyDataFeedbackKind enum.
+func (e MyDataFeedbackKind) Valid() bool {
+	switch e {
+	case MyDataFeedbackKindFeedback:
+		return true
+	case MyDataFeedbackKindProblem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyDataFeedbackState.
+const (
+	MyDataFeedbackStateActioned   MyDataFeedbackState = "actioned"
+	MyDataFeedbackStateBacklogged MyDataFeedbackState = "backlogged"
+	MyDataFeedbackStateDenied     MyDataFeedbackState = "denied"
+	MyDataFeedbackStateOpen       MyDataFeedbackState = "open"
+)
+
+// Valid indicates whether the value is a known member of the MyDataFeedbackState enum.
+func (e MyDataFeedbackState) Valid() bool {
+	switch e {
+	case MyDataFeedbackStateActioned:
+		return true
+	case MyDataFeedbackStateBacklogged:
+		return true
+	case MyDataFeedbackStateDenied:
+		return true
+	case MyDataFeedbackStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MyNostradamusStatus.
 const (
 	MyNostradamusStatusAccepted  MyNostradamusStatus = "accepted"
@@ -1185,23 +1326,28 @@ func (e NotificationEndpointKind) Valid() bool {
 
 // Defines values for NotificationEvent.
 const (
-	NotificationEventBlitzFinished NotificationEvent = "blitz_finished"
-	NotificationEventBlitzReminder NotificationEvent = "blitz_reminder"
-	NotificationEventBlitzReport   NotificationEvent = "blitz_report"
-	NotificationEventBlitzRound    NotificationEvent = "blitz_round"
-	NotificationEventBlitzSignUps  NotificationEvent = "blitz_sign_ups"
-	NotificationEventBlitzThreads  NotificationEvent = "blitz_threads"
-	NotificationEventFeedFailing   NotificationEvent = "feed_failing"
-	NotificationEventRatingsList   NotificationEvent = "ratings_list"
-	NotificationEventRatingsRun    NotificationEvent = "ratings_run"
-	NotificationEventRatingsTop10  NotificationEvent = "ratings_top10"
-	NotificationEventSignUp        NotificationEvent = "sign_up"
+	NotificationEventBlitzFinished   NotificationEvent = "blitz_finished"
+	NotificationEventBlitzGameFailed NotificationEvent = "blitz_game_failed"
+	NotificationEventBlitzReminder   NotificationEvent = "blitz_reminder"
+	NotificationEventBlitzReport     NotificationEvent = "blitz_report"
+	NotificationEventBlitzRound      NotificationEvent = "blitz_round"
+	NotificationEventBlitzSignUps    NotificationEvent = "blitz_sign_ups"
+	NotificationEventBlitzThreads    NotificationEvent = "blitz_threads"
+	NotificationEventFeedFailing     NotificationEvent = "feed_failing"
+	NotificationEventFeedback        NotificationEvent = "feedback"
+	NotificationEventPulsePactReport NotificationEvent = "pulse_pact_report"
+	NotificationEventRatingsList     NotificationEvent = "ratings_list"
+	NotificationEventRatingsRun      NotificationEvent = "ratings_run"
+	NotificationEventRatingsTop10    NotificationEvent = "ratings_top10"
+	NotificationEventSignUp          NotificationEvent = "sign_up"
 )
 
 // Valid indicates whether the value is a known member of the NotificationEvent enum.
 func (e NotificationEvent) Valid() bool {
 	switch e {
 	case NotificationEventBlitzFinished:
+		return true
+	case NotificationEventBlitzGameFailed:
 		return true
 	case NotificationEventBlitzReminder:
 		return true
@@ -1214,6 +1360,10 @@ func (e NotificationEvent) Valid() bool {
 	case NotificationEventBlitzThreads:
 		return true
 	case NotificationEventFeedFailing:
+		return true
+	case NotificationEventFeedback:
+		return true
+	case NotificationEventPulsePactReport:
 		return true
 	case NotificationEventRatingsList:
 		return true
@@ -1864,6 +2014,27 @@ func (e SyncStatus) Valid() bool {
 	case SyncStatusFailed:
 		return true
 	case SyncStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TableRowMedal.
+const (
+	TableRowMedalBronze TableRowMedal = "bronze"
+	TableRowMedalGold   TableRowMedal = "gold"
+	TableRowMedalSilver TableRowMedal = "silver"
+)
+
+// Valid indicates whether the value is a known member of the TableRowMedal enum.
+func (e TableRowMedal) Valid() bool {
+	switch e {
+	case TableRowMedalBronze:
+		return true
+	case TableRowMedalGold:
+		return true
+	case TableRowMedalSilver:
 		return true
 	default:
 		return false
@@ -2616,6 +2787,64 @@ type AdminChallengeViewCount struct {
 	// bugged; hidden. Every view but all and hidden leaves hidden entries out.
 	View AdminChallengeView `json:"view"`
 }
+
+// AdminFeedback defines model for AdminFeedback.
+type AdminFeedback struct {
+	CreatedAt time.Time         `json:"created_at"`
+	Id        int64             `json:"id"`
+	Kind      AdminFeedbackKind `json:"kind"`
+	Message   string            `json:"message"`
+
+	// Note The team's note to the player
+	Note string `json:"note"`
+
+	// Page The site's page it was sent from, a path; empty for none
+	Page string `json:"page"`
+
+	// Player The sender's TTA username, empty while their account is not linked
+	Player     string             `json:"player"`
+	ResolvedAt *time.Time         `json:"resolved_at"`
+	State      AdminFeedbackState `json:"state"`
+}
+
+// AdminFeedbackKind defines model for AdminFeedback.Kind.
+type AdminFeedbackKind string
+
+// AdminFeedbackState defines model for AdminFeedback.State.
+type AdminFeedbackState string
+
+// AdminFeedbackList defines model for AdminFeedbackList.
+type AdminFeedbackList struct {
+	Items []AdminFeedback `json:"items"`
+}
+
+// AdminFeedbackResolve defines model for AdminFeedbackResolve.
+type AdminFeedbackResolve struct {
+	// Note The team's note to the player, up to 1,000 characters
+	Note  *string                   `json:"note,omitempty"`
+	State AdminFeedbackResolveState `json:"state"`
+}
+
+// AdminFeedbackResolveState defines model for AdminFeedbackResolve.State.
+type AdminFeedbackResolveState string
+
+// AdminInbox defines model for AdminInbox.
+type AdminInbox struct {
+	// Items Each kind with something open, by kind; a kind with nothing open is left out
+	Items []AdminInboxItem `json:"items"`
+}
+
+// AdminInboxItem defines model for AdminInboxItem.
+type AdminInboxItem struct {
+	// Count How many of the kind are open
+	Count int `json:"count"`
+
+	// Kind What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
+	Kind AdminInboxItemKind `json:"kind"`
+}
+
+// AdminInboxItemKind What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
+type AdminInboxItemKind string
 
 // AdminMe defines model for AdminMe.
 type AdminMe struct {
@@ -4152,6 +4381,9 @@ type CatalogueSeason struct {
 
 	// StagesTotal How many stages CGE says its tournament has, when the season is one CGE tournament of its own; else null
 	StagesTotal *int `json:"stages_total"`
+
+	// Tables The run has standings of its groups, for getCatalogueSeasonTables
+	Tables bool `json:"tables"`
 }
 
 // CatalogueStage A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates
@@ -4942,6 +5174,21 @@ type FeedOption struct {
 // FeedOptionMatch all, the default, posts a stream that passes both lists; any, one that passes either
 type FeedOptionMatch string
 
+// FeedbackRequest defines model for FeedbackRequest.
+type FeedbackRequest struct {
+	// Kind feedback, or problem: something wrong with the site
+	Kind FeedbackRequestKind `json:"kind"`
+
+	// Message What the player wrote, 1 to 2,000 characters once trimmed
+	Message string `json:"message"`
+
+	// Page The site's page it was sent from, as a path starting with /
+	Page string `json:"page"`
+}
+
+// FeedbackRequestKind feedback, or problem: something wrong with the site
+type FeedbackRequestKind string
+
 // Format Players per game. 0 is every format together
 type Format int
 
@@ -5100,6 +5347,20 @@ type GameSeat struct {
 
 // GameState A game's state. Removed and replaced games are kept in admin and never rated
 type GameState string
+
+// GroupTable The standings of one group of a league's season
+type GroupTable struct {
+	Division string     `json:"division"`
+	Finished bool       `json:"finished"`
+	Name     string     `json:"name"`
+	Players  []TableRow `json:"players"`
+
+	// Tiebreaker Whether it only settles places level in another group
+	Tiebreaker bool `json:"tiebreaker"`
+
+	// TopDivision Whether its places are the season's podium
+	TopDivision bool `json:"top_division"`
+}
 
 // HallChampion The champion of one season, or those sharing it
 type HallChampion struct {
@@ -5718,6 +5979,9 @@ type MyData struct {
 	// EmailLinks The sign-in links emailed for the account or to its email address, kept 48 hours, oldest first
 	EmailLinks []MyDataEmailLink `json:"email_links"`
 
+	// Feedback The feedback the account sent, newest first. It goes when the account is deleted
+	Feedback []MyDataFeedback `json:"feedback"`
+
 	// Logins Every way into the account, by provider
 	Logins []MyDataLogin `json:"logins"`
 	Member *MyDataMember `json:"member"`
@@ -5770,6 +6034,28 @@ type MyDataEmailLink struct {
 	ReturnPath string     `json:"return_path"`
 	UsedAt     *time.Time `json:"used_at"`
 }
+
+// MyDataFeedback Feedback the account sent
+type MyDataFeedback struct {
+	Id      int64              `json:"id"`
+	Kind    MyDataFeedbackKind `json:"kind"`
+	Message string             `json:"message"`
+
+	// Note The team's note to the player; empty for none
+	Note string `json:"note"`
+
+	// Page The site's page it was sent from; empty for none
+	Page       string              `json:"page"`
+	ResolvedAt *time.Time          `json:"resolved_at"`
+	SentAt     time.Time           `json:"sent_at"`
+	State      MyDataFeedbackState `json:"state"`
+}
+
+// MyDataFeedbackKind defines model for MyDataFeedback.Kind.
+type MyDataFeedbackKind string
+
+// MyDataFeedbackState defines model for MyDataFeedback.State.
+type MyDataFeedbackState string
 
 // MyDataLogin A way into the account, with everything kept about it
 type MyDataLogin struct {
@@ -5881,6 +6167,12 @@ type MyDetailsChange struct {
 
 	// Zone An IANA time zone, a region (US East) or Unknown
 	Zone *string `json:"zone,omitempty"`
+}
+
+// MyFeedbackList defines model for MyFeedbackList.
+type MyFeedbackList struct {
+	// Items Newest first
+	Items []MyDataFeedback `json:"items"`
 }
 
 // MyFormatStats A player's figures from their played games in one format
@@ -6826,7 +7118,9 @@ type PlayerResult struct {
 	// Field How many players the group's standings have
 	Field *int `json:"field"`
 
-	// Finished The day of the edition's last game, null while it runs
+	// Finished The day of the edition's last game, null while it runs. A league's
+	// top division is over once the season's podium is decided, though
+	// other divisions still play
 	Finished *openapi_types.Date `json:"finished"`
 	Games    int                 `json:"games"`
 
@@ -6976,6 +7270,34 @@ type PlayerSeatStats struct {
 
 	// Unrated Whether the played games the run did not rate are counted
 	Unrated bool `json:"unrated"`
+}
+
+// PlayerSummary A player in the current published run, in the site's default model, and in the current Pulse season
+type PlayerSummary struct {
+	Country    *string             `json:"country"`
+	LastPlayed *openapi_types.Date `json:"last_played"`
+
+	// List The run's monthly list, the official ratings: the board when the last whole UTC month before the run closed. Null for a run made before lists were kept, whose Live figures are its only ones
+	List *RatingList `json:"list"`
+
+	// Name The player's name as stored, whatever case was asked for
+	Name string `json:"name"`
+
+	// ProfileUrl The player's page on the site
+	ProfileUrl string `json:"profile_url"`
+
+	// PublishedAt When the run was published
+	PublishedAt time.Time `json:"published_at"`
+
+	// Pulse The current TTA Pulse season, the one the Pulse page opens on; null when there is none
+	Pulse *SummaryPulse `json:"pulse"`
+
+	// Ratings Every format the player is rated in, all formats together (0) first
+	Ratings []SummaryRating `json:"ratings"`
+	RunId   int64           `json:"run_id"`
+
+	// Title The tournament title the run derived for the player, if any
+	Title *Title `json:"title"`
 }
 
 // PlayerVersus defines model for PlayerVersus.
@@ -7711,6 +8033,14 @@ type SeasonStage struct {
 	Label string `json:"label"`
 }
 
+// SeasonTables defines model for SeasonTables.
+type SeasonTables struct {
+	Groups []GroupTable `json:"groups"`
+	RunId  int64        `json:"run_id"`
+	Season string       `json:"season"`
+	Slug   string       `json:"slug"`
+}
+
 // Seat One player of a game. A player whose CGE account is deleted or banned
 // is masked as "Deleted player".
 type Seat struct {
@@ -7995,6 +8325,84 @@ type Story struct {
 	Title  string `json:"title"`
 }
 
+// SummaryFigures The Live rating, after every game the run rated, this month's so far included
+type SummaryFigures struct {
+	// Rank The player's rank among those the default leaderboard shows; null when they are not one
+	Rank   *int    `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
+}
+
+// SummaryMonth defines model for SummaryMonth.
+type SummaryMonth struct {
+	// Month The month, as YYYY-MM
+	Month string `json:"month"`
+
+	// Rating The rating at the month's end
+	Rating float64 `json:"rating"`
+}
+
+// SummaryMonthly The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none
+type SummaryMonthly struct {
+	// Rank The player's rank among those the default leaderboard shows; null when they are not one
+	Rank   *int    `json:"rank"`
+	Rating float64 `json:"rating"`
+	Rd     float64 `json:"rd"`
+}
+
+// SummaryPulse The current TTA Pulse season, the one the Pulse page opens on; null when there is none
+type SummaryPulse struct {
+	// Modes Every leaderboard mode, overall first, as the Pulse page's tabs
+	Modes []SummaryPulseMode `json:"modes"`
+
+	// Season The season's slug
+	Season     string `json:"season"`
+	SeasonName string `json:"season_name"`
+}
+
+// SummaryPulseMode defines model for SummaryPulseMode.
+type SummaryPulseMode struct {
+	Mode PulseLeaderboardMode `json:"mode"`
+
+	// Standing The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season
+	Standing *SummaryPulseStanding `json:"standing"`
+}
+
+// SummaryPulseStanding The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season
+type SummaryPulseStanding struct {
+	Draws  int `json:"draws"`
+	Losses int `json:"losses"`
+
+	// Provisional Whether the player is still playing their calibration games
+	Provisional bool `json:"provisional"`
+	Rank        int  `json:"rank"`
+
+	// Rating The rating the leaderboard ranks by and shows first, the conservative one
+	Rating float64 `json:"rating"`
+	Wins   int     `json:"wins"`
+}
+
+// SummaryRating A player's monthly Rating in one format, with Live beside it
+type SummaryRating struct {
+	// Format Players per game. 0 is every format together
+	Format Format `json:"format"`
+
+	// Games The games the run rated for the player in this format
+	Games int `json:"games"`
+
+	// History The player's monthly Rating in this format at the end of each of the last 12 months they were rated in it, oldest first, the last the current one; none for a run with no monthly ratings
+	History []SummaryMonth `json:"history"`
+
+	// Live The Live rating, after every game the run rated, this month's so far included
+	Live SummaryFigures `json:"live"`
+
+	// Rating The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none
+	Rating *SummaryMonthly `json:"rating"`
+
+	// WinRate Percent, 0 to 100, over the games the run rated
+	WinRate float64 `json:"win_rate"`
+}
+
 // SyncRecord The newest sync recorded; null when none ever was
 type SyncRecord struct {
 	FinishedAt *time.Time `json:"finished_at"`
@@ -8035,6 +8443,29 @@ type SyncStep struct {
 	// Total 0 for a step that is one action
 	Total int `json:"total"`
 }
+
+// TableRow A player's line in a group's table
+type TableRow struct {
+	Games int `json:"games"`
+
+	// Medal The player's medal on the season's podium, null for none
+	Medal *TableRowMedal `json:"medal"`
+	Name  string         `json:"name"`
+
+	// Place Null for a player of a running group who has not finished a game
+	Place *int `json:"place"`
+
+	// Placings How many games the player finished first, second, third and last
+	// at the table. Losing a duel is last; a shared first is first
+	Placings []int   `json:"placings"`
+	Points   float64 `json:"points"`
+
+	// TableSize The most players one of the games had, 0 without a game
+	TableSize int `json:"table_size"`
+}
+
+// TableRowMedal The player's medal on the season's podium, null for none
+type TableRowMedal string
 
 // Title The tournament title the run derived for the player, if any
 type Title struct {
@@ -8999,6 +9430,11 @@ type GetCatalogueStageGroupsParams struct {
 	Stage *string `form:"stage,omitempty" json:"stage,omitempty"`
 }
 
+// GetCatalogueSeasonTablesParams defines parameters for GetCatalogueSeasonTables.
+type GetCatalogueSeasonTablesParams struct {
+	Season string `form:"season" json:"season"`
+}
+
 // GetHeadToHeadParams defines parameters for GetHeadToHead.
 type GetHeadToHeadParams struct {
 	Format *Format `form:"format,omitempty" json:"format,omitempty"`
@@ -9223,6 +9659,9 @@ type PatchAdminCommunityEditionJSONRequestBody = CommunityEditionPatch
 // PutAdminDiscordCommandJSONRequestBody defines body for PutAdminDiscordCommand for application/json ContentType.
 type PutAdminDiscordCommandJSONRequestBody = DiscordCommandSetting
 
+// PostAdminFeedbackResolveJSONRequestBody defines body for PostAdminFeedbackResolve for application/json ContentType.
+type PostAdminFeedbackResolveJSONRequestBody = AdminFeedbackResolve
+
 // PostAdminGameChangeJSONRequestBody defines body for PostAdminGameChange for application/json ContentType.
 type PostAdminGameChangeJSONRequestBody = GameChangeRequest
 
@@ -9375,6 +9814,9 @@ type PostMyChallengeEntriesJSONRequestBody = MyChallengeEntries
 
 // PatchMyDetailsJSONRequestBody defines body for PatchMyDetails for application/json ContentType.
 type PatchMyDetailsJSONRequestBody = MyDetailsChange
+
+// PostMyFeedbackJSONRequestBody defines body for PostMyFeedback for application/json ContentType.
+type PostMyFeedbackJSONRequestBody = FeedbackRequest
 
 // PostMyEmailLoginJSONRequestBody defines body for PostMyEmailLogin for application/json ContentType.
 type PostMyEmailLoginJSONRequestBody = EmailLoginAsk
@@ -9585,6 +10027,15 @@ type ServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(w http.ResponseWriter, r *http.Request)
+	// GetAdminFeedback List players' feedback, open first
+	// (GET /v1/admin/feedback)
+	GetAdminFeedback(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminFeedback Delete feedback, for admins only
+	// (DELETE /v1/admin/feedback/{feedback_id})
+	DeleteAdminFeedback(w http.ResponseWriter, r *http.Request, feedbackId int64)
+	// PostAdminFeedbackResolve Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
+	// (POST /v1/admin/feedback/{feedback_id}/resolve)
+	PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request, feedbackId int64)
 	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(w http.ResponseWriter, r *http.Request)
@@ -9609,6 +10060,9 @@ type ServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(w http.ResponseWriter, r *http.Request, bucket ImageBucketName, key string)
+	// GetAdminInbox What waits for an admin or organiser, by kind
+	// (GET /v1/admin/inbox)
+	GetAdminInbox(w http.ResponseWriter, r *http.Request)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(w http.ResponseWriter, r *http.Request)
@@ -9990,6 +10444,12 @@ type ServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(w http.ResponseWriter, r *http.Request)
+	// GetMyFeedback The feedback the signed-in player sent, newest first, with how each stands and the team's note
+	// (GET /v1/me/feedback)
+	GetMyFeedback(w http.ResponseWriter, r *http.Request)
+	// PostMyFeedback Send feedback or report a problem with the site
+	// (POST /v1/me/feedback)
+	PostMyFeedback(w http.ResponseWriter, r *http.Request)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(w http.ResponseWriter, r *http.Request)
@@ -10116,6 +10576,9 @@ type ServerInterface interface {
 	// GetNostradamusGame A Nostradamus game's rounds and standings
 	// (GET /v1/nostradamus/{edition})
 	GetNostradamusGame(w http.ResponseWriter, r *http.Request, edition NostradamusEditionSlug)
+	// GetPlayerSummary A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+	// (GET /v1/players/{name}/summary)
+	GetPlayerSummary(w http.ResponseWriter, r *http.Request, name PlayerName)
 	// GetPulseState Current TTA Pulse season, upcoming half-hour slot and queue counts
 	// (GET /v1/pulse)
 	GetPulseState(w http.ResponseWriter, r *http.Request)
@@ -10170,6 +10633,9 @@ type ServerInterface interface {
 	// GetCatalogueStageGroups The groups of one stage of a tournament's season
 	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
 	GetCatalogueStageGroups(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueStageGroupsParams)
+	// GetCatalogueSeasonTables A league season's tables, group by group
+	// (GET /v1/runs/{run}/catalogue/{tournament}/tables)
+	GetCatalogueSeasonTables(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueSeasonTablesParams)
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(w http.ResponseWriter, r *http.Request, run RunId, edition CommunityEdition)
@@ -12094,6 +12560,72 @@ func (siw *ServerInterfaceWrapper) GetAdminExport(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminFeedback operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminFeedback operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feedback_id" -------------
+	var feedbackId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feedback_id", r.PathValue("feedback_id"), &feedbackId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feedback_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminFeedback(w, r, feedbackId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminFeedbackResolve operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feedback_id" -------------
+	var feedbackId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feedback_id", r.PathValue("feedback_id"), &feedbackId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feedback_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminFeedbackResolve(w, r, feedbackId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAdminGameChanges operation middleware
 func (siw *ServerInterfaceWrapper) GetAdminGameChanges(w http.ResponseWriter, r *http.Request) {
 
@@ -12294,6 +12826,20 @@ func (siw *ServerInterfaceWrapper) DeleteAdminImage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAdminImage(w, r, bucket, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminInbox operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminInbox(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminInbox(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15678,6 +16224,34 @@ func (siw *ServerInterfaceWrapper) PatchMyDetails(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyFeedback operation middleware
+func (siw *ServerInterfaceWrapper) GetMyFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMyFeedback operation middleware
+func (siw *ServerInterfaceWrapper) PostMyFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMyFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostMyEmailLogin operation middleware
 func (siw *ServerInterfaceWrapper) PostMyEmailLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -16710,6 +17284,32 @@ func (siw *ServerInterfaceWrapper) GetNostradamusGame(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetPlayerSummary operation middleware
+func (siw *ServerInterfaceWrapper) GetPlayerSummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name PlayerName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlayerSummary(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPulseState operation middleware
 func (siw *ServerInterfaceWrapper) GetPulseState(w http.ResponseWriter, r *http.Request) {
 
@@ -17576,6 +18176,57 @@ func (siw *ServerInterfaceWrapper) GetCatalogueStageGroups(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCatalogueStageGroups(w, r, run, tournament, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCatalogueSeasonTables operation middleware
+func (siw *ServerInterfaceWrapper) GetCatalogueSeasonTables(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tournament" -------------
+	var tournament string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tournament", r.PathValue("tournament"), &tournament, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tournament", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCatalogueSeasonTablesParams
+
+	// ------------- Required query parameter "season" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "season", r.URL.Query(), &params.Season, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "season"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "season", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCatalogueSeasonTables(w, r, run, tournament, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19053,6 +19704,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/versus/{other}", wrapper.GetPlayerVersus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/matrix", wrapper.GetPlayerMatrix)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/players/{name}/seats", wrapper.GetPlayerSeats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/players/{name}/summary", wrapper.GetPlayerSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/years", wrapper.GetYears)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/years/{year}/leaderboard", wrapper.GetYearLeaderboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/analysis/calibration", wrapper.GetCalibration)
@@ -19068,6 +19720,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue", wrapper.GetCatalogue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}", wrapper.GetCatalogueTournament)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/groups", wrapper.GetCatalogueStageGroups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/tables", wrapper.GetCatalogueSeasonTables)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/games", wrapper.GetCatalogueGames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/catalogue/{tournament}/bracket", wrapper.GetSeasonBracket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/runs/{run}/podiums", wrapper.GetRecentPodiums)
@@ -19122,10 +19775,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/leaderboard", wrapper.GetPulseLeaderboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/stats", wrapper.GetPulseStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pulse/matches", wrapper.GetPulseMatches)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/feedback", wrapper.GetMyFeedback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/feedback", wrapper.PostMyFeedback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/pulse/matches/{match_id}/pact-report", wrapper.PostMyPulsePactReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.GetAdminPulseSeasons)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/seasons", wrapper.PostAdminPulseSeason)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/admin/pulse/seasons/{slug}", wrapper.PatchAdminPulseSeason)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/feedback", wrapper.GetAdminFeedback)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/feedback/{feedback_id}", wrapper.DeleteAdminFeedback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/feedback/{feedback_id}/resolve", wrapper.PostAdminFeedbackResolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/reports", wrapper.GetAdminPulseReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/pulse/reports/{report_id}/resolve", wrapper.PostAdminPulseReportResolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/pulse/teams", wrapper.GetAdminPulseTeams)
@@ -19160,6 +19818,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}", wrapper.GetMyBlitzMatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/best-of", wrapper.PostMyBlitzBestOf)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready", wrapper.PostMyBlitzReady)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/inbox", wrapper.GetAdminInbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
@@ -23684,6 +24343,203 @@ func (response GetAdminExport403JSONResponse) VisitGetAdminExportResponse(w http
 	return err
 }
 
+type GetAdminFeedbackRequestObject struct {
+}
+
+type GetAdminFeedbackResponseObject interface {
+	VisitGetAdminFeedbackResponse(w http.ResponseWriter) error
+}
+
+type GetAdminFeedback200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminFeedback200JSONResponse struct {
+	Body    AdminFeedbackList
+	Headers GetAdminFeedback200ResponseHeaders
+}
+
+func (response GetAdminFeedback200JSONResponse) VisitGetAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeedback401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminFeedback401JSONResponse) VisitGetAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminFeedback403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminFeedback403JSONResponse) VisitGetAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminFeedbackRequestObject struct {
+	FeedbackId int64 `json:"feedback_id"`
+}
+
+type DeleteAdminFeedbackResponseObject interface {
+	VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminFeedback204Response struct {
+}
+
+func (response DeleteAdminFeedback204Response) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminFeedback401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAdminFeedback401JSONResponse) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminFeedback403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAdminFeedback403JSONResponse) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminFeedback404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAdminFeedback404JSONResponse) VisitDeleteAdminFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolveRequestObject struct {
+	FeedbackId int64 `json:"feedback_id"`
+	Body       *PostAdminFeedbackResolveJSONRequestBody
+}
+
+type PostAdminFeedbackResolveResponseObject interface {
+	VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error
+}
+
+type PostAdminFeedbackResolve204Response struct {
+}
+
+func (response PostAdminFeedbackResolve204Response) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAdminFeedbackResolve400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostAdminFeedbackResolve400JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolve401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PostAdminFeedbackResolve401JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolve403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PostAdminFeedbackResolve403JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminFeedbackResolve404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PostAdminFeedbackResolve404JSONResponse) VisitPostAdminFeedbackResolveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminGameChangesRequestObject struct {
 }
 
@@ -24413,6 +25269,65 @@ func (response DeleteAdminImage503JSONResponse) VisitDeleteAdminImageResponse(w 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInboxRequestObject struct {
+}
+
+type GetAdminInboxResponseObject interface {
+	VisitGetAdminInboxResponse(w http.ResponseWriter) error
+}
+
+type GetAdminInbox200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminInbox200JSONResponse struct {
+	Body    AdminInbox
+	Headers GetAdminInbox200ResponseHeaders
+}
+
+func (response GetAdminInbox200JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInbox401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminInbox401JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminInbox403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminInbox403JSONResponse) VisitGetAdminInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -33225,6 +34140,117 @@ func (response PatchMyDetails403JSONResponse) VisitPatchMyDetailsResponse(w http
 	return err
 }
 
+type GetMyFeedbackRequestObject struct {
+}
+
+type GetMyFeedbackResponseObject interface {
+	VisitGetMyFeedbackResponse(w http.ResponseWriter) error
+}
+
+type GetMyFeedback200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetMyFeedback200JSONResponse struct {
+	Body    MyFeedbackList
+	Headers GetMyFeedback200ResponseHeaders
+}
+
+func (response GetMyFeedback200JSONResponse) VisitGetMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFeedback401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response GetMyFeedback401JSONResponse) VisitGetMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyFeedbackRequestObject struct {
+	Body *PostMyFeedbackJSONRequestBody
+}
+
+type PostMyFeedbackResponseObject interface {
+	VisitPostMyFeedbackResponse(w http.ResponseWriter) error
+}
+
+type PostMyFeedback204ResponseHeaders struct {
+	CacheControl string
+}
+
+type PostMyFeedback204Response struct {
+	Headers PostMyFeedback204ResponseHeaders
+}
+
+func (response PostMyFeedback204Response) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostMyFeedback400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PostMyFeedback400JSONResponse) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyFeedback401JSONResponse struct{ SignedOutJSONResponse }
+
+func (response PostMyFeedback401JSONResponse) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostMyFeedback409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PostMyFeedback409JSONResponse) VisitPostMyFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMyEmailLoginRequestObject struct {
 	Body *PostMyEmailLoginJSONRequestBody
 }
@@ -36047,6 +37073,81 @@ func (response GetNostradamusGame404JSONResponse) VisitGetNostradamusGameRespons
 	return err
 }
 
+type GetPlayerSummaryRequestObject struct {
+	Name PlayerName `json:"name"`
+}
+
+type GetPlayerSummaryResponseObject interface {
+	VisitGetPlayerSummaryResponse(w http.ResponseWriter) error
+}
+
+type GetPlayerSummary200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetPlayerSummary200JSONResponse struct {
+	Body    PlayerSummary
+	Headers GetPlayerSummary200ResponseHeaders
+}
+
+func (response GetPlayerSummary200JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerSummary400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPlayerSummary400JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerSummary404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPlayerSummary404JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlayerSummary503JSONResponse struct{ UnavailableJSONResponse }
+
+func (response GetPlayerSummary503JSONResponse) VisitGetPlayerSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPulseStateRequestObject struct {
 }
 
@@ -36957,6 +38058,68 @@ func (response GetCatalogueStageGroups400JSONResponse) VisitGetCatalogueStageGro
 type GetCatalogueStageGroups404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response GetCatalogueStageGroups404JSONResponse) VisitGetCatalogueStageGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueSeasonTablesRequestObject struct {
+	Run        RunId  `json:"run"`
+	Tournament string `json:"tournament"`
+	Params     GetCatalogueSeasonTablesParams
+}
+
+type GetCatalogueSeasonTablesResponseObject interface {
+	VisitGetCatalogueSeasonTablesResponse(w http.ResponseWriter) error
+}
+
+type GetCatalogueSeasonTables200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetCatalogueSeasonTables200JSONResponse struct {
+	Body    SeasonTables
+	Headers GetCatalogueSeasonTables200ResponseHeaders
+}
+
+func (response GetCatalogueSeasonTables200JSONResponse) VisitGetCatalogueSeasonTablesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueSeasonTables400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetCatalogueSeasonTables400JSONResponse) VisitGetCatalogueSeasonTablesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogueSeasonTables404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCatalogueSeasonTables404JSONResponse) VisitGetCatalogueSeasonTablesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -38586,6 +39749,15 @@ type StrictServerInterface interface {
 	// GetAdminExport Download every input table as a zip (admins and organisers)
 	// (GET /v1/admin/export)
 	GetAdminExport(ctx context.Context, request GetAdminExportRequestObject) (GetAdminExportResponseObject, error)
+	// GetAdminFeedback List players' feedback, open first
+	// (GET /v1/admin/feedback)
+	GetAdminFeedback(ctx context.Context, request GetAdminFeedbackRequestObject) (GetAdminFeedbackResponseObject, error)
+	// DeleteAdminFeedback Delete feedback, for admins only
+	// (DELETE /v1/admin/feedback/{feedback_id})
+	DeleteAdminFeedback(ctx context.Context, request DeleteAdminFeedbackRequestObject) (DeleteAdminFeedbackResponseObject, error)
+	// PostAdminFeedbackResolve Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed
+	// (POST /v1/admin/feedback/{feedback_id}/resolve)
+	PostAdminFeedbackResolve(ctx context.Context, request PostAdminFeedbackResolveRequestObject) (PostAdminFeedbackResolveResponseObject, error)
 	// GetAdminGameChanges Every game added, removed or replaced in admin, newest first (admins and organisers)
 	// (GET /v1/admin/game-changes)
 	GetAdminGameChanges(ctx context.Context, request GetAdminGameChangesRequestObject) (GetAdminGameChangesResponseObject, error)
@@ -38610,6 +39782,9 @@ type StrictServerInterface interface {
 	// DeleteAdminImage Delete an image from a bucket
 	// (DELETE /v1/admin/images/{bucket}/{key})
 	DeleteAdminImage(ctx context.Context, request DeleteAdminImageRequestObject) (DeleteAdminImageResponseObject, error)
+	// GetAdminInbox What waits for an admin or organiser, by kind
+	// (GET /v1/admin/inbox)
+	GetAdminInbox(ctx context.Context, request GetAdminInboxRequestObject) (GetAdminInboxResponseObject, error)
 	// GetAdminMe Who is signed in to admin, and in which role
 	// (GET /v1/admin/me)
 	GetAdminMe(ctx context.Context, request GetAdminMeRequestObject) (GetAdminMeResponseObject, error)
@@ -38991,6 +40166,12 @@ type StrictServerInterface interface {
 	// PatchMyDetails Change your own country and time zone
 	// (PATCH /v1/me/details)
 	PatchMyDetails(ctx context.Context, request PatchMyDetailsRequestObject) (PatchMyDetailsResponseObject, error)
+	// GetMyFeedback The feedback the signed-in player sent, newest first, with how each stands and the team's note
+	// (GET /v1/me/feedback)
+	GetMyFeedback(ctx context.Context, request GetMyFeedbackRequestObject) (GetMyFeedbackResponseObject, error)
+	// PostMyFeedback Send feedback or report a problem with the site
+	// (POST /v1/me/feedback)
+	PostMyFeedback(ctx context.Context, request PostMyFeedbackRequestObject) (PostMyFeedbackResponseObject, error)
 	// PostMyEmailLogin Email a link that adds the address as a way in, or changes the account's address
 	// (POST /v1/me/logins/email)
 	PostMyEmailLogin(ctx context.Context, request PostMyEmailLoginRequestObject) (PostMyEmailLoginResponseObject, error)
@@ -39117,6 +40298,9 @@ type StrictServerInterface interface {
 	// GetNostradamusGame A Nostradamus game's rounds and standings
 	// (GET /v1/nostradamus/{edition})
 	GetNostradamusGame(ctx context.Context, request GetNostradamusGameRequestObject) (GetNostradamusGameResponseObject, error)
+	// GetPlayerSummary A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+	// (GET /v1/players/{name}/summary)
+	GetPlayerSummary(ctx context.Context, request GetPlayerSummaryRequestObject) (GetPlayerSummaryResponseObject, error)
 	// GetPulseState Current TTA Pulse season, upcoming half-hour slot and queue counts
 	// (GET /v1/pulse)
 	GetPulseState(ctx context.Context, request GetPulseStateRequestObject) (GetPulseStateResponseObject, error)
@@ -39171,6 +40355,9 @@ type StrictServerInterface interface {
 	// GetCatalogueStageGroups The groups of one stage of a tournament's season
 	// (GET /v1/runs/{run}/catalogue/{tournament}/groups)
 	GetCatalogueStageGroups(ctx context.Context, request GetCatalogueStageGroupsRequestObject) (GetCatalogueStageGroupsResponseObject, error)
+	// GetCatalogueSeasonTables A league season's tables, group by group
+	// (GET /v1/runs/{run}/catalogue/{tournament}/tables)
+	GetCatalogueSeasonTables(ctx context.Context, request GetCatalogueSeasonTablesRequestObject) (GetCatalogueSeasonTablesResponseObject, error)
 	// GetCommunityLeaderboard An edition of the community leaderboard
 	// (GET /v1/runs/{run}/community/{edition})
 	GetCommunityLeaderboard(ctx context.Context, request GetCommunityLeaderboardRequestObject) (GetCommunityLeaderboardResponseObject, error)
@@ -40923,6 +42110,89 @@ func (sh *strictHandler) GetAdminExport(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
+// GetAdminFeedback operation middleware
+func (sh *strictHandler) GetAdminFeedback(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminFeedbackRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminFeedback(ctx, request.(GetAdminFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminFeedbackResponseObject); ok {
+		if err := validResponse.VisitGetAdminFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminFeedback operation middleware
+func (sh *strictHandler) DeleteAdminFeedback(w http.ResponseWriter, r *http.Request, feedbackId int64) {
+	var request DeleteAdminFeedbackRequestObject
+
+	request.FeedbackId = feedbackId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminFeedback(ctx, request.(DeleteAdminFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminFeedbackResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminFeedbackResolve operation middleware
+func (sh *strictHandler) PostAdminFeedbackResolve(w http.ResponseWriter, r *http.Request, feedbackId int64) {
+	var request PostAdminFeedbackResolveRequestObject
+
+	request.FeedbackId = feedbackId
+
+	var body PostAdminFeedbackResolveJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminFeedbackResolve(ctx, request.(PostAdminFeedbackResolveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminFeedbackResolve")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminFeedbackResolveResponseObject); ok {
+		if err := validResponse.VisitPostAdminFeedbackResolveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAdminGameChanges operation middleware
 func (sh *strictHandler) GetAdminGameChanges(w http.ResponseWriter, r *http.Request) {
 	var request GetAdminGameChangesRequestObject
@@ -41138,6 +42408,30 @@ func (sh *strictHandler) DeleteAdminImage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAdminImageResponseObject); ok {
 		if err := validResponse.VisitDeleteAdminImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminInbox operation middleware
+func (sh *strictHandler) GetAdminInbox(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminInboxRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminInbox(ctx, request.(GetAdminInboxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminInbox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminInboxResponseObject); ok {
+		if err := validResponse.VisitGetAdminInboxResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -44738,6 +46032,61 @@ func (sh *strictHandler) PatchMyDetails(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
+// GetMyFeedback operation middleware
+func (sh *strictHandler) GetMyFeedback(w http.ResponseWriter, r *http.Request) {
+	var request GetMyFeedbackRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyFeedback(ctx, request.(GetMyFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyFeedbackResponseObject); ok {
+		if err := validResponse.VisitGetMyFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostMyFeedback operation middleware
+func (sh *strictHandler) PostMyFeedback(w http.ResponseWriter, r *http.Request) {
+	var request PostMyFeedbackRequestObject
+
+	var body PostMyFeedbackJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostMyFeedback(ctx, request.(PostMyFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostMyFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostMyFeedbackResponseObject); ok {
+		if err := validResponse.VisitPostMyFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostMyEmailLogin operation middleware
 func (sh *strictHandler) PostMyEmailLogin(w http.ResponseWriter, r *http.Request) {
 	var request PostMyEmailLoginRequestObject
@@ -45870,6 +47219,32 @@ func (sh *strictHandler) GetNostradamusGame(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// GetPlayerSummary operation middleware
+func (sh *strictHandler) GetPlayerSummary(w http.ResponseWriter, r *http.Request, name PlayerName) {
+	var request GetPlayerSummaryRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPlayerSummary(ctx, request.(GetPlayerSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlayerSummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPlayerSummaryResponseObject); ok {
+		if err := validResponse.VisitGetPlayerSummaryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetPulseState operation middleware
 func (sh *strictHandler) GetPulseState(w http.ResponseWriter, r *http.Request) {
 	var request GetPulseStateRequestObject
@@ -46334,6 +47709,34 @@ func (sh *strictHandler) GetCatalogueStageGroups(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCatalogueStageGroupsResponseObject); ok {
 		if err := validResponse.VisitGetCatalogueStageGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCatalogueSeasonTables operation middleware
+func (sh *strictHandler) GetCatalogueSeasonTables(w http.ResponseWriter, r *http.Request, run RunId, tournament string, params GetCatalogueSeasonTablesParams) {
+	var request GetCatalogueSeasonTablesRequestObject
+
+	request.Run = run
+	request.Tournament = tournament
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCatalogueSeasonTables(ctx, request.(GetCatalogueSeasonTablesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCatalogueSeasonTables")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCatalogueSeasonTablesResponseObject); ok {
+		if err := validResponse.VisitGetCatalogueSeasonTablesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

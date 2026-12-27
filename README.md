@@ -992,6 +992,13 @@ and the same without `--dry-run`. The Cloudflare copy decrypts to the
 exact values; what each one recreates, and what is reissued by hand
 instead, is in `docs/architecture.md`, "What only Cloudflare holds".
 
+Which private key opens a copy, of the Secrets or of the database: one
+encrypted to a post-quantum key (`age1pq1…`, made with `age-keygen -pq`)
+opens with that key; older copies, encrypted to an X25519 key (`age1…`),
+open only with the X25519 key, so keep it until the last of them is gone.
+The post-quantum key needs `age` 1.3 or later. `-i` can be given
+twice, and `age` uses the key that fits.
+
 ### Admin
 
 Admin is the `ttac-admin` site and the API's `/v1/admin/` routes:

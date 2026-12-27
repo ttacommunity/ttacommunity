@@ -5,6 +5,8 @@ import SiteLayout from '../../../layouts/SiteLayout.astro';
 import '../../../components/FaqPage.css';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panels from '../../../components/Panels';
+import FaqTabs from '../../../components/FaqTabs';
+import FaqPanel from '../../../components/FaqPanel';
 import Lang from '../../../components/Lang.astro';
 import { languageOf } from '../../../lib/languages';
 import { translatorFor } from '../../../lib/phrases';
@@ -21,29 +23,15 @@ const tr = translatorFor(languageOf(Astro.currentLocale).code);
       subtitle={tr('Complete mathematical documentation of the Rating Models, multiplayer adjustments, and leaderboard mechanics.')}
     />
 
-    <div class="ach-tabs faq-nav" role="tablist" aria-label={tr('FAQ topics')}>
-      {sections.map((s, i) => (
-        <button
-          type="button"
-          role="tab"
-          id={`faq-tab-${s.tab}`}
-          class:list={['records-tab-btn', 'faq-tab-btn', { active: i === 0 }]}
-          data-tab={s.tab}
-          aria-controls={`faq-${s.tab}`}
-          aria-selected={i === 0 ? 'true' : 'false'}
-        >
-          {tr(s.label)}
-        </button>
+    <FaqTabs client:visible label={tr('FAQ topics')} topics={sections.map((s) => ({ tab: s.tab, label: tr(s.label) }))}>
+      {sections.map(({ tab, Content }, i) => (
+        <div slot={`tab${i}`} class="faq-section" data-faq-tab={tab}>
+          <Panels>
+            <Content tr={tr} components={{ Lang, Panel: FaqPanel }} />
+          </Panels>
+        </div>
       ))}
-    </div>
-
-    {sections.map(({ tab, Content }, i) => (
-      <div id={`faq-${tab}`} class:list={['faq-section', { active: i === 0 }]} role="tabpanel" aria-labelledby={`faq-tab-${tab}`}>
-        <Panels>
-          <Content tr={tr} components={{ Lang }} />
-        </Panels>
-      </div>
-    ))}
+    </FaqTabs>
   </div>
 </SiteLayout>
 
@@ -51,33 +39,14 @@ const tr = translatorFor(languageOf(Astro.currentLocale).code);
   import { activity, calibration, currentRun } from '@ttac/shared/ratings';
   import { faqFigures, resolveTab } from '../../../lib/faq';
 
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.faq-tab-btn')];
-  const tabs = buttons.map((b) => b.dataset.tab ?? '');
-
-  /** show opens a tab; from a link inside the page it also scrolls to the tabs, as upstream does. */
-  const show = (name: string, fromLink: boolean) => {
-    const tab = resolveTab(name, tabs);
-    if (tab === null) return;
-    document.querySelectorAll('.faq-section').forEach((s) => s.classList.toggle('active', s.id === `faq-${tab}`));
-    for (const b of buttons) {
-      b.classList.toggle('active', b.dataset.tab === tab);
-      b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-    }
-    if (window.location.hash !== `#${tab}`) history.pushState(null, '', `#${tab}`);
-    if (fromLink) document.querySelector('.faq-nav')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  for (const b of buttons) b.addEventListener('click', () => show(b.dataset.tab ?? '', false));
-  // Links such as href="#glicko-mp" inside a tab open that tab.
+  // A link such as href="#glicko-mp" opens that topic (FaqTabs follows the hash) and scrolls to the tabs.
+  const topics = [...document.querySelectorAll<HTMLElement>('[data-faq-tab]')].map((el) => el.dataset.faqTab ?? '');
   document.querySelector('.faq-container')?.addEventListener('click', (e) => {
     const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
-    const tab = link ? resolveTab(link.hash.slice(1), tabs) : null;
-    if (tab === null) return;
-    e.preventDefault();
-    show(tab, true);
+    if (link && resolveTab(link.hash.slice(1), topics) !== null) {
+      document.querySelector('.faq-container .tabs-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   });
-  window.addEventListener('hashchange', () => show(window.location.hash.slice(1), true));
-  if (window.location.hash) show(window.location.hash.slice(1), false);
 
   const api = document.querySelector<HTMLElement>('.faq-container')?.dataset.apiUrl ?? '';
   currentRun(api)

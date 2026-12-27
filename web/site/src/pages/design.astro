@@ -12,6 +12,7 @@ import { RevealButton, SpoilerButton } from '../components/Spoilers';
 import Chip from '@ttac/shared/Chip';
 import MetricCard, { MetricGrid } from '../components/MetricCard';
 import MeanBadge, { MeanBadges } from '../components/MeanBadge';
+import TabsSample from '../components/TabsSample';
 import ViewBar, { FormatPick, YearPick } from '../components/ViewBar';
 import DialogSamples from '../components/DialogSamples';
 import OptionsSample from '../components/OptionsSample';
@@ -48,6 +49,7 @@ import TitleSelect from '../components/TitleSelect';
 import MinOppsField from '../components/MinOppsField';
 import NewerOlder from '@ttac/shared/NewerOlder';
 import CopyCode from '@ttac/shared/CopyCode';
+import AccountMenu from '@ttac/shared/AccountMenu';
 import GameSeats from '../components/GameSeats';
 import GameStateAside from '../components/GameStateAside';
 import ReadyBar from '../components/ReadyBar';
@@ -168,9 +170,13 @@ const rows = [
       </DesignSection>
 
       <DesignSection title="Button rows">
-        <p slot="about">A choice sets what a page shows (the format bar); tabs choose a part of a page; a filter picks one of many. All wrap on a phone.</p>
-        <Segmented label="Sample tabs" look="tabs" options={[{ value: 'seasons', label: 'Seasons' }, { value: 'highlights', label: 'Highlights' }]} value="seasons" onChange={() => {}} />
+        <p slot="about">A choice sets what a page shows (the format bar); a filter picks one of many. Both wrap on a phone. Tabs, which choose a part of a page, come with their card: see the next section.</p>
         <Segmented label="Sample filter" look="filter" options={[{ value: 'all', label: 'All' }, { value: 'majors', label: 'Majors' }, { value: 'ladders', label: 'Ladders' }]} value="all" onChange={() => {}} />
+      </DesignSection>
+
+      <DesignSection title="A page's tabs" onPage>
+        <p slot="about">Tabs and what they show are one card, <code>SubTabs</code>, which draws it. Never put the tabs on the page's background, or in a card of your own. A <code>Panel</code> inside is a section of that card.</p>
+        <TabsSample client:only="react" />
       </DesignSection>
 
       <DesignSection title="Toggle group">
@@ -312,6 +318,37 @@ const rows = [
         <p slot="about">A replay code, or an image's address: the button copies it, and ticks.</p>
         <CopyCode client:only="react" code="ABC123XY" />
         <CopyCode client:only="react" code="https://assets.ttacommunity.org/sample-0123456789ab.png" what="address" />
+      </DesignSection>
+
+      <DesignSection title="Account menu">
+        <p slot="about">The signed-in name in either header: it opens a list of links, each with the icon of what it is, under the name, or in place in the phone's menu drawer. Every entry of settings takes the gear. Admin's names the role above them, then what waits in its inbox, counted beside the name. Every icon is here.</p>
+        <div class="account-menu-sample">
+          <AccountMenu
+            client:only="react"
+            name="Invented Player"
+            note="Signed in as organiser"
+            items={[
+              { label: 'Your player page', href: '#account-menu-player', icon: 'player' },
+              { label: 'Your stats', href: '#account-menu-stats', icon: 'stats' },
+              { label: 'News', href: '#account-menu-news', icon: 'news' },
+              { label: 'Notifications', href: '#account-menu-notifications', icon: 'settings' },
+              { label: 'TTA Pulse', href: '#account-menu-pulse', icon: 'settings' },
+              { label: 'Sign-in & details', href: '#account-menu-settings', icon: 'settings' },
+              { label: 'Your data', href: '#account-menu-data', icon: 'data' },
+              { label: 'Help & feedback', href: '#account-menu-help', icon: 'help' },
+              { label: 'Admin', href: '#account-menu-admin', icon: 'admin' },
+              { label: 'Community Hub', href: '#account-menu-hub', icon: 'hub' },
+              { label: 'Sign out', href: '#account-menu-sign-out', icon: 'sign-out' },
+            ]}
+          />
+          <AccountMenu
+            client:only="react"
+            name="Invented Admin"
+            note="Signed in as admin"
+            waiting={{ entries: [{ label: 'Feedback', href: '#account-menu-feedback', count: 3 }, { label: 'Pulse pact reports', href: '#account-menu-reports', count: 2 }], total: 5, none: 'Nothing waiting' }}
+            items={[{ label: 'Community Hub', href: '#account-menu-hub-2', icon: 'hub' }]}
+          />
+        </div>
       </DesignSection>
 
       <DesignSection title="Images">
@@ -728,6 +765,15 @@ const rows = [
     display: grid;
     gap: 0.25rem;
   }
+  /* At the end of the row, as in the header, with room for its list to open within the section. */
+  .account-menu-sample {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 14rem;
+    min-height: 32rem;
+  }
+
   .design-row {
     display: flex;
     flex-wrap: wrap;

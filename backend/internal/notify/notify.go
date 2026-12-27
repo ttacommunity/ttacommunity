@@ -90,6 +90,10 @@ func parts(n store.Notification, admin string) (string, string) {
 		}
 		return feedKinds[n.FeedKind] + " failing", fmt.Sprintf("%s has failed its last %d reads%s. <%s/#notifications>",
 			feedNamed(n), store.FeedFailuresNotified, why, admin)
+	case "feedback":
+		return feedbackPost(n, admin)
+	case "pulse_pact_report":
+		return pactPost(n, admin)
 	case "feed_recovered":
 		return feedKinds[n.FeedKind] + " reading again", fmt.Sprintf("%s reads again; its new posts are posted. <%s/#notifications>", feedNamed(n), admin)
 	}
@@ -98,7 +102,68 @@ func parts(n store.Notification, admin string) (string, string) {
 		where += fmt.Sprintf(", game %d", n.Game)
 	}
 	link := fmt.Sprintf("<%s/blitz/?t=%s&e=%s>", admin, url.QueryEscape(n.Slug), url.QueryEscape(n.Edition))
+	if n.Kind == "blitz_game_failed" {
+		return "Blitz game failed", fmt.Sprintf("%s: %s v %s. %s They start it again by saying they are ready again. %s",
+			where, esc(n.A), esc(n.B), failures[n.Failure], link)
+	}
 	return "Blitz result", fmt.Sprintf("%s: %s, on CGE. %s", where, outcome(n.Result, esc(n.A), esc(n.B)), link)
+}
+
+// failures say why a blitz game failed, by store.BlitzFailures.
+var failures = map[string]string{
+	"late":       "It was not made on CGE within 5 minutes of its start.",
+	"refused":    "CGE refused to make it.",
+	"no-cge":     "A player has not connected their CGE account.",
+	"unrecorded": "CGE made it but its code could not be kept, so it was cancelled.",
+}
+
+// pactPost is a Pulse pact report as a post: who reported whom in which game, then the note quoted line by line,
+// linking to admin's Pulse tab.
+func pactPost(n store.Notification, admin string) (string, string) {
+	esc := discordbot.EscapeMarkdown
+	p := n.Pact
+	whom := "a broken pact"
+	if p.Accused != "" {
+		whom = "**" + esc(p.Accused) + "**"
+	}
+	game := fmt.Sprintf("the %s game %s", esc(p.Mode), esc(p.Game))
+	if p.Code != "" {
+		game += " (" + esc(p.Code) + ")"
+	}
+	head, link := fmt.Sprintf("**%s** reported %s in %s", esc(p.Reporter), whom, game), "\n<"+admin+"/#pulse>"
+	if p.Note == "" {
+		return "Pulse pact report", head + "." + link
+	}
+	lines := strings.Split(p.Note, "\n")
+	for i, l := range lines {
+		lines[i] = "> " + esc(l)
+	}
+	head += ":\n"
+	return "Pulse pact report", head + cut(strings.Join(lines, "\n"), maxEmbedText-len([]rune(head))-len([]rune(link))) + link
+}
+
+// feedbackPost is a player's feedback as a post: headed by its kind, naming the player and the page, then the
+// message quoted line by line, linking to admin's Feedback tab.
+func feedbackPost(n store.Notification, admin string) (string, string) {
+	esc := discordbot.EscapeMarkdown
+	heading := "Feedback"
+	if n.Feedback.Kind == "problem" {
+		heading = "Problem reported"
+	}
+	from := "a player not linked to a TTA username yet"
+	if n.Name != "" {
+		from = "**" + esc(n.Name) + "**"
+	}
+	if n.Feedback.Page != "" {
+		from += " on " + esc(n.Feedback.Page)
+	}
+	lines := strings.Split(n.Feedback.Message, "\n")
+	for i, l := range lines {
+		lines[i] = "> " + esc(l)
+	}
+	head, link := "from "+from+":\n", "\n<"+admin+"/#feedback>"
+	quote := cut(strings.Join(lines, "\n"), maxEmbedText-len([]rune(head))-len([]rune(link)))
+	return heading, head + quote + link
 }
 
 // feedKinds name each kind of feed that can fail.

@@ -23,6 +23,18 @@ func blitz(kind, result string) store.Notification {
 		Result: result}
 }
 
+// failed is Ann and Bob's game number (0 in a one-game match) of US Open 2026's round 2, failed for failure.
+func failed(failure string, number int) store.Notification {
+	n := blitz("blitz_game_failed", "")
+	n.Game, n.Failure = number, failure
+	return n
+}
+
+// pact is Ann's pact report on a 1v1 Pulse game, naming accused ("" for no one), with note.
+func pact(accused, note string) store.Notification {
+	return store.Notification{Kind: "pulse_pact_report", Pact: store.PactNotice{Reporter: "Ann", Accused: accused, Mode: "1v1", Game: "Pulse game", Code: "ABCD12", Note: note}}
+}
+
 // text is n as a plain endpoint's embed says it: its heading in bold, then its text.
 func text(n store.Notification) string {
 	e := notify.Payload(n, store.NotificationEndpoint{}, admin).Embeds[0]
@@ -61,6 +73,22 @@ func TestText(t *testing.T) {
 			`**RSS feed failing**: Example \*news\* has failed its last 3 reads: the feed answered 404. <` + admin + "/#notifications>"},
 		{"an RSS feed reading again", store.Notification{Kind: "feed_recovered", FeedKind: "rss", FeedName: "https://news.example.com/feed"},
 			`**RSS feed reading again**: https://news.example.com/feed reads again; its new posts are posted. <` + admin + "/#notifications>"},
+		{"feedback from a player, quoted", store.Notification{Kind: "feedback", Name: "Ann", Feedback: store.FeedbackNotice{Kind: "feedback", Message: "Love the *new* menu.\nThanks!", Page: "/ratings/"}},
+			"**Feedback**: from **Ann** on /ratings/:\n> Love the \\*new\\* menu.\n> Thanks!\n<" + admin + "/#feedback>"},
+		{"a problem from a player not linked yet, on no page", store.Notification{Kind: "feedback", Feedback: store.FeedbackNotice{Kind: "problem", Message: "@everyone the page is blank"}},
+			"**Problem reported**: from a player not linked to a TTA username yet:\n> @everyone the page is blank\n<" + admin + "/#feedback>"},
+		{"a game CGE refused", failed("refused", 2),
+			"**Blitz game failed**: US Open 2026, round 2, game 2: Ann v Bob. CGE refused to make it. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a game not made in time", failed("late", 0),
+			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. It was not made on CGE within 5 minutes of its start. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a game with a player not on CGE", failed("no-cge", 0),
+			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. A player has not connected their CGE account. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a game whose code was lost", failed("unrecorded", 0),
+			"**Blitz game failed**: US Open 2026, round 2: Ann v Bob. CGE made it but its code could not be kept, so it was cancelled. They start it again by saying they are ready again. <" + admin + "/blitz/?t=us_open&e=2026>"},
+		{"a pact report naming a player", pact("Bob", "We agreed a pact.\nThey *broke* it."),
+			"**Pulse pact report**: **Ann** reported **Bob** in the 1v1 game Pulse game (ABCD12):\n> We agreed a pact.\n> They \\*broke\\* it.\n<" + admin + "/#pulse>"},
+		{"a pact report naming no one, with no note", pact("", ""),
+			"**Pulse pact report**: **Ann** reported a broken pact in the 1v1 game Pulse game (ABCD12).\n<" + admin + "/#pulse>"},
 		{"an edition's address escaped", store.Notification{Kind: "blitz_report", Slug: "us_open", Series: "US Open", Edition: "Season 1 & 2", Round: 1, A: "Ann", B: "Bob", Result: "a"},
 			"**Blitz result**: US Open Season 1 & 2, round 1: Ann beat Bob, on CGE. <" + admin + "/blitz/?t=us_open&e=Season+1+%26+2>"},
 	}
@@ -332,5 +360,13 @@ func TestAnRSSItemInAForumOpensAThreadByItsTitleOrElseItsFeed(t *testing.T) {
 		if p.ThreadName != tt.want || urlOf(p.Embeds[0].Image) != "https://cdn.example.com/a.jpg" {
 			t.Errorf("title %q: thread %q, image %v; want thread %q and the image in the embed", tt.title, p.ThreadName, p.Embeds[0].Image, tt.want)
 		}
+	}
+}
+
+func TestALongFeedbackIsCutToDiscordsLimitKeepingItsLink(t *testing.T) {
+	n := store.Notification{Kind: "feedback", Name: "Ann", Feedback: store.FeedbackNotice{Kind: "feedback", Message: strings.Repeat("a\n", 999) + "a", Page: "/" + strings.Repeat("p", 299)}}
+	got := notify.Payload(n, store.NotificationEndpoint{}, admin).Embeds[0].Description
+	if len([]rune(got)) > 4096 || !strings.HasSuffix(got, "<"+admin+"/#feedback>") {
+		t.Errorf("description of %d characters ends %q, want at most 4096 ending with the Feedback tab's link", len([]rune(got)), got[len(got)-40:])
 	}
 }

@@ -217,6 +217,12 @@ func TestApplyCGEExtractNamesANewStageOrSeasonAsItsSiblings(t *testing.T) {
 			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, '', 7001, 4 FROM tournaments WHERE label = '4 (2026)';
 			INSERT INTO cge_tournaments (cge_tournament, name, status, series_id) SELECT 7001, 'Lantern Open', 'running', series_id FROM series WHERE slug = 'lantern_open'`,
 			5, "4 (2026): , 5: "},
+		{"the next season of a CGE tournament that runs only a league's tiebreaks", `
+			INSERT INTO tournaments (series_id, label) SELECT series_id, x.label FROM series, (VALUES ('4'), ('5')) AS x(label) WHERE slug = 'lantern_open';
+			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, '', 7000, label::int FROM tournaments WHERE label IN ('4', '5');
+			INSERT INTO stages (tournament_id, label, cge_tournament, cge_stage_number) SELECT tournament_id, '2-way tiebreak', 7001, 4 FROM tournaments WHERE label = '4';
+			INSERT INTO cge_tournaments (cge_tournament, name, status, series_id) SELECT 7001, 'Lantern Open', 'running', series_id FROM series WHERE slug = 'lantern_open'`,
+			5, "4: , 2-way tiebreak, 5: , 2-way tiebreak"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

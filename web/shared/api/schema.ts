@@ -400,6 +400,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players/{name}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A player's ratings, recent trend and Pulse standing in one small answer, for widgets
+         * @description The player in the current published run, in the site's default
+         *     model: their monthly Rating in each format with Live beside it and
+         *     its value at the end of each of the last 12 months, and
+         *     their standing in each mode of the current Pulse season. The player
+         *     is found as the player route finds them. Players whose CGE accounts
+         *     are deleted or banned return 404. Cached for five minutes, as the
+         *     player route.
+         */
+        get: operations["getPlayerSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run}/years": {
         parameters: {
             query?: never;
@@ -753,6 +779,32 @@ export interface paths {
          *     found. Cached for five minutes.
          */
         get: operations["getCatalogueStageGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{run}/catalogue/{tournament}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A league season's tables, group by group
+         * @description The standings of every group of the season: the highest division
+         *     first and tiebreaker groups last, each group in place order, the top
+         *     division's in the order of the season's podium. A running group also
+         *     lists its players who have not finished a game, without a place. A
+         *     player whose CGE account is deleted or banned is named "Deleted
+         *     player". A season without standings, and a hidden tournament, are not
+         *     found. Cached for five minutes.
+         */
+        get: operations["getCatalogueSeasonTables"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2017,6 +2069,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The feedback the signed-in player sent, newest first, with how each stands and the team's note */
+        get: operations["getMyFeedback"];
+        put?: never;
+        /**
+         * Send feedback or report a problem with the site
+         * @description The Origin must be the site. For a signed-in player, linked or not: keeps the feedback for admins and
+         *     organisers and posts it to the webhooks taking the feedback event. A player has at most three open at once.
+         */
+        post: operations["postMyFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/pulse/matches/{match_id}/pact-report": {
         parameters: {
             query?: never;
@@ -2071,6 +2145,60 @@ export interface paths {
         head?: never;
         /** Update an existing TTA Pulse season */
         patch: operations["patchAdminPulseSeason"];
+        trace?: never;
+    };
+    "/v1/admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List players' feedback, open first
+         * @description For admins and organisers. The open feedback, newest first, then the backlogged, then the 200 last actioned or denied.
+         */
+        get: operations["getAdminFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback/{feedback_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete feedback, for admins only */
+        delete: operations["deleteAdminFeedback"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback/{feedback_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark feedback backlogged, actioned or denied, with a note to the player; a ruling may be changed */
+        post: operations["postAdminFeedbackResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/pulse/reports": {
@@ -2664,6 +2792,28 @@ export interface paths {
          *     be readied again.
          */
         post: operations["postMyBlitzReady"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What waits for an admin or organiser, by kind
+         * @description Each kind with something open, and how many: worked out from what is
+         *     open now, so a kind drops out once everything in it is dealt with.
+         *     Never cached.
+         */
+        get: operations["getAdminInbox"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5537,7 +5687,7 @@ export interface components {
          * @description What a notification tells of, which an endpoint chooses among
          * @enum {string}
          */
-        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads";
+        NotificationEvent: "sign_up" | "blitz_report" | "feed_failing" | "ratings_run" | "ratings_top10" | "ratings_list" | "blitz_round" | "blitz_finished" | "blitz_reminder" | "blitz_sign_ups" | "blitz_threads" | "feedback" | "pulse_pact_report" | "blitz_game_failed";
         /**
          * @description A Discord webhook, or a channel the bot makes blitz games' private threads in (taking blitz_threads and, in those threads, blitz_reminder); webhook when an endpoint is added without one, and kept on a change
          * @enum {string}
@@ -6245,6 +6395,19 @@ export interface components {
         };
         /** @description Points for each place in a game of that many players, best place first, from the next run; empty for a player count the tournament does not score. Never negative, never higher for a worse place */
         PlacePoints: number[];
+        AdminInbox: {
+            /** @description Each kind with something open, by kind; a kind with nothing open is left out */
+            items: components["schemas"]["AdminInboxItem"][];
+        };
+        AdminInboxItem: {
+            /**
+             * @description What waits: feedback, players' feedback not yet ruled on; pulse_pact_reports, Pulse pact reports not yet ruled on
+             * @enum {string}
+             */
+            kind: "feedback" | "pulse_pact_reports";
+            /** @description How many of the kind are open */
+            count: number;
+        };
         AdminMe: {
             name: string;
             role: components["schemas"]["Role"];
@@ -7576,6 +7739,96 @@ export interface components {
             games: components["schemas"]["FormatGames"][];
             ratings: components["schemas"]["PlayerRating"][];
         };
+        /** @description A player in the current published run, in the site's default model, and in the current Pulse season */
+        PlayerSummary: {
+            /** Format: int64 */
+            run_id: number;
+            /**
+             * Format: date-time
+             * @description When the run was published
+             */
+            published_at: string;
+            list: components["schemas"]["RatingList"];
+            /** @description The player's name as stored, whatever case was asked for */
+            name: string;
+            country: string | null;
+            title: components["schemas"]["Title"];
+            /** Format: date */
+            last_played: string | null;
+            /** @description The player's page on the site */
+            profile_url: string;
+            /** @description Every format the player is rated in, all formats together (0) first */
+            ratings: components["schemas"]["SummaryRating"][];
+            pulse: components["schemas"]["SummaryPulse"];
+        };
+        /** @description A player's monthly Rating in one format, with Live beside it */
+        SummaryRating: {
+            format: components["schemas"]["Format"];
+            rating: components["schemas"]["SummaryMonthly"];
+            live: components["schemas"]["SummaryFigures"];
+            /** @description The games the run rated for the player in this format */
+            games: number;
+            /**
+             * Format: double
+             * @description Percent, 0 to 100, over the games the run rated
+             */
+            win_rate: number;
+            /** @description The player's monthly Rating in this format at the end of each of the last 12 months they were rated in it, oldest first, the last the current one; none for a run with no monthly ratings */
+            history: components["schemas"]["SummaryMonth"][];
+        };
+        /** @description The monthly Rating, the official one, with the rank on the monthly ratings. Null for a player first rated since they closed, and in a run that kept none */
+        SummaryMonthly: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** @description The player's rank among those the default leaderboard shows; null when they are not one */
+            rank: number | null;
+        } | null;
+        /** @description The Live rating, after every game the run rated, this month's so far included */
+        SummaryFigures: {
+            /** Format: double */
+            rating: number;
+            /** Format: double */
+            rd: number;
+            /** @description The player's rank among those the default leaderboard shows; null when they are not one */
+            rank: number | null;
+        };
+        SummaryMonth: {
+            /** @description The month, as YYYY-MM */
+            month: string;
+            /**
+             * Format: double
+             * @description The rating at the month's end
+             */
+            rating: number;
+        };
+        /** @description The current TTA Pulse season, the one the Pulse page opens on; null when there is none */
+        SummaryPulse: {
+            /** @description The season's slug */
+            season: string;
+            season_name: string;
+            /** @description Every leaderboard mode, overall first, as the Pulse page's tabs */
+            modes: components["schemas"]["SummaryPulseMode"][];
+        } | null;
+        SummaryPulseMode: {
+            mode: components["schemas"]["PulseLeaderboardMode"];
+            standing: components["schemas"]["SummaryPulseStanding"];
+        };
+        /** @description The player's standing in the mode, as the Pulse leaderboard shows it (2v2 by their own); null when they have not played it this season */
+        SummaryPulseStanding: {
+            /**
+             * Format: double
+             * @description The rating the leaderboard ranks by and shows first, the conservative one
+             */
+            rating: number;
+            rank: number;
+            /** @description Whether the player is still playing their calibration games */
+            provisional: boolean;
+            wins: number;
+            losses: number;
+            draws: number;
+        } | null;
         /** @description The player's best title over their career, if any */
         Peak: {
             code: components["schemas"]["TitleCode"];
@@ -8352,7 +8605,9 @@ export interface components {
             beaten: number;
             /**
              * Format: date
-             * @description The day of the edition's last game, null while it runs
+             * @description The day of the edition's last game, null while it runs. A league's
+             *     top division is over once the season's podium is decided, though
+             *     other divisions still play
              */
             finished: string | null;
             /**
@@ -8600,6 +8855,45 @@ export interface components {
             stage: string;
             groups: components["schemas"]["StageGroup"][];
         };
+        SeasonTables: {
+            /** Format: int64 */
+            run_id: number;
+            slug: string;
+            season: string;
+            groups: components["schemas"]["GroupTable"][];
+        };
+        /** @description The standings of one group of a league's season */
+        GroupTable: {
+            name: string;
+            division: string;
+            /** @description Whether its places are the season's podium */
+            top_division: boolean;
+            /** @description Whether it only settles places level in another group */
+            tiebreaker: boolean;
+            finished: boolean;
+            players: components["schemas"]["TableRow"][];
+        };
+        /** @description A player's line in a group's table */
+        TableRow: {
+            name: string;
+            /** @description Null for a player of a running group who has not finished a game */
+            place: number | null;
+            /**
+             * @description The player's medal on the season's podium, null for none
+             * @enum {string|null}
+             */
+            medal: "gold" | "silver" | "bronze" | null;
+            /** Format: double */
+            points: number;
+            games: number;
+            /**
+             * @description How many games the player finished first, second, third and last
+             *     at the table. Losing a duel is last; a shared first is first
+             */
+            placings: number[];
+            /** @description The most players one of the games had, 0 without a game */
+            table_size: number;
+        };
         /** @description A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates */
         CatalogueStage: components["schemas"]["SeasonSpan"] & {
             label: string;
@@ -8629,6 +8923,8 @@ export interface components {
             stages_total: number | null;
             /** @description A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds */
             bracket: boolean;
+            /** @description The run has standings of its groups, for getCatalogueSeasonTables */
+            tables: boolean;
             /** @description Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off */
             in_champions: boolean;
             /** @description A note shown beside the season, such as what a special season was, or null */
@@ -9308,6 +9604,8 @@ export interface components {
         /** @description Everything we keep about the signed-in player */
         MyData: {
             account: components["schemas"]["MyDataAccount"];
+            /** @description The feedback the account sent, newest first. It goes when the account is deleted */
+            feedback: components["schemas"]["MyDataFeedback"][];
             pulse: components["schemas"]["MyDataPulse"] | null;
             /** @description Every way into the account, by provider */
             logins: components["schemas"]["MyDataLogin"][];
@@ -9479,6 +9777,28 @@ export interface components {
             name: string;
             /** Format: date-time */
             signed_up_at: string;
+        };
+        MyFeedbackList: {
+            /** @description Newest first */
+            items: components["schemas"]["MyDataFeedback"][];
+        };
+        /** @description Feedback the account sent */
+        MyDataFeedback: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "feedback" | "problem";
+            message: string;
+            /** @description The site's page it was sent from; empty for none */
+            page: string;
+            /** @enum {string} */
+            state: "open" | "backlogged" | "actioned" | "denied";
+            /** @description The team's note to the player; empty for none */
+            note: string;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
         };
         /** @description A session, which ends and is removed 30 days after its last use */
         MyDataSession: {
@@ -10261,6 +10581,45 @@ export interface components {
         };
         AdminPulseReportList: {
             reports: components["schemas"]["AdminPulseReport"][];
+        };
+        FeedbackRequest: {
+            /**
+             * @description feedback, or problem: something wrong with the site
+             * @enum {string}
+             */
+            kind: "feedback" | "problem";
+            /** @description What the player wrote, 1 to 2,000 characters once trimmed */
+            message: string;
+            /** @description The site's page it was sent from, as a path starting with / */
+            page: string;
+        };
+        AdminFeedbackList: {
+            items: components["schemas"]["AdminFeedback"][];
+        };
+        AdminFeedback: {
+            /** Format: int64 */
+            id: number;
+            /** @description The sender's TTA username, empty while their account is not linked */
+            player: string;
+            /** @enum {string} */
+            kind: "feedback" | "problem";
+            message: string;
+            /** @description The site's page it was sent from, a path; empty for none */
+            page: string;
+            /** @enum {string} */
+            state: "open" | "backlogged" | "actioned" | "denied";
+            /** @description The team's note to the player */
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+        };
+        AdminFeedbackResolve: {
+            /** @enum {string} */
+            state: "backlogged" | "actioned" | "denied";
+            /** @description The team's note to the player, up to 1,000 characters */
+            note?: string;
         };
         AdminPulseReportResolve: {
             /** @enum {string} */
@@ -11181,6 +11540,37 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getPlayerSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The player's name, as the leaderboard gives it. A name they went by
+                 *     before also finds them (the one who used it most recently, when
+                 *     several did); the answer carries the name they have now.
+                 */
+                name: components["parameters"]["PlayerName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's summary */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerSummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getYears: {
         parameters: {
             query?: never;
@@ -11612,6 +12002,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StageGroups"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCatalogueSeasonTables: {
+        parameters: {
+            query: {
+                season: string;
+            };
+            header?: never;
+            path: {
+                /** @description A published run's id, from `/v1/runs/current` */
+                run: components["parameters"]["RunId"];
+                tournament: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The season's tables */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonTables"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -13017,6 +13436,54 @@ export interface operations {
             };
         };
     };
+    getMyFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The player's feedback */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyFeedbackList"];
+                };
+            };
+            401: components["responses"]["SignedOut"];
+        };
+    };
+    postMyFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Feedback kept */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["SignedOut"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     postMyPulsePactReport: {
         parameters: {
             query?: never;
@@ -13125,6 +13592,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PulseSeasonInfo"];
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Players' feedback */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeedbackList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAdminFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feedback deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminFeedbackResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminFeedbackResolve"];
+            };
+        };
+        responses: {
+            /** @description Feedback ruled on */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
@@ -14059,6 +14600,29 @@ export interface operations {
             403: components["responses"]["NotYourMatch"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getAdminInbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kinds with something open */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInbox"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getAdminMe: {
@@ -18223,7 +18787,7 @@ export const runChangeSectionSectionValues: ReadonlyArray<FlattenedDeepRequired<
 export const syncStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SyncStatus"]> = ["running", "complete", "failed"];
 export const standingDifferenceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StandingDifference"]["kind"]> = ["games", "places", "places_after_a_timeout", "not_held", "not_on_cge"];
 export const newsAudienceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NewsAudience"]> = ["news_page", "players", "site"];
-export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads"];
+export const notificationEventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEvent"]> = ["sign_up", "blitz_report", "feed_failing", "ratings_run", "ratings_top10", "ratings_list", "blitz_round", "blitz_finished", "blitz_reminder", "blitz_sign_ups", "blitz_threads", "feedback", "pulse_pact_report", "blitz_game_failed"];
 export const notificationEndpointKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationEndpointKind"]> = ["webhook", "bot_channel"];
 export const notificationFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["NotificationFormat"]> = ["discord"];
 export const discordReplyVisibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DiscordReplyVisibility"]> = ["private", "shared", "always_private", "always_shared"];
@@ -18234,6 +18798,7 @@ export const adminTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const adminSeasonSuggested_fromValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminSeason"]["suggested_from"]> = ["recorded", "final_stage", ""];
 export const gameChangeActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GameChangeAction"]> = ["add", "remove", "replace"];
 export const tournamentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentKind"]> = ["league", "cup", "ladder", "series", "group"];
+export const adminInboxItemKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminInboxItem"]["kind"]> = ["feedback", "pulse_pact_reports"];
 export const challengeScopeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ChallengeScope"]["set"]> = ["original", "expansion", "mix", "all"];
 export const challengeSetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Challenge"]["set"]> = ["original", "expansion", "mix"];
 export const adminChallengeViewValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminChallengeView"]> = ["all", "unchecked", "checked", "unverified", "flagged", "bugged", "hidden"];
@@ -18267,12 +18832,15 @@ export const winChanceRatingSourceValues: ReadonlyArray<FlattenedDeepRequired<co
 export const playerResultKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["kind"]> = ["league", "cup", "ladder"];
 export const playerResultMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PlayerResult"]["medal"]> = ["gold", "silver", "bronze"];
 export const tournamentRecordMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TournamentRecord"]["medal"]> = ["gold", "silver", "bronze"];
+export const tableRowMedalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TableRow"]["medal"]> = ["gold", "silver", "bronze"];
 export const seriesValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Series"]> = ["international", "intermezzo", "royal_league", "worlds", "grand_slams", "ladders"];
 export const trophyRowTitleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TrophyRow"]["title"]> = ["WC", "GM", "M"];
 export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LoginProvider"]> = ["discord", "email", "microsoft", "google", "cge"];
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
+export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];
+export const myDataFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
 export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];
 export const movieSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MovieSort"]> = ["newest", "oldest", "title", "creator"];
 export const videoTagValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoTag"]> = ["commentary", "review", "guide", "tier list", "history", "news", "tournament game", "casual game", "2p", "3p", "4p", "live", "series"];
@@ -18296,6 +18864,10 @@ export const pulseMatchStateValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const pulseMatchAgeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["age"]> = ["A", "I", "II", "III", "IV"];
 export const pulseMatchTeam_outcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseMatch"]["team_outcome"]> = ["team1_win", "team2_win", "draw"];
 export const adminPulseReportStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReport"]["state"]> = ["open", "upheld", "dismissed"];
+export const feedbackRequestKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedbackRequest"]["kind"]> = ["feedback", "problem"];
+export const adminFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedback"]["kind"]> = ["feedback", "problem"];
+export const adminFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
+export const adminFeedbackResolveStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminFeedbackResolve"]["state"]> = ["backlogged", "actioned", "denied"];
 export const adminPulseReportResolveDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseReportResolve"]["decision"]> = ["upheld", "dismissed"];
 export const adminPulseSeasonCreateSpeedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["speed"]> = ["superBlitz", "liveBlitz", "liveStandard", "liveRelaxed", "asyncFaster", "asyncMedium", "asyncStandard", "asyncLong", "unlimited"];
 export const adminPulseSeasonCreateCard_setValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["card_set"]> = ["original", "rebalanced", "expansion", "mix"];

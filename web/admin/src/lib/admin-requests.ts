@@ -24,6 +24,8 @@ export function send<T>(r: Request): Promise<AdminResult<T>> {
 
 /** me is who is signed in to admin, and their role. */
 export const me = get('/api/me');
+/** inbox is what waits for an admin or organiser, by kind. */
+export const inbox = get('/api/inbox');
 /** tournaments lists every tournament and group. */
 export const tournaments = get('/api/tournaments');
 /** adminTournament is one tournament or group, with its seasons. */
@@ -421,6 +423,12 @@ export const pulseReports = (state: 'open' | 'upheld' | 'dismissed' | '' = 'open
   get(state ? `/api/pulse/reports?state=${encodeURIComponent(state)}` : '/api/pulse/reports');
 export const resolvePulseReport = (reportId: number, body: Schemas['AdminPulseReportResolve']) =>
   to(`/api/pulse/reports/${reportId}/resolve`, 'POST', body);
+/** feedback lists players' feedback, open first. */
+export const feedback = get('/api/feedback');
+/** resolveFeedback marks feedback backlogged, actioned or denied, with a note to the player. */
+export const resolveFeedback = (id: number, body: Schemas['AdminFeedbackResolve']) => to(`/api/feedback/${id}/resolve`, 'POST', body);
+/** deleteFeedback deletes feedback, for admins only. */
+export const deleteFeedback = (id: number) => to(`/api/feedback/${id}`, 'DELETE');
 export const pulseTeams = get('/api/pulse/teams');
 export const resetPulseTeamName = (body: Schemas['AdminPulseTeamResetRequest']) =>
   to('/api/pulse/teams/reset-name', 'POST', body);

@@ -22,6 +22,7 @@
     "./styles/*": "./styles/*",
     "./Segmented": "./src/Segmented.tsx",
     "./SubTabs": "./src/SubTabs.tsx",
+    "./in-tabs": "./src/in-tabs.ts",
     "./ToggleGroup": "./src/ToggleGroup.tsx",
     "./Tip": "./src/Tip.tsx",
     "./tooltip": "./src/tooltip.ts",
@@ -42,6 +43,7 @@
     "./tracks": "./src/tracks.ts",
     "./OutcomeNotice": "./src/OutcomeNotice.tsx",
     "./SortHeader": "./src/SortHeader.tsx",
+    "./AccountMenu": "./src/AccountMenu.tsx",
     "./Count": "./src/Count.tsx",
     "./Note": "./src/Note.tsx",
     "./Inset": "./src/Inset.tsx",
@@ -55,7 +57,7 @@
   "devDependencies": {
     "openapi-typescript": "7.13.0",
     "typescript": "~6.0.3",
-    "@types/react": "^19.3.3"
+    "@types/react": "^19.3.4"
   },
   "peerDependencies": {
     "react": "^19.3.0"

@@ -120,6 +120,8 @@ type CatalogueSeason struct {
 	// Bracket is whether a tournament shown as a bracket has one to draw for it: from its games, or a blitz
 	// edition's published knockout rounds.
 	Bracket bool
+	// Tables is whether the run has standings of its groups (SeasonTables); set by CatalogueTournament only.
+	Tables bool
 	// Progress is CGE's state for it with its stages' games, nil when no sync has read it.
 	Progress *CGEProgress
 	// CurrentStage and StagesTotal are CGE's, of the one CGE tournament that is the season; nil otherwise.
@@ -364,6 +366,19 @@ func (r *RatingsReader) CatalogueTournament(ctx context.Context, run int64, slug
 	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return fail("champion seasons", err)
+	}
+
+	rows, err = r.pool.Query(ctx, "SELECT DISTINCT season::text FROM tournament_standings WHERE run_id = $1 AND series = $2", run, slug)
+	if err != nil {
+		return fail("seasons with tables", err)
+	}
+	tabled, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fail("seasons with tables", err)
+	}
+	for i, s := range got.Seasons {
+		number, _, _ := strings.Cut(s.Label, " (")
+		got.Seasons[i].Tables = slices.Contains(tabled, number)
 	}
 
 	rows, err = r.pool.Query(ctx, `

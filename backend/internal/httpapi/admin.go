@@ -47,6 +47,8 @@ type Admins interface {
 	NewsAdmin
 	TwitchAdmin
 	PulseAdmin
+	InboxAdmin
+	FeedbackAdmin
 }
 
 // PulseAdmin manages TTA Pulse seasons, pact violation reports and forfeit rulings.

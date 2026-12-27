@@ -128,7 +128,7 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 					continue
 				}
 			}
-			if err := a.failBlitzGame(ctx, d.match, d.number, d.attempt); err != nil {
+			if err := a.failBlitzGame(ctx, d, dueFailure(d, now), now); err != nil {
 				slog.Warn("blitz: a game was not marked failed", "reference", reference, "err", err)
 				continue
 			}
@@ -150,7 +150,7 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 				return nil
 			case cgeRefused(err, http.StatusUnprocessableEntity, http.StatusBadRequest):
 				slog.Warn("blitz: CGE refused a game", "reference", reference, "err", cgeFault(err))
-				if err := a.failBlitzGame(ctx, d.match, d.number, d.attempt); err != nil {
+				if err := a.failBlitzGame(ctx, d, "refused", now); err != nil {
 					slog.Warn("blitz: a game was not marked failed", "reference", reference, "err", err)
 					continue
 				}
@@ -168,7 +168,7 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 				if _, err := games.CancelGame(ctx, game.Code); err != nil {
 					slog.Warn("blitz: cancelling an unrecorded game failed", "reference", reference, "err", cgeFault(err))
 				}
-				if err := a.failBlitzGame(ctx, d.match, d.number, d.attempt); err != nil {
+				if err := a.failBlitzGame(ctx, d, "unrecorded", now); err != nil {
 					slog.Warn("blitz: a game was not marked failed", "reference", reference, "err", err)
 					continue
 				}
@@ -200,9 +200,26 @@ func (a *AdminStore) startBlitzGames(ctx context.Context, games cge.GamesClient,
 	return nil
 }
 
-// failBlitzGame marks attempt of a match's game as failed, so its players can be ready for it again.
-func (a *AdminStore) failBlitzGame(ctx context.Context, match int64, number, attempt int) error {
-	if _, err := a.pool.Exec(ctx, `UPDATE blitz_cge_games SET state = 'failed' WHERE match_id = $1 AND number = $2 AND attempt = $3`, match, number, attempt); err != nil {
+// dueFailure is why due game d, given up on at now, failed: "" when it is no longer needed (its match or game decided
+// by hand), late past the start limit, no-cge for a player with no CGE account connected.
+func dueFailure(d dueBlitzGame, now time.Time) string {
+	switch {
+	case !d.needed:
+		return ""
+	case now.Sub(d.startsAt) > blitzStartLimit:
+		return "late"
+	}
+	return "no-cge"
+}
+
+// failBlitzGame marks due game d's attempt as failed at now, so its players can be ready for it again, and queues its
+// post saying why (failure, one of BlitzFailures); a game no longer needed (failure "") posts nothing.
+func (a *AdminStore) failBlitzGame(ctx context.Context, d dueBlitzGame, failure string, now time.Time) error {
+	if _, err := a.pool.Exec(ctx, `
+		WITH f AS (UPDATE blitz_cge_games SET state = 'failed' WHERE match_id = $1 AND number = $2 AND attempt = $3 RETURNING match_id, number)
+		INSERT INTO notification_outbox (kind, match_id, game_number, failure, created_at, next_at)
+		SELECT 'blitz_game_failed', match_id, number, $4, $5, $5 FROM f WHERE $4 <> ''`,
+		d.match, d.number, d.attempt, failure, now); err != nil {
 		return fmt.Errorf("marking a blitz game failed: %w", err)
 	}
 	return nil

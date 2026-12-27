@@ -505,3 +505,36 @@ func TestAMemberReachesOnlyTheirOwnDeviceForATestPush(t *testing.T) {
 		})
 	}
 }
+
+func TestEachPactReportPostsOnceNamingTheGameAndPlayers(t *testing.T) {
+	alone(t) // the outbox sends every due notification
+	pool, a, p, b := playersFixture(t)
+	ctx := context.Background()
+	admin := NewAdminStore(asAdminLogin(t, pool))
+	endpoint(t, admin, "Staff", 1, "pulse_pact_report")
+	ann, session := pulseMember(t, a, p, b, "ann")
+	ben, _ := pulseMember(t, a, p, b, "benny")
+	annPlayer, benPlayer := pulsePlayer(t, pool, b, "ann", ann), pulsePlayer(t, pool, b, "benny", ben)
+	slot := pulseOpenSlot(t, pool, "s"+b.id("1"))
+	var match int64
+	if err := pool.QueryRow(ctx, `
+		WITH m AS (INSERT INTO pulse_matches (season_id, slot_id, mode, reference, game_name, cge_game_code, state, started_at)
+		           SELECT season_id, slot_id, '1v1', $1, 'Pulse game', $3, 'running', now() FROM pulse_slots WHERE slot_id = $2 RETURNING match_id),
+		     s AS (INSERT INTO pulse_match_players (match_id, seat, player_id) SELECT match_id, seat, player FROM m, (VALUES (1, $4::bigint), (2, $5::bigint)) AS x(seat, player))
+		SELECT match_id FROM m`, "ref-"+b.id("1"), slot, b.code("PACT"), annPlayer, benPlayer).Scan(&match); err != nil {
+		t.Fatalf("adding their game: %v", err)
+	}
+	if _, err := p.ReportPulsePact(ctx, session, match, b.n("benny"), "We agreed a pact.\nThey broke it.", signInAt); err != nil {
+		t.Fatalf("ReportPulsePact: %v", err)
+	}
+	if _, err := p.ReportPulsePact(ctx, session, match, b.n("benny"), "Again", signInAt); err == nil {
+		t.Fatalf("a second open report on the game was taken, want it refused")
+	}
+	want := []string{fmt.Sprintf(`pulse_pact_report %s reported %q in 1v1 "Pulse game" (%s): "We agreed a pact.\nThey broke it."`, b.n("ann"), b.n("benny"), b.code("PACT"))}
+	if got := sent(t, admin, signInAt); !slices.Equal(got, want) {
+		t.Errorf("sent = %q, want %q", got, want)
+	}
+	if again := sent(t, admin, signInAt.Add(time.Hour)); len(again) != 0 {
+		t.Errorf("sent again = %q, want the report posted once", again)
+	}
+}
