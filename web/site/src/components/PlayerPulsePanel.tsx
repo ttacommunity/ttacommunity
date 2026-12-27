@@ -5,9 +5,13 @@ import Segmented, { type Option } from '@ttac/shared/Segmented';
 import { statusClass } from '@ttac/shared/status';
 import { browserStorage } from '@ttac/shared/storage';
 import { viewerZone } from '@ttac/shared/time';
+import Tip from '@ttac/shared/Tip';
 import {
   PULSE_MATCHES_PER_PAGE,
+  calibrationBadge,
+  calibrationTooltip,
   fetchPulseLeaderboard,
+  formatStandingRecord,
   fetchPulseMatchesPage,
   fetchPulseSeasons,
   type PulseLeaderboard,
@@ -183,7 +187,9 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
     >
       <div className="cards-grid">
         {STANDING_MODES.map(({ mode: m, label }) => {
+          const board = boards[m];
           const row = standingFor(m);
+          const maxPerOpp = board?.calibration_max_per_opponent ?? (m === '3p' || m === '4p' ? 0 : 2);
           return (
             <Inset key={m}>
               <div className="pulse-profile-card">
@@ -206,13 +212,15 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
                       </span>
                     </div>
                     <div className="pulse-mode-detail">
-                      {row.games} {row.games === 1 ? 'game' : 'games'} · {row.wins}–{row.draws}–{row.losses}
+                      {row.games} {row.games === 1 ? 'game' : 'games'} · {formatStandingRecord(m, row)}
                       {row.provisional && (
                         <>
                           {' '}
-                          <span className={`${statusClass('calibration')} pulse-prov-tag`}>
-                            {row.calibration_games}/{row.calibration_target}
-                          </span>
+                          <Tip note={calibrationTooltip(row.calibration_games, row.calibration_target, row.calibration_opponents, maxPerOpp)}>
+                            <span className={`${statusClass('calibration')} pulse-prov-tag`}>
+                              {calibrationBadge(row.calibration_games, row.calibration_target, maxPerOpp)}
+                            </span>
+                          </Tip>
                         </>
                       )}
                     </div>

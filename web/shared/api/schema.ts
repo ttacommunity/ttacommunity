@@ -10727,9 +10727,19 @@ export interface components {
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
+            mode_bonus: number;
+            /** @enum {string|null} */
+            mode_primary?: "1v1" | "3p" | "4p" | null;
+            mode_1v1_score?: number | null;
+            mode_3p_score?: number | null;
+            mode_4p_score?: number | null;
+            mode_1v1_uplift?: number | null;
+            mode_3p_uplift?: number | null;
+            mode_4p_uplift?: number | null;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
+            calibration_opponents: number;
             range_low?: number | null;
             range_high?: number | null;
             raw_range_low?: number | null;
@@ -10738,6 +10748,7 @@ export interface components {
             wins: number;
             draws: number;
             losses: number;
+            placements?: number[];
         };
         PulsePairStandingRow: {
             rank: number;
@@ -10756,6 +10767,7 @@ export interface components {
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
+            calibration_opponents: number;
             games: number;
             wins: number;
             draws: number;
@@ -10767,6 +10779,7 @@ export interface components {
             mode: components["schemas"]["PulseLeaderboardMode"];
             calibrated_count: number;
             calibration_target: number;
+            calibration_max_per_opponent: number;
             conservative_factor: number;
             max_inactivity_tier: number;
             entries: components["schemas"]["PulseStandingRow"][];
@@ -18862,3 +18875,4 @@ export const adminPulseSeasonCreateRulesValues: ReadonlyArray<FlattenedDeepRequi
 export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const pulseStandingRowMode_primaryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseStandingRow"]["mode_primary"]> = ["1v1", "3p", "4p"];

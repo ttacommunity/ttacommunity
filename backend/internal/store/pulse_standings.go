@@ -38,17 +38,18 @@ type PulseSeasonRow struct {
 
 // PulseLeaderboard holds one season and mode's computed standings.
 type PulseLeaderboard struct {
-	SeasonSlug         string
-	SeasonName         string
-	Mode               string
-	CalibratedCount    int
-	CalibrationTarget  int
-	ConservativeFactor float64
-	MaxInactivityTier  int
-	Individual         []pulse.StandingRow
-	Pairs              []pulse.PairStandingRow
-	MatchDeltas        map[pulse.MatchPlayerKey]pulse.MatchDelta
-	Countries          map[string]string
+	SeasonSlug                string
+	SeasonName                string
+	Mode                      string
+	CalibratedCount           int
+	CalibrationTarget         int
+	CalibrationMaxPerOpponent int
+	ConservativeFactor        float64
+	MaxInactivityTier         int
+	Individual                []pulse.StandingRow
+	Pairs                     []pulse.PairStandingRow
+	MatchDeltas               map[pulse.MatchPlayerKey]pulse.MatchDelta
+	Countries                 map[string]string
 }
 
 // PulseSeasons lists all Pulse seasons, newest first.
@@ -198,16 +199,17 @@ func (r *RatingsReader) ratePulseSeason(ctx context.Context, seasonSlug, mode st
 		}
 	}
 	return PulseLeaderboard{
-		SeasonSlug:         foundSlug,
-		SeasonName:         foundName,
-		Mode:               mode,
-		CalibratedCount:    standings.CalibratedCount,
-		CalibrationTarget:  standings.CalibrationTarget,
-		ConservativeFactor: standings.ConservativeFactor,
-		MaxInactivityTier:  standings.MaxInactivityTier,
-		Individual:         standings.Individual,
-		Pairs:              standings.Pairs,
-		MatchDeltas:        standings.MatchDeltas,
+		SeasonSlug:                foundSlug,
+		SeasonName:                foundName,
+		Mode:                      mode,
+		CalibratedCount:           standings.CalibratedCount,
+		CalibrationTarget:         standings.CalibrationTarget,
+		CalibrationMaxPerOpponent: standings.CalibrationMaxPerOpponent,
+		ConservativeFactor:        standings.ConservativeFactor,
+		MaxInactivityTier:         standings.MaxInactivityTier,
+		Individual:                standings.Individual,
+		Pairs:                     standings.Pairs,
+		MatchDeltas:               standings.MatchDeltas,
 	}, nil
 }
 

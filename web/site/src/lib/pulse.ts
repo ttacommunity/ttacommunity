@@ -878,3 +878,115 @@ export function groupMatchesByDay(
   }
   return groups;
 }
+
+/** calibrationBadge formats a provisional player's or pair's calibration badge, appending * when a per-opponent cap applies. */
+export function calibrationBadge(credits: number, target: number, maxPerOpp: number): string {
+  return maxPerOpp > 0 ? `${credits}/${target}*` : `${credits}/${target}`;
+}
+
+/** calibrationTooltip explains a provisional player's or opposing pair's calibration progress and opponent-variety rule. */
+export function calibrationTooltip(
+  credits: number,
+  target: number,
+  opponents: number,
+  maxPerOpp: number,
+  isPair = false,
+): string {
+  if (maxPerOpp <= 0) {
+    return tr('Uncalibrated — {credits}/{target} calibration games played.', { credits, target });
+  }
+  const minOpp = Math.ceil(target / maxPerOpp);
+  if (isPair) {
+    return opponents === 1
+      ? tr(
+          'Uncalibrated — {credits}/{target} calibration credits across 1 opposing pair. At most {cap} games per opposing pair count (at least {minOpp} opposing pairs needed).',
+          { credits, target, cap: maxPerOpp, minOpp },
+        )
+      : tr(
+          'Uncalibrated — {credits}/{target} calibration credits across {opponents} opposing pairs. At most {cap} games per opposing pair count (at least {minOpp} opposing pairs needed).',
+          { credits, target, opponents, cap: maxPerOpp, minOpp },
+        );
+  }
+  return opponents === 1
+    ? tr(
+        'Uncalibrated — {credits}/{target} calibration credits across 1 opponent. At most {cap} games per opponent count (at least {minOpp} opponents needed).',
+        { credits, target, cap: maxPerOpp, minOpp },
+      )
+    : tr(
+        'Uncalibrated — {credits}/{target} calibration credits across {opponents} opponents. At most {cap} games per opponent count (at least {minOpp} opponents needed).',
+        { credits, target, opponents, cap: maxPerOpp, minOpp },
+      );
+}
+
+function formatSigned(v: number): string {
+  const fixed = Math.abs(v).toFixed(1);
+  if (v > 0) return `+${fixed}`;
+  if (v < 0) return `−${fixed}`;
+  return '0.0';
+}
+
+interface OverallModeFields {
+  mode_bonus: number;
+  mode_primary?: '1v1' | '3p' | '4p' | null;
+  mode_1v1_score?: number | null;
+  mode_3p_score?: number | null;
+  mode_4p_score?: number | null;
+  mode_1v1_uplift?: number | null;
+  mode_3p_uplift?: number | null;
+  mode_4p_uplift?: number | null;
+}
+
+/** formatModeBonus formats a player's signed Overall secondary-mode adjustment, or — when only one format was played. */
+export function formatModeBonus(row: OverallModeFields): string {
+  const played =
+    (row.mode_1v1_score != null ? 1 : 0) +
+    (row.mode_3p_score != null ? 1 : 0) +
+    (row.mode_4p_score != null ? 1 : 0);
+  if (played <= 1) return '—';
+  return formatSigned(row.mode_bonus);
+}
+
+function formatOverallPart(
+  mode: '1v1' | '3p' | '4p',
+  primary: '1v1' | '3p' | '4p' | null | undefined,
+  score: number | null | undefined,
+  uplift: number | null | undefined,
+): string {
+  if (score == null) return '—';
+  if (primary === mode) return `${score.toFixed(1)} (base)`;
+  return `${score.toFixed(1)} [${formatSigned(uplift ?? 0)}]`;
+}
+
+/** overallModesTooltip explains a player's independent-stream Overall adjustment across 1v1, 3p, and 4p. */
+export function overallModesTooltip(row: OverallModeFields): string {
+  return tr(
+    'Overall mode adjustment: {total} (1v1: {m1} · 3p: {m3} · 4p: {m4}). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+    {
+      total: formatSigned(row.mode_bonus),
+      m1: formatOverallPart('1v1', row.mode_primary, row.mode_1v1_score, row.mode_1v1_uplift),
+      m3: formatOverallPart('3p', row.mode_primary, row.mode_3p_score, row.mode_3p_uplift),
+      m4: formatOverallPart('4p', row.mode_primary, row.mode_4p_score, row.mode_4p_uplift),
+    },
+  );
+}
+
+/** recordColumnLabel returns the standings record column heading for mode (placements for 3p/4p, W–D–L otherwise). */
+export function recordColumnLabel(mode: PulseLeaderboardMode): string {
+  if (mode === '3p') return '1st–2nd–3rd';
+  if (mode === '4p') return '1st–2nd–3rd–4th';
+  return 'W–D–L';
+}
+
+/** formatStandingRecord formats finishing placements for 3p/4p when present, or W–D–L otherwise. */
+export function formatStandingRecord(
+  mode: PulseLeaderboardMode,
+  row: { wins: number; draws: number; losses: number; placements?: readonly number[] },
+): string {
+  if (mode === '3p' && row.placements?.length === 3) {
+    return row.placements.join('–');
+  }
+  if (mode === '4p' && row.placements?.length === 4) {
+    return row.placements.join('–');
+  }
+  return `${row.wins}–${row.draws}–${row.losses}`;
+}

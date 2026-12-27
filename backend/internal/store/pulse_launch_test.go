@@ -261,20 +261,35 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("cora"), nil, 1750)
 	addRating(t, s.pool, run, "glicko2_daneo_continuous", 2, s.b.n("darius"), nil, 1050)
 
-	// Calibrate ann (5-0, high Pulse rating) and benny (0-5, low Pulse rating) in the current season.
+	// Calibrate ann (5-0, high Pulse rating) and benny (0-5, low Pulse rating) across 3 distinct opponents each
+	// (2 vs each other, 2 vs spar1, 1 vs spar2) so both meet the x/5* opponent-variety threshold.
 	var seasonID int64
 	if err := s.pool.QueryRow(ctx, `SELECT season_id FROM pulse_seasons WHERE slug = 's1'`).Scan(&seasonID); err != nil {
 		t.Fatalf("read season_id: %v", err)
 	}
 	annID := playerID(t, s.pool, s.b.n("ann"))
 	bennyID := playerID(t, s.pool, s.b.n("benny"))
+	pulseMember(t, s.a, s.p, s.b, "sparone")
+	pulseMember(t, s.a, s.p, s.b, "spartwos")
+	spar1ID := playerID(t, s.pool, s.b.n("sparone"))
+	spar2ID := playerID(t, s.pool, s.b.n("spartwos"))
 	var pastSlotID int64
 	if err := s.pool.QueryRow(ctx, `
 		INSERT INTO pulse_slots (season_id, starts_at, state)
 		VALUES ($1, $2, 'launched') RETURNING slot_id`, seasonID, s.atOpen.Add(-12*time.Hour)).Scan(&pastSlotID); err != nil {
 		t.Fatalf("insert past slot: %v", err)
 	}
-	for i := 0; i < 5; i++ {
+	calGames := [][2]int64{
+		{annID, bennyID},
+		{annID, bennyID},
+		{annID, spar1ID},
+		{annID, spar1ID},
+		{annID, spar2ID},
+		{spar1ID, bennyID},
+		{spar1ID, bennyID},
+		{spar2ID, bennyID},
+	}
+	for i, g := range calGames {
 		finishedAt := s.atOpen.Add(-time.Duration(10-i) * time.Hour)
 		var matchID int64
 		if err := s.pool.QueryRow(ctx, `
@@ -284,7 +299,7 @@ func TestLaunchingASlotPairsCalibratedPlayersByPulseRating(t *testing.T) {
 		}
 		exec(t, s.pool, "match seats", `
 			INSERT INTO pulse_match_players (match_id, player_id, seat, result, standing, score)
-			VALUES ($1, $2, 1, 'finished', 1, 200), ($1, $3, 2, 'finished', 2, 150)`, matchID, annID, bennyID)
+			VALUES ($1, $2, 1, 'finished', 1, 200), ($1, $3, 2, 'finished', 2, 150)`, matchID, g[0], g[1])
 	}
 
 	if made := s.launch(t, s.atLaunch); made != 2 {

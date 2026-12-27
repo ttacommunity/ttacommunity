@@ -27,6 +27,12 @@ import {
   myFailedMatch,
   seatPlace,
   bandPlace,
+  calibrationBadge,
+  calibrationTooltip,
+  formatModeBonus,
+  formatStandingRecord,
+  overallModesTooltip,
+  recordColumnLabel,
   seasonTerms,
   slotIsOver,
   discordChoice,
@@ -527,5 +533,132 @@ describe('groupMatchesByDay', () => {
       { key: '2026-12-25', label: 'Yesterday', ids: [3] },
       { key: '2026-12-20', label: expect.stringContaining('2026'), ids: [4] },
     ]);
+  });
+});
+
+describe('calibrationBadge', () => {
+  it.each([
+    { name: 'capped mode appends asterisk', credits: 2, target: 5, maxPerOpp: 2, want: '2/5*' },
+    { name: 'uncapped 3p mode omits asterisk', credits: 2, target: 4, maxPerOpp: 0, want: '2/4' },
+    { name: 'uncapped 4p mode omits asterisk', credits: 1, target: 3, maxPerOpp: 0, want: '1/3' },
+  ])('$name', ({ credits, target, maxPerOpp, want }) => {
+    expect(calibrationBadge(credits, target, maxPerOpp)).toBe(want);
+  });
+});
+
+describe('calibrationTooltip', () => {
+  it.each([
+    {
+      name: 'capped individual with singular opponent',
+      credits: 2,
+      target: 5,
+      opponents: 1,
+      maxPerOpp: 2,
+      isPair: false,
+      want: 'Uncalibrated — 2/5 calibration credits across 1 opponent. At most 2 games per opponent count (at least 3 opponents needed).',
+    },
+    {
+      name: 'capped individual with multiple opponents',
+      credits: 4,
+      target: 5,
+      opponents: 2,
+      maxPerOpp: 2,
+      isPair: false,
+      want: 'Uncalibrated — 4/5 calibration credits across 2 opponents. At most 2 games per opponent count (at least 3 opponents needed).',
+    },
+    {
+      name: 'capped pair with singular opposing pair',
+      credits: 1,
+      target: 5,
+      opponents: 1,
+      maxPerOpp: 2,
+      isPair: true,
+      want: 'Uncalibrated — 1/5 calibration credits across 1 opposing pair. At most 2 games per opposing pair count (at least 3 opposing pairs needed).',
+    },
+    {
+      name: 'capped pair with multiple opposing pairs',
+      credits: 3,
+      target: 5,
+      opponents: 2,
+      maxPerOpp: 2,
+      isPair: true,
+      want: 'Uncalibrated — 3/5 calibration credits across 2 opposing pairs. At most 2 games per opposing pair count (at least 3 opposing pairs needed).',
+    },
+    {
+      name: 'uncapped mode shows game count',
+      credits: 2,
+      target: 4,
+      opponents: 2,
+      maxPerOpp: 0,
+      isPair: false,
+      want: 'Uncalibrated — 2/4 calibration games played.',
+    },
+  ])('$name', ({ credits, target, opponents, maxPerOpp, isPair, want }) => {
+    expect(calibrationTooltip(credits, target, opponents, maxPerOpp, isPair)).toBe(want);
+  });
+});
+
+describe('formatModeBonus and overallModesTooltip', () => {
+  it.each([
+    {
+      name: 'single mode played shows dash',
+      row: { mode_bonus: 0, mode_primary: '1v1' as const, mode_1v1_score: 1300 },
+      wantBadge: '—',
+      wantTip:
+        'Overall mode adjustment: 0.0 (1v1: 1300.0 (base) · 3p: — · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+    },
+    {
+      name: 'all three modes positive',
+      row: {
+        mode_bonus: 56,
+        mode_primary: '1v1' as const,
+        mode_1v1_score: 1300,
+        mode_3p_score: 1300,
+        mode_4p_score: 1300,
+        mode_3p_uplift: 28,
+        mode_4p_uplift: 28,
+      },
+      wantBadge: '+56.0',
+      wantTip:
+        'Overall mode adjustment: +56.0 (1v1: 1300.0 (base) · 3p: 1300.0 [+28.0] · 4p: 1300.0 [+28.0]). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+    },
+    {
+      name: 'negative adjustment formatted with minus',
+      row: {
+        mode_bonus: -5,
+        mode_primary: '1v1' as const,
+        mode_1v1_score: 1300,
+        mode_3p_score: 612.8,
+        mode_3p_uplift: -5,
+      },
+      wantBadge: '−5.0',
+      wantTip:
+        'Overall mode adjustment: −5.0 (1v1: 1300.0 (base) · 3p: 612.8 [−5.0] · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+    },
+  ])('$name', ({ row, wantBadge, wantTip }) => {
+    expect(formatModeBonus(row)).toBe(wantBadge);
+    expect(overallModesTooltip(row)).toBe(wantTip);
+  });
+});
+
+describe('recordColumnLabel and formatStandingRecord', () => {
+  it.each([
+    { mode: 'overall' as const, want: 'W–D–L' },
+    { mode: '1v1' as const, want: 'W–D–L' },
+    { mode: '2v2' as const, want: 'W–D–L' },
+    { mode: '3p' as const, want: '1st–2nd–3rd' },
+    { mode: '4p' as const, want: '1st–2nd–3rd–4th' },
+  ])('label for $mode', ({ mode, want }) => {
+    expect(recordColumnLabel(mode)).toBe(want);
+  });
+
+  it.each([
+    { name: '3p with placements', mode: '3p' as const, row: { wins: 2, draws: 0, losses: 1, placements: [2, 1, 0] }, want: '2–1–0' },
+    { name: '4p with placements', mode: '4p' as const, row: { wins: 1, draws: 0, losses: 3, placements: [1, 1, 1, 1] }, want: '1–1–1–1' },
+    { name: '3p missing placements falls back to W-D-L', mode: '3p' as const, row: { wins: 1, draws: 0, losses: 2 }, want: '1–0–2' },
+    { name: '1v1 uses W-D-L', mode: '1v1' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
+    { name: 'overall uses W-D-L', mode: 'overall' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
+  ])('$name', ({ mode, row, want }) => {
+    expect(formatStandingRecord(mode, row)).toBe(want);
   });
 });
