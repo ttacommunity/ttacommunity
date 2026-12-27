@@ -1,17 +1,11 @@
-/** AdminCard is one card of an admin page: its heading (or, for a card of tabs, only a name for screen readers), then what it holds. Inside a card's tabs (InTabs), it is a section of that card instead, its heading a level down. */
-import { createContext, useContext, type ReactNode } from 'react';
-
-const InTab = createContext(false);
-
-/** InTabs holds a card's tab panels: each AdminCard inside is drawn as a section of the card holding the tabs. */
-export function InTabs({ children }: { children: ReactNode }) {
-  return <InTab.Provider value={true}>{children}</InTab.Provider>;
-}
+/** AdminCard is one card of an admin page: its heading (or only a name for screen readers), then what it holds. Inside a page's tabs (SubTabs), it is a section of that card instead, its heading a level down. */
+import type { ReactNode } from 'react';
+import { useInTabs } from '@ttac/shared/in-tabs';
 
 type Heading =
   /** A card with a heading; actions sit on the heading's right, such as a button the whole card answers to. */
   | { id: string; title: ReactNode; actions?: ReactNode; label?: never }
-  /** A card without a visible heading, such as one holding tabs, named for screen readers. */
+  /** A card without a visible heading, named for screen readers. */
   | { label: string; id?: never; title?: never; actions?: never };
 
 type Props = Heading & {
@@ -19,7 +13,7 @@ type Props = Heading & {
 };
 
 export default function AdminCard({ id, title, actions, label, children }: Props) {
-  const inTab = useContext(InTab);
+  const inTab = useInTabs();
   const cls = inTab ? 'admin-subsection admin-tab-section' : 'rating-card admin-card';
   if (label !== undefined) {
     return (

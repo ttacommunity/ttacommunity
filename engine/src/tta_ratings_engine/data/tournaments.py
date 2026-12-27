@@ -486,6 +486,14 @@ def _placed(row, series_rules) -> tuple[str | None, Parsed | None]:
     return None, None
 
 
+def _named_division(group: str, rules: Series) -> str | None:
+    """Returns the series' division a group's name mentions ("Emperor, pl.5-7", "Best Duke"), or None."""
+    return next(
+        (d for d in rules.division_tiers if re.search(rf"\b{re.escape(d)}\b", group)),
+        None,
+    )
+
+
 def classify(rows, recorded, corrections, series_rules):
     """Returns a dict per tournament game: match_id, series, season, name_season, division,
     group, source, tiebreak and in_records.
@@ -493,7 +501,8 @@ def classify(rows, recorded, corrections, series_rules):
     rows are matches in match_id order; series_rules map each series to its Series; recorded maps (series, season,
     player) to a recorded division; corrections map (series, name season) to
     the real season, or None to leave the games out. A game without a named
-    division takes the group CGE recorded for it, else a recorded one only when
+    division takes the group CGE recorded for it (a tiebreak, the division its group's name mentions),
+    else a recorded one only when
     every player in it has the same one; recorded games of one division that
     never meet form numbered groups. A game is a tiebreak when its name or its
     catalogue stage says so.
@@ -526,6 +535,10 @@ def classify(rows, recorded, corrections, series_rules):
         if cge_group and not tiebreak and rules.points:
             division = re.sub(r"\s+\d+$", "", cge_group)
             g.update(division=division, group=cge_group, source="cge")
+            continue
+        named = _named_division(cge_group, rules) if tiebreak else None
+        if named:
+            g.update(division=named, group=cge_group, source="cge")
             continue
         players = players_of(r)
         divs = {recorded.get((series, season, p)) for p in players}

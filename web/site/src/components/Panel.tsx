@@ -1,5 +1,6 @@
-/** A panel of a page: the site's card, full width or at a reading width, headed by a PanelHeader (its title, an optional icon, a line under it and what it says about itself on the right), or by nothing for a panel whose parts carry their own headings. */
+/** A panel of a page: the site's card, full width or at a reading width, headed by a PanelHeader (its title, an optional icon, a line under it and what it says about itself on the right), or by nothing for a panel whose parts carry their own headings. Inside a page's tabs (SubTabs), it is a section of their card. */
 import { useId, type ReactNode, type Ref } from 'react';
+import { useInTabs } from '@ttac/shared/in-tabs';
 import PanelHeader from './PanelHeader';
 import { panelClass, type PanelHolds, type PanelSize, type PanelStripe } from '../lib/panel';
 
@@ -28,6 +29,7 @@ type Props = {
 
 export default function Panel({ id, title, icon, subtitle, aside, label, size, holds, stripe, art, children, ref }: Props) {
   const ownId = useId();
+  const inTabs = useInTabs();
   const headingId = id ?? ownId;
   const named = title === undefined ? { 'aria-label': label } : { 'aria-labelledby': headingId };
   const body = (
@@ -41,7 +43,7 @@ export default function Panel({ id, title, icon, subtitle, aside, label, size, h
     </>
   );
   return (
-    <section ref={ref} className={panelClass({ size, holds, stripe, art })} {...named}>
+    <section ref={ref} className={panelClass({ inTabs, size, holds, stripe, art })} {...named}>
       {art ? (
         <>
           <img className="panel-art-picture" src={art} alt="" loading="lazy" />

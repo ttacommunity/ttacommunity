@@ -83,7 +83,7 @@ export default function ResultsPage({ apiUrl }: { apiUrl: string }) {
         ) : load.kind !== 'ready' ? (
           <Waiting load={load} what="this player" />
         ) : (
-          <Results results={inTournaments(results, tournaments)} />
+          <Results player={player} results={inTournaments(results, tournaments)} />
         )}
       </Panels>
     </>
@@ -91,7 +91,7 @@ export default function ResultsPage({ apiUrl }: { apiUrl: string }) {
 }
 
 /** Results is the list, with its games added up in its title row. */
-function Results({ results }: { results: readonly PlayerResult[] }) {
+function Results({ player, results }: { player: string; results: readonly PlayerResult[] }) {
   const sum = resultTotals(results);
   return (
     <Panel
@@ -105,7 +105,7 @@ function Results({ results }: { results: readonly PlayerResult[] }) {
         )
       }
     >
-      <ResultsTable ranks results={results} caption={tr("The player's tournament results")} empty={tr('No results in these tournaments.')} />
+      <ResultsTable ranks player={player} results={results} caption={tr("The player's tournament results")} empty={tr('No results in these tournaments.')} />
     </Panel>
   );
 }

@@ -13,7 +13,6 @@ import { loadFailure, shownAt, type Outcome } from '../lib/outcome';
 import AdminPage from './AdminPage';
 import Notice from './Notice';
 import PageHeader from '@ttac/shared/PageHeader';
-import AdminCard from './AdminCard';
 import SignUpsPanel from './SignUpsPanel';
 import { type Edition, type Props } from './BlitzEditionProps';
 import { RoundsPanel } from './BlitzRoundsPanel';
@@ -88,35 +87,34 @@ type View = 'rounds' | 'entrants' | 'standings';
 function EditionTabs(props: Props) {
   const [hash, setHash] = useHash();
   return (
-    <AdminCard label="Rounds, entrants and standings">
-      <SubTabs<View>
-        label="Show"
-        tabs={[
-          {
-            value: 'rounds',
-            label: 'Rounds',
-            panel: (
-              <>
-                <EditionSettings {...props} />
-                <RoundsPanel {...props} />
-              </>
-            ),
-          },
-          {
-            value: 'entrants',
-            label: 'Entrants',
-            panel: (
-              <>
-                <AddEntrantPanel {...props} />
-                <EntrantsPanel {...props} />
-              </>
-            ),
-          },
-          { value: 'standings', label: 'Standings', panel: <StandingsPanel standings={props.ed.standings} scoring={scoringLine(props.ed.points, props.ed.fide_points)} fixedBy={props.ed.ranks_fixed_by} /> },
-        ]}
-        chosen={hashTab<View>(['rounds', 'entrants', 'standings'], hash)}
-        onChoose={setHash}
-      />
-    </AdminCard>
+    <SubTabs<View>
+      name="Rounds, entrants and standings"
+      label="Show"
+      tabs={[
+        {
+          value: 'rounds',
+          label: 'Rounds',
+          panel: (
+            <>
+              <EditionSettings {...props} />
+              <RoundsPanel {...props} />
+            </>
+          ),
+        },
+        {
+          value: 'entrants',
+          label: 'Entrants',
+          panel: (
+            <>
+              <AddEntrantPanel {...props} />
+              <EntrantsPanel {...props} />
+            </>
+          ),
+        },
+        { value: 'standings', label: 'Standings', panel: <StandingsPanel standings={props.ed.standings} scoring={scoringLine(props.ed.points, props.ed.fide_points)} fixedBy={props.ed.ranks_fixed_by} /> },
+      ]}
+      chosen={hashTab<View>(['rounds', 'entrants', 'standings'], hash)}
+      onChoose={setHash}
+    />
   );
 }

@@ -203,9 +203,7 @@ function EditionPage({ apiUrl, slug, edition }: { apiUrl: string; slug: string; 
             )}
           </Panel>
         )}
-          <Panel label={tr('Placings, pairings, standings and players')}>
-            <SubTabs label={tr('Show')} tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
-          </Panel>
+          <SubTabs name={tr('Placings, pairings, standings and players')} label={tr('Show')} tabs={views.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(views, hash) ?? openingView(ed.rounds, ed.champion)} onChoose={setHash} />
       </Panels>
     </>
   );

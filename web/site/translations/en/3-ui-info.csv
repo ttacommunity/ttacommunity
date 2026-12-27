@@ -1111,3 +1111,7 @@
 "Several pages","Admins and organisers read it. Adding a screenshot or a file? <1>Email {address}</1> instead: it opens your email app with what you typed.",""
 "Several pages","Thank you: it is sent. Admins and organisers read every one.",""
 "Several pages","Could not send it. Please try again.",""
+"Tournaments and Hall of Fame","No tables are recorded for this season.",""
+"Tournaments and Hall of Fame","Loading the tables…",""
+"Tournaments and Hall of Fame","Could not load the tables: {reason}",""
+"Tournaments and Hall of Fame","Under each name, how many games they finished in each place:","Followed by 1st | 2nd | 3rd | last"

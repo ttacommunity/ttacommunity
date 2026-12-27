@@ -1103,3 +1103,7 @@
 "Several pages","Admins and organisers read it. Adding a screenshot or a file? <1>Email {address}</1> instead: it opens your email app with what you typed.","","管理员和主办方会阅读。要附上截图或文件？请改为<1>发送邮件至 {address}</1>：将用你输入的内容打开你的邮件应用。","","",""
 "Several pages","Thank you: it is sent. Admins and organisers read every one.","","谢谢：已发送。管理员和主办方会阅读每一条。","","",""
 "Several pages","Could not send it. Please try again.","","无法发送，请重试。","","",""
+"Tournaments and Hall of Fame","No tables are recorded for this season.","","该赛季没有排名记录。","","",""
+"Tournaments and Hall of Fame","Loading the tables…","","正在加载排名表…","","",""
+"Tournaments and Hall of Fame","Could not load the tables: {reason}","","无法加载排名表：{reason}","","",""
+"Tournaments and Hall of Fame","Under each name, how many games they finished in each place:","Followed by 1st | 2nd | 3rd | last","每个名字下方是其各名次的对局数：","","",""

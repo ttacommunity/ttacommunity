@@ -12,6 +12,15 @@
   padding: 1.5rem;
 }
 
+/* A panel inside a page's tabs: a section of their card, ruled off from the one above. A page that scrolls to it leaves the site's header and the tabs in view. */
+.panel-section {
+  scroll-margin-top: 11rem;
+}
+.panel-section + .panel-section {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
 /* A panel of a form or prose (Panel's reading size): centred, about 70 characters a line. */
 .panel-reading {
   width: 100%;

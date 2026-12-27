@@ -151,9 +151,7 @@ function GamePage({ apiUrl, edition }: { apiUrl: string; edition: string }) {
       </PageHeader>
       <Panels>
         <JoinBox apiUrl={apiUrl} game={g} place={mine} onChange={reload} onOpen={openRound} />
-        <Panel label={tr('Standings and rounds')}>
-          <SubTabs label={tr('Show')} tabs={VIEWS.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(VIEWS, hash)} onChoose={setHash} />
-        </Panel>
+        <SubTabs name={tr('Standings and rounds')} label={tr('Show')} tabs={VIEWS.map((v) => ({ value: v, ...panels[v] }))} chosen={hashTab(VIEWS, hash)} onChoose={setHash} />
       </Panels>
     </>
   );

@@ -1141,6 +1141,48 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/runs/{run}/catalogue/{tournament}/tables:
+    get:
+      operationId: getCatalogueSeasonTables
+      tags: [tournaments]
+      summary: A league season's tables, group by group
+      description: |
+        The standings of every group of the season: the highest division
+        first and tiebreaker groups last, each group in place order, the top
+        division's in the order of the season's podium. A running group also
+        lists its players who have not finished a game, without a place. A
+        player whose CGE account is deleted or banned is named "Deleted
+        player". A season without standings, and a hidden tournament, are not
+        found. Cached for five minutes.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - name: tournament
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9_]{0,63}$"
+        - name: season
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The season's tables
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeasonTables"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/runs/{run}/catalogue/{tournament}/games:
     get:
       operationId: getCatalogueGames
@@ -13862,7 +13904,10 @@ components:
           type: number
           format: double
         finished:
-          description: The day of the edition's last game, null while it runs
+          description: |
+            The day of the edition's last game, null while it runs. A league's
+            top division is over once the season's podium is decided, though
+            other divisions still play
           type: string
           format: date
           nullable: true
@@ -14318,6 +14363,75 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StageGroup"
+    SeasonTables:
+      type: object
+      required: [run_id, slug, season, groups]
+      properties:
+        run_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        season:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupTable"
+    GroupTable:
+      description: The standings of one group of a league's season
+      type: object
+      required: [name, division, top_division, tiebreaker, finished, players]
+      properties:
+        name:
+          type: string
+        division:
+          type: string
+        top_division:
+          description: Whether its places are the season's podium
+          type: boolean
+        tiebreaker:
+          description: Whether it only settles places level in another group
+          type: boolean
+        finished:
+          type: boolean
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/TableRow"
+    TableRow:
+      description: A player's line in a group's table
+      type: object
+      required: [name, place, medal, points, games, placings, table_size]
+      properties:
+        name:
+          type: string
+        place:
+          description: Null for a player of a running group who has not finished a game
+          type: integer
+          nullable: true
+        medal:
+          description: The player's medal on the season's podium, null for none
+          type: string
+          enum: [gold, silver, bronze]
+          nullable: true
+        points:
+          type: number
+          format: double
+        games:
+          type: integer
+        placings:
+          description: |
+            How many games the player finished first, second, third and last
+            at the table. Losing a duel is last; a shared first is first
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: integer
+        table_size:
+          description: The most players one of the games had, 0 without a game
+          type: integer
     CatalogueStage:
       description: A stage of a season; label "" is the season's only or main stage. One whose games have not started has no dates
       allOf:
@@ -14358,7 +14472,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/SeasonSpan"
         - type: object
-          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, progress, current_stage, stages_total]
+          required: [label, in_champions, stages, podium, cge_pages, note, organiser, bracket, tables, progress, current_stage, stages_total]
           properties:
             label:
               type: string
@@ -14377,6 +14491,9 @@ components:
               nullable: true
             bracket:
               description: A tournament shown as a bracket has one to draw for this season, from its games or a blitz edition's published knockout rounds
+              type: boolean
+            tables:
+              description: The run has standings of its groups, for getCatalogueSeasonTables
               type: boolean
             in_champions:
               description: Its winner is listed among the tournament's champions; false for one admin leaves out, such as a play-off

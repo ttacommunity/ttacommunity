@@ -26,6 +26,7 @@ import Count from '@ttac/shared/Count';
 import Note from '@ttac/shared/Note';
 import PageHeader from '@ttac/shared/PageHeader';
 import Panel from './Panel';
+import PanelHeader from './PanelHeader';
 import Panels from './Panels';
 import AccountPulsePreferences from './AccountPulsePreferences';
 
@@ -191,21 +192,26 @@ function Account({ apiUrl, turnstileSitekey, me, state, first, opening, back, re
     },
   ];
   return (
-    <Panel
-      id="account-who"
-      title={first ? tr('Welcome, {name}', { name: me.display_name || me.username }) : who.heading}
-      aside={
-        state.kind === 'linked' && state.playerHref !== null && (
-          <a className="btn-antique" href={state.playerHref}>
-            {tr('Your player page')}
-          </a>
-        )
+    <SubTabs
+      headingId="account-who"
+      head={
+        <>
+          <PanelHeader id="account-who" title={first ? tr('Welcome, {name}', { name: me.display_name || me.username }) : who.heading}>
+            {state.kind === 'linked' && state.playerHref !== null && (
+              <a className="btn-antique" href={state.playerHref}>
+                {tr('Your player page')}
+              </a>
+            )}
+          </PanelHeader>
+          {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
+          {first && <p>{tr('You are signed in. Add your details now, or go back and add them any time from this page.')}</p>}
+        </>
       }
-    >
-      {who.detail !== '' && <p className="account-muted">{who.detail}</p>}
-      {first && <p>{tr('You are signed in. Add your details now, or go back and add them any time from this page.')}</p>}
-      <SubTabs label={tr('Your account')} tabs={tabs} chosen={shown} onChoose={setHash} />
-    </Panel>
+      label={tr('Your account')}
+      tabs={tabs}
+      chosen={shown}
+      onChoose={setHash}
+    />
   );
 }
 

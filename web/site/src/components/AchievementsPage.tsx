@@ -176,9 +176,9 @@ function Records({ player, results, records }: { player: string; results: Player
           <ResultsSummary player={player} summaries={summaries} />
         </>
       )}
-      {tab === 'medals' && <ResultsTable key="medals" results={medals} caption={tr("The player's medals")} empty={tr('No medals match these filters.')} />}
+      {tab === 'medals' && <ResultsTable key="medals" player={player} results={medals} caption={tr("The player's medals")} empty={tr('No medals match these filters.')} />}
       {tab === 'promotions' && (
-        <ResultsTable key="promotions" results={promotions} caption={tr("The player's promotions and group wins")} empty={tr('No promotions or group wins match these filters.')} />
+        <ResultsTable key="promotions" player={player} results={promotions} caption={tr("The player's promotions and group wins")} empty={tr('No promotions or group wins match these filters.')} />
       )}
       {tab === 'totals' && <Totals records={totals} />}
     </Panel>

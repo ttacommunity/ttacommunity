@@ -6,6 +6,7 @@ import Inset from '@ttac/shared/Inset';
 import { catalogueHref } from '../lib/catalogue-view';
 import { latestPodiums, panelFigures, placeHolders, podiumTitle, teamTitle, winsText } from '../lib/hall-of-fame';
 import type { Place } from '../lib/player-link';
+import { hasTables, tablesHref } from '../lib/season-tables';
 import { ContentsLink, hallAnchor } from './HallContents';
 import Highlight from './Highlight';
 import Panel from './Panel';
@@ -78,7 +79,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                     <div className="wcs-podium-card">
                       <div className="champ-highlight-avatar">🏆</div>
                       <div className="champ-highlight-info">
-                        <div className="wcs-edition-title">{podiumTitle(t, p)}</div>
+                        <div className="wcs-edition-title">{hasTables(t.slug) ? <a href={tablesHref(t.slug, { season: p.season })}>{podiumTitle(t, p)}</a> : podiumTitle(t, p)}</div>
                         <div className="champ-highlight-desc">{tr('Finished {date}', { date: formatDay(p.finished) })}</div>
                         <div className="wcs-podium-places">
                           {PLACES.filter((place) => placeHolders(p, place).length > 0).map((place) => (
@@ -232,7 +233,7 @@ export default function HallTournamentPanel({ t }: { t: HallTournament }) {
                   .reverse()
                   .map((p) => (
                     <tr key={p.season}>
-                      <td className="cell-rank">{p.season}</td>
+                      <td className="cell-rank">{hasTables(t.slug) ? <a href={tablesHref(t.slug, { season: p.season })}>{p.season}</a> : p.season}</td>
                       {PLACES.map((place) => (
                         <td key={place}>
                           <Holders podium={p} place={place} />

@@ -7,6 +7,7 @@ import { statusClass } from '@ttac/shared/status';
 import { CATEGORY_ICON, recordCategory } from '../lib/achievements';
 import { catalogueHref } from '../lib/catalogue-view';
 import { beatenNote, beatenText, editionName, placingsNote, rankNote, reached, RESULT_COLUMNS, resultText, resultTotals } from '../lib/results';
+import { hasTables, tablesHref } from '../lib/season-tables';
 import MedalResult from './MedalResult';
 import Placings from './Placings';
 import ScrollTable from './ScrollTable';
@@ -14,6 +15,8 @@ import { usePaged } from './usePaged';
 import './AchievementsPage.css';
 
 interface Props {
+  /** Whose results they are, singled out in the season's tables a result links to. */
+  player: string;
   results: readonly PlayerResult[];
   /** What the table lists, for screen readers. */
   caption: string;
@@ -24,7 +27,7 @@ interface Props {
 }
 
 /** ResultsTable lists results in the order given until a header is chosen; a tournament the site shows links to its page. */
-export default function ResultsTable({ results, caption, ranks = false, empty }: Props) {
+export default function ResultsTable({ player, results, caption, ranks = false, empty }: Props) {
   const [rows, sort, onSort] = useSort(results, RESULT_COLUMNS);
   const [shown, pager] = usePaged(rows, `${results.length} ${results[0]?.slug} ${sort?.col} ${sort?.desc}`);
   const head = { sort, onSort };
@@ -58,7 +61,7 @@ export default function ResultsTable({ results, caption, ranks = false, empty }:
                   <span aria-hidden="true">{CATEGORY_ICON[recordCategory(r.tournament)]}</span> {r.shown ? <a href={catalogueHref(r.slug)}>{r.tournament}</a> : r.tournament}
                 </td>
                 <td className="ach-strong">{editionName(r)}</td>
-                <td>{reached(r)}</td>
+                <td>{r.place !== null && hasTables(r.slug) ? <a href={tablesHref(r.slug, { season: r.season, group: r.group, player })}>{reached(r)}</a> : reached(r)}</td>
                 <td>
                   <MedalResult medal={r.medal}>{resultText(r)}</MedalResult>
                 </td>
