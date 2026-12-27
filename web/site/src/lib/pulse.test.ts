@@ -29,8 +29,9 @@ import {
   bandPlace,
   calibrationBadge,
   calibrationTooltip,
+  formatModeBonus,
   formatStandingRecord,
-  modeMasteryTooltip,
+  overallModesTooltip,
   recordColumnLabel,
   seasonTerms,
   slotIsOver,
@@ -597,34 +598,46 @@ describe('calibrationTooltip', () => {
   });
 });
 
-describe('modeMasteryTooltip', () => {
+describe('formatModeBonus and overallModesTooltip', () => {
   it.each([
     {
-      name: 'mixed placements',
-      bonus: 45,
-      b1: 1,
-      b3: 2,
-      b4: null,
-      want: 'Mode mastery bonus: +45 (1v1: 1st +30 · 3p: 2nd +15 · 4p: —). Best non-last finished placement in each Overall mode counts up to +30.',
+      name: 'single mode played shows dash',
+      row: { mode_bonus: 0, mode_primary: '1v1' as const, mode_1v1_score: 1300 },
+      wantBadge: '—',
+      wantTip:
+        'Overall mode adjustment: 0.0 (1v1: 1300.0 (base) · 3p: — · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     },
     {
-      name: 'all modes won',
-      bonus: 90,
-      b1: 1,
-      b3: 1,
-      b4: 1,
-      want: 'Mode mastery bonus: +90 (1v1: 1st +30 · 3p: 1st +30 · 4p: 1st +30). Best non-last finished placement in each Overall mode counts up to +30.',
+      name: 'all three modes positive',
+      row: {
+        mode_bonus: 56,
+        mode_primary: '1v1' as const,
+        mode_1v1_score: 1300,
+        mode_3p_score: 1300,
+        mode_4p_score: 1300,
+        mode_3p_uplift: 28,
+        mode_4p_uplift: 28,
+      },
+      wantBadge: '+56.0',
+      wantTip:
+        'Overall mode adjustment: +56.0 (1v1: 1300.0 (base) · 3p: 1300.0 [+28.0] · 4p: 1300.0 [+28.0]). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     },
     {
-      name: 'no qualifying placements',
-      bonus: 0,
-      b1: null,
-      b3: null,
-      b4: null,
-      want: 'Mode mastery bonus: +0 (1v1: — · 3p: — · 4p: —). Best non-last finished placement in each Overall mode counts up to +30.',
+      name: 'negative adjustment formatted with minus',
+      row: {
+        mode_bonus: -5,
+        mode_primary: '1v1' as const,
+        mode_1v1_score: 1300,
+        mode_3p_score: 612.8,
+        mode_3p_uplift: -5,
+      },
+      wantBadge: '−5.0',
+      wantTip:
+        'Overall mode adjustment: −5.0 (1v1: 1300.0 (base) · 3p: 612.8 [−5.0] · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     },
-  ])('$name', ({ bonus, b1, b3, b4, want }) => {
-    expect(modeMasteryTooltip(bonus, b1, b3, b4)).toBe(want);
+  ])('$name', ({ row, wantBadge, wantTip }) => {
+    expect(formatModeBonus(row)).toBe(wantBadge);
+    expect(overallModesTooltip(row)).toBe(wantTip);
   });
 });
 

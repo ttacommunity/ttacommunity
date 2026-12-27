@@ -626,6 +626,11 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			p := r.Placements
 			placements = &p
 		}
+		var modePrimary *PulseStandingRowModePrimary
+		if r.ModePrimary != nil {
+			v := PulseStandingRowModePrimary(*r.ModePrimary)
+			modePrimary = &v
+		}
 		entries[i] = PulseStandingRow{
 			Rank:                 r.Rank,
 			Player:               r.Name,
@@ -636,9 +641,13 @@ func (s *server) GetPulseLeaderboard(ctx context.Context, req GetPulseLeaderboar
 			InactivityTier:       r.InactivityTier,
 			InactivityPenalty:    float32(r.InactivityPenalty),
 			ModeBonus:            float32(r.ModeBonus),
-			ModeBest1v1:          r.ModeBest1v1,
-			ModeBest3p:           r.ModeBest3p,
-			ModeBest4p:           r.ModeBest4p,
+			ModePrimary:          modePrimary,
+			Mode1v1Score:         floatPtr32(r.Mode1v1Score),
+			Mode3pScore:          floatPtr32(r.Mode3pScore),
+			Mode4pScore:          floatPtr32(r.Mode4pScore),
+			Mode1v1Uplift:        floatPtr32(r.Mode1v1Uplift),
+			Mode3pUplift:         floatPtr32(r.Mode3pUplift),
+			Mode4pUplift:         floatPtr32(r.Mode4pUplift),
 			Placements:           placements,
 			Provisional:          r.Provisional,
 			CalibrationGames:     r.CalibrationGames,

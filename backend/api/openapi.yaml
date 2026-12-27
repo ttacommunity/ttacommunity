@@ -17522,15 +17522,27 @@ components:
           type: number
         mode_bonus:
           type: number
-          minimum: 0
-        mode_best_1v1:
-          type: integer
+        mode_primary:
+          type: string
+          enum: ["1v1", "3p", "4p"]
           nullable: true
-        mode_best_3p:
-          type: integer
+        mode_1v1_score:
+          type: number
           nullable: true
-        mode_best_4p:
-          type: integer
+        mode_3p_score:
+          type: number
+          nullable: true
+        mode_4p_score:
+          type: number
+          nullable: true
+        mode_1v1_uplift:
+          type: number
+          nullable: true
+        mode_3p_uplift:
+          type: number
+          nullable: true
+        mode_4p_uplift:
+          type: number
           nullable: true
         provisional:
           type: boolean

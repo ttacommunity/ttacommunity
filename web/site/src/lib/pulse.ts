@@ -918,34 +918,54 @@ export function calibrationTooltip(
       );
 }
 
-function modeBonusFor(mode: '1v1' | '3p' | '4p', place: number | null | undefined): number {
-  if (place == null) return 0;
-  if (mode === '1v1') return place === 1 ? 30 : 0;
-  if (mode === '3p') return place === 1 ? 30 : place === 2 ? 15 : 0;
-  return place === 1 ? 30 : place === 2 ? 20 : place === 3 ? 10 : 0;
+function formatSigned(v: number): string {
+  const fixed = Math.abs(v).toFixed(1);
+  if (v > 0) return `+${fixed}`;
+  if (v < 0) return `−${fixed}`;
+  return '0.0';
 }
 
-function formatModeBest(mode: '1v1' | '3p' | '4p', place: number | null | undefined): string {
-  const pts = modeBonusFor(mode, place);
-  if (pts <= 0 || place == null) return '—';
-  const ord = place === 1 ? '1st' : place === 2 ? '2nd' : '3rd';
-  return `${ord} +${pts}`;
+interface OverallModeFields {
+  mode_bonus: number;
+  mode_primary?: '1v1' | '3p' | '4p' | null;
+  mode_1v1_score?: number | null;
+  mode_3p_score?: number | null;
+  mode_4p_score?: number | null;
+  mode_1v1_uplift?: number | null;
+  mode_3p_uplift?: number | null;
+  mode_4p_uplift?: number | null;
 }
 
-/** modeMasteryTooltip explains a player's Overall mode mastery bonus breakdown across 1v1, 3p, and 4p. */
-export function modeMasteryTooltip(
-  bonus: number,
-  best1v1: number | null | undefined,
-  best3p: number | null | undefined,
-  best4p: number | null | undefined,
+/** formatModeBonus formats a player's signed Overall secondary-mode adjustment, or — when only one format was played. */
+export function formatModeBonus(row: OverallModeFields): string {
+  const played =
+    (row.mode_1v1_score != null ? 1 : 0) +
+    (row.mode_3p_score != null ? 1 : 0) +
+    (row.mode_4p_score != null ? 1 : 0);
+  if (played <= 1) return '—';
+  return formatSigned(row.mode_bonus);
+}
+
+function formatOverallPart(
+  mode: '1v1' | '3p' | '4p',
+  primary: '1v1' | '3p' | '4p' | null | undefined,
+  score: number | null | undefined,
+  uplift: number | null | undefined,
 ): string {
+  if (score == null) return '—';
+  if (primary === mode) return `${score.toFixed(1)} (base)`;
+  return `${score.toFixed(1)} [${formatSigned(uplift ?? 0)}]`;
+}
+
+/** overallModesTooltip explains a player's independent-stream Overall adjustment across 1v1, 3p, and 4p. */
+export function overallModesTooltip(row: OverallModeFields): string {
   return tr(
-    'Mode mastery bonus: +{bonus} (1v1: {m1} · 3p: {m3} · 4p: {m4}). Best non-last finished placement in each Overall mode counts up to +30.',
+    'Overall mode adjustment: {total} (1v1: {m1} · 3p: {m3} · 4p: {m4}). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     {
-      bonus,
-      m1: formatModeBest('1v1', best1v1),
-      m3: formatModeBest('3p', best3p),
-      m4: formatModeBest('4p', best4p),
+      total: formatSigned(row.mode_bonus),
+      m1: formatOverallPart('1v1', row.mode_primary, row.mode_1v1_score, row.mode_1v1_uplift),
+      m3: formatOverallPart('3p', row.mode_primary, row.mode_3p_score, row.mode_3p_uplift),
+      m4: formatOverallPart('4p', row.mode_primary, row.mode_4p_score, row.mode_4p_uplift),
     },
   );
 }

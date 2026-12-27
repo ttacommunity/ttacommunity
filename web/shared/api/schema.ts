@@ -10369,9 +10369,14 @@ export interface components {
             inactivity_tier: number;
             inactivity_penalty: number;
             mode_bonus: number;
-            mode_best_1v1?: number | null;
-            mode_best_3p?: number | null;
-            mode_best_4p?: number | null;
+            /** @enum {string|null} */
+            mode_primary?: "1v1" | "3p" | "4p" | null;
+            mode_1v1_score?: number | null;
+            mode_3p_score?: number | null;
+            mode_4p_score?: number | null;
+            mode_1v1_uplift?: number | null;
+            mode_3p_uplift?: number | null;
+            mode_4p_uplift?: number | null;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;
@@ -18298,3 +18303,4 @@ export const adminPulseSeasonCreateRulesValues: ReadonlyArray<FlattenedDeepRequi
 export const adminPulseSeasonCreateSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonCreate"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const adminPulseSeasonPatchSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPulseSeasonPatch"]["seating_2v2"]> = ["random", "abab", "abba"];
 export const pulseSeasonInfoSeating_2v2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseSeasonInfo"]["seating_2v2"]> = ["random", "abab", "abba"];
+export const pulseStandingRowMode_primaryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PulseStandingRow"]["mode_primary"]> = ["1v1", "3p", "4p"];

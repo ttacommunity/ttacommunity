@@ -33,26 +33,32 @@ func TestTheInactivityTiersAreAsTheGuideSays(t *testing.T) {
 	}
 }
 
-func TestModeMasteryPointsAreAsTheGuideSays(t *testing.T) {
+func TestOverallSecondaryFormulaIsAsTheGuideSays(t *testing.T) {
+	if OverallSecondaryWeight != 0.07 {
+		t.Errorf("OverallSecondaryWeight = %v, want 0.07", OverallSecondaryWeight)
+	}
+	if OverallNeutralFloor != 900.0 {
+		t.Errorf("OverallNeutralFloor = %v, want 900.0", OverallNeutralFloor)
+	}
 	cases := []struct {
-		mode  MatchMode
-		place int
-		want  float64
+		name     string
+		baseCons float64
+		credits  int
+		target   int
+		want     float64
 	}{
-		{Match1v1, 1, 30},
-		{Match1v1, 2, 0},
-		{Match3p, 1, 30},
-		{Match3p, 2, 15},
-		{Match3p, 3, 0},
-		{Match4p, 1, 30},
-		{Match4p, 2, 20},
-		{Match4p, 3, 10},
-		{Match4p, 4, 0},
-		{Match2v2, 1, 0},
+		{"unplayed", 1300, 0, 4, 0},
+		{"calibrated 1300", 1300, 4, 4, 28},
+		{"calibrated neutral 900", 900, 4, 4, 0},
+		{"half-calibrated 1100", 1100, 2, 4, 7},
+		{"1 of 4 at 600", 600, 1, 4, -5.25},
+		{"capped at 1 past target", 1300, 6, 4, 28},
 	}
 	for _, tc := range cases {
-		if got := ModeMasteryPoints(tc.mode, tc.place); got != tc.want {
-			t.Errorf("ModeMasteryPoints(%s, %d) = %v, want %v", tc.mode, tc.place, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := OverallSecondaryUplift(tc.baseCons, tc.credits, tc.target); got < tc.want-0.01 || got > tc.want+0.01 {
+				t.Errorf("OverallSecondaryUplift(%v, %d, %d) = %.4f, want %.4f", tc.baseCons, tc.credits, tc.target, got, tc.want)
+			}
+		})
 	}
 }

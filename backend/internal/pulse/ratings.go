@@ -52,13 +52,14 @@ func CalibrationMaxPerOpponentForMode(mode MatchMode) int {
 }
 
 // expectedCalibratedRD returns the typical Glicko-2 RD of a freshly calibrated player
-// for calTarget games (3p/4p are diluted by 1/sqrt(n-1), leaving slightly higher RD).
+// for calTarget games under Glicko-D multiplayer weights (4x3p ≈ 6.47 and 3x4p ≈ 7.85
+// effective 1v1 equivalents, leaving lower RD than 5x1v1).
 func expectedCalibratedRD(calTarget int) float64 {
 	switch calTarget {
 	case CalibrationThreshold4p:
-		return 195
+		return 140
 	case CalibrationThreshold3p:
-		return 185
+		return 155
 	default:
 		return 175
 	}
@@ -121,32 +122,21 @@ type MatchDelta struct {
 	Provisional bool
 }
 
-// ModeMasteryPoints returns the Overall leaderboard bonus for a player's best non-last placement in mode.
-func ModeMasteryPoints(mode MatchMode, place int) float64 {
-	switch mode {
-	case Match1v1:
-		if place == 1 {
-			return 30
-		}
-	case Match3p:
-		if place == 1 {
-			return 30
-		}
-		if place == 2 {
-			return 15
-		}
-	case Match4p:
-		if place == 1 {
-			return 30
-		}
-		if place == 2 {
-			return 20
-		}
-		if place == 3 {
-			return 10
-		}
+const (
+	// OverallSecondaryWeight scales each secondary mode's ramped deviation from OverallNeutralFloor.
+	OverallSecondaryWeight = 0.07
+	// OverallNeutralFloor is the break-even conservative score for secondary modes in Overall.
+	OverallNeutralFloor = 900.0
+)
+
+// OverallSecondaryUplift returns the signed Overall adjustment for a non-primary mode,
+// ramped linearly from 0 to 1 as calCredits reaches calTarget.
+func OverallSecondaryUplift(baseCons float64, calCredits, calTarget int) float64 {
+	if calTarget <= 0 || calCredits <= 0 {
+		return 0
 	}
-	return 0
+	ramp := math.Min(1.0, float64(calCredits)/float64(calTarget))
+	return OverallSecondaryWeight * ramp * (baseCons - OverallNeutralFloor)
 }
 
 // StandingRow is one player's seasonal ranking entry.
@@ -160,9 +150,13 @@ type StandingRow struct {
 	InactivityTier       int
 	InactivityPenalty    float64
 	ModeBonus            float64
-	ModeBest1v1          *int
-	ModeBest3p           *int
-	ModeBest4p           *int
+	ModePrimary          *string
+	Mode1v1Score         *float64
+	Mode3pScore          *float64
+	Mode4pScore          *float64
+	Mode1v1Uplift        *float64
+	Mode3pUplift         *float64
+	Mode4pUplift         *float64
 	Provisional          bool
 	CalibrationGames     int
 	CalibrationTarget    int
@@ -235,9 +229,6 @@ type ratingState struct {
 	hasRD          bool
 	lastPlayed     time.Time
 	inactivityTier int
-	bestPlace1v1   int
-	bestPlace3p    int
-	bestPlace4p    int
 	places         [4]int
 }
 
@@ -320,6 +311,9 @@ func (st *ratingState) distinctOpponents() int {
 }
 
 func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings {
+	if mode == MatchOverall {
+		return g.rateOverallAtSeal(matches, asOf, sealAt)
+	}
 	maxTier := MaxInactivityTierForMode(mode)
 	calTarget := CalibrationThresholdForMode(mode)
 	maxPerOpp := CalibrationMaxPerOpponentForMode(mode)
@@ -593,6 +587,80 @@ func updateGlicko2Batch(r, rd, vol float64, groups []matchOppGroup) (float64, fl
 	return 1500.0 + glickoScale*muPrime, math.Max(30.0, glickoScale*phiPrime), sigmaPrime, deltas
 }
 
+// solveCalibrationBatch computes a player's calibration batch posterior around prior (1500, RD=350).
+// Multi-game FFA and pair batches use 1D Newton-Raphson MAP estimation to prevent logistic divergence;
+// single-game batches and 2v2 team-pooled batches delegate to updateGlicko2Batch.
+func solveCalibrationBatch(groups []matchOppGroup) (float64, float64, float64, map[int64]float64) {
+	if len(groups) == 0 {
+		return 1500, 350, 0.06, nil
+	}
+	if len(groups) == 1 {
+		return updateGlicko2Batch(1500, 350, 0.06, groups)
+	}
+	for _, grp := range groups {
+		for _, o := range grp.opps {
+			if o.hasSelfRating {
+				return updateGlicko2Batch(1500, 350, 0.06, groups)
+			}
+		}
+	}
+	phi0 := 350.0 / glickoScale
+	invPhi0Sq := 1.0 / (phi0 * phi0)
+	mu := 0.0
+	for iter := 0; iter < 25; iter++ {
+		grad := -mu * invPhi0Sq
+		hess := invPhi0Sq
+		for _, grp := range groups {
+			for _, o := range grp.opps {
+				muJ := (o.rating - 1500.0) / glickoScale
+				g := glickoG(o.rd / glickoScale)
+				ts := o.teamScale
+				if ts == 0 {
+					ts = 1.0
+				}
+				w := o.weight
+				if w == 0 {
+					w = 1.0
+				}
+				e := 1.0 / (1.0 + math.Exp(-ts*g*(mu-muJ)))
+				grad += w * g * (o.score - e)
+				hess += w * ts * g * g * e * (1.0 - e)
+			}
+		}
+		if hess <= 0 {
+			break
+		}
+		step := grad / hess
+		mu += step
+		if math.Abs(step) < 1e-9 {
+			break
+		}
+	}
+	var vInv float64
+	deltas := make(map[int64]float64, len(groups))
+	for _, grp := range groups {
+		var mSum float64
+		for _, o := range grp.opps {
+			muJ := (o.rating - 1500.0) / glickoScale
+			g := glickoG(o.rd / glickoScale)
+			ts := o.teamScale
+			if ts == 0 {
+				ts = 1.0
+			}
+			w := o.weight
+			if w == 0 {
+				w = 1.0
+			}
+			e := 1.0 / (1.0 + math.Exp(-ts*g*(mu-muJ)))
+			vInv += w * ts * g * g * e * (1.0 - e)
+			mSum += w * g * (o.score - e)
+		}
+		deltas[grp.matchID] = glickoScale * phi0 * phi0 * mSum
+	}
+	phiPrime := 1.0 / math.Sqrt(invPhi0Sq+vInv)
+	return 1500.0 + glickoScale*mu, math.Max(30.0, glickoScale*phiPrime), 0.06, deltas
+}
+
 func updateGlicko2(st *ratingState, opps []oppOutcome) {
 	if len(opps) == 0 {
 		return
@@ -734,7 +802,7 @@ func runPass(
 
 	if batchCal {
 		for id, groups := range calGroupsIndiv {
-			rB, rdB, volB, bDeltas := updateGlicko2Batch(1500, 350, 0.06, groups)
+			rB, rdB, volB, bDeltas := solveCalibrationBatch(groups)
 			st := res.indiv[id]
 			if capturePriors && (st.calCredits >= calTarget || (finalizeAll && st.games > 0)) {
 				res.calibratedIndiv[id] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
@@ -752,7 +820,7 @@ func runPass(
 			}
 		}
 		for k, groups := range calGroupsPairs {
-			rB, rdB, volB, _ := updateGlicko2Batch(1500, 350, 0.06, groups)
+			rB, rdB, volB, _ := solveCalibrationBatch(groups)
 			st := res.pairs[k]
 			if capturePriors && (st.calCredits >= calTarget || (finalizeAll && st.games > 0)) {
 				res.calibratedPairs[k] = priorSnapshot{rating: rB, rd: rdB, vol: volB}
@@ -802,12 +870,270 @@ func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(
 	}
 }
 
-func placePtr(p int) *int {
-	if p <= 0 {
-		return nil
+type overallModeEntry struct {
+	mode     MatchMode
+	order    int
+	row      StandingRow
+	baseCons float64
+	baseLo   float64
+	baseHi   float64
+}
+
+func evalOverallScore(entries []overallModeEntry, pick func(overallModeEntry) float64) float64 {
+	sorted := slices.Clone(entries)
+	slices.SortFunc(sorted, func(a, b overallModeEntry) int {
+		if c := cmp.Compare(pick(b), pick(a)); c != 0 {
+			return c
+		}
+		if a.row.Provisional != b.row.Provisional {
+			if !a.row.Provisional {
+				return -1
+			}
+			return 1
+		}
+		if c := cmp.Compare(b.row.Games, a.row.Games); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.order, b.order)
+	})
+	total := pick(sorted[0])
+	for _, e := range sorted[1:] {
+		total += OverallSecondaryUplift(pick(e), e.row.CalibrationGames, e.row.CalibrationTarget)
 	}
-	v := p
-	return &v
+	return total
+}
+
+func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt time.Time) SeasonStandings {
+	var m1v1, m3p, m4p, allFFA []FinishedMatch
+	for _, m := range matches {
+		switch m.Mode {
+		case Match1v1:
+			m1v1 = append(m1v1, m)
+			allFFA = append(allFFA, m)
+		case Match3p:
+			m3p = append(m3p, m)
+			allFFA = append(allFFA, m)
+		case Match4p:
+			m4p = append(m4p, m)
+			allFFA = append(allFFA, m)
+		}
+	}
+	s1 := g.RateModeAtSeal(Match1v1, m1v1, asOf, sealAt)
+	s3 := g.RateModeAtSeal(Match3p, m3p, asOf, sealAt)
+	s4 := g.RateModeAtSeal(Match4p, m4p, asOf, sealAt)
+
+	slices.SortStableFunc(allFFA, func(a, b FinishedMatch) int {
+		return a.FinishedAt.Compare(b.FinishedAt)
+	})
+	activity := make(map[int64]*ratingState)
+	for _, m := range allFFA {
+		for _, p := range m.Players {
+			st, ok := activity[p.PlayerID]
+			if !ok {
+				st = &ratingState{id: p.PlayerID, name: p.Name}
+				activity[p.PlayerID] = st
+			}
+			recordActivity(st, m.FinishedAt, MaxInactivityTier)
+		}
+	}
+
+	byPlayer := make(map[int64][]overallModeEntry)
+	addRows := func(mode MatchMode, order int, rows []StandingRow) {
+		for _, r := range rows {
+			base := r.ConservativeRating + r.InactivityPenalty
+			lo, hi := base, base
+			if r.RangeLow != nil {
+				lo = *r.RangeLow + r.InactivityPenalty
+			}
+			if r.RangeHigh != nil {
+				hi = *r.RangeHigh + r.InactivityPenalty
+			}
+			byPlayer[r.PlayerID] = append(byPlayer[r.PlayerID], overallModeEntry{
+				mode: mode, order: order, row: r, baseCons: base, baseLo: lo, baseHi: hi,
+			})
+		}
+	}
+	addRows(Match1v1, 0, s1.Individual)
+	addRows(Match3p, 1, s3.Individual)
+	addRows(Match4p, 2, s4.Individual)
+
+	indRows := make([]StandingRow, 0, len(byPlayer))
+	calibratedCount := 0
+	for id, entries := range byPlayer {
+		slices.SortFunc(entries, func(a, b overallModeEntry) int {
+			if c := cmp.Compare(b.baseCons, a.baseCons); c != 0 {
+				return c
+			}
+			if a.row.Provisional != b.row.Provisional {
+				if !a.row.Provisional {
+					return -1
+				}
+				return 1
+			}
+			if c := cmp.Compare(b.row.Games, a.row.Games); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.order, b.order)
+		})
+
+		primary := entries[0]
+		primaryStr := string(primary.mode)
+		var modeBonus float64
+		var s1v1, s3p, s4p *float64
+		var u1v1, u3p, u4p *float64
+		anyCal := false
+		anyBand := false
+		var games, wins, draws, losses int
+		for i, e := range entries {
+			v := round1(e.baseCons)
+			switch e.mode {
+			case Match1v1:
+				s1v1 = &v
+			case Match3p:
+				s3p = &v
+			case Match4p:
+				s4p = &v
+			}
+			if i > 0 {
+				u := OverallSecondaryUplift(e.baseCons, e.row.CalibrationGames, e.row.CalibrationTarget)
+				modeBonus += u
+				uv := round1(u)
+				switch e.mode {
+				case Match1v1:
+					u1v1 = &uv
+				case Match3p:
+					u3p = &uv
+				case Match4p:
+					u4p = &uv
+				}
+			}
+			if !e.row.Provisional {
+				anyCal = true
+			}
+			if e.row.RangeLow != nil && e.row.RangeHigh != nil {
+				anyBand = true
+			}
+			games += e.row.Games
+			wins += e.row.Wins
+			draws += e.row.Draws
+			losses += e.row.Losses
+		}
+
+		tier := 0
+		if st, ok := activity[id]; ok {
+			tier = advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf, MaxInactivityTier)
+		}
+		penalty := InactivityPenaltyForTier(tier)
+		cons := primary.baseCons + modeBonus - penalty
+		provisional := !anyCal
+		if !provisional {
+			calibratedCount++
+		}
+
+		calRow := primary.row
+		if provisional {
+			bestFrac := -1.0
+			for _, e := range entries {
+				frac := 0.0
+				if e.row.CalibrationTarget > 0 {
+					frac = float64(e.row.CalibrationGames) / float64(e.row.CalibrationTarget)
+				}
+				if frac > bestFrac || (frac == bestFrac && e.order < primary.order) {
+					bestFrac = frac
+					calRow = e.row
+				}
+			}
+		}
+
+		var rangeLow, rangeHigh *float64
+		if anyBand {
+			loVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseLo }) - penalty
+			hiVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseHi }) - penalty
+			cLo := round1(math.Min(loVal, hiVal))
+			cHi := round1(math.Max(loVal, hiVal))
+			if cHi-cLo >= 0.5 {
+				rangeLow, rangeHigh = &cLo, &cHi
+			}
+		}
+
+		indRows = append(indRows, StandingRow{
+			PlayerID:             id,
+			Name:                 primary.row.Name,
+			Rating:               primary.row.Rating,
+			RD:                   primary.row.RD,
+			ConservativeRating:   round1(cons),
+			InactivityTier:       tier,
+			InactivityPenalty:    penalty,
+			ModeBonus:            round1(modeBonus),
+			ModePrimary:          &primaryStr,
+			Mode1v1Score:         s1v1,
+			Mode3pScore:          s3p,
+			Mode4pScore:          s4p,
+			Mode1v1Uplift:        u1v1,
+			Mode3pUplift:         u3p,
+			Mode4pUplift:         u4p,
+			Provisional:          provisional,
+			CalibrationGames:     calRow.CalibrationGames,
+			CalibrationTarget:    calRow.CalibrationTarget,
+			CalibrationOpponents: calRow.CalibrationOpponents,
+			RangeLow:             rangeLow,
+			RangeHigh:            rangeHigh,
+			Games:                games,
+			Wins:                 wins,
+			Draws:                draws,
+			Losses:               losses,
+		})
+	}
+	slices.SortFunc(indRows, func(a, b StandingRow) int {
+		if a.Provisional != b.Provisional {
+			if !a.Provisional {
+				return -1
+			}
+			return 1
+		}
+		if c := cmp.Compare(b.ConservativeRating, a.ConservativeRating); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(b.Rating, a.Rating); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(b.Games, a.Games); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(b.Wins, a.Wins); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
+	rank := 0
+	for i := range indRows {
+		if !indRows[i].Provisional {
+			rank++
+			indRows[i].Rank = rank
+		}
+	}
+
+	deltas := make(map[MatchPlayerKey]MatchDelta, len(s1.MatchDeltas)+len(s3.MatchDeltas)+len(s4.MatchDeltas))
+	for k, v := range s1.MatchDeltas {
+		deltas[k] = v
+	}
+	for k, v := range s3.MatchDeltas {
+		deltas[k] = v
+	}
+	for k, v := range s4.MatchDeltas {
+		deltas[k] = v
+	}
+
+	return SeasonStandings{
+		Individual:                indRows,
+		MatchDeltas:               deltas,
+		CalibratedCount:           calibratedCount,
+		CalibrationTarget:         CalibrationThreshold,
+		CalibrationMaxPerOpponent: CalibrationMaxPerOpponent,
+		ConservativeFactor:        ConservativeMultiplier,
+		MaxInactivityTier:         MaxInactivityTier,
+		Settled:                   s1.Settled && s3.Settled && s4.Settled,
+	}
 }
 
 func buildStandings(
@@ -825,22 +1151,12 @@ func buildStandings(
 	for _, st := range pass.indiv {
 		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf, maxTier)
 		penalty := InactivityPenaltyForTier(tier)
-		var modeBonus float64
-		var best1v1, best3p, best4p *int
-		if mode == MatchOverall {
-			modeBonus = ModeMasteryPoints(Match1v1, st.bestPlace1v1) +
-				ModeMasteryPoints(Match3p, st.bestPlace3p) +
-				ModeMasteryPoints(Match4p, st.bestPlace4p)
-			best1v1 = placePtr(st.bestPlace1v1)
-			best3p = placePtr(st.bestPlace3p)
-			best4p = placePtr(st.bestPlace4p)
-		}
 		var rd *float64
-		cons := st.rating - penalty + modeBonus
+		cons := st.rating - penalty
 		if st.hasRD {
 			v := round1(st.rd)
 			rd = &v
-			cons = st.rating - ConservativeMultiplier*st.rd - penalty + modeBonus
+			cons = st.rating - ConservativeMultiplier*st.rd - penalty
 		}
 		provisional := st.calCredits < calTarget
 		if !provisional {
@@ -855,8 +1171,8 @@ func buildStandings(
 		if st.hasRD && lowPass != nil && highPass != nil && pass.facedUncal[st.id] {
 			if lSt, okL := lowPass.indiv[st.id]; okL {
 				if hSt, okH := highPass.indiv[st.id]; okH {
-					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty + modeBonus
-					hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty + modeBonus
+					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
+					hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty
 					cLo := round1(math.Min(lCons, hCons))
 					cHi := round1(math.Max(lCons, hCons))
 					rLo := round1(math.Min(lSt.rating, hSt.rating))
@@ -884,10 +1200,6 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
-			ModeBonus:            modeBonus,
-			ModeBest1v1:          best1v1,
-			ModeBest3p:           best3p,
-			ModeBest4p:           best4p,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1008,6 +1320,24 @@ func round1(v float64) float64 {
 	return math.Round(v*10) / 10
 }
 
+// glickoDPairWeight returns Glicko-D's Golden Ratio pairwise weight w_N = phi^(N-2) / (N-1)
+// for an N-player free-for-all table (W(N) = phi^(N-2) effective 1v1 match equivalents).
+func glickoDPairWeight(n int) float64 {
+	switch n {
+	case 2:
+		return 1.0
+	case 3:
+		return math.Phi / 2.0
+	case 4:
+		return (math.Phi * math.Phi) / 3.0
+	default:
+		if n <= 2 {
+			return 1.0
+		}
+		return math.Pow(math.Phi, float64(n-2)) / float64(n-1)
+	}
+}
+
 func applyFFAMatch(
 	m FinishedMatch,
 	batchCal bool,
@@ -1036,15 +1366,16 @@ func applyFFAMatch(
 		rankKey[i] = effectiveRankKey(p, m.RulingForfeitPlayerID)
 	}
 
-	// Dilute 3p/4p pairwise updates by 1/sqrt(n-1) so multiplayer tables do not
-	// over-shrink RD compared to 1v1 duels.
-	pairWeight := 1.0 / math.Sqrt(float64(n-1))
+	pairWeight := glickoDPairWeight(n)
 
 	minRank := slices.Min(rankKey)
 	for i := 0; i < n; i++ {
 		var opps []oppOutcome
 		for j := 0; j < n; j++ {
 			if i == j {
+				continue
+			}
+			if m.Players[i].Result == "timed_out" && m.Players[j].Result == "timed_out" {
 				continue
 			}
 			score := 0.5
@@ -1108,53 +1439,6 @@ func applyFFAMatch(
 	for i, pl := range places {
 		if pl >= 1 && pl <= 4 {
 			states[i].places[pl-1]++
-		}
-	}
-	recordModeMastery(m, states, places)
-}
-
-func isForfeitOrTimeout(p FinishedPlayer, forfeitPID *int64) bool {
-	return p.Result == "timed_out" || (forfeitPID != nil && p.PlayerID == *forfeitPID)
-}
-
-func recordModeMastery(m FinishedMatch, states []*ratingState, places []int) {
-	if m.Mode != Match1v1 && m.Mode != Match3p && m.Mode != Match4p {
-		return
-	}
-	for i, p := range m.Players {
-		if isForfeitOrTimeout(p, m.RulingForfeitPlayerID) {
-			continue
-		}
-		beatAny, beatTimeoutOrForfeit := false, false
-		for j, opp := range m.Players {
-			if places[j] > places[i] {
-				beatAny = true
-				if isForfeitOrTimeout(opp, m.RulingForfeitPlayerID) {
-					beatTimeoutOrForfeit = true
-				}
-			}
-		}
-		if !beatAny {
-			continue
-		}
-		// Resigning earns credit only when it beats a timed-out or ruled-forfeit opponent.
-		if p.Result == "resigned" && !beatTimeoutOrForfeit {
-			continue
-		}
-		st := states[i]
-		switch m.Mode {
-		case Match1v1:
-			if st.bestPlace1v1 == 0 || places[i] < st.bestPlace1v1 {
-				st.bestPlace1v1 = places[i]
-			}
-		case Match3p:
-			if st.bestPlace3p == 0 || places[i] < st.bestPlace3p {
-				st.bestPlace3p = places[i]
-			}
-		case Match4p:
-			if st.bestPlace4p == 0 || places[i] < st.bestPlace4p {
-				st.bestPlace4p = places[i]
-			}
 		}
 	}
 }

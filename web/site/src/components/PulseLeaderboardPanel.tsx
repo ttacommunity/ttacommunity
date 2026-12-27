@@ -19,8 +19,9 @@ import {
   bandPlace,
   calibrationBadge,
   calibrationTooltip,
+  formatModeBonus,
   formatStandingRecord,
-  modeMasteryTooltip,
+  overallModesTooltip,
   recordColumnLabel,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
@@ -139,7 +140,15 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
   const maxPerOpp = board?.calibration_max_per_opponent ?? (mode === '3p' || mode === '4p' ? 0 : 2);
   const scopeOptions: Option<StandingsScope>[] = [
     { value: 'all', label: tr('All players') },
-    { value: 'ranked', label: maxPerOpp > 0 ? tr('Ranked ({count}*)', { count: calTarget }) : tr('Ranked ({count}+)', { count: calTarget }) },
+    {
+      value: 'ranked',
+      label:
+        mode === 'overall'
+          ? tr('Ranked')
+          : maxPerOpp > 0
+            ? tr('Ranked ({count}*)', { count: calTarget })
+            : tr('Ranked ({count}+)', { count: calTarget }),
+    },
   ];
 
   const scope: StandingsScope = scopeOverride ?? defaultStandingsScope(board?.calibrated_count ?? 0);
@@ -158,7 +167,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
       title={tr('Seasonal Standings')}
       subtitle={
         mode === 'overall'
-          ? tr('Combined 1v1, 3p & 4p GlickoD ratings (2v2 tracked separately).')
+          ? tr('Independent 1v1, 3p & 4p GlickoD ratings combined from your strongest format (2v2 tracked separately).')
           : maxPerOpp > 0
             ? tr('GlickoD with {count}-credit calibration (max {cap} per opponent), conservative ranking (r − 3·RD), and inactivity tiers.', { count: calTarget, cap: maxPerOpp })
             : tr('GlickoD with {count}-game calibration, conservative ranking (r − 3·RD), and inactivity tiers.', { count: calTarget })
@@ -240,7 +249,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 <ColumnNote
                   note={
                     showModes
-                      ? tr('Ranking score: r − 3·RD − Inactivity Penalty + Mode Bonus')
+                      ? tr('Ranking score: strongest format (r − 3·RD) + Mode Adjustment − Inactivity Penalty')
                       : tr('Ranking score: r − 3·RD − Inactivity Penalty')
                   }
                 />
@@ -249,7 +258,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                 <th className="num cell-nowrap">
                   {tr('Modes')}
                   <ColumnNote
-                    note={tr('Overall bonus (up to +90): best non-last finished placement per mode — 1v1 1st +30; 3p 1st +30 / 2nd +15; 4p 1st +30 / 2nd +20 / 3rd +10. Timeouts and forfeits excluded; resigns count only when beating a timeout.')}
+                    note={tr('Adjustment from your other played free-for-all formats. Hover a value for the breakdown, or see the Pulse guide for the formula.')}
                   />
                 </th>
               )}
@@ -353,9 +362,20 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       <td className="col-start">
                         <Flag country={r.country ?? null} /> <PlayerLink name={r.player} ranking="pulse" />
                         {r.provisional && (
-                          <Tip note={calibrationTooltip(r.calibration_games, r.calibration_target, r.calibration_opponents, maxPerOpp)}>
+                          <Tip
+                            note={calibrationTooltip(
+                              r.calibration_games,
+                              r.calibration_target,
+                              r.calibration_opponents,
+                              mode === 'overall' ? (r.calibration_target === 5 ? 2 : 0) : maxPerOpp,
+                            )}
+                          >
                             <span className={`${statusClass('calibration')} pulse-prov-tag`}>
-                              {calibrationBadge(r.calibration_games, r.calibration_target, maxPerOpp)}
+                              {calibrationBadge(
+                                r.calibration_games,
+                                r.calibration_target,
+                                mode === 'overall' ? (r.calibration_target === 5 ? 2 : 0) : maxPerOpp,
+                              )}
                             </span>
                           </Tip>
                         )}
@@ -365,8 +385,8 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       </td>
                       {showModes && (
                         <td className="num cell-nowrap">
-                          <Tip note={modeMasteryTooltip(r.mode_bonus, r.mode_best_1v1, r.mode_best_3p, r.mode_best_4p)}>
-                            {r.mode_bonus > 0 ? `+${r.mode_bonus}` : '—'}
+                          <Tip note={overallModesTooltip(r)}>
+                            {formatModeBonus(r)}
                           </Tip>
                         </td>
                       )}

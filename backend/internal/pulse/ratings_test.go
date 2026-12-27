@@ -607,7 +607,7 @@ func TestOpponentVarietyCalibration(t *testing.T) {
 			wantMax:   2,
 		},
 		{
-			name: "overall 3p table adds 1 credit not 2",
+			name: "overall stays provisional when neither 1v1 nor 3p is calibrated",
 			mode: MatchOverall,
 			matches: []FinishedMatch{
 				mk1v1(1, 1, "Alice", 2, "Bob"),
@@ -626,8 +626,8 @@ func TestOpponentVarietyCalibration(t *testing.T) {
 			},
 			playerID:  1,
 			wantProv:  true,
-			wantCreds: 3,
-			wantOpps:  3,
+			wantCreds: 2,
+			wantOpps:  1,
 			wantMax:   2,
 		},
 		{
@@ -835,10 +835,43 @@ func TestSeasonSealFinalizesRepeated1v1OpponentPriors(t *testing.T) {
 	}
 }
 
-func TestModeMasteryBonusOnOverall(t *testing.T) {
+func TestSymmetric4pRoundRobinStaysCenteredAt1500(t *testing.T) {
 	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	now := base.Add(24 * time.Hour)
-	forfeitID := int64(3)
+	pl := func(id int64, st int) FinishedPlayer {
+		s := st
+		return FinishedPlayer{PlayerID: id, Name: "P" + string(rune('0'+id)), Result: "finished", Standing: &s}
+	}
+	rot := [][4]int64{
+		{1, 2, 3, 4}, {2, 3, 4, 5}, {3, 4, 5, 6}, {4, 5, 6, 1}, {5, 6, 1, 2}, {6, 1, 2, 3},
+	}
+	var matches []FinishedMatch
+	for i, r := range rot {
+		matches = append(matches, FinishedMatch{
+			MatchID: int64(i + 1), Mode: Match4p, FinishedAt: base.Add(time.Duration(i) * time.Hour),
+			Players: []FinishedPlayer{pl(r[0], 1), pl(r[1], 2), pl(r[2], 3), pl(r[3], 4)},
+		})
+	}
+	out := NewRatingEngine().RateMode(Match4p, matches, base.Add(12*time.Hour), false)
+	if !out.Settled {
+		t.Fatal("symmetric 4p round-robin did not settle")
+	}
+	for _, r := range out.Individual {
+		if r.Rating < 1100.0 || r.Rating > 1900.0 {
+			t.Errorf("%s rating = %.1f, want well-behaved (1100, 1900) without collapse", r.Name, r.Rating)
+		}
+		if r.RD == nil || *r.RD > 150.0 {
+			t.Errorf("%s RD = %v, want <= 150.0 without volatility blowup", r.Name, r.RD)
+		}
+	}
+}
+
+func TestIndependentStreamsOverallRating(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	now := base.Add(48 * time.Hour)
+	pl := func(id int64, name string, standing int) FinishedPlayer {
+		s := standing
+		return FinishedPlayer{PlayerID: id, Name: name, Result: "finished", Standing: &s}
+	}
 	findRow := func(out SeasonStandings, id int64) StandingRow {
 		t.Helper()
 		for _, r := range out.Individual {
@@ -849,145 +882,62 @@ func TestModeMasteryBonusOnOverall(t *testing.T) {
 		t.Fatalf("player %d not found", id)
 		return StandingRow{}
 	}
-	pl := func(id int64, name, result string, standing int) FinishedPlayer {
-		s := standing
-		return FinishedPlayer{PlayerID: id, Name: name, Result: result, Standing: &s}
-	}
-
-	tests := []struct {
-		name      string
-		mode      MatchMode
-		matches   []FinishedMatch
-		wantBonus map[int64]float64
-	}{
-		{
-			name: "1v1 win awards 30 on overall, loss awards 0",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match1v1, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 0},
-		},
-		{
-			name: "1v1 draw awards 0",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match1v1, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 1)},
-			}},
-			wantBonus: map[int64]float64{1: 0, 2: 0},
-		},
-		{
-			name: "3p awards 30/15/0",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match3p, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 15, 3: 0},
-		},
-		{
-			name: "4p awards 30/20/10/0",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match4p, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3), pl(4, "D", "finished", 4)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 20, 3: 10, 4: 0},
-		},
-		{
-			name: "3p tied first both earn 30",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match3p, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 1), pl(3, "C", "finished", 3)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 30, 3: 0},
-		},
-		{
-			name: "3p tied last both earn 0",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match3p, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 2)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 0, 3: 0},
-		},
-		{
-			name: "timeout and ruled forfeit excluded",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match3p, FinishedAt: base, RulingForfeitPlayerID: &forfeitID,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "timed_out", 2), pl(3, "C", "finished", 3)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 0, 3: 0},
-		},
-		{
-			name: "resign vs finisher earns 0",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match3p, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "resigned", 2), pl(3, "C", "finished", 3)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 0, 3: 0},
-		},
-		{
-			name: "resign beats timeout",
-			mode: MatchOverall,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match1v1, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "resigned", 1), pl(2, "B", "timed_out", 2)},
-			}},
-			wantBonus: map[int64]float64{1: 30, 2: 0},
-		},
-		{
-			name: "best placement kept across matches and sums to 90 across modes",
-			mode: MatchOverall,
-			matches: []FinishedMatch{
-				{MatchID: 1, Mode: Match1v1, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)}},
-				{MatchID: 2, Mode: Match3p, FinishedAt: base.Add(time.Hour), Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)}},
-				{MatchID: 3, Mode: Match3p, FinishedAt: base.Add(2 * time.Hour), Players: []FinishedPlayer{pl(2, "B", "finished", 1), pl(3, "C", "finished", 2), pl(1, "A", "finished", 3)}},
-				{MatchID: 4, Mode: Match4p, FinishedAt: base.Add(3 * time.Hour), Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3), pl(4, "D", "finished", 4)}},
-			},
-			wantBonus: map[int64]float64{1: 90, 2: 50, 3: 25, 4: 0},
-		},
-		{
-			name: "individual mode leaderboards omit mode bonus",
-			mode: Match1v1,
-			matches: []FinishedMatch{{
-				MatchID: 1, Mode: Match1v1, FinishedAt: base,
-				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)},
-			}},
-			wantBonus: map[int64]float64{1: 0, 2: 0},
-		},
-	}
-
 	eng := NewRatingEngine()
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			out := eng.RateMode(tt.mode, tt.matches, now, false)
-			for id, want := range tt.wantBonus {
-				row := findRow(out, id)
-				if row.ModeBonus != want {
-					t.Errorf("player %d ModeBonus = %v, want %v", id, row.ModeBonus, want)
-				}
-				wantCons := round1(row.Rating - ConservativeMultiplier*(*row.RD) - row.InactivityPenalty + want)
-				if diff := row.ConservativeRating - wantCons; diff < -0.2 || diff > 0.2 {
-					t.Errorf("player %d ConservativeRating = %.1f, want ~%.1f (including bonus %v)", id, row.ConservativeRating, wantCons, want)
-				}
-			}
-		})
+
+	// 1. 1v1-only player: Overall matches 1v1 verbatim with 0 ModeBonus and ModePrimary="1v1".
+	duels := []FinishedMatch{
+		{MatchID: 1, Mode: Match1v1, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", 1), pl(2, "B", 2)}},
+		{MatchID: 2, Mode: Match1v1, FinishedAt: base.Add(time.Hour), Players: []FinishedPlayer{pl(1, "A", 1), pl(2, "B", 2)}},
+		{MatchID: 3, Mode: Match1v1, FinishedAt: base.Add(2 * time.Hour), Players: []FinishedPlayer{pl(1, "A", 1), pl(3, "C", 2)}},
+		{MatchID: 4, Mode: Match1v1, FinishedAt: base.Add(3 * time.Hour), Players: []FinishedPlayer{pl(1, "A", 1), pl(3, "C", 2)}},
+		{MatchID: 5, Mode: Match1v1, FinishedAt: base.Add(4 * time.Hour), Players: []FinishedPlayer{pl(1, "A", 1), pl(4, "D", 2)}},
+	}
+	s1 := eng.RateMode(Match1v1, duels, now, false)
+	ov1 := eng.RateMode(MatchOverall, duels, now, false)
+	a1 := findRow(s1, 1)
+	aOv1 := findRow(ov1, 1)
+	if aOv1.ConservativeRating != a1.ConservativeRating || aOv1.ModeBonus != 0 || aOv1.ModePrimary == nil || *aOv1.ModePrimary != "1v1" {
+		t.Fatalf("1v1-only overall = %+v, want exact 1v1 cons %.1f, bonus 0, primary 1v1", aOv1, a1.ConservativeRating)
+	}
+	if a1.ModePrimary != nil || a1.ModeBonus != 0 {
+		t.Errorf("per-mode 1v1 row should leave ModePrimary nil and ModeBonus 0, got %+v", a1)
 	}
 
-	// Rating band shifts consistently with ModeBonus.
-	out := eng.RateMode(MatchOverall, []FinishedMatch{{
-		MatchID: 1, Mode: Match3p, FinishedAt: base,
-		Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)},
-	}}, now, false)
-	a := findRow(out, 1)
-	if a.RangeLow == nil || a.RangeHigh == nil || a.ModeBest3p == nil || *a.ModeBest3p != 1 {
-		t.Fatalf("player A overall row = %+v, want non-nil band and ModeBest3p=1", a)
+	// 2. Adding a 3p last-place loss leaves 1v1 untouched and gently trims Overall (~5 pts, never 100).
+	with3pLoss := append(slices.Clone(duels),
+		FinishedMatch{MatchID: 10, Mode: Match3p, FinishedAt: base.Add(5 * time.Hour), Players: []FinishedPlayer{pl(2, "B", 1), pl(3, "C", 2), pl(1, "A", 3)}},
+	)
+	ovAfter := eng.RateMode(MatchOverall, with3pLoss, now, false)
+	aOvAfter := findRow(ovAfter, 1)
+	if aOvAfter.Mode1v1Score == nil || *aOvAfter.Mode1v1Score != a1.ConservativeRating {
+		t.Errorf("1v1 score inside Overall shifted after 3p loss: %.1f -> %v", a1.ConservativeRating, aOvAfter.Mode1v1Score)
+	}
+	drop := aOv1.ConservativeRating - aOvAfter.ConservativeRating
+	if drop <= 0 || drop >= 15 {
+		t.Errorf("Overall drop after 1 lost 3p game = %.1f (%.1f -> %.1f), want gentle (0, 15)", drop, aOv1.ConservativeRating, aOvAfter.ConservativeRating)
+	}
+
+	// 3. Calibrating in 3p alone (4 games) calibrates the player on Overall with 0 1v1 games.
+	only3p := []FinishedMatch{
+		{MatchID: 20, Mode: Match3p, FinishedAt: base, Players: []FinishedPlayer{pl(10, "T1", 1), pl(11, "T2", 2), pl(12, "T3", 3)}},
+		{MatchID: 21, Mode: Match3p, FinishedAt: base.Add(time.Hour), Players: []FinishedPlayer{pl(10, "T1", 1), pl(11, "T2", 2), pl(12, "T3", 3)}},
+		{MatchID: 22, Mode: Match3p, FinishedAt: base.Add(2 * time.Hour), Players: []FinishedPlayer{pl(10, "T1", 1), pl(11, "T2", 2), pl(12, "T3", 3)}},
+		{MatchID: 23, Mode: Match3p, FinishedAt: base.Add(3 * time.Hour), Players: []FinishedPlayer{pl(10, "T1", 1), pl(11, "T2", 2), pl(12, "T3", 3)}},
+	}
+	ov3 := eng.RateMode(MatchOverall, only3p, now, false)
+	t1 := findRow(ov3, 10)
+	if t1.Provisional || t1.Rank != 1 || t1.ModePrimary == nil || *t1.ModePrimary != "3p" {
+		t.Errorf("3p-only calibrated player on Overall = %+v, want ranked #1 primary 3p", t1)
+	}
+
+	// 4. Shared Overall inactivity: playing 1v1 after 3 idle weeks reduces Overall inactivity tier from 3 -> 2 (55, not 120).
+	later := base.Add(22 * 24 * time.Hour)
+	mixed := append(slices.Clone(only3p),
+		FinishedMatch{MatchID: 30, Mode: Match1v1, FinishedAt: later.Add(-time.Hour), Players: []FinishedPlayer{pl(10, "T1", 1), pl(11, "T2", 2)}},
+	)
+	ovLater := eng.RateMode(MatchOverall, mixed, later, false)
+	if row := findRow(ovLater, 10); row.InactivityTier != 2 || row.InactivityPenalty != 55 {
+		t.Errorf("Overall inactivity after 1 comeback 1v1 = tier %d penalty %v, want 2/55", row.InactivityTier, row.InactivityPenalty)
 	}
 }
 
