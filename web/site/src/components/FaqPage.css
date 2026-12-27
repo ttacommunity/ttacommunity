@@ -1,30 +1,5 @@
 /* Upstream's FAQ page (faq.html): its own styles, then its inline styles as classes. */
 
-.faq-nav {
-  margin-bottom: 2rem;
-}
-
-.faq-section {
-  display: none;
-  animation: faq-fade-in 0.25s ease-in-out;
-}
-
-.faq-section.active {
-  display: block;
-}
-
-@keyframes faq-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .faq-list {
   margin-bottom: 0.75rem;
   margin-left: 1.5rem;
@@ -264,10 +239,4 @@
 
 .faq-container .faq-section .row-total {
   border-top: 2px solid var(--edge-accent);
-}
-
-@media (max-width: 768px) {
-  .faq-nav {
-    margin-bottom: 1.25rem;
-  }
 }
