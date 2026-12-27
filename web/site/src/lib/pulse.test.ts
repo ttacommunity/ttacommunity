@@ -29,6 +29,7 @@ import {
   bandPlace,
   calibrationBadge,
   calibrationTooltip,
+  modeMasteryTooltip,
   seasonTerms,
   slotIsOver,
   discordChoice,
@@ -591,5 +592,36 @@ describe('calibrationTooltip', () => {
     },
   ])('$name', ({ credits, target, opponents, maxPerOpp, isPair, want }) => {
     expect(calibrationTooltip(credits, target, opponents, maxPerOpp, isPair)).toBe(want);
+  });
+});
+
+describe('modeMasteryTooltip', () => {
+  it.each([
+    {
+      name: 'mixed placements',
+      bonus: 45,
+      b1: 1,
+      b3: 2,
+      b4: null,
+      want: 'Mode mastery bonus: +45 (1v1: 1st +30 · 3p: 2nd +15 · 4p: —). Best non-last finished placement in each Overall mode counts up to +30.',
+    },
+    {
+      name: 'all modes won',
+      bonus: 90,
+      b1: 1,
+      b3: 1,
+      b4: 1,
+      want: 'Mode mastery bonus: +90 (1v1: 1st +30 · 3p: 1st +30 · 4p: 1st +30). Best non-last finished placement in each Overall mode counts up to +30.',
+    },
+    {
+      name: 'no qualifying placements',
+      bonus: 0,
+      b1: null,
+      b3: null,
+      b4: null,
+      want: 'Mode mastery bonus: +0 (1v1: — · 3p: — · 4p: —). Best non-last finished placement in each Overall mode counts up to +30.',
+    },
+  ])('$name', ({ bonus, b1, b3, b4, want }) => {
+    expect(modeMasteryTooltip(bonus, b1, b3, b4)).toBe(want);
   });
 });

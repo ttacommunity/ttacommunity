@@ -10368,6 +10368,10 @@ export interface components {
             conservative_rating: number;
             inactivity_tier: number;
             inactivity_penalty: number;
+            mode_bonus: number;
+            mode_best_1v1?: number | null;
+            mode_best_3p?: number | null;
+            mode_best_4p?: number | null;
             provisional: boolean;
             calibration_games: number;
             calibration_target: number;

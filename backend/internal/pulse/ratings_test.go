@@ -834,3 +834,159 @@ func TestSeasonSealFinalizesRepeated1v1OpponentPriors(t *testing.T) {
 		}
 	}
 }
+
+func TestModeMasteryBonusOnOverall(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	now := base.Add(24 * time.Hour)
+	forfeitID := int64(3)
+	findRow := func(out SeasonStandings, id int64) StandingRow {
+		t.Helper()
+		for _, r := range out.Individual {
+			if r.PlayerID == id {
+				return r
+			}
+		}
+		t.Fatalf("player %d not found", id)
+		return StandingRow{}
+	}
+	pl := func(id int64, name, result string, standing int) FinishedPlayer {
+		s := standing
+		return FinishedPlayer{PlayerID: id, Name: name, Result: result, Standing: &s}
+	}
+
+	tests := []struct {
+		name      string
+		mode      MatchMode
+		matches   []FinishedMatch
+		wantBonus map[int64]float64
+	}{
+		{
+			name: "1v1 win awards 30 on overall, loss awards 0",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match1v1, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 0},
+		},
+		{
+			name: "1v1 draw awards 0",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match1v1, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 1)},
+			}},
+			wantBonus: map[int64]float64{1: 0, 2: 0},
+		},
+		{
+			name: "3p awards 30/15/0",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match3p, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 15, 3: 0},
+		},
+		{
+			name: "4p awards 30/20/10/0",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match4p, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3), pl(4, "D", "finished", 4)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 20, 3: 10, 4: 0},
+		},
+		{
+			name: "3p tied first both earn 30",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match3p, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 1), pl(3, "C", "finished", 3)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 30, 3: 0},
+		},
+		{
+			name: "3p tied last both earn 0",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match3p, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 2)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 0, 3: 0},
+		},
+		{
+			name: "timeout and ruled forfeit excluded",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match3p, FinishedAt: base, RulingForfeitPlayerID: &forfeitID,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "timed_out", 2), pl(3, "C", "finished", 3)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 0, 3: 0},
+		},
+		{
+			name: "resign vs finisher earns 0",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match3p, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "resigned", 2), pl(3, "C", "finished", 3)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 0, 3: 0},
+		},
+		{
+			name: "resign beats timeout",
+			mode: MatchOverall,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match1v1, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "resigned", 1), pl(2, "B", "timed_out", 2)},
+			}},
+			wantBonus: map[int64]float64{1: 30, 2: 0},
+		},
+		{
+			name: "best placement kept across matches and sums to 90 across modes",
+			mode: MatchOverall,
+			matches: []FinishedMatch{
+				{MatchID: 1, Mode: Match1v1, FinishedAt: base, Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)}},
+				{MatchID: 2, Mode: Match3p, FinishedAt: base.Add(time.Hour), Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)}},
+				{MatchID: 3, Mode: Match3p, FinishedAt: base.Add(2 * time.Hour), Players: []FinishedPlayer{pl(2, "B", "finished", 1), pl(3, "C", "finished", 2), pl(1, "A", "finished", 3)}},
+				{MatchID: 4, Mode: Match4p, FinishedAt: base.Add(3 * time.Hour), Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3), pl(4, "D", "finished", 4)}},
+			},
+			wantBonus: map[int64]float64{1: 90, 2: 50, 3: 25, 4: 0},
+		},
+		{
+			name: "individual mode leaderboards omit mode bonus",
+			mode: Match1v1,
+			matches: []FinishedMatch{{
+				MatchID: 1, Mode: Match1v1, FinishedAt: base,
+				Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2)},
+			}},
+			wantBonus: map[int64]float64{1: 0, 2: 0},
+		},
+	}
+
+	eng := NewRatingEngine()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := eng.RateMode(tt.mode, tt.matches, now, false)
+			for id, want := range tt.wantBonus {
+				row := findRow(out, id)
+				if row.ModeBonus != want {
+					t.Errorf("player %d ModeBonus = %v, want %v", id, row.ModeBonus, want)
+				}
+				wantCons := round1(row.Rating - ConservativeMultiplier*(*row.RD) - row.InactivityPenalty + want)
+				if diff := row.ConservativeRating - wantCons; diff < -0.2 || diff > 0.2 {
+					t.Errorf("player %d ConservativeRating = %.1f, want ~%.1f (including bonus %v)", id, row.ConservativeRating, wantCons, want)
+				}
+			}
+		})
+	}
+
+	// Rating band shifts consistently with ModeBonus.
+	out := eng.RateMode(MatchOverall, []FinishedMatch{{
+		MatchID: 1, Mode: Match3p, FinishedAt: base,
+		Players: []FinishedPlayer{pl(1, "A", "finished", 1), pl(2, "B", "finished", 2), pl(3, "C", "finished", 3)},
+	}}, now, false)
+	a := findRow(out, 1)
+	if a.RangeLow == nil || a.RangeHigh == nil || a.ModeBest3p == nil || *a.ModeBest3p != 1 {
+		t.Fatalf("player A overall row = %+v, want non-nil band and ModeBest3p=1", a)
+	}
+}

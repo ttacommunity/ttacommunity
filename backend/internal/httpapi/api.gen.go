@@ -7251,6 +7251,10 @@ type PulseStandingRow struct {
 	InactivityPenalty float32  `json:"inactivity_penalty"`
 	InactivityTier    int      `json:"inactivity_tier"`
 	Losses            int      `json:"losses"`
+	ModeBest1v1       *int     `json:"mode_best_1v1,omitempty"`
+	ModeBest3p        *int     `json:"mode_best_3p,omitempty"`
+	ModeBest4p        *int     `json:"mode_best_4p,omitempty"`
+	ModeBonus         float32  `json:"mode_bonus"`
 	Player            string   `json:"player"`
 	Provisional       bool     `json:"provisional"`
 	RangeHigh         *float32 `json:"range_high,omitempty"`

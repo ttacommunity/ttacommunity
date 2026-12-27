@@ -42,6 +42,7 @@ const sampleBoard: PulseLeaderboard = {
       conservative_rating: 1380,
       inactivity_tier: 0,
       inactivity_penalty: 0,
+      mode_bonus: 0,
       provisional: false,
       calibration_games: 5,
       calibration_target: 5,

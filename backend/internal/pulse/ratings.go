@@ -121,6 +121,34 @@ type MatchDelta struct {
 	Provisional bool
 }
 
+// ModeMasteryPoints returns the Overall leaderboard bonus for a player's best non-last placement in mode.
+func ModeMasteryPoints(mode MatchMode, place int) float64 {
+	switch mode {
+	case Match1v1:
+		if place == 1 {
+			return 30
+		}
+	case Match3p:
+		if place == 1 {
+			return 30
+		}
+		if place == 2 {
+			return 15
+		}
+	case Match4p:
+		if place == 1 {
+			return 30
+		}
+		if place == 2 {
+			return 20
+		}
+		if place == 3 {
+			return 10
+		}
+	}
+	return 0
+}
+
 // StandingRow is one player's seasonal ranking entry.
 type StandingRow struct {
 	Rank                 int
@@ -131,6 +159,10 @@ type StandingRow struct {
 	ConservativeRating   float64
 	InactivityTier       int
 	InactivityPenalty    float64
+	ModeBonus            float64
+	ModeBest1v1          *int
+	ModeBest3p           *int
+	ModeBest4p           *int
 	Provisional          bool
 	CalibrationGames     int
 	CalibrationTarget    int
@@ -202,6 +234,9 @@ type ratingState struct {
 	hasRD          bool
 	lastPlayed     time.Time
 	inactivityTier int
+	bestPlace1v1   int
+	bestPlace3p    int
+	bestPlace4p    int
 }
 
 type priorSnapshot struct {
@@ -300,7 +335,7 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 		indivPriors, pairPriors, settled := solveCalibratedPriors(preSeal, nil, maxTier, calTarget, maxPerOpp, true)
 		pass := runPass(true, true, preSeal, updateGlicko2, indivPriors, pairPriors, nil, false, true, maxTier, calTarget, maxPerOpp)
 		applyForwardMatches(&pass, postSeal, updateGlicko2, maxTier, calTarget)
-		standings := buildStandings(pass, nil, nil, asOf, maxTier, calTarget, maxPerOpp)
+		standings := buildStandings(mode, pass, nil, nil, asOf, maxTier, calTarget, maxPerOpp)
 		standings.Settled = settled
 		return standings
 	}
@@ -338,7 +373,7 @@ func (g *RatingEngine) RateModeAtSeal(mode MatchMode, matches []FinishedMatch, a
 		lowPass, highPass = &lp, &hp
 	}
 
-	standings := buildStandings(pass2, lowPass, highPass, asOf, maxTier, calTarget, maxPerOpp)
+	standings := buildStandings(mode, pass2, lowPass, highPass, asOf, maxTier, calTarget, maxPerOpp)
 	standings.Settled = settled
 	return standings
 }
@@ -765,7 +800,16 @@ func applyForwardMatches(res *passResult, matches []FinishedMatch, updater func(
 	}
 }
 
+func placePtr(p int) *int {
+	if p <= 0 {
+		return nil
+	}
+	v := p
+	return &v
+}
+
 func buildStandings(
+	mode MatchMode,
 	pass passResult,
 	lowPass *passResult,
 	highPass *passResult,
@@ -779,12 +823,22 @@ func buildStandings(
 	for _, st := range pass.indiv {
 		tier := advanceInactivityTier(st.inactivityTier, st.lastPlayed, asOf, maxTier)
 		penalty := InactivityPenaltyForTier(tier)
+		var modeBonus float64
+		var best1v1, best3p, best4p *int
+		if mode == MatchOverall {
+			modeBonus = ModeMasteryPoints(Match1v1, st.bestPlace1v1) +
+				ModeMasteryPoints(Match3p, st.bestPlace3p) +
+				ModeMasteryPoints(Match4p, st.bestPlace4p)
+			best1v1 = placePtr(st.bestPlace1v1)
+			best3p = placePtr(st.bestPlace3p)
+			best4p = placePtr(st.bestPlace4p)
+		}
 		var rd *float64
-		cons := st.rating - penalty
+		cons := st.rating - penalty + modeBonus
 		if st.hasRD {
 			v := round1(st.rd)
 			rd = &v
-			cons = st.rating - ConservativeMultiplier*st.rd - penalty
+			cons = st.rating - ConservativeMultiplier*st.rd - penalty + modeBonus
 		}
 		provisional := st.calCredits < calTarget
 		if !provisional {
@@ -799,8 +853,8 @@ func buildStandings(
 		if st.hasRD && lowPass != nil && highPass != nil && pass.facedUncal[st.id] {
 			if lSt, okL := lowPass.indiv[st.id]; okL {
 				if hSt, okH := highPass.indiv[st.id]; okH {
-					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
-					hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty
+					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty + modeBonus
+					hCons := hSt.rating - ConservativeMultiplier*hSt.rd - penalty + modeBonus
 					cLo := round1(math.Min(lCons, hCons))
 					cHi := round1(math.Max(lCons, hCons))
 					rLo := round1(math.Min(lSt.rating, hSt.rating))
@@ -821,6 +875,10 @@ func buildStandings(
 			ConservativeRating:   round1(cons),
 			InactivityTier:       tier,
 			InactivityPenalty:    penalty,
+			ModeBonus:            modeBonus,
+			ModeBest1v1:          best1v1,
+			ModeBest3p:           best3p,
+			ModeBest4p:           best4p,
 			Provisional:          provisional,
 			CalibrationGames:     calGames,
 			CalibrationTarget:    calTarget,
@@ -1034,6 +1092,54 @@ func applyFFAMatch(
 			}
 		} else {
 			st.losses++
+		}
+	}
+	recordModeMastery(m, states)
+}
+
+func isForfeitOrTimeout(p FinishedPlayer, forfeitPID *int64) bool {
+	return p.Result == "timed_out" || (forfeitPID != nil && p.PlayerID == *forfeitPID)
+}
+
+func recordModeMastery(m FinishedMatch, states []*ratingState) {
+	if m.Mode != Match1v1 && m.Mode != Match3p && m.Mode != Match4p {
+		return
+	}
+	places := Places(m.Players, m.RulingForfeitPlayerID)
+	for i, p := range m.Players {
+		if isForfeitOrTimeout(p, m.RulingForfeitPlayerID) {
+			continue
+		}
+		beatAny, beatTimeoutOrForfeit := false, false
+		for j, opp := range m.Players {
+			if places[j] > places[i] {
+				beatAny = true
+				if isForfeitOrTimeout(opp, m.RulingForfeitPlayerID) {
+					beatTimeoutOrForfeit = true
+				}
+			}
+		}
+		if !beatAny {
+			continue
+		}
+		// Resigning earns credit only when it beats a timed-out or ruled-forfeit opponent.
+		if p.Result == "resigned" && !beatTimeoutOrForfeit {
+			continue
+		}
+		st := states[i]
+		switch m.Mode {
+		case Match1v1:
+			if st.bestPlace1v1 == 0 || places[i] < st.bestPlace1v1 {
+				st.bestPlace1v1 = places[i]
+			}
+		case Match3p:
+			if st.bestPlace3p == 0 || places[i] < st.bestPlace3p {
+				st.bestPlace3p = places[i]
+			}
+		case Match4p:
+			if st.bestPlace4p == 0 || places[i] < st.bestPlace4p {
+				st.bestPlace4p = places[i]
+			}
 		}
 	}
 }

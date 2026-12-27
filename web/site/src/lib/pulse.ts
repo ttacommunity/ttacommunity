@@ -917,3 +917,35 @@ export function calibrationTooltip(
         { credits, target, opponents, cap: maxPerOpp, minOpp },
       );
 }
+
+function modeBonusFor(mode: '1v1' | '3p' | '4p', place: number | null | undefined): number {
+  if (place == null) return 0;
+  if (mode === '1v1') return place === 1 ? 30 : 0;
+  if (mode === '3p') return place === 1 ? 30 : place === 2 ? 15 : 0;
+  return place === 1 ? 30 : place === 2 ? 20 : place === 3 ? 10 : 0;
+}
+
+function formatModeBest(mode: '1v1' | '3p' | '4p', place: number | null | undefined): string {
+  const pts = modeBonusFor(mode, place);
+  if (pts <= 0 || place == null) return '—';
+  const ord = place === 1 ? '1st' : place === 2 ? '2nd' : '3rd';
+  return `${ord} +${pts}`;
+}
+
+/** modeMasteryTooltip explains a player's Overall mode mastery bonus breakdown across 1v1, 3p, and 4p. */
+export function modeMasteryTooltip(
+  bonus: number,
+  best1v1: number | null | undefined,
+  best3p: number | null | undefined,
+  best4p: number | null | undefined,
+): string {
+  return tr(
+    'Mode mastery bonus: +{bonus} (1v1: {m1} · 3p: {m3} · 4p: {m4}). Best non-last finished placement in each Overall mode counts up to +30.',
+    {
+      bonus,
+      m1: formatModeBest('1v1', best1v1),
+      m3: formatModeBest('3p', best3p),
+      m4: formatModeBest('4p', best4p),
+    },
+  );
+}

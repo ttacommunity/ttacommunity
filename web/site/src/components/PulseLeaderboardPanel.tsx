@@ -19,6 +19,7 @@ import {
   bandPlace,
   calibrationBadge,
   calibrationTooltip,
+  modeMasteryTooltip,
 } from '../lib/pulse';
 import type { LoadState } from '../lib/waiting';
 import Panel from './Panel';
@@ -141,6 +142,7 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
 
   const scope: StandingsScope = scopeOverride ?? defaultStandingsScope(board?.calibrated_count ?? 0);
   const showPairs = mode === '2v2' && teamView === 'pairs';
+  const showModes = mode === 'overall';
   const visiblePairs = (board?.pairs ?? []).filter((p) => scope === 'all' || !p.provisional);
   const visibleEntries = (board?.entries ?? []).filter((r) => scope === 'all' || !r.provisional);
   const hasRows = showPairs ? visiblePairs.length > 0 : visibleEntries.length > 0;
@@ -233,8 +235,22 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
               </th>
               <th className="num cell-nowrap">
                 {tr('Conservative')}
-                <ColumnNote note={tr('Ranking score: r − 3·RD − Inactivity Penalty')} />
+                <ColumnNote
+                  note={
+                    showModes
+                      ? tr('Ranking score: r − 3·RD − Inactivity Penalty + Mode Bonus')
+                      : tr('Ranking score: r − 3·RD − Inactivity Penalty')
+                  }
+                />
               </th>
+              {showModes && (
+                <th className="num cell-nowrap">
+                  {tr('Modes')}
+                  <ColumnNote
+                    note={tr('Overall bonus (up to +90): best non-last finished placement per mode — 1v1 1st +30; 3p 1st +30 / 2nd +15; 4p 1st +30 / 2nd +20 / 3rd +10. Timeouts and forfeits excluded; resigns count only when beating a timeout.')}
+                  />
+                </th>
+              )}
               {!showPairs && (
                 <th className="col-center cell-nowrap">
                   {tr('Rating Band')}
@@ -345,6 +361,13 @@ export default function PulseLeaderboardPanel({ apiUrl, initialSeasonSlug, refre
                       <td className="num cell-nowrap">
                         <strong className={ratingClass}>{r.conservative_rating.toFixed(1)}</strong>
                       </td>
+                      {showModes && (
+                        <td className="num cell-nowrap">
+                          <Tip note={modeMasteryTooltip(r.mode_bonus, r.mode_best_1v1, r.mode_best_3p, r.mode_best_4p)}>
+                            {r.mode_bonus > 0 ? `+${r.mode_bonus}` : '—'}
+                          </Tip>
+                        </td>
+                      )}
                       <td className="col-center cell-nowrap">
                         {r.range_low != null && r.range_high != null ? (
                           <CalibrationRangeBand lo={r.range_low} hi={r.range_high} score={r.conservative_rating} />
