@@ -1,14 +1,14 @@
 ---
 title: 'Mathematical Foundations & Rating Formulations'
-updated: '2026-12-23'
+updated: '2026-12-27'
 ---
 
 {/* From docs/mathematics.md in DANeo's repository (a02bb58), written for the original ratings site. */}
-This document provides the formal mathematical derivations for the rating models behind the **Through the Ages (TTA) Rating Engine**. The site publishes GlickoD, with Glicko-2 Standard as its benchmark; the other two are described for comparison:
+This document provides the formal mathematical derivations for the rating models behind the **Through the Ages (TTA) Rating Engine**. A run computes two models: GlickoD, continuous and with a season reset, which the site publishes, and Glicko-2 Standard as its benchmark:
 1. **Glicko-2 Standard** (Naive Pairwise 1v1)
-2. **Glicko-2 MP-Weighted** (Coulom-Weighted Fractional Pairwise)
-3. **Whole-History Rating (WHR)** (Continuous Brownian Motion MAP)
-4. **GlickoD** (Golden Ratio Pairwise with Dual-Criterion Recalibration)
+2. **GlickoD** (Golden Ratio Pairwise with Dual-Criterion Recalibration)
+
+Section 2 describes Glicko-2 MP-Weighted, which is no longer computed, because GlickoD's multiplayer weights were reached from it.
 
 ---
 
@@ -76,7 +76,9 @@ For $m$ match encounters in a rating period with observed scores $s_j \in \{1.0,
 
 ---
 
-## 2. The Multiplayer Flaw & Glicko-2 MP-Weighted Formulation
+## 2. The Multiplayer Flaw & Glicko-2 MP-Weighted Formulation (No Longer Computed)
+
+*Glicko-2 MP-Weighted is no longer computed.* It is kept here because GlickoD was reached from it: GlickoD keeps its weighted equations (section 2.3) and replaces its weights with the Golden Ratio weights of section 4.2, which dilute multiplayer games less.
 
 ### 2.1 The Problem with Naive Pairwise Decomposition
 In an $N$-player game (e.g. 4-player TTA), a player simultaneously plays against 3 opponents. Naive decomposition treats this single match as $(N - 1) = 3$ independent 1v1 duels.
@@ -133,52 +135,11 @@ $$
 
 ---
 
-## 3. Whole-History Rating (WHR)
-
-Whole-History Rating (Coulom, 2008) is a global Bayesian model that simultaneously fits a player's entire career trajectory across time.
-
-### 3.1 Prior: Wiener Process (Brownian Motion)
-A player's skill $r(t)$ on day $t$ evolves as a continuous random walk:
-
-$$
-r(t_2) \sim \mathcal{N}(r(t_1), \; w^2 |t_2 - t_1|)
-$$
-
-where $w^2$ is the skill variance drift rate per day ($w^2 = 0.002$ in our calibrated implementation).
-
-### 3.2 Likelihood & Objective Function
-Under the Bradley-Terry model, the probability of player $i$ beating opponent $j$ on day $t$ is:
-
-$$
-P(i > j) = \frac{\exp(r_i(t))}{1 + \exp(r_i(t) - r_j(t))}
-$$
-
-The joint posterior log-density is the sum of game log-likelihoods and Brownian prior transition log-densities:
-
-$$
-\ln P(R \mid \text{Games}) = \sum_{\text{games}} \ln P(\text{outcome}) - \sum_{\text{players}} \sum_{k} \frac{(r(t_{k+1}) - r(t_k))^2}{2 w^2 (t_{k+1} - t_k)} + \text{const}
-$$
-
-### 3.3 Optimization via Thomas Algorithm
-Maximization with respect to $r_i = [r_i(t_1), \dots, r_i(t_K)]^T$ yields a symmetric positive-definite **tridiagonal system**:
-
-$$
-A_i \Delta r_i = \mathrm{rhs}_i
-$$
-
-where:
-- $A_i = H_{\text{lik}} + \Sigma_{\text{prior}}^{-1}$
-- $\mathrm{rhs}_i = g_{\text{lik}} - \Sigma_{\text{prior}}^{-1} r_i$
-
-This system is solved in linear time $\mathcal{O}(K)$ per player using the **Thomas algorithm** (forward elimination and back substitution). By cycling through all players iteratively, the system converges in 5–7 Newton-Raphson iterations across the full history.
-
----
-
-## 4. Seasonal Reset Mechanisms & Empirical Parameter Formulations
+## 3. Seasonal Reset Mechanisms & Empirical Parameter Formulations
 
 To address **career legacy inertia**—where veterans with hundreds of matches accumulate narrow rating deviation ($\mathrm{RD} \approx 30-50$) that resists seasonal performance—the rating engine provides seasonal reset transformations applied across calendar year boundaries.
 
-### 4.1 Mathematical Transformation
+### 3.1 Mathematical Transformation
 Each annual reset operates on a 2D parameter vector $(\alpha, \lambda) \in [1.0, 3.0] \times [0.0, 1.0]$:
 
 1. **Uncertainty / RD Expansion ($\alpha$)**:
@@ -195,7 +156,7 @@ Each annual reset operates on a 2D parameter vector $(\alpha, \lambda) \in [1.0,
    \mu_{\mathrm{new}} = (1 - \lambda)\,\mu + \lambda\,\mu_{\mathrm{target}}
    $$
 
-### 4.2 Derivation of Reset Tiers
+### 3.2 Derivation of Reset Tiers
 
 The rating engine supports two reset configurations, Continuous and Softer. The Soft and Hard resets were tested and retired; they are described here for comparison:
 
@@ -234,7 +195,7 @@ The rating engine supports two reset configurations, Continuous and Softer. The 
 
    - *Described only for comparison*, to demonstrate the hazards of excessive seasonal compression.
 
-### 4.3 Empirical Walk-Forward Out-of-Sample Benchmark (308,000+ Matches)
+### 3.3 Empirical Walk-Forward Out-of-Sample Benchmark (308,000+ Matches)
 
 Across out-of-sample walk-forward monthly evaluation windows (predicting each month strictly from the games before it), evaluating predictions on unseen subsequent matches yields the following empirical measurements:
 
@@ -252,7 +213,7 @@ All Formats:
   - Standard Glicko-2 Baseline      0.2210          62.8%
 ```
 
-### 4.4 Key Insights
+### 3.4 Key Insights
 1. **The Softer Reset delivers optimal predictive balance**:
    Softer Reset achieves the lowest overall Brier score across all formats, outperforming continuous while prioritizing recent form alongside career skill.
 2. **Excessive Tier Compression degrades skill separation**:
@@ -262,9 +223,9 @@ All Formats:
 
 ---
 
-## 5. Gold Standard Glicko-2 by DANeo (GlickoD) & Dual-Criterion Recalibration
+## 4. Gold Standard Glicko-2 by DANeo (GlickoD) & Dual-Criterion Recalibration
 
-### 5.1 Architecture of GlickoD
+### 4.1 Architecture of GlickoD
 **GlickoD** represents the premier predictive flagship model for *Through the Ages*, uniting three mathematically grounded principles:
 1. **Golden Ratio ($\phi$) Multiplayer Information Decomposition**: Replaces naive duplication and uniform penalization with self-similar information scaling.
 2. **Dual-Criterion Emergent Prior Recalibration**: Eliminates newcomer demographic bleed at the root by discovering true latent skill across active and inactive accounts.
@@ -272,7 +233,7 @@ All Formats:
 
 ---
 
-### 5.2 Golden Ratio ($\phi$) Information Decomposition
+### 4.2 Golden Ratio ($\phi$) Information Decomposition
 
 In multiplayer board games ($N \in \{2, 3, 4\}$), pairwise decomposition yields $\binom{N}{2}$ match comparisons. Naive decomposition treats each comparison as a full-evidence duel, tripling evidence in 4-player games ($N-1 = 3$). Conversely, Coulom uniform weighting ($w = 1/(N-1)$) overly dilutes multiplayer information.
 
@@ -297,7 +258,7 @@ This guarantees that transitive redundancies $\Delta(3) = \Delta(4) = \phi^{-2} 
 
 ---
 
-### 5.3 Dual-Criterion Prior Recalibration
+### 4.3 Dual-Criterion Prior Recalibration
 
 #### The Problem: Demographic Asymmetry (1471 vs. 1521)
 The nominal mean of the overall player pool is $\mu_{\mathrm{pool}} \approx 1471$, whereas the mean of established tournament veterans is $\mu_{\mathrm{veteran}} \approx 1521$. Newcomers entering with generic $1500$ priors and maximum uncertainty ($\mathrm{RD} = 350$) distort the rating network:
@@ -319,7 +280,7 @@ With the walk-forward evaluation strictly reading only the past, a player's thre
 
 ---
 
-### 5.4 The Empirical Investigation & Retirement of Temperature Scaling
+### 4.4 The Empirical Investigation & Retirement of Temperature Scaling
 
 #### The Initial Hypothesis
 Standard Glicko exhibited consistent overconfidence in high probability bins: games predicted at $\ge 90\%$ were won in only $\approx 89\%$ of cases. We initially hypothesized an entropic ceiling on skill expression in *Through the Ages* and formulated Adaptive Temperature Scaling $T(P, N) > 1.0$ to compress probabilities toward $50\%$.
@@ -332,7 +293,7 @@ A targeted audit of games played by top-3% elite competitors (rating $\ge 1850$,
 
 ---
 
-### 5.5 Current Out-of-Sample Empirical Benchmarks
+### 4.5 Current Out-of-Sample Empirical Benchmarks
 
 Evaluating predictions out-of-sample across walk-forward monthly evaluation windows with strict leak-free past-only calibration:
 

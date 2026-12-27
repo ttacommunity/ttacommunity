@@ -45,11 +45,11 @@ Measures the mean squared difference between predicted win probabilities $P_k$ a
   <div>
 
       <p>
-    This portal rates the same competitive dataset of <FaqFigure name="run.games" fallback="over 131,000" /> matches with two engines: GlickoD, and Glicko-2 Standard as the benchmark. The other three below were developed or tested along the way, and are described here for comparison:
+    This portal rates the same competitive dataset of <FaqFigure name="run.games" fallback="over 131,000" /> matches with two engines: GlickoD, continuous and with a season reset, and Glicko-2 Standard as the benchmark:
   </p>
   <ScrollTable client:visible label="Rating engines">
     <table class="leaderboard-table">
-      <caption class="visually-hidden">The five rating engines and how each handles multiplayer games</caption>
+      <caption class="visually-hidden">The rating engines a run computes and how each handles multiplayer games</caption>
       <thead>
         <tr>
           <th>Rating Engine</th>
@@ -61,7 +61,7 @@ Measures the mean squared difference between predicted win probabilities $P_k$ a
       <tbody>
         <tr class="row-gold">
           <td class="bold c-emphasis">
-            <a class="faq-link c-emphasis" href="#gold-standard">GlickoD</a>
+            <a class="faq-link c-emphasis" href="#gold-standard">GlickoD (continuous and season reset)</a>
           </td>
           <td class="c-emphasis">Bayesian Recalibrated Forward</td>
           <td class="c-emphasis">Golden Ratio ($w = \frac{\phi^{N-2}}{N-1}$)</td>
@@ -75,33 +75,12 @@ Measures the mean squared difference between predicted win probabilities $P_k$ a
           <td class="c-bad">Unweighted ($w = 1.0$)</td>
           <td class="c-soft">The official online benchmark (naive 1v1 pairwise decomposition).</td>
         </tr>
-        <tr>
-          <td class="bold c-good">
-            <a class="faq-link" href="#glicko-mp">Glicko-2 MP-Weighted</a>
-          </td>
-          <td class="c-soft">Sequential Forward (Odometer)</td>
-          <td class="c-good">Coulom Fractional ($w = \frac{1}{N-1}$)</td>
-          <td class="c-good">Prevents multiplayer certainty explosion; solid baseline calibration.</td>
-        </tr>
-        <tr>
-          <td class="bold c-good">
-            <a class="faq-link" href="#glicko-adapt">Glicko-2 Adaptive-T</a>
-          </td>
-          <td class="c-soft">Thermal Experimental Forward</td>
-          <td class="c-good">Fractional + $T(P, N)$</td>
-          <td class="c-good">Research benchmark evaluating thermal probability scaling.</td>
-        </tr>
-        <tr>
-          <td class="bold">
-            <a class="faq-link" href="#whr">Whole-History Rating (WHR)</a>
-          </td>
-          <td class="c-good">Retrospective MAP (Biographer)</td>
-          <td class="c-good">Multinomial Bradley-Terry</td>
-          <td class="c-soft">Optimal career retrospective; smooths noise via Brownian motion.</td>
-        </tr>
       </tbody>
     </table>
   </ScrollTable>
+  <p>
+    Three more engines were developed or tested along the way and are no longer computed: <a class="faq-link" href="#glicko-mp">Glicko-2 MP-Weighted</a>, whose fractional weights led to GlickoD&#39;s Golden Ratio weights, <a class="faq-link" href="#glicko-adapt">Glicko-2 Adaptive-T</a>, whose temperature scaling was retired once the 15-game recalibration removed the overconfidence it corrected, and <a class="faq-link" href="#whr">Whole-History Rating (WHR)</a>. Their chapters describe them for comparison.
+  </p>
           </div>
 
 </Panel>
