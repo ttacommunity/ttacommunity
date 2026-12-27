@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedbackPage, feedbackPreview, FEEDBACK_KINDS, FEEDBACK_STATES } from './feedback-admin';
+import { feedbackPage, feedbackPreview, feedbackSection, FEEDBACK_KINDS, FEEDBACK_STATES } from './feedback-admin';
 
 describe('feedbackPage', () => {
   it.each([
@@ -7,6 +7,19 @@ describe('feedbackPage', () => {
     ['no page', '', null],
   ])('%s', (_name, page, want) => {
     expect(feedbackPage('https://ttacommunity.org', page)).toBe(want);
+  });
+});
+
+describe('feedbackSection', () => {
+  it.each([
+    ['a page deep in a section, its query and fragment dropped', '/ratings/players/x?y=1#h', '/ratings/'],
+    ['a section page, as it is', '/pulse/', '/pulse/'],
+    ['a section without its slash', '/pulse?mode=1v1', '/pulse/'],
+    ['the home page', '/', '/'],
+    ['the home page with a query', '/?ref=x', '/'],
+    ['no page', '', ''],
+  ])('%s', (_name, page, want) => {
+    expect(feedbackSection(page)).toBe(want);
   });
 });
 

@@ -10,7 +10,7 @@ import { loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
 import { siteUrlFor } from '../lib/admin-tabs';
 import type { AdminMe } from '../lib/admin-api';
-import { feedbackPage, feedbackPreview, FEEDBACK_KINDS, FEEDBACK_STATES, type AdminFeedback } from '../lib/feedback-admin';
+import { feedbackPage, feedbackPreview, feedbackSection, FEEDBACK_KINDS, FEEDBACK_STATES, type AdminFeedback } from '../lib/feedback-admin';
 import { INBOX_CHANGED } from '../lib/inbox';
 import AdminCard from './AdminCard';
 import AdminTable from './AdminTable';
@@ -165,7 +165,7 @@ export default function FeedbackPanel({ role }: { role: AdminMe['role'] }) {
                   <td>{f.player || '—'}</td>
                   <td>{FEEDBACK_KINDS[f.kind]}</td>
                   <td>{feedbackPreview(f.message)}</td>
-                  <td>{f.page === '' ? '—' : <a href={feedbackPage(site, f.page) ?? undefined}>{f.page}</a>}</td>
+                  <td>{f.page === '' ? '—' : feedbackSection(f.page)}</td>
                   <td>
                     <span className={statusClass(FEEDBACK_STATES[f.state].tone)}>{FEEDBACK_STATES[f.state].label}</span>
                   </td>

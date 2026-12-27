@@ -23,6 +23,13 @@ export function feedbackPage(siteUrl: string, page: string): string | null {
   return page === '' ? null : `${siteUrl.replace(/\/+$/, '')}${page}`;
 }
 
+/** feedbackSection is the root page of the page feedback came from, as the table shows it (/ratings/ for /ratings/player/?name=x), or '' for none. */
+export function feedbackSection(page: string): string {
+  if (page === '') return '';
+  const first = page.split(/[?#]/)[0].split('/').find((part) => part !== '');
+  return first === undefined ? '/' : `/${first}/`;
+}
+
 /** feedbackPreview is a message as the table shows it: its first line, cut at a word to about a row's length, with … when something is left out. */
 export function feedbackPreview(message: string): string {
   const [first, ...rest] = message.trim().split('\n');
