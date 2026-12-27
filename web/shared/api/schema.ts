@@ -4489,6 +4489,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/seeding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seed a list of players and deal them into groups (admins and organisers)
+         * @description Stores nothing: asking again draws its lots again. A name is the
+         *     player so named now, else the one who last went by it; one that is
+         *     nobody's here is seeded too, as a team's is. The players are dealt
+         *     only when they fill the groups. 404 for an unknown tournament. The
+         *     Origin must be the admin site.
+         */
+        post: operations["postAdminSeeding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/tournaments/{tournament}/seasons/{season}/groups": {
         parameters: {
             query?: never;
@@ -9779,6 +9803,75 @@ export interface components {
             place: number | null;
             /** @description The TTA username a pending sign-up gave; null otherwise */
             name: string | null;
+        };
+        /**
+         * @description What orders the seeds: the official ratings, players with none after
+         *     the rest by lot; a lot; or the order the names were pasted in
+         * @enum {string}
+         */
+        SeedingOrder: "ratings" | "random" | "pasted";
+        /**
+         * @description How seeds are dealt into groups: snake (one to each group in turn, then
+         *     back the other way); pots (as many players as groups in each, best
+         *     first, each group taking one of each by lot); together (the best in
+         *     group 1); or random (all by lot)
+         * @enum {string}
+         */
+        SeedingDeal: "snake" | "pots" | "together" | "random";
+        SeedingRequest: {
+            /** @description The names of players, or teams, separated by commas or new lines; at most 1024, each of at most 100 characters */
+            names: string;
+            /** @description How many groups to deal them into; 0 for none, only seeding them */
+            groups: number;
+            /** @description The players a group holds, 2 to 64 */
+            group_size: number;
+            ordering: components["schemas"]["SeedingOrder"];
+            deal: components["schemas"]["SeedingDeal"];
+            /** @description The slug of the tournament to look for timeouts in; left out for none */
+            tournament?: string;
+        };
+        Seeding: {
+            /**
+             * Format: date
+             * @description The month of the official ratings the ranks come from, null when there are none
+             */
+            ratings_month: string | null;
+            /** @description The names left out, being of a player named already */
+            repeated: string[];
+            /** @description The players in seeding order */
+            players: components["schemas"]["SeededPlayer"][];
+            /** @description The same seeding as the text of a CSV file, with a byte-order mark (seed, player, rank and group) */
+            csv: string;
+        };
+        SeededPlayer: {
+            /** @description Their name now, or the one given when they are not a player here */
+            name: string;
+            given: string;
+            /** @description Whether they are a player here */
+            known: boolean;
+            /** @description Their rank in the official ratings, null for none */
+            rank: number | null;
+            /** @description Their group from 1, null when the players do not fill the groups */
+            group: number | null;
+            /** @description The games they timed out of in the last 12 months */
+            timed_out: number;
+            /** @description The games they played in the last 12 months */
+            games: number;
+            /** @description The games they timed out of in every season of the tournament asked for, 0 with none asked for */
+            tournament_timed_out: number;
+            /** @description The games they played in every season of the tournament asked for, 0 with none asked for */
+            tournament_games: number;
+            /** @description The seasons they timed out in, newest first, in the last 12 months and in every season of the tournament asked for */
+            timeouts: components["schemas"]["SeededTimeouts"][];
+        };
+        SeededTimeouts: {
+            /** @description The tournament's name */
+            tournament: string;
+            season: string;
+            /** @description The games they timed out of in it */
+            games: number;
+            /** @description Whether it is among the last two seasons played of the tournament asked for */
+            last: boolean;
         };
         AdminSignUps: {
             sign_ups: components["schemas"]["SignUps"];
@@ -17495,6 +17588,35 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    postAdminSeeding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedingRequest"];
+            };
+        };
+        responses: {
+            /** @description The seeding */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControl"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Seeding"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAdminSeasonGroups: {
         parameters: {
             query?: never;
@@ -18941,6 +19063,8 @@ export const loginProviderValues: ReadonlyArray<FlattenedDeepRequired<components
 export const emailSignedInOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EmailSignedIn"]["outcome"]> = ["first", "ok", "added"];
 export const signUpsStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SignUps"]["state"]> = ["entering", "waiting", "closed"];
 export const mySignUpStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MySignUp"]["status"]> = ["none", "entered", "waiting", "pending"];
+export const seedingOrderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingOrder"]> = ["ratings", "random", "pasted"];
+export const seedingDealValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SeedingDeal"]> = ["snake", "pots", "together", "random"];
 export const myDataFeedbackKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["kind"]> = ["feedback", "problem"];
 export const myDataFeedbackStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MyDataFeedback"]["state"]> = ["open", "backlogged", "actioned", "denied"];
 export const ratingDeltaPreferenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RatingDeltaPreference"]> = ["none", "last_update", "month", "quarter", "year"];

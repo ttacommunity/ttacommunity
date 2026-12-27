@@ -3,8 +3,8 @@ import { dataTabFrom, dataTabs, groupsFor, panelsFor, signOutHref, siteUrlFor, t
 
 describe('admin tabs', () => {
   it.each([
-    ['admin', ['tournaments', 'cards', 'community', 'blitz', 'pulse', 'challenges', 'nostradamus', 'members', 'feedback', 'data', 'movies', 'images', 'news', 'titles', 'admins', 'notifications', 'bot', 'audit']],
-    ['organiser', ['tournaments', 'cards', 'blitz', 'pulse', 'challenges', 'nostradamus', 'members', 'feedback', 'data', 'images']],
+    ['admin', ['tournaments', 'cards', 'community', 'blitz', 'seeding', 'pulse', 'challenges', 'nostradamus', 'members', 'feedback', 'data', 'movies', 'images', 'news', 'titles', 'admins', 'notifications', 'bot', 'audit']],
+    ['organiser', ['tournaments', 'cards', 'blitz', 'seeding', 'pulse', 'challenges', 'nostradamus', 'members', 'feedback', 'data', 'images']],
   ] as const)('shows %s its tabs', (role, want) => {
     expect(tabsFor(role).map((t) => t.key)).toEqual(want);
   });
@@ -100,8 +100,8 @@ describe('admin tabs', () => {
   });
 
   it.each([
-    ['admin', 'admin', [['Tournaments', ['tournaments', 'cards', 'community', 'blitz', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'feedback', 'titles']], ['Site', ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit']]]],
-    ['organiser', 'organiser', [['Tournaments', ['tournaments', 'cards', 'blitz', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'feedback']], ['Site', ['data', 'images']]]],
+    ['admin', 'admin', [['Tournaments', ['tournaments', 'cards', 'community', 'blitz', 'seeding', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'feedback', 'titles']], ['Site', ['data', 'movies', 'images', 'news', 'admins', 'notifications', 'bot', 'audit']]]],
+    ['organiser', 'organiser', [['Tournaments', ['tournaments', 'cards', 'blitz', 'seeding', 'pulse']], ['Bread & Circuses', ['challenges', 'nostradamus']], ['Players', ['members', 'feedback']], ['Site', ['data', 'images']]]],
   ] as const)('groups the tabs %s sees, leaving out what they cannot', (_name, role, want) => {
     expect(groupsFor(tabsFor(role), {}).map((g) => [g.label, g.tabs.map((t) => t.key)])).toEqual(want);
   });

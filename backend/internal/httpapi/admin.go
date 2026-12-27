@@ -35,6 +35,7 @@ type Admins interface {
 	RunAdmin
 	CommunityAdmin
 	BlitzAdmin
+	SeedingAdmin
 	MemberAdmin
 	AccountAdmin
 	ChallengeAdmin
@@ -291,6 +292,11 @@ type BlitzAdmin interface {
 	SetBlitzPairing(ctx context.Context, slug, edition string, p store.BlitzPairing) error
 	// SetBlitzStartingRanks gives the entries named their starting ranks, the others' kept, and records what fixed them.
 	SetBlitzStartingRanks(ctx context.Context, slug, edition string, ranks map[int64]int, fixedBy string) error
+}
+
+// SeedingAdmin reads the players an organiser names to seed.
+type SeedingAdmin interface {
+	SeedingPlayers(ctx context.Context, names []string, tournament string, now time.Time) (store.SeedingPlayers, error)
 }
 
 // MemberAdmin is the community's members: listed, added (returning the id), changed, banned and unbanned, removed.

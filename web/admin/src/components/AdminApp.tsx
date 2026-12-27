@@ -1,4 +1,4 @@
-/** The admin page: the site's header with admin's tabs (tournaments, blitz, members and their sign-ins, data and rating runs, titles and badges, admins, the audit log). */
+/** The admin page: the site's header with admin's tabs (tournaments, blitz, seeding, members and their sign-ins, data and rating runs, titles and badges, admins, the audit log). */
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import Segmented from '@ttac/shared/Segmented';
 import type { Load } from '@ttac/shared/load';
@@ -26,6 +26,7 @@ import NewsPanel from './NewsPanel';
 import DiscordBotPanel from './DiscordBotPanel';
 import CommunityPanel from './CommunityPanel';
 import BlitzPanel from './BlitzPanel';
+import SeedingPanel from './SeedingPanel';
 import PulsePanel from './PulsePanel';
 import ChallengesPanel from './ChallengesPanel';
 import NostradamusPanel from './NostradamusPanel';
@@ -106,6 +107,8 @@ function panel(p: Panel, me: AdminMe, signIns: SignIns, blitz: Load<AdminBlitzEd
       return <CommunityPanel />;
     case 'blitz':
       return <BlitzPanel editions={blitz} />;
+    case 'seeding':
+      return <SeedingPanel />;
     case 'pulse':
       return <PulsePanel />;
     case 'nostradamus':
