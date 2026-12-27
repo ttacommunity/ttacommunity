@@ -14,15 +14,15 @@ import (
 )
 
 // RecipientFrom reads BACKUP_AGE_RECIPIENT with getenv: the public key backups are encrypted to. It refuses a
-// missing setting and one that is not an age X25519 public key.
-func RecipientFrom(getenv func(string) string) (*age.X25519Recipient, error) {
+// missing setting and one that is not a post-quantum (hybrid) age public key.
+func RecipientFrom(getenv func(string) string) (*age.HybridRecipient, error) {
 	v := getenv("BACKUP_AGE_RECIPIENT")
 	if v == "" {
 		return nil, errors.New("BACKUP_AGE_RECIPIENT is not set")
 	}
-	r, err := age.ParseX25519Recipient(v)
+	r, err := age.ParseHybridRecipient(v)
 	if err != nil {
-		return nil, errors.New("BACKUP_AGE_RECIPIENT is not an age public key (age1…)")
+		return nil, errors.New("BACKUP_AGE_RECIPIENT is not a post-quantum age public key (age1pq1…)")
 	}
 	return r, nil
 }
