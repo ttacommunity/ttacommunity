@@ -10,7 +10,6 @@ import {
   formNote,
   formatBand,
   formatChance,
-  movePlayer,
   placeLabel,
   playerNote,
   predictedRows,
@@ -24,7 +23,8 @@ import Panels from './Panels';
 import PlayerLink from './PlayerLink';
 import { Flag } from './PlayerMarks';
 import ScrollTable from './ScrollTable';
-import SeatOrder from './SeatOrder';
+import OrderList from '@ttac/shared/OrderList';
+import { moved } from '@ttac/shared/move';
 import { useKeptLoad } from './useLoad';
 import ViewBar from './ViewBar';
 import Waiting from './Waiting';
@@ -86,9 +86,11 @@ export default function WinChance({ apiUrl, view, go, picker }: CompareTabProps)
         chosen={
           players.length === 0 ? undefined : (
             <>
-              <SeatOrder
-                players={table}
-                onMove={(from, to) => go({ ...view, players: movePlayer(players, from, to) })}
+              <OrderList
+                items={table.map((name) => ({ key: name, name }))}
+                label={tr('Seats in turn order')}
+                counts="seats"
+                onMove={(from, to) => go({ ...view, players: moved(players, from, to) })}
                 onRemove={(index) => go({ ...view, players: players.filter((_, i) => i !== index) })}
               />
               {players.length > TABLE_SEATS && (

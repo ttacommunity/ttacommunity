@@ -278,6 +278,22 @@ func (f *fakeAdmins) SetTournament(_ context.Context, slug string, s store.Tourn
 	return nil
 }
 
+func (*fakeAdmins) CardLists(context.Context) ([]store.CardList, error) {
+	return []store.CardList{{Cards: []store.OrderedCard{{Slug: "worlds", Name: "World Championship"}}},
+		{Group: "cups", Name: "Cups", Cards: []store.OrderedCard{{Slug: "minis", Name: "Minis", IsGroup: true}}}}, nil
+}
+
+func (f *fakeAdmins) SetCardOrder(_ context.Context, group string, cards []string) error {
+	if group == "no_such" {
+		return store.ErrNoTournament
+	}
+	if slices.Contains(cards, "no_such") {
+		return store.ErrNotInList
+	}
+	f.notes = append(f.notes, fmt.Sprintf("card order %s %v", group, cards))
+	return nil
+}
+
 func (f *fakeAdmins) SetMembers(_ context.Context, group string, members []string) error {
 	if group == "worlds" {
 		return store.ErrNotAGroup

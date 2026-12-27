@@ -7,7 +7,6 @@ import {
   editedStory,
   isDiscordId,
   isRemoval,
-  movedStory,
   regulationsSavable,
   shownSource,
   regulationsStart,
@@ -59,14 +58,6 @@ describe('admin edits', () => {
     ['one removed', [STORY('B')], true],
   ])('sees stories as changed when %s', (_, list, want) => {
     expect(storiesChanged([STORY('A'), STORY('B')], list)).toBe(want);
-  });
-
-  it.each([
-    ['up', 1, -1, ['B', 'A', 'C']],
-    ['down', 1, 1, ['A', 'C', 'B']],
-    ['past the top, nowhere', 0, -1, ['A', 'B', 'C']],
-  ])('moves a story %s', (_, i, by, want) => {
-    expect(movedStory([STORY('A'), STORY('B'), STORY('C')], i, by).map((s) => s.title)).toEqual(want);
   });
 
   it.each([

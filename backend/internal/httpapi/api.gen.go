@@ -4203,6 +4203,26 @@ type CandidateSeat struct {
 	Start *int `json:"start"`
 }
 
+// CardList One list of cards the site shows, in its order
+type CardList struct {
+	Cards []OrderedCard `json:"cards"`
+
+	// Group The group whose page shows it, by slug; "" for All tournaments
+	Group string `json:"group"`
+
+	// Name The group's name; "" for All tournaments
+	Name string `json:"name"`
+}
+
+// CardOrder A list's cards in the order to show them
+type CardOrder struct {
+	// Cards The slugs of cards directly in the group, each once
+	Cards []string `json:"cards"`
+
+	// Group The group whose page shows them, by slug; "" for All tournaments
+	Group string `json:"group"`
+}
+
 // CareerPeak defines model for CareerPeak.
 type CareerPeak struct {
 	Date openapi_types.Date `json:"date"`
@@ -4271,8 +4291,11 @@ type CatalogueEntry struct {
 	Name      string              `json:"name"`
 
 	// Parent The group it sits in, by slug (one of the catalogue's groups); "" for none
-	Parent  string `json:"parent"`
-	Players int    `json:"players"`
+	Parent string `json:"parent"`
+
+	// Place Its card's place among the cards in its group, or at the top level; the lowest first
+	Place   int `json:"place"`
+	Players int `json:"players"`
 
 	// Rankings The rankings it is rated in, by slug; none for a tournament not rated
 	Rankings []string `json:"rankings"`
@@ -4339,6 +4362,9 @@ type CatalogueGroup struct {
 
 	// Parent The group it sits in, by slug; "" for the top level
 	Parent string `json:"parent"`
+
+	// Place Its card's place among the cards in its parent group, or at the top level; the lowest first
+	Place int `json:"place"`
 
 	// Players The players of the run's played games in the shown tournaments under it, each counted once
 	Players int    `json:"players"`
@@ -6892,6 +6918,13 @@ type NotificationTest struct {
 
 	// Message What happened, for admin to show
 	Message string `json:"message"`
+}
+
+// OrderedCard One card of a list, a tournament or a group
+type OrderedCard struct {
+	IsGroup bool   `json:"is_group"`
+	Name    string `json:"name"`
+	Slug    string `json:"slug"`
 }
 
 // Peak The player's best title over their career, if any
@@ -9644,6 +9677,9 @@ type PostAdminBlitzRoundPairingJSONRequestBody = BlitzPairing
 // PutAdminBlitzThreadTextJSONRequestBody defines body for PutAdminBlitzThreadText for application/json ContentType.
 type PutAdminBlitzThreadTextJSONRequestBody = BlitzThreadTextSet
 
+// PutAdminCardOrderJSONRequestBody defines body for PutAdminCardOrder for application/json ContentType.
+type PutAdminCardOrderJSONRequestBody = CardOrder
+
 // PatchAdminChallengeEntryJSONRequestBody defines body for PatchAdminChallengeEntry for application/json ContentType.
 type PatchAdminChallengeEntryJSONRequestBody = AdminChallengeEntryChange
 
@@ -9994,6 +10030,12 @@ type ServerInterface interface {
 	// PutAdminBlitzThreadText Set what a blitz edition's Discord thread messages say
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/thread-text)
 	PutAdminBlitzThreadText(w http.ResponseWriter, r *http.Request, tournament AdminTournamentSlug, edition BlitzEditionLabel)
+	// GetAdminCardOrder The lists of cards the site shows, each in its order
+	// (GET /v1/admin/card-order)
+	GetAdminCardOrder(w http.ResponseWriter, r *http.Request)
+	// PutAdminCardOrder Put one list's cards in the order given
+	// (PUT /v1/admin/card-order)
+	PutAdminCardOrder(w http.ResponseWriter, r *http.Request)
 	// GetAdminChallengeEntries The challenge entries in a view, newest first (admins and organisers)
 	// (GET /v1/admin/challenges/entries)
 	GetAdminChallengeEntries(w http.ResponseWriter, r *http.Request, params GetAdminChallengeEntriesParams)
@@ -12342,6 +12384,34 @@ func (siw *ServerInterfaceWrapper) PutAdminBlitzThreadText(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminBlitzThreadText(w, r, tournament, edition)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminCardOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminCardOrder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminCardOrder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminCardOrder operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminCardOrder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminCardOrder(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19820,6 +19890,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/blitz/{tournament}/{edition}/matches/{match}/ready", wrapper.PostMyBlitzReady)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/inbox", wrapper.GetAdminInbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/me", wrapper.GetAdminMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/card-order", wrapper.GetAdminCardOrder)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/card-order", wrapper.PutAdminCardOrder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.GetAdminTournaments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/tournaments", wrapper.PostAdminGroup)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/admin/tournaments/{tournament}", wrapper.DeleteAdminTournament)
@@ -23589,6 +23661,141 @@ func (response PutAdminBlitzThreadText403JSONResponse) VisitPutAdminBlitzThreadT
 type PutAdminBlitzThreadText404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response PutAdminBlitzThreadText404JSONResponse) VisitPutAdminBlitzThreadTextResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardOrderRequestObject struct {
+}
+
+type GetAdminCardOrderResponseObject interface {
+	VisitGetAdminCardOrderResponse(w http.ResponseWriter) error
+}
+
+type GetAdminCardOrder200ResponseHeaders struct {
+	CacheControl string
+}
+
+type GetAdminCardOrder200JSONResponse struct {
+	Body    []CardList
+	Headers GetAdminCardOrder200ResponseHeaders
+}
+
+func (response GetAdminCardOrder200JSONResponse) VisitGetAdminCardOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardOrder401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAdminCardOrder401JSONResponse) VisitGetAdminCardOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminCardOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAdminCardOrder403JSONResponse) VisitGetAdminCardOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminCardOrderRequestObject struct {
+	Body *PutAdminCardOrderJSONRequestBody
+}
+
+type PutAdminCardOrderResponseObject interface {
+	VisitPutAdminCardOrderResponse(w http.ResponseWriter) error
+}
+
+type PutAdminCardOrder204Response struct {
+}
+
+func (response PutAdminCardOrder204Response) VisitPutAdminCardOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAdminCardOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutAdminCardOrder400JSONResponse) VisitPutAdminCardOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminCardOrder401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutAdminCardOrder401JSONResponse) VisitPutAdminCardOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminCardOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutAdminCardOrder403JSONResponse) VisitPutAdminCardOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminCardOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutAdminCardOrder404JSONResponse) VisitPutAdminCardOrderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -39716,6 +39923,12 @@ type StrictServerInterface interface {
 	// PutAdminBlitzThreadText Set what a blitz edition's Discord thread messages say
 	// (PUT /v1/admin/blitz/{tournament}/{edition}/thread-text)
 	PutAdminBlitzThreadText(ctx context.Context, request PutAdminBlitzThreadTextRequestObject) (PutAdminBlitzThreadTextResponseObject, error)
+	// GetAdminCardOrder The lists of cards the site shows, each in its order
+	// (GET /v1/admin/card-order)
+	GetAdminCardOrder(ctx context.Context, request GetAdminCardOrderRequestObject) (GetAdminCardOrderResponseObject, error)
+	// PutAdminCardOrder Put one list's cards in the order given
+	// (PUT /v1/admin/card-order)
+	PutAdminCardOrder(ctx context.Context, request PutAdminCardOrderRequestObject) (PutAdminCardOrderResponseObject, error)
 	// GetAdminChallengeEntries The challenge entries in a view, newest first (admins and organisers)
 	// (GET /v1/admin/challenges/entries)
 	GetAdminChallengeEntries(ctx context.Context, request GetAdminChallengeEntriesRequestObject) (GetAdminChallengeEntriesResponseObject, error)
@@ -41796,6 +42009,61 @@ func (sh *strictHandler) PutAdminBlitzThreadText(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminBlitzThreadTextResponseObject); ok {
 		if err := validResponse.VisitPutAdminBlitzThreadTextResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminCardOrder operation middleware
+func (sh *strictHandler) GetAdminCardOrder(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminCardOrderRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminCardOrder(ctx, request.(GetAdminCardOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminCardOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminCardOrderResponseObject); ok {
+		if err := validResponse.VisitGetAdminCardOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminCardOrder operation middleware
+func (sh *strictHandler) PutAdminCardOrder(w http.ResponseWriter, r *http.Request) {
+	var request PutAdminCardOrderRequestObject
+
+	var body PutAdminCardOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminCardOrder(ctx, request.(PutAdminCardOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminCardOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminCardOrderResponseObject); ok {
+		if err := validResponse.VisitPutAdminCardOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

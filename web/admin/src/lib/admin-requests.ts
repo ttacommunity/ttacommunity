@@ -28,6 +28,10 @@ export const me = get('/api/me');
 export const inbox = get('/api/inbox');
 /** tournaments lists every tournament and group. */
 export const tournaments = get('/api/tournaments');
+
+/** cardOrder is the lists of cards the site shows, each in its order; setCardOrder puts one list's cards in order. */
+export const cardOrder = get('/api/card-order');
+export const setCardOrder = (group: string, cards: string[]) => to('/api/card-order', 'PUT', { group, cards });
 /** adminTournament is one tournament or group, with its seasons. */
 export const adminTournament = (slug: string) => get(tournament(slug));
 /** signUps lists a season's sign-ups. */

@@ -4,6 +4,7 @@
 "Several pages","Copy the game code {code}","","Copier le code de partie {code}","","",""
 "Several pages","Move {name} up","","Monter {name}","","",""
 "Several pages","Move {name} down","","Descendre {name}","","",""
+"Several pages","Place of {name}","","Place de {name}","","",""
 "Several pages","Hide all scores","","Masquer tous les scores","","",""
 "Several pages","Reveal all scores","","Révéler tous les scores","","",""
 "Several pages","Showing page <1>{page}</1> of <2>{pages}</2>","","Page <1>{page}</1> sur <2>{pages}</2>","","",""
