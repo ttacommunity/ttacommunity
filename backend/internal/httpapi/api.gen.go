@@ -7563,6 +7563,16 @@ type PreviousRating struct {
 	Rd      float64 `json:"rd"`
 }
 
+// PulseBandDependency defines model for PulseBandDependency.
+type PulseBandDependency struct {
+	CalibrationGames  int `json:"calibration_games"`
+	CalibrationTarget int `json:"calibration_target"`
+
+	// Capped True when a per-opponent calibration cap applies in this dependency's mode.
+	Capped *bool  `json:"capped,omitempty"`
+	Player string `json:"player"`
+}
+
 // PulseDiscordStatus defines model for PulseDiscordStatus.
 type PulseDiscordStatus struct {
 	// Server The official server's name, when Discord gave it
@@ -7826,6 +7836,7 @@ type PulseStandingRow struct {
 	Placements        *[]int                       `json:"placements,omitempty"`
 	Player            string                       `json:"player"`
 	Provisional       bool                         `json:"provisional"`
+	RangeDependsOn    *[]PulseBandDependency       `json:"range_depends_on,omitempty"`
 	RangeHigh         *float32                     `json:"range_high,omitempty"`
 	RangeLow          *float32                     `json:"range_low,omitempty"`
 	Rank              int                          `json:"rank"`

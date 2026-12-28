@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -142,6 +143,14 @@ func OverallSecondaryUplift(baseCons float64, calCredits, calTarget int) float64
 	return OverallSecondaryWeight * ramp * (baseCons - OverallNeutralFloor)
 }
 
+// BandDependency identifies an uncalibrated opponent whose calibration still affects a player's Rating Band.
+type BandDependency struct {
+	Player            string
+	CalibrationGames  int
+	CalibrationTarget int
+	Capped            bool
+}
+
 // StandingRow is one player's seasonal ranking entry.
 type StandingRow struct {
 	Rank                 int
@@ -168,6 +177,7 @@ type StandingRow struct {
 	RangeHigh            *float64
 	RawRangeLow          *float64
 	RawRangeHigh         *float64
+	RangeDependsOn       []BandDependency
 	Games                int
 	Wins                 int
 	Draws                int
@@ -692,7 +702,7 @@ type passResult struct {
 	calibratedIndiv map[int64]priorSnapshot
 	calibratedPairs map[pairKey]priorSnapshot
 	deltas          map[MatchPlayerKey]MatchDelta
-	facedUncal      map[int64]bool
+	facedUncal      map[int64]map[int64]bool
 }
 
 func newRatingState(id int64, name, nameB string, hasRD bool) *ratingState {
@@ -719,7 +729,7 @@ func runPass(
 		calibratedIndiv: make(map[int64]priorSnapshot),
 		calibratedPairs: make(map[pairKey]priorSnapshot),
 		deltas:          make(map[MatchPlayerKey]MatchDelta),
-		facedUncal:      make(map[int64]bool),
+		facedUncal:      make(map[int64]map[int64]bool),
 	}
 	calGroupsIndiv := make(map[int64][]matchOppGroup)
 	calGroupsPairs := make(map[pairKey][]matchOppGroup)
@@ -779,18 +789,25 @@ func runPass(
 		// and mark each player who faced at least one OTHER uncalibrated participant.
 		anyUncal := false
 		if !capturePriors && hasRD {
-			uncalCount := 0
+			var uncalIDs []int64
 			for _, p := range m.Players {
 				if _, ok := indivPriors[p.PlayerID]; !ok {
-					uncalCount++
+					uncalIDs = append(uncalIDs, p.PlayerID)
 				}
 			}
-			anyUncal = uncalCount > 0
+			anyUncal = len(uncalIDs) > 0
 			if anyUncal {
 				for _, p := range m.Players {
-					_, selfCal := indivPriors[p.PlayerID]
-					if selfCal || uncalCount > 1 {
-						res.facedUncal[p.PlayerID] = true
+					for _, uid := range uncalIDs {
+						if uid == p.PlayerID {
+							continue
+						}
+						deps := res.facedUncal[p.PlayerID]
+						if deps == nil {
+							deps = make(map[int64]bool)
+							res.facedUncal[p.PlayerID] = deps
+						}
+						deps[uid] = true
 					}
 				}
 			}
@@ -1055,6 +1072,7 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 		}
 
 		var rangeLow, rangeHigh *float64
+		var rangeDeps []BandDependency
 		if anyBand {
 			loVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseLo }) - penalty
 			hiVal := evalOverallScore(entries, func(e overallModeEntry) float64 { return e.baseHi }) - penalty
@@ -1062,6 +1080,32 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 			cHi := round1(math.Max(loVal, hiVal))
 			if cHi-cLo >= 0.5 {
 				rangeLow, rangeHigh = &cLo, &cHi
+				type depEntry struct {
+					dep   BandDependency
+					order int
+					ratio float64
+				}
+				merged := make(map[string]depEntry)
+				for _, e := range entries {
+					for _, d := range e.row.RangeDependsOn {
+						key := strings.ToLower(d.Player)
+						ratio := 1.0
+						if d.CalibrationTarget > 0 {
+							ratio = float64(d.CalibrationGames) / float64(d.CalibrationTarget)
+						}
+						prev, exists := merged[key]
+						if !exists || ratio < prev.ratio || (ratio == prev.ratio && e.order < prev.order) {
+							merged[key] = depEntry{dep: d, order: e.order, ratio: ratio}
+						}
+					}
+				}
+				if len(merged) > 0 {
+					rangeDeps = make([]BandDependency, 0, len(merged))
+					for _, entry := range merged {
+						rangeDeps = append(rangeDeps, entry.dep)
+					}
+					sortBandDependencies(rangeDeps)
+				}
 			}
 		}
 
@@ -1087,6 +1131,7 @@ func (g *RatingEngine) rateOverallAtSeal(matches []FinishedMatch, asOf, sealAt t
 			CalibrationOpponents: calRow.CalibrationOpponents,
 			RangeLow:             rangeLow,
 			RangeHigh:            rangeHigh,
+			RangeDependsOn:       rangeDeps,
 			Games:                games,
 			Wins:                 wins,
 			Draws:                draws,
@@ -1177,7 +1222,8 @@ func buildStandings(
 		}
 
 		var rangeLow, rangeHigh, rawLow, rawHigh *float64
-		if st.hasRD && lowPass != nil && highPass != nil && pass.facedUncal[st.id] {
+		var rangeDeps []BandDependency
+		if st.hasRD && lowPass != nil && highPass != nil && len(pass.facedUncal[st.id]) > 0 {
 			if lSt, okL := lowPass.indiv[st.id]; okL {
 				if hSt, okH := highPass.indiv[st.id]; okH {
 					lCons := lSt.rating - ConservativeMultiplier*lSt.rd - penalty
@@ -1189,6 +1235,24 @@ func buildStandings(
 					if cHi-cLo >= 0.5 || rHi-rLo >= 0.5 {
 						rangeLow, rangeHigh = &cLo, &cHi
 						rawLow, rawHigh = &rLo, &rHi
+						rangeDeps = make([]BandDependency, 0, len(pass.facedUncal[st.id]))
+						for uid := range pass.facedUncal[st.id] {
+							opp, ok := pass.indiv[uid]
+							if !ok {
+								continue
+							}
+							cg := opp.calCredits
+							if cg > calTarget {
+								cg = calTarget
+							}
+							rangeDeps = append(rangeDeps, BandDependency{
+								Player:            opp.name,
+								CalibrationGames:  cg,
+								CalibrationTarget: calTarget,
+								Capped:            maxPerOpp > 0,
+							})
+						}
+						sortBandDependencies(rangeDeps)
 					}
 				}
 			}
@@ -1217,6 +1281,7 @@ func buildStandings(
 			RangeHigh:            rangeHigh,
 			RawRangeLow:          rawLow,
 			RawRangeHigh:         rawHigh,
+			RangeDependsOn:       rangeDeps,
 			Games:                st.games,
 			Wins:                 st.wins,
 			Draws:                st.draws,
@@ -1647,6 +1712,15 @@ func apply2v2Match(
 			updateFixedPair(k2, oppK2, p2, p1R, p1RD, s2Score)
 		}
 	}
+}
+
+func sortBandDependencies(deps []BandDependency) {
+	slices.SortFunc(deps, func(a, b BandDependency) int {
+		if c := cmp.Compare(strings.ToLower(a.Player), strings.ToLower(b.Player)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Player, b.Player)
+	})
 }
 
 func recordWDL(st *ratingState, score float64, finishedAt time.Time, maxTier int) {

@@ -32,12 +32,21 @@ import {
   calibrationTooltip,
   formatModeBonus,
   formatStandingRecord,
+  formatWinRate,
+  decayTooltip,
   effectiveSealLeadDays,
+  inactivityNote,
+  matchesPlayerFilter,
   overallModesTooltip,
+  PULSE_PAIR_SORT,
+  PULSE_STANDING_SORT,
   ratingBandNote,
-  recordColumnLabel,
+  ratingBandTooltip,
+  recordColumnHeading,
   seasonSealNotice,
   seasonTerms,
+  standingRecord,
+  standingWinRateValue,
   slotIsOver,
   discordChoice,
   type PulseDiscordStatus,
@@ -51,7 +60,8 @@ import {
   pulseMatchesQueryParams,
   nextLoadOnError,
 } from './pulse';
-import type { PulseState } from './pulse';
+import type { PulsePairStandingRow, PulseStandingRow, PulseState } from './pulse';
+import { sortRows } from '@ttac/shared/sort';
 
 describe('pulse tiered preferences (Off / Preferred / Fallback)', () => {
   it('moves modes cleanly between off, preferred and fallback without duplicates', () => {
@@ -694,7 +704,7 @@ describe('formatModeBonus and overallModesTooltip', () => {
       row: { mode_bonus: 0, mode_primary: '1v1' as const, mode_1v1_score: 1300 },
       wantBadge: '—',
       wantTip:
-        'Overall mode adjustment: 0.0 (1v1: 1300.0 (base) · 3p: — · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+        'Overall mode adjustment: 0 (1v1: 1300 (base) · 3p: — · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     },
     {
       name: 'all three modes positive',
@@ -707,9 +717,9 @@ describe('formatModeBonus and overallModesTooltip', () => {
         mode_3p_uplift: 28,
         mode_4p_uplift: 28,
       },
-      wantBadge: '+56.0',
+      wantBadge: '+56',
       wantTip:
-        'Overall mode adjustment: +56.0 (1v1: 1300.0 (base) · 3p: 1300.0 [+28.0] · 4p: 1300.0 [+28.0]). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+        'Overall mode adjustment: +56 (1v1: 1300 (base) · 3p: 1300 [+28] · 4p: 1300 [+28]). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     },
     {
       name: 'negative adjustment formatted with minus',
@@ -720,9 +730,22 @@ describe('formatModeBonus and overallModesTooltip', () => {
         mode_3p_score: 612.8,
         mode_3p_uplift: -5,
       },
-      wantBadge: '−5.0',
+      wantBadge: '−5',
       wantTip:
-        'Overall mode adjustment: −5.0 (1v1: 1300.0 (base) · 3p: 612.8 [−5.0] · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+        'Overall mode adjustment: −5 (1v1: 1300 (base) · 3p: 613 [−5] · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
+    },
+    {
+      name: 'small negative adjustment rounding to zero omits minus sign',
+      row: {
+        mode_bonus: -0.2,
+        mode_primary: '1v1' as const,
+        mode_1v1_score: 1300,
+        mode_3p_score: 899.6,
+        mode_3p_uplift: -0.2,
+      },
+      wantBadge: '0',
+      wantTip:
+        'Overall mode adjustment: 0 (1v1: 1300 (base) · 3p: 900 [0] · 4p: —). Strongest format sets your base; other formats add 7% above 900 (ramped to calibration).',
     },
   ])('$name', ({ row, wantBadge, wantTip }) => {
     expect(formatModeBonus(row)).toBe(wantBadge);
@@ -730,25 +753,240 @@ describe('formatModeBonus and overallModesTooltip', () => {
   });
 });
 
-describe('recordColumnLabel and formatStandingRecord', () => {
+describe('recordColumnHeading, standingRecord, and formatStandingRecord', () => {
   it.each([
-    { mode: 'overall' as const, want: 'W–D–L' },
-    { mode: '1v1' as const, want: 'W–D–L' },
-    { mode: '2v2' as const, want: 'W–D–L' },
-    { mode: '3p' as const, want: '1st–2nd–3rd' },
-    { mode: '4p' as const, want: '1st–2nd–3rd–4th' },
-  ])('label for $mode', ({ mode, want }) => {
-    expect(recordColumnLabel(mode)).toBe(want);
+    { mode: 'overall' as const, want: { main: 'W–L', sub: 'd' } },
+    { mode: '1v1' as const, want: { main: 'W–L', sub: 'd' } },
+    { mode: '2v2' as const, want: { main: 'W–L', sub: 'd' } },
+    { mode: '3p' as const, want: { main: '1st–2nd–3rd' } },
+    { mode: '4p' as const, want: { main: '1st–2nd–3rd–4th' } },
+  ])('heading for $mode', ({ mode, want }) => {
+    expect(recordColumnHeading(mode)).toEqual(want);
   });
 
   it.each([
-    { name: '3p with placements', mode: '3p' as const, row: { wins: 2, draws: 0, losses: 1, placements: [2, 1, 0] }, want: '2–1–0' },
-    { name: '4p with placements', mode: '4p' as const, row: { wins: 1, draws: 0, losses: 3, placements: [1, 1, 1, 1] }, want: '1–1–1–1' },
-    { name: '3p missing placements falls back to W-D-L', mode: '3p' as const, row: { wins: 1, draws: 0, losses: 2 }, want: '1–0–2' },
-    { name: '1v1 uses W-D-L', mode: '1v1' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
-    { name: 'overall uses W-D-L', mode: 'overall' as const, row: { wins: 5, draws: 1, losses: 2 }, want: '5–1–2' },
-  ])('$name', ({ mode, row, want }) => {
-    expect(formatStandingRecord(mode, row)).toBe(want);
+    {
+      name: '3p with placements',
+      mode: '3p' as const,
+      row: { wins: 2, draws: 0, losses: 1, placements: [2, 1, 0] },
+      want: { kind: 'placements' as const, counts: [2, 1, 0] },
+      wantText: '2–1–0',
+    },
+    {
+      name: '4p with placements',
+      mode: '4p' as const,
+      row: { wins: 1, draws: 0, losses: 3, placements: [1, 1, 1, 1] },
+      want: { kind: 'placements' as const, counts: [1, 1, 1, 1] },
+      wantText: '1–1–1–1',
+    },
+    {
+      name: '3p missing placements falls back to wld',
+      mode: '3p' as const,
+      row: { wins: 1, draws: 0, losses: 2 },
+      want: { kind: 'wld' as const, wins: 1, losses: 2, draws: 0 },
+      wantText: '1–2',
+    },
+    {
+      name: '1v1 with draw',
+      mode: '1v1' as const,
+      row: { wins: 5, draws: 1, losses: 2 },
+      want: { kind: 'wld' as const, wins: 5, losses: 2, draws: 1 },
+      wantText: '5–2 (1d)',
+    },
+    {
+      name: 'overall without draws',
+      mode: 'overall' as const,
+      row: { wins: 5, draws: 0, losses: 2 },
+      want: { kind: 'wld' as const, wins: 5, losses: 2, draws: 0 },
+      wantText: '5–2',
+    },
+    {
+      name: '2v2 with draw',
+      mode: '2v2' as const,
+      row: { wins: 4, draws: 2, losses: 3 },
+      want: { kind: 'wld' as const, wins: 4, losses: 3, draws: 2 },
+      wantText: '4–3 (2d)',
+    },
+  ])('$name', ({ mode, row, want, wantText }) => {
+    expect(standingRecord(mode, row)).toEqual(want);
+    expect(formatStandingRecord(mode, row)).toBe(wantText);
+  });
+});
+
+describe('formatWinRate', () => {
+  it.each([
+    { name: 'zero games', row: { wins: 0, draws: 0, games: 0 }, want: '—' },
+    { name: '13-0-6', row: { wins: 13, draws: 0, games: 19 }, want: '68.4%' },
+    { name: '12-1-11 counts draw as half win', row: { wins: 12, draws: 1, games: 24 }, want: '52.1%' },
+    { name: '0%', row: { wins: 0, draws: 0, games: 5 }, want: '0.0%' },
+    { name: '100%', row: { wins: 5, draws: 0, games: 5 }, want: '100.0%' },
+  ])('$name', ({ row, want }) => {
+    expect(formatWinRate(row)).toBe(want);
+  });
+});
+
+describe('inactivityNote', () => {
+  it.each([
+    {
+      name: 'tier 5 max',
+      maxTier: 5,
+      want: 'Inactivity tier (0–5): +1 per idle week, −1 per game. Penalty: 0 / −15 / −55 / −120 / −215 / −350.',
+    },
+    {
+      name: 'tier 3 max',
+      maxTier: 3,
+      want: 'Inactivity tier (0–3): +1 per idle week, −1 per game. Penalty: 0 / −15 / −55 / −120.',
+    },
+    {
+      name: 'clamps above 5 to 5',
+      maxTier: 99,
+      want: 'Inactivity tier (0–5): +1 per idle week, −1 per game. Penalty: 0 / −15 / −55 / −120 / −215 / −350.',
+    },
+  ])('$name', ({ maxTier, want }) => {
+    expect(inactivityNote(maxTier)).toBe(want);
+  });
+});
+
+describe('decayTooltip', () => {
+  it.each([
+    { name: 'active tier 0', tier: 0, penalty: 0, want: undefined },
+    { name: 'zero penalty', tier: 1, penalty: 0, want: undefined },
+    { name: 'tier 1 decay', tier: 1, penalty: 15, want: 'Includes −15 inactivity decay (Tier 1).' },
+    { name: 'tier 3 decay', tier: 3, penalty: 120, want: 'Includes −120 inactivity decay (Tier 3).' },
+  ])('$name', ({ tier, penalty, want }) => {
+    expect(decayTooltip(tier, penalty)).toBe(want);
+  });
+});
+
+describe('ratingBandTooltip', () => {
+  it.each([
+    {
+      name: 'no dependencies',
+      score: 1464.2,
+      lo: 1301,
+      hi: 1591,
+      deps: undefined,
+      want: 'Now 1464 (−163 / +127)',
+    },
+    {
+      name: 'empty dependencies list',
+      score: 1464.2,
+      lo: 1301,
+      hi: 1591,
+      deps: [],
+      want: 'Now 1464 (−163 / +127)',
+    },
+    {
+      name: 'lists capped and uncapped dependencies',
+      score: 1464.2,
+      lo: 1301,
+      hi: 1591,
+      deps: [
+        { player: 'CobaltFox', calibration_games: 3, calibration_target: 5, capped: true },
+        { player: 'PineOwl', calibration_games: 2, calibration_target: 4, capped: false },
+      ],
+      want: 'Now 1464 (−163 / +127) · Depends on: CobaltFox (3/5*), PineOwl (2/4)',
+    },
+  ])('$name', ({ score, lo, hi, deps, want }) => {
+    expect(ratingBandTooltip(score, lo, hi, deps)).toBe(want);
+  });
+});
+
+describe('matchesPlayerFilter', () => {
+  it.each([
+    { name: 'empty term matches', names: ['DANeo'], term: '', want: true },
+    { name: 'whitespace term matches', names: ['DANeo'], term: '   ', want: true },
+    { name: 'partial case-insensitive match', names: ['DANeo'], term: 'dan', want: true },
+    { name: 'comma-separated positive terms', names: ['Sugoi'], term: 'dan, sug', want: true },
+    { name: 'comma-separated non-match', names: ['YLLE'], term: 'dan, sug', want: false },
+    { name: 'minus exclusion hides match', names: ['DANeo'], term: '-dan', want: false },
+    { name: 'bang exclusion keeps non-match', names: ['Sugoi'], term: '!dan', want: true },
+    { name: 'pair matches team name', names: ['Alice', 'Bob', 'Dream Team'], term: 'dream', want: true },
+  ])('$name', ({ names, term, want }) => {
+    expect(matchesPlayerFilter(names, term)).toBe(want);
+  });
+});
+
+describe('standingWinRateValue and standings sorting', () => {
+  it('returns null for zero games and numeric percent otherwise', () => {
+    expect(standingWinRateValue({ wins: 0, draws: 0, games: 0 })).toBeNull();
+    expect(standingWinRateValue({ wins: 13, draws: 0, games: 19 })).toBeCloseTo(68.421, 2);
+    expect(standingWinRateValue({ wins: 12, draws: 1, games: 24 })).toBeCloseTo(52.083, 2);
+  });
+
+  const makeRow = (overrides: Partial<PulseStandingRow> & { player: string }): PulseStandingRow => ({
+    rank: 0,
+    rating: 1500,
+    conservative_rating: 1200,
+    inactivity_tier: 0,
+    inactivity_penalty: 0,
+    mode_bonus: 0,
+    provisional: false,
+    calibration_games: 5,
+    calibration_target: 5,
+    calibration_opponents: 3,
+    games: 5,
+    wins: 3,
+    draws: 0,
+    losses: 2,
+    ...overrides,
+  });
+
+  it('sorts individual rows cleanly with unranked last on rank and zero-game last on winRate', () => {
+    const rows: PulseStandingRow[] = [
+      makeRow({ player: 'Unranked', rank: 0, provisional: true, games: 0, wins: 0, losses: 0 }),
+      makeRow({ player: 'Second', rank: 2, games: 10, wins: 5, losses: 5 }),
+      makeRow({ player: 'First', rank: 1, games: 10, wins: 5, losses: 2 }),
+    ];
+    expect(sortRows(rows, PULSE_STANDING_SORT, { col: 'rank', desc: false }).map((r) => r.player)).toEqual([
+      'First',
+      'Second',
+      'Unranked',
+    ]);
+    expect(sortRows(rows, PULSE_STANDING_SORT, { col: 'winRate', desc: true }).map((r) => r.player)).toEqual([
+      'Second',
+      'First',
+      'Unranked',
+    ]);
+    expect(sortRows(rows, PULSE_STANDING_SORT, { col: 'record', desc: true }).map((r) => r.player)).toEqual([
+      'First',
+      'Second',
+      'Unranked',
+    ]);
+  });
+
+  it('sorts fixed pairs by team name or players and unranked last on rank', () => {
+    const mkPair = (overrides: Partial<PulsePairStandingRow> & { player_a: string; player_b: string }): PulsePairStandingRow => ({
+      rank: 0,
+      rating: 1500,
+      conservative_rating: 1200,
+      inactivity_tier: 0,
+      inactivity_penalty: 0,
+      provisional: false,
+      calibration_games: 5,
+      calibration_target: 5,
+      calibration_opponents: 3,
+      games: 5,
+      wins: 3,
+      draws: 0,
+      losses: 2,
+      ...overrides,
+    });
+    const pairs: PulsePairStandingRow[] = [
+      mkPair({ player_a: 'Zed', player_b: 'Yak', rank: 0, provisional: true, games: 0, wins: 0, losses: 0 }),
+      mkPair({ player_a: 'Bob', player_b: 'Dan', team_name: 'Alpha Pair', rank: 2 }),
+      mkPair({ player_a: 'Eve', player_b: 'Fay', rank: 1 }),
+    ];
+    expect(sortRows(pairs, PULSE_PAIR_SORT, { col: 'rank', desc: false }).map((p) => p.player_a)).toEqual([
+      'Eve',
+      'Bob',
+      'Zed',
+    ]);
+    expect(sortRows(pairs, PULSE_PAIR_SORT, { col: 'player', desc: false }).map((p) => p.player_a)).toEqual([
+      'Bob',
+      'Eve',
+      'Zed',
+    ]);
   });
 });
 
@@ -776,13 +1014,33 @@ describe('effectiveSealLeadDays, ratingBandNote, and seasonSealNotice', () => {
   });
 
   it.each([
-    { name: 'default 14 days', season: long90d(14), wantPart: '2-week pre-end cutoff' },
-    { name: 'disabled (0 days)', season: long90d(0), wantPart: 'when the season ends' },
-    { name: 'short season with 14-day default', season: short8d(14), wantPart: 'when the season ends' },
-    { name: '1 day', season: long90d(1), wantPart: '1-day pre-end cutoff' },
-    { name: '2 days', season: short8d(2), wantPart: '2-day pre-end cutoff' },
-  ])('ratingBandNote: $name', ({ season, wantPart }) => {
-    expect(ratingBandNote(5, season)).toContain(wantPart);
+    {
+      name: 'default 14 days',
+      season: long90d(14),
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 2 weeks before season end). Dot = current score.',
+    },
+    {
+      name: 'disabled (0 days)',
+      season: long90d(0),
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals at season end). Dot = current score.',
+    },
+    {
+      name: 'short season with 14-day default',
+      season: short8d(14),
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals at season end). Dot = current score.',
+    },
+    {
+      name: '1 day',
+      season: long90d(1),
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 1 day before season end). Dot = current score.',
+    },
+    {
+      name: '2 days',
+      season: short8d(2),
+      want: 'Projected score range once uncalibrated opponents finish 5 games (seals 2 days before season end). Dot = current score.',
+    },
+  ])('ratingBandNote: $name', ({ season, want }) => {
+    expect(ratingBandNote(5, season)).toBe(want);
   });
 
   it.each([

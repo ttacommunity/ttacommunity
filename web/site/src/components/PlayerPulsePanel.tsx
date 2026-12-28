@@ -9,10 +9,11 @@ import {
   PULSE_MATCHES_PER_PAGE,
   calibrationBadge,
   calibrationTooltip,
+  decayTooltip,
   fetchPulseLeaderboard,
-  formatStandingRecord,
   fetchPulseMatchesPage,
   fetchPulseSeasons,
+  standingRecord,
   type PulseLeaderboard,
   type PulseLeaderboardMode,
   type PulseMatch,
@@ -50,6 +51,28 @@ const STANDING_MODES: readonly { mode: PulseLeaderboardMode; label: string }[] =
 interface Props {
   apiUrl: string;
   playerName: string;
+}
+
+function RecordText({
+  mode,
+  row,
+}: {
+  mode: PulseLeaderboardMode;
+  row: { wins: number; draws: number; losses: number; placements?: readonly number[] };
+}) {
+  const rec = standingRecord(mode, row);
+  if (rec.kind === 'placements') return <>{rec.counts.join('–')}</>;
+  return (
+    <>
+      {rec.wins}–{rec.losses}
+      {rec.draws > 0 && (
+        <>
+          <span className="visually-hidden"> ({rec.draws}D)</span>
+          <sub className="pulse-record-draws" aria-hidden="true">{rec.draws}</sub>
+        </>
+      )}
+    </>
+  );
 }
 
 /** PlayerPulsePanel shows a player's live seasonal Pulse standings (including 2v2 architecture) and match history. */
@@ -196,13 +219,22 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
                 ) : (
                   <>
                     <div className="rating-number">
-                      {row.conservative_rating.toFixed(1)}{' '}
+                      {decayTooltip(row.inactivity_tier, row.inactivity_penalty) ? (
+                        <Tip note={decayTooltip(row.inactivity_tier, row.inactivity_penalty)}>
+                          <>
+                            {row.conservative_rating.toFixed(0)}
+                            <span className="pulse-decay-mark" aria-hidden="true">*</span>
+                          </>
+                        </Tip>
+                      ) : (
+                        row.conservative_rating.toFixed(0)
+                      )}{' '}
                       <span className="pulse-mode-detail">
                         ({row.rating.toFixed(0)} ± {(row.rd ?? 0).toFixed(0)})
                       </span>
                     </div>
                     <div className="pulse-mode-detail">
-                      {row.games} {row.games === 1 ? 'game' : 'games'} · {formatStandingRecord(m, row)}
+                      {row.games} {row.games === 1 ? 'game' : 'games'} · <RecordText mode={m} row={row} />
                       {row.provisional && (
                         <>
                           {' '}
@@ -240,9 +272,20 @@ export default function PlayerPulsePanel({ apiUrl, playerName }: Props) {
                     <div className="pulse-mode-detail">
                       Partner: <PlayerLink name={partner} ranking="pulse" />
                     </div>
-                    <div className="rating-number">{pair.conservative_rating.toFixed(1)}</div>
+                    <div className="rating-number">
+                      {decayTooltip(pair.inactivity_tier, pair.inactivity_penalty) ? (
+                        <Tip note={decayTooltip(pair.inactivity_tier, pair.inactivity_penalty)}>
+                          <>
+                            {pair.conservative_rating.toFixed(0)}
+                            <span className="pulse-decay-mark" aria-hidden="true">*</span>
+                          </>
+                        </Tip>
+                      ) : (
+                        pair.conservative_rating.toFixed(0)
+                      )}
+                    </div>
                     <div className="pulse-mode-detail">
-                      {pair.games} {pair.games === 1 ? 'game' : 'games'} · {pair.wins}–{pair.draws}–{pair.losses}
+                      {pair.games} {pair.games === 1 ? 'game' : 'games'} · <RecordText mode="2v2" row={pair} />
                     </div>
                   </div>
                 </Inset>
