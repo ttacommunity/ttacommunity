@@ -885,6 +885,26 @@ export function dismissSitoutNotice(lastSitoutAt: string, dontShowAgain: boolean
   }
 }
 
+export interface SitoutInlineNotice {
+  title: string;
+  body: string;
+}
+
+/** sitoutInlineNotice returns compact lobby-card copy while the player holds active sit-out priority, or null. */
+export function sitoutInlineNotice(
+  mine: Pick<MyPulseQueue, 'sitout_priority' | 'last_sitout_at'> | null,
+): SitoutInlineNotice | null {
+  const count = mine?.sitout_priority ?? 0;
+  if (count <= 0 || !mine?.last_sitout_at) return null;
+  return {
+    title:
+      count > 1
+        ? tr('Missed {count} slots in a row — priority active', { count })
+        : tr('Missed the last slot — priority active'),
+    body: tr("We couldn't fit everyone into a game last slot, so you automatically have priority for your next slot once you confirm ready."),
+  };
+}
+
 export interface PulseDayGroup {
   key: string;
   label: string;

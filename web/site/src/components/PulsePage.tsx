@@ -22,6 +22,7 @@ import {
   shouldPopUpReadyCheck,
   shouldRefreshLobby,
   shouldShowSitoutNotice,
+  sitoutInlineNotice,
   myCurrentMatch,
   mySeatIn,
   myFailedMatch,
@@ -320,6 +321,7 @@ export default function PulsePage({ apiUrl }: Props) {
   const zone = viewerZone();
   const slotTime = state?.slot ? slotClock(state.slot.starts_at, zone) : '';
   const mine = myPulse?.kind === 'ok' ? myPulse.queue : null;
+  const inlineSitout = sitoutNotice === null ? sitoutInlineNotice(mine) : null;
   const currentMatch = myCurrentMatch(mine);
   const failedMatch = myFailedMatch(mine);
   const isQueued = myPulse?.kind === 'ok' && myPulse.queue.queued;
@@ -443,68 +445,75 @@ export default function PulsePage({ apiUrl }: Props) {
                 <PulseOnboardingCard apiUrl={apiUrl} onboarding={onboarding} cgeReady={me?.cge_ready ?? true} />
               ) : (
                 myPulse?.kind === 'ok' && (
-                  <>
-                    <p className="pulse-options-summary">
-                      {summarizePulseOptions(modes, fallbackModes, partners)}
-                    </p>
-                    {!onboarding.prefsReady && (
-                      <p className="pulse-mode-detail"><Tr text="First time here? You can customize your modes (1v1, 3p, 4p, 2v2) and ready-check sound in <1>Queue options</1>, or jump straight into 1v1 below." parts={[(words) => <a href="/account/?back=/pulse/#pulse">{words}</a>]} /></p>
-                    )}
-                    {isQueued && (myPulse.queue.partners?.length || myPulse.queue.partner) && (
-                      <p className="pulse-mode-detail">
-                        {myPulse.queue.partner_mutual
-                          ? tr('Mutual 2v2 partner confirmed in this slot.')
-                          : tr('Waiting for a mutual 2v2 partner ({partner}).', { partner: normalizePartners(myPulse.queue.partners?.length ? myPulse.queue.partners : myPulse.queue.partner).join(', ') })}
+                  <div className="pulse-queue-body">
+                    <div className="pulse-queue-controls">
+                      <p className="pulse-options-summary">
+                        {summarizePulseOptions(modes, fallbackModes, partners)}
                       </p>
-                    )}
-
-                    <div className="pulse-actions">
-                      {!isQueued ? (
-                        <button
-                          ref={joinButton}
-                          type="button"
-                          className="btn-antique"
-                          disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
-                          onClick={handleSave}
-                        >
-                          {countdown?.phase === 'ready_check' ? tr('Join & Ready Up') : tr('Join Next Slot')}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn-quiet"
-                          disabled={busy || countdown?.phase === 'launching'}
-                          onClick={handleLeave}
-                        >
-                          {tr('Leave Queue')}
-                        </button>
+                      {!onboarding.prefsReady && (
+                        <p className="pulse-mode-detail"><Tr text="First time here? You can customize your modes (1v1, 3p, 4p, 2v2) and ready-check sound in <1>Queue options</1>, or jump straight into 1v1 below." parts={[(words) => <a href="/account/?back=/pulse/#pulse">{words}</a>]} /></p>
                       )}
-                      <a className="btn-antique" href="/account/?back=/pulse/#pulse">
-                        {tr('Queue options')}
-                      </a>
-                      <PulseSoundButton enabled={readySound} onChange={setReadySound} />
-                    </div>
-                    <div className="pulse-sound-option">
-                      <CheckOption
-                        label={tr('Stay in queue if no opponent was found')}
-                        help={STAY_QUEUED_HELP}
-                        checked={autoRequeue}
-                        disabled={busy || blockReason !== null}
-                        onChange={(on) => void handleStay(on)}
-                      />
-                    </div>
+                      {isQueued && (myPulse.queue.partners?.length || myPulse.queue.partner) && (
+                        <p className="pulse-mode-detail">
+                          {myPulse.queue.partner_mutual
+                            ? tr('Mutual 2v2 partner confirmed in this slot.')
+                            : tr('Waiting for a mutual 2v2 partner ({partner}).', { partner: normalizePartners(myPulse.queue.partners?.length ? myPulse.queue.partners : myPulse.queue.partner).join(', ') })}
+                        </p>
+                      )}
 
-                    {!isQueued && countdown?.phase === 'launching' && (
-                      <p className="pulse-mode-detail">
-                        {tr('This slot is launching games now — the next slot opens in a few seconds.')}
-                      </p>
+                      <div className="pulse-actions">
+                        {!isQueued ? (
+                          <button
+                            ref={joinButton}
+                            type="button"
+                            className="btn-antique"
+                            disabled={busy || blockReason !== null || countdown?.phase === 'launching'}
+                            onClick={handleSave}
+                          >
+                            {countdown?.phase === 'ready_check' ? tr('Join & Ready Up') : tr('Join Next Slot')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-quiet"
+                            disabled={busy || countdown?.phase === 'launching'}
+                            onClick={handleLeave}
+                          >
+                            {tr('Leave Queue')}
+                          </button>
+                        )}
+                        <a className="btn-antique" href="/account/?back=/pulse/#pulse">
+                          {tr('Queue options')}
+                        </a>
+                        <PulseSoundButton enabled={readySound} onChange={setReadySound} />
+                      </div>
+                      <div className="pulse-sound-option">
+                        <CheckOption
+                          label={tr('Stay in queue if no opponent was found')}
+                          help={STAY_QUEUED_HELP}
+                          checked={autoRequeue}
+                          disabled={busy || blockReason !== null}
+                          onChange={(on) => void handleStay(on)}
+                        />
+                      </div>
+
+                      {!isQueued && countdown?.phase === 'launching' && (
+                        <p className="pulse-mode-detail">
+                          {tr('This slot is launching games now — the next slot opens in a few seconds.')}
+                        </p>
+                      )}
+                      {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
+
+                      <div role="status">
+                        {feedback !== null && <OutcomeNotice kind={feedback.kind} text={feedback.text} onClose={() => setFeedback(null)} />}
+                      </div>
+                    </div>
+                    {inlineSitout !== null && (
+                      <div className="pulse-sitout-aside" aria-live="polite">
+                        <Note title={inlineSitout.title}>{inlineSitout.body}</Note>
+                      </div>
                     )}
-                    {!isQueued && blockReason !== null && <p className="pulse-mode-detail">{blockReason}</p>}
-
-                    <div role="status">
-        {feedback !== null && <OutcomeNotice kind={feedback.kind} text={feedback.text} onClose={() => setFeedback(null)} />}
-      </div>
-                  </>
+                  </div>
                 )
               )}
                 <p className="pulse-mode-detail">
