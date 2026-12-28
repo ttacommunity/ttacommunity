@@ -7,6 +7,10 @@ import { loadOf } from '../lib/admin-api';
 import * as req from '../lib/admin-requests';
 import {
   defaultSeasonDraft,
+  formatSealLeadDays,
+  MAX_SEAL_LEAD_DAYS,
+  parseSealLeadDays,
+  sealLeadOptionsFor,
   seasonStatus,
   SLOT_INTERVAL_OPTIONS,
   slugifySeason,
@@ -48,6 +52,11 @@ export default function PulseSeasonsCard() {
       setNotice('Custom reserve must be at least 60 seconds (or blank for default).');
       return;
     }
+    const sealLeadDays = parseSealLeadDays(draft.sealLeadDays);
+    if (sealLeadDays === null) {
+      setNotice(`Final seal cutoff must be a whole number of days from 0 to ${MAX_SEAL_LEAD_DAYS}.`);
+      return;
+    }
 
     setBusy(true);
     setNotice(null);
@@ -62,6 +71,7 @@ export default function PulseSeasonsCard() {
       custom_reserve_seconds: reserve,
       seating_2v2: draft.seating2v2,
       slot_interval_minutes: draft.slotIntervalMinutes,
+      seal_lead_days: sealLeadDays,
     };
     const res = await req.send<PulseSeasonInfo>(req.createPulseSeason(body));
     setBusy(false);
@@ -111,6 +121,34 @@ export default function PulseSeasonsCard() {
       return;
     }
     setNotice(`Updated "${name}" timeslots to every ${slotIntervalMinutes} min.`);
+    await reload();
+  };
+
+  const handleChangeSealLead = async (slug: string, name: string, sealLeadDays: number, opener: HTMLElement) => {
+    const label = formatSealLeadDays(sealLeadDays);
+    const sure = await dialog.confirm(
+      {
+        heading: `Change final cutoff for "${name}" to ${label}?`,
+        text:
+          sealLeadDays === 0
+            ? 'Calibration seals and entries stay open until the season ends.'
+            : `Calibration seals and new entries close ${label} before the season ends.`,
+        action: 'Change cutoff',
+      },
+      opener,
+    );
+    if (!sure) return;
+    setBusy(true);
+    setNotice(null);
+    const res = await req.send<PulseSeasonInfo>(
+      req.updatePulseSeason(slug, { seal_lead_days: sealLeadDays }),
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setNotice(res.message);
+      return;
+    }
+    setNotice(`Updated "${name}" final cutoff to ${label}.`);
     await reload();
   };
 
@@ -247,6 +285,17 @@ export default function PulseSeasonsCard() {
               </select>
             </label>
             <label>
+              <span>Final seal cutoff (days)</span>
+              <input
+                type="number"
+                min={0}
+                max={MAX_SEAL_LEAD_DAYS}
+                className="input-antique"
+                value={draft.sealLeadDays}
+                onChange={(e) => setDraft((d) => ({ ...d, sealLeadDays: e.target.value }))}
+              />
+            </label>
+            <label>
               <span>Custom reserve seconds (optional)</span>
               <input
                 type="number"
@@ -277,6 +326,7 @@ export default function PulseSeasonsCard() {
                 <th>Status</th>
                 <th>Window</th>
                 <th>Timeslots</th>
+                <th>Final cutoff</th>
                 <th>Settings</th>
                 <th>2v2</th>
                 <th>Actions</th>
@@ -308,6 +358,25 @@ export default function PulseSeasonsCard() {
                           onChange={(e) => void handleChangeInterval(s.slug, s.name, Number(e.target.value), e.currentTarget)}
                         >
                           {SLOT_INTERVAL_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                    <td>
+                      {st === 'ended' ? (
+                        formatSealLeadDays(s.seal_lead_days)
+                      ) : (
+                        <select
+                          className="input-antique"
+                          aria-label={`Final cutoff for ${s.name}`}
+                          value={s.seal_lead_days}
+                          disabled={busy}
+                          onChange={(e) => void handleChangeSealLead(s.slug, s.name, Number(e.target.value), e.currentTarget)}
+                        >
+                          {sealLeadOptionsFor(s.seal_lead_days).map((opt) => (
                             <option key={opt.value} value={opt.value}>
                               {opt.label}
                             </option>

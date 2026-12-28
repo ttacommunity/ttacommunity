@@ -21,6 +21,7 @@ func toPulseSeasonInfo(r store.PulseSeasonRow) PulseSeasonInfo {
 		CustomReserveSeconds: r.CustomReserveSeconds,
 		Seating2v2:           PulseSeasonInfoSeating2v2(r.Seating2v2),
 		SlotIntervalMinutes:  r.SlotIntervalMinutes,
+		SealLeadDays:         r.SealLeadDays,
 	}
 }
 
@@ -52,6 +53,7 @@ func (s *server) PostAdminPulseSeason(ctx context.Context, req PostAdminPulseSea
 		StartsAt:             req.Body.StartsAt,
 		EndsAt:               req.Body.EndsAt,
 		CustomReserveSeconds: req.Body.CustomReserveSeconds,
+		SealLeadDays:         req.Body.SealLeadDays,
 	}
 	if req.Body.Speed != nil {
 		in.Speed = string(*req.Body.Speed)
@@ -103,6 +105,7 @@ func (s *server) PatchAdminPulseSeason(ctx context.Context, req PatchAdminPulseS
 		StartsAt:             req.Body.StartsAt,
 		EndsAt:               req.Body.EndsAt,
 		CustomReserveSeconds: req.Body.CustomReserveSeconds,
+		SealLeadDays:         req.Body.SealLeadDays,
 	}
 	if req.Body.ClearCustomReserve != nil {
 		patch.ClearCustomReserve = *req.Body.ClearCustomReserve

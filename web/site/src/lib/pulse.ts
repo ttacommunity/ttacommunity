@@ -1095,3 +1095,54 @@ export function formatStandingRecord(
   }
   return `${row.wins}–${row.draws}–${row.losses}`;
 }
+
+type SeasonSealFields = Pick<PulseSeasonInfo, 'starts_at' | 'ends_at' | 'seal_lead_days'>;
+
+/** effectiveSealLeadDays returns how many days before season end the seal applies, 0 when disabled or the season is not longer than it, or null when unknown. */
+export function effectiveSealLeadDays(season: SeasonSealFields | null | undefined): number | null {
+  if (!season) return null;
+  if (season.seal_lead_days <= 0) return 0;
+  const duration = Date.parse(season.ends_at) - Date.parse(season.starts_at);
+  if (!(duration > season.seal_lead_days * 86_400_000)) return 0;
+  return season.seal_lead_days;
+}
+
+/** ratingBandNote describes the Rating Band column using the active season's effective seal cutoff. */
+export function ratingBandNote(calTarget: number, season?: SeasonSealFields | null): string {
+  const lead = effectiveSealLeadDays(season);
+  if (lead === null || lead === 14) {
+    return tr(
+      "Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the 2-week pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+      { count: calTarget },
+    );
+  }
+  if (lead === 0) {
+    return tr(
+      "Estimated range the score can move to once past opponents finish their {count}-game calibration (or when the season ends). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+      { count: calTarget },
+    );
+  }
+  if (lead === 1) {
+    return tr(
+      "Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the 1-day pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+      { count: calTarget },
+    );
+  }
+  return tr(
+    "Estimated range the score can move to once past opponents finish their {count}-game calibration (or at the {days}-day pre-end cutoff). It is where the score is headed, so today's score can sit outside it; the dot marks today's score.",
+    { count: calTarget, days: lead },
+  );
+}
+
+/** seasonSealNotice returns a note when the season's effective seal cutoff differs from the default 2-week rule, else null. */
+export function seasonSealNotice(season: SeasonSealFields): string | null {
+  const lead = effectiveSealLeadDays(season);
+  if (lead === null || lead === 14) return null;
+  if (lead === 0) {
+    return tr('This season has no pre-end entry cutoff — calibration seals when the season ends.');
+  }
+  if (lead === 1) {
+    return tr('For this season, calibration seals and new entries close 1 day before the end.');
+  }
+  return tr('For this season, calibration seals and new entries close {days} days before the end.', { days: lead });
+}

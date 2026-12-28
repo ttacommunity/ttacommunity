@@ -17,6 +17,51 @@ export const SLOT_INTERVAL_OPTIONS: readonly { value: number; label: string }[] 
   { value: 60, label: 'Every 60 min (:00)' },
 ];
 
+export const DEFAULT_SEAL_LEAD_DAYS = 14;
+export const MAX_SEAL_LEAD_DAYS = 90;
+
+export const SEAL_LEAD_OPTIONS: readonly { value: number; label: string }[] = [
+  { value: 0, label: 'At season end' },
+  { value: 1, label: '1 day' },
+  { value: 2, label: '2 days' },
+  { value: 3, label: '3 days' },
+  { value: 5, label: '5 days' },
+  { value: 7, label: '7 days (1 week)' },
+  { value: 14, label: '14 days (2 weeks)' },
+  { value: 21, label: '21 days (3 weeks)' },
+  { value: 28, label: '28 days (4 weeks)' },
+];
+
+/** formatSealLeadDays labels a season's pre-end calibration seal cutoff in days. */
+export function formatSealLeadDays(days: number): string {
+  if (days <= 0) return 'At season end';
+  if (days === 1) return '1 day';
+  if (days === 7) return '7 days (1 week)';
+  if (days === 14) return '14 days (2 weeks)';
+  if (days === 21) return '21 days (3 weeks)';
+  if (days === 28) return '28 days (4 weeks)';
+  return `${days} days`;
+}
+
+/** sealLeadOptionsFor returns the cutoff dropdown options, inserting a custom value in sorted order when needed. */
+export function sealLeadOptionsFor(current: number): { value: number; label: string }[] {
+  if (SEAL_LEAD_OPTIONS.some((opt) => opt.value === current)) {
+    return [...SEAL_LEAD_OPTIONS];
+  }
+  const out = [...SEAL_LEAD_OPTIONS, { value: current, label: formatSealLeadDays(current) }];
+  out.sort((a, b) => a.value - b.value);
+  return out;
+}
+
+/** parseSealLeadDays validates an admin input string as a whole number of days in [0, 90], or returns null. */
+export function parseSealLeadDays(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > MAX_SEAL_LEAD_DAYS) return null;
+  return parsed;
+}
+
 /** seasonStatus returns whether a season is currently active, scheduled in the future, or ended. */
 export function seasonStatus(season: Pick<PulseSeasonInfo, 'starts_at' | 'ends_at'>, nowMs: number): SeasonStatus {
   const start = Date.parse(season.starts_at);
@@ -53,6 +98,7 @@ export interface SeasonDraft {
   customReserve: string;
   seating2v2: NonNullable<AdminPulseSeasonCreate['seating_2v2']>;
   slotIntervalMinutes: number;
+  sealLeadDays: string;
 }
 
 /** defaultSeasonDraft returns a ready-to-launch 3-month season starting now, named for the month it starts in. */
@@ -71,5 +117,6 @@ export function defaultSeasonDraft(now: Date = new Date()): SeasonDraft {
     customReserve: '',
     seating2v2: 'random',
     slotIntervalMinutes: 30,
+    sealLeadDays: String(DEFAULT_SEAL_LEAD_DAYS),
   };
 }
